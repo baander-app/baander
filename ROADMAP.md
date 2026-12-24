@@ -581,10 +581,9 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   the disc menu too, and downloads refuse it. The owner's two discs hold none. A DVD on
   which every title jumps still lists its longest one as the movie, and **Play** then ends
   at the first jump.
-- **Subtitles of a very large video.** Playback extracts a text track when it is first
-  selected, and reads a Matroska film whole for it, once per track. A stream that has the
-  track drawn into its picture starts only after that, which can take minutes. One pass
-  could extract every text track of the film.
+- **Subtitles of a very large video.** Playback extracts a film's text tracks when the
+  first one is selected, and reads a Matroska film whole for them. A stream that has a
+  track drawn into its picture starts only after that, which can take minutes.
 - **The member's list.** `GET /api/downloads` answers with every download the member ever
   made, ended ones included, and has no pages. The Qt client matches the whole list with
   the files on the device, so pages need another way to ask about those files.

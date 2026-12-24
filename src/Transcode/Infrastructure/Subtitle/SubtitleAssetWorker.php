@@ -50,6 +50,7 @@ final readonly class SubtitleAssetWorker
             fclose($lock);
             return '';
         }
+        $alongside = self::lease($data['alongside'] ?? []);
         try {
             if (!self::sourceUnchanged($data, $source)) {
                 throw new \RuntimeException('The authorized subtitle source changed.');
@@ -57,16 +58,6 @@ final readonly class SubtitleAssetWorker
             if (is_file($output)) {
                 return '';
             }
-            $arguments = FFmpegArguments::subtitleAssetExtraction(
-                $source,
-                $data['streamIndex'],
-                $temporary,
-                $data['format'],
-                $data['codec'],
-                $data['sidecar'],
-                $data['origin'],
-                $this->ffmpegPath,
-            );
             if ($data['sidecar'] && $data['codec'] === 'webvtt') {
                 // Native cue settings (position, line, align) must survive unchanged.
                 if (!copy($source, $temporary)) {
@@ -79,7 +70,24 @@ final readonly class SubtitleAssetWorker
                     return (!is_file($temporary) || filesize($temporary) <= SubtitleAssetPreparation::MAX_BYTES)
                         && self::sourceUnchanged($data, $source);
                 };
-                $result = ProcessExecutor::exec($arguments, self::timeLimit((int) filesize($source)), $continue);
+                $extract = fn (array $alongside): array => ProcessExecutor::exec(FFmpegArguments::subtitleAssetExtraction(
+                    $source,
+                    $data['streamIndex'],
+                    $temporary,
+                    $data['format'],
+                    $data['codec'],
+                    $data['sidecar'],
+                    $data['origin'],
+                    $this->ffmpegPath,
+                    array_map(static fn (array $other): array => ['streamIndex' => $other['streamIndex'], 'format' => $other['format'], 'path' => $other['temporary']], $alongside),
+                ), self::timeLimit((int) filesize($source)), $continue);
+                $result = $extract($alongside);
+                if ($result['code'] !== 0 && $alongside !== [] && !ProcessExecutor::reachedDeadline($result['error']) && $continue()) {
+                    // FFmpeg may have failed on a stream that nobody selected.
+                    self::release($alongside, $data['leaseToken'] ?? null);
+                    $alongside = [];
+                    $result = $extract([]);
+                }
             }
             if (ProcessExecutor::reachedDeadline($result['error'])) {
                 // A retry would read the whole source again; the next viewer who selects the track asks for one.
@@ -92,21 +100,18 @@ final readonly class SubtitleAssetWorker
             if (!self::sourceUnchanged($data, $source)) {
                 throw new \RuntimeException('Subtitle source changed during extraction.');
             }
-            $header = file_get_contents($temporary, length: 4096);
-            $valid = match ($data['format']) {
-                'vtt' => is_string($header) && preg_match('/^(?:\xEF\xBB\xBF)?WEBVTT(?:[ \t][^\r\n]*)?(?:\r\n|\r|\n|$)/', $header) === 1,
-                'ass' => is_string($header) && str_contains($header, '[Script Info]'),
-                'font' => is_string($header) && in_array(substr($header, 0, 4), ["\0\1\0\0", 'OTTO', 'ttcf', 'true', 'wOFF', 'wOF2'], true),
-                default => false,
-            };
-            if (!$valid || !rename($temporary, $output)) {
+            if (!self::publish($temporary, $output, $data['format'])) {
                 throw new \RuntimeException('Subtitle output failed validation.');
+            }
+            foreach ($alongside as $other) {
+                self::publish($other['temporary'], $other['path'], $other['format']);
             }
             return json_encode(['path' => $output], JSON_THROW_ON_ERROR);
         } catch (\Throwable $error) {
             touch($output . '.failed');
             throw $error;
         } finally {
+            self::release($alongside, $data['leaseToken'] ?? null);
             if (isset($data['leaseToken']) && @file_get_contents($output . '.pending') === $data['leaseToken']) {
                 @unlink($output . '.pending');
             }
@@ -118,6 +123,63 @@ final readonly class SubtitleAssetWorker
             }
         }
     }
+
+    /**
+     * The other outputs of one reading that no worker is writing, each with its lease and a file to write.
+     *
+     * @param list<array{streamIndex: int, format: string, path: string}> $outputs
+     * @return list<array{streamIndex: int, format: string, path: string, temporary: string, lock: resource}>
+     */
+    private static function lease(array $outputs): array
+    {
+        $leased = [];
+        foreach ($outputs as $output) {
+            $lock = fopen($output['path'] . '.lock', 'c');
+            if ($lock === false) {
+                continue;
+            }
+            clearstatcache(true, $output['path']);
+            if (!flock($lock, LOCK_EX | LOCK_NB) || is_file($output['path'])) {
+                fclose($lock);
+                continue;
+            }
+            $leased[] = [...$output, 'temporary' => $output['path'] . '.part-' . bin2hex(random_bytes(8)), 'lock' => $lock];
+        }
+
+        return $leased;
+    }
+
+    /** @param list<array{path: string, temporary: string, lock: resource, ...}> $leased */
+    private static function release(array $leased, ?string $leaseToken): void
+    {
+        foreach ($leased as $output) {
+            if ($leaseToken !== null && @file_get_contents($output['path'] . '.pending') === $leaseToken) {
+                @unlink($output['path'] . '.pending');
+            }
+            fclose($output['lock']);
+            @unlink($output['temporary']);
+        }
+    }
+
+    /** Whether the file holds what its format promises within the size limit, and now stands at the output path. */
+    private static function publish(string $temporary, string $output, string $format): bool
+    {
+        clearstatcache(true, $temporary);
+        $bytes = is_file($temporary) ? (int) filesize($temporary) : 0;
+        if ($bytes === 0 || $bytes >= SubtitleAssetPreparation::MAX_BYTES) {
+            return false;
+        }
+        $header = (string) file_get_contents($temporary, length: 4096);
+        $valid = match ($format) {
+            'vtt' => preg_match('/^(?:\xEF\xBB\xBF)?WEBVTT(?:[ \t][^\r\n]*)?(?:\r\n|\r|\n|$)/', $header) === 1,
+            'ass' => str_contains($header, '[Script Info]'),
+            'font' => in_array(substr($header, 0, 4), ["\0\1\0\0", 'OTTO', 'ttcf', 'true', 'wOFF', 'wOF2'], true),
+            default => false,
+        };
+
+        return $valid && rename($temporary, $output);
+    }
+
     /**
      * @param array<string, mixed> $data
      * @phpstan-impure

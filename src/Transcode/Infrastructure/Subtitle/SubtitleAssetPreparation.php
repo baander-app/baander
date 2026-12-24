@@ -22,7 +22,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
 
     private const int TOTAL_BYTES = 512 * 1024 * 1024;
 
-    /** How many preparations of one source may wait or run at a time. */
+    /** How many preparations of one source may wait or run at a time, each of one or more assets. */
     private const int MOST_PENDING = 4;
 
     public function __construct(
@@ -39,7 +39,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
         if ($asset->source->discTitle !== null) {
             throw new \RuntimeException('A disc title has no subtitle to prepare.');
         }
-        $format ??= $asset->sourceKind === 'font' ? 'font' : (in_array($asset->codec, ['ass', 'ssa'], true) ? 'ass' : 'vtt');
+        $format ??= $asset->sourceKind === 'font' ? 'font' : self::textFormat($asset->codec);
         if (!in_array($format, ['font', 'ass', 'vtt'], true)) {
             throw new \InvalidArgumentException('Unsupported subtitle rendition.');
         }
@@ -52,8 +52,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new \RuntimeException('Unable to create subtitle cache.');
         }
-        $identity = hash('xxh128', $asset->revision . $asset->key . $format);
-        $path = $directory . '/' . $identity . '.' . $format;
+        $path = self::path($directory, $asset->revision, $asset->key, $format);
         $lock = fopen($directory . '/prepare.lock', 'c');
         if ($lock === false) {
             throw new \RuntimeException('Unable to open subtitle cache lease.');
@@ -91,13 +90,15 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
             }
             @unlink($path . '.part');
             $this->evict();
-            if (count(glob($directory . '/*.pending') ?: []) >= self::MOST_PENDING
-                || $this->reservedBytes($this->directory . '/*/*') + self::MAX_BYTES > self::TOTAL_BYTES) {
+            $free = self::TOTAL_BYTES - $this->reservedBytes($this->directory . '/*/*') - self::MAX_BYTES;
+            if (self::pendingPasses($directory) >= self::MOST_PENDING || $free < 0) {
                 return null;
             }
-            if ($this->reservedBytes($directory . '/*') + self::MAX_BYTES > self::SOURCE_BYTES) {
+            $freeForSource = self::SOURCE_BYTES - $this->reservedBytes($directory . '/*') - self::MAX_BYTES;
+            if ($freeForSource < 0) {
                 throw new \RuntimeException('Subtitle source cache budget exceeded.');
             }
+            $alongside = array_slice(self::missingAlongside($asset, $directory), 0, intdiv(min($free, $freeForSource), self::MAX_BYTES));
             $source = $asset->source->filePath;
             $sidecar = $asset->sourceKind === 'sidecar';
             if ($sidecar) {
@@ -132,11 +133,15 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
                 'sidecar' => $sidecar,
                 'streamIndex' => $asset->streamIndex,
                 'origin' => $sidecar ? null : $asset->source->sourceTimestampOrigin,
+                'alongside' => $alongside,
             ], JSON_THROW_ON_ERROR);
-            // Persist the lease before dispatch: another request must never queue the same producer.
-            if (file_put_contents($statePath, $leaseToken) !== strlen($leaseToken)) {
-                @unlink($statePath);
-                throw new \RuntimeException('Unable to persist subtitle preparation lease.');
+            // Persist the leases before dispatch: another request must never queue the same producer.
+            $leases = [$statePath, ...array_map(static fn (array $output): string => $output['path'] . '.pending', $alongside)];
+            foreach ($leases as $lease) {
+                if (file_put_contents($lease, $leaseToken) !== strlen($leaseToken)) {
+                    self::release($leases);
+                    throw new \RuntimeException('Unable to persist subtitle preparation lease.');
+                }
             }
             if (is_resource($staleLease)) {
                 flock($staleLease, LOCK_UN);
@@ -147,7 +152,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
                 $this->bus->dispatch(new PrepareSubtitleAsset($payload), [new TransportNamesStamp(['async'])]);
                 $dispatched = true;
             } catch (\Throwable $error) {
-                @unlink($statePath);
+                self::release($leases);
                 if ($sidecar) {
                     @unlink($source);
                 }
@@ -180,6 +185,53 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
             throw new \RuntimeException('Subtitle source is unavailable.');
         }
         return implode(':', [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime'], $stat['ctime']]);
+    }
+
+    private static function textFormat(string $codec): string
+    {
+        return in_array($codec, ['ass', 'ssa'], true) ? 'ass' : 'vtt';
+    }
+
+    private static function path(string $directory, string $revision, string $key, string $format): string
+    {
+        return $directory . '/' . hash('xxh128', $revision . $key . $format) . '.' . $format;
+    }
+
+    /**
+     * The source's other text streams that nobody has prepared or is preparing. The cues of a
+     * Matroska stream lie all along the file, so the reading that writes one stream can write them all.
+     *
+     * @return list<array{streamIndex: int, format: string, path: string}>
+     */
+    private static function missingAlongside(VideoSubtitleAsset $asset, string $directory): array
+    {
+        $missing = [];
+        foreach ($asset->textStreams as $key => $stream) {
+            $format = self::textFormat($stream['codec']);
+            $path = self::path($directory, $asset->revision, $key, $format);
+            if ($key !== $asset->key && !is_file($path) && !is_file($path . '.pending') && !is_file($path . '.failed')) {
+                $missing[] = ['streamIndex' => $stream['streamIndex'], 'format' => $format, 'path' => $path];
+            }
+        }
+
+        return $missing;
+    }
+
+    /** How many preparations of the source wait or run: the leases of one share its token. */
+    private static function pendingPasses(string $directory): int
+    {
+        return (glob($directory . '/*.pending') ?: [])
+            |> (static fn (array $leases): array => array_map(static fn (string $lease): string => (string) @file_get_contents($lease), $leases))
+            |> array_unique(...)
+            |> count(...);
+    }
+
+    /** @param list<string> $leases */
+    private static function release(array $leases): void
+    {
+        foreach ($leases as $lease) {
+            @unlink($lease);
+        }
     }
 
     private function reservedBytes(string $pattern): int

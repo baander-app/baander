@@ -27,5 +27,7 @@ final readonly class VideoSubtitleAsset
         public ?string $resolvedPath = null,
         /** The language a file beside the video names, in SubtitleLanguage's form. */
         public string $language = 'und',
+        /** @var array<string, array{codec: string, streamIndex: int}> every text stream inside the source of an embedded text stream, this one included, by key */
+        public array $textStreams = [],
     ) {}
 }

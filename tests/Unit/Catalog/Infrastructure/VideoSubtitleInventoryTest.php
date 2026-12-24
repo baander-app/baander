@@ -103,6 +103,11 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertStringNotContainsString('Title', $tracks[2]['key']);
         $key = $tracks[2]['key'];
         self::assertMatchesRegularExpression('/^x[0-9a-f]{32}$/D', $key);
+        self::assertSame(
+            [['s2' => ['codec' => 'subrip', 'streamIndex' => 2], 's7' => ['codec' => 'ass', 'streamIndex' => 7]], []],
+            [$inventory->resolve($id, $scope, 's2')?->textStreams, $inventory->resolve($id, $scope, $key)?->textStreams],
+            'An embedded track names the text its reading can write besides; a file beside the video holds one.',
+        );
         foreach ($tracks as $track) {
             self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $track['listingRevision']);
         }

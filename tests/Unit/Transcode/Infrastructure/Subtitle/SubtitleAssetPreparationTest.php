@@ -43,6 +43,15 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 final class SubtitleAssetPreparationTest extends TestCase
 {
+    private const string QUALIFICATION = __DIR__ . '/../../../../Fixtures/Transcode/Subtitles/media/qualification.mkv';
+
+    private const array TEXT_STREAMS = [
+        's2' => ['codec' => 'subrip', 'streamIndex' => 2],
+        's3' => ['codec' => 'ass', 'streamIndex' => 3],
+        's4' => ['codec' => 'ass', 'streamIndex' => 4],
+        's5' => ['codec' => 'webvtt', 'streamIndex' => 5],
+    ];
+
     private string $directory;
 
     protected function setUp(): void
@@ -345,6 +354,78 @@ final class SubtitleAssetPreparationTest extends TestCase
 
         self::assertNull($preparation->prepare($asset));
         self::assertCount(1, glob($directory . '/*.vtt.pending') ?: []);
+    }
+
+    public function testOneReadingOfAVideoWritesEveryTextTrackItHolds(): void
+    {
+        $commands = [];
+        $preparation = $this->collecting($commands);
+        $path = $this->directory . '/film.mkv';
+        copy(self::QUALIFICATION, $path);
+
+        self::assertNull($preparation->prepare(self::track($path, 's2')));
+        self::assertNull($preparation->prepare(self::track($path, 's5')), 'A track whose writing waits is not queued again.');
+        self::assertCount(1, $commands);
+        new SubtitleAssetWorker()->handle($commands[0]->payload);
+
+        $marks = ['s2' => 'NATIVE MARK 1', 's3' => ',60,&H0000FFFF,', 's4' => ',60,65280,', 's5' => 'WEBVTT MARK 1'];
+        self::assertSame(array_keys(self::TEXT_STREAMS), array_keys($marks));
+        foreach ($marks as $key => $mark) {
+            $prepared = $preparation->prepare(self::track($path, $key));
+            self::assertNotNull($prepared, $key);
+            self::assertStringContainsString($mark, (string) file_get_contents($prepared), $key);
+        }
+        self::assertCount(1, $commands);
+        self::assertSame([], glob($this->directory . '/cache/*/*.{pending,part-*,failed}', GLOB_BRACE));
+    }
+
+    public function testATrackThatCannotBeReadCostsTheSelectedOneNothing(): void
+    {
+        $commands = [];
+        $preparation = $this->collecting($commands);
+        $path = $this->directory . '/film.mkv';
+        copy(self::QUALIFICATION, $path);
+        $broken = ['s99' => ['codec' => 'subrip', 'streamIndex' => 99]];
+
+        self::assertNull($preparation->prepare(self::track($path, 's2', $broken)));
+        new SubtitleAssetWorker()->handle($commands[0]->payload);
+
+        $prepared = $preparation->prepare(self::track($path, 's2', $broken));
+        self::assertNotNull($prepared);
+        self::assertStringContainsString('NATIVE MARK 1', (string) file_get_contents($prepared));
+        self::assertSame([], glob($this->directory . '/cache/*/*.{pending,part-*,failed}', GLOB_BRACE));
+    }
+
+    public function testTheOtherTracksTakeOnlyTheRoomThatIsLeftForTheSource(): void
+    {
+        $commands = [];
+        $preparation = $this->collecting($commands);
+        $streams = array_combine(
+            array_map(static fn (int $index): string => 's' . $index, range(2, 41)),
+            array_map(static fn (int $index): array => ['codec' => 'subrip', 'streamIndex' => $index], range(2, 41)),
+        );
+        $track = new VideoSubtitleAsset($this->asset()->source, 's2', 'subrip', 'embedded', 'revision', 2, textStreams: $streams);
+
+        self::assertNull($preparation->prepare($track));
+
+        $payload = json_decode($commands[0]->payload, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(range(3, 17), array_column($payload['alongside'], 'streamIndex'), 'A source may hold 256 MB, and each track may take 16.');
+        self::assertCount(16, glob($this->directory . '/cache/*/*.pending') ?: []);
+    }
+
+    public function testTheTracksOfOneReadingCountAsOnePreparation(): void
+    {
+        $commands = [];
+        $preparation = $this->collecting($commands);
+        $path = $this->directory . '/film.mkv';
+        copy(self::QUALIFICATION, $path);
+        $script = self::track($path, 's3');
+
+        self::assertNull($preparation->prepare($script));
+        self::assertCount(4, glob($this->directory . '/cache/*/*.pending') ?: []);
+        self::assertNull($preparation->prepare(new VideoSubtitleAsset($script->source, 'f8', 'ttf', 'font', 'revision', 8)));
+
+        self::assertCount(2, $commands, 'The font of a script is prepared beside it.');
     }
 
     /** @return iterable<string, array{int, int}> a source's bytes and the seconds its extraction may take */
@@ -678,6 +759,29 @@ final class SubtitleAssetPreparationTest extends TestCase
         self::assertNotNull($asset);
 
         return $asset;
+    }
+
+    /** @param list<PrepareSubtitleAsset> $commands receives what the preparation dispatches */
+    private function collecting(array &$commands): SubtitleAssetPreparation
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message) use (&$commands): Envelope {
+            $commands[] = $message;
+
+            return new Envelope($message);
+        });
+
+        return new SubtitleAssetPreparation($bus, $this->createStub(LibraryMediaFilesInterface::class), $this->directory . '/cache');
+    }
+
+    /** @param array<string, array{codec: string, streamIndex: int}> $more */
+    private static function track(string $path, string $key, array $more = []): VideoSubtitleAsset
+    {
+        static $id = new Uuid();
+        $source = new VideoSourceMetadata($id, '123456789012345678901', $path, 'film.mkv', 5, 'video/matroska', 'hash', 'matroska', 'h264', 0, [], 640, 360, 24.0, 8.0);
+        $streams = [...self::TEXT_STREAMS, ...$more];
+
+        return new VideoSubtitleAsset($source, $key, $streams[$key]['codec'], 'embedded', 'revision', $streams[$key]['streamIndex'], textStreams: $streams);
     }
 
     private static function embedded(VideoSourceMetadata $source): VideoSubtitleAsset

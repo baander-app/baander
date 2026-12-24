@@ -93,6 +93,12 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         $metadata = VideoSubtitleMetadata::fromSerialized($probe);
         $fonts = $metadata->fonts;
         $fontKeys = array_map(static fn (array $font): string => 'f' . $font['index'], $fonts);
+        $textStreams = [];
+        foreach ($metadata->tracks as $stream) {
+            if ($stream['isText']) {
+                $textStreams['s' . $stream['index']] = ['codec' => $stream['codec'], 'streamIndex' => $stream['index']];
+            }
+        }
         foreach ($metadata->tracks as $stream) {
             $key = 's' . $stream['index'];
             $inventory[$key] = [
@@ -111,6 +117,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     listingRevision: $sourceRevision,
                     sourceFingerprint: $sourceObservation['fingerprint'],
                     sourceRevision: $sourceRevision,
+                    textStreams: $stream['isText'] ? $textStreams : [],
                 ),
             ];
         }

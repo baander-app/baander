@@ -36,7 +36,10 @@ final class FFmpegArguments
         return [...$arguments, '-map', '0:' . $streamIndex, '-vn', '-an', '-c:s', 'webvtt', ...self::CUES_FROM_THE_START, '-f', 'webvtt', $outputPath];
     }
 
-    /** @return list<string> */
+    /**
+     * @param list<array{streamIndex: int, format: string, path: string}> $alongside other streams of a video to write in the same reading
+     * @return list<string>
+     */
     public static function subtitleAssetExtraction(
         string $sourcePath,
         ?int $streamIndex,
@@ -46,6 +49,7 @@ final class FFmpegArguments
         bool $sidecar,
         ?float $sourceTimestampOrigin = null,
         string $ffmpegPath = '/usr/bin/ffmpeg',
+        array $alongside = [],
     ): array {
         if (!in_array($format, ['vtt', 'ass', 'font'], true)
             || (!$sidecar && ($streamIndex === null || $streamIndex < 0))) {
@@ -54,7 +58,7 @@ final class FFmpegArguments
         if (!$sidecar || $format === 'font') {
             return self::subtitleAssetsExtraction(
                 VideoSourceInput::file($sourcePath),
-                [['streamIndex' => (int) $streamIndex, 'format' => $format, 'path' => $outputPath]],
+                [['streamIndex' => (int) $streamIndex, 'format' => $format, 'path' => $outputPath], ...$alongside],
                 $sourceTimestampOrigin,
                 $ffmpegPath,
             );
