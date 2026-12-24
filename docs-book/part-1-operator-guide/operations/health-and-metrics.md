@@ -100,6 +100,11 @@ The pooler tries a login every second, so queries work again about a second afte
 PostgreSQL does. In a test that took the database host off the network, `/live` went
 unanswered for about 11 seconds, then answered again while the outage went on.
 
+The timers behind live updates, watch parties and playback commands query PostgreSQL
+at least once a second. During an outage each logs its first failure with the
+exception, then one error a minute, and a notice when it works again; the `failures`
+field counts the failed runs.
+
 No bound covers a PostgreSQL that keeps its connections open and stops working, such
 as a paused container: a query sent to it waits until it resumes, and holds its web
 worker for as long.

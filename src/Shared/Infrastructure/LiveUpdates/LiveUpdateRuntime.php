@@ -13,6 +13,7 @@ use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Application\Port\WorkerTimerInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Logging\PollingQueryLogFilter;
+use App\Shared\Infrastructure\Logging\TickFailureLog;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use Psr\Log\LoggerInterface;
 use Swoole\Timer;
@@ -58,6 +59,8 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
     private int $readErrorCount = 0;
     /** @var array<string, true> */
     private array $reading = [];
+    private readonly TickFailureLog $projections;
+    private readonly TickFailureLog $reads;
 
     public function __construct(
         private readonly LiveSnapshotReader $reader,
@@ -68,7 +71,18 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
         private readonly CoWrapper $coWrapper,
         private readonly ServerDrainStateInterface $drain,
         private readonly ServicePoolContainer $servicePools,
-    ) {}
+    ) {
+        $this->projections = new TickFailureLog(
+            $logger,
+            'Live revision projection failed; committed changes remain pending.',
+            'Live revision projection works again.',
+        );
+        $this->reads = new TickFailureLog(
+            $logger,
+            'Live authorization or revision read failed; the prior baseline is retained.',
+            'Live authorization and revision reads work again.',
+        );
+    }
 
     public static function getSubscribedEvents(): array
     {
@@ -186,10 +200,11 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
             }
             $this->publicationFailed = false;
             $this->lastSuccessfulProjectionCheck = microtime(true);
+            $this->projections->succeeded();
         } catch (\Throwable $error) {
             $this->publicationFailed = true;
             ++$this->projectionErrorCount;
-            $this->logger->error('Live revision projection failed; committed changes remain pending.', ['exception' => $error]);
+            $this->projections->failed($error);
             foreach ($this->connections as $fd => $state) {
                 if (($health = $state->failed()) !== null) {
                     $this->deliver($fd, $health);
@@ -218,9 +233,13 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
             }
             $keys = array_keys($principals);
             $count = count($keys);
+            $errorsBefore = $this->readErrorCount;
             for ($n = 0; $n < min(32, $count); ++$n) {
                 $key = $keys[($this->cursor + $n) % $count];
                 $this->observe(Uuid::fromString($key), $principals[$key]);
+            }
+            if ($count > 0 && $this->readErrorCount === $errorsBefore) {
+                $this->reads->succeeded();
             }
             foreach ($this->connections as $fd => $state) {
                 if (($health = $state->heartbeat()) !== null) {
@@ -257,7 +276,7 @@ final class LiveUpdateRuntime implements LiveSubscriptions, EventSubscriberInter
             return;
         } catch (\Throwable $error) {
             ++$this->readErrorCount;
-            $this->logger->error('Live authorization or revision read failed; the prior baseline is retained.', ['exception' => $error]);
+            $this->reads->failed($error);
             foreach ($states as $fd => $state) {
                 if (($this->connections[$fd] ?? null) === $state && ($health = $state->failed()) !== null) {
                     $this->deliver($fd, $health);

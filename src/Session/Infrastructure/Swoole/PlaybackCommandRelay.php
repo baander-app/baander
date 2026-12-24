@@ -10,6 +10,7 @@ use App\Session\Application\Port\PlaybackOperation;
 use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Application\Port\WorkerTimerInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Logging\TickFailureLog;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use Psr\Log\LoggerInterface;
 use Swoole\Timer;
@@ -25,14 +26,21 @@ final class PlaybackCommandRelay implements EventSubscriberInterface, WorkerTime
     private ?int $timerId = null;
     private bool $ticking = false;
     private int $bindingGeneration = 0;
+    private readonly TickFailureLog $failures;
 
     public function __construct(
         private readonly PlaybackCoordinationInterface $playback,
         private readonly WebSocketPusher $pusher,
         private readonly CoWrapper $coWrapper,
         private readonly ServerDrainStateInterface $drain,
-        private readonly LoggerInterface $logger,
-    ) {}
+        LoggerInterface $logger,
+    ) {
+        $this->failures = new TickFailureLog(
+            $logger,
+            'Playback command replay failed; committed commands remain available for retry.',
+            'Playback command replay works again.',
+        );
+    }
 
     public static function getSubscribedEvents(): array
     {
@@ -95,6 +103,7 @@ final class PlaybackCommandRelay implements EventSubscriberInterface, WorkerTime
             return;
         }
         $this->ticking = true;
+        $failed = false;
         try {
             foreach ($this->connections as $fd => $connection) {
                 try {
@@ -111,8 +120,12 @@ final class PlaybackCommandRelay implements EventSubscriberInterface, WorkerTime
                         $this->recordDigestIfCurrent($fd, $connection['generation'], $digest);
                     }
                 } catch (\Throwable $error) {
-                    $this->logger->error('Playback command replay failed; committed commands remain available for retry.', ['exception' => $error]);
+                    $failed = true;
+                    $this->failures->failed($error);
                 }
+            }
+            if ($this->connections !== [] && !$failed) {
+                $this->failures->succeeded();
             }
         } finally {
             $this->ticking = false;

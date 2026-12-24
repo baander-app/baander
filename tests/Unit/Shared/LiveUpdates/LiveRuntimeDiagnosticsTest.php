@@ -17,7 +17,11 @@ use App\Shared\Infrastructure\LiveUpdates\LiveUpdateRuntime;
 use App\Shared\Infrastructure\Swoole\Control\Operation\DebugStatsOperation;
 use App\Shared\Infrastructure\Swoole\SwoolePoolStatsProvider;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Swoole\Coroutine;
 use Swoole\WebSocket\Server;
@@ -73,6 +77,39 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
 
         self::assertSame(['received' => 27], $stats['requests']);
         self::assertSame(['received' => null], $this->statsOperation($runtime, [])->handle([])['requests']);
+    }
+
+    public function testAnOutageLogsOneRecordPerTimerAndItsRecoveryAnother(): void
+    {
+        $reader = $this->createStub(LiveSnapshotReader::class);
+        $reader->method('read')->willReturnCallback(fn (): LiveSnapshot => $this->failRead
+            ? throw new \RuntimeException('Unavailable revision read.')
+            : new LiveSnapshot([LiveFamily::Catalog], str_repeat('a', 16), ['catalog:user:principal' => '1'], new LivePipelineHealth(null)));
+        $projector = $this->createStub(LiveChangeProjector::class);
+        $projector->method('project')->willReturnCallback(fn (): int => $this->failProjection ? throw new \RuntimeException('Unavailable projection.') : 0);
+        $records = new TestHandler();
+        [$runtime, , $registry] = $this->runtime($reader, $projector, new Logger('test', [$records]));
+        $principal = Uuid::v7();
+        $registry->addConnection(7, $principal->toString(), 0, 'runtime-token');
+
+        \Swoole\Coroutine\run(function () use ($runtime, $principal): void {
+            $runtime->subscribe(7, $principal, true);
+            foreach ([true, true, true, false, false] as $down) {
+                $this->failRead = $this->failProjection = $down;
+                $runtime->reconcile();
+                $runtime->project();
+            }
+        });
+
+        self::assertSame(
+            [
+                ['ERROR', 'Live authorization or revision read failed; the prior baseline is retained.', 1],
+                ['ERROR', 'Live revision projection failed; committed changes remain pending.', 1],
+                ['NOTICE', 'Live authorization and revision reads work again.', 3],
+                ['NOTICE', 'Live revision projection works again.', 3],
+            ],
+            array_map(static fn (LogRecord $record): array => [$record->level->getName(), $record->message, $record->context['failures']], $records->getRecords()),
+        );
     }
 
     public function testProgressAndFailuresRemainVisibleWithoutInventingCurrentBacklog(): void
@@ -197,7 +234,7 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
     }
 
     /** @return array{LiveUpdateRuntime, LiveFrameSender, WebSocketConnectionRegistry} */
-    private function runtime(LiveSnapshotReader $reader, LiveChangeProjector $projector): array
+    private function runtime(LiveSnapshotReader $reader, LiveChangeProjector $projector, LoggerInterface $logger = new NullLogger()): array
     {
         $pools = new ServicePoolContainer([]);
         $wrapper = new CoWrapper($pools, new SwooleBridge());
@@ -210,6 +247,6 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
         $registry = WebSocketConnectionRegistry::create(32, 64);
         $drain = $this->createStub(ServerDrainStateInterface::class);
         $drain->method('isDraining')->willReturn(false);
-        return [new LiveUpdateRuntime($reader, $projector, $registry, $sender, new NullLogger(), $wrapper, $drain, $pools), $sender, $registry];
+        return [new LiveUpdateRuntime($reader, $projector, $registry, $sender, $logger, $wrapper, $drain, $pools), $sender, $registry];
     }
 }

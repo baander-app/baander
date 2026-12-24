@@ -12,7 +12,11 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Swoole\Event;
 use Swoole\Timer;
@@ -26,6 +30,8 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 final class PlaybackCommandRelayTest extends TestCase
 {
+    private int $failuresLeft = 3;
+
     protected function tearDown(): void
     {
         Timer::clearAll();
@@ -106,6 +112,33 @@ final class PlaybackCommandRelayTest extends TestCase
         \Swoole\Coroutine\run($relay->tick(...));
     }
 
+    public function testAConnectionThatKeepsFailingBesideAWorkingOneIsLoggedOnceUntilItWorksAgain(): void
+    {
+        $broken = new Uuid();
+        $playback = $this->createStub(PlaybackCoordinationInterface::class);
+        $playback->method('execute')->willReturnCallback(function (Uuid $owner) use ($broken): array {
+            return $owner->equals($broken) && $this->failuresLeft-- > 0 ? throw new \RuntimeException('Database gone.') : ['revision' => 7, 'commands' => []];
+        });
+        $server = $this->createStub(Server::class);
+        $server->method('isEstablished')->willReturn(true);
+        $server->method('push')->willReturn(true);
+        $records = new TestHandler();
+        $relay = $this->relay($playback, $server, logger: new Logger('test', [$records]));
+        $relay->bind(1, $broken);
+        $relay->bind(2, new Uuid());
+
+        \Swoole\Coroutine\run(static function () use ($relay): void {
+            foreach (range(1, 5) as $_) {
+                $relay->tick();
+            }
+        });
+
+        self::assertSame(
+            [['ERROR', 1], ['NOTICE', 3]],
+            array_map(static fn (LogRecord $record): array => [$record->level->getName(), $record->context['failures']], $records->getRecords()),
+        );
+    }
+
     public function testTaskWorkerStartsNoReplayTimer(): void
     {
         $server = $this->createStub(Server::class);
@@ -115,12 +148,12 @@ final class PlaybackCommandRelayTest extends TestCase
         self::assertSame(0, Timer::stats()['num']);
     }
 
-    private function relay(PlaybackCoordinationInterface $playback, Server $server, bool $draining = false): PlaybackCommandRelay
+    private function relay(PlaybackCoordinationInterface $playback, Server $server, bool $draining = false, LoggerInterface $logger = new NullLogger()): PlaybackCommandRelay
     {
         $pusher = new WebSocketPusher(WebSocketConnectionRegistry::create(32, 64), new JsonEncoder());
         $pusher->setServer($server);
         $drain = $this->createStub(ServerDrainStateInterface::class);
         $drain->method('isDraining')->willReturn($draining);
-        return new PlaybackCommandRelay($playback, $pusher, new CoWrapper(new ServicePoolContainer([]), new SwooleBridge()), $drain, new NullLogger());
+        return new PlaybackCommandRelay($playback, $pusher, new CoWrapper(new ServicePoolContainer([]), new SwooleBridge()), $drain, $logger);
     }
 }

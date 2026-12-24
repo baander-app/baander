@@ -17,6 +17,7 @@ use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Application\Port\WorkerTimerInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Logging\PollingQueryLogFilter;
+use App\Shared\Infrastructure\Logging\TickFailureLog;
 use Closure;
 use Psr\Log\LoggerInterface;
 use Swoole\Timer;
@@ -68,6 +69,8 @@ final class PartyRoomReconciler implements EventSubscriberInterface, WorkerTimer
     /** @var array<string, int> by party ID: the revision last sent to the party's room */
     private array $sent = [];
 
+    private readonly TickFailureLog $failures;
+
     /** The container passes the CoWrapper and the drain state; they are optional only for tests. */
     public function __construct(
         private readonly PartySessionPortInterface $sessions,
@@ -80,6 +83,11 @@ final class PartyRoomReconciler implements EventSubscriberInterface, WorkerTimer
         private readonly ?CoWrapper $coWrapper = null,
         private readonly ?ServerDrainStateInterface $drain = null,
     ) {
+        $this->failures = new TickFailureLog(
+            $logger,
+            'Party room reconciliation failed; the next tick runs it again.',
+            'Party room reconciliation works again.',
+        );
     }
 
     public static function getSubscribedEvents(): array
@@ -141,8 +149,9 @@ final class PartyRoomReconciler implements EventSubscriberInterface, WorkerTimer
         try {
             $this->dropDepartedSockets();
             $this->sendNewRevisions();
+            $this->failures->succeeded();
         } catch (\Throwable $e) {
-            $this->logger->error('Party room reconciliation failed; the next tick runs it again.', ['exception' => $e]);
+            $this->failures->failed($e);
         } finally {
             $this->ticking = false;
         }
