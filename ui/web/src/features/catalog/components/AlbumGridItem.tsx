@@ -2,8 +2,8 @@ import { Button } from '@/shared/components/ui/button'
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
-import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { AlbumContextMenu } from './menus/AlbumContextMenu'
+import { useSelectOrPlay } from '../hooks/use-select-or-play'
 import { usePlayAlbum } from '../hooks/use-play-album'
 import { ContentText } from '@/shared/typography'
 
@@ -74,23 +74,16 @@ interface AlbumGridItemProps {
 
 export function AlbumGridItem({ publicId, title, language, artistName, imageUrl }: AlbumGridItemProps) {
   const { src } = useImageBlob(imageUrl)
-  const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
   const { playAlbum } = usePlayAlbum()
 
-  const handleClick = useCallback(() => {
-    setSelectedItem({ type: 'album', publicId })
-  }, [publicId, setSelectedItem])
-
-  const handleDoubleClick = useCallback(() => {
-    playAlbum(publicId, title)
-  }, [publicId, title, playAlbum])
+  const play = useCallback(() => playAlbum(publicId, title), [publicId, title, playAlbum])
+  const clicks = useSelectOrPlay('album', publicId, play)
 
   return (
     <AlbumContextMenu album={{ publicId, title, artistName }}>
       <CardButton
         type="button"
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
+        {...clicks}
       >
       {/* Cover */}
       <CoverArea>

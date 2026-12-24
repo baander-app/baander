@@ -1,8 +1,8 @@
 import { Button } from '@/shared/components/ui/button'
 import styled from 'styled-components'
 import { useCallback } from 'react'
-import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { ArtistContextMenu } from './menus/ArtistContextMenu'
+import { useSelectOrPlay } from '../hooks/use-select-or-play'
 import { usePlayArtist } from '../hooks/use-play-artist'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -65,23 +65,16 @@ interface ArtistGridItemProps {
 }
 
 export function ArtistGridItem({ publicId, name, albumCount }: ArtistGridItemProps) {
-  const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
   const { playArtist } = usePlayArtist()
 
-  const handleClick = useCallback(() => {
-    setSelectedItem({ type: 'artist', publicId })
-  }, [publicId, setSelectedItem])
-
-  const handleDoubleClick = useCallback(() => {
-    playArtist(publicId, name)
-  }, [publicId, name, playArtist])
+  const play = useCallback(() => playArtist(publicId, name), [publicId, name, playArtist])
+  const clicks = useSelectOrPlay('artist', publicId, play)
 
   return (
     <ArtistContextMenu artist={{ publicId, name }}>
       <CardButton
         type="button"
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
+        {...clicks}
       >
       <CoverArea>
         <Placeholder>
