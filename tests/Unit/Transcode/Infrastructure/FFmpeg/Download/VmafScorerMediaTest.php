@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg\Download;
 use App\Transcode\Application\DTO\LibplaceboDevice;
 use App\Transcode\Application\DTO\ScoreBasis;
 use App\Transcode\Application\DTO\VmafModel;
+use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\FFmpeg\Download\Chunk;
 use App\Transcode\Infrastructure\FFmpeg\Download\ChunkRate;
 use App\Transcode\Infrastructure\FFmpeg\Download\DownloadCommandBuilder;
@@ -16,6 +17,7 @@ use App\Transcode\Infrastructure\FFmpeg\Download\LibplaceboChain;
 use App\Transcode\Infrastructure\FFmpeg\Download\VmafScorer;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -122,6 +124,33 @@ final class VmafScorerMediaTest extends TestCase
         self::assertGreaterThanOrEqual($score($conversion) - 1.0, $score($source));
     }
 
+    /** @return iterable<string, array{bool, ?string, float}> whether the sample keeps HDR, its tier and the least it scores */
+    public static function samplesOfALargerSource(): iterable
+    {
+        yield 'HDR at a tier' => [true, '1080p', 90.0];
+        yield 'SDR at the source size' => [false, null, 90.0];
+        yield 'SDR at a tier' => [false, '1080p', 75.0];
+    }
+
+    #[DataProvider('samplesOfALargerSource')]
+    public function testAFineSampleKeepsItsScoreWhenLibplaceboToneMapsTheSourceAndBothAreScaled(bool $hdr, ?string $tier, float $least): void
+    {
+        $source = $this->hdrSource('testsrc2=s=2560x1440:r=24:d=0.5');
+        $input = VideoSourceInput::file($source);
+        $sample = new Chunk(0, 0, 12, 500_000);
+        $video = new DownloadVideo(
+            $input, self::libraryProbe($source), new HdrSideDataProbe()->probe($input), self::softwareEncoder('libx265'), $hdr ? 10 : 8, $hdr,
+            $tier === null ? null : QualityTier::fromString($tier), libplacebo: $hdr ? null : self::lavapipe(),
+        );
+        $encoded = $this->work . '/sample.mp4';
+        $result = ProcessExecutor::exec(new DownloadCommandBuilder()->chunk($video, $sample, ChunkRate::quality(12.0), $encoded, 2), 300);
+        self::assertSame(0, $result['code'], $result['error']);
+
+        $scores = new VmafScorer()->score($video, $sample, $encoded, VmafModel::Desktop, $hdr ? self::lavapipe() : null) ?? self::fail('The scorer stopped.');
+
+        self::assertGreaterThan($least, self::mean($scores));
+    }
+
     /** @return list<float> */
     private function score(DownloadVideo $video, float $quality, VmafModel $model): array
     {
@@ -201,12 +230,12 @@ final class VmafScorerMediaTest extends TestCase
         return new LibplaceboDevice('lavapipe', 'llvmpipe (LLVM 19.1.7, 256 bits)', '', ['libx264' => [8], 'libx265' => [8, 10]]);
     }
 
-    /** Two seconds of 10-bit HEVC at BT.2020 PQ, its frames carrying HDR10 metadata. */
-    private function hdrSource(): string
+    /** A clip of 10-bit HEVC at BT.2020 PQ, two seconds long unless its picture says otherwise, its frames carrying HDR10 metadata. */
+    private function hdrSource(string $picture = 'testsrc2=s=320x180:r=24:d=2'): string
     {
         $path = $this->work . '/source-pq.mp4';
         self::ffmpeg([
-            '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=2',
+            '-f', 'lavfi', '-i', $picture,
             '-vf', 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv',
             '-pix_fmt', 'yuv420p10le', '-c:v', 'libx265', '-preset', 'ultrafast', '-g', '24',
             '-x265-params', sprintf('log-level=error:hdr10=1:master-display=%s:max-cll=1000,400', self::MASTERING_DISPLAY),

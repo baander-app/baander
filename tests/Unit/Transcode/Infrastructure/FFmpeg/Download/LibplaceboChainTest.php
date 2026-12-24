@@ -126,11 +126,11 @@ final class LibplaceboChainTest extends TestCase
         $command = self::scoring($video, self::lavapipe());
         $toSdr = 'sidedata=mode=delete:type=DYNAMIC_HDR_PLUS,sidedata=mode=delete:type=DOVI_METADATA,'
             . 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL,'
-            . 'libplacebo=w=1920:h=1080:downscaler=bicubic:upscaler=bicubic:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:apply_dolbyvision=0:peak_detect=0';
+            . 'libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:apply_dolbyvision=0:peak_detect=0';
 
         self::assertSame(['-init_hw_device', 'vulkan=pl:llvmpipe', '-filter_hw_device', 'pl'], array_slice($command, 7, 4));
-        self::assertStringStartsWith('[1:v:0]' . $toSdr . ',settb=1/25', self::graph($command));
-        self::assertStringContainsString('trim=end_frame=480,' . $toSdr . ',settb=1/25', self::graph($command));
+        self::assertStringStartsWith('[1:v:0]scale=1920:1080:flags=bicubic,' . $toSdr . ',settb=1/25', self::graph($command));
+        self::assertStringContainsString('trim=end_frame=480,scale=1920:1080:flags=bicubic,' . $toSdr . ',settb=1/25', self::graph($command));
         self::assertStringNotContainsString('zscale', self::graph($command));
         self::assertStringContainsString('zscale', self::graph(self::scoring($video, null)), 'Without a scoring device the software chain tone-maps both copies.');
     }
@@ -139,8 +139,8 @@ final class LibplaceboChainTest extends TestCase
     {
         $graph = self::graph(self::scoring(self::video(self::profile5(1920, 1080), self::software('libx265', 'hevc'), 10, true, self::lavapipe()), self::lavapipe()));
 
-        self::assertMatchesRegularExpression('/\[0:V:0\]trim=end_frame=480,libplacebo=colorspace=bt2020nc:[^,]*:apply_dolbyvision=1:peak_detect=0,sidedata=mode=delete:type=DYNAMIC_HDR_PLUS/', $graph);
-        self::assertStringStartsWith('[1:v:0]sidedata=mode=delete:type=DYNAMIC_HDR_PLUS', $graph);
+        self::assertMatchesRegularExpression('/\[0:V:0\]trim=end_frame=480,scale=1920:1080:flags=bicubic,libplacebo=colorspace=bt2020nc:[^,]*:apply_dolbyvision=1:peak_detect=0,sidedata=mode=delete:type=DYNAMIC_HDR_PLUS/', $graph);
+        self::assertStringStartsWith('[1:v:0]scale=1920:1080:flags=bicubic,sidedata=mode=delete:type=DYNAMIC_HDR_PLUS', $graph);
     }
 
     public function testAnSdrSampleOfAProfile5SourceIsScoredAgainstTheSourceThroughTheEncodesOwnLibplaceboFilter(): void
@@ -149,10 +149,17 @@ final class LibplaceboChainTest extends TestCase
 
         self::assertSame('vulkan=pl:llvmpipe', $command[8]);
         self::assertStringContainsString(
-            '[0:V:0]trim=end_frame=480,libplacebo=w=1920:h=1080:downscaler=bicubic:upscaler=bicubic:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:apply_dolbyvision=1:peak_detect=0,settb=1/25',
+            '[0:V:0]trim=end_frame=480,libplacebo=' . self::SDR . ':format=yuv420p:apply_dolbyvision=1:peak_detect=0,scale=1920:1080:flags=bicubic,settb=1/25',
             self::graph($command),
         );
-        self::assertStringStartsWith('[1:v:0]settb=1/25', self::graph($command));
+        self::assertStringStartsWith('[1:v:0]scale=1920:1080:flags=bicubic,settb=1/25', self::graph($command));
+
+        $shrunk = self::scoring(self::video(self::profile5(3840, 2160), self::software('libx264', 'h264'), 8, false, self::lavapipe(), QualityTier::fromString('720p')), null);
+        self::assertStringContainsString(
+            '[0:V:0]trim=end_frame=480,libplacebo=w=1920:h=1080:downscaler=catmull_rom:upscaler=catmull_rom:' . self::SDR . ':format=yuv420p',
+            self::graph($shrunk),
+            'libplacebo scales the source too when it scaled the sample.',
+        );
     }
 
     /** @return non-empty-list<string> */

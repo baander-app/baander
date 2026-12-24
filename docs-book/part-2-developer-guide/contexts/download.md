@@ -122,7 +122,7 @@ The storage in use is the reservations of the admitted conversions and the bytes
 
 `SampleEncoder` encodes one sample for each 150 seconds of the title, at least 32 and at most 48, of about 4 seconds each and in whole GOPs. A title too short for 32 is sampled whole. A few long samples of the same total length miss the size by more, because a title's bitrate changes with its scenes. Their positions are evenly spaced from an offset that the content hash gives, so the same file is sampled in the same places. The estimated video size is the source's own video bytes times the ratio of encoded to source bytes over the samples. That ratio carries the source's changes of bitrate over the whole title, which a plain average of the samples would miss. The audio is predicted from its rates; a copied track's rate comes from its container or, where that states none, from its packets in five stretches of the title (`CopiedAudioRate`). Neither the subtitle tracks nor a burned-in subtitle is part of an estimate. The purge deletes estimates that ended more than 30 days ago.
 
-`VmafScorer` compares every fifth frame of the samples with the source and answers a mean and the fifth percentile. The model follows the device's screen class:
+`VmafScorer` compares every fifth frame of the samples with the source and answers a mean and the fifth percentile. Both pictures reach the model's display height by the same kind of scaling: libplacebo scales in linear light and FFmpeg's `scale` filter does not, and a picture scaled the other way would lose points for that alone. The model follows the device's screen class:
 
 | Model | Screen classes | Assumed viewing distance |
 |-------|----------------|--------------------------|

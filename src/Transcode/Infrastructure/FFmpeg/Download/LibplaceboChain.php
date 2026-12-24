@@ -42,7 +42,7 @@ final class LibplaceboChain
      * @param ?array{int, int} $frame the frame it scales to, null to keep the input's
      * @param bool $applyDolbyVision whether the RPU reshapes the picture: a profile 5 picture has no other
      *        colours, while a profile 7 or 8 base layer is encoded as it is
-     * @param string $scaler libplacebo's scaler preset for both directions
+     * @param string $scaler libplacebo's scaler preset for both directions; its `bicubic` is a B-spline, which blurs
      */
     public static function filter(bool $hdr, string $format, ?array $frame = null, bool $applyDolbyVision = true, string $scaler = 'lanczos'): string
     {

@@ -26,11 +26,13 @@ use RuntimeException;
  * one time base: libvmaf's frame sync pairs frames by timestamp, and a source timed in milliseconds
  * would otherwise pair an encoded frame with the source frame before it. The source
  * is deinterlaced as the encode deinterlaces it. An HDR source of an SDR sample is tone-mapped as the
- * encode tone-maps it, by libplacebo when the encode ran it.
+ * encode tone-maps it, by libplacebo when the encode ran it. libplacebo scales in linear light and
+ * swscale does not, which VMAF would count as a loss, so libplacebo scales the source only when it
+ * scaled the sample.
  *
  * A sample that keeps HDR is tone-mapped to SDR with its source, because the models are trained on
- * SDR; its score approximates the HDR picture. libplacebo does it on the scoring device, scaling in
- * the same pass, after both copies lose their static and dynamic HDR metadata and their Dolby Vision
+ * SDR; its score approximates the HDR picture. libplacebo does it on the scoring device at the scoring
+ * frame, after both copies lose their static and dynamic HDR metadata and their Dolby Vision
  * metadata, so both take one tone curve; a profile 5 source is first reshaped as the encode reshapes
  * it, on the encode's device when no scoring device is named. Without a device, the software chain
  * tone-maps both.
@@ -110,15 +112,19 @@ final readonly class VmafScorer
         $profile5 = $video->picture->profile5();
         $device = self::device($video, $scoring);
         $toneMap = DownloadCommandBuilder::toneMap($video) ?? '';
+        $scale = sprintf('scale=%d:%d:flags=bicubic', ...$frame);
         [$reference, $distorted] = match (true) {
             $video->hdr && $device !== null => [
-                [...$source, $profile5 ? LibplaceboChain::filter(true, 'yuv420p10le') : '', self::scoringToneMap($frame)],
-                [self::scoringToneMap($frame)],
+                [...$source, $scale, $profile5 ? LibplaceboChain::filter(true, 'yuv420p10le') : '', self::scoringToneMap()],
+                [$scale, self::scoringToneMap()],
             ],
-            $device !== null => [[...$source, LibplaceboChain::filter(false, 'yuv420p', $frame, $profile5, 'bicubic')], []],
-            default => [[...$source, $toneMap], [$video->hdr ? $toneMap : '']],
+            $device !== null => [
+                [...$source, LibplaceboChain::filter(false, 'yuv420p', $video->scales() ? $frame : null, $profile5, 'catmull_rom'), $scale],
+                [$scale],
+            ],
+            default => [[...$source, $toneMap, $scale], [$video->hdr ? $toneMap : '', $scale]],
         };
-        $fit = sprintf('settb=1/25,setpts=N,scale=%d:%d:flags=bicubic,setsar=1,format=yuv420p', ...$frame);
+        $pair = 'settb=1/25,setpts=N,setsar=1,format=yuv420p';
         $command = [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
             ...($device === null ? [] : LibplaceboChain::device($device->vaapiDevice)),
@@ -126,8 +132,8 @@ final readonly class VmafScorer
             ...FFmpegArguments::inputClause($encoded, FFmpegInputKind::DownloadChunk),
             '-filter_complex', sprintf(
                 '[1:v:0]%s[distorted];[0:V:0]%s[reference];[distorted][reference]libvmaf=model=version=%s:n_subsample=%d:shortest=1:log_fmt=json:log_path=%s',
-                SourceInputClauses::chain([...$distorted, $fit]),
-                SourceInputClauses::chain([...$reference, $fit]),
+                SourceInputClauses::chain([...$distorted, $pair]),
+                SourceInputClauses::chain([...$reference, $pair]),
                 $model->value,
                 self::SUBSAMPLE,
                 self::log($encoded),
@@ -152,18 +158,16 @@ final readonly class VmafScorer
     }
 
     /**
-     * libplacebo's tone map of an HDR copy to SDR at the scoring frame, after the copy loses the
-     * metadata that would give it a tone curve of its own.
-     *
-     * @param array{int, int} $frame
+     * libplacebo's tone map of an HDR copy to SDR, after the copy loses the metadata that would give it
+     * a tone curve of its own.
      */
-    private static function scoringToneMap(array $frame): string
+    private static function scoringToneMap(): string
     {
         return SourceInputClauses::chain([
             'sidedata=mode=delete:type=DYNAMIC_HDR_PLUS',
             'sidedata=mode=delete:type=DOVI_METADATA',
             VideoFilterBuilder::HDR_METADATA_DELETION,
-            LibplaceboChain::filter(false, 'yuv420p', $frame, applyDolbyVision: false, scaler: 'bicubic'),
+            LibplaceboChain::filter(false, 'yuv420p', applyDolbyVision: false),
         ]);
     }
 
