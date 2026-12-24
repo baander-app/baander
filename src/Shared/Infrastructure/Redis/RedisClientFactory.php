@@ -19,7 +19,8 @@ use Throwable;
  *
  * Pool health is maintained via ping validation on idle connections,
  * idle timeout eviction, and orphan reclamation for checked-out connections
- * whose coroutine has exited.
+ * whose coroutine has exited. A connection whose last borrow ended without an
+ * error less than TRUST_SECONDS ago is reused without a ping.
  *
  * Every connection carries a connect timeout and a read timeout of
  * TIMEOUT_SECONDS, so a Redis that accepts connections but does not answer
@@ -32,10 +33,13 @@ class RedisClientFactory
     /** Connect timeout and read timeout, in seconds, of every connection this factory opens. */
     public const float TIMEOUT_SECONDS = 1.0;
 
+    /** How long after its last answer an idle connection is reused without a ping. */
+    public const float TRUST_SECONDS = 1.0;
+
     /** @var array{host: string, port: int, user: string|null, password: string|null} */
     private readonly array $parsed;
 
-    /** @var list<array{redis: Redis, idleSince: float}> Idle connections ready for reuse */
+    /** @var list<array{redis: Redis, idleSince: float, answered: bool}> Idle connections, and whether the last use of each ended without an error */
     private array $idle = [];
 
     /** @var array<int, Redis> Connections checked out, keyed by spl_object_id */
@@ -111,10 +115,14 @@ class RedisClientFactory
     public function borrow(callable $callback): mixed
     {
         $redis = $this->checkoutRaw();
+        $answered = false;
         try {
-            return $callback($redis);
+            $result = $callback($redis);
+            $answered = true;
+
+            return $result;
         } finally {
-            $this->returnConnection($redis);
+            $this->returnConnection($redis, $answered);
         }
     }
 
@@ -141,16 +149,16 @@ class RedisClientFactory
 
     /**
      * Returns a connection to the idle pool (called by ManagedRedisConnection::release() or borrow()).
+     *
+     * @param bool $answered whether its last use ended without an error; otherwise the next checkout pings it first
      */
-    public function returnConnection(Redis $redis): void
+    public function returnConnection(Redis $redis, bool $answered = false): void
     {
         // Remove from checked-out tracking
         $oid = spl_object_id($redis);
         unset($this->checkedOut[$oid], $this->checkoutCids[$oid]);
 
-        // Skip validation on return — connection just completed a successful operation.
-        // Validation happens on checkout from idle pool.
-        $this->idle[] = ['redis' => $redis, 'idleSince' => microtime(true)];
+        $this->idle[] = ['redis' => $redis, 'idleSince' => microtime(true), 'answered' => $answered];
     }
 
     /**
@@ -202,12 +210,13 @@ class RedisClientFactory
             $redis = $entry['redis'];
 
             // Evict if idle too long
-            if (($now - $entry['idleSince']) >= $this->idleTimeoutSeconds) {
+            $idleSeconds = $now - $entry['idleSince'];
+            if ($idleSeconds >= $this->idleTimeoutSeconds) {
                 $this->closeConnection($redis);
                 continue;
             }
 
-            if ($this->validateConnection($redis)) {
+            if (($entry['answered'] && $idleSeconds < self::TRUST_SECONDS) || $this->validateConnection($redis)) {
                 $oid = spl_object_id($redis);
                 $this->checkedOut[$oid] = $redis;
                 $this->checkoutCids[$oid] = $cid;
@@ -238,7 +247,7 @@ class RedisClientFactory
                 $redis = $this->checkedOut[$oid] ?? null;
                 unset($this->checkedOut[$oid], $this->checkoutCids[$oid]);
                 if ($redis !== null) {
-                    $this->idle[] = ['redis' => $redis, 'idleSince' => microtime(true)];
+                    $this->idle[] = ['redis' => $redis, 'idleSince' => microtime(true), 'answered' => false];
                 }
             }
         }

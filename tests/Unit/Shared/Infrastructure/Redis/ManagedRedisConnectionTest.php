@@ -127,7 +127,7 @@ final class ConnectionReturnSpy extends RedisClientFactory
         // Bypass parent constructor — we only need returnConnection()
     }
 
-    public function returnConnection(Redis $redis): void
+    public function returnConnection(Redis $redis, bool $answered = false): void
     {
         $this->returnCount++;
         $this->returned[] = $redis;

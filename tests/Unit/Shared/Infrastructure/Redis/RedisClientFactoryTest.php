@@ -52,6 +52,13 @@ final class RedisClientFactoryTest extends TestCase
         $this->mockConnections[] = $redis;
     }
 
+    /** @param array{idleSince?: float, answered?: bool} $changes */
+    private function changeIdleConnection(RedisClientFactory $factory, array $changes): void
+    {
+        $idle = new \ReflectionProperty($factory, 'idle');
+        $idle->setValue($factory, array_map(static fn (array $entry): array => [...$entry, ...$changes], $idle->getValue($factory)));
+    }
+
     /** @return ($expectCalls is true ? Redis&MockObject : Redis&Stub) */
     private function createMockRedis(bool $expectCalls = false): Redis&Stub
     {
@@ -202,36 +209,63 @@ final class RedisClientFactoryTest extends TestCase
         $this->assertSame(1, $this->totalCreated);
     }
 
-    public function test_health_check_discards_dead_connection(): void
+    /** @return iterable<string, array{array{idleSince?: float, answered?: bool}, bool}> what changes about the idle connection, and whether it is pinged before its reuse */
+    public static function idleConnections(): iterable
     {
-        // returnConnection no longer validates — just pushes to idle.
-        // Validation happens in getIdleOrCreate when popping from idle.
-        // We verify that a dead idle connection is discarded and replaced.
+        yield 'answered just now' => [[], false];
+        yield 'answered a while ago' => [['idleSince' => microtime(true) - RedisClientFactory::TRUST_SECONDS], true];
+        yield 'last use ended in an error' => [['answered' => false], true];
+    }
 
+    /** @param array{idleSince?: float, answered?: bool} $entry */
+    #[DataProvider('idleConnections')]
+    public function test_only_a_connection_that_answered_recently_is_reused_without_a_ping(array $entry, bool $pinged): void
+    {
         $factory = $this->createFactory(cidExistsFn: fn(int $cid) => true);
-
-        // First: borrow and return to get a connection into idle
-        $healthyFirst = $this->createMockRedis();
-        $this->addMockConnection($healthyFirst);
+        $redis = $this->createMock(Redis::class);
+        $redis->expects($pinged ? $this->once() : $this->never())->method('ping')->willReturn(true);
+        $this->addMockConnection($redis);
         $factory->borrow(fn(Redis $r) => null);
-        $this->assertSame(1, $this->totalCreated);
+        $this->changeIdleConnection($factory, $entry);
 
-        // Now manually poison the idle connection — replace it with a dead one
-        $idleProp = new \ReflectionProperty($factory, 'idle');
-        $deadRedis = $this->createMock(Redis::class);
-        $deadRedis->method('ping')->willThrowException(new \RuntimeException('Connection lost'));
-        $deadRedis->expects($this->once())->method('close');
-        $idleProp->setValue($factory, [['redis' => $deadRedis, 'idleSince' => microtime(true)]]);
+        $this->assertSame($redis, $factory->borrow(fn(Redis $r) => $r));
+    }
 
-        // Healthy replacement for second checkout
-        $this->addMockConnection($this->createMockRedis());
+    /** A dead socket fails one use; the next one pings it, drops it and connects again. */
+    public function test_a_connection_that_dies_between_two_uses_fails_one_of_them(): void
+    {
+        $factory = $this->createFactory(cidExistsFn: fn(int $cid) => true);
+        $dead = $this->createMock(Redis::class);
+        $dead->method('get')->willThrowException(new \RedisException('Connection lost'));
+        $dead->method('ping')->willThrowException(new \RedisException('Connection lost'));
+        $dead->expects($this->once())->method('close');
+        $healthy = $this->createMockRedis();
+        $this->addMockConnection($dead);
+        $this->addMockConnection($healthy);
+        $factory->borrow(fn(Redis $r) => null);
 
-        // Second borrow: pops dead from idle, ping fails, discards, creates healthy
-        $result = $factory->borrow(fn(Redis $r) => 'ok');
-        $this->assertSame('ok', $result);
+        try {
+            $factory->borrow(fn(Redis $r): mixed => $r->get('key'));
+            self::fail('The first use of the dead connection must report its failure.');
+        } catch (\RedisException $exception) {
+            $this->assertSame('Connection lost', $exception->getMessage());
+        }
 
-        // Should have created healthyFirst + healthy replacement = 2 total
+        $this->assertSame($healthy, $factory->borrow(fn(Redis $r) => $r));
         $this->assertSame(2, $this->totalCreated);
+    }
+
+    public function test_a_released_checkout_and_a_reclaimed_orphan_are_pinged_before_their_next_use(): void
+    {
+        $factory = $this->createFactory();
+        $redis = $this->createMock(Redis::class);
+        $redis->expects($this->exactly(2))->method('ping')->willReturn(true);
+        $this->addMockConnection($redis);
+
+        $factory->checkout()->release();
+        $orphan = $factory->checkout();
+        $this->assertSame($redis, $factory->borrow(fn(Redis $r) => $r));
+        $orphan->release();
     }
 
     public function test_dispose_closes_all(): void
@@ -278,10 +312,7 @@ final class RedisClientFactoryTest extends TestCase
         $this->assertSame(1, $this->totalCreated);
 
         // Manually age the idle entry so it exceeds the 1-second timeout
-        $idleProp = new \ReflectionProperty($factory, 'idle');
-        $idle = $idleProp->getValue($factory);
-        $idle[0]['idleSince'] = microtime(true) - 2; // 2 seconds ago
-        $idleProp->setValue($factory, $idle);
+        $this->changeIdleConnection($factory, ['idleSince' => microtime(true) - 2]);
 
         // Add a healthy replacement
         $this->addMockConnection($this->createMockRedis());
