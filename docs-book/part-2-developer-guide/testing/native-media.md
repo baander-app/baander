@@ -101,8 +101,9 @@ docker run --rm --device /dev/dri/renderD128 --group-add "$(stat -c %g /dev/dri/
 ```
 
 A case skips when the render node is missing or the user cannot open it, and when the
-node's driver has no such encoder. The upload after libplacebo is not covered: downloads
-run libplacebo in software until a GPU driver has been measured for it.
+node's driver has no such encoder. Three more cases take the picture from libplacebo on
+the same GPU: a tone-mapped one with each kind of subtitle, and a Dolby Vision profile 5
+clip that goes to the AV1 encoder as HDR10.
 
 ### Movie stream selection
 

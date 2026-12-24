@@ -177,7 +177,7 @@ The result is cached under `CONVERT_STORAGE_PATH/encoder-qualification` with a k
 | Dolby Vision profile 5, to HDR10 or SDR | libplacebo on the worker's device |
 | Dolby Vision profile 7 or 8 | Its base layer, as an HDR10, HLG or SDR source |
 
-libplacebo needs a Vulkan device. `LibplaceboDevice` describes one that qualified: it reshaped the FFmpeg image's profile 5 test clip to its reference picture at 40 dB PSNR or better, and its output fed at least one encoder. lavapipe, Mesa's CPU device, converts frames up to 1920x1080, or 1080x1920 upright; a GPU device is used only when `LibplaceboDevice::measured()` names its driver. A profile 5 frame without its reshaping metadata would come out in the wrong colors, so `DolbyVisionMetadataCheck` counts the frames that carry it before each chunk or sample is encoded, and a missing one fails the download with `encode_failed`.
+libplacebo needs a Vulkan device. `LibplaceboDevice` describes one that qualified: it reshaped the FFmpeg image's profile 5 test clip to its reference picture at 40 dB PSNR or better, and its output fed at least one encoder. lavapipe, Mesa's CPU device, converts frames up to 1920x1080, or 1080x1920 upright; a GPU device is used only when `LibplaceboDevice::measured()` names its driver, today Mesa's `radv`. A profile 5 frame without its reshaping metadata would come out in the wrong colors, so `DolbyVisionMetadataCheck` counts the frames that carry it before each chunk or sample is encoded, and a missing one fails the download with `encode_failed`.
 
 ## Media Worker
 

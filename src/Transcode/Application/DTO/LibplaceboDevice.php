@@ -11,8 +11,8 @@ namespace App\Transcode\Application\DTO;
  * lavapipe, Mesa's software rasterizer, runs on every worker. A GPU device is derived from the
  * worker's VAAPI device, so its output can also be uploaded to that device's encoders. Downloads use
  * a GPU only when its driver has been measured, for its conversion speed and for what it costs live
- * starts sharing that GPU; until then a worker converts on lavapipe alone. lavapipe tone-maps a 4K
- * frame in about 4 CPU-seconds, so it converts pictures up to 1080p only.
+ * starts sharing that GPU; a worker without a measured one converts on lavapipe. lavapipe tone-maps a
+ * 4K frame in about 4 CPU-seconds, so it converts pictures up to 1080p only.
  */
 final readonly class LibplaceboDevice
 {
@@ -61,7 +61,7 @@ final readonly class LibplaceboDevice
     /** @return list<string> the GPU drivers measured for downloads */
     private static function measuredGpuDrivers(): array
     {
-        return [];
+        return ['radv'];
     }
 
     public function feeds(string $encoder, int $bitDepth): bool

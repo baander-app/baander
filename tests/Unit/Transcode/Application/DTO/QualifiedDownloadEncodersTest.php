@@ -54,6 +54,21 @@ final class QualifiedDownloadEncodersTest extends TestCase
         self::assertSame([], $names('h264', 8, DownloadRateMode::Bitrate));
     }
 
+    public function testDownloadsRunLibplaceboOnAMeasuredGpuBeforeLavapipe(): void
+    {
+        $lavapipe = new LibplaceboDevice('lavapipe', 'llvmpipe', '', ['libx264' => [8]]);
+        $on = static fn (string $driver): ?LibplaceboDevice => new QualifiedDownloadEncoders(
+            str_repeat('a', 32),
+            [],
+            [$lavapipe, new LibplaceboDevice($driver, 'A GPU', '/dev/dri/renderD128', ['h264_vaapi' => [8]])],
+        )->libplaceboDevice();
+
+        self::assertSame('radv', $on('radv')?->driver);
+        self::assertTrue($on('radv')->convertsFrame(3840, 2160));
+        self::assertSame($lavapipe, $on('other'), 'Nobody has measured the driver.');
+        self::assertFalse($lavapipe->convertsFrame(3840, 2160));
+    }
+
     private static function vaapi(string $encoder, string $codec, string $driver): DownloadEncoder
     {
         return new DownloadEncoder($encoder, $codec, HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['bitrate' => 'vbr', 'size' => 'vbr']], $driver);

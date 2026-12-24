@@ -106,11 +106,22 @@ The difference matters only when Mesa passes buffers between them as kernel buff
 
 Hardware encoders and GPU drivers are used for downloads only when they have been measured. The measurement covers how closely an encoder keeps to a chosen rate or quality and what its work costs a playback start on the same GPU. A device that has not been measured is still checked, but downloads encode in software and convert Dolby Vision on the CPU.
 
-Measured so far are the H.264 and AV1 encoders of AMD GPUs with Mesa's `radeonsi` driver, on an RX 9070 XT. Downloads in those codecs use them before the software encoders. They leave the CPU to other work, but their files are larger than a software encoder's at the same quality level. A quality level aims at the same picture quality with every encoder. HEVC on that driver, and every encoder of NVIDIA, Intel and Apple hardware, is not in use for downloads, and neither is any GPU for Dolby Vision profile 5.
+Measured so far are the H.264 and AV1 encoders of AMD GPUs with Mesa's `radeonsi` driver, on an RX 9070 XT. Downloads in those codecs use them before the software encoders. They leave the CPU to other work, but their files are larger than a software encoder's at the same quality level. A quality level aims at the same picture quality with every encoder. HEVC on that driver, and every encoder of NVIDIA, Intel and Apple hardware, is not in use for downloads.
 
 The check runs after each worker start, once the live encoder is ready, and pauses while a playback start needs the machine. For each encoder, bit depth and rate control the worker encodes two consecutive one-second parts and joins them. The encoder passes when the joined file decodes without errors and matches the source picture. A quality control must also follow its value: a second encode 20 steps coarser has to come out at least a quarter smaller, because a driver can accept a control and then ignore its number. An encoder that fails one of these checks loses only that rate control at that bit depth.
 
-A worker with a VAAPI device then also checks that GPU's Vulkan device, and every worker checks lavapipe. The device has to turn a Dolby Vision profile 5 test clip back into its original picture, and its output has to feed at least one of the encoders that passed. Downloads convert pictures on lavapipe up to 1920x1080 only, since one 4K frame takes it about 4 CPU-seconds.
+A worker with a VAAPI device then also checks that GPU's Vulkan device, and every worker checks lavapipe. The device has to turn a Dolby Vision profile 5 test clip back into its original picture, and its output has to feed at least one of the encoders that passed. Downloads use the GPU's Vulkan device when its driver has been measured, which so far is RADV, Mesa's Vulkan driver for AMD GPUs. It converts Dolby Vision profile 5 at every size and also turns other HDR pictures into SDR. Without such a GPU, downloads convert profile 5 on lavapipe, up to 1920x1080 only, and other HDR pictures with a software filter.
+
+The difference is large. On 2026-12-24 a 3840x2160 profile 5 video at 30 frames a second was converted on a machine with an RX 9070 XT and a Ryzen 7 5800X3D, with eight threads for FFmpeg:
+
+| Download | RADV on the RX 9070 XT | lavapipe on the CPU |
+|----------|------------------------|---------------------|
+| 4K AV1, HDR10 | 45 frames a second | Not offered |
+| 4K AV1, SDR | 48 frames a second | Not offered |
+| 1080p H.264, SDR | 62 frames a second | 2.7 frames a second |
+| 1080p AV1, HDR10 | Not measured | 3.0 frames a second |
+
+At those rates, a two-hour film at 24 frames a second takes about an hour in 4K on the GPU, and 16 to 18 hours in 1080p on the CPU. The conversions on the GPU held 0.4 to 1.0 GB of its memory. The worker's memory peaked at 1.2 to 1.7 GB when the GPU also encoded, and at 1.5 to 2.1 GB for the 1080p downloads on the CPU. The software AV1 encoder needs more at 4K: 5.2 GB for an HDR10 film.
 
 The result is kept in the worker's encoder qualification directory. A later start with the same FFmpeg build, device and checks reads it instead of encoding again. Until the first result is there, converted downloads are refused with `server_cannot_encode`.
 
