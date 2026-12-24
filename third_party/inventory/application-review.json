@@ -49,6 +49,11 @@
       "change": "PIE left both images. Its native component entry, archive notice gap and supplemental notice describe the 2026-10-20 images only; the supplemental notice left the source tree.",
       "date": "2026-11-26",
       "revision": "944605d1ec2e283f62116471fe62090c115e01e6"
+    },
+    {
+      "change": "liburing left both images. Its native component entry, with eight artifacts and four notices, describes the 2026-10-20 images only.",
+      "date": "2026-12-24",
+      "revision": "b57f412eeb5f3cc3bef324d2739aac3d0abe448b"
     }
   ],
   "native_components": [

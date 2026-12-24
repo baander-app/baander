@@ -11,6 +11,10 @@ supplemental notice and its source record were removed from the source tree
 together with this note; revision `1066d203` still holds them under
 `third_party/inventory/pie-1.5.2/`.
 
+Note of 2026-12-24: commit `b57f412ee` removed liburing from both images; nothing in
+them linked it. Its component entry in this record describes the 2026-10-20 images
+only.
+
 The [collection procedure](../../docs-book/part-2-developer-guide/contributing/packaged-inventory.md)
 describes the commands and bundle format.
 [THIRD_PARTY.md](../../THIRD_PARTY.md) defines the repository licensing boundaries.
@@ -300,8 +304,8 @@ The remaining gate concerns these observed contents:
   license declaration. Their text still needs review; resolving the six
   common-license references above does not settle those declarations or
   package-wide redistribution obligations.
-- **Embedded dependencies:** PHP, liburing, eight PECL extensions, Swoole, TSDuck,
-  and Composer have retained source/tool evidence and bound output hashes.
+- **Embedded dependencies:** PHP, eight PECL extensions, Swoole, TSDuck, and
+  Composer have retained source/tool evidence and bound output hashes.
   Their embedded dependency and distribution obligations remain unreviewed.
   A top-level notice alone does not settle those obligations.
 - **Copied assets and sources:** review provenance for the actual copied
