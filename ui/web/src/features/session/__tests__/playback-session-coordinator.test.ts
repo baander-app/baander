@@ -49,6 +49,8 @@ function harness(recovery?: PlaybackLocalRecovery) {
     close: () => { connected = false; listener.onClose?.() },
     // Without a close before it, an open is a socket the transport replaced silently.
     open: () => { connected = true; listener.onOpen?.() },
+    // The transport dropped its socket silently, and the attempt to replace it failed.
+    lose: () => { connected = false; listener.onError?.(new Error('Unable to connect the WebSocket')) },
   }
 }
 const settled = () => new Promise<void>(resolve => { setTimeout(resolve, 0) })
@@ -2220,6 +2222,57 @@ describe('browser playback coordination', () => {
     // It is a disconnected page now: nothing sends its registration again by itself.
     await vi.advanceTimersByTimeAsync(60_000)
     expect(h.transport.send).toHaveBeenCalledTimes(sent + 1)
+  })
+
+  it('stops its players a command lifetime after its socket went silently and could not be replaced', async () => {
+    const h = await playingPage()
+    vi.useFakeTimers()
+    vi.mocked(AXIOS_INSTANCE.post).mockClear()
+
+    h.lose()
+    await vi.advanceTimersByTimeAsync(15_000)
+    // A further failed attempt does not extend the deadline.
+    h.lose()
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(h.state.observedState).toBe('playing')
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(h.adapter.localRecovery.fence).toHaveBeenCalledOnce()
+    expect(h.state.observedState).not.toBe('playing')
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toMatchObject({ connected: false, endpoint: null })
+    expect(h.transport.send).toHaveBeenCalledTimes(1)
+
+    // The next socket finds a disconnected page, which registers at once.
+    h.open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.transport.send).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps playing when a later attempt replaces its silently lost socket in time', async () => {
+    const h = await playingPage()
+    vi.useFakeTimers()
+
+    h.lose()
+    await vi.advanceTimersByTimeAsync(10_000)
+    h.open()
+    await vi.advanceTimersByTimeAsync(0)
+    h.receive({ ...succeeded(h.session), endpoint: successor })
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(h.state.observedState).toBe('playing')
+    expect(h.adapter.localRecovery.fence).not.toHaveBeenCalled()
+  })
+
+  it('refuses to start playback here while it has no socket, instead of opening a transfer it cannot receive', async () => {
+    const h = await playingPage()
+    vi.mocked(AXIOS_INSTANCE.post).mockClear()
+    h.lose()
+
+    await expect(requestPlayback({ action: 'load', media: song, desiredState: 'playing' })).rejects.toThrow('Playback connection is unavailable.')
+
+    expect(posts('/api/session/control')).toEqual([])
+    expect(posts('/api/session/transfer')).toEqual([])
   })
 
   it('sends its prepared close report as it is hidden for unloading, before it fences its players, and reports again when restored', async () => {

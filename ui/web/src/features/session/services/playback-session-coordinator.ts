@@ -181,7 +181,10 @@ export class PlaybackSessionCoordinator {
       onOpen: () => { this.opened() },
       onClose: () => { this.disconnect() },
       onMessage: message => this.message(message),
-      onError: error => this.fail(error),
+      onError: error => {
+        this.fail(error)
+        this.unreplaced()
+      },
     }))
     this.cleanup.push(this.transport.retain())
     this.cleanup.push(this.closeReport.start())
@@ -427,6 +430,16 @@ export class PlaybackSessionCoordinator {
     this.register()
   }
 
+  /**
+   * The socket went without a close, and the attempt to replace it failed. No open follows that
+   * would start the registration's deadline, so the deadline starts here.
+   */
+  private unreplaced(): void {
+    if (!this.endpoint || this.transport.isConnected()) return
+    this.socketRegistered = false
+    this.registrationDeadline ??= setTimeout(() => this.registrationOverdue(), COMMAND_LIFETIME_MS)
+  }
+
   private register(): void {
     this.reconnect().catch(error => {
       this.fail(error)
@@ -603,6 +616,8 @@ export class PlaybackSessionCoordinator {
 
   private async ensureLocalEndpoint(): Promise<PlaybackEndpointResource> {
     if (!this.current() || !this.ready || !this.endpoint) throw new Error('Playback connection is unavailable.')
+    // Without a socket the page never receives the commands that would start its player.
+    if (!this.socketRegistered && !this.transport.isConnected()) throw new Error('Playback connection is unavailable.')
     const available = () => this.snapshot?.destinations.some(destination =>
       destination.incarnationId === this.endpoint?.incarnationId && destination.available)
     const presenceAge = this.presenceConfirmedAt === null ? null : Date.now() - this.presenceConfirmedAt
