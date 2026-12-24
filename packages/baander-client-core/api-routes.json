@@ -4034,6 +4034,40 @@
       }
     },
     {
+      "method": "post",
+      "path": "/api/auth/totp/setup",
+      "request": [
+        "currentPassword"
+      ],
+      "responses": {
+        "200": [
+          "data.secret",
+          "data.provisioningUri"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/totp/enable",
+      "request": [
+        "code"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/auth/totp/disable",
+      "request": [
+        "currentPassword",
+        "totpCode"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
       "method": "get",
       "path": "/api/companions",
       "request": [],
