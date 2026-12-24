@@ -6,6 +6,7 @@ import { useGetSongShow, useGetAlbumShow } from '@/shared/api-client/gen/endpoin
 import { asSongFromData, asAlbumFromData } from '../../utils/api-adapters'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { formatDuration } from '@/shared/utils/format-duration'
+import { formatBitrate } from '@/shared/utils/format-human'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -272,7 +273,7 @@ export function SongPreviewPanel({ publicId }: SongPreviewPanelProps) {
         {bitrate != null && (
           <MetadataRow>
             <MetadataLabel>Bitrate</MetadataLabel>
-            <MonoValue>{bitrate} kbps</MonoValue>
+            <MonoValue>{formatBitrate(bitrate)}</MonoValue>
           </MetadataRow>
         )}
         {song.explicit && (

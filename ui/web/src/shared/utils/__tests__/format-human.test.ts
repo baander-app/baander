@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatDurationHuman, formatUptime, formatBytes } from '../format-human'
+import { formatBitrate, formatDurationHuman, formatUptime, formatBytes } from '../format-human'
 
 describe('formatDurationHuman', () => {
   it('formats zero seconds', () => {
@@ -104,5 +104,12 @@ describe('formatBytes', () => {
 
   it('returns 0 B for NaN', () => {
     expect(formatBytes(NaN)).toBe('0 B')
+  })
+})
+
+describe('formatBitrate', () => {
+  it('shows bits per second as kilobits', () => {
+    expect(formatBitrate(1_411_200)).toBe('1411 kbps')
+    expect(formatBitrate(128_000)).toBe('128 kbps')
   })
 })

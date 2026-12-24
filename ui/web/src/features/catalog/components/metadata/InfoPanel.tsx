@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios'
 import { RefreshCw } from 'lucide-react'
 import { Separator } from '@/shared/components/ui/separator'
 import { Button } from '@/shared/components/ui/button'
+import { formatBitrate } from '@/shared/utils/format-human'
 import { textRole } from '@/shared/theme'
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { useGetSongShow, useGetAlbumShow, useGetArtistShow } from '@/shared/api-client/gen/endpoints'
@@ -136,7 +137,7 @@ function InfoPanelContent({ entityType, publicId }: InfoPanelProps) {
           lyrics: song.lyrics,
           explicit: song.explicit,
           path: song.path,
-          bitrate: song.bitrate ? `${song.bitrate} kbps` : null,
+          bitrate: song.bitrate ? formatBitrate(song.bitrate) : null,
           mimeType: song.mimeType ?? null,
           mbid: song.mbid ?? null,
           discogsId: song.discogsId ?? null,

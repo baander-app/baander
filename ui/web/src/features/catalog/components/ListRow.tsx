@@ -2,6 +2,7 @@ import styled, { css } from 'styled-components'
 import React, { useCallback, useMemo } from 'react';
 import { Play } from 'lucide-react';
 import { formatDuration } from '@/shared/utils/format-duration';
+import { formatBitrate } from '@/shared/utils/format-human';
 import { useSelectionStore } from '../stores/selection-store';
 import { ALL_COLUMNS, DEFAULT_WIDTHS, useListColumnStore } from '../stores/list-column-store';
 import { SongContextMenu } from './menus/SongContextMenu';
@@ -144,10 +145,6 @@ interface ListRowProps {
   /** Full song list for queue context when playing via Enter */
   allSongs: ListSongData[];
   style: React.CSSProperties;
-}
-
-function formatBitrate(bitrate: number): string {
-  return `${Math.round(bitrate / 1000)} kbps`;
 }
 
 function formatDate(dateStr: string): string {

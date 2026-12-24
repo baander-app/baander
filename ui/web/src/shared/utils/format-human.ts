@@ -1,5 +1,5 @@
 /**
- * Human-readable formatters for admin/dashboard display.
+ * Human-readable formatters for quantities.
  *
  * For the m:ss playback duration format, see `./format-duration`.
  * For relative time labels ("5m ago"), see `./format-relative-time`.
@@ -70,4 +70,9 @@ export function formatBytes(bytes: number): string {
   const i = Math.floor(Math.log(bytes) / Math.log(1024))
   const clampedIndex = Math.min(i, units.length - 1)
   return `${(bytes / Math.pow(1024, clampedIndex)).toFixed(1)} ${units[clampedIndex]}`
+}
+
+/** Format bits per second, the unit songs store, as kilobits: `1411200` is `1411 kbps`. */
+export function formatBitrate(bitsPerSecond: number): string {
+  return `${Math.round(bitsPerSecond / 1000)} kbps`
 }
