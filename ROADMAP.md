@@ -579,8 +579,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   download check.
 - **Variable frame rate in VVC.** libvvenc takes no time base finer than the frame
   rate, so frames off the beat lose their exact times. The other encoders keep them.
-- **Disc audio.** A disc title that is entered inside a group of pictures has its audio
-  converted although the choice said it would be copied.
 - **Disc titles in several program chains.** FFmpeg's DVD demuxer reads one program chain
   and reports no error at its end. A title longer than 60 seconds that spans several chains
   without looping, such as a "play all" title, therefore plays only its first chain, from

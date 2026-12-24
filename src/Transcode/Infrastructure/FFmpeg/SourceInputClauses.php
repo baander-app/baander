@@ -28,6 +28,9 @@ final readonly class SourceInputClauses
      * @param list<string> $videoInput the video input's options, ending with its `-i`
      * @param list<string> $audioSeek the audio input's timing options, which precede its decoder selection
      * @param list<string> $audioInput the options that open the audio input, ending with its `-i`
+     * @param ?float $audioCut where a copied audio track, which takes no filter, is cut instead: the output `-ss`
+     *                         that places it as the audio filters place a converted one; null when no filter or
+     *                         no such cut places it
      */
     private function __construct(
         public bool $sparse,
@@ -39,6 +42,7 @@ final readonly class SourceInputClauses
         public array $videoInput,
         public array $audioSeek,
         public array $audioInput,
+        public ?float $audioCut,
     ) {
     }
 
@@ -99,11 +103,16 @@ final readonly class SourceInputClauses
         }
         $videoInput = $audioInput = null;
         $videoShift = 0.0;
+        $audioCut = null;
+        // An output seek moves the timestamps by the cut itself, so a corrected or prerolled track needs its filters.
+        $cuts = $audioFilters === '' && $audioStart === $sourceStart;
         if ($dvd) {
             [$videoInput, $lead, $videoShift] = self::dvdTitleOpening($source, $sourceStart, 0.0, 'trim', 'setpts');
             $videoFilters = self::chain([$lead, $videoFilters]);
             [$audioInput, $lead] = self::dvdTitleOpening($source, $audioStart, $audioStart - $sourceStart + $audioOffset, 'atrim', 'asetpts');
             $audioFilters = self::chain([$lead, $audioFilters]);
+            $entryStart = $source->entryAt($audioStart)[2];
+            $audioCut = $cuts && $entryStart < $audioStart ? $audioStart - $entryStart : null;
         } elseif ($bluray) {
             // Timestamps stay on the title's clock, shifted so that the start plays at zero.
             $clock = $sourceStartTime + $sourceStart;
@@ -112,6 +121,8 @@ final readonly class SourceInputClauses
             $audioInput = self::blurayTitleOpening($source, $audioStart, $clock - $audioOffset);
             $lead = sprintf('atrim=start=%.6f', $audioStart - $sourceStart + $audioOffset);
             $audioFilters = self::chain([$lead, $audioFilters]);
+            // The timestamps are on the title's clock already, moved so that the start is zero.
+            $audioCut = $cuts ? 0.0 : null;
         }
 
         $entered = $dvd || $bluray;
@@ -148,6 +159,7 @@ final readonly class SourceInputClauses
             [...$video, ...($videoInput ?? FFmpegArguments::videoSourceClause($source))],
             $audioSeek,
             $audioInput ?? FFmpegArguments::videoSourceClause($source),
+            $audioCut,
         );
     }
 

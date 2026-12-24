@@ -30,10 +30,7 @@ final readonly class DownloadAudioCommand
     ) {
     }
 
-    /**
-     * Whether a track is copied as far as its codec decides: a disc title entered inside a group of
-     * pictures converts it all the same.
-     */
+    /** Whether a track the device plays is copied: MP4 carries its codec. */
     public static function copies(AudioStreamInfo $track, bool $plays): bool
     {
         return $plays && in_array($track->codec, DownloadAudio::MP4_CODECS, true);
@@ -69,7 +66,8 @@ final readonly class DownloadAudioCommand
             audioOffsetMs: $audioOffsetMs,
             sourceStartTime: $sourceStartTime,
         );
-        $copy = $inputs->audioFilters === '' && self::copies($track, $plays);
+        $copy = self::copies($track, $plays) && ($inputs->audioFilters === '' || $inputs->audioCut !== null);
+        $cut = $inputs->audioCut === null ? [] : ['-ss', sprintf('%.6f', $inputs->audioCut)];
         $end = sprintf('%.6f', $duration);
         $command = [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
@@ -77,7 +75,7 @@ final readonly class DownloadAudioCommand
             ...$inputs->audioSeek,
             ...$inputs->audioInput,
             '-map', sprintf('0:a:%d', $ordinal),
-            ...($copy ? ['-c:a', 'copy', '-t', $end] : [
+            ...($copy ? ['-c:a', 'copy', ...$cut, '-t', $end] : [
                 '-c:a', $this->aacImplementation->encoderName(),
                 ...($track->channels > 2 ? ['-ac', '6'] : []),
                 '-b:a', (string) DownloadAudio::aacBitrate($track->channels),
