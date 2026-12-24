@@ -23,7 +23,7 @@ tags: [log-agent, sqlite, in-memory-database, fts5, backpressure, memory-growth,
 
 ## Problem
 
-The log agent (`bin/log-agent.php`) writes new records into an in-memory SQLite database, `LogIndex::$hot`, whose budget `AgentConfiguration::memoryRetentionBytes()` sets to 500 MB on hosts with at least 8 GiB. Nothing enforced that budget when a record was inserted. The tier's only drain was the spill in `LogIndex::compact()`, and `Collector::tick()` calls `compact()` once a minute, after `prune()` returns. While the disk index was over its 1 GiB byte budget, `prune()` threw on every sweep, the spill never ran, and the tier kept every new record in memory until the host ran short of memory.
+The log agent (`bin/log-agent.php`) writes new records into an in-memory SQLite database, `LogIndex::$hot`, whose budget `AgentConfiguration::memoryRetentionBytes()` sets to 500 MB on hosts with at least 8 GiB. Nothing enforced that budget when a record was inserted. The tier's only drain was the spill in `LogIndex::compact()`, and `Collector::tick()` called `compact()` once a minute, after `prune()` returned. While the disk index was over its 1 GiB byte budget, `prune()` threw on every sweep, the spill never ran, and the tier kept every new record in memory until the host ran short of memory.
 
 ## Symptoms
 

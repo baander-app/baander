@@ -8,6 +8,7 @@ use App\Shared\Application\LogViewer\LogQuery;
 use App\Shared\Infrastructure\LogViewer\Agent\AgentConfiguration;
 use App\Shared\Infrastructure\LogViewer\Agent\Collector;
 use App\Shared\Infrastructure\LogViewer\LogIndex;
+use App\Shared\Infrastructure\LogViewer\LogNormalizer;
 use PHPUnit\Framework\TestCase;
 
 final class CollectorTest extends TestCase
@@ -113,6 +114,23 @@ final class CollectorTest extends TestCase
         self::assertSame(['local:file:'.$this->root.'/kept.log'], array_column($this->index->sourceItems(), 'name'), 'A file that exists keeps its checkpoint, however old its records are.');
     }
 
+    public function testATierThatFillsBetweenTwoRetentionSweepsMakesRoomBeforeItRefuses(): void
+    {
+        $this->index = new LogIndex($this->directory.'/tier.sqlite', memoryRetentionBytes: 4194304);
+        $this->index->upsertSource(['id' => 'busy', 'status' => 'following']);
+        $collector = $this->collector(sweepSeconds: 3600.0);
+        // Nearly twice the budget arrives before the next sweep is due; a refused record throws.
+        for ($sequence = 1; $sequence <= 12000; ++$sequence) {
+            $this->index->append('busy', 'boot', $sequence, new LogNormalizer()->normalize(self::line($sequence), []));
+            if (0 === $sequence % 100) {
+                $collector->tick();
+            }
+        }
+        $reader = new \SQLite3($this->directory.'/tier.sqlite', SQLITE3_OPEN_READONLY);
+        self::assertGreaterThan(5000, (int) $reader->querySingle('SELECT COUNT(*) FROM logs'));
+        $reader->close();
+    }
+
     public function testAnUnavailableRootForgetsNoSource(): void
     {
         $this->write('prod.log', 2);
@@ -127,9 +145,9 @@ final class CollectorTest extends TestCase
         rename($this->directory.'/unmounted', $this->root);
     }
 
-    private function collector(float $quietLookSeconds = 10.0): Collector
+    private function collector(float $quietLookSeconds = 10.0, float $sweepSeconds = 0.0): Collector
     {
-        return new Collector(new AgentConfiguration(['nodeId' => 'local', 'databasePath' => $this->directory.'/logs.sqlite', 'tokenFile' => $this->directory.'/token', 'checkpointTokenFile' => $this->directory.'/checkpoint-token', 'fileRoots' => [['path' => $this->root, 'service' => 'web']]]), $this->index, sweepSeconds: 0.0, quietLookSeconds: $quietLookSeconds);
+        return new Collector(new AgentConfiguration(['nodeId' => 'local', 'databasePath' => $this->directory.'/logs.sqlite', 'tokenFile' => $this->directory.'/token', 'checkpointTokenFile' => $this->directory.'/checkpoint-token', 'fileRoots' => [['path' => $this->root, 'service' => 'web']]]), $this->index, sweepSeconds: $sweepSeconds, quietLookSeconds: $quietLookSeconds);
     }
 
     private function write(string $name, int $lines, int $age = 0): void

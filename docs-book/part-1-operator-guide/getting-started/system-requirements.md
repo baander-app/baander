@@ -390,16 +390,17 @@ share.
 
 The log agent keeps recent records in memory on hosts with 8 GiB or more — a
 500 MB reservation, of which this instance held about 257 MB during the
-measurement — and records reach the SSD only through the retention sweep's
-spill, which kept the on-disk index at its 0.4 MB schema floor here. On the
+measurement — and records reach the SSD only when the agent moves them to its
+index, which kept the on-disk index at its 0.4 MB schema floor here. On the
 same day's code the agent idled at about 1.2 percent of a core. Smaller hosts
 leave the memory tier off, and their records write to the index as they
 arrive, at the pace of ingestion. The reservation counts the pages the records
 use; one full-text merge can carry the tier's footprint past it by at most 2048
 pages (8 MiB). A retiring container's final collection may write up to 64 MiB
-past the reservation, which a later sweep spills; a retirement that needs more
-is reported as a collection gap. Records still in memory when the agent stops
-are read again from their sources when it starts, up to the 500 MB.
+past the reservation, which moves to the index afterwards; a retirement that
+needs more is reported as a collection gap. An agent that stops moves its
+container records to the index first; the other records still in memory are read
+again from their sources when it starts, up to the 500 MB.
 
 An authenticated API request carries about 2.6 ms of security work in its 4.3
 ms median — the access token check, DPoP, the revocation lookup and the rate

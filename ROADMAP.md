@@ -35,6 +35,13 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   each service's two newest. Nothing removes them now, and the persistent instance's logs
   are the owner's data. `ComposeRuntime::prepare()` would run
   `LogCollection::pruneBootsProgram()` on the logs volume.
+- Whether hosts with less than 8 GiB get a small in-memory log tier. The owner's rule is
+  flat: 500 MB from 8 GiB, none below. Without a tier each record is a commit of its own.
+  On a 583 MB index, 2 records of about 1.1 KB a second wrote 295 KB each; a 32 MB tier
+  brought that to 33 KB for about 40 MB of memory, and a 64 MB tier to 23 KB for about
+  75 MB, both with a smaller page cache than the 500 MB tier's (reference host,
+  2026-12-25). Committing 20 records together without a tier only takes it from 244 KB to
+  139 KB.
 - Whether `docker/prod/nginx.conf` passes `$http_host` instead of `$host`. It drops the
   port, so behind that proxy nobody can sign in at an `AUTH_EXTRA_ORIGINS` address with a
   port of its own unless the outer proxy sends `X-Forwarded-Port`. The preset's gateway
@@ -706,10 +713,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Workers, logs and runtime
 
-- **Log agent, not verified.** Whether 64 MiB covers real final collections has not been
-  checked.
-- **Log agent without the in-memory tier.** On hosts with less than 8 GiB each record is a
-  commit of its own and costs about 109 KB of writes. A small tier there would batch them.
 - **A PostgreSQL that hangs.** A Swoole worker's PostgreSQL I/O does not yield, and
   nothing ends a query sent to a PostgreSQL that keeps its connections open and stops
   working, such as a paused container. Each web worker that queries it waits until it

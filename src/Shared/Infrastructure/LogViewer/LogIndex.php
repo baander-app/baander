@@ -24,7 +24,7 @@ final class LogIndex
 
     private \SQLite3 $db;
     private RecordBlocks $blocks;
-    /** In-memory record tier; records reach the disk store through the retention sweep's spill, plus the durable source rows. */
+    /** In-memory record tier; records reach the disk store through the collector's spill, plus the durable source rows. */
     private ?\SQLite3 $hot = null;
     private ?RecordBlocks $hotBlocks = null;
     private int $hotSchemaBytes = 0;
@@ -284,9 +284,9 @@ final class LogIndex
 
     /**
      * A retiring container's final collection is the last read of a tail that vanishes with it, so
-     * it writes past the in-memory budget by up to a fixed headroom, and the next retention sweep
-     * spills the overshoot. The headroom is also what bounds the overshoot of retirements that
-     * follow one another while the disk store is over its budget and no sweep can spill.
+     * it writes past the in-memory budget by up to a fixed headroom, and the next cycles spill the
+     * overshoot. The headroom is also what bounds the overshoot of retirements that follow one
+     * another while the disk store is over its budget and nothing can spill.
      */
     public function pastMemoryBudget(\Closure $writes): void
     {
@@ -369,8 +369,7 @@ final class LogIndex
      */
     private function appendHot(string $sourceId, string $generation, int $sequence, array $record, ?array $checkpoint): string
     {
-        // The retention sweep's spill is the tier's only drain, and a sweep that fails before it
-        // drains nothing.
+        // The spill is the tier's drain, and it waits while the disk store is over its budget.
         if ($this->hotLiveBytes() > $this->memoryRetentionBytes + ($this->hotBudgetLifted ? $this->finalCollectionHeadroomBytes : 0)) {
             throw new LogStorageLimitException($this->hotBudgetLifted ? 'Log storage limit reached; the final collection exceeded the in-memory headroom.' : 'Log storage limit reached; ingestion is suspended until the in-memory tier spills.');
         }
@@ -922,7 +921,7 @@ final class LogIndex
             return false;
         }
         // Both thresholds count live pages, as the refusal does: page_count is a high-water mark,
-        // and once past the budget it would spill on every sweep.
+        // and once past the budget it would spill in every cycle.
         $this->spilling = $this->spilling || $this->hotLiveBytes() > intdiv($this->memoryRetentionBytes, 8) * 7;
         try {
             for (; $this->spilling && $blocks > 0; --$blocks) {

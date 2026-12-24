@@ -76,8 +76,6 @@ final class Collector
     private bool $fileFailure = false;
     /** The time-based retention sweep needs no per-cycle cadence; the byte budget check below stays per cycle. */
     private float $retentionSweepAt = 0.0;
-    /** Set by a sweep and kept until the spill it started has emptied enough of the in-memory tier. */
-    private bool $spillDue = false;
     /** @var array<string,bool> */
     private array $connectedSources = [];
     /**
@@ -207,17 +205,12 @@ final class Collector
             $steps[] = fn (): int => $this->index->prune($before);
             $steps[] = fn () => $this->index->forgetSources($gone, $before);
             $this->markLeaving($gone);
-            $this->spillDue = true;
         }
         if ([] !== $this->leaving) {
             $steps[] = $this->keepLeavingSources(...);
         }
-        if ($this->spillDue) {
-            // One block per cycle: a retiring container's final collection runs between two of them.
-            $steps[] = function (): void {
-                $this->spillDue = $this->index->compact(1);
-            };
-        }
+        // One block per cycle: a retiring container's final collection runs between two of them.
+        $steps[] = fn (): bool => $this->index->compact(1);
         $steps[] = fn (): int => $this->index->pruneToSize($this->index->maxStorageBytes());
         $failures = [];
         foreach ($steps as $step) {
