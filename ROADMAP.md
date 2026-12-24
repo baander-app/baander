@@ -721,10 +721,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   and through PgBouncer. No drill runs an outage through PgBouncer.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
-- **Lease helper window.** No test pins the second status read of
-  `LeaseAgentProcess::poll`: `WorkerChildProcess` is final and
-  `LeaseAgentProcess::start` creates it, so no fake child can exit between the two
-  reads.
 - **Remote log viewing.** Physical remote-host TLS deployment of the
   [log viewer](docs-book/part-1-operator-guide/operations/log-viewer.md) is
   unqualified; the two-node drill ran on one Docker host.
