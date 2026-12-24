@@ -861,6 +861,7 @@ void VideoPlayback::loadSubtitle(const std::string &key, bool bound)
          .revision = bound ? request_.subtitle.revision : std::string(), .fontKeys = request_.subtitle.fontKeys},
         [this, key, bound](const std::expected<SubtitleAssets, Failure> &assets) {
             const Update update(*this);
+            setPreparingSubtitle(false);
             if (assets) {
                 subtitleFile_ = {.bytes = assets->bytes, .format = assets->format, .title = request_.subtitle.title,
                                  .language = request_.subtitle.language, .fonts = assets->fonts};
@@ -871,6 +872,10 @@ void VideoPlayback::loadSubtitle(const std::string &key, bool bound)
             } else {
                 failSubtitle(assets.error().message);
             }
+        },
+        [this] {
+            const Update update(*this);
+            setPreparingSubtitle(true);
         });
 }
 
@@ -885,6 +890,7 @@ void VideoPlayback::showSubtitle()
 void VideoPlayback::clearSubtitle()
 {
     if (subtitles_) subtitles_->cancel();
+    setPreparingSubtitle(false);
     subtitleFile_.reset();
     subtitleFileShown_ = false;
     if (abilities_.subtitles) player_.hideSubtitleFile(item_);
@@ -900,6 +906,11 @@ void VideoPlayback::failSubtitle(const std::string &message)
     }
     change_.delivery = true;
     change_.subtitleFailure = message;
+}
+
+void VideoPlayback::setPreparingSubtitle(bool preparing)
+{
+    if (std::exchange(preparingSubtitle_, preparing) != preparing) change_.subtitlePreparation = true;
 }
 
 // What the listeners see.

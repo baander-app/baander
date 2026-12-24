@@ -155,6 +155,8 @@ struct VideoChange
     bool failed = false;
     /** The quality that the server does not have for this video, so that it chooses one itself. */
     std::string refusedQuality;
+    /** isPreparingSubtitle(). */
+    bool subtitlePreparation = false;
     /** Why the chosen subtitle is not shown. The video plays on. */
     std::string subtitleFailure;
     std::optional<FileProgress> fileProgress;
@@ -258,6 +260,9 @@ public:
     double frameRate() const { return frameRate_; }
     bool isHdr() const { return hdr_; }
     bool isPassthrough() const { return passthrough_; }
+
+    /** The server has worked on the chosen subtitle for a few seconds and is not done. The video plays on. */
+    bool isPreparingSubtitle() const { return preparingSubtitle_; }
 
     bool isPresentation() const { return presentation_.has_value(); }
     /** 0 without a presentation. */
@@ -367,6 +372,7 @@ private:
     void showSubtitle();
     void clearSubtitle();
     void failSubtitle(const std::string &message);
+    void setPreparingSubtitle(bool preparing);
     void applyTiming();
 
     void setState(VideoState state);
@@ -446,6 +452,7 @@ private:
     std::optional<SubtitleFile> subtitleFile_;
     /** The player shows the chosen file, and choosing a track would take it off. */
     bool subtitleFileShown_ = false;
+    bool preparingSubtitle_ = false;
 
     int updates_ = 0;
     VideoChange change_;

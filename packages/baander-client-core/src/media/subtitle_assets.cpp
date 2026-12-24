@@ -19,6 +19,11 @@ const char *sentence(std::string_view code)
     return "Subtitle preparation failed. Select the track to retry.";
 }
 
+bool isPreparing(const ApiAnswer &answer)
+{
+    return answer.status == 503 && answer.json()["error"]["details"]["reason"].string() == "subtitle_preparation_pending";
+}
+
 bool isFontKey(std::string_view key)
 {
     return key.size() > 1 && key.front() == 'f' && key.find_first_not_of("0123456789", 1) == std::string_view::npos;
@@ -32,13 +37,15 @@ void SubtitleAssetLoader::setRetryPolicy(int attempts, milliseconds delay)
     retryDelay_ = delay;
 }
 
-void SubtitleAssetLoader::load(SubtitleAssetRequest request, Callback callback)
+void SubtitleAssetLoader::load(SubtitleAssetRequest request, Callback callback, std::function<void()> slow)
 {
     cancel();
     request_ = std::move(request);
     callback_ = std::move(callback);
+    slow_ = std::move(slow);
     assets_ = {};
     attempt_ = 0;
+    preparing_ = 0;
     sign();
 }
 
@@ -47,6 +54,7 @@ void SubtitleAssetLoader::cancel()
     scope_.restart();
     retry_.stop();
     callback_ = nullptr;
+    slow_ = nullptr;
 }
 
 std::optional<SubtitleAssetLoader::Grant> SubtitleAssetLoader::readGrant(const Json &answer)
@@ -96,12 +104,22 @@ void SubtitleAssetLoader::received(const Grant &grant, const ApiAnswer &answer)
         }
         return next();
     }
+    if (isPreparing(answer)) return prepares();
     if (answer.status == 503) {
         if (attempt_ >= attempts_) return fail("subtitle_timeout", answer.status);
         return retry_.start(retryDelay_);
     }
     const bool gone = answer.status == 403 || answer.status == 404 || answer.status == 409 || answer.status == 410;
     fail(gone && expectsRevision() ? kSubtitleChanged : "subtitle_failed", answer.status);
+}
+
+void SubtitleAssetLoader::prepares()
+{
+    --attempt_;
+    ++preparing_;
+    // Asked every second at first, and every five once the wait is long.
+    retry_.start(preparing_ <= attempts_ ? retryDelay_ : 5 * retryDelay_);
+    if (preparing_ == kSlowAfter && slow_) std::exchange(slow_, nullptr)();
 }
 
 void SubtitleAssetLoader::next()

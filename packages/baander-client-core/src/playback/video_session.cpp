@@ -14,6 +14,7 @@ namespace {
 constexpr milliseconds kSecond{1000};
 /** How a playback session names the choice of no subtitles. */
 constexpr const char *kNoSubtitle = "off";
+constexpr const char *kPreparingSubtitle = "The subtitles are being prepared. They appear when they are ready.";
 
 /** Stream -1, because without any stream the player shows the one that the file marks as default. */
 VideoSubtitle subtitlesOff()
@@ -498,6 +499,10 @@ void VideoSession::videoChanged(const VideoChange &change)
     if (!change.refusedQuality.empty()) {
         qualityMessage_ = "The chosen quality is not available for this video, so it plays in Auto quality.";
         change_.quality = true;
+    }
+    if (change.subtitlePreparation) {
+        if (video_.isPreparingSubtitle()) setNotice(kPreparingSubtitle);
+        else if (notice_ == kPreparingSubtitle) setNotice({});
     }
     if (!change.subtitleFailure.empty()) {
         chosen_.subtitle.reset();

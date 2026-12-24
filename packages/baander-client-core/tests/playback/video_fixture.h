@@ -78,6 +78,8 @@ struct VideoServerFixture : ApiFixture
     /** The subtitle files by key: the format and the bytes. */
     std::map<std::string, std::pair<std::string, std::string>> subtitles;
     std::string subtitleRevision = "rev-1";
+    /** A worker is still reading the film for its subtitle files. */
+    bool preparesSubtitles = false;
 
     std::vector<Json> deliveries;
     /** The requests that opened a session, and those that asked for one again. */
@@ -172,6 +174,9 @@ private:
         const auto found = subtitles.find(key);
         if (found == subtitles.end()) return exchange.answer(404, refusal("The subtitle is unavailable."));
         const auto &[format, bytes] = found->second;
+        if (!rest.ends_with("/sign") && preparesSubtitles) {
+            return exchange.answer(503, refusal("Subtitle preparation is in progress.", Json::object({{"reason", "subtitle_preparation_pending"}})));
+        }
         if (!rest.ends_with("/sign")) {
             exchange.head(200, {{"Content-Type", "text/plain"}});
             return exchange.done({.error = HttpError::None, .detail = {}, .body = bytes});

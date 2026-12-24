@@ -142,7 +142,7 @@ public:
     milliseconds countdown() const { return countdownLeft_ + countdownStep_.remaining(); }
     bool skipsIntros() const { return skipsIntros_; }
     bool playsNextEpisode() const { return playsNextEpisode_; }
-    /** A problem that leaves the video playing, such as a subtitle that cannot be shown. */
+    /** What the viewer should know while the video plays on, such as a subtitle that cannot be shown or takes long. */
     const std::string &notice() const { return notice_; }
     /** Where the title was picked up, until the viewer dismisses it or starts over; 0 for the beginning. */
     double resumedAt() const { return resumedAt_; }

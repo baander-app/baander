@@ -24,7 +24,14 @@ struct Fixture : test::ApiFixture
     void load(SubtitleAssetRequest request)
     {
         answers.clear();
-        loader->load(std::move(request), [this](const auto &assets) { answers.push_back(assets); });
+        loader->load(std::move(request), [this](const auto &assets) { answers.push_back(assets); }, [this] { ++slow; });
+    }
+
+    /** Signs the file and answers that a worker is still preparing it. */
+    void pending()
+    {
+        http.last().answer(200, grant("vtt"));
+        http.last().answer(503, test::refusal("Subtitle preparation is in progress.", Json::object({{"reason", "subtitle_preparation_pending"}})));
     }
 
     void bytes(int status, std::string body = {})
@@ -37,6 +44,7 @@ struct Fixture : test::ApiFixture
 
     std::unique_ptr<SubtitleAssetLoader> loader = std::make_unique<SubtitleAssetLoader>(clock.loop, api);
     std::vector<std::expected<SubtitleAssets, Failure>> answers;
+    int slow = 0;
 };
 
 } // namespace
@@ -91,7 +99,51 @@ TEST_CASE("a vtt subtitle reads no fonts")
     CHECK(f.answers.size() == 1);
 }
 
-TEST_CASE("a file in preparation is signed and read again until the attempts are used up")
+TEST_CASE("a file that a worker prepares is asked for until it is there, less often after a while")
+{
+    Fixture f;
+    f.load({.videoId = "video-1", .key = kKey});
+    for (int second = 1; second <= 30; ++second) {
+        f.pending();
+        CHECK(f.slow == (second < 3 ? 0 : 1));
+        f.clock.advance(1s);
+    }
+    REQUIRE(f.http.count() == 61);
+    for (std::size_t wait = 1; wait <= 120; ++wait) {
+        f.pending();
+        f.clock.advance(4s);
+        CHECK(f.http.count() == 60 + wait * 2);
+        f.clock.advance(1s);
+    }
+    CHECK(f.answers.empty());
+    CHECK(f.slow == 1);
+
+    f.http.last().answer(200, grant("vtt"));
+    f.bytes(200, "WEBVTT");
+    REQUIRE(f.answers.size() == 1);
+    REQUIRE(f.answers[0]);
+    CHECK(f.answers[0]->bytes == "WEBVTT");
+}
+
+TEST_CASE("the time a worker takes leaves the attempts for other failures")
+{
+    Fixture f;
+    f.loader->setRetryPolicy(2, 1s);
+    f.load({.videoId = "video-1", .key = kKey});
+    for (int second = 0; second < 2; ++second) {
+        f.pending();
+        f.clock.advance(1s);
+    }
+    f.http.last().answer(200, grant("vtt"));
+    f.bytes(503, "{}");
+    CHECK(f.answers.empty());
+    f.clock.advance(1s);
+    f.http.last().answer(200, grant("vtt"));
+    f.bytes(503, "{}");
+    CHECK(f.code() == "subtitle_timeout");
+}
+
+TEST_CASE("a file that the server cannot give is signed and read again until the attempts are used up")
 {
     Fixture f;
     f.loader->setRetryPolicy(3, 5s);

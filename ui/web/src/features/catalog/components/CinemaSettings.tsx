@@ -97,6 +97,7 @@ export function CinemaSettings({
   const currentQuality = useVideoPresentation((state) => state.currentQuality)
   const subtitles = useVideoPresentation((state) => state.subtitles)
   const subtitle = useVideoPresentation((state) => state.subtitle)
+  const subtitlePreparing = useVideoPresentation((state) => state.subtitlePreparing ?? false)
   const subtitleSize = useVideoPresentation((state) => state.subtitleSize ?? 'normal')
   const subtitleBackground = useVideoPresentation((state) => state.subtitleBackground ?? true)
   const subtitleOffset = useVideoPresentation((state) => state.subtitleOffsetMs)
@@ -253,6 +254,9 @@ export function CinemaSettings({
           </SelectContent>
         </Select>
       </label>
+      {subtitlePreparing ? (
+        <p role="status">The subtitles are being prepared. They appear when they are ready.</p>
+      ) : null}
       {!subtitles?.length ? (
         <p>
           No selectable subtitles are available.

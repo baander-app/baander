@@ -73,6 +73,16 @@ function openQuality() {
   })
 }
 
+describe('CinemaSettings subtitles', () => {
+  it('says that the chosen subtitle is still being prepared', () => {
+    const message = 'The subtitles are being prepared. They appear when they are ready.'
+    render(<CinemaSettings information={information} local />)
+    expect(screen.queryByText(message)).toBeNull()
+    act(() => useVideoPresentation.getState().publish({ subtitlePreparing: true }))
+    expect(screen.getByText(message)).toHaveAttribute('role', 'status')
+  })
+})
+
 describe('CinemaSettings quality', () => {
   it('offers backend choices independently of current HLS levels and filters destination dimensions', () => {
     useVideoPresentation.getState().publish({

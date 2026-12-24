@@ -342,6 +342,47 @@ TEST_CASE("the choice in the player is saved for the series, and one the server 
     CHECK(f.saves.empty());
 }
 
+TEST_CASE("a subtitle that takes long is announced and appears when it is ready")
+{
+    Fixture f;
+    const std::string key = f.subtitleKey('a');
+    f.inform("video-1", information({audioTrack("a-en", 1, "eng", true)}, {subtitleFile(key, "da", "Dansk"), subtitleTrack("s-en", 3, "eng")}));
+    f.subtitles[key] = {"vtt", "WEBVTT"};
+    f.preparesSubtitles = true;
+    f.openTo(20);
+    REQUIRE(f.session.selectSubtitle(key));
+    const auto wait = [&f](int seconds) {
+        for (int second = 0; second < seconds; ++second) {
+            f.run();
+            f.clock.advance(milliseconds(1000));
+        }
+        f.run();
+    };
+    wait(1);
+    CHECK(f.session.notice().empty());
+    wait(2);
+    CHECK(f.session.notice() == "The subtitles are being prepared. They appear when they are ready.");
+    wait(120);
+    CHECK(f.session.subtitleKey() == key);
+    CHECK(f.state() == "playing");
+
+    SUBCASE("and the message goes when it is there")
+    {
+        f.preparesSubtitles = false;
+        wait(5);
+        CHECK(f.item().subtitleFile);
+        CHECK(f.session.notice().empty());
+    }
+    SUBCASE("and the message goes when the viewer turns subtitles off")
+    {
+        REQUIRE(f.session.selectSubtitle({}));
+        CHECK(f.session.notice().empty());
+        const std::size_t asked = f.http.count();
+        wait(10);
+        CHECK(f.http.count() == asked);
+    }
+}
+
 TEST_CASE("a subtitle that cannot be shown leaves the film playing and says so")
 {
     Fixture f;

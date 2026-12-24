@@ -25,6 +25,15 @@ interface SubtitleAssetGrant {
   sourceRevision: string
 }
 
+interface SubtitleFile {
+  bytes: ArrayBuffer
+  fontBytes: Uint8Array[]
+}
+
+function isStyled(track: SubtitleTrack): boolean {
+  return ['ass', 'ssa'].includes(track.codec.toLowerCase())
+}
+
 export function subtitleTrackLabel(track: SubtitleTrack): string {
   return [
     track.title,
@@ -34,16 +43,46 @@ export function subtitleTrackLabel(track: SubtitleTrack): string {
   ].filter(Boolean).join(' · ') || 'Subtitles'
 }
 
+/** How often a file is asked for again after a failure that may pass. */
+const MOST_FAILURES = 30
+/** How often a file in preparation is asked for before the wait counts as slow. */
+const SLOW_AFTER = 3
+/** How often a file in preparation is asked for every second, before it is every five. */
+const FREQUENT_WAITS = 30
+
+/** Whether a worker is still reading the film for the file, rather than unable to give it. */
+async function isBeingPrepared(response: Response): Promise<boolean> {
+  const body = await response.json().catch(() => null) as { error?: { details?: { reason?: string } } } | null
+  return body?.error?.details?.reason === 'subtitle_preparation_pending'
+}
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(done, ms)
+    function done() {
+      signal.removeEventListener('abort', cancelled)
+      resolve()
+    }
+    function cancelled() {
+      window.clearTimeout(timer)
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', cancelled, { once: true })
+  })
+}
+
 /**
  * Renders the video's subtitles. Each replacement cancels preparation before releasing the
  * previous renderer. With a party named, the asset grants admit the video as the party's item when
- * the caller's own libraries do not.
+ * the caller's own libraries do not. onPreparing tells when the wait for a track gets long, and when
+ * it is over.
  */
 export function createSubtitleRenderer(
   video: HTMLVideoElement,
   onError: (error: unknown) => void,
   onNativeChoice?: (key: string) => void,
-  party?: string
+  party?: string,
+  onPreparing?: (preparing: boolean) => void
 ) {
   let pending: AbortController | null = null
   let staging: AbortController | null = null
@@ -56,6 +95,12 @@ export function createSubtitleRenderer(
   let selectedKey: string | null = null
   let pendingNativeChoice: string | null = null
   let loading = false
+  let isPreparing = false
+  const setPreparing = (preparing: boolean) => {
+    if (isPreparing === preparing) return
+    isPreparing = preparing
+    onPreparing?.(preparing)
+  }
   const cueBaselines = new Map<TextTrackCue, { start: number; end: number }>()
   const refreshNativeClock = () => {
     for (const element of elements) {
@@ -112,6 +157,7 @@ export function createSubtitleRenderer(
     staging = null
     pending?.abort()
     pending = null
+    setPreparing(false)
     rendererReady = false
     renderer?.destroy()
     renderer = null
@@ -140,14 +186,21 @@ export function createSubtitleRenderer(
       return element
     })
   }
+  /**
+   * A worker reads a whole film for its subtitles, which can take many minutes, so there is no limit
+   * while the server says that it prepares the file. onSlow is called when that takes a few seconds.
+   */
   const signedBytes = async (
     videoId: string,
     key: string,
     signal: AbortSignal,
+    onSlow: () => void,
     expectedRevision?: string,
     expectedSourceRevision?: string
   ): Promise<SubtitleAssetBytes> => {
-    for (let attempt = 0; attempt < 30; attempt++) {
+    let failures = 0
+    let waits = 0
+    while (failures < MOST_FAILURES) {
       signal.throwIfAborted()
       const signed = await AXIOS_INSTANCE.post<SubtitleAssetGrant>(
         `/api/videos/${encodeURIComponent(videoId)}/subtitle-assets/${encodeURIComponent(key)}/sign`,
@@ -167,18 +220,10 @@ export function createSubtitleRenderer(
         redirect: 'error'
       })
       if (response.status === 503) {
-        await new Promise<void>((resolve, reject) => {
-          const timer = window.setTimeout(done, 1000)
-          function done() {
-            signal.removeEventListener('abort', cancelled)
-            resolve()
-          }
-          function cancelled() {
-            window.clearTimeout(timer)
-            reject(signal.reason)
-          }
-          signal.addEventListener('abort', cancelled, { once: true })
-        })
+        if (await isBeingPrepared(response)) waits++
+        else failures++
+        if (waits === SLOW_AFTER) onSlow()
+        await pause(waits > FREQUENT_WAITS ? 5000 : 1000, signal)
         continue
       }
       if ((expectedRevision || expectedSourceRevision) && [403, 404, 409, 410].includes(response.status)) throw new SubtitleRevisionError()
@@ -191,14 +236,97 @@ export function createSubtitleRenderer(
     videoId: string,
     keys: string[],
     sourceRevision: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    onSlow: () => void
   ): Promise<Uint8Array[]> => {
     if (!keys.length) return []
     if (!sourceRevision || keys.some((key) => !/^f[0-9]+$/.test(key))) throw new SubtitleRevisionError()
     return Promise.all(keys.map(async (key) => {
-      const font = await signedBytes(videoId, key, signal, undefined, sourceRevision)
+      const font = await signedBytes(videoId, key, signal, onSlow, undefined, sourceRevision)
       return new Uint8Array(font.bytes)
     }))
+  }
+  const showFile = async (track: SubtitleTrack, file: Promise<SubtitleFile>, signal: AbortSignal): Promise<void> => {
+    try {
+      const { bytes, fontBytes } = await file
+      signal.throwIfAborted()
+      if (isStyled(track)) {
+        const [
+          { default: Subtitles }, worker, wasm, modern, fallback
+        ] = await Promise.all([
+          import('jassub'),
+          import('jassub/dist/jassub-worker.js?url'),
+          import('jassub/dist/jassub-worker.wasm?url'),
+          import('jassub/dist/jassub-worker-modern.wasm?url'),
+          import('jassub/dist/default.woff2?url')
+        ])
+        signal.throwIfAborted()
+        renderer = new Subtitles({
+          video,
+          subContent: new TextDecoder().decode(bytes),
+          fonts: fontBytes,
+          workerUrl: worker.default,
+          wasmUrl: wasm.default,
+          modernWasmUrl: modern.default,
+          availableFonts: { 'liberation sans': fallback.default },
+          useLocalFonts: false,
+          offscreenRender: false,
+          timeOffset: origin - offset / 1000
+        })
+        const instance = renderer
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(
+            () => finish(new Error('Subtitle renderer did not initialize.')),
+            10000
+          )
+          const ready = () => finish()
+          const failed = () => finish(new Error('Subtitle renderer failed.'))
+          const cancelled = () => finish(signal.reason)
+          function finish(error?: unknown) {
+            window.clearTimeout(timer)
+            instance.removeEventListener('ready', ready)
+            instance.removeEventListener('error', failed)
+            signal.removeEventListener('abort', cancelled)
+            if (error) reject(error)
+            else resolve()
+          }
+          instance.addEventListener('ready', ready, { once: true })
+          instance.addEventListener('error', failed, { once: true })
+          signal.addEventListener('abort', cancelled, { once: true })
+        })
+        signal.throwIfAborted()
+        instance.addEventListener('error', () => {
+          if (signal.aborted) return
+          clear()
+          onError(new Error('Subtitle renderer failed.'))
+        }, { once: true })
+        rendererReady = true
+        instance.setCurrentTime(video.paused, video.currentTime + origin - offset / 1000, video.playbackRate)
+        loading = false
+        nativeChanged()
+      } else {
+        const element = elements.find((item) => item.dataset.subtitleKey === track.key)!
+        blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'text/vtt' }))
+        element.src = blobUrl
+        element.track.mode = 'showing'
+        loading = false
+        nativeChanged()
+        element.addEventListener('load', () => {
+          if (signal.aborted) return
+          refreshNativeClock()
+        }, { once: true })
+        element.addEventListener('error', () => {
+          if (signal.aborted) return
+          clear()
+          onError(new Error('Subtitle cues could not be loaded.'))
+        }, { once: true })
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        clear()
+        onError(error)
+      }
+    }
   }
   return {
     clear,
@@ -262,6 +390,11 @@ export function createSubtitleRenderer(
         onError(new Error('Subtitle cues could not be loaded.'))
       }, { once: true })
     },
+    /**
+     * Resolves once the track is shown, or once its preparation turns out to be slow: the track then
+     * stays selected and appears when it is ready, and a failure goes to onError. With a revision
+     * expected, the present track stays until then, and an earlier failure rejects.
+     */
     async select(
       videoId: string,
       track: SubtitleTrack | null,
@@ -271,20 +404,32 @@ export function createSubtitleRenderer(
       callerSignal?: AbortSignal,
       expectedRevision?: string
     ) {
+      callerSignal?.throwIfAborted()
       staging?.abort()
       const preparing = new AbortController()
       staging = preparing
-      const signal = callerSignal ? AbortSignal.any([preparing.signal, callerSignal]) : preparing.signal
-      let stagedAsset: SubtitleAssetBytes | undefined
-      let stagedFonts: Uint8Array[] | undefined
-      if (expectedRevision && track && renderCues && track.isText) {
+      const signal = preparing.signal
+      // The caller can cancel the selection, but not a track that goes on loading after it.
+      const cancel = () => {
+        preparing.abort(callerSignal?.reason)
+      }
+      callerSignal?.addEventListener('abort', cancel, { once: true, signal })
+      let reportSlow = () => {}
+      const slow = new Promise<void>((resolve) => {
+        reportSlow = resolve
+      })
+      const readFile = async (key: string, fontKeys: string[]): Promise<SubtitleFile> => {
+        const asset = await signedBytes(videoId, key, signal, reportSlow, expectedRevision)
+        const fontBytes = await loadFonts(videoId, fontKeys, asset.sourceRevision, signal, reportSlow)
+        signal.throwIfAborted()
+        return { bytes: asset.bytes, fontBytes }
+      }
+      const file = track?.isText && renderCues
+        ? readFile(track.key, isStyled(track) ? track.fontKeys ?? fonts.map((font) => font.key) : [])
+        : null
+      if (expectedRevision && file) {
         try {
-          const fontKeys = ['ass', 'ssa'].includes(track.codec.toLowerCase()) ? track.fontKeys : []
-          const asset = await signedBytes(videoId, track.key, signal, expectedRevision)
-          const fontBytes = await loadFonts(videoId, fontKeys, asset.sourceRevision, signal)
-          signal.throwIfAborted()
-          stagedAsset = asset
-          stagedFonts = fontBytes
+          await Promise.race([file, slow])
         } catch (error) {
           if (staging === preparing) staging = null
           preparing.abort()
@@ -300,98 +445,29 @@ export function createSubtitleRenderer(
       loading = !!track
       mountElements(inventory)
       if (!track) {
+        callerSignal?.removeEventListener('abort', cancel)
         nativeChanged()
         return
       }
       const selected = elements.find((element) => element.dataset.subtitleKey === track.key)
       if (selected) selected.track.mode = 'showing'
-      if (!track.isText || !renderCues) {
+      if (!file) {
+        callerSignal?.removeEventListener('abort', cancel)
         loading = false
         nativeChanged()
         return
       }
-      try {
-        const asset = stagedAsset ?? await signedBytes(videoId, track.key, signal, expectedRevision)
-        const bytes = asset.bytes
-        signal.throwIfAborted()
-        if (['ass', 'ssa'].includes(track.codec.toLowerCase())) {
-          const [
-            { default: Subtitles }, worker, wasm, modern, fallback, fontBytes
-          ] = await Promise.all([
-            import('jassub'),
-            import('jassub/dist/jassub-worker.js?url'),
-            import('jassub/dist/jassub-worker.wasm?url'),
-            import('jassub/dist/jassub-worker-modern.wasm?url'),
-            import('jassub/dist/default.woff2?url'),
-            stagedFonts ?? loadFonts(videoId, track.fontKeys ?? fonts.map((font) => font.key), asset.sourceRevision, signal)
-          ])
-          signal.throwIfAborted()
-          renderer = new Subtitles({
-            video,
-            subContent: new TextDecoder().decode(bytes),
-            fonts: fontBytes,
-            workerUrl: worker.default,
-            wasmUrl: wasm.default,
-            modernWasmUrl: modern.default,
-            availableFonts: { 'liberation sans': fallback.default },
-            useLocalFonts: false,
-            offscreenRender: false,
-            timeOffset: origin - offset / 1000
-          })
-          const instance = renderer
-          await new Promise<void>((resolve, reject) => {
-            const timer = window.setTimeout(
-              () => finish(new Error('Subtitle renderer did not initialize.')),
-              10000
-            )
-            const ready = () => finish()
-            const failed = () => finish(new Error('Subtitle renderer failed.'))
-            const cancelled = () => finish(signal.reason)
-            function finish(error?: unknown) {
-              window.clearTimeout(timer)
-              instance.removeEventListener('ready', ready)
-              instance.removeEventListener('error', failed)
-              signal.removeEventListener('abort', cancelled)
-              if (error) reject(error)
-              else resolve()
-            }
-            instance.addEventListener('ready', ready, { once: true })
-            instance.addEventListener('error', failed, { once: true })
-            signal.addEventListener('abort', cancelled, { once: true })
-          })
-          signal.throwIfAborted()
-          instance.addEventListener('error', () => {
-            if (signal.aborted) return
-            clear()
-            onError(new Error('Subtitle renderer failed.'))
-          }, { once: true })
-          rendererReady = true
-          instance.setCurrentTime(video.paused, video.currentTime + origin - offset / 1000, video.playbackRate)
-          loading = false
-          nativeChanged()
-        } else {
-          const element = elements.find((item) => item.dataset.subtitleKey === track.key)!
-          blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'text/vtt' }))
-          element.src = blobUrl
-          element.track.mode = 'showing'
-          loading = false
-          nativeChanged()
-          element.addEventListener('load', () => {
-            if (signal.aborted) return
-            refreshNativeClock()
-          }, { once: true })
-          element.addEventListener('error', () => {
-            if (signal.aborted) return
-            clear()
-            onError(new Error('Subtitle cues could not be loaded.'))
-          }, { once: true })
-        }
-      } catch (error) {
-        if (!signal.aborted) {
-          clear()
-          onError(error)
-        }
-      }
+      let isShown = false
+      const showing = showFile(track, file, signal).finally(() => {
+        isShown = true
+        if (!signal.aborted) setPreparing(false)
+      })
+      await Promise.race([showing, slow])
+      callerSignal?.removeEventListener('abort', cancel)
+      if (isShown || signal.aborted) return
+      setPreparing(true)
+      loading = false
+      nativeChanged()
     }
   }
 }

@@ -30,6 +30,8 @@ export interface VideoPresentationSettings extends AudioPresentation {
   currentQuality: string | null
   subtitles: PresentationChoice[]
   subtitle: SubtitlePreference
+  /** The chosen subtitle takes the server long to prepare. It appears when it is ready. */
+  subtitlePreparing?: boolean
   subtitleOffsetMs: number
   subtitleSize?: 'small' | 'normal' | 'large'
   subtitleBackground?: boolean
@@ -45,6 +47,7 @@ export const initialVideoSettings = (): VideoPresentationSettings => ({
   currentQuality: null,
   subtitles: [],
   subtitle: 'off',
+  subtitlePreparing: false,
   subtitleOffsetMs: 0,
   subtitleSize: 'normal',
   subtitleBackground: true,

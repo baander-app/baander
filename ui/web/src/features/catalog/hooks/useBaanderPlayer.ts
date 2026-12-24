@@ -502,7 +502,7 @@ export function useBaanderPlayer({
         return
       }
       subtitleCommandRef.current?.(key, true).catch((error: unknown) => setError(String(error)))
-    }, party)
+    }, party, (subtitlePreparing) => setSettings((current) => ({ ...current, subtitlePreparing })))
     let qualityPreference: QualityPreference = 'auto'
     let audioSelection: AudioPresentation = {
       audioStreamIndex: null,

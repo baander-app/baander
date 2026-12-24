@@ -43,7 +43,9 @@ inline constexpr std::string_view kSubtitleChanged = "subtitle_changed";
 /**
  * Reads one subtitle and its fonts, one after the other: each is signed for the member and then read
  * from its signed address without credentials. The server answers 503 while a worker prepares a file,
- * so signing and reading start over until the attempts are used up.
+ * and signing and reading start over. A worker has to read a whole film for its subtitle, which can take
+ * many minutes, so there is no limit while the server says that it prepares the file; after any other 503
+ * they start over until the attempts are used up.
  */
 class SubtitleAssetLoader
 {
@@ -54,8 +56,8 @@ public:
     SubtitleAssetLoader(Loop &loop, ApiClient &api) : api_(api), retry_(loop, [this] { sign(); }) {}
 
     void setRetryPolicy(int attempts, milliseconds delay);
-    /** Ends a load that still runs. */
-    void load(SubtitleAssetRequest request, Callback callback);
+    /** Ends a load that still runs. `slow` is called at most once, when a file is still not ready after a few seconds. */
+    void load(SubtitleAssetRequest request, Callback callback, std::function<void()> slow = {});
     /** No callback follows. */
     void cancel();
 
@@ -79,17 +81,23 @@ private:
     void sign();
     void granted(const ApiAnswer &answer);
     void received(const Grant &grant, const ApiAnswer &answer);
+    void prepares();
     void next();
     void fail(std::string_view code, int status);
 
     ApiClient &api_;
+    /** How often a file in preparation is asked for before the wait counts as slow. */
+    static constexpr int kSlowAfter = 3;
+
     int attempts_ = 30;
     milliseconds retryDelay_{1000};
 
     SubtitleAssetRequest request_;
     Callback callback_;
+    std::function<void()> slow_;
     SubtitleAssets assets_;
     int attempt_ = 0;
+    int preparing_ = 0;
     Timer retry_;
     Scope scope_;
 };
