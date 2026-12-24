@@ -174,7 +174,8 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
         );
 
         self::assertSame("hold\nrelease\n", $this->told($download), 'A start past its bound holds no more.');
-        self::assertGreaterThanOrEqual(0.55, $this->toldAt($download, 'release') - $this->toldAt($download, 'hold'));
+        // The process notes the hold when it reads it, which on a busy host is after the bound began.
+        self::assertGreaterThanOrEqual(0.4, $this->toldAt($download, 'release') - $this->toldAt($download, 'hold'));
     }
 
     public function testStartsCloseTogetherHoldTheDownloadUntilTheLastOfThemIsReady(): void

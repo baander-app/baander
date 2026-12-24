@@ -124,6 +124,9 @@ Seen before and not reproduced:
   It needs a run on a quiet host.
 - "Graceful drain lost committed response" in the registry's HTTP contract, twice, the
   second at a load of 8.6; reruns passed.
+- "Native TLS registry never became ready." within 15 seconds in the same contract, in
+  `registry-quality (release)` of run 51498627214. The run kept no server log; the
+  contract prints the end of both logs since.
 - `useBaanderPlayer.test.ts` "restores a playing cursor in the last second through the
   landing, without playing from it" (expected 29 to be 'play') failed once in a local
   run of 127 web test files beside other workers' suites; it passed alone.
