@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Interface\Controller;
 
-use App\Catalog\Application\Port\AlbumDuplicatePortInterface;
+use App\Catalog\Application\Query\Album\ListAlbumDuplicatesQuery;
 use App\Catalog\Interface\Resource\DuplicateGroupResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Attribute\CliCounterpart;
@@ -13,6 +13,8 @@ use App\Shared\Interface\DTO\ApiError;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -24,7 +26,7 @@ final class AlbumDuplicateController
     use ApiResponsesTrait;
 
     public function __construct(
-        private readonly AlbumDuplicatePortInterface $duplicateService,
+        private readonly MessageBusInterface $bus,
     ) {
     }
 
@@ -100,14 +102,9 @@ final class AlbumDuplicateController
             return $this->errorResponse($this->trans('errors.invalid_public_id'), 400);
         }
 
-        $groups = $this->duplicateService->findDuplicatesByLibraryPublicId($libraryPublicId);
-        if ($groups === null) {
-            return $this->notFound();
-        }
+        $groups = $this->bus->dispatch(new ListAlbumDuplicatesQuery($libraryPublicId->toString()))
+            ->last(HandledStamp::class)?->getResult() ?? [];
 
-        return $this->successResponse(array_map(
-            fn($group) => DuplicateGroupResource::from($group),
-            $groups,
-        ));
+        return $this->successResponse(DuplicateGroupResource::collection($groups));
     }
 }

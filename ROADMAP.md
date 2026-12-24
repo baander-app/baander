@@ -1000,7 +1000,6 @@ stays open for its hardware checks. Open:
 
 - The events `AlbumCreated`, `TranscodeJobCompleted` and `TranscodeJobFailed` have
   notification categories, but no code raises them.
-- `app:album:duplicates` requires a library UUID that no command prints.
 - **Response envelope audit** (owner, 2026-12-16: a separate contract audit). The 201
   audit fixed the radio star and subscribe answers, and the schemas of login, passkey
   login, webhook creation, the transcode session controls and the accent colour. Open:

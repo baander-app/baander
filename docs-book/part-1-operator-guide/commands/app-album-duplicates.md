@@ -5,14 +5,14 @@ List the groups of albums in a library that look like duplicates. The command sh
 ## Quick start
 
 ```bash
-make exec cmd="php bin/console app:album:duplicates 0199bf3c-8a00-7000-8000-0000000000f6"
+make exec cmd="php bin/console app:album:duplicates jazz"
 ```
 
 ## Arguments
 
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `library` | Yes | The UUID of the library to search |
+| `library` | Yes | The library's public ID or slug, as [app:library:list](app-library-list.md) prints them |
 
 ## Options
 
@@ -34,12 +34,11 @@ The command prints one row per album, with a separator line between groups:
 | Label | The record label, or `-` |
 | Artists | The album's artists, or `-` |
 
-The command reads with full authority, so it searches any library. A library without duplicates, or a UUID that names no library, prints `No duplicate albums found in the library.`
+The command reads with full authority, so it searches any library. A library without duplicates prints `No duplicate albums found in the library.`
 
 ## Exit codes
 
 | Code | Meaning |
 |------|---------|
 | 0 | List printed, possibly empty |
-| 1 | The duplicates could not be read; the message says why |
-| 2 | The library argument is not a UUID |
+| 1 | No library has the public ID or slug, or the duplicates could not be read; the message says why |

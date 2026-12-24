@@ -11,10 +11,8 @@ use App\Catalog\Domain\ValueObject\DuplicateGroup;
 use App\Catalog\Interface\Resource\AlbumResource;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Shared\Application\Exception\ConflictException;
-use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
-use Doctrine\DBAL\Connection;
 
 final class AlbumDuplicateService implements AlbumDuplicatePortInterface
 {
@@ -22,14 +20,7 @@ final class AlbumDuplicateService implements AlbumDuplicatePortInterface
         private readonly AlbumDuplicateDetector $detector,
         private readonly AlbumPortInterface $albumService,
         private readonly ImagePortInterface $imagePort,
-        private readonly Connection $connection,
     ) {
-    }
-
-    public function findDuplicatesByLibraryPublicId(PublicId $libraryId): ?array
-    {
-        $id = $this->connection->fetchOne('SELECT id FROM libraries WHERE public_id = :public_id', ['public_id' => $libraryId->toString()]);
-        return $id === false ? null : $this->findDuplicates(Uuid::fromString((string) $id));
     }
 
     public function findVisibleDuplicatesForAlbum(Uuid $albumId, LibraryReadScope $scope): array

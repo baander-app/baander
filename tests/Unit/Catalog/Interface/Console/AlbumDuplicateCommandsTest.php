@@ -7,21 +7,29 @@ namespace App\Tests\Unit\Catalog\Interface\Console;
 use App\Catalog\Application\Port\AlbumDuplicatePortInterface;
 use App\Catalog\Application\Port\AlbumMergePortInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
+use App\Catalog\Application\Query\Album\ListAlbumDuplicatesQuery;
+use App\Catalog\Application\QueryHandler\Album\ListAlbumDuplicatesHandler;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\ValueObject\DuplicateGroup;
 use App\Catalog\Interface\Console\AlbumDuplicatesCommand;
 use App\Catalog\Interface\Console\AlbumMergeCommand;
 use App\Catalog\Interface\Resource\AlbumResource;
 use App\Catalog\Interface\Resource\DuplicateGroupResource;
+use App\Library\Application\Port\LibraryTypeLookupInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Interface\Console\AdminCommandSupport;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Handler\HandlersLocator;
+use Symfony\Component\Messenger\MessageBus;
+use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 
 final class AlbumDuplicateCommandsTest extends TestCase
 {
@@ -36,9 +44,9 @@ final class AlbumDuplicateCommandsTest extends TestCase
             ->with(self::callback(static fn (Uuid $library): bool => $library->toString() === self::LIBRARY))
             ->willReturn($groups);
 
-        $tester = new CommandTester(new AlbumDuplicatesCommand($duplicates));
+        $tester = new CommandTester(new AlbumDuplicatesCommand($this->support($duplicates, $this->libraries())));
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['library' => self::LIBRARY, '--json' => true]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['library' => 'jazz', '--json' => true]));
         self::assertSame(
             json_decode(json_encode(DuplicateGroupResource::collection($groups), JSON_THROW_ON_ERROR), true),
             json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR),
@@ -50,9 +58,9 @@ final class AlbumDuplicateCommandsTest extends TestCase
         $duplicates = $this->createStub(AlbumDuplicatePortInterface::class);
         $duplicates->method('findDuplicates')->willReturn([self::group()]);
 
-        $tester = new CommandTester(new AlbumDuplicatesCommand($duplicates));
+        $tester = new CommandTester(new AlbumDuplicatesCommand($this->support($duplicates, $this->libraries())));
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['library' => self::LIBRARY]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['library' => 'jazz']));
         $display = $tester->getDisplay();
         self::assertMatchesRegularExpression('/1\s+92%\s+keptAlbumPublicId0001\s+Blue Train\s+1957\s+Blue Note\s+John Coltrane/', $display);
         self::assertMatchesRegularExpression('/mergedAlbumPublicId02\s+Blue Train \(Remaster\)\s+1957\s+-\s+John Coltrane, Lee Morgan/', $display);
@@ -69,9 +77,9 @@ final class AlbumDuplicateCommandsTest extends TestCase
         $duplicates = $this->createStub(AlbumDuplicatePortInterface::class);
         $duplicates->method('findDuplicates')->willReturn([new DuplicateGroup($ids, 0.92, $data)]);
 
-        $tester = new CommandTester(new AlbumDuplicatesCommand($duplicates));
+        $tester = new CommandTester(new AlbumDuplicatesCommand($this->support($duplicates, $this->libraries())));
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['library' => self::LIBRARY], ['decorated' => true]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['library' => 'jazz'], ['decorated' => true]));
         self::assertStringContainsString('<href=https://baander.app>Blue Train</>', $tester->getDisplay());
         self::assertStringNotContainsString("\033]", $tester->getDisplay(), 'An OSC sequence reached the terminal.');
     }
@@ -81,21 +89,23 @@ final class AlbumDuplicateCommandsTest extends TestCase
         $duplicates = $this->createStub(AlbumDuplicatePortInterface::class);
         $duplicates->method('findDuplicates')->willReturn([]);
 
-        $tester = new CommandTester(new AlbumDuplicatesCommand($duplicates));
+        $tester = new CommandTester(new AlbumDuplicatesCommand($this->support($duplicates, $this->libraries())));
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['library' => self::LIBRARY]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['library' => 'jazz']));
         self::assertStringContainsString('No duplicate albums found in the library.', $tester->getDisplay());
     }
 
-    public function testDuplicatesRejectsALibraryIdThatIsNotAUuid(): void
+    public function testDuplicatesFailsForAnUnknownLibrary(): void
     {
         $duplicates = $this->createMock(AlbumDuplicatePortInterface::class);
         $duplicates->expects(self::never())->method('findDuplicates');
+        $libraries = $this->createStub(LibraryTypeLookupInterface::class);
+        $libraries->method('resolveId')->willThrowException(new NotFoundException('No library "blues".'));
 
-        $tester = new CommandTester(new AlbumDuplicatesCommand($duplicates));
+        $tester = new CommandTester(new AlbumDuplicatesCommand($this->support($duplicates, $libraries)));
 
-        self::assertSame(Command::INVALID, $tester->execute(['library' => 'jazz']));
-        self::assertStringContainsString('The library ID must be a UUID.', $tester->getDisplay());
+        self::assertSame(Command::FAILURE, $tester->execute(['library' => 'blues']));
+        self::assertStringContainsString('No library "blues".', $tester->getDisplay());
     }
 
     public function testMergeMergesTheSourceIntoTheTargetThroughTheMergePort(): void
@@ -292,5 +302,24 @@ final class AlbumDuplicateCommandsTest extends TestCase
         $mergedData['artists'] = [['name' => 'John Coltrane', 'role' => null], ['name' => 'Lee Morgan', 'role' => 'featured']];
 
         return new DuplicateGroup([$kept->getId(), $merged->getId()], 0.92, [$keptData, $mergedData]);
+    }
+
+    /** The lookup by public ID or slug, over every library, that finds the test's library as "jazz". */
+    private function libraries(): LibraryTypeLookupInterface
+    {
+        $libraries = $this->createMock(LibraryTypeLookupInterface::class);
+        $libraries->expects(self::once())
+            ->method('resolveId')
+            ->with('jazz', LibraryReadScope::unrestricted())
+            ->willReturn(Uuid::fromString(self::LIBRARY));
+
+        return $libraries;
+    }
+
+    private function support(AlbumDuplicatePortInterface $duplicates, LibraryTypeLookupInterface $libraries): AdminCommandSupport
+    {
+        return new AdminCommandSupport(new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
+            ListAlbumDuplicatesQuery::class => [new ListAlbumDuplicatesHandler($libraries, $duplicates)],
+        ]))]));
     }
 }

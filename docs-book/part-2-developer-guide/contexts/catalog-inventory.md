@@ -70,6 +70,7 @@ Imports and rescans are described in [Catalog Imports](catalog-imports.md).
 | Query | Handler | Purpose |
 |-------|---------|---------|
 | `GetAlbumDeletePreviewQuery` | `GetAlbumDeletePreviewHandler` | What deleting an album would remove: its songs, their total size, the cover and the playlists that lose songs; with `deleteFiles`, each song file checked as the delete would check it (`GET /api/admin/albums/{publicId}/delete-preview`, `app:album:delete --dry-run`) |
+| `ListAlbumDuplicatesQuery` | `ListAlbumDuplicatesHandler` | The groups of albums in one library that look like duplicates; the library is named by public ID or slug |
 | `GetSongDeletePreviewQuery` | `GetSongDeletePreviewHandler` | What deleting a song would remove: the song, its file and its playlist entries; with `deleteFile`, the file checked as the delete would check it (`GET /api/admin/songs/{publicId}/delete-preview`, `app:song:delete --dry-run`) |
 | `SearchMatchCandidatesQuery` | `SearchMatchCandidatesHandler` | Up to five scored MusicBrainz candidates for an album, song or artist (`GET /api/admin/metadata/match/{type}/{publicId}/candidates`, `app:metadata:match:search`) |
 | `CompareMatchQuery` | `CompareMatchHandler` | What matching an item with one candidate would set, row by row (`GET /api/admin/metadata/match/{type}/{publicId}/comparison`, `app:metadata:match:compare`) |

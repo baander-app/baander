@@ -15,7 +15,6 @@ use App\Media\Application\Port\ImagePortInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
-use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
 final class AlbumDuplicateServiceTest extends TestCase
@@ -39,7 +38,7 @@ final class AlbumDuplicateServiceTest extends TestCase
         $port->method('getArtistNamesForAlbums')->willReturn($artists);
         $service = new AlbumDuplicateService(
             new AlbumDuplicateDetector($repository, new TitleNormalizer()), $port,
-            $this->createStub(ImagePortInterface::class), $this->createStub(Connection::class),
+            $this->createStub(ImagePortInterface::class),
         );
 
         $this->expectException(ConflictException::class);
@@ -84,7 +83,6 @@ final class AlbumDuplicateServiceTest extends TestCase
             new AlbumDuplicateDetector($repository, new TitleNormalizer()),
             $port,
             $this->createStub(ImagePortInterface::class),
-            $this->createStub(Connection::class),
         );
 
         $groups = $service->findVisibleDuplicatesForAlbum($viewed->getId(), LibraryReadScope::unrestricted());

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Interface\Console;
 
-use App\Catalog\Application\Port\AlbumDuplicatePortInterface;
+use App\Catalog\Application\Query\Album\ListAlbumDuplicatesQuery;
 use App\Catalog\Interface\Resource\DuplicateGroupResource;
 use App\Shared\Interface\Console\AdminCommandSupport;
 use App\Shared\Interface\Console\TerminalText;
@@ -27,14 +27,14 @@ use Throwable;
 final class AlbumDuplicatesCommand extends Command
 {
     public function __construct(
-        private readonly AlbumDuplicatePortInterface $duplicates,
+        private readonly AdminCommandSupport $support,
     ) {
         parent::__construct();
     }
 
     protected function configure(): void
     {
-        $this->addArgument('library', InputArgument::REQUIRED, 'The UUID of the library to search');
+        $this->addArgument('library', InputArgument::REQUIRED, 'Library public ID or slug');
         AdminCommandSupport::addJsonOption($this);
     }
 
@@ -43,8 +43,8 @@ final class AlbumDuplicatesCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $library = AdminCommandSupport::uuid($input->getArgument('library'), 'The library ID');
-            $groups = DuplicateGroupResource::collection($this->duplicates->findDuplicates($library));
+            $duplicates = $this->support->dispatch(new ListAlbumDuplicatesQuery((string) $input->getArgument('library')));
+            $groups = DuplicateGroupResource::collection($duplicates);
         } catch (Throwable $exception) {
             return AdminCommandSupport::fail($io, $exception);
         }
