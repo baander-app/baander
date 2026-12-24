@@ -15,15 +15,16 @@ Users can register multiple passkeys on the same account and use any of them to 
 
 ## TOTP 2FA
 
-Users enable and disable time-based one-time password (TOTP) two-factor
-authentication through the API, using a compatible authenticator app.
+Users turn time-based one-time password (TOTP) two-factor authentication on and off
+themselves, under **Settings**, **Security**, **Two-factor sign-in** in the web app or the
+desktop client, using a compatible authenticator app.
 
-The setup endpoint needs a verified email address and the user's current password,
-and returns a secret and provisioning URI. The authenticator app names the account by
-its email address, or by the display name while a guest has not confirmed an address.
-The user confirms a code from their
-authenticator before TOTP is enabled; disabling TOTP requires the current password and
-a current code. Turning TOTP on or off signs the user out of every other session,
+Setting it up needs a verified email address and the user's current password, or a passkey
+in the web app. Baander then shows a QR code and the same secret as a key to type. The
+authenticator app names the account by its email address, or by the display name while a
+guest has not confirmed an address. TOTP is on once the user has entered a code from the
+app, which they have ten minutes for; turning it off needs the current password and
+a current code, or a passkey in the web app. Turning TOTP on or off signs the user out of every other session,
 paired devices and apps included. Each code works once. Baander stores the secret encrypted under
 `AUTH_TOTP_ENCRYPTION_KEY`; see [Authentication](../configuration/account-security.md#totp).
 

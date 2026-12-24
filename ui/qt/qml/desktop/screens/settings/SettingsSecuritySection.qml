@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Current first-party authentication model, the account's passkeys and what needs the web app. */
+/** Current first-party authentication model, two-factor sign-in, the account's passkeys and what needs the web app. */
 Column {
     id: root
 
@@ -10,17 +10,15 @@ Column {
     property var client: null
 
     readonly property bool hasPassword: root.auth ? root.auth.hasPassword !== false : true
-    readonly property bool totpEnabled: root.auth ? root.auth.totpEnabled === true : false
     readonly property bool guest: root.auth ? root.auth.guest === true : false
     readonly property string emailVerifiedAt: root.auth && root.auth.emailVerifiedAt ? String(root.auth.emailVerifiedAt) : ""
     readonly property string pendingEmail: root.auth && root.auth.pendingEmail ? String(root.auth.pendingEmail) : ""
 
     readonly property alias passwordStatusLabel: passwordStatusLabel
-    readonly property alias totpStatusLabel: totpStatusLabel
     readonly property alias emailStatusLabel: emailStatusLabel
-    readonly property alias totpNoteLabel: totpNoteLabel
     readonly property alias passkeyNoteLabel: passkeyNoteLabel
     readonly property alias guestNoteLabel: guestNoteLabel
+    readonly property alias twoFactor: twoFactor
     readonly property alias passkeys: passkeys
 
     spacing: 12
@@ -68,17 +66,6 @@ Column {
             }
 
             DesktopText {
-                id: totpStatusLabel
-                objectName: "settingsSecurityTotpStatus"
-                width: parent.width
-                text: root.totpEnabled
-                    ? "Authenticator app (TOTP) is enabled"
-                    : "Authenticator app (TOTP) is not enabled"
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.cardForeground
-            }
-
-            DesktopText {
                 id: emailStatusLabel
                 objectName: "settingsSecurityEmailStatus"
                 width: parent.width
@@ -112,17 +99,6 @@ Column {
             }
 
             DesktopText {
-                id: totpNoteLabel
-                objectName: "settingsSecurityTotpNote"
-                width: parent.width
-                text: "TOTP codes are used when signing in and confirming sensitive changes. Setting up, enabling or disabling TOTP is not available in this client; use the web app in a browser."
-                typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-
-            DesktopText {
                 id: passkeyNoteLabel
                 objectName: "settingsSecurityPasskeyNote"
                 width: parent.width
@@ -133,6 +109,14 @@ Column {
                 elide: Text.ElideNone
             }
         }
+    }
+
+    SettingsTwoFactor {
+        id: twoFactor
+        objectName: "settingsTwoFactor"
+        width: root.width
+        client: root.client
+        auth: root.auth
     }
 
     SettingsPasskeys {

@@ -303,7 +303,7 @@ TestCase {
         compare(page.accountSection.languageCombo.value, "__server_default__")
         compare(page.accountSection.languageCombo.optionCount, 3)
         verify(page.securitySection.passkeyNoteLabel.text.indexOf("web app") >= 0)
-        verify(page.securitySection.totpNoteLabel.text.indexOf("TOTP") >= 0)
+        compare(page.securitySection.twoFactor.changeButton.text, "Set up")
         compare(page.aboutSection.versionLabel.text, "v0.1.0")
         compare(page.aboutSection.adminButton.visible, true)
         compare(page.aboutSection.tmdbAttribution.link.url, "https://www.themoviedb.org")
@@ -910,6 +910,81 @@ TestCase {
         compare(f.auth.logoutCalls, 1)
     }
 
+    function test_two_factor_sign_in_goes_on_with_the_first_code_of_the_app() {
+        const secret = "JBSWY3DPEHPK3PXP".repeat(3) + "JBSW"
+        const f = createPage(baseRoutes({
+            "POST /api/auth/totp/setup": ok({ data: { secret: secret, provisioningUri: "otpauth://totp/B:a?secret=" + secret } }),
+            "POST /api/auth/totp/enable": body => body.code === "123456"
+                ? ok({ data: { message: "Two-factor authentication turned on." } })
+                : fail(400, "That code was not accepted.")
+        }), { totpEnabled: false })
+        const section = f.page.securitySection.twoFactor
+        const dialog = section.dialog
+        section.changeButton.activate()
+        settle(f)
+        verify(dialog.visible)
+        compare(dialog.codeField.visible, false)
+        dialog.passwordField.text = "current-password"
+        dialog.confirmButton.activate()
+        settle(f)
+        compare(callsFor(f.api, "POST", "/api/auth/totp/setup")[0].body.currentPassword, "current-password")
+        compare(dialog.keyField.text, "JBSW Y3DP EHPK 3PXP ".repeat(3) + "JBSW")
+        verify(dialog.keyField.area.contentHeight <= dialog.keyField.scrollView.height)
+        verify(dialog.qrCode.visible && dialog.qrCode.moduleCount > 21)
+        compare(dialog.passwordField.text, "")
+
+        dialog.codeField.text = "000 000"
+        dialog.confirmButton.activate()
+        settle(f)
+        compare(dialog.errorLabel.text, "That code was not accepted.")
+        compare(dialog.codeField.text, "")
+        verify(dialog.scanning)
+
+        const reads = f.client.accountReads
+        dialog.codeField.text = "123 456"
+        dialog.confirmButton.activate()
+        settle(f)
+        compare(callsFor(f.api, "POST", "/api/auth/totp/enable")[1].body.code, "123456")
+        verify(!dialog.visible)
+        compare(dialog.setup, null)
+        compare(section.noticeLabel.text, "Two-factor authentication turned on.")
+        tryCompare(f.client, "accountReads", reads + 1)
+    }
+
+    function test_two_factor_sign_in_goes_off_with_the_password_and_a_code() {
+        const f = createPage(baseRoutes({
+            "POST /api/auth/totp/disable": ok({ data: { message: "Two-factor authentication turned off." } })
+        }), { totpEnabled: true })
+        const section = f.page.securitySection.twoFactor
+        const dialog = section.dialog
+        verify(section.statusLabel.text.startsWith("On."))
+        compare(section.changeButton.text, "Turn off")
+        section.changeButton.activate()
+        settle(f)
+        dialog.passwordField.text = "current-password"
+        dialog.codeField.text = "654321"
+        dialog.confirmButton.activate()
+        settle(f)
+        const calls = callsFor(f.api, "POST", "/api/auth/totp/disable")
+        compare(calls.length, 1)
+        compare(calls[0].body.currentPassword, "current-password")
+        compare(calls[0].body.totpCode, "654321")
+        verify(!dialog.visible)
+        compare(section.noticeLabel.text, "Two-factor authentication turned off.")
+    }
+
+    function test_an_account_without_a_password_sets_up_two_factor_sign_in_on_the_web() {
+        const f = createPage(baseRoutes({}), { hasPassword: false, totpEnabled: false })
+        const section = f.page.securitySection.twoFactor
+        section.changeButton.activate()
+        settle(f)
+        verify(section.dialog.passwordlessNote.visible)
+        compare(section.dialog.confirmButton.enabled, false)
+        section.dialog.submit()
+        settle(f)
+        compare(callsFor(f.api, "POST", "/api/auth/totp/setup").length, 0)
+    }
+
     function test_account_verification_resend_and_passkey_limitations() {
         const f = createPage(baseRoutes({
         }), { hasPassword: false, emailVerifiedAt: "", pendingEmail: "pending@baander.app", totpEnabled: false })
@@ -918,7 +993,7 @@ TestCase {
         compare(account.pendingEmailLabel.visible, true)
         verify(account.pendingEmailLabel.text.indexOf("pending@baander.app") >= 0)
         compare(page.securitySection.passwordStatusLabel.text, "Password is not set")
-        compare(page.securitySection.totpStatusLabel.text, "Authenticator app (TOTP) is not enabled")
+        verify(page.securitySection.twoFactor.statusLabel.text.startsWith("Off."))
         verify(page.securitySection.emailStatusLabel.text.indexOf("pending@baander.app") >= 0)
         verify(page.securitySection.passkeyNoteLabel.text.indexOf("web app") >= 0)
         verify(account.passwordDialog.passwordlessNote.text.indexOf("Passkey") >= 0)

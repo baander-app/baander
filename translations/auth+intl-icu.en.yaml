@@ -39,7 +39,7 @@ success:
   token_revoked: "Token revoked successfully."
   password_reset_sent: "If the email exists, a password reset link has been sent."
   email_verified: "Email verified."
-  totp_enabled: "TOTP enabled successfully."
+  totp_enabled: "Two-factor authentication turned on."
   totp_disabled: "Two-factor authentication turned off."
   client_revoked: "Client revoked successfully."
   device_approved: "Device approved successfully."

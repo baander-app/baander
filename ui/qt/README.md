@@ -1037,8 +1037,8 @@ the selected span beside it.
 
 `SettingsPage` and `qml/desktop/screens/settings/` provide audio, video, party and subtitle preferences,
 appearance mood/accent controls that apply to `DesktopTheme` immediately, account profile/email/password
-step-up dialogs, security status with the passkey/TOTP limitations, the passkey list with deletion after the same
-step-up, registered-device rename/forget, signed-in-device revocation, companion pairing codes and unpairing,
+step-up dialogs, security status, setting up and turning off two-factor sign-in (`SettingsTwoFactorDialog`, with the
+QR code the client core makes), the passkey list with deletion after the same step-up, registered-device rename/forget, signed-in-device revocation, companion pairing codes and unpairing,
 personal OAuth connection management, sidebar configuration editing and application per media type, and a
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
 goes to the page it is about.
@@ -1046,7 +1046,8 @@ goes to the page it is about.
 off makes mpv decode on the CPU from the next video on. TV mode always decodes in hardware when it can.
 The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
-the web app, and TOTP setup is not exposed, matching the web client's paths.
+the web app, and an account without a password sets up two-factor sign-in there too, since this client cannot ask
+for a passkey.
 
 `SettingsDocument` is a page's view of the audio, player or layout preferences, which the devices of an account save
 over each other. A save that meets a newer server version (409) opens `SettingsConflictDialog`: "Keep my changes"

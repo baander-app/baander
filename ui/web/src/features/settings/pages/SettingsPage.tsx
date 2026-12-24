@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/shared/components/ui/card';
 import { LoudnessTargetControl } from '@/features/equalizer/components/LoudnessTargetControl';
 import { Link } from 'react-router-dom';
 import { PasskeyManagement } from '../components/PasskeyManagement';
+import { TwoFactorSetting } from '../components/TwoFactorSetting';
 import { AccountManagement } from '../components/AccountManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
 import { DesktopAppSection } from '../components/DesktopAppSection';
@@ -184,6 +185,7 @@ export function SettingsPage() {
             <SectionTitle>
               Security
             </SectionTitle>
+            <TwoFactorSetting/>
             <PasskeyManagement/>
           </Section>
 

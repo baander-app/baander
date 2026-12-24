@@ -24,6 +24,15 @@ std::optional<Failure> newEmailProblem(const Account &account, Json &parameters)
 /** `newPassword` and `repeatedPassword`, which the server does not get, with the confirmation. */
 std::optional<Failure> newPasswordProblem(const Account &account, Json &parameters);
 
+/** `code`, the first of an authenticator app. Apps show it in two groups, so white space in it is left out. */
+std::optional<Failure> firstCodeProblem(Json &parameters);
+
+/**
+ * What an authenticator app needs, made of the server's `secret` and `provisioningUri`: adds `key`, the
+ * secret in groups of four for typing, and `qr`, the rows of the QR code as lists of booleans, dark ones true.
+ */
+void describeAuthenticatorSetup(Json &setup);
+
 /** The server refuses to delete the only way an account without a password can sign in. */
 bool isOnlyWayIn(const Account &account, std::size_t passkeys);
 

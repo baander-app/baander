@@ -383,6 +383,9 @@ again after a failure.
 | `account.rename` | `name` | `message` |
 | `account.changeEmail` | `email`, `currentPassword`, `totpCode` | `message` |
 | `account.changePassword` | `newPassword`, `repeatedPassword`, `currentPassword`, `totpCode` | `message` |
+| `account.startTotpSetup` | `currentPassword` | what the authenticator app needs, given once: `secret`, `key` (the secret in groups of four), `provisioningUri` and `qr`, the rows of its QR code |
+| `account.enableTotp` | `code`, the first of the app | `message` |
+| `account.disableTotp` | `currentPassword`, `totpCode` | `message` |
 | `account.deletePasskey` | `publicId`, `currentPassword`, `totpCode` | the server's answer |
 | `account.createConnection`, `account.revokeConnection` | `name`; `publicId` | the connection; the server's answer |
 | `devices.register` | `deviceId`, `name` | `device` and all `devices` |

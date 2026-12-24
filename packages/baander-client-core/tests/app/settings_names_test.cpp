@@ -183,6 +183,30 @@ TEST_CASE_FIXTURE(Fixture, "a change of the account is checked, confirmed and re
     CHECK(answered(202, Json()) == json(R"({"message": "Check the new address for a link to confirm the change."})"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "two-factor sign-in goes on with the first code of the app, and off with the password and a code")
+{
+    CHECK(sentBy("account.startTotpSetup", json(R"({"currentPassword": "secret"})")) == "POST /api/auth/totp/setup");
+    CHECK(latest().json() == json(R"({"currentPassword": "secret"})"));
+    const Json setup = answered(200, json(R"({"data": {"secret": "JBSWY3DP", "provisioningUri": "otpauth://totp/B:a?secret=JBSWY3DP"}})"));
+    CHECK(setup["key"] == Json("JBSW Y3DP"));
+    CHECK(setup["qr"].size() > 0);
+
+    CHECK(sentBy("account.enableTotp", json(R"({"code": "12"})")).empty());
+    CHECK(last->failure().starts_with("code_incomplete: "));
+    CHECK(sentBy("account.enableTotp", json(R"({"code": "123 456"})")) == "POST /api/auth/totp/enable");
+    CHECK(latest().json() == json(R"({"code": "123456"})"));
+    CHECK(answered(200, json(R"({"data": {"message": "On."}})")) == json(R"({"message": "On."})"));
+    CHECK(requests().back() == "GET /api/auth/me");
+    latest().answer(200, Json::object({{"data", account(true).set("totpEnabled", true)}}));
+
+    CHECK(sentBy("account.disableTotp", json(R"({"currentPassword": "secret"})")).empty());
+    CHECK(last->failure().starts_with("second_factor_missing: "));
+    CHECK(sentBy("account.disableTotp", json(R"({"currentPassword": "secret", "totpCode": "654321"})")) == "POST /api/auth/totp/disable");
+    CHECK(latest().json() == json(R"({"currentPassword": "secret", "totpCode": "654321"})"));
+    CHECK(answered(200, json(R"({"data": {}})")) == json(R"({"message": "Two-factor sign-in is off."})"));
+    CHECK(requests().back() == "GET /api/auth/me");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a password is in no state, no file and no line of the log once the call has ended")
 {
     const auto session = watch("session");
@@ -193,11 +217,14 @@ TEST_CASE_FIXTURE(Fixture, "a password is in no state, no file and no line of th
     sentBy("devices.createPairingCode", Json::object());
     CHECK(answered(200, json(R"({"data": {"code": "ABCD-EFGH", "expiresAt": "2026-12-23T12:00:00Z"}})"))["code"] == Json("ABCD-EFGH"));
     clock.settle();
+    sentBy("account.startTotpSetup", json(R"({"currentPassword": "battery staple"})"));
+    answered(200, json(R"({"data": {"secret": "JBSWY3DPEHPK3PXP", "provisioningUri": "otpauth://totp/B:a?secret=JBSWY3DPEHPK3PXP"}})"));
+    clock.settle();
 
     std::string kept = session->value().dump();
     for (const auto &[name, bytes] : storage.entries) kept += bytes;
     for (const std::string &line : log.lines) kept += line;
-    for (const char *secret : {"correct horse", "battery staple", "ABCD-EFGH"}) CHECK(kept.find(secret) == std::string::npos);
+    for (const char *secret : {"correct horse", "battery staple", "ABCD-EFGH", "JBSWY3DP", "JBSW Y3DP"}) CHECK(kept.find(secret) == std::string::npos);
 }
 
 TEST_CASE("the last passkey of an account without a password stays")

@@ -52,3 +52,31 @@ TEST_CASE("a new address and a new password are checked before they are confirme
     CHECK_FALSE(newPasswordProblem(account, password));
     CHECK(password == json(R"({"newPassword": "12345678", "currentPassword": "secret"})"));
 }
+
+TEST_CASE("the first code of an authenticator app is six digits, with or without the gap that apps show")
+{
+    for (const char *code : {"", "12345", "1234567", "12345a"}) {
+        Json parameters = Json::object({{"code", code}});
+        CHECK(firstCodeProblem(parameters)->message == "Enter the six digits your authenticator app shows.");
+    }
+    Json parameters = json(R"({"code": " 012 345 "})");
+    CHECK_FALSE(firstCodeProblem(parameters));
+    CHECK(parameters == json(R"({"code": "012345"})"));
+}
+
+TEST_CASE("an authenticator app gets its secret as a QR code and as a key to type")
+{
+    Json setup = json(R"({"secret": "JBSWY3DPEHPK3PXPQ", "provisioningUri": "otpauth://totp/B:a%40baander.app?secret=JBSWY3DPEHPK3PXPQ"})");
+    describeAuthenticatorSetup(setup);
+    CHECK(setup["key"] == Json("JBSW Y3DP EHPK 3PXP Q"));
+    const std::size_t rows = setup["qr"].size();
+    REQUIRE(rows > 29);
+    CHECK(setup["qr"].at(0).size() == rows);
+    CHECK(setup["qr"].at(3).at(4) == Json(false));
+    CHECK(setup["qr"].at(4).at(4) == Json(true));
+
+    setup.set("provisioningUri", std::string(5000, 'a'));
+    describeAuthenticatorSetup(setup);
+    CHECK(setup["qr"].size() == 0);
+    CHECK(setup["key"] == Json("JBSW Y3DP EHPK 3PXP Q"));
+}

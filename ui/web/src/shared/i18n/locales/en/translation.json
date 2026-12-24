@@ -40,6 +40,27 @@
       "unavailable": "Passkey sign-in is unavailable right now. Try again in a moment, or log in with your password.",
       "wrongAddress": "Passkeys cannot be used at this address. Open Bånder at its usual address, or log in with your password."
     },
+    "twoFactor": {
+      "title": "Two-factor sign-in",
+      "on": "On. When you log in with your password, Bånder also asks for a code from your authenticator app.",
+      "off": "Off. Turn it on and Bånder also asks for a code from an authenticator app when you log in with your password.",
+      "setUp": "Set up",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "continue": "Continue",
+      "setUpTitle": "Set up two-factor sign-in",
+      "setUpDescription": "You need an authenticator app on your phone. First confirm that it is you.",
+      "setUpFailed": "Two-factor sign-in was not set up. Try again.",
+      "scanTitle": "Add Bånder to your authenticator app",
+      "scanDescription": "Scan the code with the app, then enter the six digits it shows.",
+      "qrCode": "QR code for your authenticator app",
+      "secretKey": "If you cannot scan it, enter this key in the app",
+      "turnOffTitle": "Turn off two-factor sign-in",
+      "turnOffDescription": "Your password alone is then enough to log in.",
+      "turnOffFailed": "Two-factor sign-in was not turned off. Try again.",
+      "turnedOn": "Two-factor sign-in is on.",
+      "turnedOff": "Two-factor sign-in is off."
+    },
     "stepUp": {
       "currentPassword": "Current password",
       "failed": "The password or code was not accepted. Check what you entered and try again.",

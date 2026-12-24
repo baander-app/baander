@@ -156,8 +156,7 @@ Open:
 - **Features.** No server-side LAN discovery responder exists, so the search in the
   Qt desktop client (`BAANDER_DISCOVER`, UDP port 41234) finds nothing. A
   responder should answer within the clients' bounds and origin rules. Also separate work:
-  binding personal-access pushes to an owner-held secret, and a web TOTP settings screen
-  (TOTP setup and disable are API-only).
+  binding personal-access pushes to an owner-held secret.
 - **Typed roles, permissions and scopes.** Owner decision, 2026-11-22: plan a separate
   refactor of role, permission, OAuth-scope and authentication-attribute strings into
   enums, with permission-path builders whose scope the plan settles. Keep the

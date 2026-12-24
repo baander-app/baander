@@ -39,7 +39,7 @@ success:
   token_revoked: "Token tilbagekaldt."
   password_reset_sent: "Hvis e-mailadressen findes, er der sendt et link til nulstilling af adgangskode."
   email_verified: "E-mail bekræftet."
-  totp_enabled: "TOTP aktiveret."
+  totp_enabled: "Totrinsgodkendelse slået til."
   totp_disabled: "Totrinsgodkendelse slået fra."
   client_revoked: "Klient tilbagekaldt."
   device_approved: "Enhed godkendt."

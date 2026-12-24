@@ -147,6 +147,8 @@ qt_add_qml_module(desktop_screens
         settings/SettingsDocument.qml
         settings/SettingsPasskeyDialog.qml
         settings/SettingsPasskeys.qml
+        settings/SettingsTwoFactor.qml
+        settings/SettingsTwoFactorDialog.qml
         settings/SettingsDesktopAppSection.qml
         settings/DesktopNotificationCenter.qml
         settings/DesktopNotificationsPanel.qml

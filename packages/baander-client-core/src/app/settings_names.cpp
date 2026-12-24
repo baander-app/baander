@@ -109,6 +109,27 @@ void addAccountNames(NamedRoutes &routes, SignedInAccount &session)
         .accepted = accountChanged(session, "Password changed."),
         .failure = "Failed to change password.",
     });
+    routes.write("account.startTotpSetup", "POST", "/api/auth/totp/setup", {
+        .prepare = [&session](Json &parameters) {
+            return confirmationProblem(session.account(), parameters,
+                                       "Passkey confirmation is not available in the desktop client. Use the web app to set up two-factor sign-in for this account.");
+        },
+        .accepted = [](Json &value, const Json &) { describeAuthenticatorSetup(value); },
+        .failure = "Two-factor sign-in was not set up.",
+    });
+    routes.write("account.enableTotp", "POST", "/api/auth/totp/enable", {
+        .prepare = firstCodeProblem,
+        .accepted = accountChanged(session, "Two-factor sign-in is on."),
+        .failure = "Two-factor sign-in was not set up.",
+    });
+    routes.write("account.disableTotp", "POST", "/api/auth/totp/disable", {
+        .prepare = [&session](Json &parameters) {
+            return confirmationProblem(session.account(), parameters,
+                                       "Passkey confirmation is not available in the desktop client. Use the web app to turn off two-factor sign-in for this account.");
+        },
+        .accepted = accountChanged(session, "Two-factor sign-in is off."),
+        .failure = "Two-factor sign-in was not turned off.",
+    });
 
     routes.read("account.passkeys", {.path = "/api/auth/passkey", .families = {"account"}, .failure = "Unable to load your passkeys."}, {
         .complete = [&session](Json &state, const Json &) {

@@ -117,9 +117,9 @@ for what happens after a scan.
 
 Give people separate accounts and access to selected libraries. Users have their
 own settings and can manage registered devices and passkeys; operators manage
-accounts and roles. Authentication supports passwords, passkeys and TOTP
-two-factor authentication, although the web sign-in form currently has no passkey
-control.
+accounts and roles. People sign in with a password or, in the web app, a passkey, and
+can add TOTP two-factor authentication in the settings of the web app or the desktop
+client.
 
 Notifications appear in the app, with email and administrator-managed webhooks
 available when configured. Email needs mail-service settings. With VAPID keys,
