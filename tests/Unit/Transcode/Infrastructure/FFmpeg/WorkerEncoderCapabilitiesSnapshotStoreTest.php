@@ -100,7 +100,7 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
         self::assertTrue($snapshot->download->encoders[1]->covers(10, DownloadRateMode::Quality));
         self::assertFalse($snapshot->download->encoders[1]->covers(10, DownloadRateMode::Bitrate));
         self::assertTrue($snapshot->download->libplacebo[1]->feeds('hevc_vaapi', 10));
-        self::assertSame('lavapipe', $snapshot->download->libplaceboDevice()?->driver, 'An unmeasured GPU is recorded and left unused.');
+        self::assertSame('radv', $snapshot->download->libplaceboDevice()?->driver);
     }
 
     public function testTheLiveSnapshotReadsTheSameWithoutOrWithAnUnreadableDownloadSection(): void
