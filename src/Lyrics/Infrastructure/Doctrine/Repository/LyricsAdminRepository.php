@@ -8,6 +8,7 @@ use App\Lyrics\Application\Command\BulkFetchLyricsCommand;
 use App\Lyrics\Application\Command\FetchLyricsCommand;
 use App\Lyrics\Application\Port\LyricsAdminPortInterface;
 use App\Lyrics\Application\Port\QueuedLyricsFetchesInterface;
+use App\Lyrics\Domain\Model\Lyrics;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -24,11 +25,30 @@ final class LyricsAdminRepository implements LyricsAdminPortInterface
     {
         $conn = $this->entityManager->getConnection();
 
-        $totalTracks = (int) $conn->fetchOne('SELECT COUNT(*) FROM songs');
+        // A song's own lyrics go before a provider's, so each song counts under the source it shows.
+        /** @var list<array{source: string|null, count: int|string}> $rows */
+        $rows = $conn->fetchAllAssociative(
+            <<<'SQL'
+                SELECT CASE WHEN s.lyrics <> '' THEN :library ELSE l.source END AS source, COUNT(*) AS count
+                FROM songs s
+                LEFT JOIN lyrics l ON l.song_id = s.id
+                GROUP BY 1
+                ORDER BY count DESC, source
+                SQL,
+            ['library' => Lyrics::SOURCE_LIBRARY],
+        );
 
-        $tracksWithLyrics = (int) $conn->fetchOne('SELECT COUNT(*) FROM lyrics');
-
-        $tracksWithoutLyrics = max(0, $totalTracks - $tracksWithLyrics);
+        $bySource = [];
+        $tracksWithoutLyrics = 0;
+        foreach ($rows as $row) {
+            if ($row['source'] === null) {
+                $tracksWithoutLyrics = (int) $row['count'];
+            } else {
+                $bySource[$row['source']] = (int) $row['count'];
+            }
+        }
+        $tracksWithLyrics = array_sum($bySource);
+        $totalTracks = $tracksWithLyrics + $tracksWithoutLyrics;
 
         $coveragePercentage = $totalTracks > 0
             ? round(($tracksWithLyrics / $totalTracks) * 100, 2)
@@ -36,15 +56,6 @@ final class LyricsAdminRepository implements LyricsAdminPortInterface
 
         // Ensure float type even when round returns int
         $coveragePercentage = (float) $coveragePercentage;
-
-        $bySourceRows = $conn->fetchAllAssociative(
-            'SELECT source, COUNT(*) as count FROM lyrics GROUP BY source ORDER BY count DESC',
-        );
-
-        $bySource = [];
-        foreach ($bySourceRows as $row) {
-            $bySource[(string) $row['source']] = (int) $row['count'];
-        }
 
         return [
             'totalTracks' => $totalTracks,

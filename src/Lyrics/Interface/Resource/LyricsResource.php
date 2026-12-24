@@ -22,7 +22,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
         'source' => new OA\Schema(
-            description: 'Lyrics source',
+            description: '`library` for the song\'s own lyrics, from its `.lrc` file or an edit; otherwise the provider, such as `lrclib`',
             type: 'string',
             nullable: true,
         ),

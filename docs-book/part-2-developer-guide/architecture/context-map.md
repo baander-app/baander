@@ -438,8 +438,8 @@ graph TD
 
 ### Lyrics -> Catalog (Application + Interface layer)
 
-- **What:** Lyrics uses Catalog's `SongLookupInterface` contract. `FetchLyricsHandler` calls `findLyricSignature()`, which returns a `SongLyricSignature` (title, artist name, album title, duration). `BulkFetchLyricsHandler` walks song IDs with `songIdsAfter()` and reads their signatures with `findLyricSignatures()`, and `LyricsController` and `LyricsSongResolver` resolve a visible song with `findVisibleSongId()`.
-- **Why:** LRCLIB requires track name, artist name, album name, and duration to find matching lyrics. Catalog resolves them from its song and album data and passes only the signature across the boundary.
+- **What:** Lyrics uses Catalog's `SongLookupInterface` contract. `FetchLyricsHandler` calls `findLyricSignature()`, which returns a `SongLyricSignature` (title, artist name, album title, duration, and whether the song holds lyrics itself). `LyricsService` reads those lyrics with `findLyrics()`. `BulkFetchLyricsHandler` walks song IDs with `songIdsAfter()` and reads their signatures with `findLyricSignatures()`, and `LyricsController` and `LyricsSongResolver` resolve a visible song with `findVisibleSongId()`.
+- **Why:** LRCLIB requires track name, artist name, album name, and duration to find matching lyrics. Catalog resolves them from its song and album data and passes only the signature across the boundary. Lyrics that a song holds itself, from its `.lrc` file, go before a provider's.
 
 ### Notification -> Auth (Infrastructure layer)
 

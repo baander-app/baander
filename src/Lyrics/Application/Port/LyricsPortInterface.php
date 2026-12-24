@@ -8,7 +8,7 @@ use App\Lyrics\Domain\Model\Lyrics;
 use App\Shared\Domain\Model\Uuid;
 
 /**
- * Reads the lyrics stored for a song.
+ * Reads the lyrics of a song.
  *
  * Fetching from LRCLIB, searching it and applying a search result are the
  * FetchLyricsCommand, SearchLyricsQuery and ApplyLyricsCommand use cases.
@@ -16,7 +16,8 @@ use App\Shared\Domain\Model\Uuid;
 interface LyricsPortInterface
 {
     /**
-     * Get cached lyrics for a song (local DB only, no external fetch).
+     * The song's own lyrics, or else those stored for it from a provider. Reads the database only
+     * and never asks a provider.
      */
     public function findBySongId(Uuid $songId): ?Lyrics;
 }

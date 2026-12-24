@@ -149,6 +149,11 @@ final class PlaylistWriteRace
                 throw new \LogicException('Lyrics lookup is outside this persistence fixture.');
             }
 
+            public function findLyrics(Uuid $songId): ?string
+            {
+                throw new \LogicException('Lyrics lookup is outside this persistence fixture.');
+            }
+
             public function findLyricSignatures(array $songIds): array
             {
                 throw new \LogicException('Lyrics lookup is outside this persistence fixture.');

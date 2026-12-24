@@ -18,6 +18,7 @@ use App\Lyrics\Application\Exception\LyricsProviderUnavailableException;
 use App\Lyrics\Application\Port\LrclibClientInterface;
 use App\Lyrics\Domain\Model\Lyrics;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
+use App\Lyrics\Infrastructure\Service\LyricsService;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Lyrics\InMemoryQueuedLyricsFetches;
@@ -52,6 +53,7 @@ final class FetchLyricsHandlerTest extends TestCase
         return new FetchLyricsHandler(
             $this->songs,
             $this->lrclibClient,
+            new LyricsService($this->logger, $this->lyricsRepository, $this->songs),
             $this->lyricsRepository,
             $this->logger,
             $this->marks,
@@ -134,6 +136,21 @@ final class FetchLyricsHandlerTest extends TestCase
     }
 
     // --- Skip conditions ---
+
+    public function testASongWithLyricsOfItsOwnKeepsThemWithoutAProviderRequest(): void
+    {
+        $this->lrclibClient = $this->createMock(LrclibClientInterface::class);
+        $this->lrclibClient->expects($this->never())->method('getBySignature');
+        $this->lyricsRepository = $this->createMock(LyricsRepositoryInterface::class);
+        $this->lyricsRepository->expects($this->never())->method('add');
+        $this->songs->method('findLyricSignature')->willReturn(new SongLyricSignature('Test Song', 'Test Artist', 'Test Album', 233.0, hasLyrics: true));
+        $this->songs->method('findLyrics')->willReturn('[00:17.12]From the file');
+
+        $lyrics = ($this->createFetchLyricsHandlerFixture())(new FetchLyricsCommand(Uuid::v7()))->lyrics;
+
+        $this->assertSame('From the file', $lyrics?->getLyrics());
+        $this->assertSame('library', $lyrics->getSource());
+    }
 
     public function testReturnsNullWhenSongNotFound(): void
     {

@@ -12,6 +12,7 @@ use App\Lyrics\Application\DTO\LrclibWait;
 use App\Lyrics\Application\DTO\LyricsFetchOutcome;
 use App\Lyrics\Application\DTO\LyricsFetchResult;
 use App\Lyrics\Application\Port\LrclibClientInterface;
+use App\Lyrics\Application\Port\LyricsPortInterface;
 use App\Lyrics\Application\Port\QueuedLyricsFetchesInterface;
 use App\Lyrics\Application\Service\LyricsLookupRequirements;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
@@ -28,13 +29,13 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * The client spends that wait, and sends the request again after a pause, inside the one
  * call, so a fetch is handled once.
  *
- * A song that has lyrics keeps them: the fetch returns them without asking LRCLIB. A song
- * without a primary artist credit, or whose length is missing or not positive, is not looked
- * up. The result names its outcome: found, no match, one of those two causes, a request LRCLIB
- * rejected, or LRCLIB unavailable. The handler never throws for any of them, so a queued
- * fetch (bulk or automatic) ends without a retry. The per-song API route and
- * app:song:lyrics:fetch dispatch it synchronously and report every outcome but found and no
- * match as an error.
+ * A song that has lyrics, its own or stored ones, keeps them: the fetch returns them without
+ * asking LRCLIB. A song without a primary artist credit, or whose length is missing or not
+ * positive, is not looked up. The result names its outcome: found, no match, one of those two
+ * causes, a request LRCLIB rejected, or LRCLIB unavailable. The handler never throws for any
+ * of them, so a queued fetch (bulk or automatic) ends without a retry. The per-song API route
+ * and app:song:lyrics:fetch dispatch it synchronously and report every outcome but found and
+ * no match as an error.
  *
  * A fetch that a bulk run queued is skipped when that run was cancelled, and releases its
  * song's queued mark once handled, so a later run can queue the song again. Its outcome is
@@ -48,6 +49,7 @@ final class FetchLyricsHandler
     public function __construct(
         private readonly SongLookupInterface $songs,
         private readonly LrclibClientInterface $lrclibClient,
+        private readonly LyricsPortInterface $songLyrics,
         private readonly LyricsRepositoryInterface $lyricsRepository,
         private readonly LoggerInterface $logger,
         private readonly QueuedLyricsFetchesInterface $queuedFetches,
@@ -102,8 +104,8 @@ final class FetchLyricsHandler
             return null;
         }
 
-        // 2. Check if lyrics already exist
-        $existing = $this->lyricsRepository->findBySongId($songId);
+        // 2. Check if the song holds lyrics or a provider's are stored for it
+        $existing = $this->songLyrics->findBySongId($songId);
         if ($existing !== null) {
             $this->logger->debug('Lyrics already exist for song, skipping fetch', [
                 'song_id' => $songId->toString(),

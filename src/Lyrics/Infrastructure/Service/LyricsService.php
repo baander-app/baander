@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace App\Lyrics\Infrastructure\Service;
 
+use App\Catalog\Application\Port\SongLookupInterface;
 use App\Lyrics\Application\Port\LyricsPortInterface;
 use App\Lyrics\Domain\Model\Lyrics;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
+use App\Lyrics\Domain\ValueObject\LyricsText;
 use App\Shared\Domain\Model\Uuid;
 use Psr\Log\LoggerInterface;
 
-/**
- * Infrastructure implementation of LyricsPortInterface: reads the lyrics stored for a song.
- */
+/** Reads a song's own lyrics from Catalog, and those of a provider from the lyrics table. */
 final class LyricsService implements LyricsPortInterface
 {
     public function __construct(
         private readonly LoggerInterface $logger,
         private readonly LyricsRepositoryInterface $lyricsRepository,
+        private readonly SongLookupInterface $songs,
     ) {
     }
 
@@ -27,6 +28,8 @@ final class LyricsService implements LyricsPortInterface
             'song_id' => $songId->toString(),
         ]);
 
-        return $this->lyricsRepository->findBySongId($songId);
+        $own = LyricsText::parse($this->songs->findLyrics($songId) ?? '');
+
+        return $own !== null ? Lyrics::ofSong($songId, $own) : $this->lyricsRepository->findBySongId($songId);
     }
 }

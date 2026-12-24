@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Lyrics\Domain\Model;
 
+use App\Lyrics\Domain\ValueObject\LyricsText;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
 final class Lyrics
 {
+    /** The song's own lyrics, as opposed to those a provider supplied. */
+    public const string SOURCE_LIBRARY = 'library';
+
     private function __construct(
         private LyricsState $state,
     ) {
@@ -40,6 +44,15 @@ final class Lyrics
             createdAt: new DateTimeImmutable(),
             updatedAt: new DateTimeImmutable(),
         ));
+    }
+
+    /**
+     * The lyrics that a song itself holds, from the `.lrc` file beside it or from an edit of the song.
+     * They are read from the song each time and never stored as a record of their own.
+     */
+    public static function ofSong(Uuid $songId, LyricsText $text): self
+    {
+        return self::create($songId, $text->plain, self::SOURCE_LIBRARY, syncedLyrics: $text->synced);
     }
 
     /**
@@ -136,7 +149,7 @@ final class Lyrics
             throw new InvalidArgumentException('Lyrics cannot be empty for non-instrumental tracks.');
         }
 
-        if (!in_array($this->state->source, ['embedded', 'lrclib', 'musixmatch', 'genius'], true)) {
+        if (!in_array($this->state->source, [self::SOURCE_LIBRARY, 'embedded', 'lrclib', 'musixmatch', 'genius'], true)) {
             throw new InvalidArgumentException("Invalid source: {$this->state->source}");
         }
 

@@ -11,6 +11,7 @@ use App\Lyrics\Application\Exception\LyricsProviderUnavailableException;
 use App\Lyrics\Application\Exception\LyricsRequestRejectedException;
 use App\Lyrics\Application\Exception\SongHasLyricsException;
 use App\Lyrics\Application\Port\LrclibClientInterface;
+use App\Lyrics\Application\Port\LyricsPortInterface;
 use App\Lyrics\Domain\Model\Lyrics;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
@@ -25,6 +26,7 @@ final readonly class ApplyLyricsHandler
 {
     public function __construct(
         private LrclibClientInterface $lrclibClient,
+        private LyricsPortInterface $songLyrics,
         private LyricsRepositoryInterface $lyricsRepository,
         private LoggerInterface $logger,
     ) {
@@ -39,7 +41,7 @@ final readonly class ApplyLyricsHandler
     public function __invoke(ApplyLyricsCommand $command): Lyrics
     {
         $songId = $command->songId;
-        if ($this->lyricsRepository->findBySongId($songId) !== null) {
+        if ($this->songLyrics->findBySongId($songId) !== null) {
             throw new SongHasLyricsException();
         }
 

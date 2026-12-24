@@ -7,68 +7,36 @@ export interface Info {
   [key: string]: string
 }
 
-const TAGS_REGEXP = /^(\[.+])+/
+const TAG_REGEXP = /^\s*\[([^\]]*)\]/
 const INFO_REGEXP = /^\s*(\w+)\s*:(.*)$/
 const TIME_REGEXP = /^\s*(\d+)\s*:\s*(\d+(\s*[.:]\s*\d+)?)\s*$/
 
-interface InvalidLine { type: 'INVALID' }
-interface TimeLine { type: 'TIME'; timestamps: number[]; content: string }
-interface InfoLine { type: 'INFO'; key: string; value: string }
+interface ParsedLine { timestamps: number[]; info: [string, string][]; content: string }
 
-function parseTags(line: string): null | [string[], string] {
-  line = line.trim()
-  const matches = TAGS_REGEXP.exec(line)
-  if (matches === null) return null
-  const tag = matches[0]
-  const content = line.slice(tag.length)
-  return [tag.slice(1, -1).split(/]\s*\[/), content]
+function parseTime(tag: string): number | null {
+  const matches = TIME_REGEXP.exec(tag)
+  if (!matches) return null
+  return parseFloat(matches[1]) * 60 + parseFloat(matches[2].replace(/\s+/g, '').replace(':', '.'))
 }
 
-function parseTime(tags: string[], content: string): TimeLine {
-  const timestamps: number[] = []
-
-  for (const tag of tags) {
-    const matches = TIME_REGEXP.exec(tag)
-    if (!matches) continue
-
-    const minutes = parseFloat(matches[1])
-    const seconds = parseFloat(matches[2].replace(/\s+/g, '').replace(':', '.'))
-    timestamps.push(minutes * 60 + seconds)
+/** The tags at the start of the line. A bracket that is no time or `key:value`, such as `[Chorus]`, is text. */
+function parseLine(line: string): ParsedLine {
+  const parsed: ParsedLine = { timestamps: [], info: [], content: line }
+  for (let tag = TAG_REGEXP.exec(parsed.content); tag; tag = TAG_REGEXP.exec(parsed.content)) {
+    const timestamp = parseTime(tag[1])
+    const info = timestamp === null && parsed.timestamps.length === 0 ? INFO_REGEXP.exec(tag[1]) : null
+    if (timestamp !== null) parsed.timestamps.push(timestamp)
+    else if (info) parsed.info.push([info[1], info[2].trim()])
+    else break
+    parsed.content = parsed.content.slice(tag[0].length)
   }
-
-  return { type: 'TIME', timestamps, content: content.trim() }
+  parsed.content = parsed.content.trim()
+  return parsed
 }
 
-function parseInfo(tag: string): InfoLine {
-  const matches = INFO_REGEXP.exec(tag)
-  if (!matches) return { type: 'INFO', key: '', value: '' }
-  return { type: 'INFO', key: matches[1].trim(), value: matches[2].trim() }
-}
-
-function parseLine(line: string): InvalidLine | TimeLine | InfoLine {
-  const parsedTags = parseTags(line)
-  try {
-    if (parsedTags) {
-      const [tags, content] = parsedTags
-      if (TIME_REGEXP.test(tags[0])) {
-        return parseTime(tags, content)
-      }
-      return parseInfo(tags[0])
-    }
-    return { type: 'INVALID' }
-  } catch {
-    return { type: 'INVALID' }
-  }
-}
-
-function padZero(num: number | string, size: number = 2): string {
-  let str = num.toString()
-  while (str.split('.')[0].length < size) str = '0' + str
-  return str
-}
-
+/** `mm:ss`, with more digits for the minutes of a time that has them. */
 export function timestampToString(timestamp: number): string {
-  return `${padZero(Math.floor(timestamp / 60))}:${padZero((timestamp % 60).toFixed(2))}`
+  return [timestamp / 60, timestamp % 60].map((part) => Math.floor(part).toString().padStart(2, '0')).join(':')
 }
 
 export class Lrc {
@@ -79,19 +47,11 @@ export class Lrc {
     const lyrics: Lyric[] = []
     const info: Info = {}
 
-    text.split(/\r\n|[\n\r]/g).forEach((line) => {
-      const parsedLine = parseLine(line)
-      switch (parsedLine.type) {
-        case 'INFO':
-          info[parsedLine.key] = parsedLine.value
-          break
-        case 'TIME':
-          for (const ts of parsedLine.timestamps) {
-            lyrics.push({ timestamp: ts, content: parsedLine.content })
-          }
-          break
-      }
-    })
+    for (const line of text.split(/\r\n|[\n\r]/)) {
+      const parsed = parseLine(line)
+      Object.assign(info, Object.fromEntries(parsed.info))
+      for (const timestamp of parsed.timestamps) lyrics.push({ timestamp, content: parsed.content })
+    }
 
     const lrc = new Lrc()
     lrc.lyrics = lyrics

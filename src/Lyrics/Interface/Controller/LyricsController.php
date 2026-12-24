@@ -47,11 +47,13 @@ final class LyricsController
     }
 
     /**
-     * Get cached lyrics for a song.
+     * Get the lyrics of a song: its own, from the `.lrc` file beside it or an edit, or else the
+     * ones stored for it from a provider.
      */
     #[OA\Operation\Get(
         path: '/api/songs/{publicId}/lyrics',
-        summary: 'Get cached lyrics for a song',
+        summary: 'Get the lyrics of a song',
+        description: 'The song\'s own lyrics, from the `.lrc` file beside it or an edit, or else the' . "\n" . 'ones stored for it from a provider. LRCLIB is never asked.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -64,7 +66,7 @@ final class LyricsController
         responses: [
             new OA\Response(
                 response: '200',
-                description: 'Lyrics for the song',
+                description: 'Lyrics for the song; an empty array when it has none',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(
                         type: 'object',

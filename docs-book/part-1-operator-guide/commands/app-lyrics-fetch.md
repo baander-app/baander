@@ -30,7 +30,7 @@ make exec cmd="php bin/console app:lyrics:fetch --limit=500 --json"
 
 ## Details
 
-Without `--limit`, the command and the admin page both queue every song without lyrics that has an artist and a length. With the same limit, both queue the same songs: the job walks the songs in ID order and skips those that already have lyrics or are already queued.
+Without `--limit`, the command and the admin page both queue every song without lyrics that has an artist and a length. With the same limit, both queue the same songs: the job walks the songs in ID order and skips those that already have lyrics, their own or fetched ones, or are already queued.
 
 LRCLIB matches a song by its artist, title, album and length, so a lookup needs a primary artist credit and a length above zero. The job does not queue a song without lyrics that lacks either. It counts the song as skipped for a missing artist or for a missing length, and the song does not count toward `--limit`. Songs usually lack an artist because their files carry no artist tag, or because the library has not been rescanned since they were imported. Fix the tags or rescan the library with `app:library:scan --rescan`, which credits each song without an artist credit to its tagged artist ([What a rescan repairs](app-library-scan.md#what-a-rescan-repairs)). While `lyrics.auto_fetch` is on, the rescan itself queues a fetch for each such song it repairs. Otherwise, run the command again once the rescan's imports have finished; songs whose import is still queued count as missing an artist.
 

@@ -30,7 +30,7 @@ make exec cmd="php bin/console app:song:lyrics:fetch V1StGXR8_Z5jdHi6B-myT --jso
 
 The command finds the song in any library; it does not need library access. It asks LRCLIB once for the song by title, artist, album and duration, and stores the lyrics LRCLIB answers with. The duration is the song's length rounded to the nearest second. The command then prints the source, whether the lyrics are synced or the track is instrumental, and the plain lyrics.
 
-A song that already has lyrics keeps them. The command prints the stored lyrics without asking LRCLIB, as the API does. No command or API route replaces stored lyrics.
+A song that already has lyrics, from its [`.lrc` file](../media/library-management.md#lyrics-files) or from a provider, keeps them. The command prints them without asking LRCLIB, as the API does. No command or API route replaces lyrics stored from a provider.
 
 LRCLIB needs the song's artist and a length above zero. When the song has no primary artist credit, or no length above zero, the command does not ask LRCLIB. It reports which of the two is missing, stores nothing and exits with 1. The API answers 409 and names the cause in the error's `details.reason`: `song_has_no_artist` or `song_has_no_length`.
 

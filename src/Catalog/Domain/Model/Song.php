@@ -156,6 +156,22 @@ final class Song
     }
 
     /**
+     * Give a song without lyrics the text of the file beside it. Lyrics it has, and a locked
+     * lyrics field, stay.
+     *
+     * @return bool whether the song took the text
+     */
+    public function fillLyrics(?string $lyrics): bool
+    {
+        if (($lyrics ?? '') === '' || ($this->state->lyrics ?? '') !== '' || $this->isFieldLocked('lyrics')) {
+            return false;
+        }
+        $this->state->lyrics = $lyrics;
+
+        return true;
+    }
+
+    /**
      * Record that the song's artist credits were changed by hand. Credits a match set are no longer
      * matched then, so a later retag replaces them with the credits its tags give, as it replaces
      * any hand-made credits.

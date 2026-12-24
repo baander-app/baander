@@ -116,12 +116,14 @@ std::vector<LyricLine> parseLrc(std::string_view text)
             const std::size_t end = rest.find(']');
             if (end == std::string_view::npos) break;
             const std::string_view tag = withoutSpace(rest.substr(1, end - 1));
-            rest.remove_prefix(end + 1);
             const std::size_t colon = tag.find(':');
             if (const auto time = timeOf(tag)) times.push_back(*time);
-            else if (colon != std::string_view::npos && equalsIgnoringCase(trimmed(tag.substr(0, colon)), "offset")) {
+            // What follows a time is the line's text, also when it is in brackets, such as [Chorus].
+            else if (!times.empty() || colon == std::string_view::npos) break;
+            else if (equalsIgnoringCase(trimmed(tag.substr(0, colon)), "offset")) {
                 if (const auto milliseconds = decimal(withoutSpace(tag.substr(colon + 1)))) offset = *milliseconds / 1000;
             }
+            rest = withoutSpace(rest.substr(end + 1));
         }
         for (const double time : times) lines.push_back({.timestamp = time, .text = std::string(withoutSpace(rest)), .timeText = clockText(time)});
     }

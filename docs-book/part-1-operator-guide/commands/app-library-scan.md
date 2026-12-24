@@ -113,6 +113,8 @@ returning file the same way. A repair works as follows:
   its tagged artist again.
 - The song's length is measured from its audio again. When ffprobe cannot read the file, the
   worker logs a warning and keeps the stored length; the import does not fail.
+- A song without lyrics takes the text of the [`.lrc` file](../media/library-management.md#lyrics-files)
+  beside it, unless its `lyrics` field is locked. A song with lyrics keeps them.
 - An album with no artist credit is credited by the rule an import follows: from its
   album-artist tag, else to the artist all its songs share.
 - While the `lyrics.auto_fetch` [server setting](../configuration/server-settings.md#server-settings)
@@ -138,8 +140,8 @@ A file whose content changed at a song's path, for example after a tag editor re
 updates that song in place. The file's hash changed, so an ordinary scan finds it, and so does
 `--rescan`. A song whose file was marked unavailable is updated the same way when the file comes
 back with new content. The song keeps its ID, and with it its play history, favorites and
-playlist entries. It also keeps its album, MusicBrainz recording ID, lyrics and genres. From the
-file it takes:
+playlist entries. It also keeps its album, MusicBrainz recording ID, genres and lyrics, and a song
+without lyrics takes those of an `.lrc` file beside it, as in a rescan. From the file it takes:
 
 - Its hash, size and technical fields, and its length, which ffprobe measures from the audio.
 - Its title, track, disc, year and comment. A field locked with

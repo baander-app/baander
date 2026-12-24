@@ -51,7 +51,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * @phpstan-type TagFields array{title: string, track: int|null, disc: int|null, year: int|null, comment: string|null}
  * @phpstan-type FileTags array{fields: TagFields, tagged: list<MatchedSongField>, credit: SongCredit|null, albumArtist: TaggedCredit|null, genres: list<string>}
  * @phpstan-type Retag array{fields: TagFields, tagged: list<MatchedSongField>, probe: AudioProbeResult, keepsCredits?: bool}
- * @phpstan-type PreparedSong array{file: DiscoveredFile, song: Song, credit: SongCredit|null, albumArtist: TaggedCredit|null, genres: list<string>, known: bool, previousPath?: string, probe?: AudioProbeResult|null, retag?: Retag, repaired?: bool}
+ * @phpstan-type PreparedSong array{file: DiscoveredFile, song: Song, credit: SongCredit|null, albumArtist: TaggedCredit|null, genres: list<string>, known: bool, previousPath?: string, probe?: AudioProbeResult|null, retag?: Retag, lyrics?: string|null, repaired?: bool}
  */
 final class FilesDiscoveredHandler
 {
@@ -188,10 +188,11 @@ final class FilesDiscoveredHandler
                     $target = $targets[$file->absolutePath];
                     $song = match (true) {
                         isset($retagged[$file->absolutePath]) => $this->readRetaggedSong(
+                            $libraryId,
                             $retagged[$file->absolutePath],
                             $file,
                         ),
-                        $target instanceof Song => $this->readKnownSong($target, $file),
+                        $target instanceof Song => $this->readKnownSong($libraryId, $target, $file),
                         default => $this->readNewSong($target, $file),
                     };
                     if ($song !== null) {
@@ -233,7 +234,7 @@ final class FilesDiscoveredHandler
                 $committedPaths[$song['song']->getPath()] = true;
                 // A known song is fetched for once it gained a primary credit or a length.
                 $fetchable = !$song['known'] || ($song['repaired'] ?? false);
-                if ($fetchable && $song['song']->getLyrics() === null) {
+                if ($fetchable && ($song['song']->getLyrics() ?? '') === '') {
                     $songsAwaitingLyrics[] = $song['song']->getId();
                 }
             }
@@ -318,13 +319,13 @@ final class FilesDiscoveredHandler
     }
 
     /**
-     * Reads a known song's file outside any transaction, so the song can be repaired from it: its tags
-     * and its audio. A file in another directory than the song's file is left alone. A probe that fails
+     * Reads a known song's file outside any transaction, so the song can be repaired from it: its tags,
+     * its audio and the lyrics beside it. A file in another directory than the song's file is left alone. A probe that fails
      * is logged and leaves the song's length and technical fields as they are.
      *
      * @return PreparedSong|null
      */
-    private function readKnownSong(Song $stored, DiscoveredFile $file): ?array
+    private function readKnownSong(Uuid $libraryId, Song $stored, DiscoveredFile $file): ?array
     {
         $renamed = $stored->getPath() !== $file->absolutePath;
         if ($renamed && dirname($stored->getPath()) !== dirname($file->absolutePath)) {
@@ -347,6 +348,7 @@ final class FilesDiscoveredHandler
             'genres' => [],
             'known' => true,
             'probe' => $this->probeKnownFile($file),
+            'lyrics' => $this->lyricsForSongWithout($libraryId, $stored, $file),
         ];
         if ($renamed) {
             $song['previousPath'] = $stored->getPath();
@@ -380,7 +382,7 @@ final class FilesDiscoveredHandler
      *
      * @return PreparedSong|null
      */
-    private function readRetaggedSong(Song $stored, DiscoveredFile $file): ?array
+    private function readRetaggedSong(Uuid $libraryId, Song $stored, DiscoveredFile $file): ?array
     {
         $tags = $this->readTags($file);
         if ($tags === null) {
@@ -399,6 +401,7 @@ final class FilesDiscoveredHandler
                 'tagged' => $tags['tagged'],
                 'probe' => $this->audioProbe->probeAudio($file->absolutePath),
             ],
+            'lyrics' => $this->lyricsForSongWithout($libraryId, $stored, $file),
         ];
     }
 
@@ -921,8 +924,8 @@ final class FilesDiscoveredHandler
 
     /**
      * Repairs a known song from its file: moves it to the file's path when the file was renamed,
-     * takes its length from the audio, fills technical fields it lacks, and credits its tagged
-     * artists when it kept its tagged credit. The song is written only when something changed.
+     * takes its length from the audio, fills technical fields and lyrics it lacks, and credits its
+     * tagged artists when it kept its tagged credit. The song is written only when something changed.
      *
      * @param PreparedSong        $song
      * @param array<string, Uuid> $artistIds the artist of each identity, by its key
@@ -954,6 +957,7 @@ final class FilesDiscoveredHandler
                 $gainedLength = $length !== null;
             }
         }
+        $changed = $stored->fillLyrics($song['lyrics'] ?? null) || $changed;
         if ($changed) {
             $this->songService->persist($stored);
         }
@@ -972,7 +976,7 @@ final class FilesDiscoveredHandler
      * match set changes only when the tags carry a value for it. The credits its tags give replace
      * every credit it held, hand-made ones and a match's too; tags that name no artist leave it
      * without credits. Credits a match gave stay instead when the batch kept them. The song keeps its
-     * ID, album, MusicBrainz ID, lyrics and genres.
+     * ID, album, MusicBrainz ID, genres and lyrics; one without lyrics takes those beside the file.
      *
      * @param PreparedSong        $song
      * @param Retag               $retag
@@ -997,6 +1001,7 @@ final class FilesDiscoveredHandler
         $length = $retag['probe']->length();
         $gainedLength = $length !== null && $stored->getLength() !== $length;
         $stored->updateLength($length);
+        $stored->fillLyrics($song['lyrics'] ?? null);
         $keepsCredits = $retag['keepsCredits'] ?? false;
         if (!$keepsCredits) {
             $stored->forgetMatchedFields(MatchedSongField::Credits);
@@ -1382,7 +1387,16 @@ final class FilesDiscoveredHandler
         return null;
     }
 
-    /** The `.lrc` file beside a song, read only when it resolves inside the song's library. */
+    /** The text beside a stored song's file, when the song has no lyrics for it to replace. */
+    private function lyricsForSongWithout(Uuid $libraryId, Song $stored, DiscoveredFile $file): ?string
+    {
+        return ($stored->getLyrics() ?? '') === '' ? $this->findLyricsFile($libraryId, $file->absolutePath) : null;
+    }
+
+    /**
+     * The text of the `.lrc` file beside a song, read only when it resolves inside the song's library;
+     * null when the file is blank.
+     */
     private function findLyricsFile(Uuid $libraryId, string $audioPath): ?string
     {
         $lyricPath = pathinfo($audioPath, PATHINFO_DIRNAME)
@@ -1392,7 +1406,9 @@ final class FilesDiscoveredHandler
 
         $lyrics = $this->mediaFiles->readSidecar($libraryId, $lyricPath, self::LYRICS_SIDECAR_BYTES);
 
-        return $lyrics === null ? null : TextFileDecoder::utf8($lyrics);
+        $text = $lyrics === null ? '' : TextFileDecoder::utf8($lyrics);
+
+        return trim($text) === '' ? null : $text;
     }
 
     /**

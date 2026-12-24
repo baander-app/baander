@@ -20,6 +20,7 @@ use App\Lyrics\Application\QueryHandler\SearchLyricsHandler;
 use App\Lyrics\Application\Service\LyricsSongResolver;
 use App\Lyrics\Domain\Model\Lyrics;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
+use App\Lyrics\Infrastructure\Service\LyricsService;
 use App\Lyrics\Interface\Console\LyricsApplyCommand;
 use App\Lyrics\Interface\Console\LyricsSearchCommand;
 use App\Lyrics\Interface\Console\SongLyricsFetchCommand;
@@ -255,11 +256,12 @@ final class SongLyricsCommandsTest extends TestCase
     {
         $songs = $this->createStub(SongLookupInterface::class);
         $songs->method('findLyricSignature')->willReturn(new SongLyricSignature('Still Alive', 'GLaDOS', 'Portal', 175.0));
+        $songLyrics = new LyricsService(new NullLogger(), $this->lyrics, $songs);
 
         return new AdminCommandSupport(new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
-            FetchLyricsCommand::class => [new FetchLyricsHandler($songs, $this->lrclib, $this->lyrics, new NullLogger(), new InMemoryQueuedLyricsFetches())],
+            FetchLyricsCommand::class => [new FetchLyricsHandler($songs, $this->lrclib, $songLyrics, $this->lyrics, new NullLogger(), new InMemoryQueuedLyricsFetches())],
             SearchLyricsQuery::class => [new SearchLyricsHandler($this->lrclib)],
-            ApplyLyricsCommand::class => [new ApplyLyricsHandler($this->lrclib, $this->lyrics, new NullLogger())],
+            ApplyLyricsCommand::class => [new ApplyLyricsHandler($this->lrclib, $songLyrics, $this->lyrics, new NullLogger())],
         ]))]));
     }
 

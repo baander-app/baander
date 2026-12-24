@@ -87,6 +87,52 @@ final class LyricsControllerTest extends TestCase
         $this->assertFalse($data['data']['isInstrumental']);
     }
 
+    public function testTheSongsOwnLyricsGoBeforeThoseStoredFromAProvider(): void
+    {
+        $user = $this->createTestUser();
+        [$songId, , $songPublicId] = $this->createSongFixture($user->getId());
+        $this->giveOwnLyrics($songId, "[ar:Test]\n[00:10.00]From the <00:10.50>file\n");
+        $this->lyricsRepository->save(Lyrics::create(songId: $songId, lyrics: 'From LRCLIB', source: 'lrclib', lrclibId: 12345));
+
+        $lyrics = $this->assertJsonResponse($this->authenticatedRequest('GET', "/api/songs/{$songPublicId}/lyrics", $user), 200, 'data')['data'];
+
+        $this->assertSame([
+            'plainLyrics' => 'From the file',
+            'syncedLyrics' => "[ar:Test]\n[00:10.00]From the file",
+            'source' => 'library',
+            'isInstrumental' => false,
+        ], $lyrics);
+    }
+
+    public function testOwnLyricsWithoutTimesArePlain(): void
+    {
+        $user = $this->createTestUser();
+        [$songId, , $songPublicId] = $this->createSongFixture($user->getId());
+        $this->giveOwnLyrics($songId, "[Chorus]\nJust words\n");
+
+        $lyrics = $this->assertJsonResponse($this->authenticatedRequest('GET', "/api/songs/{$songPublicId}/lyrics", $user), 200, 'data')['data'];
+
+        $this->assertSame("[Chorus]\nJust words", $lyrics['plainLyrics']);
+        $this->assertNull($lyrics['syncedLyrics']);
+    }
+
+    public function testAFetchReturnsTheSongsOwnLyricsAndAnApplyRefusesToReplaceThem(): void
+    {
+        $admin = $this->createAdminUser();
+        [$songId, , $songPublicId] = $this->createSongFixture($admin->getId());
+        $this->giveOwnLyrics($songId, 'From the file');
+
+        $fetched = $this->assertJsonResponse($this->authenticatedRequest('POST', "/api/songs/{$songPublicId}/lyrics/fetch", $admin), 200, 'data');
+        $conflict = $this->assertJsonResponse(
+            $this->authenticatedRequest('POST', '/api/lyrics/search/912345/apply', $admin, ['songPublicId' => $songPublicId]),
+            409,
+        );
+
+        $this->assertSame('library', $fetched['data']['source']);
+        $this->assertSame('song_has_lyrics', $conflict['error']['details']['reason']);
+        $this->assertNull($this->lyricsRepository->findBySongId($songId));
+    }
+
     public function testGetLyricsReturns404ForInvalidPublicId(): void
     {
         $user = $this->createTestUser();
@@ -432,6 +478,12 @@ final class LyricsControllerTest extends TestCase
             self::createStub(LrclibPauseInterface::class),
             new NativeClock(),
         );
+    }
+
+    private function giveOwnLyrics(Uuid $songId, string $lyrics): void
+    {
+        $this->entityManager->getConnection()->executeStatement('UPDATE songs SET lyrics = ? WHERE id = ?', [$lyrics, $songId->toString()]);
+        $this->entityManager->clear();
     }
 
     /**

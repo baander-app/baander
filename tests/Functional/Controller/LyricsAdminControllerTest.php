@@ -73,6 +73,28 @@ final class LyricsAdminControllerTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $endpoint['bySource']['embedded'] ?? 0);
     }
 
+    public function testCoverageCountsASongOnceUnderTheSourceItShows(): void
+    {
+        $admin = $this->createAdminUser();
+        $coverage = fn (): array => $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/admin/lyrics/coverage', $admin), 200, 'data')['data'];
+        $before = $coverage();
+        $songs = $this->createSongs(4);
+        $lyrics = static::getContainer()->get(LyricsRepositoryInterface::class);
+        $lyrics->save(Lyrics::create($songs[0], 'Stored lyrics', 'lrclib'));
+        $lyrics->save(Lyrics::create($songs[1], 'Stored lyrics', 'lrclib'));
+        $this->giveOwnLyrics($songs[1], 'From the file');
+        $this->giveOwnLyrics($songs[2], 'From the file');
+        $this->giveOwnLyrics($songs[3], '');
+
+        $after = $coverage();
+
+        $this->assertSame(4, $after['totalTracks'] - $before['totalTracks']);
+        $this->assertSame(3, $after['tracksWithLyrics'] - $before['tracksWithLyrics']);
+        $this->assertSame(1, $after['tracksWithoutLyrics'] - $before['tracksWithoutLyrics']);
+        $this->assertSame(1, $after['bySource']['lrclib'] - ($before['bySource']['lrclib'] ?? 0));
+        $this->assertSame(2, $after['bySource']['library'] - ($before['bySource']['library'] ?? 0));
+    }
+
     public function testCoverageReturns200ForAdmin(): void
     {
         $user = $this->createAdminUser();
@@ -105,12 +127,14 @@ final class LyricsAdminControllerTest extends TestCase
 
     public function testBulkFetchWithoutABodyQueuesEverySongWithoutLyrics(): void
     {
-        $songs = $this->createSongs(3);
+        $songs = $this->createSongs(4);
         static::getContainer()->get(LyricsRepositoryInterface::class)->save(Lyrics::create($songs[1], 'Stored lyrics', 'embedded'));
+        $this->giveOwnLyrics($songs[3], 'From the file');
         // Every song without lyrics that a lookup can be made for: it has a primary artist credit and a length.
         $missing = (int) $this->entityManager->getConnection()->fetchOne(
             "SELECT COUNT(*) FROM songs s
              WHERE NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.song_id = s.id)
+               AND COALESCE(s.lyrics, '') = ''
                AND s.length > 0
                AND EXISTS (SELECT 1 FROM artist_song a WHERE a.song_id = s.id AND a.role = 'primary')",
         );
@@ -125,6 +149,7 @@ final class LyricsAdminControllerTest extends TestCase
         $this->assertContains($songs[0]->toString(), $queued);
         $this->assertNotContains($songs[1]->toString(), $queued);
         $this->assertContains($songs[2]->toString(), $queued);
+        $this->assertNotContains($songs[3]->toString(), $queued);
     }
 
     public function testTheWebAndTheConsoleQueueTheSameSongsForTheSameLimit(): void
@@ -536,6 +561,12 @@ final class LyricsAdminControllerTest extends TestCase
             'INSERT INTO job_monitors (id, job_id, name, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
             [Uuid::v7()->toString(), new PublicId()->toString(), $name, $status, $createdAt, $createdAt],
         );
+    }
+
+    private function giveOwnLyrics(Uuid $songId, string $lyrics): void
+    {
+        $this->entityManager->getConnection()->executeStatement('UPDATE songs SET lyrics = ? WHERE id = ?', [$lyrics, $songId->toString()]);
+        $this->entityManager->clear();
     }
 
     /**

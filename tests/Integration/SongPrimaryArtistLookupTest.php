@@ -133,6 +133,10 @@ final class SongPrimaryArtistLookupTest extends TestCase
         $this->credit($zeta, $duet, 'Bravo');
         $this->credit($alpha, $duet, 'Able', ArtistRole::Featured);
         $this->manager->flush();
+        $this->manager->getConnection()->executeStatement(
+            "UPDATE songs SET lyrics = CASE id WHEN :lyrical THEN '[00:01.00]A line' ELSE '' END WHERE id IN (:lyrical, :emptied)",
+            ['lyrical' => $duet->getId()->toString(), 'emptied' => $credited->getId()->toString()],
+        );
         $this->manager->clear();
 
         $ids = [$credited->getId(), $duet->getId(), $bare->getId(), new Uuid()];
@@ -142,7 +146,7 @@ final class SongPrimaryArtistLookupTest extends TestCase
 
         self::assertEquals([
             $credited->getId()->toString() => new SongLyricSignature('Psychedelic', 'HeadHunterz', 'Credits', 233.5),
-            $duet->getId()->toString() => new SongLyricSignature('Duet', 'Bravo', 'Ten Thousand Fists', 176.657),
+            $duet->getId()->toString() => new SongLyricSignature('Duet', 'Bravo', 'Ten Thousand Fists', 176.657, hasLyrics: true),
             $bare->getId()->toString() => new SongLyricSignature('Bare', null, 'Credits', null),
         ], $signatures);
         foreach ($ids as $id) {

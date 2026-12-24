@@ -7,7 +7,7 @@ Song lyrics storage and retrieval. Integrates with the [LRCLIB API](https://lrcl
 
 ## Concepts
 
-The `Lyrics` aggregate stores lyrics indexed by song ID, supporting multiple sources (embedded tags, LRCLIB, Musixmatch, Genius). Each record holds both `plainLyrics` and `syncedLyrics` (LRC format with `[mm:ss.xx]` timestamps for karaoke-style display). An optional `lrclibId` records the LRCLIB record the lyrics came from; several songs can share one record, such as one recording on an album and a compilation.
+The `Lyrics` aggregate stores lyrics indexed by song ID, supporting multiple sources (embedded tags, LRCLIB, Musixmatch, Genius). Each record holds both `plainLyrics` and `syncedLyrics` (LRC format with `[mm:ss.xx]` timestamps for karaoke-style display). A song's own lyrics, which Catalog reads from its `.lrc` file, go before a stored record: `LyricsService` answers them with the source `library`, parsed by `LyricsText`, and never stores them. An optional `lrclibId` records the LRCLIB record the lyrics came from; several songs can share one record, such as one recording on an album and a compilation.
 
 **Aggregate root:** `Lyrics` (state object pattern via `LyricsState`)
 
@@ -25,7 +25,7 @@ The `Lyrics` aggregate stores lyrics indexed by song ID, supporting multiple sou
 
 | Port | Layer | Purpose |
 |------|-------|---------|
-| `LyricsPortInterface` | Application | Reads the stored lyrics of a song |
+| `LyricsPortInterface` | Application | Reads the lyrics of a song: its own, or else the stored ones |
 | `LrclibClientInterface` | Application | LRCLIB HTTP API contract (getBySignature, search, getById); null or an empty list for a miss, `LrclibRejected` for a refused request, `LrclibUnavailable` for an outage or a request that could not be sent within its `LrclibWait` |
 | `LyricsFetchRequestInterface` | Application (contract) | Lets Catalog ingest request fetches for new and repaired songs; reads `lyrics.auto_fetch` on every call |
 | `AlbumLyricsMergePortInterface` | Application (contract) | Lets Catalog's album merge move a duplicate song's lyrics to the kept song when it has none, as one statement inside the merge's transaction (`AlbumLyricsMerge`) |
@@ -42,7 +42,7 @@ No domain events published yet.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/songs/{publicId}/lyrics` | Get cached lyrics for a song |
+| GET | `/api/songs/{publicId}/lyrics` | Get the lyrics of a song: its own, or else the stored ones |
 | POST | `/api/songs/{publicId}/lyrics/fetch` | Trigger on-demand LRCLIB fetch |
 | GET | `/api/lyrics/search?q=...` | Search LRCLIB |
 | POST | `/api/lyrics/search/{resultId}/apply` | Apply search result to a song |
@@ -62,7 +62,7 @@ No domain events published yet.
 
 | Dependency | Layer | Purpose |
 |------------|-------|---------|
-| `Catalog\Application\Port\SongLookupInterface` | Application, Interface | Visible song ID by public ID and library scope; song-ID pages for the bulk scan; the LRCLIB signature (title, artist name, album title, duration) of one song or of a page of songs, as `SongLyricSignature` |
+| `Catalog\Application\Port\SongLookupInterface` | Application, Interface | Visible song ID by public ID and library scope; song-ID pages for the bulk scan; the LRCLIB signature (title, artist name, album title, duration) of one song or of a page of songs, as `SongLyricSignature`; the lyrics a song itself holds |
 
 `LyricsEntity` stores a scalar `song_id`. `LyricsForeignKeys` declares the `fk_lyrics_song_id` constraint (`ON DELETE CASCADE`), so deleting a song still deletes its lyrics. An album merge moves a duplicate song's lyrics to the kept song before it deletes the duplicate, through `AlbumLyricsMergePortInterface`.
 

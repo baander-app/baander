@@ -49,8 +49,8 @@ return [
         ],
         [
             'name' => 'Lyrics',
-            'text' => "When an administrator has fetched a song's lyrics from LRCLIB, a panel beside the queue shows them and follows synced lyrics line by line. Automatic fetching is off by default.",
-            'manual' => ['label' => 'Operator guide: external APIs', 'href' => '/docs/operator-guide/media/external-apis/'],
+            'text' => "Put an .lrc file beside a song, and a panel beside the queue shows its lyrics and follows synced ones line by line. For songs without one, an administrator can fetch lyrics from LRCLIB. Automatic fetching is off by default.",
+            'manual' => ['label' => 'Operator guide: lyrics files', 'href' => '/docs/operator-guide/media/library-management/#lyrics-files'],
         ],
         [
             'name' => 'Audio transcoding',

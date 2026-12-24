@@ -38,6 +38,15 @@ TEST_CASE("lines without an offset come a moment early, and none before the star
     CHECK(lines[1].timestamp == doctest::Approx(9.85));
 }
 
+TEST_CASE("brackets in the text of a line")
+{
+    const auto textOf = [](const char *text) { return parseLrc(text).at(0).text; };
+    CHECK(textOf("[00:10.00][Chorus] Hey") == "[Chorus] Hey");
+    CHECK(textOf("[00:10.00]Hey [hey]") == "Hey [hey]");
+    CHECK(textOf("[00:10.00] [Agnetha: solo]") == "[Agnetha: solo]");
+    CHECK(parseLrc("[00:10.00] [00:20.00]Hey").size() == 2);
+}
+
 TEST_CASE("the forms of a time")
 {
     CHECK(timeOf("01:02.5") == 62.5);

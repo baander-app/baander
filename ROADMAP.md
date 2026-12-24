@@ -654,9 +654,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   Provider-wide filmographies need visibility rules, and further MusicBrainz recording,
   release and work relationships need mapping and precedence rules
   ([people and credits](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits)).
-- **Lyrics.** The owner decided on 2026-11-18 to expose stored `.lrc` lyrics. Subsonic's
-  `getLyrics` returns them; the panel still reads only LRCLIB output. Plan that change,
-  then the website's lyrics page, scene and pictures.
+- **Lyrics.** Plan the website's lyrics page, scene and pictures. A rescan does not take
+  a changed `.lrc` file for a song that has lyrics, because it cannot tell an older file's
+  text from a hand edit. Subsonic's `getLyrics` returns a song's own lyrics and not those
+  stored from LRCLIB.
 - **Matching.** Old queued lyrics jobs without the queued flag fail decoding on upgrade
   and hold songs a day; running bulk fetches are lost until later. Unchanged-count
   review albums are not resubmitted ("Ten Thousand Fists" needs a manual choice among

@@ -21,6 +21,12 @@ interface SongLookupInterface
     public function findLyricSignature(Uuid $songId): ?SongLyricSignature;
 
     /**
+     * The text the song itself holds as its lyrics, from the `.lrc` file beside it or from an edit;
+     * null when it has none. Unscoped, like findLyricSignature.
+     */
+    public function findLyrics(Uuid $songId): ?string;
+
+    /**
      * The signatures of a set of songs in one query that loads no entities, so a walk over
      * every song does not grow with the library. Each is the signature findLyricSignature
      * returns for that song. Unscoped, like findLyricSignature; the set is bound as one

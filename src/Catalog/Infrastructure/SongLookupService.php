@@ -6,6 +6,7 @@ namespace App\Catalog\Infrastructure;
 
 use App\Catalog\Application\Port\SongLookupInterface;
 use App\Catalog\Application\Port\SongLyricSignature;
+use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\AlbumRepositoryInterface;
 use App\Catalog\Domain\Repository\SongRepositoryInterface;
 use App\Catalog\Domain\ValueObject\ArtistRole;
@@ -41,7 +42,15 @@ final class SongLookupService implements SongLookupInterface
             $this->songs->getArtistNameForSong($songId),
             $this->albums->findByUuid($song->getAlbumId())?->getTitle(),
             $song->getLength(),
+            self::hasLyrics($song),
         );
+    }
+
+    public function findLyrics(Uuid $songId): ?string
+    {
+        $song = $this->songs->findByUuid($songId);
+
+        return $song !== null && self::hasLyrics($song) ? $song->getLyrics() : null;
     }
 
     /**
@@ -56,7 +65,8 @@ final class SongLookupService implements SongLookupInterface
 
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT s.id, s.title, credit.credited_name AS artist_name, a.title AS album_title, s.length
+                SELECT s.id, s.title, credit.credited_name AS artist_name, a.title AS album_title, s.length,
+                    COALESCE(s.lyrics <> '', false) AS has_lyrics
                 FROM songs s
                 JOIN albums a ON a.id = s.album_id
                 LEFT JOIN LATERAL (
@@ -81,6 +91,7 @@ final class SongLookupService implements SongLookupInterface
                 $row['artist_name'] === null ? null : (string) $row['artist_name'],
                 (string) $row['album_title'],
                 $row['length'] === null ? null : (float) $row['length'],
+                (bool) $row['has_lyrics'],
             );
         }
 
@@ -128,6 +139,11 @@ final class SongLookupService implements SongLookupInterface
                 SQL,
             ['song_ids' => $ids, 'library_ids' => self::uuidArray($scope->getLibraryIds())],
         ));
+    }
+
+    private static function hasLyrics(Song $song): bool
+    {
+        return ($song->getLyrics() ?? '') !== '';
     }
 
     /**

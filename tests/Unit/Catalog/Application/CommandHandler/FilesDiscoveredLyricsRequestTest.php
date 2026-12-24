@@ -105,6 +105,44 @@ final class FilesDiscoveredLyricsRequestTest extends TestCase
         self::assertCount(1, $state->visibleSongs, 'The rescan creates no track.');
     }
 
+    public function testRescanGivesATrackWithoutLyricsTheFileAddedBesideIt(): void
+    {
+        file_put_contents($this->directory . '/01 One.lrc', "[00:01.00]Added later\n");
+        $state = $this->state();
+        $song = $state->visibleSongs[] = $this->existingSong('01 One.mp3', 'hash-one');
+        $lyrics = $this->lyricsFetch($state);
+        $lyrics->expects($this->never())->method('requestFetch');
+
+        $this->handler($state, $lyrics)($this->message($this->file('01 One.mp3', 'hash-one')));
+
+        self::assertSame("[00:01.00]Added later\n", $song->getLyrics());
+        self::assertContains('song persisted', $state->events);
+    }
+
+    public function testRescanKeepsTheLyricsATrackHas(): void
+    {
+        file_put_contents($this->directory . '/01 One.lrc', "[00:01.00]From the file\n");
+        $state = $this->state();
+        $song = $state->visibleSongs[] = $this->existingSong('01 One.mp3', 'hash-one');
+        $song->updateMetadata(lyrics: 'Corrected by hand');
+
+        $this->handler($state, $this->createStub(LyricsFetchRequestInterface::class))($this->message($this->file('01 One.mp3', 'hash-one')));
+
+        self::assertSame('Corrected by hand', $song->getLyrics());
+    }
+
+    public function testABlankLyricsFileIsNoLyrics(): void
+    {
+        file_put_contents($this->directory . '/01 One.lrc', " \r\n");
+        $state = $this->state();
+        $lyrics = $this->lyricsFetch($state);
+        $lyrics->expects($this->once())->method('requestFetch');
+
+        $this->handler($state, $lyrics)($this->message($this->file('01 One.mp3', 'hash-one')));
+
+        self::assertNull($state->visibleSongs[0]->getLyrics());
+    }
+
     public function testRescanThatCreditsAnUncreditedTrackRequestsItsLyrics(): void
     {
         $state = $this->state();

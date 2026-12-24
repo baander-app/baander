@@ -484,6 +484,11 @@ final class BulkFetchLyricsHandlerTest extends TestCase
                 throw new \LogicException('The bulk walk reads signatures a page at a time.');
             }
 
+            public function findLyrics(Uuid $songId): ?string
+            {
+                throw new \LogicException('The bulk walk reads no lyrics.');
+            }
+
             public function findLyricSignatures(array $songIds): array
             {
                 ($this->onLookup)(array_map(static fn (Uuid $id): string => $id->toString(), $songIds));

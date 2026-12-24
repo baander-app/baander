@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Lyrics\Application\CommandHandler;
 
+use App\Catalog\Application\Port\SongLookupInterface;
 use App\Lyrics\Application\Command\ApplyLyricsCommand;
 use App\Lyrics\Application\CommandHandler\ApplyLyricsHandler;
 use App\Lyrics\Application\DTO\LrclibRejected;
@@ -13,11 +14,13 @@ use App\Lyrics\Application\Exception\LyricsProviderUnavailableException;
 use App\Lyrics\Application\Port\LrclibClientInterface;
 use App\Lyrics\Domain\Model\Lyrics;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
+use App\Lyrics\Infrastructure\Service\LyricsService;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -25,13 +28,20 @@ final class ApplyLyricsHandlerTest extends TestCase
 {
     private LrclibClientInterface&MockObject $lrclib;
     private LyricsRepositoryInterface&MockObject $lyrics;
+    private SongLookupInterface&Stub $songs;
     private ApplyLyricsHandler $handler;
 
     protected function setUp(): void
     {
         $this->lrclib = $this->createMock(LrclibClientInterface::class);
         $this->lyrics = $this->createMock(LyricsRepositoryInterface::class);
-        $this->handler = new ApplyLyricsHandler($this->lrclib, $this->lyrics, new NullLogger());
+        $this->songs = $this->createStub(SongLookupInterface::class);
+        $this->handler = $this->handlerFor($this->lyrics);
+    }
+
+    private function handlerFor(LyricsRepositoryInterface $repository): ApplyLyricsHandler
+    {
+        return new ApplyLyricsHandler($this->lrclib, new LyricsService(new NullLogger(), $repository, $this->songs), $repository, new NullLogger());
     }
 
     public function testStoresTheResultForASongWithoutLyrics(): void
@@ -64,6 +74,18 @@ final class ApplyLyricsHandlerTest extends TestCase
         $this->assertSame('song_has_lyrics', $conflict->details['reason'] ?? null);
     }
 
+    /** The result would never be shown, since a song's own lyrics go first. */
+    public function testASongWithLyricsOfItsOwnIsAConflict(): void
+    {
+        $this->songs->method('findLyrics')->willReturn("From the file\n");
+        $this->lrclib->expects($this->never())->method('getById');
+        $this->lyrics->expects($this->never())->method('add');
+
+        $conflict = $this->conflictOf(fn() => ($this->handler)(new ApplyLyricsCommand(912345, Uuid::v7())));
+
+        $this->assertSame('song_has_lyrics', $conflict->details['reason'] ?? null);
+    }
+
     /** A fetch stored lyrics for the song after the check: the apply still answers the conflict. */
     #[AllowMockObjectsWithoutExpectations]
     public function testLosingTheRaceToAConcurrentFetchIsAConflictAndKeepsTheStoredLyrics(): void
@@ -79,7 +101,7 @@ final class ApplyLyricsHandlerTest extends TestCase
             });
 
         $conflict = $this->conflictOf(
-            fn() => (new ApplyLyricsHandler($this->lrclib, $repository, new NullLogger()))(new ApplyLyricsCommand(912345, $songId)),
+            fn() => $this->handlerFor($repository)(new ApplyLyricsCommand(912345, $songId)),
         );
 
         $this->assertSame('The song already has lyrics.', $conflict->getMessage());
@@ -99,7 +121,7 @@ final class ApplyLyricsHandlerTest extends TestCase
         $this->lrclib->expects($this->once())->method('getById')->with(912345)
             ->willReturn(new LrclibResult(912345, 'Still Alive', 'GLaDOS', 'Portal', 175.0, false, 'This was a triumph', null));
 
-        $stored = (new ApplyLyricsHandler($this->lrclib, $repository, new NullLogger()))(new ApplyLyricsCommand(912345, $songId));
+        $stored = $this->handlerFor($repository)(new ApplyLyricsCommand(912345, $songId));
 
         $this->assertSame($stored, $repository->findBySongId($songId));
         $this->assertSame(912345, $stored->getLrclibId());

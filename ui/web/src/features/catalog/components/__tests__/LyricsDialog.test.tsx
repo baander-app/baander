@@ -238,6 +238,33 @@ describe('LyricsDialog', () => {
     expect(screen.getByText('周杰倫')).toHaveAttribute('lang', 'en')
   })
 
+  it('shows the lines of an LRC file with their times, in the order they are sung, without its other tags', async () => {
+    mockRequest.mockResolvedValue({
+      data: {
+        plainLyrics: 'Chorus [hey]\nVerse\nChorus [hey]',
+        syncedLyrics: '[ar:ABBA]\n[00:10.99][1:15]Chorus [hey]\n[00:40]Verse',
+        source: 'library',
+        isInstrumental: false,
+      },
+    })
+    const user = userEvent.setup()
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ThemeProvider theme={resolveTheme('dark', 'violet')}>
+          <LyricsDialog open onOpenChange={() => {}} songPublicId={SONG} songTitle="Waterloo" />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    )
+    const block = () => document.querySelector('pre')?.textContent
+
+    await screen.findByText('Source: library')
+    expect(block()).toBe('00:10 Chorus [hey]\n00:40 Verse\n01:15 Chorus [hey]')
+
+    await user.click(screen.getByRole('button', { name: 'Hide timestamps' }))
+    expect(block()).toBe('Chorus [hey]\nVerse\nChorus [hey]')
+  })
+
   it('shows the conflict instead of "Lyrics applied" when the song already has lyrics', async () => {
     answers.apply = () => Promise.reject(httpError(409, 'The song already has lyrics.', 'song_has_lyrics'))
 

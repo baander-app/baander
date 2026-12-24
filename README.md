@@ -55,8 +55,9 @@ controls. Adjust compression, stereo width or crossfeed, and save profiles for y
 headphones and speakers. Capture two sets of settings as A and B to compare them.
 The player also stores a crossfade preference; a web control for it is still missing.
 
-The lyrics panel beside the queue displays lyrics fetched from LRCLIB. When they
-are synced, it follows the current line and lets you jump to a line you select.
+The lyrics panel beside the queue displays a song's `.lrc` lyrics or those fetched
+from LRCLIB. When they are synced, it follows the current line and lets you jump to a
+line you select.
 Internet radio has country browsing and starred stations.
 
 ### Build and share playlists
@@ -103,8 +104,7 @@ nor Last.fm participates in matching.
 Provider configuration determines which sources are available.
 
 Lyrics can be imported from `.lrc` files beside your tracks or fetched from
-LRCLIB. The current player panel displays LRCLIB lyrics; imported local lyrics are
-stored but do not yet reach that panel.
+LRCLIB. A song's own file goes first; LRCLIB fills in for songs without one.
 
 Automatic metadata synchronization and automatic lyrics fetching for newly indexed
 music are both off by default. You can enable them or start jobs explicitly.

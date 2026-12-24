@@ -18466,7 +18466,8 @@
                 "tags": [
                     "Lyrics"
                 ],
-                "summary": "Get cached lyrics for a song",
+                "summary": "Get the lyrics of a song",
+                "description": "The song's own lyrics, from the `.lrc` file beside it or an edit, or else the\nones stored for it from a provider. LRCLIB is never asked.",
                 "operationId": "get_lyrics_song_lyrics",
                 "parameters": [
                     {
@@ -18481,7 +18482,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Lyrics for the song",
+                        "description": "Lyrics for the song; an empty array when it has none",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -47761,7 +47762,7 @@
                     },
                     "source": {
                         "type": "string",
-                        "description": "Lyrics source",
+                        "description": "`library` for the song's own lyrics, from its `.lrc` file or an edit; otherwise the provider, such as `lrclib`",
                         "nullable": true
                     },
                     "isInstrumental": {

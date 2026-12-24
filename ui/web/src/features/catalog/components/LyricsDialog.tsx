@@ -1,6 +1,6 @@
 import { useLiveCoordinator } from '@/shared/live/context'
 import styled from 'styled-components'
-import { Fragment, useState, useCallback, type FormEvent } from 'react'
+import { Fragment, useState, useCallback, useMemo, type FormEvent } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -33,6 +33,7 @@ import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Search, Download, Check, Music } from 'lucide-react'
+import { Lrc, timestampToString } from '@/shared/lib/lyrics'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { interactiveTransition, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -452,13 +453,7 @@ export function LyricsDialog({
 function SyncedLyricsView({ synced, plain, language }: { synced: string; plain?: string; language?: string | null }) {
   const [showSynced, setShowSynced] = useState(true)
 
-  const lines = synced.split('\n').filter((l) => l.trim())
-  const parsed = lines.map((line) => {
-    const match = line.match(/^\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)$/)
-    if (!match) return { time: '', text: line }
-    const [, min, sec, , text] = match
-    return { time: `${min}:${sec}`, text: text.trim() }
-  })
+  const lines = useMemo(() => Lrc.parse(synced).lyrics.toSorted((a, b) => a.timestamp - b.timestamp), [synced])
 
   return (
     <SyncedControls>
@@ -475,8 +470,8 @@ function SyncedLyricsView({ synced, plain, language }: { synced: string; plain?:
         language={language}
         element="pre"
         text={showSynced
-          ? parsed.map((l) => (l.time ? `${l.time} ${l.text}` : l.text)).join('\n')
-          : (plain ?? parsed.map((l) => l.text).join('\n'))}
+          ? lines.map((line) => `${timestampToString(line.timestamp)} ${line.content}`).join('\n')
+          : (plain ?? lines.map((line) => line.content).join('\n'))}
       />
     </SyncedControls>
   )

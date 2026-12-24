@@ -67,6 +67,12 @@ After discovery, background ingestion adds new albums and tracks to the catalog.
 
 `metadata.auto_sync` also acts on albums Baander already has, so a rescan with the setting on queues every album it touches that has no match yet; an album left for review is queued again only when its number of songs has changed. `lyrics.auto_fetch` acts on new tracks and on the tracks a rescan repairs; see [What a rescan repairs](../commands/app-library-scan.md#what-a-rescan-repairs). The bulk lyrics fetch, [`app:lyrics:fetch`](../commands/app-lyrics-fetch.md), and the syncs and fetches an administrator starts are not affected by either setting.
 
+### Lyrics files
+
+A song's own lyrics come from the `.lrc` file beside it: `03 - Waterloo.lrc` for `03 - Waterloo.flac`. The web app, the native client and the Subsonic API show them whether or not `lyrics.auto_fetch` is on, and they go before lyrics fetched from LRCLIB. When the lines of the file carry times, the lyrics panel follows them as the song plays; a file without times shows as plain text. Times before single words, as enhanced LRC files have them, are left out.
+
+An ordinary scan looks at new and changed audio files only. When you add an `.lrc` file for a song that Baander already has, run [`app:library:scan`](../commands/app-library-scan.md) with `--rescan`: a song without lyrics then takes them from the file. A rescan never replaces lyrics a song has, since they may have been corrected by hand. To replace them, use [`app:song:update`](../commands/app-song-update.md) with `--lyrics`.
+
 ### TV and movie libraries
 
 Create and scan a TV library using the same workflow as music:

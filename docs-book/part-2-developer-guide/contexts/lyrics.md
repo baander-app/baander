@@ -2,6 +2,14 @@
 
 The Lyrics context stores song lyrics and fetches them from [LRCLIB](https://lrclib.net/docs), both plain and synced (LRC format). It has all four layers. Songs belong to Catalog; Lyrics keys its records by song ID and reaches song data only through Catalog's `SongLookupInterface` contract.
 
+## A Song's Own Lyrics
+
+A song can hold lyrics itself, in Catalog's `songs.lyrics`: ingest reads them from the `.lrc` file beside the song, and an administrator can edit them. `LyricsService` answers every read of a song's lyrics, and it asks for these first, through `SongLookupInterface::findLyrics()`. Only a song without them shows the record stored from a provider. `Lyrics::ofSong()` gives them the source `library`. It builds the object anew on each read, and nothing stores it, so an edit of the song needs no second write here.
+
+`LyricsText` parses the text. A text with at least one timed line is LRC: its synced form is the text without the `<mm:ss.xx>` times that enhanced LRC puts before single words, and its plain form is the timed lines in the order they are sung. Any other text is plain, without its ID tags such as `[ti:…]`. A text without words counts as no lyrics.
+
+The same order holds for everything that asks whether a song has lyrics. A fetch returns the song's own lyrics without calling LRCLIB, apply refuses the song with `song_has_lyrics`, the bulk fetch skips it (`SongLyricSignature::$hasLyrics`), and the coverage counts it once, under `library`.
+
 ## Domain Models
 
 ### Aggregate Roots
@@ -39,7 +47,7 @@ A fetch for a song that has lyrics returns them without calling LRCLIB. Apply re
 
 ## Automatic Fetch for New and Repaired Songs
 
-While the `lyrics.auto_fetch` system setting is on, Catalog ingest asks Lyrics to fetch the lyrics of each new song, and of each stored song whose repair, as on a rescan, or whose retag update gives it a primary artist credit or a new length. `FilesDiscoveredHandler` collects the songs it creates that have no sidecar `.lrc` file, and the repaired songs that have no sidecar lyrics. It calls `LyricsFetchRequestInterface::requestFetch()` after each flush that commits them, so a fetch never looks up a song that is not stored yet. A song with a sidecar file gets its lyrics from that file during ingest. The request is best-effort. If it throws, ingest logs the error and keeps the songs pending, and the next flush requests them again. Songs still pending after the last flush are left for the bulk fetch.
+While the `lyrics.auto_fetch` system setting is on, Catalog ingest asks Lyrics to fetch the lyrics of each new song, and of each stored song whose repair, as on a rescan, or whose retag update gives it a primary artist credit or a new length. `FilesDiscoveredHandler` collects the songs it creates that have no sidecar `.lrc` file, and the repaired songs that have no lyrics of their own. It calls `LyricsFetchRequestInterface::requestFetch()` after each flush that commits them, so a fetch never looks up a song that is not stored yet. A song with a sidecar file gets its lyrics from that file during ingest, and a stored song without lyrics gets them from a file added since when it is repaired or retagged. The request is best-effort. If it throws, ingest logs the error and keeps the songs pending, and the next flush requests them again. Songs still pending after the last flush are left for the bulk fetch.
 
 `LyricsFetchRequester` reads the setting on every call. When the setting is on, it dispatches one `FetchLyricsCommand` per song with a `TransportNamesStamp` for the `async` transport; `LyricsMessagePayloadCodec` encodes it there. Each command is marked `queued` and carries a `DelayStamp` that spaces the fetches `BulkFetchLyricsCommand::DEFAULT_DELAY_MS` (3,000 ms) apart, the bulk fetch's default and smallest spacing, so the fetches of a large scan come due no faster than a worker sends them. The requester keeps its schedule between calls in the same worker, so the fetches for the albums of one scan queue behind each other. The setting is off by default (`LyricsSettingDefinitions`).
 
@@ -49,7 +57,7 @@ The bulk fetch, the on-demand fetch and the LRCLIB search are not gated by the s
 
 | Port | Purpose |
 |------|---------|
-| `LyricsPortInterface` | Find the stored lyrics of a song |
+| `LyricsPortInterface` | Find the lyrics of a song: its own, or else the stored ones |
 | `LyricsAdminPortInterface` | Lyrics coverage and sync status for the admin API and `app:lyrics:coverage` and `app:lyrics:status`; the sync status includes the latest bulk run's tally |
 | `LrclibClientInterface` | LRCLIB HTTP API contract, implemented by `LrclibClient` (anti-corruption layer); each call takes the `LrclibWait` its request may wait before it is sent |
 | `LyricsFetchRequestInterface` | Published contract for Catalog ingest: requests fetches for new and repaired songs while `lyrics.auto_fetch` is on (the `Lyrics Fetch Request Contract` Deptrac layer) |
@@ -60,7 +68,7 @@ The bulk fetch, the on-demand fetch and the LRCLIB search are not gated by the s
 
 | Method | Path | Role | Purpose |
 |--------|------|------|---------|
-| GET | `/api/songs/{publicId}/lyrics` | Signed in | Get the stored lyrics for a song |
+| GET | `/api/songs/{publicId}/lyrics` | Signed in | Get the lyrics of a song: its own, or else the stored ones |
 | POST | `/api/songs/{publicId}/lyrics/fetch` | `ROLE_ADMIN` | Fetch from LRCLIB now |
 | GET | `/api/lyrics/search` | `ROLE_ADMIN` | Search LRCLIB |
 | POST | `/api/lyrics/search/{resultId}/apply` | `ROLE_ADMIN` | Apply a search result to a song |
@@ -83,7 +91,7 @@ The bulk fetch, the on-demand fetch and the LRCLIB search are not gated by the s
 
 | Component | Purpose |
 |-----------|---------|
-| `LyricsService` | Implements `LyricsPortInterface` through the repository |
+| `LyricsService` | Implements `LyricsPortInterface`: the song's own lyrics through Catalog's `SongLookupInterface`, or else the stored record through the repository |
 | `LrclibClient` | Symfony HttpClient adapter for the LRCLIB API; reserves each request's turn under the `lrclib` rate limiter and waits out a stored pause |
 | `RedisLrclibPause` | Implements `LrclibPauseInterface`: the pause LRCLIB asked for, as one Redis key that expires when the pause ends |
 | `LyricsRepository`, `LyricsAdminRepository` | Doctrine persistence and admin statistics |
@@ -96,6 +104,6 @@ The bulk fetch, the on-demand fetch and the LRCLIB search are not gated by the s
 | Direction | Context | Relationship |
 |-----------|---------|--------------|
 | Depends on | Shared | `Uuid`, `PublicId`, `LibraryReadScope`, `QueuedJobWorkInterface`, and `SystemSettingsPortInterface` for `lyrics.auto_fetch` |
-| Depends on | Catalog | `SongLookupInterface`: a visible song by public ID, song-ID pages for the bulk fetch, and the LRCLIB signature of one song or of a page of songs as `SongLyricSignature` |
+| Depends on | Catalog | `SongLookupInterface`: a visible song by public ID, song-ID pages for the bulk fetch, the LRCLIB signature of one song or of a page of songs as `SongLyricSignature`, and the lyrics a song itself holds |
 | Depends on | Library | `LyricsController` uses `LibraryReadScopeProviderInterface` to scope song lookups to the caller's accessible libraries |
 | Depended on by | Catalog | Ingest requests fetches for new and repaired songs through `LyricsFetchRequestInterface`; `AlbumMergeService` folds a duplicate song's lyrics into the kept song through `AlbumLyricsMergePortInterface` |

@@ -7122,7 +7122,7 @@ export interface LyricsResource {
      */
   syncedLyrics?: string | null;
   /**
-     * Lyrics source
+     * `library` for the song's own lyrics, from its `.lrc` file or an edit; otherwise the provider, such as `lrclib`
      * @nullable
      */
   source?: string | null;
@@ -37629,7 +37629,9 @@ export const getGetLyricsSongLyricsUrl = (publicId: string,) => {
 }
 
 /**
- * @summary Get cached lyrics for a song
+ * The song's own lyrics, from the `.lrc` file beside it or an edit, or else the
+ * ones stored for it from a provider. LRCLIB is never asked.
+ * @summary Get the lyrics of a song
  */
 export const getLyricsSongLyrics = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetLyricsSongLyrics200> => {
 
@@ -37675,7 +37677,11 @@ export type GetLyricsSongLyricsQueryResult = NonNullable<Awaited<ReturnType<type
 export type GetLyricsSongLyricsQueryError = ErrorType<void | ApiError>
 
 
-/** @summary Get cached lyrics for a song */
+/**
+ * The song's own lyrics, from the `.lrc` file beside it or an edit, or else the
+ * ones stored for it from a provider. LRCLIB is never asked.
+ * @summary Get the lyrics of a song
+ */
 export function useGetLyricsSongLyrics<TData = Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError = ErrorType<void | ApiError>>(
  publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -37686,7 +37692,11 @@ export function useGetLyricsSongLyrics<TData = Awaited<ReturnType<typeof getLyri
       >, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get cached lyrics for a song */
+/**
+ * The song's own lyrics, from the `.lrc` file beside it or an edit, or else the
+ * ones stored for it from a provider. LRCLIB is never asked.
+ * @summary Get the lyrics of a song
+ */
 export function useGetLyricsSongLyrics<TData = Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError = ErrorType<void | ApiError>>(
  publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -37697,12 +37707,20 @@ export function useGetLyricsSongLyrics<TData = Awaited<ReturnType<typeof getLyri
       >, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get cached lyrics for a song */
+/**
+ * The song's own lyrics, from the `.lrc` file beside it or an edit, or else the
+ * ones stored for it from a provider. LRCLIB is never asked.
+ * @summary Get the lyrics of a song
+ */
 export function useGetLyricsSongLyrics<TData = Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError = ErrorType<void | ApiError>>(
  publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Get cached lyrics for a song */
+/**
+ * The song's own lyrics, from the `.lrc` file beside it or an edit, or else the
+ * ones stored for it from a provider. LRCLIB is never asked.
+ * @summary Get the lyrics of a song
+ */
 export function useGetLyricsSongLyrics<TData = Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError = ErrorType<void | ApiError>>(
  publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLyricsSongLyrics>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient

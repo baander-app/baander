@@ -27,8 +27,8 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * Handles BulkFetchLyricsCommand, which the admin bulk fetch, `app:lyrics:fetch` and
  * admin-created schedules dispatch.
  *
- * Walks song IDs and queues one FetchLyricsCommand for each song without lyrics, up to
- * the limit, on the durable async transport that the workers consume. The fetches are
+ * Walks song IDs and queues one FetchLyricsCommand for each song without lyrics, neither
+ * its own nor stored ones, up to the limit, on the durable async transport that the workers consume. The fetches are
  * spaced by the command's delay through DelayStamp, so they reach LRCLIB at that pace
  * while the handler itself returns as soon as they are queued. A delay below
  * BulkFetchLyricsCommand::DEFAULT_DELAY_MS is raised to it, whether it comes from the
@@ -123,7 +123,7 @@ final class BulkFetchLyricsHandler
 
                     // A song deleted since its page was read is neither queued nor counted.
                     $signature = $signatures[$songId->toString()] ?? null;
-                    if ($signature === null) {
+                    if ($signature === null || $signature->hasLyrics) {
                         continue;
                     }
                     $notAttempted = LyricsLookupRequirements::unmetBy($signature);

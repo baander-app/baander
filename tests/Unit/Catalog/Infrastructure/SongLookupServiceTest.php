@@ -61,6 +61,24 @@ final class SongLookupServiceTest extends TestCase
         self::assertEquals(new SongLyricSignature('Bare', null, null, null), $lookup->findLyricSignature($song->getId()));
     }
 
+    public function testASongWithTextHasLyricsAndABlankOneHasNone(): void
+    {
+        $lyrical = Song::create(Uuid::v7(), 'Lyrical', '/lyrical.flac', 1, 'audio/flac', lyrics: '[00:01.00]A line');
+        $emptied = Song::create(Uuid::v7(), 'Emptied', '/emptied.flac', 1, 'audio/flac', lyrics: '');
+        $songs = $this->createStub(SongRepositoryInterface::class);
+        $songs->method('findByUuid')->willReturnCallback(static fn (Uuid $id): ?Song => array_find(
+            [$lyrical, $emptied],
+            static fn (Song $song): bool => $song->getId()->equals($id),
+        ));
+        $lookup = new SongLookupService($songs, $this->createStub(AlbumRepositoryInterface::class), $this->createStub(Connection::class));
+
+        self::assertSame('[00:01.00]A line', $lookup->findLyrics($lyrical->getId()));
+        self::assertTrue($lookup->findLyricSignature($lyrical->getId())?->hasLyrics);
+        self::assertNull($lookup->findLyrics($emptied->getId()));
+        self::assertFalse($lookup->findLyricSignature($emptied->getId())?->hasLyrics);
+        self::assertNull($lookup->findLyrics(Uuid::v7()));
+    }
+
     public function testBatchedLyricSignaturesAreKeyedBySongIdAndKeepAMissingArtistAndLengthAsNull(): void
     {
         $credited = Uuid::v7();
@@ -68,13 +86,13 @@ final class SongLookupServiceTest extends TestCase
         $connection = $this->createStub(Connection::class);
         // PostgreSQL drivers may return double precision as a string.
         $connection->method('fetchAllAssociative')->willReturn([
-            ['id' => $credited->toString(), 'title' => 'The Song', 'artist_name' => 'The Artist', 'album_title' => 'The Album', 'length' => '233.5'],
-            ['id' => $bare->toString(), 'title' => 'Bare', 'artist_name' => null, 'album_title' => 'The Album', 'length' => null],
+            ['id' => $credited->toString(), 'title' => 'The Song', 'artist_name' => 'The Artist', 'album_title' => 'The Album', 'length' => '233.5', 'has_lyrics' => true],
+            ['id' => $bare->toString(), 'title' => 'Bare', 'artist_name' => null, 'album_title' => 'The Album', 'length' => null, 'has_lyrics' => false],
         ]);
         $lookup = new SongLookupService($this->createStub(SongRepositoryInterface::class), $this->createStub(AlbumRepositoryInterface::class), $connection);
 
         self::assertEquals([
-            $credited->toString() => new SongLyricSignature('The Song', 'The Artist', 'The Album', 233.5),
+            $credited->toString() => new SongLyricSignature('The Song', 'The Artist', 'The Album', 233.5, hasLyrics: true),
             $bare->toString() => new SongLyricSignature('Bare', null, 'The Album', null),
         ], $lookup->findLyricSignatures([$credited, $bare, Uuid::v7()]));
     }
