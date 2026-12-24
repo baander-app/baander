@@ -9,14 +9,18 @@ use App\Auth\Application\CommandHandler\User\RequestPasswordResetHandler;
 use App\Auth\Application\Port\PasswordResetDeliveryInterface;
 use App\Auth\Application\Port\PasswordResetRequestThrottleInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
+use App\Auth\Application\Service\ResponseFloor;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
 final class RequestPasswordResetHandlerTest extends TestCase
 {
@@ -32,9 +36,11 @@ final class RequestPasswordResetHandlerTest extends TestCase
     /** The user as read under the row lock, when a change committed while the lock waited; otherwise the user findByEmail() returned */
     private ?User $locked = null;
     private bool $lockedSet = false;
+    private MockClock $clock;
 
     protected function setUp(): void
     {
+        $this->clock = new MockClock('2026-12-24 12:00:00');
         $this->userRepository = $this->createStub(UserRepositoryInterface::class);
         $this->userRepository->method('lockAndFind')->willReturnCallback(function (): ?User {
             self::assertTrue($this->active, 'The lock is taken inside the transaction.');
@@ -150,6 +156,48 @@ final class RequestPasswordResetHandlerTest extends TestCase
         self::assertSame($this->locked, $this->delivered[0][0]);
     }
 
+    /**
+     * How long the work for an address takes on the test clock.
+     *
+     * @return iterable<string, array{bool, float}>
+     */
+    public static function outcomes(): iterable
+    {
+        yield 'an address with an account' => [true, 0.03];
+        yield 'an address without one' => [false, 0.0];
+    }
+
+    #[DataProvider('outcomes')]
+    public function testBothOutcomesAnswerTheFloorAfterTheLookup(bool $known, float $workSeconds): void
+    {
+        $this->userRepository->method('findByEmail')->willReturn($known ? $this->user() : null);
+        $this->tokenRepository->expects($this->exactly($known ? 1 : 0))->method('issue')
+            ->willReturnCallback(fn () => $this->clock->sleep($workSeconds));
+        $before = $this->clock->now();
+
+        ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
+
+        self::assertCount($known ? 1 : 0, $this->delivered);
+        self::assertEqualsWithDelta(0.5, (float) $this->clock->now()->format('U.u') - (float) $before->format('U.u'), 0.000002);
+    }
+
+    /** A failure only an account can meet, such as a database error, answers after the floor too. */
+    public function testAFailureStillAnswersTheFloorAfterTheLookup(): void
+    {
+        $this->userRepository->method('findByEmail')->willReturn($this->user());
+        $this->tokenRepository->expects($this->once())->method('issue')->willThrowException(new \RuntimeException('The database is gone.'));
+        $before = $this->clock->now();
+
+        try {
+            ($this->handler)(new RequestPasswordResetCommand(new Email('test@baander.app')));
+            self::fail('The failure must reach the caller.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame('The database is gone.', $failure->getMessage());
+        }
+
+        self::assertEqualsWithDelta(0.5, (float) $this->clock->now()->format('U.u') - (float) $before->format('U.u'), 0.000002);
+    }
+
     public function testRejectsALifetimeShorterThanAMinute(): void
     {
         $this->tokenRepository->expects($this->never())->method('issue');
@@ -173,6 +221,8 @@ final class RequestPasswordResetHandlerTest extends TestCase
             $this->delivered[] = [$user, $token, $expiresAt];
         });
 
+        $sleeper = $this->createStub(SleeperInterface::class);
+        $sleeper->method('sleep')->willReturnCallback(fn (float $seconds) => $this->clock->sleep($seconds));
         $transaction = $this->createStub(TransactionPortInterface::class);
         $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
             $this->active = true;
@@ -183,7 +233,7 @@ final class RequestPasswordResetHandlerTest extends TestCase
             }
         });
 
-        return new RequestPasswordResetHandler($this->userRepository, $this->tokenRepository, $throttle, $delivery, $transaction, $lifetimeMinutes);
+        return new RequestPasswordResetHandler($this->userRepository, $this->tokenRepository, $throttle, $delivery, $transaction, new ResponseFloor($this->clock, $sleeper, 500), $lifetimeMinutes);
     }
 
     private function lockUnder(?User $locked): void

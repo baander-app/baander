@@ -13,6 +13,7 @@ use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\RegistrationAttemptNoticeInterface;
 use App\Auth\Application\Port\SelfRegistrationInterface;
 use App\Auth\Application\Service\EmailVerificationIssuer;
+use App\Auth\Application\Service\ResponseFloor;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Port\SleeperInterface;
@@ -316,9 +317,7 @@ final class RegisterUserHandlerTest extends TestCase
             $this->settings(),
             $notice,
             $registration,
-            $this->clock,
-            $this->sleeper(),
-            self::RESPONSE_FLOOR_MILLISECONDS,
+            new ResponseFloor($this->clock, $this->sleeper(), self::RESPONSE_FLOOR_MILLISECONDS),
         );
     }
 

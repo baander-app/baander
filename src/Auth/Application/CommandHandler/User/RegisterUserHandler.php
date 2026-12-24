@@ -11,15 +11,13 @@ use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\RegistrationAttemptNoticeInterface;
 use App\Auth\Application\Port\SelfRegistrationInterface;
 use App\Auth\Application\Service\EmailVerificationIssuer;
+use App\Auth\Application\Service\ResponseFloor;
 use App\Auth\Domain\Event\UserRegistered;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Notification\Application\DTO\SeedDefaultPreferencesCommand;
-use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\UserPreference\Application\Port\UserSettingsContractInterface;
-use Psr\Clock\ClockInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -44,10 +42,7 @@ final class RegisterUserHandler
         private readonly UserSettingsContractInterface $settings,
         private readonly RegistrationAttemptNoticeInterface $registrationAttemptNotice,
         private readonly SelfRegistrationInterface $selfRegistration,
-        private readonly ClockInterface $clock,
-        private readonly SleeperInterface $sleeper,
-        #[Autowire(param: 'auth.registration.response_floor_ms')]
-        private readonly int $responseFloorMilliseconds,
+        private readonly ResponseFloor $responseFloor,
     ) {
     }
 
@@ -62,16 +57,12 @@ final class RegisterUserHandler
         }
 
         $hashedPassword = $this->passwordHasher->hash($command->getPlainPassword());
-        $hashedAt = $this->clock->now();
-
-        try {
+        $this->responseFloor->hold(function () use ($command, $hashedPassword): void {
             $owner = $this->userRepository->findByEmail($command->getEmail()) ?? $this->createAccount($command, $hashedPassword);
             if ($owner !== null) {
                 $this->registrationAttemptNotice->deliver($owner);
             }
-        } finally {
-            $this->holdUntilTheFloor($hashedAt);
-        }
+        });
     }
 
     /** @return User|null the account that took the address while this one waited for its lock; null once the new account is stored */
@@ -119,21 +110,5 @@ final class RegisterUserHandler
         $this->emailVerification->deliver($user, $result);
 
         return null;
-    }
-
-    /**
-     * Waits until the floor has passed since the hash. Only a new account is stored, so
-     * without the wait a quicker answer would mean the address already has an account. The
-     * wait never exceeds the floor, even if the clock steps back meanwhile.
-     */
-    private function holdUntilTheFloor(\DateTimeImmutable $hashedAt): void
-    {
-        $floor = $this->responseFloorMilliseconds / 1000;
-        $elapsed = (float) $this->clock->now()->format('U.u') - (float) $hashedAt->format('U.u');
-        $remaining = $floor - $elapsed;
-
-        if ($remaining > 0) {
-            $this->sleeper->sleep(min($remaining, $floor));
-        }
     }
 }

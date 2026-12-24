@@ -203,18 +203,15 @@ Boundaries the audits recorded; the threat models hold the current controls.
   runner; AGit approval coverage is unverified. The preset refuses committed test
   secrets, but the boot check does not. The registry's static OpenSSL lacks
   `-fcf-protection`, so CET is not enforced there.
-- **Authentication races and policy.** A password reset request for a real account now
-  takes the user's row lock before it answers, so its timing differs from an unknown
-  address's by more than before; the per-address throttle limits the samples, and a
-  fixed response floor like `RegisterUserHandler`'s would close it. Issuance's
-  `persistWithTokens` closures get no locked copy of the user, so a closure could save a
-  copy read before the lock. A repeated pairing completion answers 200 with the server
-  URL to any signed-in account that presents the code, and `PairingCompleted` names no
-  account or device: completion must be bound to the completing account or device before
-  native-app pairing issues a credential from it. Credential changes take the user row
-  lock without the issuance timeout. TOTP enable attempts have only the generic
-  per-account API limit. Role changes rely on the runtime's roughly one-second role
-  refresh rather than closing sockets, by design.
+- **Authentication races and policy.** Issuance's `persistWithTokens` closures get no
+  locked copy of the user, so a closure could save a copy read before the lock. A
+  repeated pairing completion answers 200 with the server URL to any signed-in account
+  that presents the code, and `PairingCompleted` names no account or device: completion
+  must be bound to the completing account or device before native-app pairing issues a
+  credential from it. Credential changes take the user row lock without the issuance
+  timeout. TOTP enable attempts have only the generic per-account API limit. Role
+  changes rely on the runtime's roughly one-second role refresh rather than closing
+  sockets, by design.
 - **Source-only boundaries.** Request-created coroutines find no security token, and
   none reads security state today. FFmpeg and ffprobe input calls use the input clause,
   but files a filter opens were outside that search. No audio rendition takes a video

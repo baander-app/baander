@@ -8,6 +8,7 @@ use App\Auth\Application\Command\User\RequestPasswordResetCommand;
 use App\Auth\Application\Port\PasswordResetDeliveryInterface;
 use App\Auth\Application\Port\PasswordResetRequestThrottleInterface;
 use App\Auth\Application\Port\PasswordResetTokenRepositoryInterface;
+use App\Auth\Application\Service\ResponseFloor;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -17,7 +18,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Issues a password reset token for the account that has the requested address and sends it
- * there; the caller answers the same whatever happens here.
+ * there. The caller answers the same whatever happens here, and no sooner than a fixed time after
+ * the lookup began (ResponseFloor), so the timing does not reveal which addresses have accounts.
  *
  * The token is issued under the user's row lock (lockAndFind()), which every writer of a user's
  * token rows takes first, and only while the locked copy still has the requested address. An
@@ -36,6 +38,7 @@ final class RequestPasswordResetHandler
         private readonly PasswordResetRequestThrottleInterface $throttle,
         private readonly PasswordResetDeliveryInterface $delivery,
         private readonly TransactionPortInterface $transaction,
+        private readonly ResponseFloor $responseFloor,
         private readonly int $tokenLifetimeMinutes,
     ) {
         if ($tokenLifetimeMinutes < 1) {
@@ -52,17 +55,17 @@ final class RequestPasswordResetHandler
             return;
         }
 
-        $user = $this->userRepository->findByEmail($command->getEmail());
+        $this->responseFloor->hold(function () use ($command): void {
+            $user = $this->userRepository->findByEmail($command->getEmail());
+            if ($user === null) {
+                return;
+            }
 
-        if ($user === null) {
-            // Do not reveal whether the email exists (security best practice).
-            return;
-        }
-
-        $issued = $this->transaction->run(fn (): ?array => $this->issue($user->getId(), $command->getEmail()));
-        if ($issued !== null) {
-            $this->delivery->deliver(...$issued);
-        }
+            $issued = $this->transaction->run(fn (): ?array => $this->issue($user->getId(), $command->getEmail()));
+            if ($issued !== null) {
+                $this->delivery->deliver(...$issued);
+            }
+        });
     }
 
     /**
