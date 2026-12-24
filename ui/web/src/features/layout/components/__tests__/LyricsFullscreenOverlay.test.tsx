@@ -88,3 +88,34 @@ describe('LyricsFullscreenOverlay effects', () => {
     expect(screen.getByTestId('visualizer').getAttribute('data-mode')).toBe('circular')
   })
 })
+
+describe('LyricsFullscreenOverlay as a dialog', () => {
+  beforeEach(() => {
+    useLyricsFullscreenStore.setState({ isOpen: false })
+  })
+
+  afterEach(cleanup)
+
+  it('takes the keyboard from the page behind it and gives it back when Escape closes it', async () => {
+    const user = userEvent.setup()
+    const keyOnPage = vi.fn((event: React.KeyboardEvent) => event.stopPropagation())
+    render(
+      <ThemeProvider theme={resolveTheme('dark', 'violet')}>
+        <div onKeyDown={keyOnPage}>
+          <button onClick={() => useLyricsFullscreenStore.setState({ isOpen: true })}>Fullscreen lyrics</button>
+        </div>
+        <LyricsFullscreenOverlay />
+      </ThemeProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Fullscreen lyrics' }))
+    expect(screen.getByRole('dialog', { name: 'Lyrics' })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Fullscreen lyrics' })).toBeNull()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useLyricsFullscreenStore.getState().isOpen).toBe(false)
+    expect(keyOnPage).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Fullscreen lyrics' })).toHaveFocus()
+  })
+})

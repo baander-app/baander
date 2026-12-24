@@ -15,9 +15,10 @@ double timeOf(std::string tag)
     return lines.size() == 1 ? lines[0].timestamp : -1;
 }
 
-double offsetOf(std::string value)
+/** How much sooner than its time a line comes with this offset, in seconds. */
+double leadOf(std::string value)
 {
-    return parseLrc("[offset:" + value + "]\n[00:10]x").at(0).timestamp - 10;
+    return 10 - parseLrc("[offset:" + value + "]\n[00:10]x").at(0).timestamp;
 }
 
 } // namespace
@@ -26,7 +27,7 @@ TEST_CASE("a song's lines, sorted by the time they are sung")
 {
     CHECK(parseLrc("\n[ti:Waterloo]\r\n[offset:500]\n[00:20.00]Second line\r[00:10.50][00:30.25]Repeated line\n[ar:ABBA]\nmalformed line\n[00:40]")
           == std::vector<LyricLine>{
-              {11, "Repeated line", "00:10"}, {20.5, "Second line", "00:20"}, {30.75, "Repeated line", "00:30"}, {40.5, "", "00:40"}});
+              {10, "Repeated line", "00:10"}, {19.5, "Second line", "00:20"}, {29.75, "Repeated line", "00:30"}, {39.5, "", "00:40"}});
     CHECK(parseLrc("").empty());
 }
 
@@ -72,17 +73,17 @@ TEST_CASE("a line says its time as the text has it")
     CHECK(timeText("[1:75]x") == "02:15");
 }
 
-TEST_CASE("the forms of an offset")
+TEST_CASE("the forms of an offset, which shows the lines sooner when it is positive")
 {
-    CHECK(offsetOf("250") == 0.25);
-    CHECK(offsetOf(" +250 ") == 0.25);
-    CHECK(offsetOf("-250.0") == -0.25);
-    CHECK(offsetOf("0250") == 0.25);
-    CHECK(parseLrc("[ OFFSET :1000][00:10]x").at(0).timestamp == 11);
-    CHECK(parseLrc("[offset:1000]\n[00:10]x\n[offset:2000]").at(0).timestamp == 12);
+    CHECK(leadOf("250") == 0.25);
+    CHECK(leadOf(" +250 ") == 0.25);
+    CHECK(leadOf("-250.0") == -0.25);
+    CHECK(leadOf("0250") == 0.25);
+    CHECK(parseLrc("[ OFFSET :1000][00:10]x").at(0).timestamp == 9);
+    CHECK(parseLrc("[offset:1000]\n[00:10]x\n[offset:2000]").at(0).timestamp == 8);
     for (const char *broken : {"", "soon", "--250", "+-250", "250ms"}) {
         CAPTURE(broken);
-        CHECK(offsetOf(broken) == doctest::Approx(-0.15));
+        CHECK(leadOf(broken) == doctest::Approx(0.15));
     }
 }
 

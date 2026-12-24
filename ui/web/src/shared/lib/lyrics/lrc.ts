@@ -26,7 +26,7 @@ function parseLine(line: string): ParsedLine {
     const timestamp = parseTime(tag[1])
     const info = timestamp === null && parsed.timestamps.length === 0 ? INFO_REGEXP.exec(tag[1]) : null
     if (timestamp !== null) parsed.timestamps.push(timestamp)
-    else if (info) parsed.info.push([info[1], info[2].trim()])
+    else if (info) parsed.info.push([info[1].toLowerCase(), info[2].trim()])
     else break
     parsed.content = parsed.content.slice(tag[0].length)
   }
@@ -57,19 +57,5 @@ export class Lrc {
     lrc.lyrics = lyrics
     lrc.info = info
     return lrc
-  }
-
-  offset(offsetTime: number): void {
-    for (const lyric of this.lyrics) {
-      lyric.timestamp += offsetTime
-      if (lyric.timestamp < 0) lyric.timestamp = 0
-    }
-  }
-
-  clone(): Lrc {
-    const c = new Lrc()
-    c.info = { ...this.info }
-    c.lyrics = this.lyrics.map((l) => ({ ...l }))
-    return c
   }
 }

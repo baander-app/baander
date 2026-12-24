@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AudioLyricSynchronizer, Lrc, timestampToString } from '..'
+import { lineAt, Lrc, timedLines, timestampToString } from '..'
 
 const linesOf = (text: string) => Lrc.parse(text).lyrics.map(({ timestamp, content }) => [timestamp, content])
 
@@ -19,11 +19,20 @@ describe('Lrc', () => {
     expect(linesOf('[00:10.00] [Agnetha: solo]')).toEqual([[10, '[Agnetha: solo]']])
   })
 
-  it('moves the lines by the offset of the file, or a moment earlier without one', () => {
-    const timesOf = (text: string) => new AudioLyricSynchronizer(Lrc.parse(text)).getLyrics().map(({ timestamp }) => timestamp)
+  it('shows the lines sooner by the offset of the file, or by a moment without one', () => {
+    const timesOf = (text: string) => timedLines(Lrc.parse(text)).map(({ timestamp }) => timestamp)
 
-    expect(timesOf('[offset:500]\n[00:20]b\n[00:10]a')).toEqual([10.5, 20.5])
+    expect(timesOf('[offset:+500]\n[00:20]b\n[00:10]a')).toEqual([9.5, 19.5])
+    expect(timesOf('[offset:-500]\n[00:10]a')).toEqual([10.5])
+    expect(timesOf('[Offset: 0]\n[00:10]a')).toEqual([10])
     expect(timesOf('[00:10]a\n[00:00.10]b')).toEqual([0, 9.85])
+  })
+
+  it('finds the line that is sung at a position', () => {
+    const lines = timedLines(Lrc.parse('[offset:0]\n[00:10]a\n[00:20]b\n[00:20]c'))
+
+    expect([0, 9.99, 10, 19.99, 20, 90].map((seconds) => lineAt(lines, seconds))).toEqual([-1, -1, 0, 0, 2, 2])
+    expect(lineAt([], 5)).toBe(-1)
   })
 
   it('says a time in minutes and whole seconds', () => {

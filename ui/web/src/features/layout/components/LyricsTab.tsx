@@ -1,11 +1,10 @@
 import type { GetLyricsSongLyrics200 } from '@/shared/api-client/gen/endpoints'
 import styled, { css } from 'styled-components'
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import React, { useCallback } from 'react'
 import { motion } from 'motion/react'
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { lyricsErrorMessage } from '@/features/catalog/components/lyrics-error-message'
 import { usePlayerStore } from '@/features/player/stores/player-store'
-import { useCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import {
@@ -16,7 +15,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Download, Maximize2, Music } from 'lucide-react'
-import { AudioLyricSynchronizer, Lrc } from '@/shared/lib/lyrics'
+import { useSyncedLyrics } from '../hooks/use-synced-lyrics'
 import { useLyricsFullscreenStore } from '../stores/lyrics-fullscreen-store'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -281,66 +280,14 @@ function SyncedLyricsView({
   source?: string | null
   onFullscreen: () => void
 }) {
-  const currentTime = useCurrentTime()
-  const seekTo = usePlayerStore((s) => s.seekTo)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const lineRefs = useRef<(HTMLDivElement | null)[]>([])
-  const [userScrolling, setUserScrolling] = useState(false)
-  const userScrollTimerRef = useRef<number | undefined>(undefined)
-  const [spacerHeight, setSpacerHeight] = useState(0)
-
-  const synchronizer = useMemo(() => {
-    const lrc = Lrc.parse(syncedLyrics)
-    return new AudioLyricSynchronizer(lrc)
-  }, [syncedLyrics])
-
-  const lines = synchronizer.getLyrics()
-
-  useEffect(() => {
-    synchronizer.timeUpdate(currentTime)
-  }, [currentTime, synchronizer])
-
-  const activeIndex = synchronizer.curIndex()
-
-  // Measure the scroll container so spacers match half its height
-  useEffect(() => {
-    const container = scrollRef.current
-    if (!container) return
-    const observer = new ResizeObserver(([entry]) => {
-      setSpacerHeight(Math.floor(entry.contentRect.height / 2))
-    })
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
-
-  // Auto-scroll to keep active line vertically centered
-  useEffect(() => {
-    if (userScrolling) return
-    const container = scrollRef.current
-    if (!container || lines.length === 0) return
-
-    const idx = activeIndex >= 0 ? activeIndex : 0
-    const el = lineRefs.current[idx]
-    if (!el) return
-
-    const targetScroll =
-      el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2
-
-    container.scrollTo({ top: targetScroll, behavior: 'smooth' })
-  }, [activeIndex, userScrolling, spacerHeight, lines.length])
-
-  const handleScroll = useCallback(() => {
-    setUserScrolling(true)
-    if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current)
-    userScrollTimerRef.current = setTimeout(() => setUserScrolling(false), 4000)
-  }, [])
+  const { lines, activeIndex, paused, spacerHeight, scrollProps, setLine, seekToLine } = useSyncedLyrics(syncedLyrics)
 
   return (
     <SyncedContainer>
       {/* Toolbar */}
       <Toolbar>
         <ToolbarLabel>
-          {userScrolling ? 'Scrolling paused' : `${lines.length} lines synced`}
+          {paused ? 'Scrolling paused' : `${lines.length} lines synced`}
         </ToolbarLabel>
         <Button variant="ghost" size="icon-xs" onClick={onFullscreen} aria-label="Fullscreen lyrics">
           <Maximize2 size={14} />
@@ -348,22 +295,19 @@ function SyncedLyricsView({
       </Toolbar>
 
       {/* Scroll container — fills remaining space */}
-      <ScrollContainer
-        ref={scrollRef}
-        onScroll={handleScroll}
-      >
+      <ScrollContainer {...scrollProps}>
         {/* Top spacer: half the container so first line can center */}
         <div style={{ height: spacerHeight }} />
 
         {lines.map((line, i) => (
           <LyricLine
             key={i}
-            ref={(el) => { lineRefs.current[i] = el }}
+            ref={(el) => { setLine(i, el) }}
             content={line.content}
             language={language}
             active={i === activeIndex}
             past={i < activeIndex}
-            onClick={line.timestamp >= 0 ? () => seekTo(line.timestamp) : undefined}
+            onClick={() => seekToLine(line)}
           />
         ))}
 

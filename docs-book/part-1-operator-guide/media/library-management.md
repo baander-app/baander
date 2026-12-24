@@ -69,7 +69,7 @@ After discovery, background ingestion adds new albums and tracks to the catalog.
 
 ### Lyrics files
 
-A song's own lyrics come from the `.lrc` file beside it: `03 - Waterloo.lrc` for `03 - Waterloo.flac`. The web app, the native client and the Subsonic API show them whether or not `lyrics.auto_fetch` is on, and they go before lyrics fetched from LRCLIB. When the lines of the file carry times, the lyrics panel follows them as the song plays; a file without times shows as plain text. Times before single words, as enhanced LRC files have them, are left out.
+A song's own lyrics come from the `.lrc` file beside it: `03 - Waterloo.lrc` for `03 - Waterloo.flac`. The web app, the native client and the Subsonic API show them whether or not `lyrics.auto_fetch` is on, and they go before lyrics fetched from LRCLIB. When the lines of the file carry times, the lyrics panel follows them as the song plays; a file without times shows as plain text. Times before single words, as enhanced LRC files have them, are left out. An `[offset:]` tag, in milliseconds, shows every line sooner when it is positive and later when it is negative.
 
 An ordinary scan looks at new and changed audio files only. When you add an `.lrc` file for a song that Baander already has, run [`app:library:scan`](../commands/app-library-scan.md) with `--rescan`: a song without lyrics then takes them from the file. A rescan never replaces lyrics a song has, since they may have been corrected by hand. To replace them, use [`app:song:update`](../commands/app-song-update.md) with `--lyrics`.
 

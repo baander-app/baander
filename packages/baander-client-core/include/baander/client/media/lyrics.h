@@ -19,8 +19,8 @@ struct LyricLine
 
 /**
  * The timed lines of an LRC text in the order they are sung; a line with several times comes once for
- * each. An `[offset:]` tag moves every line by its milliseconds. Without one the lines come 150 ms
- * early, as in the web player.
+ * each. An `[offset:]` tag has every line come that many milliseconds sooner, or later when it is
+ * negative. Without one the lines come 150 ms early, as in the web player.
  */
 std::vector<LyricLine> parseLrc(std::string_view text);
 

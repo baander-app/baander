@@ -1,11 +1,11 @@
 import type { GetLyricsSongLyrics200 } from '@/shared/api-client/gen/endpoints'
-import styled, { css } from 'styled-components'
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
-import { createPortal } from 'react-dom'
+import styled, { css, keyframes } from 'styled-components'
+import { type Ref, useEffect, useRef } from 'react'
+import { Dialog as DialogPrimitive, VisuallyHidden } from 'radix-ui'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { Button } from '@/shared/components/ui/button'
+import { useSyncedLyrics } from '../hooks/use-synced-lyrics'
 import { useLyricsFullscreenStore } from '../stores/lyrics-fullscreen-store'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -13,7 +13,6 @@ import {
   useGetLyricsSongLyrics,
   useGetAlbumShow,
 } from '@/shared/api-client/gen/endpoints'
-import { AudioLyricSynchronizer, Lrc } from '@/shared/lib/lyrics'
 import { decode as decodeBlurhash } from 'blurhash'
 import { Minimize, Music, Play, Pause, SkipBack, SkipForward } from 'lucide-react'
 import { VisualizerHost } from '@/features/visualizer/components/VisualizerHost'
@@ -40,12 +39,29 @@ const PlayPauseButton = styled(Button)`
   border-radius: 9999px;
 `
 
-const FullscreenOverlay = styled(motion.div)`
+const fadeIn = keyframes`
+  from { opacity: 0; }
+`
+
+const fadeOut = keyframes`
+  to { opacity: 0; }
+`
+
+const FullscreenOverlay = styled(DialogPrimitive.Content)`
   position: fixed;
   inset: 0;
   z-index: 100;
   display: flex;
   flex-direction: column;
+  outline: none;
+
+  &[data-state="open"] {
+    animation: ${fadeIn} 250ms ease-out;
+  }
+
+  &[data-state="closed"] {
+    animation: ${fadeOut} 250ms ease-out;
+  }
 `
 
 const BackgroundLayer = styled.div`
@@ -205,6 +221,7 @@ const PlaybackButtons = styled.div`
 `
 
 const FullscreenScroll = styled.div`
+  position: relative;
   height: 100%;
   overflow-y: auto;
   scroll-behavior: smooth;
@@ -250,21 +267,12 @@ export function LyricsFullscreenOverlay() {
   const isOpen = useLyricsFullscreenStore((s) => s.isOpen)
   const setOpen = useLyricsFullscreenStore((s) => s.setOpen)
 
-  // Escape key to close
-  useEffect(() => {
-    if (!isOpen) return
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', handleKey)
-    return () => document.removeEventListener('keydown', handleKey)
-  }, [isOpen, setOpen])
-
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && <FullscreenContent onClose={() => setOpen(false)} />}
-    </AnimatePresence>,
-    document.body,
+  return (
+    <DialogPrimitive.Root open={isOpen} onOpenChange={setOpen}>
+      <DialogPrimitive.Portal>
+        <FullscreenContent onClose={() => setOpen(false)} />
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }
 
@@ -296,8 +304,10 @@ function BlurhashBackground({ blurhash }: { blurhash: string | null | undefined 
   return <BlurhashCanvas ref={canvasRef} />
 }
 
-function FullscreenContent({ onClose }: { onClose: () => void }) {
+/** Takes the ref with which the dialog waits for the closing animation. */
+function FullscreenContent({ ref, onClose }: { ref?: Ref<HTMLDivElement>; onClose: () => void }) {
   registerVisualizerRenderers()
+  const returnFocusTo = useRef<HTMLElement | null>(null)
 
   const currentTrack = usePlayerStore((s) => s.currentTrack)
   const publicId = currentTrack?.publicId ?? ''
@@ -329,11 +339,22 @@ function FullscreenContent({ onClose }: { onClose: () => void }) {
 
   return (
     <FullscreenOverlay
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.25, ease: 'easeOut' }}
+      ref={ref}
+      aria-describedby={undefined}
+      onOpenAutoFocus={(event) => {
+        returnFocusTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        // On a button, the space bar would press it instead of pausing the song.
+        event.preventDefault()
+        if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        returnFocusTo.current?.focus()
+      }}
     >
+      <VisuallyHidden.Root asChild>
+        <DialogPrimitive.Title>Lyrics</DialogPrimitive.Title>
+      </VisuallyHidden.Root>
       {/* Background layer with visualizer */}
       <BackgroundLayer>
         {isEngineMode(visualizerMode) ? (
@@ -453,76 +474,17 @@ function FullscreenContent({ onClose }: { onClose: () => void }) {
 // -- Synced lyrics in fullscreen --
 
 function FullscreenSyncedLyrics({ syncedLyrics, language }: { syncedLyrics: string; language?: string }) {
-  const currentTime = useCurrentTime()
-  const seekTo = usePlayerStore((s) => s.seekTo)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const lineRefs = useRef<(HTMLDivElement | null)[]>([])
-  const [userScrolling, setUserScrolling] = useState(false)
-  const userScrollTimerRef = useRef<number | undefined>(undefined)
-  const [spacerHeight, setSpacerHeight] = useState(0)
-
-  const synchronizer = useMemo(() => {
-    const lrc = Lrc.parse(syncedLyrics)
-    return new AudioLyricSynchronizer(lrc)
-  }, [syncedLyrics])
-
-  const lines = synchronizer.getLyrics()
-
-  useEffect(() => {
-    synchronizer.timeUpdate(currentTime)
-  }, [currentTime, synchronizer])
-
-  const activeIndex = synchronizer.curIndex()
-
-  // Measure container for centering spacers
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-    const observer = new ResizeObserver(([entry]) => {
-      setSpacerHeight(Math.floor(entry.contentRect.height / 2))
-    })
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
-
-  // Auto-scroll to active line — center it in viewport
-  useEffect(() => {
-    if (userScrolling) return
-    const container = containerRef.current
-    if (!container || lines.length === 0) return
-
-    const idx = activeIndex >= 0 ? activeIndex : 0
-    const el = lineRefs.current[idx]
-    if (!el) return
-
-    const targetScroll =
-      el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2
-
-    container.scrollTo({ top: targetScroll, behavior: 'smooth' })
-  }, [activeIndex, userScrolling, spacerHeight, lines.length])
-
-  const handleScroll = useCallback(() => {
-    setUserScrolling(true)
-    if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current)
-    userScrollTimerRef.current = setTimeout(() => setUserScrolling(false), 4000)
-  }, [])
+  const { lines, activeIndex, spacerHeight, scrollProps, setLine, seekToLine } = useSyncedLyrics(syncedLyrics)
 
   return (
-    <FullscreenScroll
-      ref={containerRef}
-      onScroll={handleScroll}
-    >
+    <FullscreenScroll {...scrollProps}>
       <div style={{ height: spacerHeight }} />
 
       {lines.map((line, i) => (
         <FullscreenLine
           key={i}
-          ref={(el) => { lineRefs.current[i] = el }}
-          onClick={() => {
-            if (line.timestamp >= 0) {
-              seekTo(line.timestamp)
-            }
-          }}
+          ref={(el) => { setLine(i, el) }}
+          onClick={() => seekToLine(line)}
         >
           <FullscreenLineText
             textRole="title"

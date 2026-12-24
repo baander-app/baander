@@ -13,7 +13,8 @@ namespace baander::client {
 
 namespace {
 
-constexpr double kDefaultOffset = -0.15;
+/** How much earlier than its time a line is shown when the file has no offset, in seconds. */
+constexpr double kDefaultLead = 0.15;
 
 /** Unicode's white space beside ASCII, in UTF-8. */
 constexpr std::array<std::string_view, 19> kWideSpaces{
@@ -108,7 +109,8 @@ std::vector<std::string_view> textLines(std::string_view text)
 std::vector<LyricLine> parseLrc(std::string_view text)
 {
     std::vector<LyricLine> lines;
-    double offset = kDefaultOffset;
+    // A positive offset in the file shows the lines sooner.
+    double lead = kDefaultLead;
     for (std::string_view rest : textLines(text)) {
         rest = withoutSpace(rest);
         std::vector<double> times;
@@ -121,13 +123,13 @@ std::vector<LyricLine> parseLrc(std::string_view text)
             // What follows a time is the line's text, also when it is in brackets, such as [Chorus].
             else if (!times.empty() || colon == std::string_view::npos) break;
             else if (equalsIgnoringCase(trimmed(tag.substr(0, colon)), "offset")) {
-                if (const auto milliseconds = decimal(withoutSpace(tag.substr(colon + 1)))) offset = *milliseconds / 1000;
+                if (const auto milliseconds = decimal(withoutSpace(tag.substr(colon + 1)))) lead = *milliseconds / 1000;
             }
             rest = withoutSpace(rest.substr(end + 1));
         }
         for (const double time : times) lines.push_back({.timestamp = time, .text = std::string(withoutSpace(rest)), .timeText = clockText(time)});
     }
-    for (LyricLine &line : lines) line.timestamp = std::max(0.0, line.timestamp + offset);
+    for (LyricLine &line : lines) line.timestamp = std::max(0.0, line.timestamp - lead);
     std::ranges::stable_sort(lines, {}, &LyricLine::timestamp);
     return lines;
 }
