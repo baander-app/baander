@@ -13,14 +13,14 @@ The differentiator isn't any single feature. It's doing everything well: metadat
 
 ## Target Users
 
-### Primary: Listener
-Browses, searches, plays. Wants speed and quality. Expects the UI to get out of the way and let the content speak. Mobile-first habits, desktop-grade expectations.
+### Primary: The host who also listens
+Runs the server on their own hardware and is its main listener and viewer. Browses, searches and plays a large collection of their own files. Wants speed and quality, and expects the UI to get out of the way and let the content speak. Also manages the library, users and infrastructure, and wants control and reliability there: visibility into scan progress, transcode queues, storage usage and user activity.
 
-### Secondary: Admin
-Manages the library, users, and infrastructure. Wants control and reliability. Needs visibility into scan progress, transcode queues, storage usage, and user activity.
+### Secondary: Household members and guests
+Have their own accounts on the host's server and browse, search and play the libraries shared with them. Where their needs conflict with the host's, the host's come first.
 
 ### Tertiary: Developer
-Self-hosts, extends, or integrates. Wants clean APIs, good documentation, and straightforward deployment.
+Extends or integrates. Wants clean APIs, good documentation, and straightforward deployment.
 
 ## Competitive Positioning
 
