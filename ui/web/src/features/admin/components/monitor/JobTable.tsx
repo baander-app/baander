@@ -2,7 +2,7 @@ import { useState } from 'react'
 import styled, { keyframes } from 'styled-components'
 import { useJobList } from '../../hooks/use-job-monitor'
 import { JobFilters } from './JobFilters'
-import { JobTableRow } from './JobTableRow'
+import { JOB_TABLE_COLUMNS, JobTableRow } from './JobTableRow'
 import type { JobFilters as JobFilterType } from '../../api/job-monitor-api'
 import { EmptyState } from '@/features/catalog/components/EmptyState'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
@@ -43,9 +43,9 @@ const TableCard = styled.div`
 `
 
 const TableHeader = styled.div`
-  min-width: 44rem;
+  min-width: 50rem;
   display: grid;
-  grid-template-columns: 1fr 100px 100px 60px 120px 100px;
+  grid-template-columns: ${JOB_TABLE_COLUMNS};
   gap: 0.5rem;
   border-bottom: 1px solid var(--color-border);
   padding: 0.5rem 1rem;
@@ -58,7 +58,7 @@ const CenterSpan = styled.span`
 `
 
 const Divider = styled.div`
-  min-width: 44rem;
+  min-width: 50rem;
   & > div { border-bottom: 1px solid var(--color-border); }
   & > div:last-child { border-bottom: none; }
 `
@@ -121,7 +121,7 @@ const SkeletonLine = styled.div`
 
 const SkeletonRow = styled.div`
   display: grid;
-  grid-template-columns: 1fr 100px 100px 60px 120px 100px;
+  grid-template-columns: ${JOB_TABLE_COLUMNS};
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 1rem;
@@ -171,6 +171,7 @@ export function JobTable({ onJobSelect }: JobTableProps) {
           <CenterSpan>#</CenterSpan>
           <span>Progress</span>
           <span>Duration</span>
+          <span>Created</span>
         </TableHeader>
 
         <Divider>
@@ -214,6 +215,7 @@ function JobTableSkeleton() {
           <SkeletonLine style={{ height: '1rem', width: '75%' }} />
           <SkeletonLine style={{ height: '1rem', width: '1.5rem', margin: '0 auto' }} />
           <SkeletonLine style={{ height: '1rem', width: '100%' }} />
+          <SkeletonLine style={{ height: '1rem', width: '3rem' }} />
           <SkeletonLine style={{ height: '1rem', width: '3rem' }} />
         </SkeletonRow>
       ))}

@@ -4,6 +4,14 @@ import { apiPath } from '@/shared/api-client/api-path'
 export const LIBRARY_TYPES = ['music', 'podcast', 'audiobook', 'movie', 'tv_show'] as const
 export type LibraryType = (typeof LIBRARY_TYPES)[number]
 
+export const LIBRARY_TYPE_LABELS: Record<LibraryType, string> = {
+  music: 'Music',
+  podcast: 'Podcast (not scanned yet)',
+  audiobook: 'Audiobook (not scanned yet)',
+  movie: 'Movie',
+  tv_show: 'TV show',
+}
+
 export interface Library {
   publicId: string
   name: string

@@ -28,7 +28,8 @@ function formatTimestamp(iso: string | null): string {
 
 function formatDuration(ms: number | null): string {
   if (ms === null) return '--'
-  if (ms < 1000) return `${ms}ms`
+  if (ms < 1) return '<1ms'
+  if (ms < 1000) return `${Math.round(ms)}ms`
   const seconds = ms / 1000
   if (seconds < 60) return `${seconds.toFixed(1)}s`
   const minutes = Math.floor(seconds / 60)

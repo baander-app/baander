@@ -63,7 +63,7 @@ const Controls = styled.div`
 `
 
 const SelectSlot = styled.div`
-  width: 10rem;
+  width: 13rem;
 `
 
 const InputSlot = styled.div`

@@ -73,6 +73,14 @@ const StyledTrigger = styled(SelectPrimitive.Trigger).attrs<DataAttributes>({ 'd
   outline: none;
   ${interactiveTransition(['color', 'border-color', 'background-color', 'box-shadow'])}
 
+  /* The value; the arrow is an svg. */
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   &::placeholder {
     color: var(--color-muted-foreground);
   }

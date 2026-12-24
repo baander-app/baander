@@ -986,14 +986,10 @@ stays open for its hardware checks. Open:
   preferences never get an initial read, the track keeps the panel tab and volume
   changes are unsaved. The admin bell's relative-time helper has no date fallback after
   30 days; consolidating it changes old rows.
-- **Gaps the feature pages found.** Player: no shuffle or repeat controls or state
-  despite the S and R keys, and no crossfade control. Playlists: no remove or reorder,
-  an album add takes only its first track, numbering starts at zero, creation does not
-  refresh the page, collaborators show public IDs, and the share switch thumb overhangs.
-  Library: five of fifteen sample albums list tracks out of order, and album
-  double-click fails with the side panel closed. Destination rename does not change the
-  registered browser name. Admin: a clipped AAC select, seven cells in six columns,
-  overprecise job durations, and library types offered without scanners.
+- **Gaps the feature pages found.** Player: no crossfade control. Playlists:
+  collaborators show public IDs, because the API returns no names. Destination rename
+  does not change the registered browser name. Podcast and audiobook libraries have no
+  scanner; both clients label the types as not scanned yet.
 - **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description

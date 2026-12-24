@@ -7,6 +7,9 @@ interface JobTableRowProps {
   onClick: () => void
 }
 
+/** Name, status, queue, attempt, progress, duration and age. */
+export const JOB_TABLE_COLUMNS = '1fr 100px 100px 60px 120px 100px 80px'
+
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   queued: { bg: 'var(--color-muted)', text: 'var(--color-info)' },
   running: { bg: 'var(--color-muted)', text: 'var(--color-warning)' },
@@ -46,7 +49,7 @@ function formatRelativeTime(dateString: string): string {
 
 const Row = styled.div`
   display: grid;
-  grid-template-columns: 1fr 100px 100px 60px 120px 100px;
+  grid-template-columns: ${JOB_TABLE_COLUMNS};
   align-items: center;
   gap: 0.5rem;
   border-radius: 0.375rem;

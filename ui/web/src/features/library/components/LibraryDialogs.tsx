@@ -10,7 +10,7 @@ import {
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
-import { LIBRARY_TYPES, type Library } from '../api/library-api'
+import { LIBRARY_TYPE_LABELS, LIBRARY_TYPES, type Library } from '../api/library-api'
 import { useDraft } from '@/shared/drafts/use-draft'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { usePathValidation } from '../hooks/use-path-validation'
@@ -213,7 +213,7 @@ function CreateLibraryForm({ open, onClose, onSubmit, isPending }: CreateLibrary
               <SelectContent>
                 {LIBRARY_TYPES.map((t) => (
                   <SelectItem key={t} value={t}>
-                    {t.charAt(0).toUpperCase() + t.slice(1).replace('_', ' ')}
+                    {LIBRARY_TYPE_LABELS[t]}
                   </SelectItem>
                 ))}
               </SelectContent>

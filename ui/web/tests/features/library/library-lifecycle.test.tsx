@@ -14,6 +14,7 @@ import { validatePath, type Library } from '@/features/library/api/library-api'
 
 vi.mock('@/features/library/api/library-api', () => ({
   LIBRARY_TYPES: ['music', 'movie'],
+  LIBRARY_TYPE_LABELS: { music: 'Music', movie: 'Movie' },
   validatePath: vi.fn(),
 }))
 
