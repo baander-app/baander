@@ -66,11 +66,40 @@ final class VideoQualityChoicesTest extends TestCase
         yield 'scope' => [1920, 800, ['source', '360p', '480p', '720p']];
         yield 'ultrawide' => [3840, 1600, ['source', '360p', '480p', '720p', '1080p', '1440p']];
         yield 'square' => [1080, 1080, ['source', '360p', '480p', '720p', '1080p']];
-        yield 'portrait keeps tiers no wider than itself' => [1080, 1920, ['source', '360p', '480p']];
         yield 'below the smallest tier keeps its own quality' => [320, 240, ['source']];
         yield 'unknown width' => [null, 2160, []];
         yield 'unknown height' => [3840, null, []];
         yield 'zero width' => [0, 2160, []];
+    }
+
+    public function testASourceThatShowsUprightGetsEveryTierUpToItsWidthStandingUpright(): void
+    {
+        $this->withChoices(static function (VideoQualityChoices $choices): void {
+            self::assertSame([
+                ['id' => 'source', 'label' => 'Source (1080p)', 'width' => 1080, 'height' => 1920],
+                ['id' => '360p', 'label' => '360p', 'width' => 360, 'height' => 640],
+                ['id' => '480p', 'label' => '480p', 'width' => 480, 'height' => 854],
+                ['id' => '720p', 'label' => '720p', 'width' => 720, 'height' => 1280],
+                ['id' => '1080p', 'label' => '1080p', 'width' => 1080, 'height' => 1920],
+            ], $choices->choices(1080, 1920));
+            self::assertSame([
+                ['id' => 'source', 'label' => 'Source (576p)', 'width' => 544, 'height' => 576],
+                ['id' => '360p', 'label' => '360p', 'width' => 640, 'height' => 360],
+                ['id' => '480p', 'label' => '480p', 'width' => 854, 'height' => 480],
+            ], $choices->choices(544, 576, 32 / 17), 'a 16:9 broadcast stored taller than wide');
+        });
+    }
+
+    public function testAnUprightTierNeedsAnEncoderThatTakesItsHeight(): void
+    {
+        $policy = $this->createStub(AllowedQualityTiersPortInterface::class);
+        $policy->method('qualifiedTierNames')->willReturn(['360p', '480p', '720p', '1080p', '1440p', '4K']);
+        $tiers = fn(?string $encoder, ?array $measured = null): array => array_column(new VideoQualityChoices($policy, $this->snapshots($encoder, $measured))->choices(2160, 3840), 'id');
+
+        self::assertSame(['source', '360p', '480p', '720p', '1080p', '1440p', '4K'], $tiers('libx265'));
+        self::assertSame(['source', '360p', '480p', '720p', '1080p', '1440p', '4K'], $tiers('hevc_vaapi', [8192, 4320]));
+        self::assertSame(['source', '360p', '480p', '720p', '1080p'], $tiers('hevc_vaapi'), 'a device never measured above 2304 lines');
+        self::assertSame(['source', '360p', '480p', '720p', '1080p'], $tiers(null), 'before a worker reports');
     }
 
     public function testStableQualityPolicyFiltersTheTiersButNotTheSourceQuality(): void

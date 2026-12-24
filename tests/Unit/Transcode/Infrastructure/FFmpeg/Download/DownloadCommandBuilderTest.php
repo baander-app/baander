@@ -55,7 +55,7 @@ final class DownloadCommandBuilderTest extends TestCase
         $probe = self::probe(1440, 1080, ColorSpace::bt709());
 
         self::assertSame([1080, 1440], DownloadVideo::frameOf($probe, new SourcePicture(3, 4, quarterTurn: true), null));
-        self::assertSame([406, 720], DownloadVideo::frameOf($probe, new SourcePicture(3, 4, quarterTurn: true), QualityTier::p720()));
+        self::assertSame([720, 1280], DownloadVideo::frameOf($probe, new SourcePicture(3, 4, quarterTurn: true), QualityTier::p720()));
         self::assertSame([1280, 720], DownloadVideo::frameOf($probe, new SourcePicture(4, 3), QualityTier::p720()));
     }
 

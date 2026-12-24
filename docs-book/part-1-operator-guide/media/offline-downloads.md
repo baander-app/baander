@@ -14,7 +14,7 @@ A **converted file** is an MP4 that the server encodes from the source. The memb
 
 | Choice | Values |
 |--------|--------|
-| Resolution | The source's own size, or a smaller tier of the [quality ladder](video-transcoding.md#quality-tiers). The tier is the frame the picture is fitted into; the picture keeps its shape and is never enlarged. |
+| Resolution | The source's own size, or a smaller tier of the [quality ladder](video-transcoding.md#quality-tiers). The tier is the frame the picture is fitted into, standing upright for a video that shows taller than wide; the picture keeps its shape and is never enlarged. |
 | Video codec | H.264, HEVC, AV1 or VVC |
 | Rate | A quality level from 1, the lowest, to 5, the highest; an average bitrate; or a target file size |
 | Audio | One or more of the source's tracks, the title's default one first. A track is copied when MP4 can hold its codec (AAC, AC-3, E-AC-3, FLAC, Opus, MP3 or ALAC) and the device plays it. Any other track is converted to AAC: mono and stereo keep their channels, and more channels become 5.1. |
@@ -165,7 +165,7 @@ A title of a DVD or Blu-ray backup is only offered as a converted file, because 
 
 A Dolby Vision source with profile 7 or 8 carries a base picture that plays without Dolby Vision, and every converted download is made from it. The result keeps that picture's HDR or becomes SDR, as the member chose. It is never Dolby Vision.
 
-Profile 5 has no such picture. Its frames have the right colors only after each one is reshaped with the metadata it carries, which the server does with FFmpeg's libplacebo filter on a Vulkan device. The worker image carries a software Vulkan device for this, which downloads use up to a frame of 1920x1080. A larger frame needs a GPU whose driver downloads use; see [Encoders and GPUs for downloads](hardware-acceleration.md#encoders-and-gpus-for-downloads). Without one, larger frames of such a source are refused with `server_cannot_encode`. The converted file is HDR10 or SDR. The original file of a profile 5 source is offered only to a device that decodes profile 5.
+Profile 5 has no such picture. Its frames have the right colors only after each one is reshaped with the metadata it carries, which the server does with FFmpeg's libplacebo filter on a Vulkan device. The worker image carries a software Vulkan device for this, which downloads use up to a frame of 1920x1080, or 1080x1920 for an upright video. A larger frame needs a GPU whose driver downloads use; see [Encoders and GPUs for downloads](hardware-acceleration.md#encoders-and-gpus-for-downloads). Without one, larger frames of such a source are refused with `server_cannot_encode`. The converted file is HDR10 or SDR. The original file of a profile 5 source is offered only to a device that decodes profile 5.
 
 A profile 5 file in which some frames have lost their metadata fails with `encode_failed`, because those frames would come out in the wrong colors.
 

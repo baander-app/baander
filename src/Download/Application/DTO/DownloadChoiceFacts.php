@@ -14,6 +14,7 @@ final readonly class DownloadChoiceFacts
 {
     /**
      * @param ?int $width the source's frame, null when its probe recorded none
+     * @param float $sampleAspectRatio the width of a source pixel as it shows, in units of its height
      * @param ?float $duration the source's length in seconds, null or 0 when its probe recorded none
      * @param ?string $hdr the source's HDR transfer function, `pq` or `hlg`; null for SDR
      * @param ?int $dolbyVisionProfile the source's Dolby Vision profile; null for a source without
@@ -31,6 +32,7 @@ final readonly class DownloadChoiceFacts
         public PublicId $video,
         public ?int $width,
         public ?int $height,
+        public float $sampleAspectRatio,
         public ?float $duration,
         public ?string $videoCodec,
         public ?string $hdr,

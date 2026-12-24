@@ -198,15 +198,18 @@ final class DeliveryCompatibilityTest extends TestCase
         self::assertSame('requested_quality_unavailable', $refused->reason);
     }
 
-    public function testManualQualityRefusesATierWiderThanAPortraitSource(): void
+    public function testAnUprightSourceTakesTheTiersUpToItsWidth(): void
     {
-        $portrait = new DeliverySource('mp4', 'h264', 0, 'aac', 1, 2, 1080, 1920, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p');
+        $upright = new DeliverySource('mp4', 'h264', 0, 'aac', 1, 2, 1080, 1920, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p');
         $service = $this->service(new DeploymentProfile());
+        $decide = static fn(string $tier, ?int $maxHeight = null): array => $service->decide($upright, new DeliveryDestination(['mp4'], ['h264'], ['aac'], maxHeight: $maxHeight, qualityTier: $tier))
+            |> (static fn($decision): array => [$decision->kind, $decision->reason]);
 
-        self::assertSame(DeliveryKind::Encoded, $service->decide($portrait, new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: '480p'))->kind);
-        $refused = $service->decide($portrait, new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: '720p'));
-        self::assertSame(DeliveryKind::Incompatible, $refused->kind);
-        self::assertSame('requested_quality_unavailable', $refused->reason);
+        self::assertSame([DeliveryKind::Encoded, 'requested_quality_requires_encoding'], $decide('720p'));
+        self::assertSame(DeliveryKind::Original, $decide('1080p')[0], 'the file already has as many lines');
+        self::assertSame([DeliveryKind::Incompatible, 'requested_quality_unavailable'], $decide('1440p'));
+        self::assertSame([DeliveryKind::Encoded, 'requested_quality_requires_encoding'], $decide('480p', 1080));
+        self::assertSame([DeliveryKind::Incompatible, 'requested_quality_unavailable'], $decide('720p', 1080), 'the upright frame is taller than the destination takes');
     }
 
     /** @return iterable<string, array{string, string, list<string>}> */

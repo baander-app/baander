@@ -90,11 +90,11 @@ final class DownloadPictureMediaTest extends TestCase
     public static function turns(): iterable
     {
         yield '90 degrees, the source\'s frame' => [90, null, [720, 1280]];
-        yield '90 degrees, 480p' => [90, QualityTier::p480(), [270, 480]];
+        yield '90 degrees, 480p' => [90, QualityTier::p480(), [480, 854]];
         yield '180 degrees, the source\'s frame' => [180, null, [1280, 720]];
         yield '180 degrees, 480p' => [180, QualityTier::p480(), [854, 480]];
         yield '270 degrees, the source\'s frame' => [270, null, [720, 1280]];
-        yield '270 degrees, 480p' => [270, QualityTier::p480(), [270, 480]];
+        yield '270 degrees, 480p' => [270, QualityTier::p480(), [480, 854]];
     }
 
     private function join(string $codec): string

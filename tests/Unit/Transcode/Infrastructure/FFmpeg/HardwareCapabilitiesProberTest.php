@@ -151,7 +151,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         try {
             $profile = $this->configuredProber('vaapi', '/dev/dri/renderD129', qualificationDirectory: $directory)->probeForWorker();
 
-            self::assertCount(7, $client->submitted, 'the clip encode, its decode and five trial frames');
+            self::assertCount(10, $client->submitted, 'the clip encode, its decode, five trial frames and three upright ones');
             [$encode, $timeout] = $client->submitted[0];
             self::assertSame(30.0, $timeout);
             self::assertContains('hevc_vaapi', $encode);
@@ -182,6 +182,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
                 self::assertSame('1', self::option($trial, '-frames:v'));
             }
             self::assertSame([12288, 6912], $profile->maxFrame);
+            self::assertSame([6912, 12288], $profile->maxUprightFrame);
 
             self::assertSame(HardwareAccelerator::Vaapi, $profile->accelerator);
             self::assertSame('hevc_vaapi', $profile->encoder);
@@ -358,7 +359,8 @@ final class HardwareCapabilitiesProberTest extends TestCase
             execResults: [
                 // validateEncoder: hwaccel + nullsrc test encode
                 new ExecResult('', 0),
-                // the first trial frame is refused
+                // the first trial frame is refused, lying and upright
+                new ExecResult('', 1),
                 new ExecResult('', 1),
             ],
         );
@@ -369,6 +371,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->assertSame('hevc_nvenc', $profile->encoder);
         $this->assertTrue($profile->isHardware());
         $this->assertSame(EncoderProfile::COMMON_FRAME, $profile->maxFrame);
+        $this->assertNull($profile->maxUprightFrame);
     }
 
     public function testExplicitHardwareEncoderFallsBackOnValidationFailure(): void
@@ -400,6 +403,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
             execResults: [
                 // validateEncoder for VAAPI (needs init_hw_device + hwupload)
                 new ExecResult('', 0),
+                new ExecResult('', 1),
                 new ExecResult('', 1),
             ],
         );
@@ -580,7 +584,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $prober->probeForWorker(); // Should not re-probe
         $secondProfile = $prober->getProfile();
 
-        $this->assertSame(8, $execCallCount); // hwaccels + encoders + the clip encode + five trial frames; the double decodes the clip
+        $this->assertSame(11, $execCallCount); // hwaccels + encoders + the clip encode + five trial frames + three upright ones; the double decodes the clip
         $this->assertTrue($firstProfile->equals($secondProfile));
     }
 
@@ -696,15 +700,41 @@ final class HardwareCapabilitiesProberTest extends TestCase
                 preg_match('/nullsrc=s=(\d+x\d+)/', $cmd, $frame);
                 $trials[] = $frame[1];
 
-                return new ExecResult('', $frame[1] === '10240x5760' ? 1 : 0);
+                return new ExecResult('', in_array($frame[1], ['10240x5760', '3456x6144'], true) ? 1 : 0);
             },
         );
 
         $profile = $prober->probeForWorker();
 
-        self::assertSame(['6144x3456', '7680x4320', '8192x4320', '10240x5760'], $trials, 'no frame above the first refusal is tried');
+        self::assertSame(['6144x3456', '7680x4320', '8192x4320', '10240x5760', '3456x6144'], $trials, 'no frame above the first refusal is tried, nor an upright one the measured frame holds');
         self::assertSame([8192, 4320], $profile->maxFrame);
-        self::assertSame([10, 10, 10, 10], $prober->timeouts(trialsOnly: true));
+        self::assertNull($profile->maxUprightFrame);
+        self::assertTrue($profile->encodesFrame(2160, 3840));
+        self::assertSame([10, 10, 10, 10, 10], $prober->timeouts(trialsOnly: true));
+    }
+
+    public function testADeviceThatTakesASquareFrameEncodesAnUpright4KPicture(): void
+    {
+        $prober = TestableHardwareCapabilitiesProber::createWithCallback(
+            logger: $this->logger,
+            preferredEncoder: 'h264_vaapi',
+            hwAccelDevice: '/dev/dri/renderD128',
+            callback: static function (string $cmd): ExecResult {
+                if (!str_contains($cmd, '-frames:v 1')) {
+                    return new ExecResult('', 0);
+                }
+                preg_match('/nullsrc=s=(\d+)x(\d+)/', $cmd, $frame);
+
+                return new ExecResult('', max((int) $frame[1], (int) $frame[2]) > 4096 ? 1 : 0);
+            },
+        );
+
+        $profile = $prober->probeForWorker();
+
+        self::assertSame([EncoderProfile::COMMON_FRAME, [2160, 3840]], [$profile->maxFrame, $profile->maxUprightFrame]);
+        self::assertTrue($profile->encodesFrame(2160, 3840));
+        self::assertTrue($profile->encodesFrame(3840, 2160));
+        self::assertFalse($profile->encodesFrame(3840, 3840), 'neither frame holds it');
     }
 
     public function testATrialThatTimesOutCountsAsARefusal(): void

@@ -6,7 +6,6 @@ namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Catalog\Application\Port\DiscTitleSource;
-use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Exception\ConflictException;
@@ -56,8 +55,10 @@ use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeJobRepository;
 use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeSessionRepository;
 use App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState;
 use App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\TranscodeJobService;
 use App\Transcode\Infrastructure\Transcode\TranscodeSessionService;
+use App\Transcode\Infrastructure\VideoQualityChoices;
 use App\Transcode\Interface\Controller\TranscodeSessionController;
 use App\Transcode\Interface\Request\CreateTranscodeSessionRequest;
 use Doctrine\DBAL\Configuration;
@@ -1060,7 +1061,7 @@ PHP;
         $security->method('isGranted')->willReturn(true);
         $tiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $tiers->method('qualifiedTierNames')->willReturn(['360p', '480p', '720p', '1080p', '1440p', '4K']);
-        $playback = new AuthorizedPlayback($security, $connection, $bus, new NativeClock(), $tiers, $share, $presentations, new MediaExecutionPolicy($profile), $this->createStub(VideoQualityChoicesPortInterface::class), $startup, $profile);
+        $playback = new AuthorizedPlayback($security, $connection, $bus, new NativeClock(), $tiers, $share, $presentations, new MediaExecutionPolicy($profile), new VideoQualityChoices($tiers, self::unreportedWorker()), $startup, $profile);
         $publicView = $this->createStub(TranscodePublicViewInterface::class);
         $publicView->method('videoId')->willReturnCallback(static function (PublicId $video) use ($connection): ?Uuid {
             $id = $connection->fetchOne('SELECT id FROM videos WHERE public_id = ?', [$video->toString()]);
@@ -1326,5 +1327,10 @@ PHP;
         self::assertIsArray($row);
 
         return [Uuid::fromString($row['video_id']), $row['request_id'], [PublicId::fromString($row['public_id'])]];
+    }
+
+    private static function unreportedWorker(): WorkerEncoderCapabilitiesSnapshotStore
+    {
+        return new WorkerEncoderCapabilitiesSnapshotStore(sys_get_temp_dir() . '/baander-absent-capabilities-' . bin2hex(random_bytes(6)) . '.json');
     }
 }

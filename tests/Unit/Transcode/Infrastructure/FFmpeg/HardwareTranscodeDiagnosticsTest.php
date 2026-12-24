@@ -100,6 +100,7 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
     public static function encoderFrames(): iterable
     {
         yield 'VAAPI measured at DCI 8K' => [EncoderProfile::fromEncoderName('hevc_vaapi', '/dev/dri/renderD128')->withMaxFrame(8192, 4320), '8192x4320 (measured at worker start)', '8K'];
+        yield 'VAAPI H.264 measured upright too' => [EncoderProfile::fromEncoderName('h264_vaapi', '/dev/dri/renderD128')->withMaxFrame(4096, 2304)->withMaxUprightFrame(2160, 3840), '4096x2304, or 2160x3840 upright (measured at worker start)', '4K'];
         yield 'NVENC measured at the common frame' => [EncoderProfile::fromEncoderName('hevc_nvenc')->withMaxFrame(4096, 2304), '4096x2304 (measured at worker start)', '4K'];
         yield 'libx264 at H.264 level 6.2' => [EncoderProfile::software('libx264'), 'not measured (software encoder)', '8K'];
         yield 'libsvtav1 at the common frame' => [EncoderProfile::software('libsvtav1'), 'not measured (software encoder)', '4K'];

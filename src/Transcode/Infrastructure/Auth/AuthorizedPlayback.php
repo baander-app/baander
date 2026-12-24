@@ -28,6 +28,7 @@ use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\SessionPriority;
+use App\Transcode\Domain\ValueObject\SourceFrame;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Types\Types;
@@ -321,23 +322,18 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
     /** @return list<QualityTier> */
     private function automaticTiers(Uuid $videoId, Uuid $userId, string $requestId): array
     {
-        $sourceHeight = $this->connection->fetchOne(
-            'SELECT height FROM videos WHERE id = :videoId',
-            ['videoId' => $videoId->toString()],
-        );
-        if ($sourceHeight === false) {
-            throw new TranscodeStartupUnavailableException();
-        }
+        $source = $this->sourceFrame($videoId) ?? throw new TranscodeStartupUnavailableException();
+        $framed = static fn(QualityTier $tier): QualityTier => $tier->framing($source->width, $source->height, $source->sampleAspectRatio);
+        $fits = static fn(QualityTier $tier): bool => $framed($tier)->fitsSource($source->width, $source->height);
         // A source below 720 lines also starts at its own 480p tier, which the larger ladder skips.
-        $ladder = (int) $sourceHeight < QualityTier::p720()->height
-            ? [QualityTier::p360(), QualityTier::p480()]
-            : [QualityTier::p360(), QualityTier::p720(), QualityTier::p1080()];
-        $tiers = array_filter(
-            $ladder,
-            static fn(QualityTier $tier): bool => $tier->height <= (int) $sourceHeight,
-        ) |> array_values(...);
+        $ladder = $fits(QualityTier::p720())
+            ? [QualityTier::p360(), QualityTier::p720(), QualityTier::p1080()]
+            : [QualityTier::p360(), QualityTier::p480()];
+        $tiers = array_filter($ladder, $fits)
+            |> (static fn(array $tiers): array => array_map($framed, $tiers))
+            |> array_values(...);
         if ($tiers === []) {
-            $tiers = [QualityTier::p360()];
+            $tiers = [$framed(QualityTier::p360())];
         }
         // Each tier is a session of the user's share, and so is the player's open disc menu, so a share
         // below the tier count admits fewer renditions rather than refusing every automatic start.
@@ -349,17 +345,14 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
     public function availableTier(Uuid $videoId, string $quality): QualityTier
     {
         $requested = RequestedQuality::fromString($quality);
-        [$width, $height] = $this->sourceFrame($videoId);
+        $source = $this->sourceFrame($videoId) ?? new SourceFrame(0, 0);
         if ($requested->isSource()) {
-            return $this->sourceTier($width, $height);
+            return $this->sourceTier($source);
         }
-        $tier = QualityTier::fromString($requested->id);
-        $fits = $tier->fitsSource($width, $height) || $tier->equals(QualityTier::ladder()[0]);
-        if (!$fits || !in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
-            throw RequestedQualityUnavailableException::for($tier->name);
-        }
+        $tier = QualityTier::fromString($requested->id)->framing($source->width, $source->height, $source->sampleAspectRatio);
+        $lowest = $tier->equals(QualityTier::ladder()[0]) && in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true);
 
-        return $tier;
+        return $lowest || $this->offers($source, $tier->name) ? $tier : throw RequestedQualityUnavailableException::for($tier->name);
     }
 
     /**
@@ -371,18 +364,14 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
     private function manualTier(Uuid $videoId, string $qualityTier): QualityTier
     {
         $requested = RequestedQuality::fromString($qualityTier);
-        [$width, $height] = $this->sourceFrame($videoId);
-        if (!$requested->fitsSource($width, $height)) {
+        $source = $this->sourceFrame($videoId) ?? new SourceFrame(0, 0);
+        if (!$this->offers($source, $requested->id)) {
             throw RequestedQualityUnavailableException::for($requested->id);
         }
-        if ($requested->isSource()) {
-            return $this->sourceTier($width, $height);
-        }
-        $tier = QualityTier::fromString($requested->id);
-        if (!in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
-            throw RequestedQualityUnavailableException::for($tier->name);
-        }
-        return $tier;
+
+        return $requested->isSource()
+            ? $this->sourceTier($source)
+            : QualityTier::fromString($requested->id)->framing($source->width, $source->height, $source->sampleAspectRatio);
     }
 
     /**
@@ -392,23 +381,32 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
      * holds until the policy or the worker's encoder changes, so it is a client error rather than a
      * startup to retry, and it comes before any session gives way.
      */
-    private function sourceTier(int $width, int $height): QualityTier
+    private function sourceTier(SourceFrame $source): QualityTier
     {
-        if (!$this->qualityChoices->encodesSource($width, $height)) {
+        if (!$this->qualityChoices->encodesSource($source->width, $source->height)) {
             throw RequestedQualityUnavailableException::for(RequestedQuality::SOURCE);
         }
 
-        return QualityTier::source($width, $height);
+        return QualityTier::source($source->width, $source->height);
     }
 
-    /** @return array{int, int} the source's frame; 0 for a dimension the video does not record */
-    private function sourceFrame(Uuid $videoId): array
+    private function offers(SourceFrame $source, string $quality): bool
+    {
+        $choices = $this->qualityChoices->choices($source->width, $source->height, $source->sampleAspectRatio);
+
+        return array_any($choices, static fn(array $choice): bool => $choice['id'] === $quality);
+    }
+
+    /** The source's frame, 0 for a side the video does not record; null when there is no such video. */
+    private function sourceFrame(Uuid $videoId): ?SourceFrame
     {
         $source = $this->connection->fetchAssociative(
-            'SELECT width, height FROM videos WHERE id = :videoId',
+            "SELECT width, height, probe->>'sampleAspectRatio' AS sample_aspect_ratio FROM videos WHERE id = :videoId",
             ['videoId' => $videoId->toString()],
         );
 
-        return $source === false ? [0, 0] : [(int) $source['width'], (int) $source['height']];
+        return $source === false
+            ? null
+            : new SourceFrame((int) $source['width'], (int) $source['height'], (float) ($source['sample_aspect_ratio'] ?? 1.0));
     }
 }

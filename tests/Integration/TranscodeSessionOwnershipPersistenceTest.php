@@ -54,8 +54,10 @@ use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeJobRepository;
 use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeSessionRepository;
 use App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState;
 use App\Transcode\Infrastructure\Doctrine\TranscodeSessionShareStore;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\TranscodeJobService;
 use App\Transcode\Infrastructure\Transcode\TranscodeSessionService;
+use App\Transcode\Infrastructure\VideoQualityChoices;
 use App\Transcode\Interface\Console\TranscodeJobCleanupCommand;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
@@ -616,7 +618,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $share,
             $presentations,
             new MediaExecutionPolicy(new DeploymentProfile()),
-            $this->createStub(VideoQualityChoicesPortInterface::class),
+            new VideoQualityChoices($qualityPolicy, self::unreportedWorker()),
             $startup,
         );
         $endPresentation = function (PublicId $session) use (
@@ -1210,5 +1212,10 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
     private function video(): Uuid
     {
         return $this->video ??= $this->createVideo();
+    }
+
+    private static function unreportedWorker(): WorkerEncoderCapabilitiesSnapshotStore
+    {
+        return new WorkerEncoderCapabilitiesSnapshotStore(sys_get_temp_dir() . '/baander-absent-capabilities-' . bin2hex(random_bytes(6)) . '.json');
     }
 }

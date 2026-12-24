@@ -56,6 +56,16 @@ final class EncoderProfileTest extends TestCase
         self::assertFalse(EncoderProfile::software('libsvtav1')->withMaxFrame(12288, 6912)->encodesFrame(6144, 3456), 'a software encoder keeps its known limit');
     }
 
+    public function testAnUprightFrameFitsASoftwareEncodersLimitAndADevicesOnlyByItsOwnSides(): void
+    {
+        self::assertTrue(EncoderProfile::software('libsvtav1')->encodesFrame(2160, 3840));
+        self::assertFalse(EncoderProfile::software('libsvtav1')->encodesFrame(3456, 6144));
+        self::assertTrue(EncoderProfile::software('libx264')->encodesFrame(4320, 7680));
+        self::assertTrue(EncoderProfile::fromEncoderName('hevc_vaapi')->encodesFrame(1080, 1920));
+        self::assertFalse(EncoderProfile::fromEncoderName('hevc_vaapi')->encodesFrame(2160, 3840), 'the device was not measured at this height');
+        self::assertTrue(EncoderProfile::fromEncoderName('hevc_vaapi')->withMaxFrame(8192, 4320)->encodesFrame(2160, 3840));
+    }
+
     public function testSoftwareProfileDefaults(): void
     {
         $profile = EncoderProfile::software();

@@ -30,7 +30,8 @@ final readonly class DeliveryCompatibility
     public function decide(DeliverySource $source, DeliveryDestination $destination): DeliveryDecision
     {
         if ($destination->qualityTier !== null) {
-            $tier = RequestedQuality::fromString($destination->qualityTier);
+            $tier = RequestedQuality::fromString($destination->qualityTier)
+                ->framing($source->width ?? 0, $source->height ?? 0, $source->sampleAspectRatio);
             if (
                 !$source->video
                 || $source->width === null
@@ -42,9 +43,9 @@ final readonly class DeliveryCompatibility
             ) {
                 return new DeliveryDecision(DeliveryKind::Incompatible, 'requested_quality_unavailable');
             }
-            // At the source's height the source quality and a tier both continue to the original file,
+            // At the source's own size the source quality and a tier both continue to the original file,
             // a copy, or, where neither plays, an encode at the requested frame.
-            if ($source->height !== ($tier->height ?? $source->height)) {
+            if (!$tier->keepsSize($source->width, $source->height)) {
                 return new DeliveryDecision(
                     $this->policy->permits(MediaOperation::VideoEncode)
                         ? DeliveryKind::Encoded

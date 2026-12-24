@@ -50,7 +50,7 @@ final readonly class VideoPlaybackInformationService implements VideoPlaybackInf
         $subtitles = $this->subtitles->tracks($id, $scope) ?? [];
 
         return [
-            'qualityChoices' => $this->qualityChoices->choices($source->width, $source->height),
+            'qualityChoices' => $this->qualityChoices->choices($source->width, $source->height, $source->sampleAspectRatio),
             'audioTracks' => $audio,
             'subtitleTracks' => $subtitles,
             'chapters' => $probe['chapters'] ?? [],

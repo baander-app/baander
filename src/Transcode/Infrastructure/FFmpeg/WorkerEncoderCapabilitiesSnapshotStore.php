@@ -67,8 +67,8 @@ final readonly class WorkerEncoderCapabilitiesSnapshotStore
                     return null;
                 }
             }
-            if ($data['profile']['encoder'] === ''
-                || (($data['profile']['maxFrame'] ?? null) !== null && EncoderProfile::frame($data['profile']['maxFrame']) === null)) {
+            $malformed = static fn(string $field): bool => ($data['profile'][$field] ?? null) !== null && EncoderProfile::frame($data['profile'][$field]) === null;
+            if ($data['profile']['encoder'] === '' || $malformed('maxFrame') || $malformed('maxUprightFrame')) {
                 return null;
             }
 

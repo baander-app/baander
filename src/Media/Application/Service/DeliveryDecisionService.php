@@ -144,8 +144,9 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                 && $destination->audioStreamIndex !== ($defaultAudio['streamIndex'] ?? null),
             hasSubtitles: $source->hasSubtitles,
             discTitle: $source->discTitle,
+            sampleAspectRatio: $source->sampleAspectRatio,
         );
-        $choices = $this->qualityChoices->choices($source->width, $source->height);
+        $choices = $this->qualityChoices->choices($source->width, $source->height, $source->sampleAspectRatio);
         if (
             $embeddedBitmapSubtitle
             && !$destination->subtitleBurnIn
@@ -293,7 +294,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         );
         $requestedQuality = $destination->qualityTier === null
             ? null
-            : RequestedQuality::fromString($destination->qualityTier);
+            : RequestedQuality::fromString($destination->qualityTier)->framing($media->width ?? 0, $media->height ?? 0, $media->sampleAspectRatio);
         foreach ($artifacts as $artifact) {
             if (
                 !$this->matchesRequestedQuality($artifact, $requestedQuality, $media)
@@ -376,7 +377,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         }
         if ($artifact->sourceCopy) {
             return $artifact->qualityTier === 'copy'
-                && $artifact->height === ($quality->height ?? $source->height)
+                && $quality->keepsSize($artifact->width, $artifact->height)
                 && $artifact->height === $source->height
                 && $artifact->width === $source->width;
         }

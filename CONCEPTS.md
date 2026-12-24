@@ -1031,7 +1031,8 @@ which outputs the player may switch between; a changed set needs a new signature
 
 A viewer's explicit choice of the [source quality](#source-quality) or a canonical
 resolution tier for the current movie.
-Delivery keeps a compatible source at that height, reuses an exact completed presentation,
+A tier's frame stands upright for a source that shows taller than wide.
+Delivery keeps a compatible source at that size, reuses an exact completed presentation,
 or admits only the requested encoding tier. It does not substitute a lower tier.
 Auto removes the explicit choice and restores ordinary delivery negotiation.
 Source dimensions, destination limits and stable QoL qualification determine the

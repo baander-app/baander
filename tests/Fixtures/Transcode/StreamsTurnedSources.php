@@ -45,7 +45,7 @@ trait StreamsTurnedSources
     {
         foreach ([90, 180, 270] as $degrees) {
             yield $degrees . ' degrees at the source frame' => [$degrees, null];
-            yield $degrees . ' degrees at 360p' => [$degrees, QualityTier::p360()];
+            yield $degrees . ' degrees at 360p' => [$degrees, QualityTier::p360()->framing(...($degrees === 180 ? [1280, 720] : [720, 1280]))];
         }
     }
 }

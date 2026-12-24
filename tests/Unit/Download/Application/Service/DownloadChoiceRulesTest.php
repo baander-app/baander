@@ -63,6 +63,18 @@ final class DownloadChoiceRulesTest extends TestCase
         }
     }
 
+    public function testAnUprightSourceIsOfferedItsTiersUpright(): void
+    {
+        $upright = $this->choices(width: 1080, height: 1920);
+
+        self::assertSame(['id' => '720p', 'width' => 720, 'height' => 1280, 'reason' => null], $this->resolution($upright, '720p'));
+        self::assertSame(['id' => '1080p', 'width' => 1080, 'height' => 1920, 'reason' => null], $this->resolution($upright, '1080p'));
+        self::assertSame(DownloadChoiceReason::AboveSource, $this->resolution($upright, '1440p')['reason']);
+
+        $broadcast = $this->choices(width: 544, height: 576, sampleAspectRatio: 32 / 17);
+        self::assertSame(['id' => '480p', 'width' => 854, 'height' => 480, 'reason' => null], $this->resolution($broadcast, '480p'));
+    }
+
     public function testAMemberCappedAt720pSeesLargerResolutionsAndTheOriginalAsCapped(): void
     {
         $choices = $this->choices(width: 1920, height: 1080, userCap: '720p');
@@ -235,6 +247,9 @@ final class DownloadChoiceRulesTest extends TestCase
         self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($choices, '1440p')['reason']);
         self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($choices, '4K')['reason']);
         self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($choices, RequestedQuality::SOURCE)['reason']);
+        $upright = $this->choices(width: 2160, height: 3840, dolbyVisionProfile: 5, encoders: self::withDevices([self::lavapipe()]));
+        self::assertNull($this->resolution($upright, '1080p')['reason']);
+        self::assertSame(DownloadChoiceReason::ServerCannotEncode, $this->resolution($upright, '1440p')['reason']);
         self::assertNull($this->resolution($this->choices(width: 3840, height: 2160, encoders: self::withDevices([self::lavapipe()])), '4K')['reason'], 'Other sources keep the software tone map at every size.');
     }
 
@@ -378,11 +393,13 @@ final class DownloadChoiceRulesTest extends TestCase
         int $downloadSlots = 1,
         bool $originalPlays = true,
         ?float $duration = 1500.0,
+        float $sampleAspectRatio = 1.0,
     ): DownloadChoiceList {
         return new DownloadChoiceRules()->choices(new DownloadChoiceFacts(
             video: new PublicId(),
             width: $width,
             height: $height,
+            sampleAspectRatio: $sampleAspectRatio,
             duration: $duration,
             videoCodec: $videoCodec,
             hdr: $hdr,

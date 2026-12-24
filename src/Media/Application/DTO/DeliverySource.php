@@ -30,6 +30,8 @@ final readonly class DeliverySource
          * a Blu-ray title can be a copy with its audio converted, while a DVD title is always encoded.
          */
         public ?DiscTitle $discTitle = null,
+        /** The width of a pixel as it shows, in units of its height. */
+        public float $sampleAspectRatio = 1.0,
     ) {
     }
 }

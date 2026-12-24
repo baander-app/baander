@@ -1,4 +1,5 @@
 import type { MediaPlayerClass } from 'dashjs'
+import { frameLabel } from './frame-label'
 import type { AttachmentOptions } from './hls-playback'
 import { observeNativeSubtitleTiming } from './native-subtitle-timing'
 import { observeSubtitleSelection } from './subtitle-selection'
@@ -46,10 +47,9 @@ export function attachDashPlayback(options: AttachmentOptions): () => void {
       if (disposed) return
       const choices = player.getRepresentationsByType('video').map(rep => ({
         id: rep.id,
-        label: rep.height ? `${rep.height}p` : `${Math.round(rep.bandwidth / 1000)} kbps`
+        label: frameLabel(rep) ?? `${Math.round(rep.bandwidth / 1000)} kbps`
       }))
-      const height = player.getCurrentRepresentationForType('video')?.height
-      options.onQualityChoices?.(choices, height ? `${height}p` : null)
+      options.onQualityChoices?.(choices, frameLabel(player.getCurrentRepresentationForType('video') ?? {}))
     }
     const setQuality = (id: string) => {
       if (disposed) return

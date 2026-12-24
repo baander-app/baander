@@ -18,7 +18,7 @@ final readonly class LibplaceboDevice
 {
     public const string LAVAPIPE = 'lavapipe';
 
-    /** The largest picture lavapipe converts: the 1080p tier's frame. */
+    /** The largest picture lavapipe converts, lying or upright: the 1080p tier's frame. */
     public const array LAVAPIPE_FRAME = [1920, 1080];
 
     /**
@@ -72,7 +72,7 @@ final readonly class LibplaceboDevice
     /** Whether the device converts a picture of the frame: a GPU any, lavapipe one within the 1080p tier's frame. */
     public function convertsFrame(int $width, int $height): bool
     {
-        return $this->gpu() || ($width <= self::LAVAPIPE_FRAME[0] && $height <= self::LAVAPIPE_FRAME[1]);
+        return $this->gpu() || (max($width, $height) <= self::LAVAPIPE_FRAME[0] && min($width, $height) <= self::LAVAPIPE_FRAME[1]);
     }
 
     /** The tone-mapping path a pin or a cache key names: libplacebo on the device's driver. */

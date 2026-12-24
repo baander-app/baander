@@ -19,8 +19,9 @@ final readonly class RequestedQuality
     public const array CHOICES = [self::SOURCE, ...self::TIERS];
 
     /**
-     * @param ?int $width the tier's frame width; null for the source quality, which delivers the source's frame
-     * @param ?int $height the tier's frame height; null for the source quality
+     * @param ?int $width the width of the tier's frame, which framing() turns upright; null for the source quality,
+     *                    which delivers the source's frame
+     * @param ?int $height the height of the tier's frame; null for the source quality
      */
     private function __construct(
         public string $id,
@@ -52,10 +53,29 @@ final readonly class RequestedQuality
         return $this->id === self::SOURCE;
     }
 
+    /** The quality with the frame it gives a source of this size and pixel shape: upright for one that shows taller than wide. */
+    public function framing(int $width, int $height, float $sampleAspectRatio): self
+    {
+        if ($this->isSource()) {
+            return $this;
+        }
+        $tier = QualityTier::fromString($this->id)->framing($width, $height, $sampleAspectRatio);
+
+        return new self($this->id, $tier->width, $tier->height);
+    }
+
+    /** Whether the quality, framed for the source, needs no larger picture than the source has. */
     public function fitsSource(int $width, int $height): bool
     {
-        return $this->isSource()
+        return $this->width === null || $this->height === null
             ? $width >= 2 && $height >= 2
-            : QualityTier::fromString($this->id)->fitsSource($width, $height);
+            : QualityTier::named($this->id, $this->width, $this->height)->fitsSource($width, $height);
+    }
+
+    /** Whether the quality shows the source at its own size: the source quality, or a tier with as many lines as the source. */
+    public function keepsSize(int $width, int $height): bool
+    {
+        return $this->width === null || $this->height === null
+            || ($this->width < $this->height ? $this->width === $width : $this->height === $height);
     }
 }

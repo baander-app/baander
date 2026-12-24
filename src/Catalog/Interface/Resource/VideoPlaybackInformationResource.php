@@ -12,7 +12,7 @@ use OpenApi\Spec as OA;
     type: 'object',
     properties: [
         'qualityChoices' => new OA\Schema(
-            description: 'The manual qualities for this source: `source` first, then the encode tiers no taller than the source. A delivery decision reports whether its destination plays `source`.',
+            description: 'The manual qualities for this source: `source` first, then the encode tiers no taller than the source. The tiers of a source that shows taller than wide stand upright, up to its width. A delivery decision reports whether its destination plays `source`.',
             type: 'array',
             items: new OA\Schema(
                 properties: [

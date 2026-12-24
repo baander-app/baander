@@ -100,6 +100,7 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
     private static function maxEncodeFrame(EncoderProfile $profile): string
     {
         return match (true) {
+            $profile->maxFrame !== null && $profile->maxUprightFrame !== null => sprintf('%dx%d, or %dx%d upright (measured at worker start)', ...$profile->maxFrame, ...$profile->maxUprightFrame),
             $profile->maxFrame !== null => sprintf('%dx%d (measured at worker start)', ...$profile->maxFrame),
             $profile->isHardware() => sprintf('not measured (%dx%d applies)', ...EncoderProfile::COMMON_FRAME),
             default => 'not measured (software encoder)',

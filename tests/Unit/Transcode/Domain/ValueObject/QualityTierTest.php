@@ -140,10 +140,31 @@ class QualityTierTest extends TestCase
         yield 'scope frame at a tier of its full width' => ['1080p', 1920, 800, false];
         yield 'scope frame at a shorter tier' => ['720p', 1920, 800, true];
         yield 'square frame at its own height' => ['1080p', 1080, 1080, true];
-        yield 'portrait frame narrower than the tier' => ['720p', 1080, 1920, false];
-        yield 'portrait frame as wide as the tier' => ['480p', 854, 1920, true];
         yield 'zero width' => ['360p', 0, 480, false];
         yield 'zero height' => ['360p', 640, 0, false];
+    }
+
+    #[DataProvider('framedSources')]
+    public function testATierStandsUprightForASourceThatShowsTallerThanWide(string $tier, int $width, int $height, float $sampleAspectRatio, string $frame, bool $fits): void
+    {
+        $framed = QualityTier::fromString($tier)->framing($width, $height, $sampleAspectRatio);
+
+        self::assertSame($frame, sprintf('%s %dx%d', $framed->label(), $framed->width, $framed->height));
+        self::assertSame($fits, $framed->fitsSource($width, $height));
+        self::assertEquals($framed, QualityTier::named($framed->name, $framed->width, $framed->height), 'a job reads its frame back');
+    }
+
+    /** @return iterable<string, array{string, int, int, float, string, bool}> */
+    public static function framedSources(): iterable
+    {
+        yield 'a phone video at its own size' => ['1080p', 1080, 1920, 1.0, '1080p 1080x1920', true];
+        yield 'a phone video below a larger tier' => ['1440p', 1080, 1920, 1.0, '1440p 1440x2560', false];
+        yield 'a tall phone video at a smaller tier' => ['720p', 1080, 2400, 1.0, '720p 720x1280', true];
+        yield 'an upright 4K video' => ['4K', 2160, 3840, 1.0, '2160p / 4K 2160x3840', true];
+        yield 'a landscape video' => ['720p', 1920, 1080, 1.0, '720p 1280x720', true];
+        yield 'a square video' => ['1080p', 1080, 1080, 1.0, '1080p 1920x1080', true];
+        yield 'a 16:9 broadcast stored 544 columns wide' => ['480p', 544, 576, 32 / 17, '480p 854x480', true];
+        yield 'an upright video stored wider than tall' => ['480p', 720, 576, 9 / 20, '480p 480x854', true];
     }
 
     /** @param array{int, int, int} $bitrates */

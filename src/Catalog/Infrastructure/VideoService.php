@@ -165,6 +165,7 @@ final readonly class VideoService implements VideoPortInterface
             keyframeGap: $keyframeGap,
             dolbyVisionProfile: is_int($probe['dolbyVisionProfile'] ?? null) ? $probe['dolbyVisionProfile'] : null,
             playsWhole: $playsWhole,
+            sampleAspectRatio: is_numeric($probe['sampleAspectRatio'] ?? null) ? (float) $probe['sampleAspectRatio'] : 1.0,
         );
     }
 

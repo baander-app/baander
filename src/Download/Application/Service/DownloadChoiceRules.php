@@ -88,7 +88,7 @@ final readonly class DownloadChoiceRules
             ];
         }
         foreach (RequestedQuality::TIERS as $name) {
-            $tier = RequestedQuality::fromString($name);
+            $tier = RequestedQuality::fromString($name)->framing($facts->width ?? 0, $facts->height ?? 0, $facts->sampleAspectRatio);
             $width = $tier->width ?? 0;
             $height = $tier->height ?? 0;
             $fits = $facts->width !== null && $facts->height !== null && $tier->fitsSource($facts->width, $facts->height);

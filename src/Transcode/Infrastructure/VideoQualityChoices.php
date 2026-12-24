@@ -20,7 +20,7 @@ final readonly class VideoQualityChoices implements VideoQualityChoicesPortInter
     ) {
     }
 
-    public function choices(?int $sourceWidth, ?int $sourceHeight): array
+    public function choices(?int $sourceWidth, ?int $sourceHeight, float $sampleAspectRatio = 1.0): array
     {
         if ($sourceWidth === null || $sourceHeight === null || !self::framed($sourceWidth, $sourceHeight)) {
             return [];
@@ -30,13 +30,17 @@ final readonly class VideoQualityChoices implements VideoQualityChoicesPortInter
         // and delivery checks the policy when only an encode can serve it.
         $choices = [[
             'id' => QualityTier::SOURCE,
-            'label' => sprintf('Source (%dp)', $sourceHeight),
+            'label' => sprintf('Source (%dp)', $sourceWidth * $sampleAspectRatio < $sourceHeight ? $sourceWidth : $sourceHeight),
             'width' => $sourceWidth,
             'height' => $sourceHeight,
         ]];
         $qualified = $this->qualityPolicy->qualifiedTierNames();
-        foreach (QualityLadder::defaultTiers() as $tier) {
-            if (!$tier->fitsSource($sourceWidth, $sourceHeight) || !in_array($tier->name, $qualified, true)) {
+        $profile = $this->snapshots->read()?->profile;
+        foreach (QualityLadder::defaultTiers() as $ladderTier) {
+            $tier = $ladderTier->framing($sourceWidth, $sourceHeight, $sampleAspectRatio);
+            // The policy qualifies the ladder's own frame, which a hardware encoder may take only lying down.
+            $encodes = $tier === $ladderTier || EncoderProfile::workerEncodes($profile, $tier->width, $tier->height);
+            if (!$encodes || !$tier->fitsSource($sourceWidth, $sourceHeight) || !in_array($tier->name, $qualified, true)) {
                 continue;
             }
             $choices[] = [

@@ -29,8 +29,8 @@ use RuntimeException;
  * Under native execution the deployment profile decides: a configured hardware encoder must qualify
  * on the configured device or startup fails, and without one the software encoder is qualified.
  *
- * A qualified hardware encoder then measures its largest frame with one-frame trial encodes, which
- * the worker reports with its profile.
+ * A qualified hardware encoder then measures its largest frame, lying and upright, with one-frame trial
+ * encodes, which the worker reports with its profile.
  */
 class HardwareCapabilitiesProber
 {
@@ -113,10 +113,9 @@ class HardwareCapabilitiesProber
     }
 
     /**
-     * A hardware encoder's largest frame: trial encodes run at the trial frames in ascending order and
-     * stop at the first refusal or timeout, since a larger frame exceeds the limit that refused the
-     * smaller one. The common frame stands when the first trial fails. Software encoders keep their
-     * known limits unmeasured.
+     * A hardware encoder's largest frame, and the largest upright one beyond it: a device may take more
+     * lines than its widest frame has. The common frame stands when the first trial fails. Software
+     * encoders keep their known limits unmeasured.
      */
     private function withMeasuredFrame(EncoderProfile $profile): EncoderProfile
     {
@@ -124,20 +123,39 @@ class HardwareCapabilitiesProber
             return $profile;
         }
         $started = hrtime(true);
-        $largest = EncoderProfile::COMMON_FRAME;
-        foreach (self::trialFrames() as $frame) {
+        $measured = $profile->withMaxFrame(...$this->largestOf($profile, self::trialFrames()) ?? EncoderProfile::COMMON_FRAME);
+        $upright = $this->largestOf($profile, self::uprightTrialFrames($measured));
+        if ($upright !== null) {
+            $measured = $measured->withMaxUprightFrame(...$upright);
+        }
+        $this->logger->info('Measured the hardware encoder\'s largest frame', [
+            'encoder' => $profile->encoder,
+            'maxFrame' => sprintf('%dx%d', ...$measured->maxFrame ?? EncoderProfile::COMMON_FRAME),
+            'maxUprightFrame' => $upright === null ? null : sprintf('%dx%d', ...$upright),
+            'seconds' => self::secondsSince($started),
+        ]);
+
+        return $measured;
+    }
+
+    /**
+     * Trial encodes run at the frames in ascending order and stop at the first refusal or timeout, since
+     * a larger frame exceeds the limit that refused the smaller one.
+     *
+     * @param list<array{int, int}> $frames
+     * @return array{int, int}|null the largest frame encoded, null when the first one failed
+     */
+    private function largestOf(EncoderProfile $profile, array $frames): ?array
+    {
+        $largest = null;
+        foreach ($frames as $frame) {
             if (!$this->trialEncode($profile, $frame)) {
                 break;
             }
             $largest = $frame;
         }
-        $this->logger->info('Measured the hardware encoder\'s largest frame', [
-            'encoder' => $profile->encoder,
-            'maxFrame' => sprintf('%dx%d', ...$largest),
-            'seconds' => self::secondsSince($started),
-        ]);
 
-        return $profile->withMaxFrame(...$largest);
+        return $largest;
     }
 
     /**
@@ -157,6 +175,18 @@ class HardwareCapabilitiesProber
         usort($frames, static fn(array $a, array $b): int => $a[0] * $a[1] <=> $b[0] * $b[1]);
 
         return $frames;
+    }
+
+    /**
+     * The ladder's frames standing upright that the measured frame does not hold.
+     *
+     * @return list<array{int, int}>
+     */
+    private static function uprightTrialFrames(EncoderProfile $measured): array
+    {
+        $upright = array_map(static fn(QualityTier $tier): array => [$tier->height, $tier->width], QualityTier::ladder());
+
+        return array_filter($upright, static fn(array $frame): bool => !$measured->encodesFrame(...$frame)) |> array_values(...);
     }
 
     /**

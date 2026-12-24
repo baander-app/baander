@@ -35,6 +35,24 @@ final class RequestedQualityTest extends TestCase
         self::assertFalse($tier->fitsSource(1920, 1080));
     }
 
+    public function testAQualityTakesTheFrameItGivesTheSource(): void
+    {
+        $upright = RequestedQuality::fromString('1080p')->framing(1080, 1920, 1.0);
+        self::assertSame(['1080p', 1080, 1920], [$upright->id, $upright->width, $upright->height]);
+        self::assertTrue($upright->fitsSource(1080, 1920));
+        self::assertTrue($upright->keepsSize(1080, 1920));
+        self::assertTrue($upright->keepsSize(1080, 2400), 'a taller picture of the same width');
+        self::assertFalse($upright->keepsSize(1440, 1920));
+
+        $broadcast = RequestedQuality::fromString('480p')->framing(544, 576, 32 / 17);
+        self::assertSame([854, 480], [$broadcast->width, $broadcast->height]);
+        self::assertTrue($broadcast->fitsSource(544, 576));
+
+        $source = RequestedQuality::fromString('source');
+        self::assertSame($source, $source->framing(1080, 1920, 1.0));
+        self::assertTrue($source->keepsSize(1080, 1920));
+    }
+
     public function testADestinationAcceptsTheSourceQualityUnderItsCanonicalName(): void
     {
         self::assertSame('source', new DeliveryDestination(['mp4'], qualityTier: 'Source')->qualityTier);

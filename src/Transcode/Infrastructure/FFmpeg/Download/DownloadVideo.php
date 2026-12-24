@@ -114,9 +114,9 @@ final readonly class DownloadVideo
     }
 
     /**
-     * The encoded frame: the source's display shape fitted inside the tier's frame, with square pixels
-     * and even sides, never larger than the source shows; or the source's own frame, its sides
-     * rounded down to even.
+     * The encoded frame: the source's display shape fitted inside the tier's frame, which stands upright
+     * for a source that shows taller than wide, with square pixels and even sides, never larger than the
+     * source shows; or the source's own frame, its sides rounded down to even.
      *
      * @return array{int, int}
      */
@@ -137,6 +137,7 @@ final readonly class DownloadVideo
             return [$width - $width % 2, $height - $height % 2];
         }
         $displayWidth = $picture->displayWidth($width);
+        $tier = $tier->framing($width, $height, $displayWidth / $width);
         $scale = min(1.0, $tier->width / $displayWidth, $tier->height / $height);
         $even = static fn (float $side): int => max(2, 2 * (int) round($side / 2));
 

@@ -239,10 +239,10 @@ final readonly class QualityTier implements JsonSerializable
         ) ?? throw new InvalidArgumentException(sprintf('Unknown quality tier: "%s".', $name));
     }
 
-    /** A tier from its name and the frame a job recorded for it; only the source quality reads the frame. */
+    /** A tier from its name and the frame a job recorded for it, upright where that frame is. */
     public static function named(string $name, int $width, int $height): self
     {
-        return $name === self::SOURCE ? self::source($width, $height) : self::fromString($name);
+        return $name === self::SOURCE ? self::source($width, $height) : self::fromString($name)->framing($width, $height);
     }
 
     public function isSource(): bool
@@ -259,12 +259,12 @@ final readonly class QualityTier implements JsonSerializable
         return $this->isSource() ? self::reference($this->width, $this->height) : $this;
     }
 
-    /** The name a viewer reads: the frame height, followed for a tier named otherwise by its name, as in "2160p / 4K". */
+    /** The name a viewer reads: the frame's short side, followed for a tier named otherwise by its name, as in "2160p / 4K". */
     public function label(): string
     {
-        $height = sprintf('%dp', $this->height);
+        $lines = sprintf('%dp', min($this->width, $this->height));
 
-        return $this->name === $height ? $height : sprintf('%s / %s', $height, $this->name);
+        return $this->name === $lines ? $lines : sprintf('%s / %s', $lines, $this->name);
     }
 
     public function equals(self $other): bool
@@ -273,17 +273,27 @@ final readonly class QualityTier implements JsonSerializable
     }
 
     /**
-     * The encoder scales a source to the tier's frame and keeps the source's display aspect in the
-     * sample aspect ratio, so the picture shows at the tier's height: a tier taller than the source
-     * would enlarge it. A source taller than wide also takes no tier wider than its coded width,
-     * whose frame would spend several coded columns on each column the picture shows.
+     * A ladder tier as it frames a source of this size and pixel shape: its frame stands upright for a
+     * source that shows taller than wide, such as a phone's 1080x1920, which 1080p then takes whole. A
+     * recording stored taller than wide that shows wider, such as DVB's 544x576, keeps the ladder's frame.
+     */
+    public function framing(int $width, int $height, float $sampleAspectRatio = 1.0): self
+    {
+        return $this->isSource() || $width * $sampleAspectRatio >= $height
+            ? $this
+            : clone($this, ['width' => $this->height, 'height' => $this->width]);
+    }
+
+    /**
+     * Whether the tier, framed for the source, holds no more lines than it. The encoder scales a source
+     * to the tier's frame and keeps the source's display aspect in the sample aspect ratio, so the
+     * picture shows at the frame's short side: a longer one than the source's would enlarge it.
      */
     public function fitsSource(int $width, int $height): bool
     {
         return $width > 0
             && $height > 0
-            && $this->height <= $height
-            && ($width >= $height || $this->width <= $width);
+            && ($this->width < $this->height ? $this->width <= $width : $this->height <= $height);
     }
 
     /**

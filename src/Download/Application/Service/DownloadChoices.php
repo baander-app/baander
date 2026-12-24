@@ -63,6 +63,7 @@ final readonly class DownloadChoices
             video: $video,
             width: $source->width,
             height: $source->height,
+            sampleAspectRatio: $source->sampleAspectRatio,
             duration: $source->duration,
             videoCodec: $source->videoCodec,
             hdr: self::hdr($source),

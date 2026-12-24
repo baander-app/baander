@@ -37,6 +37,8 @@ final class PresetSelectionTest extends TestCase
         yield 'a 720p preset on a 1920x800 source' => ['720p', 1920, 800, null, '720p'];
         yield 'a 1080p preset on a 4K source' => ['1080p', 3840, 2160, null, '1080p'];
         yield 'a 1080p preset on a 2560x1080 source' => ['1080p', 2560, 1080, null, '1080p'];
+        yield 'a 1080p preset on an upright phone video' => ['1080p', 1080, 1920, null, '1080p'];
+        yield 'a 720p preset on an upright phone video' => ['720p', 1080, 1920, null, '720p'];
         yield 'a 1080p preset on a DVD' => ['1080p', 720, 480, null, 'source'];
         yield 'a source preset on a 4K source' => ['source', 3840, 2160, null, 'source'];
         yield 'a source preset under a 1080p cap' => ['source', 3840, 2160, '1080p', '1080p'];
@@ -219,11 +221,13 @@ final class PresetSelectionTest extends TestCase
         array $policyTiers = ['360p', '480p', '720p', '1080p', '1440p', '4K', '6K', '8K', '10K', '12K'],
         ?string $userCap = null,
         bool $downloadsAllowed = true,
+        float $sampleAspectRatio = 1.0,
     ): DownloadChoiceList {
         return new DownloadChoiceRules()->choices(new DownloadChoiceFacts(
             video: new PublicId(),
             width: $width,
             height: $height,
+            sampleAspectRatio: $sampleAspectRatio,
             duration: 1500.0,
             videoCodec: $hdr === null ? 'h264' : 'hevc',
             hdr: $hdr,

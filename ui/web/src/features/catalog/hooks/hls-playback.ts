@@ -1,5 +1,6 @@
 import type Hls from 'hls.js'
 import { supportsNativeAirPlay } from '@/features/session/services/native-receiver'
+import { frameLabel } from './frame-label'
 import type { PresentationChoice } from './video-presentation'
 import { observeNativeSubtitleTiming } from './native-subtitle-timing'
 import {
@@ -173,12 +174,9 @@ export function attachHlsPlayback({
         if (instance.manualLevel !== target) instance.nextLevel = target
         const choices = levels.map((level) => ({
           id: levelKey(level),
-          label: level.height
-            ? `${level.height}p`
-            : `${Math.round(level.bitrate / 1000)} kbps`
+          label: frameLabel(level) ?? `${Math.round(level.bitrate / 1000)} kbps`
         }))
-        const currentHeight = levels[instance.currentLevel]?.height
-        onQualityChoices?.(choices, currentHeight ? `${currentHeight}p` : null)
+        onQualityChoices?.(choices, frameLabel(levels[instance.currentLevel] ?? {}))
       }
       onPresentationControls?.({
         setQuality: updateQuality,

@@ -76,7 +76,7 @@ final class AuthorizedPlaybackTest extends TestCase
         int $sessionsPerUser = 6,
     ): void {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
+        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER, probe TEXT)');
         $connection->executeStatement('CREATE TABLE movies (id TEXT PRIMARY KEY, library_id TEXT)');
         $connection->executeStatement('CREATE TABLE movie_video (video_id TEXT, movie_id TEXT)');
         $connection->executeStatement('CREATE TABLE video_placements (id TEXT PRIMARY KEY, library_id TEXT, video_id TEXT, movie_id TEXT, extra_kind TEXT)');
@@ -217,7 +217,10 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'manual source below requested height' => ['member', true, true, 719, [], '720p', 1920, true];
         yield 'manual landscape source narrower than the tier' => ['member', true, true, 1080, [720], '720p', 1279];
         yield 'manual NTSC DVD frame at its own height' => ['member', true, true, 480, [480], '480p', 720];
-        yield 'manual portrait source does not fit target width' => ['member', true, true, 1920, [], '1080p', 1080, true];
+        yield 'manual upright tier at the source\'s width' => ['member', true, true, 1920, [1920], '1080p', 1080];
+        yield 'manual upright tier wider than the source' => ['member', true, true, 1920, [], '1440p', 1080, true];
+        yield 'automatic tiers of an upright source' => ['member', true, true, 1920, [640, 1280, 1920], null, 1080];
+        yield 'automatic tiers of an upright source below 720 columns' => ['member', true, true, 1280, [640, 854], null, 576];
         yield 'manual source below minimum tier' => ['member', true, true, 180, [], '360p', 320, true];
         yield 'manual zero source dimension' => ['member', true, true, 0, [], '360p', 640, true];
         yield 'manual tier no longer qualified' => ['member', true, true, 2160, [], '720p', 3840, true, false];
@@ -239,7 +242,7 @@ final class AuthorizedPlaybackTest extends TestCase
     public function testATierRefusedForTheUsersShareCancelsOnlyTheSessionsTheStartCreated(): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
+        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER, probe TEXT)');
         $userId = new Uuid();
         $videoId = new Uuid();
         $requestId = new Uuid()->toString();
@@ -280,7 +283,7 @@ final class AuthorizedPlaybackTest extends TestCase
     public function testEveryTierIsAdmittedBeforeAnyIsAwaited(): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
+        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER, probe TEXT)');
         $connection->executeStatement('CREATE TABLE transcode_jobs (id TEXT PRIMARY KEY, public_id TEXT, owner_user_id TEXT, video_id TEXT, height INTEGER, status TEXT, request_id TEXT)');
         $connection->executeStatement("CREATE TABLE transcode_sessions (id TEXT PRIMARY KEY, public_id TEXT, user_id TEXT, video_id TEXT, job_id TEXT, updated_at TEXT, state TEXT NOT NULL DEFAULT 'active')");
         $connection->executeStatement('CREATE TABLE transcode_runtime_state (job_id TEXT PRIMARY KEY, session_id TEXT, request_id TEXT)');
@@ -564,11 +567,13 @@ final class AuthorizedPlaybackTest extends TestCase
         ?string $frame,
         bool $qualified = true,
         ?string $encoder = null,
+        ?float $sampleAspectRatio = null,
     ): void {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
+        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER, probe TEXT)');
         $videoId = new Uuid();
-        $connection->insert('videos', ['id' => $videoId->toString(), 'height' => $height, 'width' => $width]);
+        $connection->insert('videos', ['id' => $videoId->toString(), 'height' => $height, 'width' => $width,
+            'probe' => json_encode($sampleAspectRatio === null ? [] : ['sampleAspectRatio' => $sampleAspectRatio], JSON_THROW_ON_ERROR)]);
         $tiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $tiers->method('qualifiedTierNames')->willReturn($qualified ? QualityTier::NAMES : ['360p', '480p', '720p']);
         $playback = new AuthorizedPlayback(
@@ -597,7 +602,7 @@ final class AuthorizedPlaybackTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: ?string, 4?: bool, 5?: string}> */
+    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: ?string, 4?: bool, 5?: string, 6?: float}> */
     public static function namedTiers(): iterable
     {
         yield '12K of a 1080p source upscales' => [1920, 1080, '12K', null];
@@ -605,6 +610,12 @@ final class AuthorizedPlaybackTest extends TestCase
         yield '2160p names the 4K tier' => [3840, 2160, '2160p', '4K 3840x2160'];
         yield '360p of a 300-line source, as on Auto' => [400, 300, '360p', '360p 640x360'];
         yield '480p of a 300-line source upscales' => [400, 300, '480p', null];
+        yield '1080p of an upright phone video' => [1080, 1920, '1080p', '1080p 1080x1920'];
+        yield '1440p of an upright 4K video, taller than an unmeasured device takes' => [2160, 3840, '1440p', null, true, 'hevc_vaapi'];
+        yield '1440p of an upright 4K video on libx265' => [2160, 3840, '1440p', '1440p 1440x2560', true, 'libx265'];
+        yield '360p of an upright 240-column source, as on Auto' => [240, 426, '360p', '360p 360x640'];
+        yield '480p of a 16:9 broadcast stored taller than wide' => [544, 576, '480p', '480p 854x480', true, 'libx265', 32 / 17];
+        yield '480p of an upright 544x576 video' => [544, 576, '480p', '480p 480x854', true, 'libx265', 1.0];
         yield 'unqualified tier of a large enough source' => [3840, 2160, '1080p', null, false];
         yield 'source of an NTSC DVD frame' => [720, 480, 'source', 'source 720x480'];
         yield 'source of an odd frame, rounded down to even dimensions' => [721, 481, 'source', 'source 720x480'];

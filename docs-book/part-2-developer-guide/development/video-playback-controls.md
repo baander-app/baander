@@ -144,6 +144,10 @@ requests the source quality or a supported resolution tier through `qualityTier`
 the source dimensions, quality policy and destination capabilities limit the
 choices. The playback-information resource supplies these choices independently
 of the current manifest: `source` first, then the tiers no taller than the source.
+`QualityTier::framing()` stands a tier's frame upright for a source that shows
+taller than wide, and the tier then fits a source at least as wide as it. The
+probe's sample aspect ratio decides how the source shows, not its stored width and
+height. A job records the frame its tier was started with, and reads it back.
 A source with unknown dimensions has no manual choice and keeps Auto. A source
 smaller than every tier still offers `source`, and no tier upscales.
 
@@ -162,7 +166,8 @@ a copy. It is null where the decision ended before that judgement, such as for a
 unavailable audio or subtitle selection. The player lists `source` only while the
 latest judged decision reports it playable.
 
-A compatible original or copy can satisfy a manual tier at the source height.
+A compatible original or copy can satisfy a manual tier at the source height, or
+at the source width when the tier stands upright.
 Otherwise delivery reuses an exact completed presentation or admits the requested
 encode tier alone. A source-quality request reuses only a completed source-quality
 encode or a completed copy at the source frame. It does not substitute a smaller
