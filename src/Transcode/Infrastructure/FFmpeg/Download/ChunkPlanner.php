@@ -167,16 +167,17 @@ final readonly class ChunkPlanner
         if ($keyframes === []) {
             throw new InvalidArgumentException('The source has no keyframe to start a chunk at.');
         }
-        $starts = self::starts($keyframes, $entries);
-        $first = $starts[0][1];
+        $first = $keyframes[0];
         $end = end($times);
         $tail = (1 - self::TAIL_SHARE) * ($end - $first);
         $chunkLength = $this->chunkSeconds * 1_000_000;
         $tailLength = $this->tailChunkSeconds * 1_000_000;
         $leastRemainder = $this->tailChunkSeconds * 500_000;
-        $boundaries = [$starts[0]];
+        $boundaries = [[$entries === null ? $first : 0, $first]];
         $previous = $first;
-        foreach ($starts as $start) {
+        // A source without predicted frames has a keyframe for every frame, so each start is made as it is judged.
+        foreach ($entries === null ? $keyframes : self::starts($keyframes, $entries) as $start) {
+            $start = is_int($start) ? [$start, $start] : $start;
             $length = $previous - $first >= $tail ? $tailLength : $chunkLength;
             if ($start[1] - $previous >= $length && $end - $start[1] >= $leastRemainder) {
                 $boundaries[] = $start;

@@ -609,8 +609,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   remove them, or give the browser downloads of its own.
 - **Transfer address.** The address of a file carries its token, and nginx writes the
   request line of a failed request to its error log. The access log leaves the query out.
-- **Memory.** `ChunkPlanner` holds a source's packet times in lists: 73 MiB for a million
-  packets, and 286 MiB when each is a keyframe.
 
 ### Playback destinations and notifications
 
