@@ -157,6 +157,29 @@ final class DownloadTimingMediaTest extends TestCase
         self::assertEqualsWithDelta(3.0, (float) $ends[1], 0.05);
     }
 
+    /** @return iterable<string, array{float}> */
+    public static function audioDelays(): iterable
+    {
+        yield 'half a second' => [0.5];
+        yield 'two seconds' => [2.0];
+    }
+
+    #[DataProvider('audioDelays')]
+    public function testACopiedAudioTrackThatStartsAfterTheVideoKeepsItsDelay(float $delay): void
+    {
+        $source = $this->work . '/delayed.mkv';
+        self::ffmpeg([
+            '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=25:d=6', '-itsoffset', (string) $delay, '-f', 'lavfi', '-i', 'sine=d=3',
+            '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'ac3', $source,
+        ]);
+        $manifest = $this->encode($this->video($source, 'libx264'));
+
+        $output = $this->join($manifest, $this->audio($source, $manifest->plan->start(), $manifest->plan->duration()));
+
+        [$video, $audio] = self::probe($output)['streams'];
+        self::assertEqualsWithDelta($delay, (float) $audio['start_time'] - (float) $video['start_time'], 0.01);
+    }
+
     public function testAnAudioTrackThatRunsSecondsPastTheVideoFailsTheJoin(): void
     {
         $source = $this->work . '/late.mkv';

@@ -186,6 +186,8 @@ final readonly class OfflineMuxer
 
         return [
             $this->ffmpegPath, '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
+            // Without it FFmpeg moves each input to zero, and a track that starts after the video plays early.
+            '-copyts',
             ...$inputs,
             ...$maps,
             '-c', 'copy', '-c:s', 'mov_text',
