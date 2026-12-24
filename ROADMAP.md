@@ -998,9 +998,8 @@ stays open for its hardware checks. Open:
 
 ## Documentation
 
-- Four Prometheus gauges are documented but never emitted. The events `AlbumCreated`,
-  `TranscodeJobCompleted` and `TranscodeJobFailed` have notification categories, but no
-  code raises them.
+- The events `AlbumCreated`, `TranscodeJobCompleted` and `TranscodeJobFailed` have
+  notification categories, but no code raises them.
 - `app:album:duplicates` requires a library UUID that no command prints.
 - **Response envelope audit** (owner, 2026-12-16: a separate contract audit). The 201
   audit fixed the radio star and subscribe answers, and the schemas of login, passkey

@@ -14,6 +14,7 @@ final class SwooleDataCollector extends DataCollector
 {
     public function __construct(
         private readonly SwoolePoolStatsProvider $poolStatsProvider,
+        private readonly SwooleServerStatsProvider $serverStatsProvider,
         private readonly SwooleWorkerEventBuffer $eventBuffer,
         private readonly ?HttpServerConfiguration $serverConfiguration = null,
     )
@@ -23,9 +24,9 @@ final class SwooleDataCollector extends DataCollector
     public function collect(Request $request, Response $response, ?\Throwable $exception = null): void
     {
         $this->data = [
-            'coroutine_id' => $this->getCoroutineId(),
-            'worker_id' => $this->getWorkerId(),
-            'vm_status' => $this->getVmStatus(),
+            'coroutine_id' => extension_loaded('swoole') ? Coroutine::getCid() : -1,
+            'worker_id' => $this->serverStatsProvider->getWorkerId(),
+            'server_stats' => $this->serverStatsProvider->getStats(),
             'pool_stats' => $this->poolStatsProvider->getStats(),
             'server_settings' => $this->resolveServerSettings(),
             'worker_events' => $this->eventBuffer->getAll(),
@@ -44,28 +45,18 @@ final class SwooleDataCollector extends DataCollector
 
     public function getCoroutineId(): int
     {
-        return extension_loaded('swoole') ? Coroutine::getCid() : -1;
+        return $this->data['coroutine_id'] ?? -1;
     }
 
-    public function getWorkerId(): int
+    public function getWorkerId(): ?int
     {
-        if (!function_exists('swoole_get_vm_status')) {
-            return -1;
-        }
-
-        $status = swoole_get_vm_status();
-
-        return $status['worker_id'] ?? -1;
+        return $this->data['worker_id'] ?? null;
     }
 
-    /** @return array<string, mixed> */
-    public function getVmStatus(): array
+    /** @return array<string, int> */
+    public function getServerStats(): array
     {
-        if (!function_exists('swoole_get_vm_status')) {
-            return [];
-        }
-
-        return swoole_get_vm_status();
+        return $this->data['server_stats'] ?? [];
     }
 
     /** @return array<int, array{id: int, active: int, free: int, limit: int}> */

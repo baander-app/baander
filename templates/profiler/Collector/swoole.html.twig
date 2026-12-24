@@ -7,15 +7,14 @@
 
     {% set text %}
         <div class="sf-toolbar-info-piece">
-            <b>Worker</b> #{{ collector.workerId }}
+            <b>Worker</b> #{{ collector.workerId ?? '–' }}
         </div>
         <div class="sf-toolbar-info-piece">
             <b>Coroutine</b> #{{ collector.coroutineId }}
         </div>
         <div class="sf-toolbar-info-piece">
             <b>Connections</b>
-            {% set stats = collector.vmStatus %}
-            {{ stats.connection_num|default(0) }}
+            {{ collector.serverStats.connection_num|default(0) }}
         </div>
     {% endset %}
 
@@ -46,13 +45,13 @@
                     <tbody>
                         <tr>
                             <td>Worker ID</td>
-                            <td>{{ collector.workerId }}</td>
+                            <td>{{ collector.workerId ?? '–' }}</td>
                         </tr>
                         <tr>
                             <td>Coroutine ID</td>
                             <td>{{ collector.coroutineId }}</td>
                         </tr>
-                        {% for key, value in collector.vmStatus %}
+                        {% for key, value in collector.serverStats %}
                             <tr>
                                 <td>{{ key }}</td>
                                 <td>{{ value }}</td>

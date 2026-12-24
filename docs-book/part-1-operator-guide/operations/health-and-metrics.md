@@ -151,10 +151,10 @@ The endpoint returns metrics in Prometheus text exposition format (`text/plain; 
 | Metric | Type | Description |
 |--------|------|-------------|
 | `swoole_up` | gauge | Whether the Swoole worker is running (1 = up) |
-| `swoole_coroutine_num` | gauge | Current number of active coroutines |
-| `swoole_request_count` | gauge | Total request count |
-| `swoole_connection_num` | gauge | Current connection count |
-| `swoole_worker_num` | gauge | Number of worker processes |
+| `swoole_coroutine_num` | gauge | Coroutines alive in the worker that answered |
+| `swoole_request_count` | counter | Requests the server has received since it started |
+| `swoole_connection_num` | gauge | Connections open to the server |
+| `swoole_worker_num` | gauge | Number of HTTP worker processes |
 | `swoole_pool_active{connection="N"}` | gauge | Active connections in pool N |
 | `swoole_pool_free{connection="N"}` | gauge | Free connections in pool N |
 | `swoole_pool_limit{connection="N"}` | gauge | Connection limit for pool N |
@@ -175,7 +175,8 @@ scrape_configs:
     metrics_path: '/metrics'
 ```
 
-Only metrics present in the serving worker's snapshot are emitted. These web
+The coroutine and pool figures describe the worker that answers the scrape; the
+request, connection and worker counts cover the whole web server. These web
 metrics do not measure outbox delivery or establish consumer readiness. Restrict
 network access to diagnostics as described in [Security](../maintenance/security.md#network-security).
 Grafana dashboard setup is out of scope for this guide.

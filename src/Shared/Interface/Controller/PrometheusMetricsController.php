@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Interface\Controller;
 
 use App\Shared\Infrastructure\Swoole\SwoolePoolStatsProvider;
+use App\Shared\Infrastructure\Swoole\SwooleServerStatsProvider;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -12,8 +13,17 @@ use Symfony\Component\Routing\Attribute\Route;
 #[OA\Tag(name: 'System', description: 'System utilities and background job monitoring')]
 final class PrometheusMetricsController
 {
+    /** Metric name, type and help text by the counter's key in Server::stats(). */
+    private const array SERVER_METRICS = [
+        'coroutine_num' => ['swoole_coroutine_num', 'gauge', 'Coroutines alive in the worker that answered'],
+        'request_count' => ['swoole_request_count', 'counter', 'Requests the server has received since it started'],
+        'connection_num' => ['swoole_connection_num', 'gauge', 'Connections open to the server'],
+        'worker_num' => ['swoole_worker_num', 'gauge', 'HTTP worker processes of the server'],
+    ];
+
     public function __construct(
         private readonly SwoolePoolStatsProvider $poolStatsProvider,
+        private readonly SwooleServerStatsProvider $serverStatsProvider,
     ) {
     }
 
@@ -32,11 +42,7 @@ final class PrometheusMetricsController
         $lines[] = '# TYPE swoole_up gauge';
         $lines[] = 'swoole_up 1';
 
-        $swooleStats = $this->getSwooleStats();
-        if ($swooleStats !== []) {
-            $this->appendSwooleMetrics($lines, $swooleStats);
-        }
-
+        $this->appendServerMetrics($lines);
         $this->appendPoolMetrics($lines);
 
         $lines[] = '';
@@ -48,39 +54,18 @@ final class PrometheusMetricsController
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function getSwooleStats(): array
+    /** @param string[] $lines */
+    private function appendServerMetrics(array &$lines): void
     {
-        if (!function_exists('swoole_get_vm_status')) {
-            return [];
-        }
+        $stats = $this->serverStatsProvider->getStats();
 
-        $stats = swoole_get_vm_status();
-
-        return $stats;
-    }
-
-    /**
-     * @param string[] $lines
-     * @param array<string, mixed> $stats
-     */
-    private function appendSwooleMetrics(array &$lines, array $stats): void
-    {
-        $metricMap = [
-            'coroutine_num' => 'swoole_coroutine_num',
-            'request_count' => 'swoole_request_count',
-            'connection_num' => 'swoole_connection_num',
-            'worker_num' => 'swoole_worker_num',
-        ];
-
-        foreach ($metricMap as $swooleKey => $metricName) {
-            if (isset($stats[$swooleKey]) && is_numeric($stats[$swooleKey])) {
-                $lines[] = sprintf('# HELP %s Current %s', $metricName, $swooleKey);
-                $lines[] = sprintf('# TYPE %s gauge', $metricName);
-                $lines[] = sprintf('%s %d', $metricName, (int) $stats[$swooleKey]);
+        foreach (self::SERVER_METRICS as $key => [$name, $type, $help]) {
+            if (!isset($stats[$key])) {
+                continue;
             }
+            $lines[] = "# HELP $name $help";
+            $lines[] = "# TYPE $name $type";
+            $lines[] = "$name {$stats[$key]}";
         }
     }
 
