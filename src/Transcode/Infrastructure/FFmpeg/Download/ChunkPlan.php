@@ -48,7 +48,7 @@ final readonly class ChunkPlan
         return $this->frames() / $this->duration();
     }
 
-    /** @return array{constantRate: bool, chunks: list<array{index: int, start: int, frames: int, length: int, secondFields: int}>} */
+    /** @return array{constantRate: bool, chunks: list<array{index: int, start: int, frames: int, length: int, secondFields: int, sourceBytes: int}>} */
     public function jsonSerialize(): array
     {
         return [
@@ -75,6 +75,7 @@ final readonly class ChunkPlan
             $chunk['frames'] ?? 0,
             $chunk['length'] ?? 0,
             $chunk['secondFields'] ?? 0,
+            $chunk['sourceBytes'] ?? 0,
         ), array_values($chunks)), $plan['constantRate']);
     }
 }

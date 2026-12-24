@@ -68,6 +68,25 @@ final class ChunkPlannerTest extends TestCase
         self::assertSame(6, new ChunkPlanner()->fromPacketIndex(explode("\n", $index))->frames(), 'Without an origin, times count from the container start.');
     }
 
+    public function testAChunkHoldsTheSourceBytesOfItsFramesInWhateverOrderTheyAreCoded(): void
+    {
+        // The frame at 80 ms is coded after the second chunk's keyframe, and the last packet carries no time.
+        $index = <<<'INDEX'
+            packet|pts=0|dts=-40|duration_time=0.040000|size=1000|flags=K__
+            packet|pts=40|dts=0|duration_time=0.040000|size=200|flags=___
+            packet|pts=120|dts=40|duration_time=0.040000|size=3000|flags=K__|side_datum/side_data_type=New extradata
+            packet|pts=80|dts=80|duration_time=0.040000|size=30|flags=___
+            packet|pts=160|dts=120|duration_time=0.040000|size=400|flags=___
+            packet|pts=N/A|dts=N/A|duration_time=0.040000|size=5|flags=___
+            stream|time_base=1/1000|
+            format|start_time=0.000000|
+            INDEX;
+
+        $plan = new ChunkPlanner(chunkSeconds: 0.08, tailChunkSeconds: 0.04)->fromPacketIndex(explode("\n", $index), frameRate: 25.0);
+
+        self::assertSame([[3, 1230], [2, 3405]], array_map(static fn (Chunk $chunk): array => [$chunk->frames, $chunk->sourceBytes], $plan->chunks));
+    }
+
     public function testAConstantRatesChunksLastWholeFramesThoughTheirTimesAreRounded(): void
     {
         // Matroska rounds 23.976 fps to the millisecond; a keyframe every second.

@@ -26,11 +26,11 @@ final class SampleEncoderTest extends TestCase
         $samples = SampleEncoder::samples(self::index($seconds), 'sha256:title');
 
         self::assertCount($count, $samples);
-        foreach ($samples as $position => ['chunk' => $chunk, 'sourceBytes' => $bytes]) {
+        foreach ($samples as $position => $chunk) {
             self::assertSame($position, $chunk->index);
             self::assertSame(0, $chunk->start % 2_000_000, 'A sample starts at a keyframe.');
             self::assertSame(96, $chunk->frames, 'A sample holds 4 s of whole groups of pictures.');
-            self::assertSame(2 * 48_000, $bytes, 'A sample counts the source bytes of its groups.');
+            self::assertSame(2 * 48_000, $chunk->sourceBytes, 'A sample counts the source bytes of its groups.');
         }
     }
 
@@ -40,7 +40,7 @@ final class SampleEncoderTest extends TestCase
         $samples = SampleEncoder::samples($index, 'sha256:title');
         $spacing = 120 * 60 * 1_000_000 / 48;
 
-        foreach ($samples as $position => ['chunk' => $chunk]) {
+        foreach ($samples as $position => $chunk) {
             self::assertGreaterThanOrEqual($position * $spacing - 2_000_000, $chunk->start);
             self::assertLessThan(($position + 1) * $spacing, $chunk->start + 4_000_000);
         }
@@ -53,7 +53,7 @@ final class SampleEncoderTest extends TestCase
         $samples = SampleEncoder::samples(self::index(60), 'sha256:short');
 
         self::assertCount(15, $samples);
-        $frames = array_map(static fn (array $sample): int => $sample['chunk']->frames, $samples) |> array_sum(...);
+        $frames = array_map(static fn (Chunk $sample): int => $sample->frames, $samples) |> array_sum(...);
         self::assertSame(60 * 24, $frames);
     }
 
@@ -63,7 +63,7 @@ final class SampleEncoderTest extends TestCase
         $samples = SampleEncoder::samples(self::index(30 * 60), 'sha256:disc', $entries);
 
         self::assertNotSame([], $samples);
-        foreach ($samples as ['chunk' => $chunk]) {
+        foreach ($samples as $chunk) {
             self::assertContains($chunk->start, $entries);
         }
         self::assertCount(count(array_unique(self::starts($samples))), $samples);
@@ -83,11 +83,11 @@ final class SampleEncoderTest extends TestCase
     }
 
     /**
-     * @param list<array{chunk: Chunk, sourceBytes: int}> $samples
+     * @param list<Chunk> $samples
      * @return list<int>
      */
     private static function starts(array $samples): array
     {
-        return array_map(static fn (array $sample): int => $sample['chunk']->start, $samples);
+        return array_map(static fn (Chunk $sample): int => $sample->start, $samples);
     }
 }

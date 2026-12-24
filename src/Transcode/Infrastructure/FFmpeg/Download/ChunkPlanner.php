@@ -71,7 +71,7 @@ final readonly class ChunkPlanner
         $index = $workDirectory . '/packets.txt';
         $command = [
             $this->ffprobePath, '-v', 'error', '-select_streams', 'V:0',
-            '-show_entries', 'stream=time_base:format=start_time:packet=pts,dts,duration_time,flags',
+            '-show_entries', 'stream=time_base:format=start_time:packet=pts,dts,duration_time,size,flags',
             '-of', 'compact', '-o', $index,
             ...FFmpegArguments::videoSourceClause($source),
         ];
@@ -100,8 +100,8 @@ final readonly class ChunkPlanner
 
     /**
      * @param iterable<string> $index the lines of ffprobe's compact listing of the stream's time base, the
-     *                                container's start time and each packet's pts, dts, duration and flags; a
-     *                                packet without a pts is placed at its dts
+     *                                container's start time and each packet's pts, dts, duration, size and
+     *                                flags; a packet without a pts is placed at its dts. It can be iterated again.
      * @param ?list<int> $entries the positions a chunk may start at, in microseconds, or null for any keyframe
      * @param float $frameRate the frame rate the source states, zero when unknown
      */
@@ -116,7 +116,7 @@ final readonly class ChunkPlanner
         // Read line by line into integer lists: a feature's index holds hundreds of thousands of packets.
         // A section may end in a separator or list side data after the requested fields.
         foreach ($index as $line) {
-            if (preg_match('/^packet\|pts=(-?\d+|N\/A)\|dts=(-?\d+|N\/A)(?:\|duration_time=([\d.]+|N\/A))?\|flags=([A-Z_]+)(?:\||$)/', $line, $packet) === 1) {
+            if (preg_match('/^packet\|pts=(-?\d+|N\/A)\|dts=(-?\d+|N\/A)(?:\|duration_time=([\d.]+|N\/A))?(?:\|size=\d+)?\|flags=([A-Z_]+)(?:\||$)/', $line, $packet) === 1) {
                 $timestamp = $packet[1] === 'N/A' ? $packet[2] : $packet[1];
                 $field = $frameRate > 0.0 && (float) $packet[3] > 0.0 && (float) $packet[3] * $frameRate <= self::LONGEST_FIELD;
                 $secondField = $field && $firstField;
@@ -143,13 +143,47 @@ final readonly class ChunkPlanner
         }
         $origin = (int) round(($sourceTimestampOrigin ?? $startTime) * 1_000_000);
 
-        return $this->fromTimes(
+        $plan = $this->fromTimes(
             self::microseconds($timestamps, $timeBase, $origin),
             self::microseconds($keyframeTimestamps, $timeBase, $origin),
             $entries,
             $frameRate,
             self::microseconds($secondFieldTimestamps, $timeBase, $origin),
         );
+
+        return self::withSourceBytes($plan, $index, $timeBase, $origin);
+    }
+
+    /**
+     * The plan with the bytes its chunks' packets take in the source, from a second pass over the listing.
+     *
+     * @param iterable<string> $index
+     * @param array{int, int} $timeBase
+     */
+    private static function withSourceBytes(ChunkPlan $plan, iterable $index, array $timeBase, int $origin): ChunkPlan
+    {
+        $starts = array_map(static fn (Chunk $chunk): int => $chunk->start, $plan->chunks);
+        $bytes = array_fill(0, count($starts), 0);
+        $chunk = 0;
+        foreach ($index as $line) {
+            if (preg_match('/^packet\|pts=(-?\d+|N\/A)\|dts=(-?\d+|N\/A)\|.*?size=(\d+)\|/', $line, $packet) !== 1) {
+                continue;
+            }
+            $timestamp = $packet[1] === 'N/A' ? $packet[2] : $packet[1];
+            if ($timestamp !== 'N/A') {
+                $time = self::microsecond((int) $timestamp, $timeBase, $origin);
+                // Packets come in decode order, so a time lies in the last packet's chunk or beside it.
+                while (isset($starts[$chunk + 1]) && $time >= $starts[$chunk + 1]) {
+                    $chunk++;
+                }
+                while ($chunk > 0 && $time < $starts[$chunk]) {
+                    $chunk--;
+                }
+            }
+            $bytes[$chunk] += (int) $packet[3];
+        }
+
+        return new ChunkPlan(array_map(static fn (Chunk $planned): Chunk => $planned->withSourceBytes($bytes[$planned->index]), $plan->chunks), $plan->constantRate);
     }
 
     /**

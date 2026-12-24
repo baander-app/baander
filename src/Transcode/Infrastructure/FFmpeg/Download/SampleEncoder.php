@@ -53,10 +53,10 @@ final readonly class SampleEncoder
     }
 
     /**
-     * The samples of a source, each a chunk of its frames with the bytes those frames take in the source.
+     * The samples of a source, each a chunk of its frames.
      *
      * @param ?list<int> $entries the positions a sample may start at, in microseconds, or null for any keyframe
-     * @return list<array{chunk: Chunk, sourceBytes: int}>
+     * @return list<Chunk>
      */
     public static function samples(SourceVideoIndex $index, string $contentHash, ?array $entries = null): array
     {
@@ -89,7 +89,7 @@ final readonly class SampleEncoder
             } while (isset($groups[$group]) && $groups[$group]['start'] - $start[1] < $length);
             // Past the last frame, a sample needs no end.
             $end = $groups[$group]['start'] ?? $index->end + 1_000_000;
-            $samples[] = ['chunk' => new Chunk(count($samples), $start[0], $frames, $end - $start[1]), 'sourceBytes' => $bytes];
+            $samples[] = new Chunk(count($samples), $start[0], $frames, $end - $start[1], sourceBytes: $bytes);
             $free = $groups[$group]['start'] ?? PHP_INT_MAX;
         }
 
@@ -122,22 +122,21 @@ final readonly class SampleEncoder
         ], JSON_THROW_ON_ERROR));
         $records = self::records($directory, $settings);
         $count = count($samples);
-        foreach ($samples as $sample) {
-            $chunk = $sample['chunk'];
+        foreach ($samples as $chunk) {
             $recorded = $chunk->jsonSerialize();
             if (($records[$chunk->index]['chunk'] ?? null) !== $recorded) {
                 $measured = $this->sample($video, $chunk, $rate, $model, $scoring, $directory, $monitor, $threads);
                 if ($measured === null) {
                     return null;
                 }
-                $records[$chunk->index] = ['chunk' => $recorded, 'sourceBytes' => $sample['sourceBytes'], ...$measured];
+                $records[$chunk->index] = ['chunk' => $recorded, ...$measured];
                 self::save($directory, $settings, $records);
             }
             $monitor->progress(OfflineEncodeStage::Sampling, intdiv(100 * ($chunk->index + 1), $count));
         }
         $records = array_intersect_key($records, $samples);
         $encoded = array_sum(array_column($records, 'bytes'));
-        $source = array_sum(array_column($records, 'sourceBytes'));
+        $source = array_sum(array_map(static fn (Chunk $sample): int => $sample->sourceBytes, $samples));
 
         return new SampleMeasurement(
             max(1, (int) round($index->bytes * $encoded / max(1, $source))),
@@ -181,7 +180,7 @@ final readonly class SampleEncoder
         }
     }
 
-    /** @return array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int}, sourceBytes: int, bytes: int, scores: list<float>}> */
+    /** @return array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int, sourceBytes: int}, bytes: int, scores: list<float>}> */
     private static function records(string $directory, string $settings): array
     {
         $json = @file_get_contents($directory . '/' . self::RECORDS);
@@ -191,11 +190,11 @@ final readonly class SampleEncoder
             return [];
         }
 
-        /** @var array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int}, sourceBytes: int, bytes: int, scores: list<float>}> */
+        /** @var array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int, sourceBytes: int}, bytes: int, scores: list<float>}> */
         return is_array($data) && ($data['settings'] ?? null) === $settings && is_array($data['samples'] ?? null) ? $data['samples'] : [];
     }
 
-    /** @param array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int}, sourceBytes: int, bytes: int, scores: list<float>}> $records */
+    /** @param array<int, array{chunk: array{index: int, start: int, frames: int, length: int, secondFields: int, sourceBytes: int}, bytes: int, scores: list<float>}> $records */
     private static function save(string $directory, string $settings, array $records): void
     {
         $json = json_encode(['settings' => $settings, 'samples' => $records], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);

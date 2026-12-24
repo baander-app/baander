@@ -13,11 +13,14 @@ use InvalidArgumentException;
  *
  * The video budget is the target less a margin, the audio files, the other tracks and what the
  * joined file's index adds. Each chunk takes the budget its closed chunks left, in proportion to its
- * duration times its sample complexity, so a chunk that overshoots lowers the chunks after it. Every
- * answer follows from the plan, the closed chunks' bytes and the measured non-video bytes alone, so a
- * resumed download recomputes it. A chunk's rate stays between FLOOR and CEILING times an average:
- * the floor keeps a starved chunk encodable, and the ceiling bounds the peak rate the codec level is
- * pinned for.
+ * weight, so a chunk that overshoots lowers the chunks after it. Every answer follows from the plan,
+ * the closed chunks' bytes and the measured non-video bytes alone, so a resumed download recomputes it.
+ * A chunk's rate stays between FLOOR and CEILING times an average: the floor keeps a starved chunk
+ * encodable, and the ceiling bounds the peak rate the codec level is pinned for.
+ *
+ * The weights make a chunk's rate follow the square root of its source's rate, about as the size of a
+ * constant-quality encode does. Weighed by duration alone, closing credits take a share they cannot
+ * spend, and no later chunk is left to spend it.
  *
  * A file in the size mode that ends more than SIZE_TOLERANCE over its target encodes its last chunk
  * again, lower, up to RETRIES times, then fails with `target_exceeded`. A file in the bitrate mode that
@@ -57,13 +60,14 @@ final readonly class DownloadRateControl
 
     private int $ceiling;
 
+    /** Whether the plan holds the source bytes of every chunk; without them a chunk weighs its duration. */
+    private bool $weighsSource;
+
     /**
      * @param int $target the average rate in bits per second in the bitrate mode, the file size in bytes in the size mode
      * @param float $frameRate the video's frames per second over its whole length
      * @param list<array{bytes: int, frames: int}> $audio each audio track's file size and packet count
      * @param int $otherBytes the subtitle tracks, the chapters, the tags and the cover art
-     * @param array<int, float> $complexity by chunk index, the bits a second of the chunk needs relative to the
-     *                                      others, from a sample estimate; a chunk not listed takes 1
      * @param ?int $highestBitrate the highest average rate the encoder and the codec's levels allow a chunk, in bits
      *                             per second; a target above it gives a file smaller than the target
      */
@@ -74,13 +78,13 @@ final readonly class DownloadRateControl
         float $frameRate,
         array $audio,
         int $otherBytes = 0,
-        private array $complexity = [],
         ?int $highestBitrate = null,
     ) {
         if ($mode === DownloadRateMode::Quality || $target < 1 || !is_finite($frameRate) || $frameRate <= 0.0) {
             throw new InvalidArgumentException('A video budget needs a positive rate or size and the frame rate.');
         }
         $frames = $plan->frames();
+        $this->weighsSource = array_all($plan->chunks, static fn (Chunk $chunk): bool => $chunk->sourceBytes > 0);
         $this->targetBytes = $mode === DownloadRateMode::Bitrate ? (int) round($target * $frames / $frameRate / 8) : $target;
         $index = self::indexBytes($frames, $audio);
         $audioBytes = array_sum(array_column($audio, 'bytes'));
@@ -200,6 +204,6 @@ final readonly class DownloadRateControl
 
     private function weight(Chunk $chunk): float
     {
-        return $chunk->seconds() * ($this->complexity[$chunk->index] ?? 1.0);
+        return $this->weighsSource ? sqrt($chunk->sourceBytes * $chunk->seconds()) : $chunk->seconds();
     }
 }

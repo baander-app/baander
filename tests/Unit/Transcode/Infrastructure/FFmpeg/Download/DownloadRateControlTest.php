@@ -98,22 +98,32 @@ final class DownloadRateControlTest extends TestCase
         self::assertGreaterThan($first->bitrate, $second->bitrate);
     }
 
-    public function testSampleComplexityWeightsTheChunksShares(): void
+    public function testAChunksRateFollowsTheSquareRootOfItsSourcesRate(): void
     {
-        $control = self::control(DownloadRateMode::Size, self::TARGET_BYTES, complexity: [0 => 1.5, 1 => 0.5]);
-        $chunks = self::plan()->chunks;
+        $plan = self::plan([9_000_000, 1_000_000, 4_000_000, 4_000_000, 4_000_000]);
+        $control = self::control(DownloadRateMode::Size, self::TARGET_BYTES, plan: $plan);
 
-        [$hard, $easy, $plain] = array_map(static fn (Chunk $chunk): ?int => $control->chunkRate($chunk, $chunks, 0)->bitrate, array_slice($chunks, 0, 3));
+        [$hard, $easy, $plain] = array_map(static fn (Chunk $chunk): ?int => $control->chunkRate($chunk, $plan->chunks, 0)->bitrate, array_slice($plan->chunks, 0, 3));
 
-        self::assertSame(self::rate(self::VIDEO_BUDGET * 8 / 600 * 1.5), $hard, 'Weights 1.5, 0.5, 1, 1 and 1 sum to the plan\'s five chunks.');
+        self::assertSame(self::rate(self::VIDEO_BUDGET * 8 / 600 * 1.5), $hard, 'Weights 3, 1, 2, 2 and 2 average 2.');
         self::assertSame(self::rate(self::VIDEO_BUDGET * 8 / 600 * 0.5), $easy);
         self::assertSame(self::rate(self::VIDEO_BUDGET * 8 / 600), $plain);
     }
 
+    public function testAPlanWithoutEveryChunksSourceBytesWeighsDurations(): void
+    {
+        $plan = self::plan([9_000_000, 0, 4_000_000, 4_000_000, 4_000_000]);
+
+        $rate = self::control(DownloadRateMode::Size, self::TARGET_BYTES, plan: $plan)->chunkRate($plan->chunks[0], $plan->chunks, 0);
+
+        self::assertSame(self::rate(self::VIDEO_BUDGET * 8 / 600), $rate->bitrate);
+    }
+
     public function testAChunksRateStaysBetweenTheFloorAndTheCeilingTheDeclaredPeakHolds(): void
     {
-        $control = self::control(DownloadRateMode::Size, self::TARGET_BYTES, complexity: [0 => 20.0]);
-        $chunks = self::plan()->chunks;
+        $plan = self::plan([400_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000]);
+        $control = self::control(DownloadRateMode::Size, self::TARGET_BYTES, plan: $plan);
+        $chunks = $plan->chunks;
 
         $ceiling = $control->chunkRate($chunks[0], $chunks, 0);
         $floor = $control->chunkRate($chunks[4], [$chunks[4]], self::VIDEO_BUDGET);
@@ -274,20 +284,21 @@ final class DownloadRateControlTest extends TestCase
 
     /**
      * @param list<array{bytes: int, frames: int}> $audio
-     * @param array<int, float> $complexity
+     * @param ?ChunkPlan $plan five chunks of unmeasured source bytes unless given
      */
     private static function control(
         DownloadRateMode $mode,
         int $target,
         array $audio = [['bytes' => 4_800_000, 'frames' => 28_125]],
-        array $complexity = [],
+        ?ChunkPlan $plan = null,
     ): DownloadRateControl {
-        return new DownloadRateControl($mode, $target, self::plan(), 24.0, $audio, 200_000, $complexity);
+        return new DownloadRateControl($mode, $target, $plan ?? self::plan(), 24.0, $audio, 200_000);
     }
 
-    private static function plan(): ChunkPlan
+    /** @param array{int, int, int, int, int} $sourceBytes by chunk */
+    private static function plan(array $sourceBytes = [0, 0, 0, 0, 0]): ChunkPlan
     {
-        return new ChunkPlan(array_map(static fn (int $index): Chunk => new Chunk($index, $index * 120_000_000, self::CHUNK_FRAMES, 120_000_000), range(0, 4)));
+        return new ChunkPlan(array_map(static fn (int $index): Chunk => new Chunk($index, $index * 120_000_000, self::CHUNK_FRAMES, 120_000_000, sourceBytes: $sourceBytes[$index]), range(0, 4)));
     }
 
     private static function rate(float $bitsPerSecond): int

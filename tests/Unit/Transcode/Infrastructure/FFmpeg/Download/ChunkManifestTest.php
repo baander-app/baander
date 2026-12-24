@@ -126,7 +126,7 @@ final class ChunkManifestTest extends TestCase
 
     private static function plan(): ChunkPlan
     {
-        return new ChunkPlan([new Chunk(0, 0, 2880, 120_120_000), new Chunk(1, 120_120_000, 2880, 120_120_000), new Chunk(2, 240_240_000, 720, 30_030_000)]);
+        return new ChunkPlan([new Chunk(0, 0, 2880, 120_120_000), new Chunk(1, 120_120_000, 2880, 120_120_000), new Chunk(2, 240_240_000, 720, 30_030_000, sourceBytes: 5_000_000)]);
     }
 
     /**
