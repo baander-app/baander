@@ -9,7 +9,9 @@ use App\Radio\Domain\Model\StarredStation\StarredStationState;
 use App\Radio\Domain\Repository\StarredStation\StarredStationRepositoryInterface;
 use App\Radio\Infrastructure\Doctrine\Entity\RadioStationEntity;
 use App\Radio\Infrastructure\Doctrine\Entity\StarredStationEntity;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class StarredStationDoctrineRepository implements StarredStationRepositoryInterface
@@ -49,7 +51,11 @@ final class StarredStationDoctrineRepository implements StarredStationRepository
     {
         $entity = $this->findEntityOrCreate($starred);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->flush();
+        } catch (UniqueConstraintViolationException $violation) {
+            throw new ConflictException('Station already starred.', previous: $violation);
+        }
     }
 
     public function remove(StarredStation $starred): void

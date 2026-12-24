@@ -70,7 +70,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51537793341 on `f4e14f82e` (2026-12-24). Open:
+The last run that passed every job is 51586595233 on `c6c47954f` (2026-12-24). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -79,7 +79,8 @@ The last run that passed every job is 51537793341 on `f4e14f82e` (2026-12-24). O
   digest that `qt-client-quality` and `qt-release.yaml` pin has to be renewed or mirrored
   before March 2027.
 - GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the Client
-  core workflow in run 51345124436, so its run counts as failed although no check did.
+  core workflow in runs 51345124436 and 51576407584, so the run counts as failed although no
+  check did.
 
 Open from earlier runs:
 
@@ -1022,14 +1023,6 @@ stays open for its hardware checks. Open:
   - About 29 operations answer 200 with a `data`-wrapped body while their schema shows
     it flat (a heuristic count over the controllers). A static check of each
     controller's return statement against its schema would keep them aligned.
-  - The schemas of `GET /api/webhooks/` and `PUT /api/webhooks/{id}` leave out
-    `category_filter`, `created_at` and `updated_at`.
-  - `DELETE /api/radio/starred/{id}` for a station that is not starred answers 500
-    (`StarredStationService::unstar` throws a plain `RuntimeException`); only 204 and
-    401 are documented.
-  - Two concurrent duplicate star or subscribe requests both pass the existence check,
-    and the second insert's unique violation answers 500; a sequential duplicate
-    answers 409.
 - Open policy questions: playback snapshots expose UUIDs despite public-ID payloads;
   the database-rotation `pooler-credentials` procedure is source-derived and undrilled.
 - The operator manual's checks did not deploy, scan user media, rotate secrets,

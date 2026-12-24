@@ -15,7 +15,6 @@ use App\Radio\Application\Port\RadioPublicIdentityInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
-use RuntimeException;
 
 final class CountrySubscriptionService implements CountrySubscriptionPortInterface
 {
@@ -85,11 +84,9 @@ final class CountrySubscriptionService implements CountrySubscriptionPortInterfa
     {
         $subscription = $this->repository->findByUserAndSourceAndCountry($userId, $sourceId, $countryCode);
 
-        if ($subscription === null) {
-            throw new RuntimeException('Not subscribed to this country.');
+        if ($subscription !== null) {
+            $this->repository->remove($subscription);
         }
-
-        $this->repository->remove($subscription);
     }
 
     public function listAvailableCountries(): array

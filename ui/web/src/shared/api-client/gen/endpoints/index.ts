@@ -7281,6 +7281,23 @@ export interface NotificationResource {
   createdAt: string;
 }
 
+export interface WebhookResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  url: string;
+  /**
+     * The notification categories delivered; null delivers every category
+     * @nullable
+     */
+  category_filter: string[] | null;
+  created_at: string;
+  updated_at: string;
+}
+
 /**
  * What the party plays: videos in a watch party, songs in a jam
  */
@@ -13246,18 +13263,8 @@ export type DeletePushUnsubscribeBody = {
   endpoint: string;
 };
 
-export type GetWebhookIndex200DataItem = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-  url?: string;
-};
-
 export type GetWebhookIndex200 = {
-  data?: GetWebhookIndex200DataItem[];
+  data: WebhookResource[];
 };
 
 export type PostWebhookCreateBody = {
@@ -13307,18 +13314,8 @@ export type PutWebhookUpdateBody = {
   category_filter?: string[] | null;
 };
 
-export type PutWebhookUpdate200Data = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-  url?: string;
-};
-
 export type PutWebhookUpdate200 = {
-  data?: PutWebhookUpdate200Data;
+  data: WebhookResource;
 };
 
 export type PostWebhookRotateSecret200DataSigningVersion = typeof PostWebhookRotateSecret200DataSigningVersion[keyof typeof PostWebhookRotateSecret200DataSigningVersion];

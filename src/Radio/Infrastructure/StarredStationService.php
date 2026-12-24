@@ -12,7 +12,6 @@ use App\Radio\Application\Port\RadioPublicIdentityInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
-use RuntimeException;
 
 final class StarredStationService implements StarredStationPortInterface
 {
@@ -48,11 +47,9 @@ final class StarredStationService implements StarredStationPortInterface
     {
         $starred = $this->repository->findByUserIdAndStationId($userId, $stationId);
 
-        if ($starred === null) {
-            throw new RuntimeException('Station not starred.');
+        if ($starred !== null) {
+            $this->repository->remove($starred);
         }
-
-        $this->repository->remove($starred);
     }
 
     /**

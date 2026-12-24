@@ -55,20 +55,10 @@ final class WebhookController
                         properties: [
                             'data' => new OA\Schema(
                                 type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'publicId' => new OA\Schema(
-                                            type: 'string',
-                                            minLength: PublicId::LENGTH,
-                                            maxLength: PublicId::LENGTH,
-                                            pattern: PublicId::SCHEMA_PATTERN,
-                                        ),
-                                        'url' => new OA\Schema(type: 'string'),
-                                    ],
-                                ),
+                                items: new OA\Schema(ref: WebhookResource::class),
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -229,19 +219,9 @@ final class WebhookController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'publicId' => new OA\Schema(
-                                        type: 'string',
-                                        minLength: PublicId::LENGTH,
-                                        maxLength: PublicId::LENGTH,
-                                        pattern: PublicId::SCHEMA_PATTERN,
-                                    ),
-                                    'url' => new OA\Schema(type: 'string'),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: WebhookResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

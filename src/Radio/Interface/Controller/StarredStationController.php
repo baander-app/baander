@@ -183,10 +183,17 @@ final class StarredStationController
             ),
         ],
         responses: [
-            new OA\Response(response: '204', description: 'Station unstarred'),
+            new OA\Response(response: '204', description: 'The caller has no star on the station, whether or not there was one'),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'Radio station not found',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

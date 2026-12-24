@@ -9,8 +9,10 @@ use App\Radio\Domain\Model\CountrySubscription\CountrySubscriptionState;
 use App\Radio\Domain\Repository\CountrySubscription\CountrySubscriptionRepositoryInterface;
 use App\Radio\Infrastructure\Doctrine\Entity\CountrySubscriptionEntity;
 use App\Radio\Infrastructure\Doctrine\Entity\RadioSourceEntity;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class CountrySubscriptionDoctrineRepository implements CountrySubscriptionRepositoryInterface
@@ -65,7 +67,11 @@ final class CountrySubscriptionDoctrineRepository implements CountrySubscription
         $entity = $this->findEntityOrCreate($subscription);
         $this->syncToEntity($subscription, $entity);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->flush();
+        } catch (UniqueConstraintViolationException $violation) {
+            throw new ConflictException('Already subscribed to this country.', previous: $violation);
+        }
     }
 
     public function remove(CountrySubscription $subscription): void

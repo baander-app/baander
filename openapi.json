@@ -21620,21 +21620,13 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "publicId": {
-                                                        "type": "string",
-                                                        "minLength": 21,
-                                                        "maxLength": 21,
-                                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                    },
-                                                    "url": {
-                                                        "type": "string"
-                                                    }
-                                                }
+                                                "$ref": "#/components/schemas/WebhookResource"
                                             }
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -21826,20 +21818,12 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "publicId": {
-                                                    "type": "string",
-                                                    "minLength": 21,
-                                                    "maxLength": 21,
-                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                },
-                                                "url": {
-                                                    "type": "string"
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/WebhookResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -26815,6 +26799,16 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "description": "Not subscribed to the country",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -27705,10 +27699,20 @@
                 ],
                 "responses": {
                     "204": {
-                        "description": "Station unstarred"
+                        "description": "The caller has no star on the station, whether or not there was one"
                     },
                     "401": {
                         "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Radio station not found",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -47795,6 +47799,43 @@
                     "party",
                     "isRead",
                     "createdAt"
+                ]
+            },
+            "WebhookResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "category_filter": {
+                        "type": "array",
+                        "description": "The notification categories delivered; null delivers every category",
+                        "nullable": true,
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "url",
+                    "category_filter",
+                    "created_at",
+                    "updated_at"
                 ]
             },
             "PartyOverviewResource": {

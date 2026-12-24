@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Radio;
 
+use App\Radio\Application\Port\RadioPublicIdentityInterface;
+use App\Radio\Application\Port\StationSyncPortInterface;
+use App\Radio\Domain\Model\CountrySubscription\CountrySubscription;
 use App\Radio\Domain\Model\RadioSource\RadioSource;
+use App\Radio\Domain\Repository\CountrySubscription\CountrySubscriptionRepositoryInterface;
 use App\Radio\Domain\Repository\RadioSource\RadioSourceRepositoryInterface;
 use App\Radio\Domain\ValueObject\SyncConfig;
+use App\Radio\Infrastructure\CountrySubscriptionService;
+use App\Shared\Application\Exception\ConflictException;
 use App\Tests\Functional\TestCase;
 
 final class CountrySubscriptionControllerTest extends TestCase
@@ -44,6 +50,26 @@ final class CountrySubscriptionControllerTest extends TestCase
 
         self::assertSame(409, $error['error']['code']);
         self::assertSame('Already subscribed to this country.', $error['error']['message']);
+    }
+
+    public function testTheLoserOfTwoConcurrentSubscriptionsGetsAConflict(): void
+    {
+        $container = static::getContainer();
+        $user = $this->createTestUser();
+        $source = $this->source();
+        $container->get(CountrySubscriptionRepositoryInterface::class)->save(CountrySubscription::create($user->getId(), $source->getId(), 'DK'));
+        $beforeTheOtherCommit = $this->createStub(CountrySubscriptionRepositoryInterface::class);
+        $beforeTheOtherCommit->method('findByUserAndSourceAndCountry')->willReturn(null);
+        $beforeTheOtherCommit->method('save')->willReturnCallback($container->get(CountrySubscriptionRepositoryInterface::class)->save(...));
+
+        $this->expectException(ConflictException::class);
+
+        new CountrySubscriptionService(
+            $beforeTheOtherCommit,
+            $container->get(RadioPublicIdentityInterface::class),
+            $container->get(RadioSourceRepositoryInterface::class),
+            $this->createStub(StationSyncPortInterface::class),
+        )->subscribe($user->getId(), $source->getId(), 'DK');
     }
 
     private function source(): RadioSource

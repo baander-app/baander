@@ -6,12 +6,35 @@ namespace App\Notification\Interface\Resource;
 
 use App\Notification\Application\DTO\IssuedWebhookSecret;
 use App\Notification\Application\DTO\WebhookView;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
+use OpenApi\Spec as OA;
 
 /**
  * A webhook as the webhook API and the app:webhook:* commands print it. Only the payloads of
  * creation and rotation carry the plain secret, because only those use cases issue one.
  */
+#[OA\Schema(
+    type: 'object',
+    properties: [
+        'publicId' => new OA\Schema(
+            type: 'string',
+            minLength: PublicId::LENGTH,
+            maxLength: PublicId::LENGTH,
+            pattern: PublicId::SCHEMA_PATTERN,
+        ),
+        'url' => new OA\Schema(type: 'string'),
+        'category_filter' => new OA\Schema(
+            description: 'The notification categories delivered; null delivers every category',
+            type: 'array',
+            nullable: true,
+            items: new OA\Schema(type: 'string'),
+        ),
+        'created_at' => new OA\Schema(type: 'string', format: 'date-time'),
+        'updated_at' => new OA\Schema(type: 'string', format: 'date-time'),
+    ],
+    required: ['publicId', 'url', 'category_filter', 'created_at', 'updated_at'],
+)]
 final class WebhookResource extends AbstractResource
 {
     public static function from(mixed $source): array

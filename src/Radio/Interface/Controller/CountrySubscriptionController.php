@@ -179,6 +179,13 @@ final class CountrySubscriptionController
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
+            new OA\Response(
+                response: '404',
+                description: 'Not subscribed to the country',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
         ],
     )]
     #[Route('/{countryCode}', name: 'unsubscribe', methods: ['DELETE'])]
