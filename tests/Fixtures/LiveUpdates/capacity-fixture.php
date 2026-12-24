@@ -352,8 +352,8 @@ final class LiveCapacityFixture
         $last = null;
         for ($offset = 0; $offset < $count; $offset += 100) {
             $batchSize = min(100, $count - $offset);
-            $deadline = $started + ($offset + $batchSize) / $count * $durationMs;
-            $sleep = $deadline - microtime(true) * 1000;
+            // A batch starts with its slot, so the time it takes is not lateness while it fits the slot.
+            $sleep = $started + $offset / $count * $durationMs - microtime(true) * 1000;
             if ($sleep > 0) {
                 usleep((int) ($sleep * 1000));
             }

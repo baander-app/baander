@@ -209,7 +209,7 @@ const OUTAGE_STORE_MODULE = '/src/shared/live/outage-store.ts'
  * deleted or recreated, and importing the bare path would then load a separate copy that never
  * sees the application's state, so a check reading it could pass without observing anything.
  */
-async function appModuleUrl(page: Page, path: string): Promise<string> {
+export async function appModuleUrl(page: Page, path: string): Promise<string> {
   return page.evaluate((modulePath) => {
     const urls = [...new Set(performance.getEntriesByType('resource')
       .map(entry => entry.name)

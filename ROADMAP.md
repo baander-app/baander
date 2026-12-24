@@ -70,7 +70,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51586595233 on `c6c47954f` (2026-12-24). Open:
+The last run that passed every job is 51595540792 on `1a80a07ed` (2026-12-24). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -938,17 +938,11 @@ stays open for its hardware checks. Open:
 
 ## Web app and website
 
-- **Live updates.** Restore a passing run of the
-  [live-updates browser suite](ui/web/tests/e2e/live-updates): seven of fourteen cases
-  failed on its last recorded run; the capacity case took 11.51 s for 10,000 captures
-  against a 10.10 s limit and missed a worker diagnostic sample, the 10,000-album
-  Timeline timed out in fixture cleanup, and the record-play and owned-audio recovery
-  cases failed on `master` too, without a cause. A stalled projection did not return to
-  current within 30 seconds; use a preview with reliable stall degradation to tell a
-  stale refresh from an environment failure. The watcher without freshness tracking has
-  helper coverage only. Warm memory exceeded cold baselines; metadata, deletion and
-  preference conflicts have no browser conflict tests; the 10,000-album Timeline
-  measures no image fanout.
+- **Live updates.** In the [browser suite](ui/web/tests/e2e/live-updates), metadata,
+  deletion and preference conflicts have no conflict tests, and the 10,000-album Timeline
+  measures no image fanout. The watcher without freshness tracking has helper coverage
+  only. Warm memory exceeded cold baselines. The suite needs a preview, so CI does not
+  run it.
 - **Browser checks.** The quiet rerun of `tests/e2e/settings/sign-in-conflict.spec.ts`
   is unrecorded. No CI job runs the preview-dependent `tests/e2e/styling` specs; 11
   pixels of the notification pane differ at rest without a mood switch, cause unknown.

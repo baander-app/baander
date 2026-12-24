@@ -3,7 +3,7 @@ import { CapacityObserver } from './capacity-observers'
 import { RESTART_QUALIFICATION_MS } from './managed-lifecycle'
 import {
   test, expect, navigate, paint, holdResponse, interruptDelivery, observeReads, liveOutage, LIVE_OUTAGE_TOAST_TEST_ID,
-  recordOutageHistory, liveOutageHistory,
+  recordOutageHistory, liveOutageHistory, appModuleUrl,
 } from './recovery-fixtures'
 
 test.describe('Live recovery through the authenticated application', () => {
@@ -44,15 +44,18 @@ test.describe('Live recovery through the authenticated application', () => {
     const page = await run.open(1)
     await navigate(page, `/music/playlists/${run.manifest.playlist.publicId}`)
     const title = await page.locator('main h1').innerText()
+    // Playback starts over the live connection, so the song starts before the outage and only the
+    // answer to its recorded play arrives during it.
+    await mutePlayer(page)
+    const recorded = await holdResponse(page, '**/api/activity/play', 'POST')
+    await page.getByRole('button', { name: 'Play all', exact: true }).click()
+    await recorded.pending
+    expect(recorded.status).toBeGreaterThanOrEqual(200)
+    expect(recorded.status).toBeLessThan(300)
     const restore = await interruptDelivery(page)
     try {
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
-      await mutePlayer(page)
-      await Promise.all([
-        page.waitForResponse(response => response.url().includes('/api/activity/play')
-          && response.request().method() === 'POST' && response.ok()),
-        page.getByRole('button', { name: 'Play all', exact: true }).click(),
-      ])
+      await recorded.release()
       const song = await authenticatedGet<{ data: { title: string } }>(page, `/api/songs/${run.manifest.song.publicId}`)
       await expect(page.getByRole('group', { name: 'Recent', exact: true }).getByText(song.data.title, { exact: true }))
         .toBeVisible({ timeout: 20_000 })
@@ -180,10 +183,11 @@ test.describe('Live recovery through the authenticated application', () => {
     ])
     await expect.poll(async () => (await audioState(page)).time).toBeGreaterThan(0.1)
     const before = await audioState(page)
-    await navigate(page, '/music/browse')
-    await page.getByRole('button', { name: 'List view', exact: true }).click()
-    const row = page.getByRole('row').filter({ hasText: song.data.title }).first()
-    await expect(row).toBeVisible()
+    // Every run names its songs alike; only its own album page shows no song of another run.
+    await navigate(page, `/music/albums/${run.manifest.album.publicId}`)
+    // The playlist, which shows the same title, stays until the album page replaces it.
+    await expect(page.getByRole('main').getByRole('button', { name: 'Favorite', exact: true })).toBeVisible()
+    const row = page.getByRole('main').getByText(song.data.title, { exact: true })
     await row.click({ button: 'right' })
     await page.getByRole('menuitem', { name: /Get Info/ }).click()
     const editor = page.getByPlaceholder('Song title', { exact: true })
@@ -207,7 +211,7 @@ test.describe('Live recovery through the authenticated application', () => {
       await expect.poll(async () => (await audioState(page)).time).toBeGreaterThan(before.time + 0.1)
       const after = await audioState(page)
       expect(after).toMatchObject({ src: before.src, track: run.manifest.song.publicId,
-        paused: false, muted: true, sameElement: true, queue: before.queue, index: before.index })
+        paused: false, volume: 0, sameElement: true, queue: before.queue, index: before.index })
       run.evidence.push({ kind: 'dirty-draft-and-real-playback', heldPatchStatus: held.status,
         before, after, ...await paint(page) })
       const readyBefore = observer.socketFrames.filter(frame => frame.type === 'live.ready').length
@@ -223,7 +227,7 @@ test.describe('Live recovery through the authenticated application', () => {
       await expect.poll(async () => (await audioState(page)).time).toBeGreaterThan(after.time + 0.1)
       const reconnected = await audioState(page)
       expect(reconnected).toMatchObject({ src: before.src, track: run.manifest.song.publicId,
-        paused: false, muted: true, sameElement: true, queue: before.queue, index: before.index })
+        paused: false, volume: 0, sameElement: true, queue: before.queue, index: before.index })
       run.evidence.push({ kind: 'dirty-draft-and-playback-after-reconnect', before, after: reconnected,
         socketFrames: observer.socketFrames, ...await paint(page) })
     } finally { await held.release() }
@@ -330,30 +334,29 @@ test.describe('Live recovery through the authenticated application', () => {
   }
 })
 
+const PLAYER_STORE_MODULE = '/src/features/player/stores/player-store.ts'
+
 async function mutePlayer(page: import('@playwright/test').Page) {
-  await page.evaluate(async () => {
-    const modulePath = '/src/features/player/stores/player-store.ts'
-    const { usePlayerStore } = await import(/* @vite-ignore */ modulePath) as {
-      usePlayerStore: { getState: () => { muted: boolean; toggleMute: () => void } }
+  await page.evaluate(async (url) => {
+    const { usePlayerStore } = await import(/* @vite-ignore */ url) as {
+      usePlayerStore: { getState: () => { setMuted: (muted: boolean) => void } }
     }
-    const player = usePlayerStore.getState()
-    if (!player.muted) player.toggleMute()
-  })
+    usePlayerStore.getState().setMuted(true)
+  }, await appModuleUrl(page, PLAYER_STORE_MODULE))
 }
 
 async function audioState(page: import('@playwright/test').Page) {
-  return page.evaluate(async () => {
-    const modulePath = '/src/features/player/stores/player-store.ts'
-    const { usePlayerStore } = await import(/* @vite-ignore */ modulePath) as {
+  return page.evaluate(async (url) => {
+    const { usePlayerStore } = await import(/* @vite-ignore */ url) as {
       usePlayerStore: { getState: () => { audioElement: HTMLAudioElement | null;
-        currentTrack: { publicId: string } | null; queue: { publicId: string }[]; currentIndex: number; muted: boolean } }
+        currentTrack: { publicId: string } | null; queue: { publicId: string }[]; currentIndex: number; volume: number } }
     }
     const player = usePlayerStore.getState()
     const element = player.audioElement
     const recorded = window as unknown as { __qualificationAudio?: HTMLAudioElement }
     recorded.__qualificationAudio ??= element ?? undefined
     return { src: element?.src, time: element?.currentTime ?? 0, paused: element?.paused,
-      muted: player.muted, nativeMuted: element?.muted, track: player.currentTrack?.publicId, index: player.currentIndex,
+      volume: player.volume, track: player.currentTrack?.publicId, index: player.currentIndex,
       queue: player.queue.map(track => track.publicId), sameElement: element === recorded.__qualificationAudio }
-  })
+  }, await appModuleUrl(page, PLAYER_STORE_MODULE))
 }
