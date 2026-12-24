@@ -169,8 +169,10 @@ void EncodedSession::keep(const SignedStream &stream)
 
 void EncodedSession::waitForNextSign(const std::string &stage)
 {
+    const bool preparesSubtitle = stage == "preparing_subtitles";
+    if (preparesSubtitle) deadline_ = loop_.now() + kReadyTimeout;
     if (loop_.now() >= deadline_) return end(failure("start_timeout", "The server could not start this video in time."));
-    poll_.start(kPollInterval);
+    poll_.start(preparesSubtitle ? kSubtitlePollInterval : kPollInterval);
     events_.preparing(stage);
 }
 

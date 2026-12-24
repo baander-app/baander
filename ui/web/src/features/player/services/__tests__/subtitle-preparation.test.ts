@@ -61,15 +61,19 @@ describe('subtitle preparation retries', () => {
     expect(observer).not.toHaveBeenCalled()
   })
 
-  it('bounds a preparation that never becomes ready', async () => {
+  it('waits for a long preparation, asking less often after half a minute', async () => {
     vi.useFakeTimers()
     const operation = vi.fn().mockRejectedValue(pending())
-    const rejection = expect(retrySubtitlePreparation(operation, new AbortController().signal))
-      .rejects.toThrow('subtitle_preparation_pending')
-    await vi.advanceTimersByTimeAsync(30001)
-    await rejection
-    expect(operation.mock.calls.length).toBeLessThanOrEqual(16)
+    const result = retrySubtitlePreparation(operation, new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(operation).toHaveBeenCalledTimes(16)
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(operation).toHaveBeenCalledTimes(136)
+    operation.mockResolvedValue('ready')
+    await vi.advanceTimersByTimeAsync(5000)
+    await expect(result).resolves.toBe('ready')
   })
+
   it('returns a successful stale admission so its caller can retire the session', async () => {
     let resolve!: (value: { sessionId: string }) => void
     let current = true

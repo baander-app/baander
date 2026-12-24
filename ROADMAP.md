@@ -583,8 +583,8 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   at the first jump.
 - **Subtitles of a very large video.** Playback extracts a text track when it is first
   selected, and reads a Matroska film whole for it, once per track. A stream that has the
-  track drawn into its picture starts only after that. The web player gives up on it after
-  30 seconds and the client core after 90, although the extraction goes on.
+  track drawn into its picture starts only after that, which can take minutes. One pass
+  could extract every text track of the film.
 - **Lists.** The member's and the administrator's download lists have no pages.
 - **Web download pages.** `ui/web/src/features/downloads/` still holds the pages and the
   offline player that only the retired Electron app could show. They need a decision:

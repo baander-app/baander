@@ -217,6 +217,9 @@ again every second, and every five seconds after the first thirty waits, for as 
 the answer names that reason. Any other `503` is asked again up to 30 times and then
 reported as a failure. After the third wait the player says that the subtitles are being
 prepared. The film starts and plays on meanwhile, and the track appears when it is ready.
+A stream with the track drawn into its picture cannot start before the track is there. It
+waits in the stage `preparing_subtitles`, also without a limit, until the viewer chooses
+another track or turns subtitles off.
 
 The runtime keeps the source cursor and play/pause intent while replacing an
 audio or quality presentation. Its reported source cursor uses the retained

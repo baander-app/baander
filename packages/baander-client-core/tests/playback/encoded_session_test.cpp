@@ -125,6 +125,30 @@ TEST_CASE("a server that was too busy is asked for a first session again")
     CHECK(f.events == Events{"preparing awaiting_video_slot", "preparing ", "ready set-1"});
 }
 
+TEST_CASE("the time a worker takes for the drawn subtitle does not count against the start")
+{
+    Fixture f;
+    const auto preparing = [&f] {
+        f.http.last().answer(503, test::refusal("Subtitle preparation is in progress.", Json::object({
+            {"reason", "subtitle_preparation_pending"}, {"preparationStage", "preparing_subtitles"}})));
+    };
+    f.open();
+    preparing();
+    f.clock.advance(EncodedSession::kPollInterval);
+    CHECK(f.http.count() == 1);
+    for (int wait = 0; wait < 300; ++wait) {
+        f.clock.advance(EncodedSession::kSubtitlePollInterval);
+        preparing();
+    }
+    CHECK(f.http.count() == 301);
+
+    f.clock.advance(EncodedSession::kSubtitlePollInterval);
+    f.answerPreparing("producing");
+    f.clock.jump(EncodedSession::kReadyTimeout);
+    f.answerPreparing("producing");
+    CHECK(f.events.back() == "failed The server could not start this video in time.");
+}
+
 TEST_CASE("a stream that is not ready in time ends the session")
 {
     Fixture f;
