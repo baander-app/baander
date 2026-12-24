@@ -84,6 +84,7 @@ final class BackendStaticCheckTest extends TestCase
             echo Baander\DevCi\Backend\StaticCheckFixture::MARKER;
             PHP);
         $this->executor->run(new ProcessSpec(['cp', dirname(__DIR__, 4) . '/scripts/bootstrap.php', $this->root . '/scripts/bootstrap.php']));
+        $this->executor->run(new ProcessSpec(['cp', dirname(__DIR__, 4) . '/scripts/composer.lock', $this->root . '/scripts/composer.lock']));
         $this->executor->run(new ProcessSpec(['cp', '-R', dirname(__DIR__, 4) . '/scripts/vendor', $this->root . '/scripts/vendor']));
         $this->write('relay/composer.json', file_get_contents(dirname(__DIR__, 4) . '/relay/composer.json'));
         $this->executor->run(new ProcessSpec(['cp', '-R', dirname(__DIR__, 4) . '/relay/vendor', $this->root . '/relay/vendor']));
@@ -149,6 +150,27 @@ final class BackendStaticCheckTest extends TestCase
         StaticCheck::validateDependencies($this->root);
     }
 
+    public function testToolingMayLeaveOutItsDevelopmentPackagesButNotLagItsLock(): void
+    {
+        $package = ['name' => 'baander/fixture', 'version' => '1.0'];
+        $development = ['name' => 'baander/fixture-tests', 'version' => '1.0'];
+        $this->write('scripts/composer.lock', json_encode(['packages' => [$package], 'packages-dev' => [$development]], JSON_THROW_ON_ERROR));
+        $install = fn(array $installed) => $this->write('scripts/vendor/composer/installed.json', json_encode($installed, JSON_THROW_ON_ERROR));
+        foreach ([['packages' => [$package, $development], 'dev' => true], ['packages' => [$package], 'dev' => false]] as $installed) {
+            $install($installed);
+            StaticCheck::validateTooling($this->root);
+        }
+        foreach ([['packages' => [$package], 'dev' => true], ['packages' => [array_replace($package, ['version' => '0.9'])], 'dev' => false]] as $installed) {
+            $install($installed);
+            try {
+                StaticCheck::validateTooling($this->root);
+                self::fail('Expected a tooling mismatch.');
+            } catch (RuntimeException $error) {
+                self::assertStringContainsString('composer --working-dir=scripts install', $error->getMessage());
+            }
+        }
+    }
+
     public function testDependenciesAreRequiredBeforeRunningDocker(): void
     {
         $this->expectExceptionMessage('Install Composer');
@@ -190,6 +212,8 @@ final class BackendStaticCheckTest extends TestCase
         $this->write('scripts/vendor/autoload.php', '<?php');
         $this->write('composer.lock', '{"packages":[],"packages-dev":[]}');
         $this->write('vendor/composer/installed.json', '{"packages":[]}');
+        $this->write('scripts/composer.lock', '{"packages":[],"packages-dev":[]}');
+        $this->write('scripts/vendor/composer/installed.json', '{"packages":[]}');
         $workspace = $this->root . '/.git/check';
         mkdir($workspace, 0700);
         [, , $archive] = StaticCheck::prepareCheckout($this->executor, $this->root, $workspace);

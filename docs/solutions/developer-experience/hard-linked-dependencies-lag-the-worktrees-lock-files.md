@@ -1,7 +1,7 @@
 ---
 title: Dependencies hard-linked from the main checkout lag the worktree's lock files
 date: 2026-12-12
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 category: developer-experience
 module: Linked worktrees' dependencies (vendor, scripts/vendor, relay/vendor, node_modules)
 problem_type: developer_experience
@@ -105,11 +105,12 @@ locks, not as the worktree's install.
 3. Run the gates again after the reinstall. Results from runs before it are evidence
    for a different dependency set.
 
-A guard would hold this better than a habit: the local runners could refuse to start
-when `vendor/composer/installed.json` differs from `composer.lock`, next to the
-`vendor/autoload.php` check in `StaticCheck::prepareCheckout`, and the web test setup
-could compare a few installed packages with `yarn.lock`. Neither exists yet; both
-change tooling code.
+Two guards refuse a stale install since 2026-12-24. `StaticCheck::prepareCheckout`, which
+the container checks and the backend runner share, compares `vendor` and `scripts/vendor`
+with their locks. The global setup of the `ui/web` tests compares
+`node_modules/.yarn-state.yml` with `yarn.lock` and names the packages that the lock does
+not hold. PHPUnit started directly on the host, and the `ui/site` and `ui/shared` packages,
+have no such check, so there the comparison above still applies.
 
 ## Why This Matters
 

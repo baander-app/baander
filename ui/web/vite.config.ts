@@ -101,6 +101,7 @@ export default defineConfig({
       // CSSStyleSheet.insertRule call instead.
       SC_DISABLE_SPEEDY: 'false',
     },
+    globalSetup: ['./tests/locked-packages.ts'],
     setupFiles: ['./tests/setup.ts'],
   },
 });

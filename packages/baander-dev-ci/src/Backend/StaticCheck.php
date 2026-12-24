@@ -45,17 +45,33 @@ final class StaticCheck
 
     public static function validateDependencies(string $root): void
     {
-        try {
-            $lock = self::readJson($root . '/composer.lock');
-            $installed = self::readJson($root . '/vendor/composer/installed.json');
-            if (isset($lock['packages'], $lock['packages-dev'], $installed['packages'])
-                && is_array($lock['packages']) && is_array($lock['packages-dev']) && is_array($installed['packages'])
-                && self::inventory([...$lock['packages'], ...$lock['packages-dev']]) === self::inventory($installed['packages'])) {
-                return;
-            }
-        } catch (\JsonException|RuntimeException) {
+        if (!self::installedMatchesLock($root, developmentRequired: true)) {
+            throw new RuntimeException('Composer dependencies do not match composer.lock; run composer install with development dependencies first.');
         }
-        throw new RuntimeException('Composer dependencies do not match composer.lock; run composer install with development dependencies first.');
+    }
+
+    public static function validateTooling(string $root): void
+    {
+        if (!self::installedMatchesLock($root . '/scripts', developmentRequired: false)) {
+            throw new RuntimeException('Workflow tooling does not match scripts/composer.lock; run composer --working-dir=scripts install first.');
+        }
+    }
+
+    /** An install made with --no-dev passes only where development packages are optional. */
+    private static function installedMatchesLock(string $project, bool $developmentRequired): bool
+    {
+        try {
+            $lock = self::readJson($project . '/composer.lock');
+            $installed = self::readJson($project . '/vendor/composer/installed.json');
+            if (!isset($lock['packages'], $lock['packages-dev'], $installed['packages'])
+                || !is_array($lock['packages']) || !is_array($lock['packages-dev']) || !is_array($installed['packages'])) {
+                return false;
+            }
+            $development = $developmentRequired || ($installed['dev'] ?? true) !== false ? $lock['packages-dev'] : [];
+            return self::inventory([...$lock['packages'], ...$development]) === self::inventory($installed['packages']);
+        } catch (\JsonException|RuntimeException) {
+            return false;
+        }
     }
 
     /** @return array<string,mixed> */
@@ -113,6 +129,7 @@ final class StaticCheck
             $dependencies[] = 'relay/vendor';
         }
         self::validateDependencies($root);
+        self::validateTooling($root);
         $source = $directory . '/source';
         $revision = Source::snapshotWorktree($runner, $root, $source);
         $archive = $directory . '/checkout.tar';

@@ -22,13 +22,15 @@ final class StaticCheckStagingStatusTest extends TestCase
     {
         $this->directory = sys_get_temp_dir() . '/baander-staging-status-' . bin2hex(random_bytes(8));
         mkdir($this->directory, 0700);
-        foreach (['source/vendor/composer', 'source/scripts/vendor', 'source/packages/baander-configuration/resources', 'bin'] as $path) {
+        foreach (['source/vendor/composer', 'source/scripts/vendor/composer', 'source/packages/baander-configuration/resources', 'bin'] as $path) {
             mkdir($this->directory . '/' . $path, 0700, true);
         }
         file_put_contents($this->directory . '/source/vendor/autoload.php', '<?php');
         file_put_contents($this->directory . '/source/scripts/vendor/autoload.php', '<?php');
         file_put_contents($this->directory . '/source/composer.lock', '{"packages":[],"packages-dev":[]}');
         file_put_contents($this->directory . '/source/vendor/composer/installed.json', '{"packages":[]}');
+        file_put_contents($this->directory . '/source/scripts/composer.lock', '{"packages":[],"packages-dev":[]}');
+        file_put_contents($this->directory . '/source/scripts/vendor/composer/installed.json', '{"packages":[]}');
         $layout = ApplicationLayout::load()->toArray();
         file_put_contents($this->directory . '/source/packages/baander-configuration/resources/application-layout.json', json_encode($layout));
         $executor = new EngineExecutor(ExecutionContext::bounded(30, getenv()));
