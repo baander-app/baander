@@ -1,8 +1,27 @@
-import { Toaster as Sonner } from 'sonner';
+import { Toaster as Sonner } from 'sonner'
+import styled from 'styled-components'
+import { textRole } from '@/shared/theme'
+
+/** Sonner sets its own font and a text colour for a white toast with three attribute selectors, which these outrank. */
+const ThemedToaster = styled(Sonner)`
+  &&& {
+    font-family: var(--font-ui);
+  }
+
+  &&& [data-title] {
+    ${textRole('body-sm')}
+    font-weight: 500;
+  }
+
+  &&& [data-description] {
+    ${textRole('caption')}
+    color: var(--color-muted-foreground);
+  }
+`
 
 export function Toaster() {
   return (
-    <Sonner
+    <ThemedToaster
       position="bottom-right"
       toastOptions={{
         style: {
@@ -19,5 +38,5 @@ export function Toaster() {
         '--normal-border': 'var(--color-border)',
       } as React.CSSProperties}
     />
-  );
+  )
 }
