@@ -157,10 +157,12 @@ Teredo answers stay admitted when their embedded IPv4 address is public.
 
 Open:
 
-- **Features.** No server-side LAN discovery responder exists, so the search in the
-  Qt desktop client (`BAANDER_DISCOVER`, UDP port 41234) finds nothing. A
-  responder should answer within the clients' bounds and origin rules. Also separate work:
-  binding personal-access pushes to an owner-held secret.
+- **Features.** Binding personal-access pushes to an owner-held secret is separate work.
+- **Local network search.** The responder behind `listen.announceAs` has answered the Qt
+  client's search class from a container on another Docker network. A search from a second
+  physical device, and one in a deployment that `start` or the turnkey controller created,
+  are untested. An iOS app needs Apple's multicast entitlement to broadcast the search; a
+  Bonjour announcement would avoid that and is not built.
 - **Typed roles, permissions and scopes.** Owner decision, 2026-11-22: plan a separate
   refactor of role, permission, OAuth-scope and authentication-attribute strings into
   enums, with permission-path builders whose scope the plan settles. Keep the

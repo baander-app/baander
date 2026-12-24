@@ -114,6 +114,11 @@ existing file path inside a mounted volume when you want to manage the preset
 configuration yourself. Set `BAANDER_PULL_IMAGES=false` when the images are already
 present, such as in an air-gapped installation.
 
+Set `BAANDER_ANNOUNCE_AS` to a name, such as `'Living room'`, to let the desktop client
+find the server by searching the local network. This needs a `BAANDER_ORIGIN` that
+other devices can open and a firewall that admits UDP port 41234; see
+[Local network search](../../../deploy/preset/README.md#local-network-search).
+
 For hardware encoding, set `BAANDER_CAPABILITY=transcode` and add
 `BAANDER_HARDWARE_ACCELERATOR=vaapi`, `BAANDER_HARDWARE_DEVICE=/dev/dri/renderD128`
 and `BAANDER_HARDWARE_GROUP` to the numeric group that owns that device node on the

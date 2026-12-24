@@ -101,6 +101,15 @@ declares in `listen.frontProxies`, or from the edge bridge when it listens on
 loopback. Web listening on `::` reports an IPv4 peer in its plain form, so proxy
 trust and rate-limit keys see one address per peer.
 
+With `listen.announceAs` set, the preset also runs a responder on the host's network
+that answers unauthenticated UDP datagrams with the server's name, origin and versions.
+A datagram's sender can be forged and the answer is longer than the question, so the
+responder answers only private, link-local and loopback IPv4 senders and at most 20
+datagrams a second. Its container has no secret, volume or capability, but the host's
+network lets it reach what the host reaches. Clients cannot authenticate the answer:
+another device on the network can announce a server of its own, so a client shows the
+address it was given and marks an unencrypted one before the user signs in.
+
 Rate limits follow the route the router matched from the decoded path, and the
 generic API limiters judge an API request by its decoded path, so a percent-encoded
 path such as `/%61pi/auth/registe%72` is charged like the route it reaches.

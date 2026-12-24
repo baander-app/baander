@@ -306,6 +306,10 @@ final readonly class Preset
         $this->initializeSecrets($configuration, $state, $layout, $profile);
         $this->verifyPostgres($configuration, $state);
         $this->startEdgeServices($configuration);
+        if ($configuration->announceAs !== null) {
+            // Not awaited: another program on the host may hold the port, and the deployment serves without it.
+            $this->docker->compose($configuration->name, $this->composeFile(), ['up', '-d', Renderer::LAN_DISCOVERY], timeout: 60);
+        }
         $workers = $this->store->workers();
         $record = $workers->load();
         $lifecycle = new Lifecycle($workers, $this->executor, $this->environment);

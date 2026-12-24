@@ -156,6 +156,11 @@ exposing the installation:
   connection pooler and Redis on the host. They share the deployment's private
   network with web and the worker pair; reach them with `dc exec`. Keep them
   inaccessible to untrusted clients.
+- **UDP port 41234** — open only with `listen.announceAs`, which is unset by default. A
+  service on the host's network then tells any private, link-local or loopback IPv4
+  sender the server's name, origin and versions. [Local network
+  search](../../../deploy/preset/README.md#local-network-search) describes its limits;
+  do not admit the port from the internet
 
 The preset does not publish web's port 9501 either, where the web server answers
 `/metrics` and the health probes without authentication. The gateway answers

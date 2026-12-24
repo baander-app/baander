@@ -56,6 +56,22 @@ All endpoints are prefixed with `/api`.
 | POST | `/api/discovery/qr-payload/{serverPublicId}` | Create a QR code pairing session and return its payload (authenticated) |
 | POST | `/api/discovery/complete-pairing` | Complete a pairing session (authenticated) |
 
+## Local Network Search
+
+`bin/lan-discovery.php <name> <origin>` answers clients that search the local network. It is a process of its own that loads neither Composer nor the kernel. The [deployment preset](../../../deploy/preset/README.md#local-network-search) runs it when `listen.announceAs` is set; development instances do not run it.
+
+A client sends the ASCII text `BAANDER_DISCOVER`, without a line end, to UDP port 41234. The answer goes to the sender's address and port as one JSON object:
+
+| Field | Content |
+|-------|---------|
+| `name` | The configured name |
+| `url` | The server's origin |
+| `version` | The server version that the Subsonic API also reports |
+| `api_version` | `info.version` of `openapi.json` |
+| `timestamp` | Time of the answer, UTC |
+
+`LanDiscoveryResponder` decides which datagrams get an answer. The Qt client's `ServerDiscovery` accepts an answer whose five fields are strings of at most 256 characters and whose URL is HTTPS, or HTTP on a private or loopback address or a `.local` name. The preset refuses an origin that the client would drop.
+
 ## Cross-Context Relationships
 
 | Direction | Context | Details |
@@ -71,6 +87,7 @@ All endpoints are prefixed with `/api`.
 | `DiscoveryForeignKeys` | Doctrine foreign key provider | Declares `fk_pairing_sessions_server_id` (`pairing_sessions.server_id` → `server_instances.id`, `ON DELETE CASCADE`) |
 | `DiscoveryRateLimitListener` | Event listener | Per-IP rate limiting on `POST /api/discovery/register`, `POST /api/discovery/pairing-code`, `POST /api/discovery/qr-payload/{serverPublicId}`, and `POST /api/discovery/complete-pairing` |
 | `ServerInstanceService` | Port implementation | Backs `ServerInstancePortInterface` |
+| `LanDiscoveryResponder` | Plain class | Answers a search on the local network, within its sender and rate limits |
 | `DiscoveryService` | Port implementation | Backs `DiscoveryPortInterface`; creating a pairing session also deletes, in the same transaction, every session whose expiry has passed |
 
 ### Console Commands

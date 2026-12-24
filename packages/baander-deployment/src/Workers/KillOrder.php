@@ -13,6 +13,8 @@ namespace Baander\Deployment\Workers;
 final class KillOrder
 {
     public const int WEB = 900;
+    /** Losing it hides the server from searches until it restarts. */
+    public const int LAN_DISCOVERY = 900;
     public const int REDIS = 100;
     public const int GATEWAY = 0;
     /** The log agent's Docker proxy; losing it costs collection coverage, not service. */

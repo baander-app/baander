@@ -43,6 +43,7 @@ final readonly class Configuration
      * @param array<string,string> $volumes
      * @param array<string,int> $size Process, media and PostgreSQL size settings.
      * @param array{accelerator:string,device?:string,group?:int}|null $hardwareEncoder A transcode deployment's hardware encoder.
+     * @param string|null $announceAs The name a search on the local network finds the server under; null leaves searches unanswered.
      */
     private function __construct(
         public string $name,
@@ -58,6 +59,7 @@ final readonly class Configuration
         public array $volumes,
         public array $size,
         public ?array $hardwareEncoder,
+        public ?string $announceAs,
     ) {}
 
     /** @param array<string,mixed> $data */
@@ -90,12 +92,13 @@ final readonly class Configuration
             throw new \InvalidArgumentException('Origin must be an HTTP(S) origin without credentials, query or path.');
         }
         $listen = self::map($data, 'listen');
-        JsonDocument::keys($listen, ['address', 'port', 'frontProxies'], 'listen configuration');
+        JsonDocument::keys($listen, ['address', 'port', 'frontProxies', 'announceAs'], 'listen configuration');
         $address = self::string($listen, 'address');
         if (filter_var($address, FILTER_VALIDATE_IP) === false || !is_int($listen['port'] ?? null) || $listen['port'] < 1 || $listen['port'] > 65535) {
             throw new \InvalidArgumentException('Listen requires an IP address and TCP port.');
         }
         $frontProxies = self::frontProxies($listen['frontProxies'] ?? []);
+        $announceAs = array_key_exists('announceAs', $listen) ? self::announcedName($listen, $origin) : null;
         $edge = self::edgeNetwork($data);
         $images = self::map($data, 'images');
         JsonDocument::keys($images, self::IMAGE_ROLES, 'deployment images');
@@ -156,7 +159,7 @@ final readonly class Configuration
         if (array_unique($volumes) |> count(...) !== count($volumes)) {
             throw new \InvalidArgumentException('Persistent volume roles must have distinct names.');
         }
-        return new self($name, $capability, rtrim($origin, '/'), $address, $listen['port'], $frontProxies, $edge, $selections, $environment, $resources, $volumes, $size, $hardware);
+        return new self($name, $capability, rtrim($origin, '/'), $address, $listen['port'], $frontProxies, $edge, $selections, $environment, $resources, $volumes, $size, $hardware, $announceAs);
     }
 
     /**
@@ -381,6 +384,33 @@ final readonly class Configuration
     }
 
     /**
+     * Clients list a server that answers with an HTTPS origin, or with a plain HTTP one on a private
+     * address or a `.local` name, in fields of at most 256 characters. A loopback origin would send
+     * every other device to itself.
+     *
+     * @param array<string,mixed> $listen
+     */
+    private static function announcedName(array $listen, string $origin): string
+    {
+        $name = self::string($listen, 'announceAs');
+        if (preg_match('/^.{1,64}$/Du', $name) !== 1) {
+            throw new \InvalidArgumentException('listen.announceAs must be a name of at most 64 characters.');
+        }
+        $url = parse_url($origin);
+        $host = strtolower(trim($url['host'] ?? '', '[]'));
+        $address = filter_var($host, FILTER_VALIDATE_IP) !== false;
+        $loopback = $address
+            ? str_starts_with($host, '127.') || inet_pton($host) === inet_pton('::1')
+            : $host === 'localhost' || str_ends_with($host, '.localhost');
+        $local = $address ? filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) === false : str_ends_with($host, '.local');
+        if ($loopback || strlen($origin) > 256 || (($url['scheme'] ?? null) !== 'https' && !$local)) {
+            throw new \InvalidArgumentException('listen.announceAs needs an origin other devices can use: HTTPS, or HTTP on a private address or a .local name.');
+        }
+
+        return $name;
+    }
+
+    /**
      * The edge network's IPv4 `subnet` and, unless `ipv6` is false, its IPv6 `subnet6`; each subnet left
      * out takes its default. An IPv4-only network refuses `subnet6`.
      *
@@ -412,7 +442,8 @@ final readonly class Configuration
     public function toArray(): array
     {
         return ['version' => 2, 'name' => $this->name, 'capability' => $this->capability, 'size' => $this->size, 'origin' => $this->origin,
-            'listen' => ['address' => $this->listenAddress, 'port' => $this->listenPort, 'frontProxies' => $this->frontProxies],
+            'listen' => ['address' => $this->listenAddress, 'port' => $this->listenPort, 'frontProxies' => $this->frontProxies]
+                + ($this->announceAs === null ? [] : ['announceAs' => $this->announceAs]),
             'network' => ['subnet' => $this->edge->ipv4->subnet, 'ipv6' => $this->edge->dualStack()]
                 + ($this->edge->ipv6 === null ? [] : ['subnet6' => $this->edge->ipv6->subnet]),
             'images' => array_map(static fn(ImageSelection $image): string => $image->reference, $this->images),

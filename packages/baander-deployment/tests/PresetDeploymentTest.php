@@ -1022,6 +1022,77 @@ final class PresetDeploymentTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string, bool}> */
+    public static function announcedOrigins(): iterable
+    {
+        yield 'HTTPS name' => ['https://music.baander.app', true];
+        yield 'HTTPS public address' => ['https://203.0.113.7:8443', true];
+        yield 'HTTP private address' => ['http://192.168.1.10:8080', true];
+        yield 'HTTP unique local address' => ['http://[fd12:3456::10]:8080', true];
+        yield 'HTTP mDNS name' => ['http://media.local:8080', true];
+        yield 'HTTP public name' => ['http://baander.app:8080', false];
+        yield 'HTTP public address' => ['http://203.0.113.7:8080', false];
+        yield 'localhost' => ['http://localhost:8080', false];
+        yield 'HTTPS localhost' => ['https://localhost', false];
+        yield 'loopback address' => ['http://127.0.0.1:8080', false];
+        yield 'IPv6 loopback' => ['http://[::1]:8080', false];
+        yield 'longer than clients read' => ['https://' . str_repeat('a.', 120) . 'baander.app', false];
+    }
+
+    #[DataProvider('announcedOrigins')]
+    public function testOnlyAnOriginThatClientsListAndOtherDevicesReachIsAnnounced(string $origin, bool $accepted): void
+    {
+        $data = array_replace(self::configuration(), ['origin' => $origin]);
+        self::assertNull(Configuration::fromArray($data)->announceAs);
+        $data['listen']['announceAs'] = 'Stue – Bånder';
+        if (!$accepted) {
+            $this->expectExceptionMessage('listen.announceAs needs an origin other devices can use');
+        }
+
+        $configuration = Configuration::fromArray($data);
+
+        self::assertSame('Stue – Bånder', $configuration->announceAs);
+        self::assertSame('Stue – Bånder', Configuration::fromArray($configuration->toArray())->announceAs);
+    }
+
+    public function testTheAnnouncedNameIsBounded(): void
+    {
+        $data = array_replace(self::configuration(), ['origin' => 'https://baander.app']);
+        foreach (['', ' ', "two\nlines", str_repeat('å', 65), "\xff", 7] as $name) {
+            $data['listen']['announceAs'] = $name;
+            try {
+                Configuration::fromArray($data);
+                self::fail('Accepted the announced name ' . json_encode($name, JSON_INVALID_UTF8_SUBSTITUTE));
+            } catch (\InvalidArgumentException $error) {
+                self::assertStringContainsString('announceAs', $error->getMessage());
+            }
+        }
+        $data['listen']['announceAs'] = str_repeat('å', 64);
+        self::assertSame($data['listen']['announceAs'], Configuration::fromArray($data)->announceAs);
+    }
+
+    public function testTheSearchResponderHasTheHostsNetworkAndNothingElse(): void
+    {
+        $data = array_replace(self::configuration(), ['origin' => 'https://baander.app']);
+        $data['listen']['announceAs'] = 'Cost $5';
+        $target = new Target('/usr/bin/docker', 'unix:///run/owner/docker.sock', 'captured-daemon', null, null);
+        $compose = Renderer::render(Configuration::fromArray($data), $this->images(), ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']), $this->profile(), 'max_connections = 21', 'owner', [
+            'target' => $target->toArray(), 'credentials' => '/private/log-credentials', 'boot' => 'fresh-web-boot',
+        ]);
+        $responder = $compose['services'][Renderer::LAN_DISCOVERY];
+
+        self::assertSame(['host', true, ['ALL'], ['no-new-privileges:true']], [$responder['network_mode'], $responder['read_only'], $responder['cap_drop'], $responder['security_opt']]);
+        foreach (['networks', 'ports', 'volumes', 'environment', 'cap_add'] as $key) {
+            self::assertArrayNotHasKey($key, $responder);
+        }
+        self::assertSame($this->images()['application']['id'], $responder['image']);
+        self::assertSame(['/srv/baander/bin/lan-discovery.php', 'Cost $$5', 'https://baander.app'], array_slice($responder['command'], -3));
+        self::assertSame('owner', $responder['labels']['org.baander.preset.owner']);
+        self::assertSame(['log-agent' => ['condition' => 'service_started']], $responder['depends_on']);
+        $onTheHostsNetwork = array_filter($compose['services'], static fn(array $service): bool => ($service['network_mode'] ?? null) === 'host');
+        self::assertSame([Renderer::LAN_DISCOVERY], array_keys($onTheHostsNetwork));
+    }
+
     public function testRendererPinsImagesRetainsDataAndEscapesComposeInterpolation(): void
     {
         $data = self::configuration();

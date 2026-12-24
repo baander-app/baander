@@ -144,9 +144,20 @@ final class TurnkeyConfigurationTest extends TestCase
         self::assertSame(['accelerator' => 'vaapi', 'device' => '/dev/dri/renderD128', 'group' => 993], $configuration->toArray()['hardware']);
     }
 
+    public function testTheAnnouncedNameIsPassedToThePresetOnlyWhenItIsSet(): void
+    {
+        $origin = [ConfigurationFile::ORIGIN => 'http://192.168.1.10:8080'];
+        $load = fn(array $environment): ?string => new ConfigurationFile($this->directory . '/preset.json', self::environment([...$origin, ...$environment]))->load()->announceAs;
+
+        self::assertNull($load([]));
+        self::assertNull($load([ConfigurationFile::ANNOUNCE_AS => '']));
+        self::assertSame('Living room', $load([ConfigurationFile::ANNOUNCE_AS => 'Living room']));
+    }
+
     /** @return iterable<string, array{array<string,string>, string}> */
     public static function invalidEnvironment(): iterable
     {
+        yield 'announced default origin' => [self::environment([ConfigurationFile::ANNOUNCE_AS => 'Living room']), 'listen.announceAs needs an origin other devices can use'];
         yield 'missing application image' => [array_diff_key(self::environment(), [ConfigurationFile::APPLICATION_IMAGE => true]), 'BAANDER_APPLICATION_IMAGE is required'];
         yield 'missing worker image' => [array_diff_key(self::environment(), [ConfigurationFile::WORKER_IMAGE => true]), 'BAANDER_WORKER_IMAGE is required'];
         yield 'missing operator image' => [array_diff_key(self::environment(), [ConfigurationFile::OPERATOR_IMAGE => true]), 'BAANDER_OPERATOR_IMAGE is required'];
@@ -243,6 +254,7 @@ final class TurnkeyConfigurationTest extends TestCase
         self::assertSame('${BAANDER_CAPABILITY:-transcode}', $environment[ConfigurationFile::CAPABILITY]);
         self::assertSame('${BAANDER_LISTEN_ADDRESS:-127.0.0.1}', $environment[ConfigurationFile::LISTEN_ADDRESS]);
         self::assertSame('${BAANDER_PULL_IMAGES:-true}', $environment[ConfigurationFile::PULL_IMAGES]);
+        self::assertSame('${BAANDER_ANNOUNCE_AS:-}', $environment[ConfigurationFile::ANNOUNCE_AS]);
         self::assertSame('${BAANDER_HARDWARE_ACCELERATOR:-}', $environment[ConfigurationFile::HARDWARE_ACCELERATOR]);
         self::assertSame('${BAANDER_HARDWARE_DEVICE:-}', $environment[ConfigurationFile::HARDWARE_DEVICE]);
         self::assertSame('${BAANDER_HARDWARE_GROUP:-}', $environment[ConfigurationFile::HARDWARE_GROUP]);

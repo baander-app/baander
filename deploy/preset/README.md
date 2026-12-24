@@ -220,6 +220,35 @@ and web trusts that one address and listens on `0.0.0.0`. Host connections arriv
 the IPv4 bridge address; with Docker's userland proxy, so do host connections to an
 IPv6 listen address.
 
+## Local network search
+
+The Qt desktop client looks for servers by broadcasting a UDP datagram to port 41234.
+A deployment does not answer it by default. To answer, give the server a name of at
+most 64 characters in `listen.announceAs`:
+
+```json
+"listen": { "address": "0.0.0.0", "port": 8080, "announceAs": "Living room" }
+```
+
+The answer holds the name, the `origin` and the server's versions, and anyone on the
+network can read it. The origin must be one that other devices can open and that
+clients list: HTTPS, or HTTP on a private address or a `.local` name. Rendering refuses
+the setting with any other origin, which includes `localhost` and loopback addresses.
+
+The setting adds the service `lan-discovery`. It runs on the host's network, because
+Docker loses the answers to broadcasts that arrive through a published port. It has no
+secret, no volume and no Linux capability. It answers only senders with a private,
+link-local or loopback IPv4 address, each at most twice a second and all together at
+most 20 times a second.
+
+- Allow UDP port 41234 from the local network in the host's firewall. With firewalld:
+  `firewall-cmd --permanent --zone=<zone> --add-port=41234/udp`, then
+  `firewall-cmd --reload`.
+- Only one program on a host can hold the port. If another one does, the service logs
+  the reason and retries, and the rest of the deployment runs as usual.
+- Routers do not forward broadcasts, so clients in another subnet enter the address by
+  hand.
+
 ## Render and start
 
 Use an absolute path for the private state directory:

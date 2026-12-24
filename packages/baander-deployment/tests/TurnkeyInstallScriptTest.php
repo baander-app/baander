@@ -98,16 +98,12 @@ SH);
      */
     private function runProcess(array $command, array $environment = [], ?string $stdin = null): array
     {
-        $environment = array_replace(getenv(), [
+        $inherited = array_filter(getenv(), static fn(string $key): bool => !str_starts_with($key, 'BAANDER_'), ARRAY_FILTER_USE_KEY);
+        $environment = array_replace($inherited, [
             'PATH' => $this->directory . '/bin:' . getenv('PATH'),
             'DOCKER_LOG' => $this->directory . '/docker.log',
             'DOCKER_STDIN' => $this->directory . '/docker.stdin',
         ], $environment);
-        foreach (array_keys($environment) as $key) {
-            if (str_starts_with($key, 'BAANDER_')) {
-                unset($environment[$key]);
-            }
-        }
         $executor = new EngineExecutor(ExecutionContext::bounded(60, []));
         try {
             $result = $executor->run(
@@ -176,6 +172,16 @@ SH);
             self::assertStringContainsString($line, $log);
         }
         self::assertStringNotContainsString($password[1], (string) file_get_contents($this->directory . '/docker.log'));
+    }
+
+    public function testTheAnnouncedNameIsWrittenAsComposeReadsItUnchanged(): void
+    {
+        $install = $this->directory . '/install';
+
+        $result = $this->runInstaller(['--dir', $install, '--origin', 'http://192.168.1.10:8080'], ['BAANDER_ANNOUNCE_AS' => "Ada's room #1 for $5"]);
+
+        self::assertSame(0, $result['status'], $result['stderr']);
+        self::assertStringContainsString("BAANDER_ANNOUNCE_AS='Ada\\'s room #1 for $5'\n", (string) file_get_contents($install . '/.env'));
     }
 
     public function testExistingAdminAndLibraryAreLeftUnchanged(): void

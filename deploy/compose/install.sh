@@ -43,8 +43,8 @@ BAANDER_ADMIN_PASSWORD, BAANDER_MEDIA_DIR, BAANDER_MEDIA_TYPE,
 BAANDER_LIBRARY_NAME and BAANDER_LIBRARY_SLUG. The Compose passthrough
 variables BAANDER_PULL_IMAGES, BAANDER_POSTGRES_VERSION, BAANDER_GATEWAY_IMAGE,
 BAANDER_REDIS_IMAGE, BAANDER_CONFIG_FILE, BAANDER_HARDWARE_ACCELERATOR,
-BAANDER_HARDWARE_DEVICE, BAANDER_HARDWARE_GROUP and DOCKER_SOCKET are kept in
-.env when set.
+BAANDER_HARDWARE_DEVICE, BAANDER_HARDWARE_GROUP, BAANDER_ANNOUNCE_AS and
+DOCKER_SOCKET are kept in .env when set.
 
 Requires Linux with a rootful Docker daemon, the Docker Compose plugin, curl
 when the Compose file is not beside this script, and a free TCP port.
@@ -261,6 +261,10 @@ for variable in BAANDER_PULL_IMAGES BAANDER_POSTGRES_VERSION BAANDER_GATEWAY_IMA
         write_env "$variable" "${!variable}"
     fi
 done
+if [[ -n ${BAANDER_ANNOUNCE_AS:-} ]]; then
+    # Free text: Compose reads a single-quoted value as written, without variables or comments.
+    write_env BAANDER_ANNOUNCE_AS "'${BAANDER_ANNOUNCE_AS//\'/\\\'}'"
+fi
 mv -f -- "$tmp_env" "$env_file"
 tmp_env=""
 

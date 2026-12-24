@@ -26,6 +26,7 @@ final readonly class ConfigurationFile
     public const string ORIGIN = 'BAANDER_ORIGIN';
     public const string LISTEN_ADDRESS = 'BAANDER_LISTEN_ADDRESS';
     public const string LISTEN_PORT = 'BAANDER_LISTEN_PORT';
+    public const string ANNOUNCE_AS = 'BAANDER_ANNOUNCE_AS';
     public const string APPLICATION_IMAGE = 'BAANDER_APPLICATION_IMAGE';
     public const string WORKER_IMAGE = 'BAANDER_WORKER_IMAGE';
     public const string OPERATOR_IMAGE = 'BAANDER_OPERATOR_IMAGE';
@@ -98,6 +99,10 @@ final readonly class ConfigurationFile
             self::value($this->environment, self::LISTEN_ADDRESS) ?? '127.0.0.1',
             (int) $port,
         );
+        $announceAs = self::value($this->environment, self::ANNOUNCE_AS);
+        if ($announceAs !== null) {
+            $preset['listen']['announceAs'] = $announceAs;
+        }
         foreach (self::REQUIRED_IMAGES as $role => $variable) {
             $preset['images'][$role] = self::required($this->environment, $variable);
         }

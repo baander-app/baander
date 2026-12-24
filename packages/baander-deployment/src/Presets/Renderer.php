@@ -15,6 +15,8 @@ use Baander\Deployment\Workers\KillOrder;
 final class Renderer
 {
     public const string POSTGRES_CONFIG_PATH = '/etc/baander/postgresql.conf';
+    /** The service that answers searches for servers on the local network. */
+    public const string LAN_DISCOVERY = 'lan-discovery';
 
     /**
      * Docker's local log driver with five files of 50 MB, so each container's output stays
@@ -142,6 +144,15 @@ final class Renderer
         $services['web']['networks'] = ['private', 'edge'];
         $services['gateway']['networks'] = ['edge' => ['ipv4_address' => $configuration->edge->ipv4->gatewayAddress]
             + ($configuration->edge->ipv6 === null ? [] : ['ipv6_address' => $configuration->edge->ipv6->gatewayAddress])];
+        if ($configuration->announceAs !== null) {
+            // Docker loses the answers to broadcasts that reach a published port, so the responder
+            // joins the host's network. It gets no secret, volume or service to go with that.
+            $services[self::LAN_DISCOVERY] = array_diff_key($common, ['networks' => true]) + [
+                'image' => $images['application']['id'], 'network_mode' => 'host', 'read_only' => true, 'init' => true, 'cap_drop' => ['ALL'],
+                'entrypoint' => ['php'], 'command' => ['-n', '-d', 'memory_limit=16M', $layout->path('bin/lan-discovery.php'), $configuration->announceAs, $configuration->origin],
+                'healthcheck' => ['disable' => true], 'oom_score_adj' => KillOrder::LAN_DISCOVERY,
+            ];
+        }
         if ($logging !== null) {
             $target = Target::fromArray($logging['target']);
             $groups = [['labels' => ['org.baander.preset' => $configuration->name, 'org.baander.preset.owner' => $owner]], ['labels' => ['app.baander.worker.namespace' => $configuration->name], 'serviceLabel' => 'app.baander.worker.role']];
