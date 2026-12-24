@@ -156,6 +156,23 @@ final class MediaActivityTest extends TestCase
         $this->assertSame('vlc', $activity->getLastPlayer());
     }
 
+    public function testAPlayReportedLaterKeepsItsOwnTime(): void
+    {
+        $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');
+        $yesterday = new DateTimeImmutable('-1 day');
+
+        $activity->recordPlay('web', 'browser', $yesterday);
+        $this->assertSame($yesterday, $activity->getLastPlayedAt());
+
+        $activity->recordPlay('mobile', 'app', $yesterday->modify('-1 hour'));
+        $this->assertSame(2, $activity->getPlayCount());
+        $this->assertSame([$yesterday, 'web', 'browser'], [$activity->getLastPlayedAt(), $activity->getLastPlatform(), $activity->getLastPlayer()]);
+
+        $activity->recordPlay('desktop', 'vlc', new DateTimeImmutable('+1 day'));
+        $this->assertLessThanOrEqual(new DateTimeImmutable(), $activity->getLastPlayedAt());
+        $this->assertSame('vlc', $activity->getLastPlayer());
+    }
+
     public function testRecordPlayUpdatesTimestamp(): void
     {
         $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');

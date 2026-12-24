@@ -184,6 +184,20 @@ final class CorsConfigurationTest extends TestCase
             ->headers->get('Access-Control-Allow-Origin'));
     }
 
+    /** A Subsonic client in a browser signs in with the request's own parameters, never with a cookie. */
+    public function testTheSubsonicApiAllowsAnyOriginWithoutCredentials(): void
+    {
+        $origin = 'https://player.baander.app';
+        $preflight = $this->preflight('/rest/stream', 'GET', 'Range', $origin);
+        self::assertSame(200, $preflight->getStatusCode());
+        self::assertContains('range', $this->headerList($preflight, 'Access-Control-Allow-Headers'));
+
+        $actual = $this->actual('/rest/stream.view', $origin, new Response('', 206));
+        self::assertContains($actual->headers->get('Access-Control-Allow-Origin'), [$origin, '*']);
+        self::assertContains('content-range', $this->headerList($actual, 'Access-Control-Expose-Headers'));
+        self::assertFalse($actual->headers->has('Access-Control-Allow-Credentials'));
+    }
+
     /**
      * Third-party and device clients reach the token, pushed authorization request and device
      * authorization endpoints from any origin, send a DPoP proof and read the next nonce.

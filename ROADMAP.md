@@ -604,9 +604,9 @@ an iPhone 13 and an Apple TV 4K; no Android device or suitable Chromecast or DLN
 receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 - **Subsonic-compatible API** ([operator
-  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open: playlist and
-  queue management, API-key authentication, and qualification with real client
-  applications and AirPlay, Chromecast or DLNA receivers.
+  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open: playlists, the
+  saved play queue, ratings, API-key authentication, and qualification with mobile and
+  desktop applications and AirPlay, Chromecast or DLNA receivers.
 - **Receiver casting** ([qualification
   guide](docs-book/part-2-developer-guide/casting-qualification.md)). Open in the code,
   found by reading and not by a run:
@@ -656,8 +656,7 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   ([people and credits](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits)).
 - **Lyrics.** Plan the website's lyrics page, scene and pictures. A rescan does not take
   a changed `.lrc` file for a song that has lyrics, because it cannot tell an older file's
-  text from a hand edit. Subsonic's `getLyrics` returns a song's own lyrics and not those
-  stored from LRCLIB.
+  text from a hand edit.
 - **Matching.** Old queued lyrics jobs without the queued flag fail decoding on upgrade
   and hold songs a day; running bulk fetches are lost until later. Unchanged-count
   review albums are not resubmitted ("Ten Thousand Fists" needs a manual choice among

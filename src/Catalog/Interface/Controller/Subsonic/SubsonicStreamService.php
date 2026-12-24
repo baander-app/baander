@@ -34,9 +34,9 @@ final readonly class SubsonicStreamService
     ) {
     }
 
+    /** @throws SubsonicError when the file cannot be served */
     public function deliver(
         PublicId $trackId,
-        string $protocolFormat,
         ?string $requestedFormat,
         ?int $maxBitRateKbps,
         bool $download = false,
@@ -45,49 +45,55 @@ final readonly class SubsonicStreamService
             $path = $this->streams->resolveTrackPath($trackId);
             $metadata = $this->streams->getTrackMetadata($trackId);
         } catch (\InvalidArgumentException|ConflictException) {
-            return SubsonicResponse::error(70, 'Requested data was not found.', $protocolFormat);
+            throw SubsonicError::notFound();
         }
         if (!is_file($path) || !is_readable($path)) {
-            return SubsonicResponse::error(70, 'Requested data was not found.', $protocolFormat);
+            throw SubsonicError::notFound();
         }
 
         if ($download) {
             return $this->fileResponse($path, $metadata->mimeType);
         }
 
-        $format = $requestedFormat === null || $requestedFormat === '' ? null : strtolower($requestedFormat);
-        $maxBitRateKbps = $maxBitRateKbps !== null && $maxBitRateKbps > 0 ? $maxBitRateKbps : null;
-        if ($format === 'raw' || ($format === null && $maxBitRateKbps === null)) {
+        $format = strtolower($requestedFormat ?? '');
+        if ($format === 'raw' || self::satisfies($metadata->mimeType, $metadata->codec, $metadata->bitrate, $format, $maxBitRateKbps)) {
             return $this->fileResponse($path, $metadata->mimeType);
         }
-        if ($format === null) {
-            $format = 'mp3';
-        }
-        $renditionFormat = AudioRenditionFormat::tryFrom($format);
-        if ($renditionFormat === null) {
-            return SubsonicResponse::error(0, 'Unsupported stream format.', $protocolFormat);
-        }
+        $renditionFormat = AudioRenditionFormat::tryFrom($format) ?? AudioRenditionFormat::Mp3;
 
         $maxBitrate = max(1, (int) $this->settings->get(TranscodeSettingDefinitions::MAX_BITRATE)) * 1000;
         $targetBitrate = min($maxBitRateKbps === null ? $maxBitrate : $maxBitRateKbps * 1000, $maxBitrate);
         if ($this->executionPolicy->permits(MediaOperation::AudioEncode)
             && $this->settings->get(TranscodeSettingDefinitions::ENABLED) !== true) {
-            return SubsonicResponse::error(0, 'Audio transcoding is turned off on this server.', $protocolFormat);
+            throw new SubsonicError('Audio transcoding is turned off on this server.', SubsonicError::GENERIC);
         }
 
         try {
             $rendition = $this->renditions->open($trackId->toString(), $path, $renditionFormat, $targetBitrate);
         } catch (MediaEncodingProhibitedException $error) {
-            return SubsonicResponse::error(0, $error->getMessage(), $protocolFormat);
+            throw new SubsonicError($error->getMessage(), SubsonicError::GENERIC);
         } catch (AudioRenditionBusyException) {
-            return SubsonicResponse::error(0, 'Every audio slot is busy; try again shortly.', $protocolFormat);
+            throw new SubsonicError('Every audio slot is busy; try again shortly.', SubsonicError::GENERIC);
         } catch (AudioRenditionFailedException) {
-            return SubsonicResponse::error(0, 'Audio transcoding failed.', $protocolFormat);
+            throw new SubsonicError('Audio transcoding failed.', SubsonicError::GENERIC);
         }
 
         return $rendition->isComplete()
             ? $this->fileResponse((string) $rendition->path, $rendition->mimeType())
             : $this->progressiveResponse($rendition);
+    }
+
+    /**
+     * Whether the file itself is what the client asked for: in the format it named, if it named one
+     * that files are encoded to, and within the bitrate it set, if it set one. Encoding such a file
+     * again would only lose quality.
+     */
+    private static function satisfies(string $mimeType, ?string $codec, ?int $bitrate, string $format, ?int $maxBitRateKbps): bool
+    {
+        $target = AudioRenditionFormat::tryFrom($format);
+        $isFormat = $target === null || $target->mimeType() === $mimeType && $format === strtolower($codec ?? '');
+
+        return $isFormat && ($maxBitRateKbps === null || $bitrate !== null && $bitrate <= $maxBitRateKbps * 1000);
     }
 
     private function fileResponse(string $path, string $mimeType): Response

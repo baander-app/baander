@@ -161,10 +161,10 @@ class MediaActivityEntity
         return $this->playCount;
     }
 
-    public function incrementPlayCount(int $count = 1): void
+    public function setPlays(int $playCount, ?\DateTimeImmutable $lastPlayedAt): void
     {
-        $this->playCount = ($this->playCount ?? 0) + $count;
-        $this->lastPlayedAt = new \DateTimeImmutable();
+        $this->playCount = $playCount;
+        $this->lastPlayedAt = $lastPlayedAt;
         $this->updatedAt = new \DateTimeImmutable();
     }
 

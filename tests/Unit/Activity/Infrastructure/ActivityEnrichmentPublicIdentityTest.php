@@ -22,6 +22,7 @@ use App\Media\Domain\Model\Image;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -249,11 +250,11 @@ final class ActivityEnrichmentPublicIdentityTest extends TestCase
         ];
         $lookups = [];
         $loves = $this->createStub(LovePortInterface::class);
-        $loves->method('lovedAmong')->willReturnCallback(
+        $loves->method('lovedAt')->willReturnCallback(
             static function (Uuid $who, LoveKind $kind, array $items) use (&$lookups, $lovedSong, $lovedMovie): array {
                 $lookups[] = [$who->toString(), $kind, array_map(static fn (Uuid $item): string => $item->toString(), $items)];
 
-                return $kind === LoveKind::Song ? [$lovedSong] : [$lovedMovie];
+                return [($kind === LoveKind::Song ? $lovedSong : $lovedMovie)->toString() => new DateTimeImmutable()];
             },
         );
         $identities = $this->createStub(ActivityIdentityProjectionPortInterface::class);

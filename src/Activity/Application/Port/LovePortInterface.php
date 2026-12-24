@@ -7,6 +7,7 @@ namespace App\Activity\Application\Port;
 use App\Activity\Application\Exception\LoveMemberGoneException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 /**
  * A member's loves of songs, albums, artists and movies: at most one per member and item, stamped
@@ -35,9 +36,9 @@ interface LovePortInterface
     /**
      * @param list<Uuid> $items
      *
-     * @return list<Uuid> those of the items the member loves
+     * @return array<string, DateTimeImmutable> when the member loved each of the items they love, by item ID
      */
-    public function lovedAmong(Uuid $member, LoveKind $kind, array $items): array;
+    public function lovedAt(Uuid $member, LoveKind $kind, array $items): array;
 
     /**
      * @return list<Uuid> the items of the kind the member loves, newest love first and, among loves

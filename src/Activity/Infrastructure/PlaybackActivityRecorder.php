@@ -8,6 +8,7 @@ use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\CommandHandler\RecordPlayHandler;
 use App\Activity\Application\Port\PlaybackActivityRecorderInterface;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 final readonly class PlaybackActivityRecorder implements PlaybackActivityRecorderInterface
 {
@@ -15,13 +16,19 @@ final readonly class PlaybackActivityRecorder implements PlaybackActivityRecorde
     {
     }
 
-    public function recordSongPlay(Uuid $userId, Uuid $songId, ?string $platform = null, ?string $player = null): void
-    {
+    public function recordSongPlay(
+        Uuid $userId,
+        Uuid $songId,
+        Uuid $albumId,
+        ?string $player = null,
+        ?DateTimeImmutable $playedAt = null,
+    ): void {
         ($this->handler)(new RecordPlayCommand(
             userId: $userId,
             songId: $songId,
-            platform: $platform,
+            albumId: $albumId,
             player: $player,
+            playedAt: $playedAt,
         ));
     }
 }

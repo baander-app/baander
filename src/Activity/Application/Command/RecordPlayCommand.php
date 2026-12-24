@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application\Command;
 
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 final readonly class RecordPlayCommand
 {
@@ -16,6 +17,7 @@ final readonly class RecordPlayCommand
         private ?Uuid $movieId = null,
         private ?string $platform = null,
         private ?string $player = null,
+        private ?DateTimeImmutable $playedAt = null,
     ) {
     }
 
@@ -26,4 +28,5 @@ final readonly class RecordPlayCommand
     public function getMovieId(): ?Uuid { return $this->movieId; }
     public function getPlatform(): ?string { return $this->platform; }
     public function getPlayer(): ?string { return $this->player; }
+    public function getPlayedAt(): ?DateTimeImmutable { return $this->playedAt; }
 }

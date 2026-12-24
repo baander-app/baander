@@ -9,6 +9,7 @@ use App\Activity\Application\Port\LoveKind;
 use App\Activity\Application\Port\LovePortInterface;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -67,18 +68,23 @@ final readonly class LoveStore implements LovePortInterface
     }
 
     #[\Override]
-    public function lovedAmong(Uuid $member, LoveKind $kind, array $items): array
+    public function lovedAt(Uuid $member, LoveKind $kind, array $items): array
     {
         if ($items === []) {
             return [];
         }
         [$table, $column] = self::table($kind);
+        /** @var array<string, string> $times */
+        $times = $this->connection()->fetchAllKeyValue(
+            "SELECT {$column}, loved_at FROM {$table} WHERE user_id = :member AND {$column} = ANY(CAST(:items AS uuid[]))",
+            [
+                'member' => $member->toString(),
+                // One parameter: a list of every artist can hold more than the 65,535 that a statement takes.
+                'items' => '{' . implode(',', array_map(static fn (Uuid $item): string => $item->toString(), $items)) . '}',
+            ],
+        );
 
-        return $this->connection()->fetchFirstColumn(
-            "SELECT {$column} FROM {$table} WHERE user_id = :member AND {$column} IN (:items)",
-            ['member' => $member->toString(), 'items' => array_map(static fn (Uuid $item): string => $item->toString(), $items)],
-            ['items' => ArrayParameterType::STRING],
-        ) |> self::uuids(...);
+        return array_map(static fn (string $time): DateTimeImmutable => new DateTimeImmutable($time), $times);
     }
 
     #[\Override]

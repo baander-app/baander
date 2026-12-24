@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Catalog\Application\Service;
+
+use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\LovePortInterface;
+use App\Activity\Application\Port\MemberPlaysReadInterface;
+use App\Catalog\Application\Dto\SubsonicAlbum;
+use App\Catalog\Application\Dto\SubsonicArtist;
+use App\Catalog\Application\Dto\SubsonicMember;
+use App\Catalog\Application\Dto\SubsonicSong;
+use App\Catalog\Application\Port\SubsonicCatalogReadInterface;
+use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
+
+/** Writes catalog items as Subsonic entries with the member's own stars and plays on them. */
+final readonly class SubsonicEntryWriter
+{
+    public function __construct(
+        private SubsonicCatalogReadInterface $catalog,
+        private LovePortInterface $loves,
+        private MemberPlaysReadInterface $plays,
+    ) {
+    }
+
+    /**
+     * @param list<Uuid> $ids
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function songs(array $ids, SubsonicMember $member): array
+    {
+        $songs = $this->catalog->songs($ids, $member->scope);
+        $starred = $this->starredAt($member, LoveKind::Song, $songs);
+        $plays = $this->plays->ofSongs($member->id, self::ids($songs));
+
+        return array_map(static fn (SubsonicSong $song): array => SubsonicEntryMapper::song(
+            $song,
+            $starred[$song->id->toString()] ?? null,
+            $plays[$song->id->toString()] ?? null,
+        ), $songs);
+    }
+
+    /**
+     * @param list<SubsonicAlbum> $albums
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function albums(array $albums, SubsonicMember $member, bool $directories = false): array
+    {
+        $starred = $this->starredAt($member, LoveKind::Album, $albums);
+        $plays = $this->plays->ofAlbums($member->id, self::ids($albums));
+        $entry = $directories ? SubsonicEntryMapper::albumDirectory(...) : SubsonicEntryMapper::album(...);
+
+        return array_map(static fn (SubsonicAlbum $album): array => $entry(
+            $album,
+            $starred[$album->id->toString()] ?? null,
+            $plays[$album->id->toString()] ?? null,
+        ), $albums);
+    }
+
+    /**
+     * @param list<SubsonicArtist> $artists
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function artists(array $artists, SubsonicMember $member, bool $directories = false): array
+    {
+        $starred = $this->starredAt($member, LoveKind::Artist, $artists);
+        $entry = $directories ? SubsonicEntryMapper::artistDirectory(...) : SubsonicEntryMapper::artist(...);
+
+        return array_map(
+            static fn (SubsonicArtist $artist): array => $entry($artist, $starred[$artist->id->toString()] ?? null),
+            $artists,
+        );
+    }
+
+    /**
+     * @param list<SubsonicSong|SubsonicAlbum|SubsonicArtist> $items
+     *
+     * @return array<string, DateTimeImmutable> by item ID
+     */
+    private function starredAt(SubsonicMember $member, LoveKind $kind, array $items): array
+    {
+        return $this->loves->lovedAt($member->id, $kind, self::ids($items));
+    }
+
+    /**
+     * @param list<SubsonicSong|SubsonicAlbum|SubsonicArtist> $items
+     *
+     * @return list<Uuid>
+     */
+    private static function ids(array $items): array
+    {
+        return array_map(static fn (SubsonicSong|SubsonicAlbum|SubsonicArtist $item): Uuid => $item->id, $items);
+    }
+}

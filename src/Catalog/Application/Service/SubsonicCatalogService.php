@@ -5,555 +5,523 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Service;
 
 use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\LovePortInterface;
+use App\Activity\Application\Port\MemberPlaysOrder;
+use App\Activity\Application\Port\MemberPlaysReadInterface;
 use App\Activity\Application\Port\PlaybackActivityRecorderInterface;
+use App\Catalog\Application\Dto\SubsonicAlbum;
+use App\Catalog\Application\Dto\SubsonicArtist;
+use App\Catalog\Application\Dto\SubsonicMember;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
-use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\MemberLoveInterface;
 use App\Catalog\Application\Port\SongPortInterface;
+use App\Catalog\Application\Port\SubsonicAlbumOrder;
+use App\Catalog\Application\Port\SubsonicCatalogReadInterface;
+use App\Catalog\Application\Port\SubsonicFilter;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Artist;
 use App\Catalog\Domain\Model\Song;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
+use App\Lyrics\Application\DTO\SongLyrics;
+use App\Lyrics\Application\Port\SongLyricsReadInterface;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Domain\ValueObject\LibraryReadScope;
+use DateTimeImmutable;
 
 /**
  * Read model and small write actions behind the Subsonic-compatible API. Subsonic IDs are the
- * public IDs of the catalog items; every read goes through the visible-read ports with the
- * authenticated account's library scope, so the adapter cannot expose another account's media.
+ * public IDs of the catalog items; every read takes the signed-in member's library scope, so the
+ * adapter cannot expose media that the account has no grant for.
  */
 final readonly class SubsonicCatalogService
 {
     public const string IGNORED_ARTICLES = 'The El La Los Las Le Les';
 
+    /** The one music folder, which holds every library the member can read. */
+    public const int MUSIC_FOLDER_ID = 1;
+
+    private const int LOVE_PAGE_SIZE = 1000;
+
     public function __construct(
+        private SubsonicCatalogReadInterface $catalog,
         private SongPortInterface $songs,
         private AlbumPortInterface $albums,
         private ArtistPortInterface $artists,
-        private GenrePortInterface $genres,
         private MemberLoveInterface $loves,
+        private LovePortInterface $loveTimes,
+        private MemberPlaysReadInterface $plays,
+        private SubsonicEntryWriter $entries,
         private LibraryReadScopeProviderInterface $scopes,
         private PlaybackActivityRecorderInterface $activity,
+        private SongLyricsReadInterface $lyrics,
         private ImagePortInterface $images,
     ) {
     }
 
-    public function scopeFor(Uuid $userId): LibraryReadScope
+    public function member(Uuid $userId): SubsonicMember
     {
-        return $this->scopes->forUser($userId);
+        return new SubsonicMember($userId, $this->scopes->forUser($userId));
     }
 
     /** @return array<string, mixed> */
     public function folders(): array
     {
-        return ['musicFolders' => ['musicFolder' => [['id' => 1, 'name' => 'Music']]]];
+        return ['musicFolder' => [['id' => self::MUSIC_FOLDER_ID, 'name' => 'Music']]];
     }
 
     /** @return array<string, mixed> */
-    public function artists(LibraryReadScope $scope): array
+    public function scanStatus(SubsonicMember $member): array
     {
-        $artists = $this->allArtists($scope);
-        $groups = [];
-        foreach ($artists as $artist) {
-            $groups[self::indexLetter($artist->getName())][] = $this->mapArtist($artist);
-        }
-        ksort($groups);
-        $index = [];
-        foreach ($groups as $name => $entries) {
-            $index[] = ['name' => $name, 'artist' => $entries];
-        }
+        $collection = $this->catalog->collection($member->scope);
 
-        return ['ignoredArticles' => self::IGNORED_ARTICLES, 'index' => $index];
+        return ['scanning' => $collection->scanning, 'count' => $collection->songCount];
     }
 
     /** @return array<string, mixed> */
-    public function indexes(LibraryReadScope $scope): array
+    public function artists(SubsonicMember $member): array
     {
+        $artists = $this->catalog->albumArtists($member->scope);
+
         return [
-            'lastModified' => (string) time(),
             'ignoredArticles' => self::IGNORED_ARTICLES,
-            'index' => $this->artists($scope)['index'],
+            'index' => self::index($artists, $this->entries->artists($artists, $member)),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function indexes(SubsonicMember $member): array
+    {
+        $artists = $this->catalog->albumArtists($member->scope);
+        $changes = [
+            $this->catalog->collection($member->scope)->changedAt ?? new DateTimeImmutable('@0'),
+            ...array_map(static fn (SubsonicArtist $artist): DateTimeImmutable => $artist->updatedAt, $artists),
+        ];
+
+        return [
+            'lastModified' => (int) max($changes)->format('Uv'),
+            'ignoredArticles' => self::IGNORED_ARTICLES,
+            'index' => self::index($artists, $this->entries->artists($artists, $member, directories: true)),
         ];
     }
 
     /** @return array<string, mixed>|null */
-    public function artist(PublicId $publicId, LibraryReadScope $scope): ?array
+    public function artist(PublicId $publicId, SubsonicMember $member): ?array
     {
-        $artist = $this->artists->findVisibleByPublicId($publicId, $scope);
+        $artist = $this->findArtist($publicId, $member);
         if ($artist === null) {
             return null;
         }
-        $albums = $this->albums->searchVisible(
-            SearchOptions::create('', 1000, 0)->withFilters([[
-                'field' => 'artistId',
-                'operator' => '=',
-                'value' => $publicId->toString(),
-            ]])->withSort('title', 'asc'),
-            $scope,
-        )->getItems();
-        $artistNames = $this->albumArtistNames($albums);
 
-        $data = $this->mapArtist($artist);
-        $data['album'] = array_map(
-            fn (Album $album): array => $this->mapAlbum($album, $artistNames[$album->getId()->toString()] ?? []),
-            $albums,
-        );
-        $data['albumCount'] = count($albums);
-
-        return $data;
+        return [
+            ...$this->entries->artists([$artist], $member)[0],
+            'album' => $this->entries->albums($this->albumsOf($artist, $member), $member),
+        ];
     }
 
     /** @return array<string, mixed>|null */
-    public function album(PublicId $publicId, LibraryReadScope $scope): ?array
+    public function album(PublicId $publicId, SubsonicMember $member): ?array
     {
-        $album = $this->albums->findVisibleByPublicId($publicId, $scope);
+        $album = $this->findAlbum($publicId, $member);
         if ($album === null) {
             return null;
         }
-        $result = $this->albums->findVisibleWithSongs($album->getId(), $scope);
-        $songs = $result === null ? [] : $result[1];
-        usort($songs, static fn (Song $a, Song $b): int => [$a->getDisc() ?? 1, $a->getTrack() ?? 0, $a->getTitle()]
-            <=> [$b->getDisc() ?? 1, $b->getTrack() ?? 0, $b->getTitle()]);
-        $artistNames = $this->artistNamesForAlbum($album, $scope);
-        $data = $this->mapAlbum($album, $artistNames);
-        $data['song'] = $this->mapSongs($songs, $scope);
-        $data['songCount'] = count($songs);
-        $data['duration'] = $this->durationOf($songs);
 
-        return $data;
+        return [
+            ...$this->entries->albums([$album], $member)[0],
+            'song' => $this->entries->songs($this->catalog->songIdsOfAlbum($album->id, $member->scope), $member),
+        ];
     }
 
     /** @return array<string, mixed>|null */
-    public function song(PublicId $publicId, LibraryReadScope $scope): ?array
+    public function song(PublicId $publicId, SubsonicMember $member): ?array
     {
-        $song = $this->songs->findVisibleByPublicId($publicId, $scope);
-        if ($song === null) {
+        $song = $this->songs->findVisibleByPublicId($publicId, $member->scope);
+
+        return $song === null ? null : ($this->entries->songs([$song->getId()], $member)[0] ?? null);
+    }
+
+    /** @return array<string, mixed>|null an album with its songs, or an artist with their albums, as a directory */
+    public function musicDirectory(PublicId $publicId, SubsonicMember $member): ?array
+    {
+        $album = $this->findAlbum($publicId, $member);
+        if ($album !== null) {
+            $entry = $this->entries->albums([$album], $member, directories: true)[0];
+
+            return [
+                ...array_intersect_key($entry, array_flip(['id', 'parent', 'starred', 'playCount'])),
+                'name' => $album->title,
+                'child' => $this->entries->songs($this->catalog->songIdsOfAlbum($album->id, $member->scope), $member),
+            ];
+        }
+        $artist = $this->findArtist($publicId, $member);
+        if ($artist === null) {
             return null;
         }
 
-        return $this->mapSongs([$song], $scope)[0] ?? null;
+        return [
+            ...$this->entries->artists([$artist], $member, directories: true)[0],
+            'child' => $this->entries->albums($this->albumsOf($artist, $member), $member, directories: true),
+        ];
     }
 
     /**
+     * @param string $type       one of the protocol's list types
+     * @param bool   $directories whether albums are written as directories, as the older list does
+     *
      * @return list<array<string, mixed>>
      */
     public function albumList(
         string $type,
         int $size,
         int $offset,
-        LibraryReadScope $scope,
-        ?Uuid $userId = null,
-        int $fromYear = 0,
-        int $toYear = 0,
+        SubsonicMember $member,
+        ?int $fromYear = null,
+        ?int $toYear = null,
         ?string $genre = null,
+        bool $directories = false,
     ): array {
-        $size = max(0, min($size, 500));
-        $offset = max(0, $offset);
-        if ($type === 'starred') {
-            if ($userId === null) {
-                return [];
-            }
-            $albums = $this->loves->loved(
-                $userId,
-                LoveKind::Album,
-                $scope,
-                SearchOptions::create('', $size, $offset),
-            )->getItems();
-            $names = $this->albumArtistNames($albums);
+        $ids = match ($type) {
+            // Drawn anew for each page, but the pages end with the collection: clients read on until one is empty.
+            'random' => $this->albumIds(new SubsonicFilter(), SubsonicAlbumOrder::Random, $member, $offset, $size),
+            'newest' => $this->albumIds(new SubsonicFilter(), SubsonicAlbumOrder::Newest, $member, $offset, $size),
+            'frequent' => $this->plays->playedAlbums($member->id, MemberPlaysOrder::MostPlayed, $member->scope, $offset, $size),
+            'recent' => $this->plays->playedAlbums($member->id, MemberPlaysOrder::LastPlayed, $member->scope, $offset, $size),
+            'alphabeticalByName' => $this->albumIds(new SubsonicFilter(), SubsonicAlbumOrder::Title, $member, $offset, $size),
+            'alphabeticalByArtist' => $this->albumIds(new SubsonicFilter(), SubsonicAlbumOrder::Artist, $member, $offset, $size),
+            'byYear' => $this->albumIds(
+                new SubsonicFilter(
+                    fromYear: min($fromYear ?? throw self::missing('fromYear'), $toYear ?? throw self::missing('toYear')),
+                    toYear: max($fromYear, $toYear),
+                ),
+                $fromYear > $toYear ? SubsonicAlbumOrder::YearDescending : SubsonicAlbumOrder::Year,
+                $member,
+                $offset,
+                $size,
+            ),
+            'byGenre' => $this->albumIds(
+                new SubsonicFilter(genre: $genre ?? throw self::missing('genre')),
+                SubsonicAlbumOrder::Title,
+                $member,
+                $offset,
+                $size,
+            ),
+            'starred' => $this->lovedIds($member, LoveKind::Album),
+            // The protocol also ranks albums by rating, and Bånder has no ratings.
+            'highest' => [],
+            default => throw new InvalidInputException(sprintf('Unsupported album list type "%s".', $type)),
+        };
 
-            return array_map(fn (Album $album): array => $this->mapAlbum($album, $names[$album->getId()->toString()] ?? []), $albums);
-        }
-        if ($type === 'byYear') {
-            $all = $this->albums->searchVisible(
-                SearchOptions::create('', 10000, 0)->withSort('year', 'asc'),
-                $scope,
-            )->getItems();
-            $filtered = array_values(array_filter(
-                $all,
-                static fn (Album $album): bool => ($fromYear <= 0 || ($album->getYear() ?? 0) >= $fromYear)
-                    && ($toYear <= 0 || ($album->getYear() ?? 0) <= $toYear),
-            ));
-            $albums = array_slice($filtered, $offset, $size);
-            $names = $this->albumArtistNames($albums);
+        $albums = $this->catalog->albums($ids, $member->scope);
 
-            return array_map(fn (Album $album): array => $this->mapAlbum($album, $names[$album->getId()->toString()] ?? []), $albums);
-        }
-
-        $options = SearchOptions::create('', $size, $offset);
-        if ($type === 'alphabeticalByName') {
-            $options = $options->withSort('title', 'asc');
-        } elseif ($type === 'alphabeticalByArtist') {
-            $options = $options->withSort('artist', 'asc');
-        } elseif ($type === 'newest' || $type === 'recent') {
-            $options = $options->withSort('added', 'desc');
-        } elseif ($type === 'byGenre') {
-            if ($genre === null || $genre === '') {
-                return [];
-            }
-            $options = $options->withFilters([['field' => 'genre', 'operator' => '=', 'value' => $genre]])->withSort('title', 'asc');
-        } elseif ($type === 'random') {
-            $total = $this->albums->countVisible($scope);
-            $maxOffset = max(0, $total - $size);
-            $options = SearchOptions::create('', $size, $maxOffset > 0 ? random_int(0, $maxOffset) : 0)->withSort('title', 'asc');
-        } elseif ($type === 'frequent') {
-            return [];
-        } else {
-            throw new InvalidInputException(sprintf('Unsupported album list type "%s".', $type));
-        }
-
-        $albums = $this->albums->searchVisible($options, $scope)->getItems();
-        $names = $this->albumArtistNames($albums);
-
-        return array_map(fn (Album $album): array => $this->mapAlbum($album, $names[$album->getId()->toString()] ?? []), $albums);
+        return $this->entries->albums($type === 'starred' ? array_slice($albums, $offset, $size) : $albums, $member, $directories);
     }
 
     /** @return list<array<string, mixed>> */
-    public function randomSongs(int $size, LibraryReadScope $scope, ?string $genre = null): array
+    public function randomSongs(int $size, SubsonicMember $member, ?int $fromYear = null, ?int $toYear = null, ?string $genre = null): array
     {
-        $size = max(0, min($size, 500));
-        if ($size === 0) {
-            return [];
-        }
-        $filters = $genre === null || $genre === '' ? [] : [['field' => 'genres', 'operator' => '=', 'value' => $genre]];
-        $total = max(0, $this->songs->countVisible($scope));
-        $offset = $total > $size ? random_int(0, $total - $size) : 0;
-        $options = SearchOptions::create('', $size, $offset)->withFilters($filters)->withSort('title', 'asc');
-        $songs = $this->songs->searchVisibleWithCursor($options, $scope)->getItems();
+        $filter = new SubsonicFilter($fromYear, $toYear, $genre);
 
-        return $this->mapSongs($songs, $scope);
+        return $this->entries->songs($this->catalog->randomSongIds($filter, $member->scope, $size), $member);
     }
 
     /** @return list<array<string, mixed>> */
-    public function songsForAlbum(PublicId $albumPublicId, LibraryReadScope $scope): array
+    public function songsByGenre(string $genre, int $count, int $offset, SubsonicMember $member): array
     {
-        $album = $this->albums->findVisibleByPublicId($albumPublicId, $scope);
-        if ($album === null) {
-            return [];
-        }
-        $result = $this->albums->findVisibleWithSongs($album->getId(), $scope);
+        $ids = $this->catalog->songIds(new SubsonicFilter(genre: $genre), $member->scope, $offset, $count);
 
-        return $this->mapSongs($result === null ? [] : $result[1], $scope);
+        return $this->entries->songs($ids, $member);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Finds artists, albums and songs. An empty query, also written as `""` or `*`, lists all of them
+     * in an order that stays the same from page to page: clients that keep a copy of the catalog
+     * read it this way.
+     *
+     * @param bool $directories whether artists and albums are written as directories, as the older search does
+     *
+     * @return array<string, mixed>
+     */
     public function search(
         string $query,
-        int $artistCount,
-        int $artistOffset,
-        int $albumCount,
-        int $albumOffset,
-        int $songCount,
-        int $songOffset,
-        LibraryReadScope $scope,
+        SubsonicPage $artists,
+        SubsonicPage $albums,
+        SubsonicPage $songs,
+        SubsonicMember $member,
+        bool $directories = false,
     ): array {
-        $artists = $this->artists->searchVisible(
-            SearchOptions::create($query, max(0, min($artistCount, 500)), max(0, $artistOffset)),
-            $scope,
-        )->getItems();
-        $albums = $this->albums->searchVisible(
-            SearchOptions::create($query, max(0, min($albumCount, 500)), max(0, $albumOffset)),
-            $scope,
-        )->getItems();
-        $songs = $query === '' ? [] : $this->songs->searchVisible(
-            SearchOptions::create($query, max(0, min($songCount, 500)), max(0, $songOffset)),
-            $scope,
-        )->getItems();
-        $artistNames = $this->albumArtistNames($albums);
+        $query = trim($query);
+        if (in_array($query, ['', '""', '*'], true)) {
+            $foundArtists = $this->catalog->albumArtists($member->scope, $artists->offset, $artists->size);
+            $albumIds = $this->albumIds(new SubsonicFilter(), SubsonicAlbumOrder::Title, $member, $albums->offset, $albums->size);
+            $songIds = $this->catalog->songIds(new SubsonicFilter(), $member->scope, $songs->offset, $songs->size);
+        } else {
+            $foundArtists = $artists->size === 0 ? [] : $this->catalog->artists(array_map(
+                static fn (Artist $artist): Uuid => $artist->getId(),
+                $this->artists->searchVisible(SearchOptions::create($query, $artists->size, $artists->offset), $member->scope)->getItems(),
+            ), $member->scope);
+            $albumIds = $albums->size === 0 ? [] : array_map(
+                static fn (Album $album): Uuid => $album->getId(),
+                $this->albums->searchVisible(SearchOptions::create($query, $albums->size, $albums->offset), $member->scope)->getItems(),
+            );
+            $songIds = $songs->size === 0 ? [] : array_map(
+                static fn (Song $song): Uuid => $song->getId(),
+                $this->songs->searchVisible(SearchOptions::create($query, $songs->size, $songs->offset), $member->scope)->getItems(),
+            );
+        }
 
         return [
-            'artist' => array_map(fn (Artist $artist): array => $this->mapArtist($artist), $artists),
-            'album' => array_map(fn (Album $album): array => $this->mapAlbum($album, $artistNames[$album->getId()->toString()] ?? []), $albums),
-            'song' => $this->mapSongs($songs, $scope),
+            'artist' => $this->entries->artists($foundArtists, $member, $directories),
+            'album' => $this->entries->albums($this->catalog->albums($albumIds, $member->scope), $member, $directories),
+            'song' => $this->entries->songs($songIds, $member),
         ];
     }
 
-    /** @return array<string, mixed> */
-    public function starred(Uuid $userId, LibraryReadScope $scope): array
+    /**
+     * @param bool $directories whether artists and albums are written as directories, as the older list does
+     *
+     * @return array<string, mixed>
+     */
+    public function starred(SubsonicMember $member, bool $directories = false): array
     {
-        $options = SearchOptions::create('', 500, 0);
-        $songs = $this->loves->loved($userId, LoveKind::Song, $scope, $options)->getItems();
-        $albums = $this->loves->loved($userId, LoveKind::Album, $scope, $options)->getItems();
-        $artists = $this->loves->loved($userId, LoveKind::Artist, $scope, $options)->getItems();
-        $names = $this->albumArtistNames($albums);
-
         return [
-            'artist' => array_map(fn (Artist $artist): array => $this->mapArtist($artist), $artists),
-            'album' => array_map(fn (Album $album): array => $this->mapAlbum($album, $names[$album->getId()->toString()] ?? []), $albums),
-            'song' => $this->mapSongs($songs, $scope),
+            'artist' => $this->entries->artists(
+                $this->catalog->artists($this->lovedIds($member, LoveKind::Artist), $member->scope),
+                $member,
+                $directories,
+            ),
+            'album' => $this->entries->albums(
+                $this->catalog->albums($this->lovedIds($member, LoveKind::Album), $member->scope),
+                $member,
+                $directories,
+            ),
+            'song' => $this->entries->songs($this->lovedIds($member, LoveKind::Song), $member),
         ];
     }
 
-    /** @param list<string> $ids */
-    public function setStar(Uuid $userId, LibraryReadScope $scope, array $ids, bool $starred): bool
+    /**
+     * Stars or unstars songs, albums and artists. Nothing changes when one of them does not exist
+     * for the member.
+     *
+     * @param non-empty-list<PublicId> $items
+     */
+    public function setStar(SubsonicMember $member, array $items, bool $starred): bool
     {
-        $changed = false;
-        foreach ($ids as $id) {
-            if ($id === '') {
-                continue;
-            }
-            try {
-                $publicId = PublicId::fromString($id);
-            } catch (\InvalidArgumentException) {
-                continue;
-            }
-            $song = $this->songs->findVisibleByPublicId($publicId, $scope);
-            if ($song !== null) {
-                $this->loves->set($userId, LoveKind::Song, $scope, $publicId, $starred);
-                $changed = true;
-                continue;
-            }
-            $album = $this->albums->findVisibleByPublicId($publicId, $scope);
-            if ($album !== null) {
-                $this->loves->set($userId, LoveKind::Album, $scope, $publicId, $starred);
-                $changed = true;
-                continue;
-            }
-            $artist = $this->artists->findVisibleByPublicId($publicId, $scope);
-            if ($artist !== null) {
-                $this->loves->set($userId, LoveKind::Artist, $scope, $publicId, $starred);
-                $changed = true;
+        $kinds = [];
+        foreach ([
+            [LoveKind::Song, $this->songs->findVisibleByPublicIds($items, $member->scope)],
+            [LoveKind::Album, $this->albums->findVisibleByPublicIds($items, $member->scope)],
+            [LoveKind::Artist, $this->artists->findVisibleByPublicIds($items, $member->scope)],
+        ] as [$kind, $found]) {
+            foreach ($found as $item) {
+                $kinds[$item->getPublicId()->toString()] = $kind;
             }
         }
-
-        return $changed;
-    }
-
-    /** @return array<string, mixed> */
-    public function genres(LibraryReadScope $scope): array
-    {
-        $genres = $this->genres->findAllVisible($scope);
-
-        return ['genre' => array_map(static fn ($genre): array => [
-            'value' => $genre->getName(),
-            'songCount' => 0,
-            'albumCount' => 0,
-        ], $genres)];
-    }
-
-    public function coverImageId(PublicId $id, LibraryReadScope $scope): ?Uuid
-    {
-        $song = $this->songs->findVisibleByPublicId($id, $scope);
-        if ($song !== null) {
-            $album = $this->albums->findVisibleByUuid($song->getAlbumId(), $scope);
-
-            return $album?->getCoverImageId();
-        }
-        $album = $this->albums->findVisibleByPublicId($id, $scope);
-        if ($album !== null) {
-            return $album->getCoverImageId();
-        }
-        $artist = $this->artists->findVisibleByPublicId($id, $scope);
-
-        return $artist?->getCoverImageId();
-    }
-
-    /** @return array{path: string, contentType: string}|null */
-    public function coverArtFile(PublicId $id, LibraryReadScope $scope, ?string $preset): ?array
-    {
-        $imageId = $this->coverImageId($id, $scope);
-        if ($imageId === null) {
-            return null;
-        }
-        $image = $this->images->findByUuid($imageId);
-        if ($image === null) {
-            return null;
-        }
-        $file = $this->images->deliveryFile($image, $preset);
-
-        return $file === null ? null : ['path' => $file['path'], 'contentType' => $file['contentType']];
-    }
-
-    public function scrobble(Uuid $userId, PublicId $songId, LibraryReadScope $scope, string $client): bool
-    {
-        $song = $this->songs->findVisibleByPublicId($songId, $scope);
-        if ($song === null) {
+        if (array_any($items, static fn (PublicId $item): bool => !isset($kinds[$item->toString()]))) {
             return false;
         }
-        $this->activity->recordSongPlay($userId, $song->getId(), null, $client);
+        try {
+            foreach ($items as $item) {
+                $this->loves->set($member->id, $kinds[$item->toString()], $member->scope, $item, $starred);
+            }
+        } catch (NotFoundException) {
+            return false;
+        }
 
         return true;
     }
 
-    /** @return array<string, mixed>|null */
-    public function lyrics(string $artist, string $title, LibraryReadScope $scope): ?array
+    /** @return list<array{value: string, songCount: int, albumCount: int}> */
+    public function genres(SubsonicMember $member): array
+    {
+        return array_map(static fn (array $genre): array => [
+            'value' => $genre['name'],
+            'songCount' => $genre['songCount'],
+            'albumCount' => $genre['albumCount'],
+        ], $this->catalog->genres($member->scope));
+    }
+
+    /** @return array{path: string, contentType: string}|null */
+    public function coverArtFile(PublicId $id, SubsonicMember $member, ?string $preset): ?array
+    {
+        $imageId = $this->coverImageId($id, $member);
+        $image = $imageId === null ? null : $this->images->findByUuid($imageId);
+        $file = $image === null ? null : $this->images->deliveryFile($image, $preset);
+
+        return $file === null ? null : ['path' => $file['path'], 'contentType' => $file['contentType']];
+    }
+
+    /**
+     * Records finished plays. A song that does not exist for the member is passed over: a client
+     * reports the plays it made offline together, and one that repeated them all after an error
+     * would count the others twice.
+     *
+     * @param non-empty-list<array{song: PublicId, at: ?DateTimeImmutable}> $plays
+     *
+     * @return bool whether one of the songs exists
+     */
+    public function scrobble(SubsonicMember $member, array $plays, string $client): bool
+    {
+        $songs = [];
+        foreach ($this->songs->findVisibleByPublicIds(array_column($plays, 'song'), $member->scope) as $song) {
+            $songs[$song->getPublicId()->toString()] = $song;
+        }
+        foreach ($plays as ['song' => $id, 'at' => $playedAt]) {
+            $song = $songs[$id->toString()] ?? null;
+            if ($song !== null) {
+                $this->activity->recordSongPlay($member->id, $song->getId(), $song->getAlbumId(), $client, $playedAt);
+            }
+        }
+
+        return $songs !== [];
+    }
+
+    /** @return array<string, mixed> the first lyrics of a song by that title; an empty text when there are none */
+    public function lyrics(string $artist, string $title, SubsonicMember $member): array
     {
         if ($title === '') {
-            return null;
+            return ['value' => ''];
         }
-        $candidates = $this->songs->searchVisible(SearchOptions::create($title, 20, 0), $scope)->getItems();
-        foreach ($candidates as $song) {
-            if (mb_strtolower($song->getTitle()) !== mb_strtolower($title) || $song->getLyrics() === null) {
+        foreach ($this->catalog->songIdsNamed($title, $artist, $member->scope) as $id) {
+            $lyrics = $this->lyrics->lyricsOf($id);
+            if ($lyrics === null) {
                 continue;
             }
-            $names = $this->songs->getVisibleArtistNamesForSongs([$song->getId()], $scope);
-            $name = $names[$song->getId()->toString()] ?? '';
-            if ($artist !== '' && mb_strtolower($name) !== mb_strtolower($artist)) {
-                continue;
-            }
+            $song = $this->entries->songs([$id], $member)[0] ?? [];
 
-            return ['artist' => $name, 'title' => $song->getTitle(), 'value' => $song->getLyrics()];
+            return ['artist' => $song['artist'] ?? $artist, 'title' => $song['title'] ?? $title, 'value' => $lyrics->text];
         }
 
-        return null;
+        return ['value' => ''];
     }
 
-    /** @return array<string, mixed>|null */
-    public function musicDirectory(PublicId $id, LibraryReadScope $scope): ?array
+    /** @return list<array<string, mixed>>|null the song's lyrics line by line, or null when the song does not exist */
+    public function structuredLyrics(PublicId $publicId, SubsonicMember $member): ?array
     {
-        $album = $this->album($id, $scope);
-        if ($album === null) {
+        $id = $this->songs->findVisibleByPublicId($publicId, $member->scope)?->getId();
+        if ($id === null) {
             return null;
         }
-        $albumId = (string) $album['id'];
-
-        return [
-            'id' => $albumId,
-            'name' => $album['name'],
-            'child' => $album['song'] ?? [],
-        ];
-    }
-
-    /**
-     * @param list<Song> $songs
-     * @return list<array<string, mixed>>
-     */
-    private function mapSongs(array $songs, LibraryReadScope $scope): array
-    {
-        if ($songs === []) {
-            return [];
-        }
-        $songIds = array_map(static fn (Song $song): Uuid => $song->getId(), $songs);
-        $albumUuids = array_map(static fn (Song $song): Uuid => $song->getAlbumId(), $songs);
-        $albumUuids = array_values(array_unique($albumUuids));
-        $artistNames = $this->songs->getVisibleArtistNamesForSongs($songIds, $scope);
-        $albumRows = $this->songs->getVisibleAlbumTitlesAndLanguagesByIds($albumUuids, $scope);
-        $albumTitles = [];
-        foreach ($albumRows as $key => $row) {
-            $albumTitles[(string) $key] = $row['title'];
-        }
-
-        return array_map(fn (Song $song): array => $this->mapSong(
-            $song,
-            $artistNames[$song->getId()->toString()] ?? null,
-            $albumTitles[$song->getAlbumId()->toString()] ?? null,
-        ), $songs);
-    }
-
-    /** @return array<string, mixed> */
-    private function mapSong(Song $song, ?string $artistName, ?string $albumTitle): array
-    {
-        $extension = pathinfo($song->getPath(), PATHINFO_EXTENSION);
-        $albumId = $song->getAlbumPublicId()?->toString() ?? $song->getAlbumId()->toString();
-        $coverArt = $song->getAlbumPublicId()?->toString() ?? $song->getPublicId()->toString();
-
-        return array_filter([
-            'id' => $song->getPublicId()->toString(),
-            'parent' => $albumId,
-            'isDir' => false,
-            'title' => $song->getTitle(),
-            'album' => $albumTitle ?? '',
-            'artist' => $artistName ?? '',
-            'track' => $song->getTrack(),
-            'discNumber' => $song->getDisc(),
-            'year' => $song->getYear(),
-            'coverArt' => $coverArt,
-            'size' => $song->getSize(),
-            'contentType' => $song->getMimeType(),
-            'suffix' => $extension === '' ? null : mb_strtolower($extension),
-            'duration' => (int) round($song->getLength() ?? 0),
-            'bitRate' => $song->getBitrate() === null ? null : intdiv($song->getBitrate(), 1000),
-            'isVideo' => false,
-            'albumId' => $albumId,
-            'type' => 'music',
-            'created' => $song->getCreatedAt()->format(DATE_ATOM),
-        ], static fn (mixed $value): bool => $value !== null);
-    }
-
-    /**
-     * @param list<array{name: string, role: string|null}> $artistNames
-     * @return array<string, mixed>
-     */
-    private function mapAlbum(Album $album, array $artistNames): array
-    {
-        $names = array_map(static fn (array $artist): string => $artist['name'], $artistNames);
-        $names = array_values(array_unique($names));
-
-        return array_filter([
-            'id' => $album->getPublicId()->toString(),
-            'name' => $album->getTitle(),
-            'artist' => implode(', ', $names),
-            'coverArt' => $album->getCoverImageId() === null ? null : $album->getPublicId()->toString(),
-            'year' => $album->getYear(),
-            'created' => $album->getCreatedAt()->format(DATE_ATOM),
-            'type' => 'music',
-        ], static fn (mixed $value): bool => $value !== null);
-    }
-
-    /** @return array<string, mixed> */
-    private function mapArtist(Artist $artist): array
-    {
-        return array_filter([
-            'id' => $artist->getPublicId()->toString(),
-            'name' => $artist->getName(),
-            'coverArt' => $artist->getCoverImageId() === null ? null : $artist->getPublicId()->toString(),
-        ], static fn (mixed $value): bool => $value !== null);
-    }
-
-    /** @return list<Artist> */
-    private function allArtists(LibraryReadScope $scope): array
-    {
-        return $this->artists->searchVisible(
-            SearchOptions::create('', 10000, 0)->withSort('name', 'asc'),
-            $scope,
-        )->getItems();
-    }
-
-    /**
-     * @param list<Album> $albums
-     * @return array<string, list<array{name: string, role: string|null}>>
-     */
-    private function albumArtistNames(array $albums): array
-    {
-        if ($albums === []) {
+        $lyrics = $this->lyrics->lyricsOf($id);
+        $song = $lyrics === null ? null : ($this->entries->songs([$id], $member)[0] ?? null);
+        if ($lyrics === null || $song === null) {
             return [];
         }
 
-        return $this->albums->getArtistNamesForAlbums(array_map(static fn (Album $album): Uuid => $album->getId(), $albums));
+        return [[
+            'displayArtist' => $song['artist'],
+            'displayTitle' => $song['title'],
+            // ISO 639-2 for a language that is not known: neither LRC files nor LRCLIB name it.
+            'lang' => 'und',
+            'synced' => $lyrics->lines !== [],
+            'line' => self::lyricsLines($lyrics),
+        ]];
     }
 
-    /** @return list<array{name: string, role: string|null}> */
-    private function artistNamesForAlbum(Album $album, LibraryReadScope $scope): array
+    /** @return list<array{start?: int, value: string}> */
+    private static function lyricsLines(SongLyrics $lyrics): array
     {
-        return $this->albums->getVisibleArtistNamesForAlbum($album->getId(), $scope);
+        if ($lyrics->lines !== []) {
+            return array_map(static fn (array $line): array => ['start' => $line['start'], 'value' => $line['text']], $lyrics->lines);
+        }
+
+        return array_map(
+            static fn (string $line): array => ['value' => $line],
+            preg_split('/\r\n|\r|\n/', $lyrics->text) ?: [],
+        );
     }
 
-    /** @param list<Song> $songs */
-    private function durationOf(array $songs): int
+    private function coverImageId(PublicId $id, SubsonicMember $member): ?Uuid
     {
-        $duration = 0.0;
-        foreach ($songs as $song) {
-            $duration += $song->getLength() ?? 0.0;
+        $song = $this->songs->findVisibleByPublicId($id, $member->scope);
+        if ($song !== null) {
+            return $this->albums->findVisibleByUuid($song->getAlbumId(), $member->scope)?->getCoverImageId();
         }
 
-        return (int) round($duration);
+        return ($this->albums->findVisibleByPublicId($id, $member->scope)
+            ?? $this->artists->findVisibleByPublicId($id, $member->scope))?->getCoverImageId();
     }
 
-    private static function indexLetter(string $name): string
+    private function findAlbum(PublicId $publicId, SubsonicMember $member): ?SubsonicAlbum
     {
-        $name = trim($name);
-        if ($name === '') {
-            return '#';
-        }
-        $letter = mb_strtoupper(mb_substr($name, 0, 1));
-        if (preg_match('/\A\p{L}\z/u', $letter) === 1) {
-            return $letter;
-        }
+        $album = $this->albums->findVisibleByPublicId($publicId, $member->scope);
 
-        return '#';
+        return $album === null ? null : ($this->catalog->albums([$album->getId()], $member->scope)[0] ?? null);
+    }
+
+    private function findArtist(PublicId $publicId, SubsonicMember $member): ?SubsonicArtist
+    {
+        $artist = $this->artists->findVisibleByPublicId($publicId, $member->scope);
+
+        return $artist === null ? null : ($this->catalog->artists([$artist->getId()], $member->scope)[0] ?? null);
+    }
+
+    /** @return list<SubsonicAlbum> by year */
+    private function albumsOf(SubsonicArtist $artist, SubsonicMember $member): array
+    {
+        $ids = $this->albumIds(new SubsonicFilter(artist: $artist->id), SubsonicAlbumOrder::Year, $member, 0, $artist->albumCount);
+
+        return $this->catalog->albums($ids, $member->scope);
+    }
+
+    /** @return list<Uuid> */
+    private function albumIds(SubsonicFilter $filter, SubsonicAlbumOrder $order, SubsonicMember $member, int $offset, int $size): array
+    {
+        return $this->catalog->albumIds($filter, $order, $member->scope, $offset, $size);
+    }
+
+    /** @return list<Uuid> everything of the kind that the member loves and can read, the newest love first */
+    private function lovedIds(SubsonicMember $member, LoveKind $kind): array
+    {
+        $ids = [];
+        do {
+            $page = $this->loveTimes->page($member->id, $kind, count($ids), self::LOVE_PAGE_SIZE);
+            array_push($ids, ...$page);
+        } while (count($page) === self::LOVE_PAGE_SIZE);
+
+        return $ids;
+    }
+
+    /**
+     * Groups artists under the first letter of their name without its article, `#` for a name that
+     * starts with anything else.
+     *
+     * @param list<SubsonicArtist>       $artists
+     * @param list<array<string, mixed>> $entries the entry of each artist
+     *
+     * @return list<array{name: string, artist: list<array<string, mixed>>}>
+     */
+    private static function index(array $artists, array $entries): array
+    {
+        $names = array_map(static fn (SubsonicArtist $artist): string => self::withoutArticle($artist->name), $artists);
+        asort($names, SORT_FLAG_CASE | SORT_NATURAL);
+        $groups = [];
+        foreach ($names as $place => $name) {
+            $letter = mb_strtoupper(mb_substr($name, 0, 1));
+            $groups[preg_match('/\A\p{L}/u', $letter) === 1 ? $letter : '#'][] = $entries[$place];
+        }
+        ksort($groups, SORT_STRING);
+
+        return array_map(
+            static fn (string $name, array $group): array => ['name' => $name, 'artist' => $group],
+            array_keys($groups),
+            array_values($groups),
+        );
+    }
+
+    private static function withoutArticle(string $name): string
+    {
+        $articles = str_replace(' ', '|', self::IGNORED_ARTICLES);
+
+        return (string) preg_replace("/\\A(?:$articles)\\s+(?=\\S)/iu", '', trim($name));
+    }
+
+    private static function missing(string $parameter): InvalidInputException
+    {
+        return new InvalidInputException('Required parameter is missing: ' . $parameter);
     }
 }

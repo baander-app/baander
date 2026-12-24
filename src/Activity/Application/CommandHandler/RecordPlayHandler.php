@@ -53,7 +53,7 @@ final class RecordPlayHandler
             );
         }
 
-        $activity->recordPlay($command->getPlatform(), $command->getPlayer());
+        $activity->recordPlay($command->getPlatform(), $command->getPlayer(), $command->getPlayedAt());
         $this->activityRepository->save($activity);
 
         return $activity;

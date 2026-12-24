@@ -1638,6 +1638,9 @@ services:
     App\Lyrics\Application\Port\LyricsPortInterface:
         alias: App\Lyrics\Infrastructure\Service\LyricsService
 
+    App\Lyrics\Application\Port\SongLyricsReadInterface:
+        alias: App\Lyrics\Infrastructure\Service\LyricsService
+
     App\Lyrics\Application\Port\LyricsAdminPortInterface:
         alias: App\Lyrics\Infrastructure\Doctrine\Repository\LyricsAdminRepository
         public: true
@@ -2069,6 +2072,15 @@ services:
 
     App\Activity\Application\Port\LovePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\LoveStore
+
+    App\Activity\Application\Port\MemberPlaysReadInterface:
+        alias: App\Activity\Infrastructure\Doctrine\Query\MemberPlaysReadQuery
+
+    App\Recommendation\Application\Port\SimilarMusicReadInterface:
+        alias: App\Recommendation\Infrastructure\Doctrine\Query\SimilarMusicReadQuery
+
+    App\Catalog\Application\Port\SubsonicCatalogReadInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Query\SubsonicCatalogReadQuery
 
     App\Catalog\Application\Port\MemberLoveInterface:
         alias: App\Catalog\Infrastructure\MemberLove

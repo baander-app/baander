@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Lyrics\Domain\ValueObject;
 
+use App\Lyrics\Domain\ValueObject\LyricsLine;
 use App\Lyrics\Domain\ValueObject\LyricsText;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -51,6 +52,20 @@ final class LyricsTextTest extends TestCase
 
         self::assertSame($plain, $lyrics?->plain);
         self::assertSame($synced, $lyrics->synced);
+    }
+
+    public function testTheLinesStartAtTheirTimesMovedByTheOffset(): void
+    {
+        $lines = static fn (string $text): array => array_map(
+            static fn (LyricsLine $line): array => [$line->startMilliseconds, $line->text],
+            LyricsText::parse($text)->lines ?? [],
+        );
+
+        self::assertSame([[10_000, 'Chorus'], [40_000, ''], [70_250, 'Chorus']], $lines("[00:10.00][01:10.250]Chorus\n[00:40]"));
+        self::assertSame([[0, 'Early'], [1_500, 'Sooner']], $lines("[offset:+500]\r\n[00:00.30]Early\r\n[00:02]Sooner"));
+        self::assertSame([[2_250, 'Later']], $lines("[00:02:00]Later\r[offset: -250 ]"));
+        self::assertSame([], $lines("Waterloo\n[offset:500]"));
+        self::assertSame([[2_000, 'Kept']], $lines("[offset:-99999999999999999999]\n[99999999999999999999:00.00]Lost\n[00:02]Kept"));
     }
 
     #[TestWith([''])]

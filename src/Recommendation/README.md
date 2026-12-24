@@ -20,7 +20,9 @@ Note: `Recommendation` uses the old positional-argument constructor pattern. Can
 
 ## Ports
 
-None. Consumed via controller directly.
+| Port | Purpose |
+|------|---------|
+| `SimilarMusicReadInterface` | Songs and artists like a given one, from the stored recommendations a member can read |
 
 ## Events
 

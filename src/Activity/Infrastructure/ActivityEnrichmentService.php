@@ -244,8 +244,8 @@ final class ActivityEnrichmentService implements AlbumPlaysViewPortInterface
         $loved = [];
         foreach ($items as $member => ['songs' => $songs, 'movies' => $movies]) {
             foreach ([[LoveKind::Song, $songs], [LoveKind::Movie, $movies]] as [$kind, $ids]) {
-                foreach ($this->loves->lovedAmong(Uuid::fromString($member), $kind, array_values($ids)) as $id) {
-                    $loved[$member . ':' . $id->toString()] = true;
+                foreach (array_keys($this->loves->lovedAt(Uuid::fromString($member), $kind, array_values($ids))) as $id) {
+                    $loved[$member . ':' . $id] = true;
                 }
             }
         }

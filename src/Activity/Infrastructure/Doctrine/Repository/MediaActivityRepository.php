@@ -225,11 +225,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
     {
         $entity->setActivityType($activity->getActivityType());
 
-        // Sync play count by incrementing the entity to match
-        if ($activity->getPlayCount() > ($entity->getPlayCount() ?? 0)) {
-            $entity->incrementPlayCount($activity->getPlayCount() - ($entity->getPlayCount() ?? 0));
-        }
-
+        $entity->setPlays($activity->getPlayCount(), $activity->getLastPlayedAt());
         $entity->setLastPlatform($activity->getLastPlatform());
         $entity->setLastPlayer($activity->getLastPlayer());
 

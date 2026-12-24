@@ -26,6 +26,7 @@ The `Lyrics` aggregate stores lyrics indexed by song ID, supporting multiple sou
 | Port | Layer | Purpose |
 |------|-------|---------|
 | `LyricsPortInterface` | Application | Reads the lyrics of a song: its own, or else the stored ones |
+| `SongLyricsReadInterface` | Application (contract) | The same lyrics as plain text and timed lines, for the Subsonic-compatible API |
 | `LrclibClientInterface` | Application | LRCLIB HTTP API contract (getBySignature, search, getById); null or an empty list for a miss, `LrclibRejected` for a refused request, `LrclibUnavailable` for an outage or a request that could not be sent within its `LrclibWait` |
 | `LyricsFetchRequestInterface` | Application (contract) | Lets Catalog ingest request fetches for new and repaired songs; reads `lyrics.auto_fetch` on every call |
 | `AlbumLyricsMergePortInterface` | Application (contract) | Lets Catalog's album merge move a duplicate song's lyrics to the kept song when it has none, as one statement inside the merge's transaction (`AlbumLyricsMerge`) |

@@ -6,17 +6,18 @@ namespace App\Catalog\Interface\Controller\Subsonic;
 
 use App\Auth\Application\DTO\SubsonicAccount;
 use App\Auth\Application\Port\SubsonicAuthenticationInterface;
+use App\Catalog\Application\Dto\SubsonicMember;
 use App\Catalog\Application\Service\SubsonicCatalogService;
+use App\Catalog\Application\Service\SubsonicDiscoveryService;
+use App\Catalog\Application\Service\SubsonicPage;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Shared\Application\Exception\InvalidInputException;
-use App\Shared\Domain\Model\PublicId;
+use DateTimeImmutable;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
-use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 /**
  * Subsonic-compatible REST API. It authenticates the protocol's query parameters itself on the
@@ -26,9 +27,20 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 #[Route('/rest', name: 'subsonic_')]
 final class SubsonicController
 {
+    /** The OpenSubsonic extensions this server has, with the versions of each. */
+    private const array EXTENSIONS = [
+        ['name' => 'formPost', 'versions' => [1]],
+        ['name' => 'songLyrics', 'versions' => [1]],
+        ['name' => 'topSongsByArtistId', 'versions' => [1]],
+    ];
+
+    private const int MAXIMUM_PAGE = 500;
+    private const int MAXIMUM_CLIENT_NAME = 64;
+
     public function __construct(
         private readonly SubsonicAuthenticationInterface $authentication,
         private readonly SubsonicCatalogService $catalog,
+        private readonly SubsonicDiscoveryService $discovery,
         private readonly PlaybackMediaAccessInterface $access,
         private readonly SubsonicStreamService $streams,
     ) {
@@ -37,239 +49,207 @@ final class SubsonicController
     #[Route('/{method}', name: 'rest', requirements: ['method' => '[A-Za-z0-9_.]+'], methods: ['GET', 'POST'])]
     public function handle(string $method, Request $request): Response
     {
-        $parameters = array_replace($request->query->all(), $request->request->all());
-        $format = $this->format($parameters);
+        $format = 'xml';
         $method = preg_replace('/\.view$/i', '', $method) ?? $method;
 
         try {
-            $account = $this->authenticate($parameters);
+            $parameters = SubsonicParameters::fromRequest($request);
+            $format = in_array(strtolower($parameters->optional('f') ?? ''), ['json', 'jsonp'], true) ? 'json' : 'xml';
+            $parameters->assertText();
+            // The one method that a client may call before it knows how to sign in.
+            $answer = strtolower($method) === 'getopensubsonicextensions'
+                ? ['openSubsonicExtensions' => self::EXTENSIONS]
+                : $this->answer($method, $parameters, $this->authenticate($parameters));
         } catch (InvalidInputException $error) {
-            return SubsonicResponse::error(10, $error->getMessage(), $format);
+            return SubsonicResponse::error(SubsonicError::MISSING_PARAMETER, $error->getMessage(), $format);
+        } catch (SubsonicError $error) {
+            return SubsonicResponse::error($error->getCode(), $error->getMessage(), $format);
         }
-        if ($account === null) {
-            return SubsonicResponse::error(40, 'Wrong username or password.', $format);
-        }
-        $scope = $this->catalog->scopeFor($account->userId);
-        $client = $this->param($parameters, 'c') ?? 'baander';
 
-        try {
-            return $this->dispatch($method, $parameters, $format, $account, $scope, $client);
-        } catch (InvalidInputException $error) {
-            return SubsonicResponse::error(10, $error->getMessage(), $format);
-        }
+        return $answer instanceof Response ? $answer : SubsonicResponse::ok($answer, $format);
     }
 
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function dispatch(
-        string $method,
-        array $parameters,
-        string $format,
-        SubsonicAccount $account,
-        LibraryReadScope $scope,
-        string $client,
-    ): Response {
+    /** @return array<string, mixed>|Response the content of the envelope, or a file */
+    private function answer(string $method, SubsonicParameters $parameters, SubsonicAccount $account): array|Response
+    {
+        $member = $this->catalog->member($account->userId);
+
         return match (strtolower($method)) {
-            'ping' => SubsonicResponse::ok([], $format),
-            'getlicense' => SubsonicResponse::ok(['license' => ['valid' => true]], $format),
-            'getopensubsonicextensions' => SubsonicResponse::ok(['openSubsonicExtensions' => []], $format),
-            'getmusicfolders' => SubsonicResponse::ok($this->catalog->folders(), $format),
-            'getartists' => SubsonicResponse::ok(['artists' => $this->catalog->artists($scope)], $format),
-            'getindexes' => SubsonicResponse::ok(['indexes' => $this->catalog->indexes($scope)], $format),
-            'getartist' => $this->artist($parameters, $format, $scope),
-            'getalbum' => $this->album($parameters, $format, $scope),
-            'getsong' => $this->song($parameters, $format, $scope),
-            'getalbumlist', 'getalbumlist2' => $this->albumList($method, $parameters, $format, $account, $scope),
-            'getrandomsongs' => $this->randomSongs($parameters, $format, $scope),
-            'search2', 'search3' => $this->search($method, $parameters, $format, $scope),
-            'getstarred', 'getstarred2' => $this->starred($method, $format, $account, $scope),
-            'star', 'unstar' => $this->star(strtolower($method) === 'star', $parameters, $format, $account, $scope),
-            'scrobble' => $this->scrobble($parameters, $format, $account, $scope, $client),
-            'getgenres' => SubsonicResponse::ok(['genres' => $this->catalog->genres($scope)], $format),
-            'getlyrics' => $this->lyrics($parameters, $format, $scope),
-            'getmusicdirectory' => $this->musicDirectory($parameters, $format, $scope),
-            'getcoverart' => $this->coverArt($parameters, $format, $scope),
-            'stream' => $this->stream($parameters, $format, $account, false),
-            'download' => $this->stream($parameters, $format, $account, true),
-            'getplaylists' => SubsonicResponse::ok(['playlists' => ['playlist' => []]], $format),
-            'getplaylist' => SubsonicResponse::error(70, 'Requested data was not found.', $format),
-            'getuser' => SubsonicResponse::ok(['user' => [
-                'username' => $account->email,
-                'email' => $account->email,
-                'name' => $account->name,
-                'scrobblingEnabled' => false,
-                'adminRole' => in_array('ROLE_ADMIN', $account->roles, true),
-                'settingsRole' => false,
-                'downloadRole' => false,
-                'uploadRole' => false,
-                'playlistRole' => false,
-                'coverArtRole' => false,
-                'commentRole' => false,
-                'podcastRole' => false,
-                'streamRole' => true,
-                'jukeboxRole' => false,
-                'shareRole' => false,
-                'videoConversionRole' => false,
-            ]], $format),
-            'getscanstatus' => SubsonicResponse::ok(['scanStatus' => ['scanning' => false, 'count' => 0]], $format),
-            default => SubsonicResponse::error(0, 'Unknown method: ' . $method, $format),
+            'ping' => [],
+            'getlicense' => ['license' => ['valid' => true]],
+            'getmusicfolders' => ['musicFolders' => $this->catalog->folders()],
+            'getindexes' => ['indexes' => $this->catalog->indexes($member)],
+            'getartists' => ['artists' => $this->catalog->artists($member)],
+            'getmusicdirectory' => ['directory' => $this->catalog->musicDirectory($parameters->id(), $member) ?? throw SubsonicError::notFound()],
+            'getartist' => ['artist' => $this->catalog->artist($parameters->id(), $member) ?? throw SubsonicError::notFound()],
+            'getalbum' => ['album' => $this->catalog->album($parameters->id(), $member) ?? throw SubsonicError::notFound()],
+            'getsong' => ['song' => $this->catalog->song($parameters->id(), $member) ?? throw SubsonicError::notFound()],
+            'getgenres' => ['genres' => ['genre' => $this->catalog->genres($member)]],
+            'getalbumlist' => ['albumList' => ['album' => $this->albumList($parameters, $member, directories: true)]],
+            'getalbumlist2' => ['albumList2' => ['album' => $this->albumList($parameters, $member)]],
+            'getrandomsongs' => ['randomSongs' => ['song' => $this->randomSongs($parameters, $member)]],
+            'getsongsbygenre' => ['songsByGenre' => ['song' => $this->songsByGenre($parameters, $member)]],
+            'search2' => ['searchResult2' => $this->search($parameters, $member, directories: true)],
+            'search3' => ['searchResult3' => $this->search($parameters, $member)],
+            'getstarred' => ['starred' => $this->catalog->starred($member, directories: true)],
+            'getstarred2' => ['starred2' => $this->catalog->starred($member)],
+            'star' => $this->star(true, $parameters, $member),
+            'unstar' => $this->star(false, $parameters, $member),
+            'scrobble' => $this->scrobble($parameters, $member),
+            'getlyrics' => ['lyrics' => $this->catalog->lyrics($parameters->optional('artist') ?? '', $parameters->optional('title') ?? '', $member)],
+            'getlyricsbysongid' => ['lyricsList' => [
+                'structuredLyrics' => $this->catalog->structuredLyrics($parameters->id(), $member) ?? throw SubsonicError::notFound(),
+            ]],
+            'getalbuminfo', 'getalbuminfo2' => ['albumInfo' => $this->discovery->albumInfo($parameters->id(), $member) ?? throw SubsonicError::notFound()],
+            'getartistinfo' => ['artistInfo' => $this->artistInfo($parameters, $member, directories: true)],
+            'getartistinfo2' => ['artistInfo2' => $this->artistInfo($parameters, $member)],
+            'gettopsongs' => ['topSongs' => ['song' => $this->topSongs($parameters, $member)]],
+            'getsimilarsongs' => ['similarSongs' => ['song' => $this->similarSongs($parameters, $member)]],
+            'getsimilarsongs2' => ['similarSongs2' => ['song' => $this->similarSongs($parameters, $member)]],
+            'getcoverart' => $this->coverArt($parameters, $member),
+            'stream' => $this->stream($parameters, $account, false),
+            'download' => $this->stream($parameters, $account, true),
+            'getplaylists' => ['playlists' => ['playlist' => []]],
+            'getplaylist' => throw SubsonicError::notFound(),
+            'getuser' => ['user' => $this->user($parameters, $account)],
+            'getscanstatus' => ['scanStatus' => $this->catalog->scanStatus($member)],
+            default => throw new SubsonicError('Unknown method: ' . $method, SubsonicError::GENERIC),
         };
     }
 
-    /** @param array<string, mixed> $parameters */
-    private function albumList(
-        string $method,
-        array $parameters,
-        string $format,
-        SubsonicAccount $account,
-        LibraryReadScope $scope,
-    ): Response {
-        $type = $this->required($parameters, 'type');
-        $size = $this->integer($parameters, 'size', 10, 0, 500);
-        $offset = $this->integer($parameters, 'offset', 0, 0, PHP_INT_MAX);
-        $fromYear = $this->integer($parameters, 'fromYear', 0, 0, 9999);
-        $toYear = $this->integer($parameters, 'toYear', 0, 0, 9999);
-        $albums = $this->catalog->albumList($type, $size, $offset, $scope, $account->userId, $fromYear, $toYear, $this->param($parameters, 'genre'));
-
-        return SubsonicResponse::ok([
-            strtolower($method) === 'getalbumlist' ? 'albumList' : 'albumList2' => ['album' => $albums],
-        ], $format);
+    /** @return list<array<string, mixed>> */
+    private function albumList(SubsonicParameters $parameters, SubsonicMember $member, bool $directories = false): array
+    {
+        return $this->catalog->albumList(
+            $parameters->required('type'),
+            $parameters->integer('size', 10, maximum: self::MAXIMUM_PAGE),
+            $parameters->integer('offset', 0),
+            $member,
+            $parameters->optionalInteger('fromYear'),
+            $parameters->optionalInteger('toYear'),
+            $parameters->optional('genre'),
+            $directories,
+        );
     }
 
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function randomSongs(array $parameters, string $format, LibraryReadScope $scope): Response
+    /** @return list<array<string, mixed>> */
+    private function randomSongs(SubsonicParameters $parameters, SubsonicMember $member): array
     {
-        $size = $this->integer($parameters, 'size', 10, 0, 500);
-
-        return SubsonicResponse::ok(['randomSongs' => ['song' => $this->catalog->randomSongs($size, $scope, $this->param($parameters, 'genre'))]], $format);
+        return $this->catalog->randomSongs(
+            $parameters->integer('size', 10, maximum: self::MAXIMUM_PAGE),
+            $member,
+            $parameters->optionalInteger('fromYear'),
+            $parameters->optionalInteger('toYear'),
+            $parameters->optional('genre'),
+        );
     }
 
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function search(string $method, array $parameters, string $format, LibraryReadScope $scope): Response
+    /** @return list<array<string, mixed>> */
+    private function songsByGenre(SubsonicParameters $parameters, SubsonicMember $member): array
     {
-        $query = $this->required($parameters, 'query');
-        $result = $this->catalog->search(
-            $query,
-            $this->integer($parameters, 'artistCount', 20, 0, 500),
-            $this->integer($parameters, 'artistOffset', 0, 0, PHP_INT_MAX),
-            $this->integer($parameters, 'albumCount', 20, 0, 500),
-            $this->integer($parameters, 'albumOffset', 0, 0, PHP_INT_MAX),
-            $this->integer($parameters, 'songCount', 20, 0, 500),
-            $this->integer($parameters, 'songOffset', 0, 0, PHP_INT_MAX),
-            $scope,
+        return $this->catalog->songsByGenre(
+            $parameters->required('genre'),
+            $parameters->integer('count', 10, maximum: self::MAXIMUM_PAGE),
+            $parameters->integer('offset', 0),
+            $member,
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function search(SubsonicParameters $parameters, SubsonicMember $member, bool $directories = false): array
+    {
+        $page = static fn (string $kind): SubsonicPage => new SubsonicPage(
+            $parameters->integer($kind . 'Count', 20, maximum: self::MAXIMUM_PAGE),
+            $parameters->integer($kind . 'Offset', 0),
         );
 
-        return SubsonicResponse::ok([
-            strtolower($method) === 'search2' ? 'searchResult2' : 'searchResult3' => $result,
-        ], $format);
-    }
-
-    private function starred(string $method, string $format, SubsonicAccount $account, LibraryReadScope $scope): Response
-    {
-        return SubsonicResponse::ok([
-            strtolower($method) === 'getstarred' ? 'starred' : 'starred2' => $this->catalog->starred($account->userId, $scope),
-        ], $format);
-    }
-
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function star(bool $starred, array $parameters, string $format, SubsonicAccount $account, LibraryReadScope $scope): Response
-    {
-        $ids = [];
-        foreach (['id', 'songId', 'albumId', 'artistId'] as $name) {
-            $value = $this->param($parameters, $name);
-            if ($value === null) {
-                continue;
-            }
-            foreach (explode(',', $value) as $id) {
-                if (trim($id) !== '') {
-                    $ids[] = trim($id);
-                }
-            }
-        }
-        if ($ids === [] || !$this->catalog->setStar($account->userId, $scope, $ids, $starred)) {
-            return SubsonicResponse::error(70, 'Requested data was not found.', $format);
-        }
-
-        return SubsonicResponse::ok([], $format);
-    }
-
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function scrobble(array $parameters, string $format, SubsonicAccount $account, LibraryReadScope $scope, string $client): Response
-    {
-        if (strtolower($this->param($parameters, 'submission') ?? 'true') === 'false') {
-            return SubsonicResponse::ok([], $format);
-        }
-        $id = $this->required($parameters, 'id');
-        $publicId = $this->publicId($id);
-        if ($publicId === null || !$this->catalog->scrobble($account->userId, $publicId, $scope, $client)) {
-            return SubsonicResponse::error(70, 'Requested data was not found.', $format);
-        }
-
-        return SubsonicResponse::ok([], $format);
-    }
-
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function lyrics(array $parameters, string $format, LibraryReadScope $scope): Response
-    {
-        $lyrics = $this->catalog->lyrics(
-            $this->param($parameters, 'artist') ?? '',
-            $this->param($parameters, 'title') ?? '',
-            $scope,
+        return $this->catalog->search(
+            $parameters->optional('query') ?? '',
+            $page('artist'),
+            $page('album'),
+            $page('song'),
+            $member,
+            $directories,
         );
-
-        return SubsonicResponse::ok(['lyrics' => $lyrics ?? []], $format);
     }
 
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function musicDirectory(array $parameters, string $format, LibraryReadScope $scope): Response
+    /** @return array<string, mixed> */
+    private function artistInfo(SubsonicParameters $parameters, SubsonicMember $member, bool $directories = false): array
     {
-        $publicId = $this->requiredPublicId($parameters, 'id');
-        $directory = $this->catalog->musicDirectory($publicId, $scope);
+        $count = $parameters->integer('count', 20, maximum: self::MAXIMUM_PAGE);
 
-        return $directory === null
-            ? SubsonicResponse::error(70, 'Requested data was not found.', $format)
-            : SubsonicResponse::ok(['directory' => $directory], $format);
+        return $this->discovery->artistInfo($parameters->id(), $count, $member, $directories) ?? throw SubsonicError::notFound();
     }
 
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function coverArt(array $parameters, string $format, LibraryReadScope $scope): Response
+    /** @return list<array<string, mixed>> */
+    private function topSongs(SubsonicParameters $parameters, SubsonicMember $member): array
     {
-        $publicId = $this->requiredPublicId($parameters, 'id');
-        $size = $this->integer($parameters, 'size', 0, 0, 10000);
+        $artist = $parameters->has('id') ? $parameters->id() : $parameters->required('artist');
+        $count = $parameters->integer('count', 50, maximum: self::MAXIMUM_PAGE);
+
+        return $this->discovery->topSongs($artist, $count, $member) ?? throw SubsonicError::notFound();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function similarSongs(SubsonicParameters $parameters, SubsonicMember $member): array
+    {
+        $count = $parameters->integer('count', 50, maximum: self::MAXIMUM_PAGE);
+
+        return $this->discovery->similarSongs($parameters->id(), $count, $member) ?? throw SubsonicError::notFound();
+    }
+
+    /** @return array{} */
+    private function star(bool $starred, SubsonicParameters $parameters, SubsonicMember $member): array
+    {
+        $items = [...$parameters->ids('id'), ...$parameters->ids('albumId'), ...$parameters->ids('artistId')];
+        if ($items === []) {
+            throw new InvalidInputException('Required parameter is missing: id, albumId or artistId');
+        }
+
+        return $this->catalog->setStar($member, $items, $starred) ? [] : throw SubsonicError::notFound();
+    }
+
+    /** @return array{} */
+    private function scrobble(SubsonicParameters $parameters, SubsonicMember $member): array
+    {
+        $songs = $parameters->ids('id');
+        if ($songs === []) {
+            throw new InvalidInputException('Required parameter is missing: id');
+        }
+        if (strtolower($parameters->optional('submission') ?? 'true') === 'false') {
+            return [];
+        }
+        $times = $parameters->all('time');
+        $plays = [];
+        foreach ($songs as $place => $song) {
+            $plays[] = ['song' => $song, 'at' => isset($times[$place]) ? self::time($times[$place]) : null];
+        }
+        $client = mb_substr($parameters->optional('c') ?? 'subsonic', 0, self::MAXIMUM_CLIENT_NAME);
+
+        return $this->catalog->scrobble($member, $plays, $client) ? [] : throw SubsonicError::notFound();
+    }
+
+    /** @param string $milliseconds since 1 January 1970 */
+    private static function time(string $milliseconds): DateTimeImmutable
+    {
+        if (preg_match('/\A\d{1,14}\z/', $milliseconds) !== 1) {
+            throw new InvalidInputException('Parameter must be a time in milliseconds: time');
+        }
+
+        return DateTimeImmutable::createFromTimestamp((int) $milliseconds / 1000);
+    }
+
+    private function coverArt(SubsonicParameters $parameters, SubsonicMember $member): Response
+    {
+        $size = $parameters->integer('size', 0);
         $preset = match (true) {
-            $size > 0 && $size <= 150 => 'thumb',
-            $size > 150 && $size <= 300 => 'small',
-            $size > 300 && $size <= 600 => 'medium',
-            $size > 600 => 'large',
-            default => null,
+            $size === 0 => null,
+            $size <= 150 => 'thumb',
+            $size <= 300 => 'small',
+            $size <= 600 => 'medium',
+            default => 'large',
         };
-        $file = $this->catalog->coverArtFile($publicId, $scope, $preset);
-        if ($file === null) {
-            return SubsonicResponse::error(70, 'Requested data was not found.', $format);
-        }
+        $file = $this->catalog->coverArtFile($parameters->id(), $member, $preset) ?? throw SubsonicError::notFound();
         $response = new BinaryFileResponse($file['path']);
         $response->headers->set('Content-Type', $file['contentType']);
         $response->headers->set('Content-Length', (string) filesize($file['path']));
@@ -279,167 +259,90 @@ final class SubsonicController
         return $response;
     }
 
-    /** @param array<string, mixed> $parameters */
-    private function stream(array $parameters, string $format, SubsonicAccount $account, bool $download): Response
+    private function stream(SubsonicParameters $parameters, SubsonicAccount $account, bool $download): Response
     {
-        $publicId = $this->requiredPublicId($parameters, 'id');
+        $publicId = $parameters->id();
         try {
             $this->access->assertTrackAccess($account->userId, $publicId);
         } catch (PlaybackMediaUnavailable) {
-            return SubsonicResponse::error(70, 'Requested data was not found.', $format);
+            throw SubsonicError::notFound();
         }
-        $maxBitRate = $this->integer($parameters, 'maxBitRate', 0, 0, 10000);
+        $maxBitRate = $parameters->integer('maxBitRate', 0);
 
         return $this->streams->deliver(
             $publicId,
-            $format,
-            $this->param($parameters, 'format'),
+            $parameters->optional('format'),
             $maxBitRate > 0 ? $maxBitRate : null,
             $download,
         );
     }
 
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function artist(array $parameters, string $format, LibraryReadScope $scope): Response
+    /** @return array<string, mixed> */
+    private function user(SubsonicParameters $parameters, SubsonicAccount $account): array
     {
-        $artist = $this->catalog->artist($this->requiredPublicId($parameters, 'id'), $scope);
-
-        return $artist === null
-            ? SubsonicResponse::error(70, 'Requested data was not found.', $format)
-            : SubsonicResponse::ok(['artist' => $artist], $format);
-    }
-
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function album(array $parameters, string $format, LibraryReadScope $scope): Response
-    {
-        $album = $this->catalog->album($this->requiredPublicId($parameters, 'id'), $scope);
-
-        return $album === null
-            ? SubsonicResponse::error(70, 'Requested data was not found.', $format)
-            : SubsonicResponse::ok(['album' => $album], $format);
-    }
-
-    /**
-     * @param array<string, mixed> $parameters
-     * @param LibraryReadScope $scope
-     */
-    private function song(array $parameters, string $format, LibraryReadScope $scope): Response
-    {
-        $song = $this->catalog->song($this->requiredPublicId($parameters, 'id'), $scope);
-
-        return $song === null
-            ? SubsonicResponse::error(70, 'Requested data was not found.', $format)
-            : SubsonicResponse::ok(['song' => $song], $format);
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function authenticate(array $parameters): ?SubsonicAccount
-    {
-        $username = trim($this->param($parameters, 'u') ?? '');
-        if ($username === '' || strlen($username) > 255) {
-            throw new InvalidInputException('Required parameter is missing: u');
+        if (strcasecmp(trim($parameters->optional('username') ?? $account->email), $account->email) !== 0) {
+            throw new SubsonicError('An account can only ask about itself.', SubsonicError::NOT_AUTHORIZED);
         }
-        $token = $this->param($parameters, 't');
-        $salt = $this->param($parameters, 's');
-        if ($token !== null && $token !== '' || $salt !== null && $salt !== '') {
-            if ($token === null || $token === '' || $salt === null || $salt === '') {
+
+        return [
+            'username' => $account->email,
+            'email' => $account->email,
+            'scrobblingEnabled' => true,
+            'adminRole' => in_array('ROLE_ADMIN', $account->roles, true),
+            'settingsRole' => false,
+            'downloadRole' => true,
+            'uploadRole' => false,
+            'playlistRole' => false,
+            'coverArtRole' => false,
+            'commentRole' => false,
+            'podcastRole' => false,
+            'streamRole' => true,
+            'jukeboxRole' => false,
+            'shareRole' => false,
+            'videoConversionRole' => false,
+            'folder' => [SubsonicCatalogService::MUSIC_FOLDER_ID],
+        ];
+    }
+
+    private function authenticate(SubsonicParameters $parameters): SubsonicAccount
+    {
+        if ($parameters->has('apiKey')) {
+            throw array_any(['u', 'p', 't', 's'], $parameters->has(...))
+                ? new SubsonicError('Send either an API key or a user name, not both.', SubsonicError::CONFLICTING_AUTHENTICATION)
+                : new SubsonicError('API keys are not supported.', SubsonicError::AUTHENTICATION_NOT_SUPPORTED);
+        }
+        $username = trim($parameters->required('u'));
+        $token = $parameters->optional('t');
+        $salt = $parameters->optional('s');
+        if ($token !== null || $salt !== null) {
+            if ($token === null || $salt === null) {
                 throw new InvalidInputException('Required parameters are missing: s and t');
             }
-            if (strlen($salt) > 255 || strlen($token) > 255) {
-                return null;
-            }
 
-            return $this->authentication->authenticateToken($username, $salt, $token);
+            return self::isTooLong($username, $salt, $token)
+                ? throw self::wrongCredentials()
+                : $this->authentication->authenticateToken($username, $salt, $token) ?? throw self::wrongCredentials();
         }
-        $password = $this->param($parameters, 'p');
-        if ($password !== null && $password !== '') {
-            if (str_starts_with($password, 'enc:')) {
-                $decoded = hex2bin(substr($password, 4));
-                if ($decoded === false) {
-                    return null;
-                }
-                $password = $decoded;
-            }
-            if (strlen($password) > 255) {
-                return null;
-            }
+        $password = $parameters->optional('p')
+            ?? throw new InvalidInputException('Required parameter is missing: p or s and t');
+        if (str_starts_with($password, 'enc:')) {
+            $password = preg_match('/\Aenc:((?:[0-9a-f]{2})+)\z/i', $password, $match) === 1
+                ? (string) hex2bin($match[1])
+                : throw self::wrongCredentials();
+        }
 
-            return $this->authentication->authenticatePassword($username, $password);
-        }
-        if ($this->param($parameters, 'apiKey') !== null) {
-            throw new InvalidInputException('API key authentication is not supported.');
-        }
-        throw new InvalidInputException('Required parameter is missing: p or s and t');
+        return self::isTooLong($username, $password)
+            ? throw self::wrongCredentials()
+            : $this->authentication->authenticatePassword($username, $password) ?? throw self::wrongCredentials();
     }
 
-    /** @param array<string, mixed> $parameters */
-    private function format(array $parameters): string
+    private static function isTooLong(string ...$values): bool
     {
-        $format = strtolower($this->param($parameters, 'f') ?? '');
-
-        return in_array($format, ['json', 'jsonp'], true) ? 'json' : 'xml';
+        return array_any($values, static fn (string $value): bool => strlen($value) > 255);
     }
 
-    /** @param array<string, mixed> $parameters */
-    private function required(array $parameters, string $name): string
+    private static function wrongCredentials(): SubsonicError
     {
-        $value = $this->param($parameters, $name);
-        if ($value === null || $value === '') {
-            throw new InvalidInputException('Required parameter is missing: ' . $name);
-        }
-
-        return $value;
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function requiredPublicId(array $parameters, string $name): PublicId
-    {
-        $value = $this->required($parameters, $name);
-        $publicId = $this->publicId($value);
-        if ($publicId === null) {
-            throw new InvalidInputException('Invalid public ID for parameter: ' . $name);
-        }
-
-        return $publicId;
-    }
-
-    private function publicId(string $value): ?PublicId
-    {
-        try {
-            return PublicId::fromString($value);
-        } catch (\InvalidArgumentException) {
-            return null;
-        }
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function param(array $parameters, string $name): ?string
-    {
-        $value = $parameters[$name] ?? null;
-        if (is_array($value)) {
-            $value = $value[0] ?? null;
-        }
-
-        return is_scalar($value) ? (string) $value : null;
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function integer(array $parameters, string $name, int $default, int $minimum, int $maximum): int
-    {
-        $value = $this->param($parameters, $name);
-        if ($value === null || $value === '') {
-            return $default;
-        }
-        if (filter_var($value, FILTER_VALIDATE_INT) === false) {
-            throw new InvalidInputException('Parameter must be an integer: ' . $name);
-        }
-
-        return max($minimum, min((int) $value, $maximum));
+        return new SubsonicError('Wrong username or password.', SubsonicError::WRONG_CREDENTIALS);
     }
 }

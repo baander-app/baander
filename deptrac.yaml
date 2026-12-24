@@ -34,18 +34,18 @@ deptrac:
     graphviz:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
-        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
+        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Member Plays Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
         Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth SignIn Session Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Video Title Contract', 'Catalog Audio Track Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
-        Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
+        Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Song Read Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
         Media: ['Media Stream Contract', 'Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
-        Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
+        Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
         Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
@@ -171,6 +171,11 @@ deptrac:
         - type: classLike
           value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
 
+    - name: 'Activity Member Plays Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Activity\\Application\\(Port\\MemberPlays(ReadInterface|Order)|DTO\\MemberPlays)$'
+
     - name: 'Activity Play Recording Contract'
       collectors:
         - type: classLike
@@ -189,6 +194,8 @@ deptrac:
               value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
             - type: classLike
               value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
+            - type: classLike
+              value: '^App\\Activity\\Application\\(Port\\MemberPlays(ReadInterface|Order)|DTO\\MemberPlays)$'
             - type: classLike
               value: '^App\\Activity\\Application\\(Port\\EpisodeAdvanceProgressPortInterface|DTO\\EpisodeAdvanceProgress)$'
             - type: classLike
@@ -1011,6 +1018,11 @@ deptrac:
         - type: classLike
           value: '^App\\Recommendation\\Application\\Port\\ArtistRecommendationMergePortInterface$'
 
+    - name: 'Recommendation Similar Music Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Recommendation\\Application\\Port\\SimilarMusicReadInterface$'
+
     - name: 'Recommendation Application'
       collectors:
         - type: bool
@@ -1019,7 +1031,7 @@ deptrac:
               value: '^App\\Recommendation\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Recommendation\\Application\\Port\\ArtistRecommendationMergePortInterface$'
+              value: '^App\\Recommendation\\Application\\Port\\(ArtistRecommendationMergePort|SimilarMusicRead)Interface$'
 
     - name: 'Recommendation Infrastructure'
       collectors:
@@ -1511,6 +1523,11 @@ deptrac:
         - type: classLike
           value: '^App\\Lyrics\\Application\\Port\\LyricsFetchRequestInterface$'
 
+    - name: 'Lyrics Song Read Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Lyrics\\Application\\(Port\\SongLyricsReadInterface|DTO\\SongLyrics)$'
+
     - name: 'Lyrics Album Merge Contract'
       collectors:
         - type: classLike
@@ -1525,6 +1542,8 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Lyrics\\Application\\Port\\LyricsFetchRequestInterface$'
+            - type: classLike
+              value: '^App\\Lyrics\\Application\\(Port\\SongLyricsReadInterface|DTO\\SongLyrics)$'
             - type: classLike
               value: '^App\\Lyrics\\Application\\Port\\AlbumLyricsMergePortInterface$'
 
@@ -1624,6 +1643,8 @@ deptrac:
     'Activity Love Contract':
       - 'Shared Domain'
       - 'Shared Application'
+    'Activity Member Plays Contract':
+      - 'Shared Domain'
     'Activity Play Recording Contract':
       - Core
       - 'Shared Domain'
@@ -1644,6 +1665,7 @@ deptrac:
       - 'Shared Application'
     'Activity Infrastructure':
       - 'Activity Play Recording Contract'
+      - 'Activity Member Plays Contract'
       - 'Party Item Completed Event Contract'
       - 'Activity Movie History Contract'
       - 'Activity Love Contract'
@@ -1810,6 +1832,7 @@ deptrac:
       - 'Shared Domain'
     'Catalog Application':
       - 'Activity Love Contract'
+      - 'Activity Member Plays Contract'
       - 'Activity Play Recording Contract'
       - 'Auth Subsonic Contract'
       - 'Library Read Scope Contract'
@@ -1834,6 +1857,8 @@ deptrac:
       - 'Playlist Deletion Preview Contract'
       - 'Library Media Files Contract'
       - 'Lyrics Fetch Request Contract'
+      - 'Lyrics Song Read Contract'
+      - 'Recommendation Similar Music Contract'
       - 'Metadata Sync Contract'
       - 'Metadata MusicBrainz Lookup Contract'
       - 'Library Files Discovered Contract'
@@ -2074,6 +2099,7 @@ deptrac:
       - Core
       - 'Rate Limiter Contracts'
       - 'Lyrics Album Merge Contract'
+      - 'Lyrics Song Read Contract'
       - 'Catalog Song Lookup Contract'
       - 'Shared Application'
       - 'Lyrics Application'
@@ -2374,6 +2400,8 @@ deptrac:
     'Recommendation Artist Merge Contract':
       - Core
       - 'Shared Domain'
+    'Recommendation Similar Music Contract':
+      - 'Shared Domain'
     'Recommendation Domain':
       - Core
       - 'Shared Domain'
@@ -2387,6 +2415,7 @@ deptrac:
     'Recommendation Infrastructure':
       - Core
       - 'Recommendation Artist Merge Contract'
+      - 'Recommendation Similar Music Contract'
       - 'Shared Application'
       - 'Recommendation Domain'
       - 'Recommendation Application'
@@ -2845,6 +2874,9 @@ deptrac:
       - 'Shared Interface'
 
     'Lyrics Fetch Request Contract':
+      - Core
+      - 'Shared Domain'
+    'Lyrics Song Read Contract':
       - Core
       - 'Shared Domain'
     'Lyrics Album Merge Contract':

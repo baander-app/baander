@@ -11,6 +11,7 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
+use DateTimeImmutable;
 use Symfony\Component\Clock\MockClock;
 
 /**
@@ -81,20 +82,22 @@ final class LoveStoreTest extends TestCase
         $this->loves->set(Uuid::v7(), LoveKind::Song, $this->song());
     }
 
-    /** Only the member's own loves of the kind count, of the items asked about. */
-    public function testTheLovedAmongNamesTheItemsOfTheKindTheMemberLoves(): void
+    /** Only the member's own loves of the kind count, of the items asked about, each with its time. */
+    public function testTheTimesOfTheItemsOfTheKindTheMemberLovesAreRead(): void
     {
         [$loved, $unloved, $lovedByOther, $notAsked] = [$this->song(), $this->song(), $this->song(), $this->song()];
         $other = $this->createTestUser()->getId();
         $this->loves->set($this->member, LoveKind::Song, $loved);
+        $time = $this->clock->now();
+        $this->clock->modify('+1 hour');
         $this->loves->set($this->member, LoveKind::Song, $notAsked);
         $this->loves->set($other, LoveKind::Song, $lovedByOther);
 
-        $among = $this->loves->lovedAmong($this->member, LoveKind::Song, [$loved, $unloved, $lovedByOther]);
+        $lovedAt = $this->loves->lovedAt($this->member, LoveKind::Song, [$loved, $unloved, $lovedByOther]);
 
-        self::assertEquals([$loved], $among);
-        self::assertSame([], $this->loves->lovedAmong($this->member, LoveKind::Song, []));
-        self::assertSame([], $this->loves->lovedAmong($this->member, LoveKind::Album, [$loved]));
+        self::assertSame([$loved->toString() => $time->getTimestamp()], array_map(static fn (DateTimeImmutable $at): int => $at->getTimestamp(), $lovedAt));
+        self::assertSame([], $this->loves->lovedAt($this->member, LoveKind::Song, []));
+        self::assertSame([], $this->loves->lovedAt($this->member, LoveKind::Album, [$loved]));
     }
 
     /**

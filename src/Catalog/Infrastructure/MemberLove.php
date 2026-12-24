@@ -66,9 +66,7 @@ final readonly class MemberLove implements MemberLoveInterface
         if ($visible === []) {
             return [];
         }
-        $loved = $this->loves->lovedAmong($member, $kind, array_values($visible))
-            |> (static fn (array $ids): array => array_map(static fn (Uuid $id): string => $id->toString(), $ids))
-            |> array_flip(...);
+        $loved = $this->loves->lovedAt($member, $kind, array_values($visible));
 
         return array_map(static fn (Uuid $id): bool => isset($loved[$id->toString()]), $visible);
     }

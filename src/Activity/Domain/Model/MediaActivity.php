@@ -106,15 +106,21 @@ final class MediaActivity
     }
 
     /**
-     * Record a play event — increments play count and sets play metadata.
+     * Counts a play. A play reported later than it happened keeps its own time, and it leaves the
+     * last play as it is when that one is newer. A time in the future counts as now.
      */
-    public function recordPlay(?string $platform = null, ?string $player = null): void
+    public function recordPlay(?string $platform = null, ?string $player = null, ?DateTimeImmutable $playedAt = null): void
     {
+        $now = new DateTimeImmutable();
+        $playedAt = min($playedAt ?? $now, $now);
         $this->playCount++;
-        $this->lastPlayedAt = new DateTimeImmutable();
+        $this->updatedAt = $now;
+        if ($this->lastPlayedAt !== null && $playedAt < $this->lastPlayedAt) {
+            return;
+        }
+        $this->lastPlayedAt = $playedAt;
         $this->lastPlatform = $platform;
         $this->lastPlayer = $player;
-        $this->updatedAt = new DateTimeImmutable();
     }
 
     public function getId(): Uuid

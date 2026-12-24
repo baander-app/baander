@@ -6,125 +6,88 @@ namespace App\Catalog\Interface\Controller\Subsonic;
 
 use Symfony\Component\HttpFoundation\Response;
 
-/** Renders a Subsonic REST response as the protocol's JSON or XML envelope. */
+/**
+ * Renders a Subsonic answer in the protocol's JSON or XML envelope from one array. In XML a scalar
+ * is an attribute of its element, an array a child element, a list a child element per item, and
+ * a scalar named `value` the text of its element. The scalars of an info element are child elements.
+ */
 final readonly class SubsonicResponse
 {
     public const string API_VERSION = '1.16.1';
     public const string SERVER_TYPE = 'baander';
     public const string SERVER_VERSION = '1.0';
 
+    private const string NAMESPACE = 'http://subsonic.org/restapi';
+
+    private const array INFO_ELEMENTS = ['albumInfo', 'artistInfo', 'artistInfo2'];
+
     /** @param array<string, mixed> $data */
     public static function ok(array $data, string $format): Response
     {
-        $root = [
-            'status' => 'ok',
-            'version' => self::API_VERSION,
-            'type' => self::SERVER_TYPE,
-            'serverVersion' => self::SERVER_VERSION,
-            ...$data,
-        ];
-
-        return self::render($root, $format);
+        return self::render('ok', $data, $format);
     }
 
     public static function error(int $code, string $message, string $format): Response
     {
-        $root = [
-            'status' => 'failed',
+        return self::render('failed', ['error' => ['code' => $code, 'message' => $message]], $format);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function render(string $status, array $data, string $format): Response
+    {
+        $envelope = [
+            'status' => $status,
             'version' => self::API_VERSION,
             'type' => self::SERVER_TYPE,
             'serverVersion' => self::SERVER_VERSION,
-            'error' => ['code' => $code, 'message' => $message],
+            'openSubsonic' => true,
+            ...$data,
         ];
+        [$body, $type] = $format === 'json'
+            ? [
+                json_encode(['subsonic-response' => $envelope], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'application/json; charset=utf-8',
+            ]
+            : [
+                '<?xml version="1.0" encoding="UTF-8"?>' . self::element('subsonic-response', ['xmlns' => self::NAMESPACE, ...$envelope]),
+                'text/xml; charset=utf-8',
+            ];
 
-        return self::render($root, $format);
+        return new Response($body, Response::HTTP_OK, ['Content-Type' => $type, 'Cache-Control' => 'no-store']);
     }
 
-    /** @param array<string, mixed> $root */
-    private static function render(array $root, string $format): Response
+    /** @param array<array-key, mixed>|bool|float|int|string $content */
+    private static function element(string $name, array|bool|float|int|string $content): string
     {
-        $format = strtolower($format);
-        if ($format === 'xml' || $format === '') {
-            return new Response(self::xml($root), Response::HTTP_OK, [
-                'Content-Type' => 'text/xml; charset=utf-8',
-                'Cache-Control' => 'no-store',
-            ]);
+        $attributes = '';
+        $children = '';
+        foreach (is_array($content) ? $content : ['value' => $content] as $key => $value) {
+            match (true) {
+                $value === null => null,
+                is_array($value) && array_is_list($value) => $children .= implode('', array_map(
+                    static fn (array|bool|float|int|string $item): string => self::element((string) $key, $item),
+                    $value,
+                )),
+                is_array($value) => $children .= self::element((string) $key, $value),
+                $key === 'value' => $children .= self::text($value),
+                in_array($name, self::INFO_ELEMENTS, true) => $children .= self::element((string) $key, $value),
+                default => $attributes .= sprintf(' %s="%s"', $key, self::attribute($value)),
+            };
         }
 
-        $body = json_encode(
-            ['subsonic-response' => $root],
-            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-        );
-
-        return new Response($body, Response::HTTP_OK, [
-            'Content-Type' => 'application/json; charset=utf-8',
-            'Cache-Control' => 'no-store',
-        ]);
+        return $children === '' ? "<$name$attributes/>" : "<$name$attributes>$children</$name>";
     }
 
-    /** @param array<string, mixed> $root */
-    private static function xml(array $root): string
+    private static function attribute(bool|float|int|string $value): string
     {
-        $status = (string) $root['status'];
-        $version = (string) $root['version'];
-        $type = (string) $root['type'];
-        $serverVersion = (string) $root['serverVersion'];
-        $body = '';
-        foreach ($root as $key => $value) {
-            if (in_array($key, ['status', 'version', 'type', 'serverVersion'], true)) {
-                continue;
-            }
-            if ($key === 'error' && is_array($value)) {
-                $body .= sprintf(
-                    '<error code="%d" message="%s"/>',
-                    (int) ($value['code'] ?? 0),
-                    self::escape((string) ($value['message'] ?? '')),
-                );
-                continue;
-            }
-            $body .= self::element((string) $key, $value);
-        }
-
-        return sprintf(
-            '<?xml version="1.0" encoding="UTF-8"?><subsonic-response xmlns="http://subsonic.org/restapi" status="%s" version="%s" type="%s" serverVersion="%s">%s</subsonic-response>',
-            self::escape($status),
-            self::escape($version),
-            self::escape($type),
-            self::escape($serverVersion),
-            $body,
-        );
+        // A parser turns a bare tab or line end in an attribute into a space.
+        return strtr(self::text($value), ["\t" => '&#9;', "\n" => '&#10;', "\r" => '&#13;']);
     }
 
-    private static function element(string $name, mixed $value): string
+    private static function text(bool|float|int|string $value): string
     {
-        if ($value === null) {
-            return '';
-        }
-        if (is_array($value) && array_is_list($value)) {
-            $parts = '';
-            foreach ($value as $item) {
-                $parts .= self::element($name, $item);
-            }
+        $text = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
 
-            return $parts;
-        }
-        if (is_array($value)) {
-            $children = '';
-            foreach ($value as $key => $child) {
-                $children .= self::element((string) $key, $child);
-            }
-
-            return '<' . $name . '>' . $children . '</' . $name . '>';
-        }
-        if (is_bool($value)) {
-            $value = $value ? 'true' : 'false';
-        }
-
-        return '<' . $name . '>' . self::escape((string) $value) . '</' . $name . '>';
-    }
-
-    private static function escape(string $value): string
-    {
-        return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
     }
 }
