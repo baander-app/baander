@@ -77,6 +77,9 @@ export function createMusicPlaybackAdapter(runtime: Runtime): PlaybackExecutionA
     return { observedState: stopped || !audio?.src ? 'stopped' : audio.paused ? 'paused' : 'playing',
       position: audio?.src ? audio.currentTime : getCurrentTime(), volume: state.muted ? 0 : state.volume / 100 }
   }
+  const setVolume = (volume: number) => {
+    usePlayerStore.getState().runtimeActions.applyPreferences({ volume: volume * 100, muted: false })
+  }
   const stopPlayback = () => {
     stopped = false
     generation++
@@ -194,7 +197,7 @@ export function createMusicPlaybackAdapter(runtime: Runtime): PlaybackExecutionA
     updateTime(audio.currentTime)
   }
   return {
-    kind: 'song', supportsVolume: true, prepare, observe,
+    kind: 'song', supportsVolume: true, prepare, observe, setVolume,
     quiesce: async () => stopPlayback(),
     localRecovery: {
       eligible,
@@ -238,9 +241,8 @@ export function createMusicPlaybackAdapter(runtime: Runtime): PlaybackExecutionA
         state.runtimeActions.applyQueueSnapshot(queue, payload.currentTrackIndex)
         return observe()
       }
-      let state = usePlayerStore.getState()
       if (type === 'volume') {
-        state.runtimeActions.applyPreferences({ volume: (payload.volume ?? 1) * 100, muted: false })
+        setVolume(payload.volume ?? 1)
         return observe()
       }
       if (type === 'play' || type === 'load' || type === 'start') {
@@ -273,7 +275,7 @@ export function createMusicPlaybackAdapter(runtime: Runtime): PlaybackExecutionA
         }
         stopPlayback()
         runtime.setExecutionOwned(true)
-        state = usePlayerStore.getState()
+        const state = usePlayerStore.getState()
         const oldAudio = state.audioElement
         state.runtimeActions.setAudioElement(next.audio)
         state.runtimeActions.applyQueueSnapshot(next.queue, payload.currentTrackIndex)

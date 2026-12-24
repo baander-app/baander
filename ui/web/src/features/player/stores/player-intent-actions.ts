@@ -1,21 +1,42 @@
 import { toast } from 'sonner'
-import { requestPlayback, type PlaybackIntent } from '@/features/session/services/playback-execution'
-import type { PlayerState, PlayerRuntimeActions, Track } from './player-types'
-import { normalizePlayerPreferences } from './player-preferences-slice'
+import { playsOutsideSession, requestPlayback, VOLUME_REPORT_WAIT_MS, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import type { PlayerState, PlayerRuntimeActions, PlayerSliceContext, Track } from './player-types'
+import { normalizePlayerPreferences, shownVolume } from './player-preferences-slice'
 
 export function musicNavigation(state: PlayerState) {
   return { shuffle: state.shuffle, repeat: state.repeat, shuffleBag: state.shuffleBag,
     unavailablePublicIds: state.queue.filter(track => track.available === false).map(track => track.publicId) }
 }
 
-export function createPlayerIntentActions(get: () => PlayerState, runtime: PlayerRuntimeActions): Partial<PlayerRuntimeActions> {
+export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, runtime: PlayerRuntimeActions): Partial<PlayerRuntimeActions> {
   let mutedVolume: number | undefined
-  const submit = (intent: PlaybackIntent) => {
+  let volumeWait: ReturnType<typeof setTimeout> | undefined
+  const submit = (intent: PlaybackIntent, onFailure?: () => void) => {
     requestPlayback(intent).catch((error: unknown) => {
+      onFailure?.()
       toast.error('Playback request failed', {
         description: error instanceof Error ? error.message : 'The playback connection is unavailable.',
       })
     })
+  }
+  const requestVolume = (volume: number) => {
+    if (playsOutsideSession()) {
+      runtime.applyPreferences({ volume, muted: false })
+      return
+    }
+    commit({ requestedVolume: volume })
+    clearTimeout(volumeWait)
+    const wait = volumeWait = setTimeout(() => commit({ requestedVolume: null }), VOLUME_REPORT_WAIT_MS)
+    submit({ action: 'volume', volume: volume / 100 }, () => {
+      if (volumeWait !== wait) return
+      clearTimeout(wait)
+      commit({ requestedVolume: null })
+    })
+  }
+  const setMuted = (muted: boolean) => {
+    const audible = shownVolume(get())
+    if (muted && audible > 0) mutedVolume = audible
+    requestVolume(muted ? 0 : mutedVolume ?? (get().volume || 75))
   }
   const load = (queue: Track[], index: number, position = 0, desiredState: 'playing' | 'paused' = 'playing') => {
     const track = queue[index]
@@ -88,17 +109,10 @@ export function createPlayerIntentActions(get: () => PlayerState, runtime: Playe
       if (!Number.isFinite(volume)) return
       const next = normalizePlayerPreferences({ volume }, get()).volume
       mutedVolume = undefined
-      submit({ action: 'volume', volume: next / 100 })
+      requestVolume(next)
     },
-    setMuted: muted => {
-      if (muted) mutedVolume = get().volume
-      submit({ action: 'volume', volume: muted ? 0 : (mutedVolume ?? get().volume) / 100 })
-    },
-    toggleMute: () => {
-      const muted = get().volume === 0
-      if (!muted) mutedVolume = get().volume
-      submit({ action: 'volume', volume: muted ? (mutedVolume ?? 75) / 100 : 0 })
-    },
+    setMuted,
+    toggleMute: () => setMuted(shownVolume(get()) > 0),
     applyPreferences: preferences => {
       const { volume, muted, ...local } = preferences
       runtime.applyPreferences(local)

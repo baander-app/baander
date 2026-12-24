@@ -970,10 +970,9 @@ stays open for its hardware checks. Open:
   `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
-- **App behaviour.** Volume snaps back until the session reports the new value. If
-  preferences never get an initial read, the track keeps the panel tab and volume
-  changes are unsaved. The admin bell's relative-time helper has no date fallback after
-  30 days; consolidating it changes old rows.
+- **App behaviour.** If preferences never get an initial read, the track keeps the panel
+  tab and volume changes are unsaved. The admin bell's relative-time helper has no date
+  fallback after 30 days; consolidating it changes old rows.
 - **Gaps the feature pages found.** The player has no crossfade control. Podcast and
   audiobook libraries have no scanner; both clients label the types as not scanned yet.
 - **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package

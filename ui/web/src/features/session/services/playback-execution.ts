@@ -1,5 +1,8 @@
 import type { PlaybackCommandResource, PlaybackMediaResource, PlaybackViewingContextResource } from '@/shared/api-client/gen/endpoints'
 
+/** How long a control keeps the chosen volume without a report from the playing device. */
+export const VOLUME_REPORT_WAIT_MS = 4000
+
 export interface PlaybackObservation {
   observedState: 'playing' | 'paused' | 'stopped' | 'unknown'
   position: number
@@ -24,6 +27,8 @@ export interface PlaybackExecutionAdapter {
    */
   release?(signal: AbortSignal): Promise<PlaybackObservation>
   observe(): PlaybackObservation
+  /** Sets the volume of this tab's output without a command, while no destination is active. */
+  setVolume?(volume: number): void
 }
 
 export interface VideoIntroSeekTarget {
@@ -95,6 +100,7 @@ export type PlaybackQueueOperation =
   | { type: 'reorder'; publicId: string; occurrence?: number; beforePublicId: string | null; beforeOccurrence?: number }
 
 const adapters = new Map<'song' | 'video', PlaybackExecutionAdapter>()
+let outsideSession: (() => boolean) | undefined
 let intentHandler: ((intent: PlaybackIntent) => Promise<void>) | undefined
 
 export function registerPlaybackAdapter(adapter: PlaybackExecutionAdapter): () => void {
@@ -106,6 +112,18 @@ export function registerPlaybackAdapter(adapter: PlaybackExecutionAdapter): () =
 
 export function getPlaybackAdapter(kind: 'song' | 'video'): PlaybackExecutionAdapter | undefined {
   return adapters.get(kind)
+}
+
+/** Names sound that this tab plays outside the playback session, such as a radio station. */
+export function registerOutsideSession(plays: () => boolean): () => void {
+  outsideSession = plays
+  return () => {
+    if (outsideSession === plays) outsideSession = undefined
+  }
+}
+
+export function playsOutsideSession(): boolean {
+  return outsideSession?.() ?? false
 }
 
 export function requestPlayback(intent: PlaybackIntent): Promise<void> {

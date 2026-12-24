@@ -29,6 +29,11 @@ export interface PlayerPreferences {
   muted: boolean
 }
 
+export interface PlayerVolumeRequest {
+  /** The volume the listener chose, until the playing device reports it or the wait for that report ends. */
+  requestedVolume: number | null
+}
+
 export interface PlayerQueueState {
   queue: Track[]
   currentIndex: number
@@ -92,7 +97,7 @@ export interface PlayerPreferenceActions {
 
 export type PlayerRuntimeActions = PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
 
-export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences
+export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences & PlayerVolumeRequest
   & PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
   & { runtimeActions: PlayerRuntimeActions }
 export type PersistedPlayerState = PlayerPreferences & Pick<PlayerQueueState, 'queue' | 'currentIndex'>

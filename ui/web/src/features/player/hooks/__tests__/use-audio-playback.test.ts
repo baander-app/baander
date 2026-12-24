@@ -2296,6 +2296,12 @@ describe('useAudioPlayback', () => {
     })
   })
 
+  it('sets the volume through the registered player without a command', () => {
+    renderHook(() => useAudioPlayback())
+    act(() => getPlaybackAdapter('song')!.setVolume!(0.3))
+    expect(usePlayerStore.getState()).toMatchObject({ volume: 30, muted: false })
+  })
+
   describe('while a party plays here', () => {
     afterEach(() => {
       setPartyPlaybackHold(null)

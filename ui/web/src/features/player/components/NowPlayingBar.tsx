@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Button } from '@/shared/components/ui/button'
 import { Slider } from '@/shared/components/ui/slider'
 import styled from 'styled-components'
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
+import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { RadioPlayerBar } from '@/features/radio/components/RadioPlayerBar'
@@ -245,11 +246,7 @@ function musicPlayback(): PartyPlayback | null {
 }
 
 function VolumeSlider({ children }: { children?: ReactNode }) {
-  const [draft, setDraft] = useState<number | null>(null)
-  const volume = usePlayerStore((s) => s.volume)
-  const muted = usePlayerStore((s) => s.muted)
-  const setVolume = usePlayerStore((s) => s.setVolume)
-  const toggleMute = usePlayerStore((s) => s.toggleMute)
+  const { silent, toggleMute, slider } = usePlayerVolume()
 
   return (
     <VolumeGroup>
@@ -257,24 +254,12 @@ function VolumeSlider({ children }: { children?: ReactNode }) {
         variant="ghost"
         size="icon"
         onClick={toggleMute}
-        aria-label={muted ? 'Unmute' : 'Mute'}
+        aria-label={silent ? 'Unmute' : 'Mute'}
       >
-        {muted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+        {silent ? <VolumeX size={16} /> : <Volume2 size={16} />}
       </Button>
       <VolumeSliderWrap>
-        <Slider
-          min={0}
-          max={100}
-          step={1}
-          value={[draft ?? (muted ? 0 : volume)]}
-          onValueChange={([value]) => setDraft(value)}
-          onValueCommit={([value]) => {
-            setDraft(null)
-            setVolume(value)
-          }}
-          onPointerCancel={() => setDraft(null)}
-          aria-label="Volume"
-        />
+        <Slider {...slider} aria-label="Volume" />
       </VolumeSliderWrap>
       <PlaybackDestinationSelector compact />
       {children}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { registerPlaybackIntentHandler } from '@/features/session/services/playback-execution'
-import { usePlayerStore, type Track } from '../player-store'
+import { registerOutsideSession, registerPlaybackIntentHandler, VOLUME_REPORT_WAIT_MS } from '@/features/session/services/playback-execution'
+import { shownVolume, usePlayerStore, type Track } from '../player-store'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -13,9 +13,9 @@ let unregister: (() => void) | undefined
 
 beforeEach(() => {
   vi.clearAllMocks()
-  usePlayerStore.setState({ queue: tracks, currentIndex: 0, currentTrack: tracks[0], isPlaying: false, volume: 75, muted: false, shuffle: false, repeat: 'off', shuffleBag: [] })
+  usePlayerStore.setState({ queue: tracks, currentIndex: 0, currentTrack: tracks[0], isPlaying: false, volume: 75, muted: false, requestedVolume: null, shuffle: false, repeat: 'off', shuffleBag: [] })
 })
-afterEach(() => unregister?.())
+afterEach(() => { unregister?.(); vi.useRealTimers() })
 
 describe('player user intent', () => {
   it('submits playback without changing the local execution state', () => {
@@ -121,5 +121,81 @@ describe('player user intent', () => {
       [{ action: 'next', navigation: { shuffle: false, repeat: 'off', shuffleBag: [], unavailablePublicIds: [] } }],
       [{ action: 'previous', navigation: { shuffle: false, repeat: 'off', shuffleBag: [], unavailablePublicIds: [] } }]])
     expect(usePlayerStore.getState().volume).toBe(75)
+  })
+})
+
+describe('requested volume', () => {
+  const shown = () => shownVolume(usePlayerStore.getState())
+  const report = (volume: number) => usePlayerStore.getState().runtimeActions.applyPreferences({ volume, muted: false })
+
+  it('shows the requested volume until the playing device reports it, and reports from before it change nothing', () => {
+    unregister = registerPlaybackIntentHandler(vi.fn(async () => {}))
+    usePlayerStore.getState().setVolume(40)
+    expect(shown()).toBe(40)
+    report(60)
+    expect(shown()).toBe(40)
+    report(40)
+    expect(usePlayerStore.getState().requestedVolume).toBeNull()
+    report(55)
+    expect(shown()).toBe(55)
+  })
+
+  it('returns to the reported volume when the request fails', async () => {
+    unregister = registerPlaybackIntentHandler(vi.fn(async () => { throw new Error('The destination does not support volume control.') }))
+    usePlayerStore.getState().setVolume(40)
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(shown()).toBe(75)
+  })
+
+  it('keeps a later request when an earlier one fails', async () => {
+    const handle = vi.fn(async () => {}).mockRejectedValueOnce(new Error('Refused.'))
+    unregister = registerPlaybackIntentHandler(handle)
+    usePlayerStore.getState().setVolume(40)
+    usePlayerStore.getState().setVolume(30)
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(shown()).toBe(30)
+  })
+
+  it('stops waiting for a report that does not come, counted from the last request', () => {
+    vi.useFakeTimers()
+    unregister = registerPlaybackIntentHandler(vi.fn(async () => {}))
+    usePlayerStore.getState().setVolume(40)
+    vi.advanceTimersByTime(VOLUME_REPORT_WAIT_MS - 1)
+    usePlayerStore.getState().setVolume(30)
+    vi.advanceTimersByTime(VOLUME_REPORT_WAIT_MS - 1)
+    expect(shown()).toBe(30)
+    vi.advanceTimersByTime(1)
+    expect(shown()).toBe(75)
+  })
+
+  it('mutes and restores the volume the listener last chose, before any report', () => {
+    const handle = vi.fn(async () => {})
+    unregister = registerPlaybackIntentHandler(handle)
+    usePlayerStore.getState().setVolume(40)
+    usePlayerStore.getState().toggleMute()
+    expect(shown()).toBe(0)
+    usePlayerStore.getState().toggleMute()
+    expect(handle.mock.calls).toEqual([[{ action: 'volume', volume: 0.4 }], [{ action: 'volume', volume: 0 }], [{ action: 'volume', volume: 0.4 }]])
+  })
+
+  it('restores the saved volume of a player that was muted before this page loaded', () => {
+    const handle = vi.fn(async () => {})
+    unregister = registerPlaybackIntentHandler(handle)
+    // A volume the listener chooses ends what an earlier test muted.
+    usePlayerStore.getState().setVolume(60)
+    handle.mockClear()
+    usePlayerStore.setState({ volume: 60, muted: true, requestedVolume: null })
+    usePlayerStore.getState().toggleMute()
+    expect(handle).toHaveBeenCalledExactlyOnceWith({ action: 'volume', volume: 0.6 })
+  })
+
+  it('changes the volume in this tab, without a request, while it plays outside the session', () => {
+    const handle = vi.fn(async () => {})
+    unregister = registerPlaybackIntentHandler(handle)
+    const release = registerOutsideSession(() => true)
+    usePlayerStore.getState().setVolume(40)
+    release()
+    expect(handle).not.toHaveBeenCalled()
+    expect(usePlayerStore.getState()).toMatchObject({ volume: 40, muted: false, requestedVolume: null })
   })
 })

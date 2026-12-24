@@ -124,7 +124,7 @@ export class PlaybackSessionCoordinator {
   private readonly pendingRequests = new Map<string, PendingRequest>()
   private readonly registrationReady = new Set<() => void>()
   private intentTail: Promise<void> = Promise.resolve()
-  private queuedSeek: { intent: { action: 'seek'; position: number }; result: Promise<void> } | null = null
+  private queuedStep: { intent: Extract<PlaybackIntent, { action: 'seek' | 'volume' }>; result: Promise<void> } | null = null
   private disposed = false
   private connection = 0
   private localQualified = false
@@ -781,20 +781,21 @@ export class PlaybackSessionCoordinator {
       : structuredClone(intent)
     performance.mark('baander:intent-request', { detail: { action: captured.action, ready: this.ready, endpoint: this.endpoint?.incarnationId ?? null, active: this.snapshot?.activeIncarnationId ?? null, pending: this.pendingRequests.size } })
     if (captured.action === 'cancel-episode-advance') return this.executeIntent(captured)
-    // Scrubbing commits several positions while an earlier intent is still executing;
-    // only the last one matters, so consecutive queued seeks collapse into one. A seek
-    // never jumps ahead of another queued intent: a later non-seek intent closes the window.
-    if (captured.action === 'seek' && this.queuedSeek) {
-      this.queuedSeek.intent.position = captured.position
-      return this.queuedSeek.result
+    // Scrubbing and held volume keys commit several values while an earlier intent is still
+    // executing; only the last one matters, so consecutive queued seeks collapse into one, and so
+    // do volume changes. Neither jumps ahead of another queued intent: a later intent of another
+    // kind closes the window.
+    if (this.queuedStep?.intent.action === captured.action) {
+      Object.assign(this.queuedStep.intent, captured)
+      return this.queuedStep.result
     }
-    const queued = captured.action === 'seek' ? { intent: captured, result: Promise.resolve() } : null
+    const queued = captured.action === 'seek' || captured.action === 'volume' ? { intent: captured, result: Promise.resolve() } : null
     const result = this.intentTail.then(() => {
-      if (queued && this.queuedSeek === queued) this.queuedSeek = null
+      if (queued && this.queuedStep === queued) this.queuedStep = null
       return this.executeIntent(captured)
     })
     if (queued) queued.result = result
-    this.queuedSeek = queued
+    this.queuedStep = queued
     this.intentTail = result.catch(() => {})
     return result
   }
@@ -810,6 +811,11 @@ export class PlaybackSessionCoordinator {
       })
     }
     if (!this.current() || !this.ready || !this.snapshot || !this.endpoint) throw new Error('Playback connection is unavailable.')
+    if (intent.action === 'volume' && !this.snapshot.activeIncarnationId) {
+      // Nothing plays anywhere, so the server refuses the command; the change is for this tab's next playback.
+      getPlaybackAdapter('song')?.setVolume?.(intent.volume)
+      return
+    }
     try {
       if (intent.action === 'subtitle') {
         const { expected, ...selection } = intent

@@ -13,13 +13,14 @@ import type { PlayerState, PersistedPlayerState, PlayerRuntimeActions } from './
 export type { Track, RepeatMode, PlayerState, PlayerPreferences, PersistedPlayerState } from './player-types'
 export { buildStreamUrl, syncPlaybackVolume, getPlaybackSelectionGeneration } from './player-playback-runtime'
 export { generateShuffleBag, resolveNextIndex } from './player-queue-navigation'
+export { shownVolume } from './player-preferences-slice'
 
 const createPlayerState: StateCreator<PlayerState> = (set, get) => {
   const commit = (patch: Partial<PlayerState>) => set(patch)
   const context = { get: () => ({ ...get(), ...get().runtimeActions }), commit }
   const slices = { ...createPlayerQueueSlice(context), ...createPlayerPlaybackSlice(context), ...createPlayerPreferencesSlice(context) }
   const runtimeActions = Object.fromEntries(Object.entries(slices).filter(([, value]) => typeof value === 'function')) as unknown as PlayerRuntimeActions
-  return { ...slices, runtimeActions, ...createPlayerIntentActions(get, runtimeActions) }
+  return { ...slices, runtimeActions, ...createPlayerIntentActions({ get, commit }, runtimeActions) }
 }
 
 function persistedPlayerState(state: PlayerState): PersistedPlayerState {

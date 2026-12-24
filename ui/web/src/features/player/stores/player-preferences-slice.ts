@@ -1,4 +1,4 @@
-import type { PlayerPreferences, PlayerPreferenceActions, PlayerSliceContext } from './player-types'
+import type { PlayerPreferences, PlayerPreferenceActions, PlayerSliceContext, PlayerVolumeRequest } from './player-types'
 import { generateShuffleBag } from './player-queue-navigation'
 import { syncPlaybackVolume } from './player-playback-runtime'
 
@@ -19,10 +19,18 @@ export function normalizePlayerPreferences(input: Partial<PlayerPreferences>, cu
   }
 }
 
-export function createPlayerPreferencesSlice({ get, commit }: PlayerSliceContext): PlayerPreferences & PlayerPreferenceActions {
+/** The volume a control shows, from 0 to 100: the requested one while its report is outstanding. */
+export function shownVolume(state: Pick<PlayerPreferences, 'volume' | 'muted'> & PlayerVolumeRequest): number {
+  return state.requestedVolume ?? (state.muted ? 0 : state.volume)
+}
+
+export function createPlayerPreferencesSlice({ get, commit }: PlayerSliceContext): PlayerPreferences & PlayerVolumeRequest & PlayerPreferenceActions {
   const applyPreferences = (input: Partial<PlayerPreferences>) => {
     const current = get()
     const next = normalizePlayerPreferences(input, current)
+    if (current.requestedVolume !== null && current.requestedVolume === shownVolume({ ...next, requestedVolume: null })) {
+      commit({ requestedVolume: null })
+    }
     const changed = (Object.keys(next) as (keyof PlayerPreferences)[]).some(key => next[key] !== current[key])
     if (!changed) return
     const shuffleBag = next.shuffle !== current.shuffle
@@ -36,6 +44,7 @@ export function createPlayerPreferencesSlice({ get, commit }: PlayerSliceContext
   }
   return {
     ...initialPlayerPreferences,
+    requestedVolume: null,
     applyPreferences,
     setVolume: volume => applyPreferences({ volume }),
     setMuted: muted => applyPreferences({ muted }),

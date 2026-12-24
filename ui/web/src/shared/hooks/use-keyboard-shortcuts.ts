@@ -1,6 +1,6 @@
 import { useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePlayerStore } from '@/features/player/stores/player-store'
+import { shownVolume, usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useLyricsFullscreenStore } from '@/features/layout/stores/lyrics-fullscreen-store'
@@ -56,7 +56,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       seekTo: (t) => usePlayerStore.getState().seekTo(t),
       getCurrentTime,
       setVolume: (v) => usePlayerStore.getState().setVolume(v),
-      getVolume: () => usePlayerStore.getState().volume,
+      getVolume: () => shownVolume(usePlayerStore.getState()),
       toggleShuffle: () => usePlayerStore.getState().toggleShuffle(),
       toggleRepeat: () => usePlayerStore.getState().toggleRepeat(),
       toggleMute: () => usePlayerStore.getState().toggleMute(),

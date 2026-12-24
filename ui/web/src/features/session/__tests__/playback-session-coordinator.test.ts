@@ -638,6 +638,35 @@ describe('browser playback coordination', () => {
     expect(h.requests).toHaveLength(2)
   })
 
+  it('collapses volume changes committed while an earlier intent executes into the latest one', async () => {
+    const h = controlledServer()
+    const first = requestPlayback({ action: 'volume', volume: 0.5 })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    const second = requestPlayback({ action: 'volume', volume: 0.55 })
+    const third = requestPlayback({ action: 'volume', volume: 0.6 })
+    h.settle(0)
+    h.publish()
+    await first
+    await vi.waitFor(() => expect(h.requests).toHaveLength(2))
+    expect(h.requests[1].payload).toMatchObject({ action: 'volume', volume: 0.6 })
+    h.settle(1)
+    h.publish()
+    await Promise.all([second, third])
+    expect(h.requests).toHaveLength(2)
+  })
+
+  it('sets the volume of this tab without a control while nothing plays anywhere', async () => {
+    const setVolume = vi.fn()
+    cleanup.push(registerPlaybackAdapter({ ...player().adapter, setVolume }))
+    const h = controlledServer({ activeIncarnationId: null, activeDestinationId: null, media: null, queue: [],
+      desiredState: 'stopped', observedState: 'stopped' })
+
+    await requestPlayback({ action: 'volume', volume: 0.3 })
+
+    expect(setVolume).toHaveBeenCalledExactlyOnceWith(0.3)
+    expect(h.requests).toEqual([])
+  })
+
   it('keeps a seek behind a later non-seek intent instead of collapsing across it', async () => {
     const h = controlledServer()
     const first = requestPlayback({ action: 'seek', position: 22 })

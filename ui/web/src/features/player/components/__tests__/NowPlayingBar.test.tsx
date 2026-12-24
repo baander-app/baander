@@ -80,6 +80,7 @@ describe('player volume control', () => {
     pointer('pointerup', 40)
     expect(setVolume).toHaveBeenCalledExactlyOnceWith(40)
     expect(toggleMute).not.toHaveBeenCalled()
+    // The store's action is replaced here, so nothing holds the requested volume: the report shows again.
     expect(thumb).toHaveAttribute('aria-valuenow', '25')
     expect(screen.getByTestId('destination')).toHaveAttribute('data-compact', 'true')
   })

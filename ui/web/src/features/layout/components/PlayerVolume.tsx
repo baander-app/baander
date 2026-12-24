@@ -1,15 +1,13 @@
 import { Volume2, VolumeX } from 'lucide-react'
-import { usePlayerStore } from '@/features/player/stores/player-store'
+import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
 import { Button } from '@/shared/components/ui/button'
 
 export function PlayerVolume() {
-  const volume = usePlayerStore((s) => s.volume)
-  const muted = usePlayerStore((s) => s.muted)
-  const toggleMute = usePlayerStore((s) => s.toggleMute)
+  const { silent, toggleMute } = usePlayerVolume()
 
   return (
-    <Button variant="ghost" size="icon-xs" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
-      {muted || volume === 0 ? <VolumeX size={12} /> : <Volume2 size={12} />}
+    <Button variant="ghost" size="icon-xs" onClick={toggleMute} aria-label={silent ? 'Unmute' : 'Mute'}>
+      {silent ? <VolumeX size={12} /> : <Volume2 size={12} />}
     </Button>
   )
 }

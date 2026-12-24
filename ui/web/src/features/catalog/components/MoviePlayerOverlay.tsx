@@ -24,6 +24,7 @@ import { Slider } from '@/shared/components/ui/slider'
 import {
   PlaybackIntentRefused,
   requestPlayback,
+  VOLUME_REPORT_WAIT_MS,
   type PlaybackIntent
 } from '@/features/session/services/playback-execution'
 import { useTvEpisodeShow } from '@/shared/api-client/gen/endpoints'
@@ -332,6 +333,8 @@ export function MoviePlayerOverlay({
   const [volumeDraft, setVolumeDraft] = useState<{
     scope: string
     value: number
+    /** Requested from the player, which has not reported it yet. */
+    sent?: true
   } | null>(null)
   const [dismissedResume, setDismissedResume] = useState<string | null>(null)
   const [panel, setPanel] = useState<'settings' | 'chapters' | null>(null)
@@ -491,10 +494,23 @@ export function MoviePlayerOverlay({
       useVideoPresentation.getState().reportError(reason)
     }
   }
+  const requestVolume = (value: number) => {
+    const requested = { scope: volumeScope, value, sent: true } as const
+    setVolumeDraft(requested)
+    requestPlayback({ action: 'volume', volume: value }).catch((reason: unknown) => {
+      setVolumeDraft(current => current === requested ? null : current)
+      useVideoPresentation.getState().reportError(reason)
+    })
+  }
   const mute = () => {
     if (volume > 0) lastVolume.current = volume
-    submit({ action: 'volume', volume: volume > 0 ? 0 : lastVolume.current })
+    requestVolume(volume > 0 ? 0 : lastVolume.current)
   }
+  useEffect(() => {
+    if (!volumeDraft?.sent) return
+    const wait = setTimeout(() => setVolumeDraft(null), VOLUME_REPORT_WAIT_MS)
+    return () => clearTimeout(wait)
+  }, [volumeDraft])
 
   useEffect(() => {
     if (!local || localVideoId !== videoId || !host || !containerRef.current)
@@ -635,13 +651,12 @@ export function MoviePlayerOverlay({
           if (key === 'arrowright') seekTo(displayedTime + 10)
           if (key === 'm' && volumeSupported) mute()
           if ((key === 'arrowup' || key === 'arrowdown') && volumeSupported)
-            submit({
-              action: 'volume',
-              volume: Math.max(
+            requestVolume(
+              Math.max(
                 0,
                 Math.min(1, volume + (key === 'arrowup' ? 0.05 : -0.05))
               )
-            })
+            )
         }}
       >
         <Header data-cinema-chrome>
@@ -847,9 +862,8 @@ export function MoviePlayerOverlay({
                   setVolumeDraft({ scope: volumeScope, value })
                 }
                 onValueCommit={([value]) => {
-                  setVolumeDraft(null)
-                  if (!cancelledVolume.current)
-                    submit({ action: 'volume', volume: value })
+                  if (cancelledVolume.current) setVolumeDraft(null)
+                  else requestVolume(value)
                 }}
                 onPointerDown={() => {
                   cancelledVolume.current = false

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -194,6 +195,25 @@ describe('movie source timeline', () => {
       action: 'volume',
       volume: 0.4
     })
+  })
+
+  it('shows the requested volume until the wait for its report ends', () => {
+    vi.useFakeTimers()
+    try {
+      renderPlayer()
+      const volume = screen.getByRole('slider', { name: 'Video volume' })
+      fireEvent.keyDown(volume, { key: 'ArrowLeft' })
+      fireEvent.keyDown(volume, { key: 'ArrowLeft' })
+      expect(request.mock.calls).toEqual([
+        [{ action: 'volume', volume: 0.99 }],
+        [{ action: 'volume', volume: 0.98 }]
+      ])
+      expect(volume).toHaveAttribute('aria-valuenow', '0.98')
+      act(() => { vi.advanceTimersByTime(4000) })
+      expect(volume).toHaveAttribute('aria-valuenow', '1')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('commits keyboard volume access and discards a cancelled volume drag', () => {

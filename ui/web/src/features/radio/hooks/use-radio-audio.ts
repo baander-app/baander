@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { registerOutsideSession } from '@/features/session/services/playback-execution'
 
 /**
  * Manages the radio audio element lifecycle.
@@ -32,6 +33,9 @@ export function useRadioAudio() {
       audioRef.current = null
     }
   }, [setAudioElement])
+
+  // A station has no destination in the playback session, so its volume changes stay in this tab.
+  useEffect(() => registerOutsideSession(() => useRadioStore.getState().activeStation !== null), [])
 
   // Wire audio events to radio store
   useEffect(() => {

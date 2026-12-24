@@ -1,6 +1,7 @@
 import styled from 'styled-components'
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Music, Shuffle, Repeat, Repeat1 } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
 import { useCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { ProgressBar } from '@/features/player/components/ProgressBar'
 import { Button } from '@/shared/components/ui/button'
@@ -109,10 +110,7 @@ export function NowPlayingTab() {
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying)
   const playNext = usePlayerStore((s) => s.playNext)
   const playPrevious = usePlayerStore((s) => s.playPrevious)
-  const volume = usePlayerStore((s) => s.volume)
-  const muted = usePlayerStore((s) => s.muted)
-  const setVolume = usePlayerStore((s) => s.setVolume)
-  const toggleMute = usePlayerStore((s) => s.toggleMute)
+  const { silent, toggleMute, slider } = usePlayerVolume()
   const duration = usePlayerStore((s) => s.duration)
   const currentTime = useCurrentTime()
   const shuffle = usePlayerStore((s) => s.shuffle)
@@ -186,17 +184,11 @@ export function NowPlayingTab() {
 
       {/* Volume */}
       <VolumeRow>
-        <Button variant="ghost" size="icon-xs" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
-          {muted || volume === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}
+        <Button variant="ghost" size="icon-xs" onClick={toggleMute} aria-label={silent ? 'Unmute' : 'Mute'}>
+          {silent ? <VolumeX size={14} /> : <Volume2 size={14} />}
         </Button>
         <SliderWrapper>
-          <Slider
-            value={[muted ? 0 : volume]}
-            onValueChange={([v]) => setVolume(v)}
-            max={100}
-            step={1}
-            aria-label="Volume"
-          />
+          <Slider {...slider} aria-label="Volume" />
         </SliderWrapper>
       </VolumeRow>
     </Container>

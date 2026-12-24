@@ -1,4 +1,4 @@
-import { usePlayerStore } from '@/features/player/stores/player-store'
+import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
 import { EQ_BANDS, EQ_PRESETS, type EqPresetName, useEqBandsStore } from '../stores/eq-bands-store'
 import { useEqProcessingStore } from '../stores/eq-processing-store'
 import { AudioSystemPanel } from './AudioSystemPanel'
@@ -126,10 +126,7 @@ export function EqualizerPanel({ className }: { className?: string }) {
   const preampDb = useEqBandsStore((s) => s.preampDb)
   const setPreampDb = useEqBandsStore((s) => s.setPreampDb)
 
-  const isMuted = usePlayerStore((s) => s.muted)
-  const volume = usePlayerStore((s) => s.volume)
-  const setVolume = usePlayerStore((s) => s.setVolume)
-  const toggleMute = usePlayerStore((s) => s.toggleMute)
+  const { volume, silent, toggleMute, slider } = usePlayerVolume()
 
   const bands = useEqBandsStore((s) => s.bands)
   const preset = useEqBandsStore((s) => s.preset)
@@ -265,12 +262,12 @@ export function EqualizerPanel({ className }: { className?: string }) {
           <CardContent>
             <VolumeRow>
               <Button
-                variant={isMuted ? 'destructive' : 'ghost'}
+                variant={silent ? 'destructive' : 'ghost'}
                 size="icon-sm"
                 onClick={toggleMute}
-                aria-label={isMuted ? 'Unmute' : 'Mute'}
+                aria-label={silent ? 'Unmute' : 'Mute'}
               >
-                {isMuted ? (
+                {silent ? (
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
                     <line x1="23" y1="9" x2="17" y2="15" />
@@ -284,15 +281,7 @@ export function EqualizerPanel({ className }: { className?: string }) {
                   </svg>
                 )}
               </Button>
-              <Slider
-                min={0}
-                max={100}
-                step={1}
-                value={[volume]}
-                onValueChange={([val]) => setVolume(val)}
-                aria-label="Volume"
-                style={{ flex: 1 }}
-              />
+              <Slider {...slider} aria-label="Volume" style={{ flex: 1 }} />
             </VolumeRow>
           </CardContent>
         </Card>

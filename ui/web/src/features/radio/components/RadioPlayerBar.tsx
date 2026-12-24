@@ -2,7 +2,8 @@ import styled from 'styled-components'
 import { Square, Radio, AlertTriangle, Volume2, VolumeX } from 'lucide-react'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { useRadioPlayback } from '@/features/radio/hooks/use-radio-playback'
-import { usePlayerStore } from '@/features/player/stores/player-store'
+import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
+import { Slider } from '@/shared/components/ui/slider'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
@@ -131,14 +132,8 @@ const MuteButton = styled.button`
   }
 `
 
-const VolumeSlider = styled.input`
-  height: 0.25rem;
+const VolumeSliderWrap = styled.div`
   width: 5rem;
-  cursor: pointer;
-  appearance: none;
-  border-radius: 9999px;
-  background-color: var(--color-muted);
-  accent-color: var(--color-foreground);
 `
 
 export function RadioPlayerBar() {
@@ -148,10 +143,7 @@ export function RadioPlayerBar() {
   const streamFallbackIndex = useRadioStore((s) => s.streamFallbackIndex)
   const { stop } = useRadioPlayback()
 
-  const volume = usePlayerStore((s) => s.volume)
-  const muted = usePlayerStore((s) => s.muted)
-  const setVolume = usePlayerStore((s) => s.setVolume)
-  const toggleMute = usePlayerStore((s) => s.toggleMute)
+  const { silent, toggleMute, slider } = usePlayerVolume()
 
   if (!activeStation) return null
 
@@ -205,18 +197,13 @@ export function RadioPlayerBar() {
         <VolumeGroup>
           <MuteButton
             onClick={toggleMute}
-            aria-label={muted ? 'Unmute' : 'Mute'}
+            aria-label={silent ? 'Unmute' : 'Mute'}
           >
-            {muted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {silent ? <VolumeX size={16} /> : <Volume2 size={16} />}
           </MuteButton>
-          <VolumeSlider
-            type="range"
-            min="0"
-            max="100"
-            value={muted ? 0 : volume}
-            onChange={(e) => setVolume(Number(e.target.value))}
-            aria-label="Volume"
-          />
+          <VolumeSliderWrap>
+            <Slider {...slider} aria-label="Volume" />
+          </VolumeSliderWrap>
         </VolumeGroup>
       </BarInner>
     </BarContainer>
