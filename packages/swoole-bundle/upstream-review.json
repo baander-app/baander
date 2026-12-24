@@ -6507,10 +6507,10 @@
             "recommended_disposition": "preserve",
             "rationale": "Required proof-bound auth, revocation and pooled cleanup.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "c58ef1527d09dd436ba59b169ee262d1a459a0f038b66552685c8c5f9363f0b6",
+            "current_local_sha256": "7c967e514b5d816f4b086962968399a69dad57091efec446693256d1f91d9302",
             "current_source_presence": "present",
             "final_disposition": "retained-local-behavior",
-            "final_reason": "Required proof-bound auth, revocation and pooled cleanup. Local contract retained; upstream behavior is not claimed byte-equivalent. Locally the authenticator answer must also carry a scopes entry, null or a list of strings, which onOpen receives; an answer without a valid one is refused with 401, so no connection opens with an unstated authority.",
+            "final_reason": "Required proof-bound auth, revocation and pooled cleanup. Local contract retained; upstream behavior is not claimed byte-equivalent. Locally the authenticator answer must also carry a scopes entry, null or a list of strings, which onOpen receives; an answer without a valid one is refused with 401, so no connection opens with an unstated authority. The Origin allowlist comes from a closure that each handshake calls, because an array argument compiled from an environment expression reached the handler unresolved; without a closure every Origin is refused.",
             "source_review_status": "recorded",
             "runtime_qualification": {
                 "status": "not-requalified",

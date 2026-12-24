@@ -127,6 +127,10 @@ Seen before and not reproduced:
 - "Native TLS registry never became ready." within 15 seconds in the same contract, in
   `registry-quality (release)` of run 51498627214. The run kept no server log; the
   contract prints the end of both logs since.
+- "Actual application worker check ready failed" in `worker-chromium` of run 51508389820.
+  The execution unit stopped because its control unit was already draining, and the drill
+  kept only the execution unit's log. It keeps both since. The same image passed the drill
+  in local runs.
 - `useBaanderPlayer.test.ts` "restores a playing cursor in the last second through the
   landing, without playing from it" (expected 29 to be 'play') failed once in a local
   run of 127 web test files beside other workers' suites; it passed alone.

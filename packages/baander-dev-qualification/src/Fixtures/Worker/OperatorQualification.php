@@ -227,14 +227,13 @@ final class OperatorQualification
             }
             $this->commands->pause(0.2);
         }
-        try {
-            $this->docker(
-                ['logs', '--tail', '60', $this->state->workerName],
-                false,
-                log: $this->artifact($mode . '-worker.log'),
-            );
-        } catch (Throwable $error) {
-            fwrite(STDERR, 'Worker log collection failed: ' . $error->getMessage() . "\n");
+        // Either unit can stop first and take the other one down, so both logs are kept.
+        foreach (['control' => $this->state->controlName, 'worker' => $this->state->workerName] as $unit => $name) {
+            try {
+                $this->docker(['logs', '--tail', '60', $name], false, log: $this->artifact($mode . '-' . $unit . '.log'));
+            } catch (Throwable $error) {
+                fwrite(STDERR, 'Log collection failed for the ' . $unit . ' unit: ' . $error->getMessage() . "\n");
+            }
         }
         throw new RuntimeException('Actual application worker check ' . $mode . ' failed; see ' . $this->artifact($mode . '.log'));
     }

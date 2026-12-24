@@ -209,7 +209,7 @@ final class GuestSetupRedemptionTest extends TestCase
         foreach ($sessions as $kind => [$session, $key]) {
             $party = $this->send('GET', '/api/party/sessions/', $session['accessToken'], $key);
             self::assertSame(200, $party->getStatusCode(), $kind . ': ' . $party->getContent());
-            $ticket = $this->send('POST', '/api/ws/tickets', $session['accessToken'], $key, headers: ['Origin' => self::applicationOrigin()]);
+            $ticket = $this->send('POST', '/api/ws/tickets', $session['accessToken'], $key, headers: ['Origin' => self::ORIGIN]);
             self::assertSame(200, $ticket->getStatusCode(), $kind . ': ' . $ticket->getContent());
         }
     }
@@ -363,19 +363,6 @@ final class GuestSetupRedemptionTest extends TestCase
         $this->created[] = $link->user->getId()->toString();
 
         return [$link->user, self::token($link)];
-    }
-
-    /** The ticket route admits the application's own origin, which the kernel derives from APP_URL. */
-    private static function applicationOrigin(): string
-    {
-        $url = $_SERVER['APP_URL'] ?? $_ENV['APP_URL'] ?? null;
-        self::assertIsString($url);
-        $parts = parse_url($url);
-        self::assertIsArray($parts);
-        self::assertIsString($parts['scheme'] ?? null);
-        self::assertIsString($parts['host'] ?? null);
-
-        return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
     }
 
     /** The link carries its token in the URL fragment, which the browser never sends. */

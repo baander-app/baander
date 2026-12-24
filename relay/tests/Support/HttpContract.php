@@ -64,7 +64,8 @@ final class HttpContract
                 if (is_file($source)) {
                     $diagnostic = str_replace($suite->secrets, '[REDACTED]', file_get_contents($source));
                     file_put_contents('/tmp/registry-http-' . $name . '-failure.log', $diagnostic);
-                    fwrite(STDERR, $name . ".log ends with:\n" . implode("\n", array_slice(explode("\n", rtrim($diagnostic)), -20)) . "\n");
+                    $lines = explode("\n", rtrim($diagnostic));
+                    fwrite(STDERR, $name . ".log ends with:\n" . implode("\n", array_slice($lines, -20)) . "\n");
                 }
             }
             throw $error;
