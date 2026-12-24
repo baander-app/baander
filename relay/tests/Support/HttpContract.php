@@ -1208,25 +1208,31 @@ final class HttpContract
         $this->change(['delay' => 0]);
         $process->signal(SIGTERM);
         self::check($process->wait(3) === 0, 'Default-budget instance did not stop.');
-        $this->change(['delay' => 0.25, 'arrivals' => 0]);
+        // The default two-second budget leaves the writes time to commit on a slow disk after the delay.
+        [$port, $process] = $this->graceful(3000, 'capacity', null, null);
+        $this->change(['delay' => 0.5, 'arrivals' => 0]);
         $writes = [];
-        for ($number = 0; $number < 2; ++$number) {
-            $writes[] = array_replace($registration, ['publicId' => 'capacity-' . $number]) |> self::json(...) |> $this->async(...);
+        foreach (['capacity-0', 'capacity-1'] as $publicId) {
+            $body = self::json(array_replace($registration, ['publicId' => $publicId]));
+            $writes[] = $this->async($body, $port);
         }
         $this->waitState(static fn(array $state): bool => $state['arrivals'] >= 2);
-        $result = $this->request('GET', '/api/servers/server-one');
+        $result = $this->request('GET', '/api/servers/server-one', port: $port);
         self::check($result[0] === 503 && ($result[2]['retry-after'] ?? null) === '1', 'Saturated pool accepted lookup.');
-        $result = $this->request('GET', '/ready');
+        $result = $this->request('GET', '/ready', port: $port);
         self::check($result[0] === 503 && ($result[2]['retry-after'] ?? null) === '1', 'Saturated pool answered readiness.');
         foreach ($writes as $write) {
-            self::check($this->await($write)[0] === 200, 'In-flight capacity write failed.');
+            $result = $this->await($write);
+            self::check($result[0] === 200, 'In-flight capacity write failed with status ' . $result[0] . '.');
         }
         $this->change(['delay' => 0, 'arrivals' => 0]);
         self::check(
-            $this->request('GET', '/api/servers/server-one')[0] === 200,
+            $this->request('GET', '/api/servers/server-one', port: $port)[0] === 200,
             'Pool did not recover, or saturated readiness closed lookups.',
         );
-        self::check($this->request('GET', '/ready')[0] === 200, 'Readiness did not recover after saturation.');
+        self::check($this->request('GET', '/ready', port: $port)[0] === 200, 'Readiness did not recover after saturation.');
+        $process->signal(SIGTERM);
+        self::check($process->wait(3) === 0, 'Capacity instance did not stop.');
         [$port, $process] = $this->graceful(500, 'deadline', 100);
         $this->change(['delay' => 0.3, 'arrivals' => 0]);
         $start = microtime(true);
