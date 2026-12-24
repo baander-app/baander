@@ -1,5 +1,5 @@
 # Stage: System dependencies + Rust toolchain (shared base for all builder stages)
-FROM buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb AS base-builder
+FROM buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc AS base-builder
 
 ARG TARGETARCH
 
@@ -305,7 +305,7 @@ RUN set -xe \
 # declares. PHP stays in this stage, and ffmpeg-final copies /pictures after its compile,
 # so a change here does not rebuild FFmpeg. php-dependencies.json declares this FROM, so
 # check:php-dependencies fails when its PHP version and the application's differ.
-FROM php:8.5.14-zts-trixie@sha256:84b4f663b01778bee5dab2e248b7dc6f76a1ba5dfa1d9fe2bf56d7f2f6573fbf AS dolby-vision-pictures
+FROM php:8.5.14-zts-trixie@sha256:c48539d87533b65640dd032f6ade448882bb107fbb8f4e6dbd9d33cc07fbcf7d AS dolby-vision-pictures
 COPY --from=dovi-tool /usr/local/bin/dovi-tool /usr/local/bin/dovi-tool
 COPY docker/ffmpeg/dolby-vision /usr/src/dolby-vision
 RUN --network=none set -xe \
@@ -469,7 +469,7 @@ COPY --from=qt-media-export /opt/baander/qt-media /opt/baander/qt-media
 # ============================================================
 # Runtime image
 # ============================================================
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 # The binaries link Debian's shared libva, libdrm and the libraries behind
 # the builder's -dev packages; the list is what ldd on the built binaries

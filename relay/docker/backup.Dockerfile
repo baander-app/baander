@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS inventory-php
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS inventory-php
 RUN apt-get update && apt-get install -y --no-install-recommends \
     autoconf build-essential ca-certificates curl pkg-config xz-utils \
     && rm -rf /var/lib/apt/lists/*
@@ -13,7 +13,7 @@ COPY tools ./tools
 COPY tests/Support ./tests/Support
 RUN composer install --no-dev --no-interaction --no-scripts --no-plugins --classmap-authoritative --ignore-platform-req=php
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fetch
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS fetch
 ARG TARGETARCH
 RUN test "$TARGETARCH" = amd64
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git \
@@ -34,7 +34,7 @@ RUN git init && git remote add origin https://github.com/rclone/rclone.git \
     && test "$(git rev-parse HEAD)" = 84a85367111c84061c959e01e0c320618e492dc6
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local /usr/local/go/bin/go build -p=2 -mod=readonly -trimpath -tags=cmount \
     -ldflags '-s -X github.com/rclone/rclone/fs.Version=v1.71.2' -o /out/rclone .
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime-base
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends python3 curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 registry && useradd --uid 10001 --gid 10001 --no-create-home registry \
@@ -52,7 +52,7 @@ STOPSIGNAL SIGTERM
 ENTRYPOINT ["python3", "/usr/local/bin/registry-backup"]
 CMD ["run", "--config", "/etc/baander-registry-backup/backup.json"]
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS inventory
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS inventory
 COPY --from=inventory-php /opt/php/bin/php /usr/local/bin/php
 COPY --from=inventory-loader /tooling /tooling
 COPY third_party/inventory /resolutions

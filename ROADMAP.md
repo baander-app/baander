@@ -1020,10 +1020,10 @@ stays open for its hardware checks. Open:
 
 ## Dependencies
 
-- The advisory run of 2026-12-24 (51579677666) reports newer digests for
-  `buildpack-deps:trixie`, `debian:trixie-slim`, `php:8.5.14-zts-trixie`,
-  `php:8.5.14-zts-alpine3.24` and `postgres:18-trixie`. The online full dependency check
-  has not run since the update of 2026-12-24.
+- The published FFmpeg and Forgejo runner images still have the Debian base of before
+  2026-12-24. Their workflows build them again after a change to their Dockerfiles; the
+  digest in `tooling-defaults.json` and the runner's tag in the workflows then need an
+  update. The online full dependency check has not run since the update of 2026-12-24.
 - The upgrade checker reports seven Swoole fork findings and one Redis limiter
   evidence gap; review the fork and the Composer reading in
   [the inventory](packages/swoole-bundle/upstream-review.json). Unconfigured-session

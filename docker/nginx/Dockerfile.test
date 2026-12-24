@@ -4,7 +4,7 @@ ARG SWOOLE_SHA256=cb41348708cb3a360672cd4ffe84b9a6b4efee61773be7d76a11c39949b953
 # The official image publishes a PHP release on its release day; the proxy stage copies
 # its /usr/local and installs the shared libraries that tree needs, found as
 # docker-library's Alpine Dockerfile finds them.
-FROM php:8.5.14-zts-alpine3.24@sha256:df0156ec4e4e967882cab28f422eca94015d8f533a13772df4a8cb9f8767bcf3 AS php
+FROM php:8.5.14-zts-alpine3.24@sha256:cc4f6ccbdb2c2722e86bc2b38dafd28cc4b99d918b153c8eb1c211d053c24beb AS php
 
 ARG SWOOLE_VERSION
 ARG SWOOLE_SHA256

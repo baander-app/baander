@@ -714,9 +714,9 @@ The API image builds C++26 Release code, with the hardening flags described unde
 checksums above. The voter image uses
 a clean build of the rqlite 10.5.1 source commit. The API, voter and backup images,
 and the image the backup gate runs in, use the immutable official `debian:trixie-slim`
-base `sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0`; the
+base `sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979`; the
 verified amd64 child is
-`sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d`. The backup
+`sha256:110eb7328fd5fe79e6ffe98b9049db1d444f645f6978f5b3575aefdf998d4dea`. The backup
 image's curl, from Debian trixie, links Debian's OpenSSL 3.5 series and offers the
 hybrid group `X25519MLKEM768` by default; Debian 12's curl links OpenSSL 3.0, which has
 no ML-KEM. The API, voter and backup images record the exact package versions they

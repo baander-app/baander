@@ -1,4 +1,4 @@
-FROM postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 AS postgres-dist
+FROM postgres:18-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS postgres-dist
 
 # Builds the launcher that starts PostgreSQL with transparent huge pages
 # disabled; see postgres/thp-disabled-exec.c.
