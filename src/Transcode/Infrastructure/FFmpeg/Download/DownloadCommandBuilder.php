@@ -41,8 +41,12 @@ final readonly class DownloadCommandBuilder
      */
     private const string SVT_AV1_TOLERANCE = 'undershoot-pct=0:overshoot-pct=5';
 
-    /** Every chunk opens with an IDR frame and closes its GOPs, and carries no HRD, so that chunks join. */
-    public const string VVENC_PARAMETERS = 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0';
+    /**
+     * Every chunk opens with an IDR frame and closes its GOPs, and carries no HRD, so that chunks join.
+     * With more threads than the picture has rows of blocks libvvenc encodes frames in parallel (IFP),
+     * and with an intra period below its 32-frame GOP its rate control then spends a tenth of the rate.
+     */
+    public const string VVENC_PARAMETERS = 'POC0IDR=1:DecodingRefreshType=idr_no_radl:IntraPeriod=30:HrdParametersPresent=0:IFP=0';
 
     /** How long before the chunk's end its bound lies, in seconds: more than a time in Matroska's milliseconds is rounded by. */
     private const float BOUND_MARGIN = 0.002;

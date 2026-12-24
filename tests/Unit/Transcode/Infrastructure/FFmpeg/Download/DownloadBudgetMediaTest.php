@@ -19,6 +19,7 @@ use App\Transcode\Infrastructure\FFmpeg\Download\OfflineMuxer;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
@@ -81,25 +82,31 @@ final class DownloadBudgetMediaTest extends TestCase
         self::assertLessThanOrEqual(1.02, $size, sprintf('%s filled %.4f of its target size.', $encoder, $size));
     }
 
-    /** At its default tolerance SVT-AV1 gives this blurred pattern 87% of the rate. */
-    public function testAnEasyPassageGetsTheRateItIsAskedForFromSvtAv1(): void
+    /**
+     * At its default tolerance SVT-AV1 gives its blurred pattern 87% of the rate. When libvvenc encodes
+     * frames in parallel, which it chooses with more threads than the picture has rows of blocks, it gives
+     * its pattern 24%.
+     */
+    #[TestWith(['libsvtav1', 'testsrc2=s=320x180:r=30:d=20,gblur=sigma=3', 200_000, 8, 2, DownloadRateControl::BITRATE_TOLERANCE])]
+    #[TestWith(['libvvenc', 'testsrc2=s=640x360:r=30:d=20,noise=alls=20:allf=t', 800_000, 10, 6, 0.10])]
+    public function testAShortDownloadGetsTheRateItIsAskedFor(string $encoder, string $picture, int $bitrate, int $bitDepth, int $threads, float $tolerance): void
     {
-        $source = $this->work . '/easy.mkv';
+        $source = $this->work . '/short.mkv';
         self::ffmpeg([
-            '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=20,gblur=sigma=3',
+            '-f', 'lavfi', '-i', $picture,
             '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-g', '60', '-pix_fmt', 'yuv420p', $source,
         ]);
         $input = VideoSourceInput::file($source);
         $probe = self::libraryProbe($source);
         $plan = new ChunkPlanner()->plan($input, $probe->sourceTimestampOrigin, $this->work, frameRate: $probe->framerate);
         self::assertCount(1, $plan->chunks);
-        $output = $this->work . '/easy.mp4';
+        $output = $this->work . '/short.mp4';
 
-        $command = new DownloadCommandBuilder()->chunk($this->video($source, 'libsvtav1'), $plan->chunks[0], ChunkRate::average(DownloadRateMode::Bitrate, 200_000), $output, 2);
+        $command = new DownloadCommandBuilder()->chunk($this->video($source, $encoder, $bitDepth), $plan->chunks[0], ChunkRate::average(DownloadRateMode::Bitrate, $bitrate), $output, $threads);
         $result = ProcessExecutor::exec($command, 300);
 
         self::assertSame(0, $result['code'], $result['error']);
-        self::assertEqualsWithDelta(1.0, self::bytes($output) * 8 / $plan->duration() / 200_000, DownloadRateControl::BITRATE_TOLERANCE);
+        self::assertEqualsWithDelta(1.0, self::bytes($output) * 8 / $plan->duration() / $bitrate, $tolerance);
     }
 
     /** @return iterable<string, array{string}> */
