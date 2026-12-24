@@ -690,6 +690,7 @@ export const adminLiveCoverage = [
     responseCaches: ["authoritative-read"],
     consumers: [
       "src/features/admin/hooks/use-admin-downloads.ts#useInfiniteQuery:getGetAdminDownloadsListQueryKey()",
+      "src/features/admin/hooks/use-admin-downloads.ts#getAdminDownloadsList:generated",
     ],
     coverageVerification: ["tests/live-updates/coverage.test.ts"],
     behaviorVerification: {
