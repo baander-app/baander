@@ -83,8 +83,8 @@ interface OfflineDownloadRepositoryInterface
     /** The reservations of the conversions admitted to work, a part of storageInUse(): the bytes their files and chunks may still grow to. */
     public function storageReserved(): int;
 
-    /** Whether a download that waits for storage was queued before this one. */
-    public function waitsForStorageAhead(OfflineDownload $download): bool;
+    /** @return list<int> the reservations, each once, of the downloads that wait for storage and were queued before this one */
+    public function reservationsWaitingAhead(OfflineDownload $download): array;
 
     /**
      * Locks up to the limit of the downloads that wait for storage FOR UPDATE in queue order,

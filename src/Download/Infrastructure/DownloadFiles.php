@@ -56,17 +56,12 @@ final readonly class DownloadFiles implements DownloadFilesInterface
 
     public function downloadBytes(PublicId $download): int
     {
-        $directory = $this->root . '/' . $download->toString();
-        if (!is_dir($directory)) {
-            return 0;
-        }
-        $bytes = 0;
-        // A run of the download may remove a file between its listing and its stat.
-        foreach (new Finder()->files()->ignoreDotFiles(false)->ignoreUnreadableDirs()->in($directory) as $file) {
-            $bytes += (int) @filesize($file->getPathname());
-        }
+        return self::bytes($this->root . '/' . $download->toString());
+    }
 
-        return $bytes;
+    public function storedBytes(): int
+    {
+        return self::bytes($this->root);
     }
 
     public function removeDownload(PublicId $download): void
@@ -139,5 +134,19 @@ final readonly class DownloadFiles implements DownloadFilesInterface
         }
 
         return $directories;
+    }
+
+    private static function bytes(string $directory): int
+    {
+        if (!is_dir($directory)) {
+            return 0;
+        }
+        $bytes = 0;
+        // A run of a download may remove a file between its listing and its stat.
+        foreach (new Finder()->files()->ignoreDotFiles(false)->ignoreUnreadableDirs()->in($directory) as $file) {
+            $bytes += (int) @filesize($file->getPathname());
+        }
+
+        return $bytes;
     }
 }

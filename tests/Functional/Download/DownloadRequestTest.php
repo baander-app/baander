@@ -290,6 +290,46 @@ final class DownloadRequestTest extends TestCase
         self::assertSame('storage', $third['reason']);
     }
 
+    public function testADownloadTheFileSystemCouldNeverHoldHoldsNoOtherOneBack(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $this->space->free = 100_000_000;
+        $tooLarge = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 400_000_000]);
+        $smaller = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 100_000_000]);
+
+        self::assertSame(['storage', 'storage'], [$tooLarge['reason'], $smaller['reason']], 'Neither 880 MB nor 220 MB fit in 100 MB free.');
+
+        $this->space->free = 320_000_000;
+        $next = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 40_000_000]);
+
+        self::assertSame('storage', $this->show($member, $tooLarge['id'])['reason'], 'It waits until someone makes room on the disk.');
+        self::assertSame('slot', $this->show($member, $smaller['id'])['reason']);
+        self::assertSame('slot', $next['reason'], 'The 220 MB just admitted leave 100 MB for its 88 MB.');
+    }
+
+    public function testADownloadThatOthersCanStillMakeRoomForKeepsItsTurn(): void
+    {
+        $library = $this->library();
+        $member = $this->viewer($library);
+        $video = $this->video($library);
+        $device = $this->device($member);
+        $prepared = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 300_000_000]);
+        $this->prepare($prepared['id'], 700_000_000);
+        $file = fopen($this->downloadDirectory($prepared['id']) . '/file.mp4', 'r+');
+        self::assertIsResource($file);
+        ftruncate($file, 700_000_000);
+        fclose($file);
+        $this->space->free = 300_000_000;
+
+        $waiting = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 400_000_000]);
+        $behind = $this->create($member, $video, $device, ['rateMode' => 'size', 'rateValue' => 40_000_000]);
+
+        self::assertSame(['storage', 'storage'], [$waiting['reason'], $behind['reason']], 'Without the 700 MB file the disk holds 880 MB.');
+    }
+
     public function testTheListShowsQueuePositionsPausedFirstThenInOrderOfCreation(): void
     {
         $library = $this->library();

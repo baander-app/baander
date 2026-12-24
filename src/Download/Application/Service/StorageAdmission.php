@@ -19,8 +19,9 @@ use App\Shared\Application\Port\TransactionPortInterface;
 
 /**
  * Admits a conversion to work once the download storage limit and the file system hold its
- * reservation, in queue order: a download waits for storage while one queued before it does. A
- * reservation the limit alone cannot hold fails the download, and a lowered limit removes nothing.
+ * reservation, in queue order: a download waits for storage while one queued before it does, unless
+ * the file system could not hold that one even with every other download gone. A reservation the
+ * limit alone cannot hold fails the download, and a lowered limit removes nothing.
  * The free space also holds the reservations of the conversions in work, and of the download's own
  * only what its work has not written yet.
  *
@@ -86,18 +87,22 @@ final readonly class StorageAdmission
 
     /**
      * Admits the downloads waiting for storage that it now holds, oldest first, and stops at the
-     * first it does not hold. Runs in a transaction of its own; the room is read once and shrinks
-     * by each reservation it admits.
+     * first it does not hold but could. Runs in a transaction of its own; the room is read once and
+     * shrinks by each reservation it admits.
      */
     public function readmit(): void
     {
         $this->transaction->run(function (): void {
             $this->downloads->lockAdmission();
             $room = $this->room();
+            $stored = null;
             foreach ($this->downloads->lockWaitingForStorage(self::READMISSION_BATCH) as $waiting) {
                 $verdict = $room->verdict($waiting->getReservedBytes(), $this->files->downloadBytes($waiting->getPublicId()), false);
                 if ($verdict === QueueReason::Storage) {
-                    return;
+                    if ($room->couldHold($waiting->getReservedBytes(), $stored ??= $this->files->storedBytes())) {
+                        return;
+                    }
+                    continue;
                 }
                 self::apply($waiting, $verdict);
                 $this->downloads->save($waiting);
@@ -116,11 +121,21 @@ final readonly class StorageAdmission
 
     private function verdict(OfflineDownload $download, int $reservation): QueueReason|FailureReason
     {
-        return $this->room()->verdict(
-            $reservation,
-            $this->files->downloadBytes($download->getPublicId()),
-            $this->downloads->waitsForStorageAhead($download),
-        );
+        $room = $this->room();
+
+        return $room->verdict($reservation, $this->files->downloadBytes($download->getPublicId()), $this->heldBack($download, $room));
+    }
+
+    /** Whether a download queued before this one waits for storage that others can still free. */
+    private function heldBack(OfflineDownload $download, StorageRoom $room): bool
+    {
+        $ahead = $this->downloads->reservationsWaitingAhead($download);
+        if ($ahead === []) {
+            return false;
+        }
+        $stored = $this->files->storedBytes();
+
+        return array_any($ahead, static fn (int $reservation): bool => $room->couldHold($reservation, $stored));
     }
 
     private function room(): StorageRoom

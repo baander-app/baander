@@ -176,16 +176,16 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         );
     }
 
-    public function waitsForStorageAhead(OfflineDownload $download): bool
+    public function reservationsWaitingAhead(OfflineDownload $download): array
     {
         $state = $download->getState();
 
         // SQL: DQL has no row comparison, which keeps the queue order's tie on the id.
-        return $this->entityManager->getConnection()->fetchOne(
-            "SELECT EXISTS (SELECT 1 FROM offline_downloads WHERE state = 'queued' AND reason = :storage AND (queued_at, id) < (:queuedAt, :id))",
+        return array_map(intval(...), $this->entityManager->getConnection()->fetchFirstColumn(
+            "SELECT DISTINCT reserved_bytes FROM offline_downloads WHERE state = 'queued' AND reason = :storage AND (queued_at, id) < (:queuedAt, :id)",
             ['storage' => QueueReason::Storage->value, 'queuedAt' => $state->queuedAt, 'id' => $state->id->toString()],
             ['queuedAt' => Types::DATETIME_IMMUTABLE],
-        ) === true;
+        ));
     }
 
     public function lockWaitingForStorage(int $limit): array

@@ -36,6 +36,9 @@ interface DownloadFilesInterface
     /** The bytes the download's directory holds, its work included; 0 when it has none. */
     public function downloadBytes(PublicId $download): int;
 
+    /** The bytes the whole download storage holds. */
+    public function storedBytes(): int;
+
     public function removeDownload(PublicId $download): void;
 
     public function removeEstimate(PublicId $estimate): void;

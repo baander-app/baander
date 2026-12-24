@@ -603,8 +603,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - **Subtitles of a very large video.** In playback, the prepared subtitles of one video
   stop at 64 MiB together and one extraction at 120 s, which a very large file on a slow
   disk exceeds.
-- **Order of the queue.** Downloads are admitted strictly in order, so one that fits the
-  storage limit but not the disk holds back the smaller ones behind it.
 - **Lists.** The member's and the administrator's download lists have no pages.
 - **Web download pages.** `ui/web/src/features/downloads/` still holds the pages and the
   offline player that only the retired Electron app could show. They need a decision:

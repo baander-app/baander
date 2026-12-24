@@ -50,6 +50,21 @@ final class StorageRoomTest extends TestCase
         self::assertSame(QueueReason::Slot, $room->admitting(15 * self::GB)->verdict(5 * self::GB, 0, false));
     }
 
+    public function testTheFileSystemCouldHoldWhatItsFreeSpaceAndTheDownloadStorageMakeUp(): void
+    {
+        $room = new StorageRoom(self::LIMIT * self::GB, 60 * self::GB, 40 * self::GB, 10 * self::GB);
+
+        self::assertTrue($room->couldHold(30 * self::GB, 20 * self::GB));
+        self::assertFalse($room->couldHold(30 * self::GB + 1, 20 * self::GB));
+        self::assertTrue(new StorageRoom(self::LIMIT * self::GB, 0, 0, null)->couldHold(90 * self::GB, 0));
+    }
+
+    public function testASizeNotYetMeasuredCouldBeHeldWhereItsSamplesFit(): void
+    {
+        self::assertTrue(new StorageRoom(self::LIMIT * self::GB, 0, 0, self::GB)->couldHold(0, 0));
+        self::assertFalse(new StorageRoom(self::LIMIT * self::GB, 0, 0, self::GB - 2)->couldHold(0, 1));
+    }
+
     public function testAdmittedReservationsFillTheLimit(): void
     {
         $room = new StorageRoom(self::LIMIT * self::GB, 0, 0, null)->admitting(60 * self::GB);

@@ -110,7 +110,7 @@ A conversion reserves 2.2 times its estimated size: the file, and the chunks it 
 `StorageAdmission` decides under an advisory lock, taken after the member's request lock and before any row:
 
 1. A reservation larger than the limit fails the download.
-2. A download that waits for storage ahead of it makes it wait too, so the queue is strict.
+2. A download that waits for storage ahead of it makes it wait too, so that smaller ones do not keep taking the room a large one waits for. A download ahead that the file system could not hold even with every other download gone does not count: its reservation is larger than the free space and all files under `downloads/` together. It keeps waiting, because someone may free space on the disk.
 3. The file system must hold the reservation beside the reservations of the conversions in work. What the download's own work already wrote counts as held, but at least 1 GiB must be free, also for a reservation of 0, whose samples need room.
 4. The reservation must fit under the limit beside the storage in use.
 

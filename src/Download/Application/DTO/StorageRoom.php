@@ -46,6 +46,17 @@ final readonly class StorageRoom
         };
     }
 
+    /**
+     * Whether the file system could hold a reservation once every file of the download storage is
+     * gone. A download it could not wait for that holds no other one back.
+     *
+     * @param int $stored the bytes the download storage holds
+     */
+    public function couldHold(int $reservation, int $stored): bool
+    {
+        return $this->freeBytes === null || $this->freeBytes + $stored >= ($reservation === 0 ? self::WORKING_BYTES : $reservation);
+    }
+
     /** The room left once a conversion with the reservation is admitted. */
     public function admitting(int $reservation): self
     {

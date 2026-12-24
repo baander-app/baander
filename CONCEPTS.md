@@ -1111,7 +1111,8 @@ How much converted [offline downloads](#offline-download) may hold on the server
 setting `download.storage_limit_gb`, in units of 1024³ bytes. The reservations of admitted
 downloads and the bytes of prepared files count; an original file counts nothing. A
 download that does not fit waits in queue order; one whose reservation alone exceeds the
-limit fails.
+limit fails. One the disk could not hold even without the other downloads waits too, but
+holds none of them back.
 
 ### Download transfer token
 
