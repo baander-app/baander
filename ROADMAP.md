@@ -709,13 +709,12 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **Warnings logged twice.** `messenger:consume` and the `app:serve` master process may
   write each warning twice to the container stream, once through `stdout` and once
   through `console`. Inferred from the configuration; no preview checked them.
-- **Health checks behind PgBouncer.** A Swoole worker's PostgreSQL I/O does not yield
-  (the coroutine hooks cover only curl and `proc_open`), so worker 0's health check
-  blocks its other requests and timers while it waits. In a deployment the web server
-  reaches PostgreSQL through PgBouncer, whose local connect succeeds, so during an
-  outage the check's `SELECT 1` waits in PgBouncer's queue for up to its
-  `query_wait_timeout` (two minutes by default for application clients). The 10 s
-  `tcp_user_timeout` from `e32931ec7` bounds only direct connections.
+- **A PostgreSQL that hangs.** A Swoole worker's PostgreSQL I/O does not yield, and
+  nothing ends a query sent to a PostgreSQL that keeps its connections open and stops
+  working, such as a paused container. Each web worker that queries it waits until it
+  resumes, worker 0 and its health monitor included, so no alert names that outage. A
+  stopped PostgreSQL and a vanished database host are bounded at 10 to 15 s, directly
+  and through PgBouncer. No drill runs an outage through PgBouncer.
 - **Consumer heartbeat.** A shared durable-consumer heartbeat can hide one consumer's
   outage.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later

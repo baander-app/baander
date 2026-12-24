@@ -64,9 +64,9 @@ does not end it. By then the name is gone and later connects fail at the name
 lookup, so the 18 seconds allow one such connect, plus two monitor intervals and a
 4-second margin. The bound also closes an established connection once the database
 host has left its sent data unacknowledged for 10 seconds: a host that stopped
-answering, not a slow query. Behind PgBouncer, which answers the connect, a query
-instead waits for a server connection for at most PgBouncer's
-`query_wait_timeout`.
+answering, not a slow query. The drill connects to PostgreSQL directly. In a
+deployment PgBouncer answers the connect, and its own bounds in
+`docker/postgres/pooler/pgbouncer.ini` apply; no drill covers them.
 
 If the monitor misses that window, the drill fails and, for up to 40 seconds after
 the stop, prints what each web worker waited in: its process state, kernel wait

@@ -22,8 +22,8 @@ use Doctrine\DBAL\ServerVersionProvider;
  * text form of an instant and zone-dependent SQL (`::date`, `date_trunc`) do
  * not depend on the server's or the client's default zone.
  *
- * Every pdo_pgsql connection carries libpq's tcp_user_timeout. DoctrineBundle's connection
- * and DedicatedConnectionFactory's both pass through this middleware.
+ * Every pdo_pgsql connection carries libpq's tcp_user_timeout and TCP keepalive settings.
+ * DoctrineBundle's connection and DedicatedConnectionFactory's both pass through this middleware.
  */
 #[AsMiddleware(priority: 1)]
 class BaanderDriverMiddleware implements MiddlewareInterface
@@ -41,6 +41,15 @@ class BaanderDriverMiddleware implements MiddlewareInterface
      */
     public const int TCP_USER_TIMEOUT_MILLISECONDS = 10_000;
 
+    /**
+     * When and how often an idle pdo_pgsql socket probes its peer. A client that waits for a
+     * result has no unacknowledged data, so tcp_user_timeout has nothing to time until a probe
+     * goes out; the kernel's default sends the first one after two hours. A host that vanishes
+     * while its query runs ends the connection at the second probe, after 15 seconds.
+     */
+    public const int KEEPALIVE_IDLE_SECONDS = 10;
+    public const int KEEPALIVE_INTERVAL_SECONDS = 5;
+
     public function wrap(Driver $driver): Driver
     {
         return new class($driver) implements Driver {
@@ -53,7 +62,7 @@ class BaanderDriverMiddleware implements MiddlewareInterface
                 #[\SensitiveParameter]
                 array $params,
             ): Driver\Connection {
-                $connection = $this->inner->connect(self::withTcpUserTimeout($params));
+                $connection = $this->inner->connect(self::withConnectionBounds($params));
                 if ($this->inner->getDatabasePlatform($connection) instanceof PostgreSQLPlatform) {
                     $connection->exec("SET TIME ZONE 'UTC'");
                 }
@@ -85,13 +94,16 @@ class BaanderDriverMiddleware implements MiddlewareInterface
              * @param array<string, mixed> $params
              * @return array<string, mixed>
              */
-            private static function withTcpUserTimeout(#[\SensitiveParameter] array $params): array
+            private static function withConnectionBounds(#[\SensitiveParameter] array $params): array
             {
                 $host = $params['host'] ?? null;
                 if (($params['driver'] ?? null) !== 'pdo_pgsql' || !is_string($host) || $host === '') {
                     return $params;
                 }
-                $params['host'] = $host . ';tcp_user_timeout=' . BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS;
+                $params['host'] = $host
+                    . ';tcp_user_timeout=' . BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS
+                    . ';keepalives_idle=' . BaanderDriverMiddleware::KEEPALIVE_IDLE_SECONDS
+                    . ';keepalives_interval=' . BaanderDriverMiddleware::KEEPALIVE_INTERVAL_SECONDS;
 
                 return $params;
             }

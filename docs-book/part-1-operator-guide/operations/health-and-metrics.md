@@ -88,10 +88,21 @@ kernel's connection retries, about two minutes: with the Swoole extension loaded
 same bound closes an established connection once the database host has left its
 sent data unacknowledged for 10 seconds. That catches a host that stopped
 answering, not a slow query: the host acknowledges a query's bytes before it runs
-the query. Behind the connection pooler, the web server connects to PgBouncer,
-which answers, so the bound does not cover the wait for PostgreSQL there. A query
-waits for a server connection for at most PgBouncer's `query_wait_timeout`, two
-minutes by default for application clients.
+the query. While a query runs, nothing is unacknowledged, so an idle connection
+also probes its peer after 10 seconds and again 5 seconds later; a database host
+that vanishes during a query ends it after 15 seconds.
+
+In a deployment the web server connects to the pooler, which keeps answering while
+PostgreSQL is down. The pooler sets the same bounds on its own connections to
+PostgreSQL. A query that finds no server connection waits at most 10 seconds, and
+once a login to PostgreSQL has failed, new queries fail at once until one succeeds.
+The pooler tries a login every second, so queries work again about a second after
+PostgreSQL does. In a test that took the database host off the network, `/live` went
+unanswered for about 11 seconds, then answered again while the outage went on.
+
+No bound covers a PostgreSQL that keeps its connections open and stops working, such
+as a paused container: a query sent to it waits until it resumes, and holds its web
+worker for as long.
 
 While Redis is unreachable, requests that require rate-limit or DPoP state answer
 `503` instead of treating the failure as an empty bucket or an invalid credential.

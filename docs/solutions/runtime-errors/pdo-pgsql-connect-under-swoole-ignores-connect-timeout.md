@@ -75,7 +75,8 @@ connect to the address of a PostgreSQL container that had just stopped.
 every pdo_pgsql connection that names a host libpq's `tcp_user_timeout` of
 `TCP_USER_TIMEOUT_MILLISECONDS`, 10 000 ms, the owner's choice of 2026-12-16.
 DoctrineBundle's connection and `DedicatedConnectionFactory`'s both pass through the
-middleware.
+middleware. Since 2026-12-24 the same method also appends `keepalives_idle` and
+`keepalives_interval`, for the reason under "An open connection".
 
 The option rides on the host. DBAL 4.6 builds the DSN in
 `Doctrine\DBAL\Driver\PDO\PgSQL\Driver::constructPdoDsn` from the parameters it
@@ -86,7 +87,7 @@ only be appended to a value it does write:
 $params['host'] = $host . ';tcp_user_timeout=' . BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS;
 ```
 
-`withTcpUserTimeout()` leaves a connection without a host alone. pdo_pgsql turns the
+`withConnectionBounds()` leaves a connection without a host alone. pdo_pgsql turns the
 DSN's `;` into spaces and libpq skips blanks after `=`, so an empty `host=` would
 take `tcp_user_timeout=10000` as the host's value.
 
@@ -108,16 +109,45 @@ not explain everything observed: the blocking branch of `swoole_pgsql_socket_pol
 polls in 100 ms steps, while the held worker sat in a `poll()` with no timeout.
 Which call waits has not been traced.
 
+### An open connection
+
 The same bound acts on an open connection. In a measurement for e32931ec7, a
 connection was opened, the PostgreSQL container was taken off its network with
 `docker network disconnect`, and `SELECT 1` was sent. With the bound it failed after
 10.4 s with "could not receive data from server: Connection timed out"; without the
 bound it was still waiting at 60 s. A slow query is not affected, because the server
-host acknowledges the query's bytes before it runs the query. Behind PgBouncer, which
-answers the connect itself, the bound does not cover the wait for PostgreSQL: a
-query waits for a server connection up to PgBouncer's `query_wait_timeout`, two
-minutes by default for application clients (`docker/postgres/pooler/pgbouncer.ini`),
-a wait that was not measured.
+host acknowledges the query's bytes before it runs the query.
+
+The bound times unacknowledged data only, so it does nothing for a client that waits
+for the result of a query the host acknowledged before it vanished. `SELECT
+pg_sleep(300)` over a direct connection was still waiting 96 s after the network cut.
+With `keepalives_idle=10` and `keepalives_interval=5` it failed after 15.3 s: the
+unanswered probe is what `TCP_USER_TIMEOUT` then times. Without them the kernel sends
+its first probe after two hours.
+
+### Behind PgBouncer
+
+PgBouncer answers the connect itself, so a client's own settings say nothing about the
+wait for PostgreSQL behind it. Measured on 2026-12-24 with PgBouncer 1.26.1 in a
+preview, before and after the settings below in `docker/postgres/pooler/pgbouncer.ini`:
+
+| Outage | Query | PgBouncer's defaults | Now |
+|---|---|---|---|
+| Database host off the network | `SELECT 1`, sent into it | over 157 s, ended by reconnecting the network | 10.4 s |
+| Database host off the network | `pg_sleep(300)`, already running | still waiting at 56 s | 15.2 s |
+| PostgreSQL stopped | `SELECT 1`, queued before the first failed login | 120.3 s | not measured; the wait is limited to 10 s |
+| PostgreSQL restarted, about 1 s | `SELECT 1` in a loop | up to 15.1 s of waiting or errors, in two of four runs | at most 1.1 s in three runs |
+| PostgreSQL paused | `SELECT 1`, sent into it | 498.7 s, ended by resuming it | no bound |
+
+`query_wait_timeout` (default 120 s) limits the wait for a server connection.
+`server_login_retry` (default 15 s) is how long PgBouncer refuses new clients after a
+failed login, which made a one-second restart a 15-second outage.
+`tcp_user_timeout`, `tcp_keepidle` and `tcp_keepintvl`, off or the kernel's by default,
+end a query that was already sent. The effect on a web server whose database host
+vanished: `/live`, asked over a new connection each time, went unanswered 32 times out
+of 55 until the host returned 70 s later, and 5 times out of 288, all in the first
+11 s, with the settings. The live-update projector queries every 250 ms in worker 0,
+so bounding only the health check would not have freed that worker.
 
 ### The drill's hold
 
@@ -150,7 +180,10 @@ the bound, then fast failures, inside the drill's 18-second wait.
   drops every further SYN, as at a stopped container's address. Through a connection
   built from the application connection's parameters and configuration, and through
   `DedicatedConnectionFactory`, with swoole loaded, the connect must fail no sooner
-  than 0.1 s before the bound and within 2 s after it.
+  than 0.1 s before the bound and within 2 s after it. It also reads an open
+  connection's keepalive timer from `/proc/self/net/tcp`.
+- `PresetDeploymentTest::testThePoolerBoundsItsServerConnectionsAsTheApplicationBoundsItsOwn`
+  keeps PgBouncer's settings equal to the middleware's.
 - `WebRuntimeWorkflowTest::testThePostgresqlReportWaitCoversOneBoundedConnectTwoMonitorIntervalsAndAMargin`
   ties the drill's 18-second wait, `RuntimeWorkflow::POSTGRES_REPORT_WAIT_SECONDS`,
   to the bound: one bounded connect, two monitor intervals and a 4-second margin.

@@ -291,8 +291,7 @@ alias keeps its own server connections, so lease renewals and authority checks d
 not wait behind web traffic. PgBouncer sets its query wait per user, so control
 traffic logs in as its own role, a member of the application role. A control
 query that finds no free server connection fails after one second, before the
-lease agent's 2-second deadline; application clients keep PgBouncer's
-two-minute wait.
+lease agent's 2-second deadline; an application query fails after 10 seconds.
 
 `DATABASE_URL` points at the application alias and `DATABASE_CONTROL_URL` at the
 control alias and role. Web and workers require both; the preset derives them

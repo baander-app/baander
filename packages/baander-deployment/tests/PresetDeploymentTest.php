@@ -7,6 +7,7 @@ namespace Baander\Deployment\Tests;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\HardwareEncoder;
 use App\Shared\Application\DTO\MediaSlotBounds;
+use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Swoole\Drain\DrainBudget;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
@@ -796,6 +797,20 @@ final class PresetDeploymentTest extends TestCase
         self::assertIsString($configuration);
         self::assertSame(1, preg_match_all('/^max_client_conn\s*=\s*(\d+)\s*$/m', $configuration, $matches));
         self::assertSame(MediaSlotBounds::POOLER_CLIENT_LIMIT, (int) $matches[1][0]);
+    }
+
+    public function testThePoolerBoundsItsServerConnectionsAsTheApplicationBoundsItsOwn(): void
+    {
+        $settings = parse_ini_file(dirname(__DIR__, 3) . '/docker/postgres/pooler/pgbouncer.ini', true, INI_SCANNER_RAW);
+        self::assertIsArray($settings);
+        $bounds = array_map(intval(...), $settings['pgbouncer']);
+
+        self::assertSame(BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS, $bounds['tcp_user_timeout']);
+        self::assertSame(BaanderDriverMiddleware::KEEPALIVE_IDLE_SECONDS, $bounds['tcp_keepidle']);
+        self::assertSame(BaanderDriverMiddleware::KEEPALIVE_INTERVAL_SECONDS, $bounds['tcp_keepintvl']);
+        self::assertSame(BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS, $bounds['query_wait_timeout'] * 1000);
+        self::assertGreaterThan($bounds['server_connect_timeout'], $bounds['query_wait_timeout'], 'A queued query must outlive one failed connect.');
+        self::assertGreaterThan($bounds['server_login_retry'], $bounds['query_wait_timeout'], 'A queued query must outlive the pause before the next login.');
     }
 
     public function testEachCapabilityRefusesTheOtherCapabilitysMediaSlots(): void
