@@ -5,6 +5,8 @@ import Baander.DesktopTheme
  * Web-like button. Properties: `text`, `variant` (primary, secondary, ghost, outline,
  * destructive, link), `size` (sm, md, lg, iconSm, icon, iconXs, iconLg), `iconName`,
  * `iconOnly`, `checkable`/`checked`, `enabled`; signals `clicked()` and `activated()`.
+ * `checked` marks a control that is on, chosen or open: the selected fill and an accent icon, and on an icon-only
+ * button also a dot, because the neutral accent has no hue to tell the states apart.
  */
 FocusScope {
     id: root
@@ -25,11 +27,14 @@ FocusScope {
     readonly property bool hovered: mouse.containsMouse
     readonly property bool pressed: mouse.pressed
     readonly property bool iconButton: iconOnly || size.indexOf("icon") === 0
+    readonly property bool filled: variant === "primary" || variant === "destructive"
+    readonly property bool on: root.checked && !root.filled
     readonly property Item background: background
     readonly property Item label: labelText
     readonly property Item icon: iconItem
     readonly property Item mouseArea: mouse
     readonly property Item focusRing: focusRing
+    readonly property Item onMark: onMark
 
     readonly property int controlHeight: {
         if (size === "sm" || size === "iconSm") return 28
@@ -39,7 +44,8 @@ FocusScope {
         if (size === "icon") return 32
         return 32
     }
-    readonly property int horizontalPadding: horizontalPaddingOverride >= 0 ? horizontalPaddingOverride : (size === "sm" || iconButton ? 10 : 10)
+    readonly property int horizontalPadding: horizontalPaddingOverride >= 0 ? horizontalPaddingOverride
+        : (iconButton ? Math.max(0, (controlHeight - iconSize) / 2) : 10)
     readonly property QtObject typeRole: root.typeRoleOverride !== null && root.typeRoleOverride !== undefined
         ? root.typeRoleOverride
         : (root.size === "sm" ? DesktopTheme.text.bodySm : DesktopTheme.text.body)
@@ -49,10 +55,12 @@ FocusScope {
             ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightMedium)
     readonly property color foregroundColor: {
         if (root.foregroundOverride !== null && root.foregroundOverride !== undefined) return root.foregroundOverride
-        if (!root.enabled) return DesktopTheme.color.mutedForeground
+        if (!root.enabled) return root.on
+            ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
         if (variant === "primary") return DesktopTheme.color.primaryForeground
         if (variant === "destructive") return DesktopTheme.color.destructiveForeground
-        if (variant === "link") return DesktopTheme.color.accentText
+        if (variant === "link") return root.hovered || root.pressed || root.on
+            ? DesktopTheme.color.stateAccentText : DesktopTheme.color.accentText
         if (variant === "ghost") return DesktopTheme.color.foreground
         return DesktopTheme.color.secondaryForeground
     }
@@ -67,20 +75,13 @@ FocusScope {
             if (root.hovered) return DesktopTheme.color.destructiveHover
             return DesktopTheme.color.destructive
         }
-        if (variant === "secondary") {
-            if (root.pressed || root.checked || root.checked === true && root.checkable) return DesktopTheme.color.highlight
-            if (root.hovered) return DesktopTheme.color.highlight
-            return DesktopTheme.color.secondary
-        }
-        if (variant === "ghost" || variant === "link") {
-            if (root.pressed) return DesktopTheme.color.highlight
-            if (root.hovered) return DesktopTheme.color.highlight
-            return "transparent"
-        }
-        if (root.pressed) return DesktopTheme.color.highlight
-        if (root.hovered) return DesktopTheme.color.highlight
-        return "transparent"
+        if (root.pressed) return DesktopTheme.color.pressed
+        if (root.on) return DesktopTheme.color.selected
+        if (root.hovered) return DesktopTheme.color.hover
+        return variant === "secondary" ? DesktopTheme.color.secondary : "transparent"
     }
+    readonly property color iconColor: root.on && root.enabled && (root.foregroundOverride ?? null) === null
+        ? DesktopTheme.color.stateAccentText : root.foregroundColor
     readonly property color borderColor: {
         if (variant === "outline") return DesktopTheme.color.inputBoundary
         return "transparent"
@@ -138,7 +139,7 @@ FocusScope {
         anchors.verticalCenter: parent.verticalCenter
 
         readonly property real groupWidth: Math.min(root.contentWidth, width)
-        readonly property real groupStart: root.alignment === Text.AlignLeft
+        readonly property real groupStart: root.alignment === Text.AlignLeft && !root.iconOnly
             ? 0 : Math.round((width - groupWidth) / 2)
 
         DesktopIcon {
@@ -146,7 +147,7 @@ FocusScope {
             x: contentRow.groupStart
             visible: root.iconName.length > 0
             name: root.iconName
-            color: root.foregroundColor
+            color: root.iconColor
             size: root.iconSize
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -165,6 +166,18 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
         }
+    }
+
+    Rectangle {
+        id: onMark
+        visible: root.on && root.iconButton
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 1
+        width: 3
+        height: 3
+        radius: 1.5
+        color: root.iconColor
     }
 
     MouseArea {

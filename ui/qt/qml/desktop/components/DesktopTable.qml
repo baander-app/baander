@@ -69,7 +69,7 @@ Item {
             readonly property var rowData: modelData
             width: rowsView.width
             height: root.rowHeight
-            color: rowMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
+            color: rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent"
 
             Row {
                 anchors.fill: parent

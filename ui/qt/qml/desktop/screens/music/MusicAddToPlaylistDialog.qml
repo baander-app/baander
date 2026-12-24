@@ -194,7 +194,7 @@ Popup {
                     Rectangle {
                         anchors.fill: parent
                         radius: DesktopTheme.radius.md
-                        color: rowMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
+                        color: rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent"
                         border.width: parent.activeFocus ? DesktopTheme.focus.ringWidth : 0
                         border.color: DesktopTheme.focus.ringColor
                     }

@@ -135,6 +135,9 @@ TestCase {
             ["infoForeground", "info"],
             ["accentText", "background"]
         ];
+        for (const fill of ["hover", "pressed", "selected"])
+            for (const text of ["foreground", "stateAccentText", "stateMutedForeground", "stateDestructive"])
+                pairs.push([text, fill]);
         const moods = DesktopTheme.moodNames;
         const accents = DesktopTheme.accentNames;
         for (let m = 0; m < moods.length; ++m) {
@@ -396,6 +399,11 @@ TestCase {
         const enabledIcon = findByProperty(enabledEntry, "size", 16);
         verify(enabledIcon !== null);
         compare(enabledIcon.tone, "danger");
+        // An opened menu highlights its first enabled entry.
+        verify(enabledEntry.highlighted);
+        verify(Qt.colorEqual(enabledIcon.color, DesktopTheme.color.stateDestructive));
+        menu.listView.currentIndex = 2;
+        tryCompare(enabledEntry, "highlighted", false);
         verify(Qt.colorEqual(enabledIcon.color, DesktopTheme.color.destructive));
         menu.close();
     }

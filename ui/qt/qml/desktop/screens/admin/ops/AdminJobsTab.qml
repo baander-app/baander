@@ -775,7 +775,8 @@ FocusScope {
                                 implicitHeight: failedContent.implicitHeight + 16
                                 height: implicitHeight
                                 radius: DesktopTheme.radius.md
-                                color: root.selectedFailedId === String(failure.id) ? DesktopTheme.color.highlight : DesktopTheme.color.card
+                                readonly property bool selected: root.selectedFailedId === String(failure.id)
+                                color: selected ? DesktopTheme.color.selected : DesktopTheme.color.card
                                 Column {
                                     id: failedContent
                                     x: 10
@@ -799,7 +800,8 @@ FocusScope {
                                             Layout.alignment: Qt.AlignVCenter
                                             text: fmt.dateTime(failure.failedAt)
                                             typeRole: DesktopTheme.text.caption
-                                            color: DesktopTheme.color.mutedForeground
+                                            color: selected ? DesktopTheme.color.stateMutedForeground
+                                                : DesktopTheme.color.mutedForeground
                                             elide: Text.ElideRight
                                         }
                                     }

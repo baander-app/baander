@@ -10,7 +10,7 @@ DesktopTile {
 
     width: 260
     height: 76
-    hoveredSurface: DesktopTheme.color.highlight
+    hoveredSurface: DesktopTheme.color.hover
 
     Row {
         anchors.fill: parent
@@ -44,7 +44,7 @@ DesktopTile {
                 width: parent.width
                 text: String(root.group.countText || "")
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
+                color: root.hovered ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
                 elide: Text.ElideRight
             }
         }

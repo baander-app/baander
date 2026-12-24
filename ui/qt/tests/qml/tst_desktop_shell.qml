@@ -445,12 +445,14 @@ TestCase {
         tryCompare(panel.nowPlayingArtist, "text", "ABBA");
         compare(panel.queueList.listView.count, 2);
         compare(panel.playbackState.currentIndex, 0);
+        compare([bar.queueButton.checked, bar.lyricsButton.checked, bar.contextButton.checked], [false, false, true]);
 
         bar.queueButton.activate();
         wait(0);
         compare(shell.activeContextTab, "queue");
         compare(panel.visible, true);
         compare(panel.tabs.currentKey, "queue");
+        compare([bar.queueButton.checked, bar.lyricsButton.checked, bar.contextButton.checked], [true, false, false]);
 
         panel.playbackState.playQueueIndex(1);
         compare(f.controller.playbackQueue.playAtCalls, 1);
@@ -460,6 +462,7 @@ TestCase {
         panel.tabs.select("details");
         wait(0);
         compare(panel.activeTab, "details");
+        compare([bar.queueButton.checked, bar.lyricsButton.checked, bar.contextButton.checked], [false, false, true]);
         compare(panel.detailsTitle.text, "Track One");
         compare(panel.detailsArtist.text, "ABBA");
         compare(panel.detailsAlbum.text, "Gold");
@@ -469,6 +472,7 @@ TestCase {
         bar.lyricsButton.activate();
         wait(0);
         compare(panel.activeTab, "lyrics");
+        compare([bar.queueButton.checked, bar.lyricsButton.checked, bar.contextButton.checked], [false, true, false]);
         compare(panel.playbackState.hasLyrics, true);
         compare(panel.playbackState.activeLyricIndex, 1);
         compare(panel.lyricsScroll.visible, true);
@@ -498,6 +502,7 @@ TestCase {
         wait(0);
         compare(shell.contextPanelOpen, false);
         compare(panel.visible, false);
+        compare([bar.queueButton.checked, bar.lyricsButton.checked, bar.contextButton.checked], [false, false, false]);
         bar.contextButton.activate();
         wait(0);
         compare(shell.contextPanelOpen, true);
@@ -565,20 +570,20 @@ TestCase {
         const shuffle = findChild(bar, "desktopShuffleButton");
         const repeat = findChild(bar, "desktopRepeatButton");
         const artist = findChild(bar, "nowPlayingArtist");
-        compare(shuffle.variant, "ghost");
+        compare(shuffle.checked, false);
         shuffle.activate();
         compare(engine.shuffle, true);
-        compare(shuffle.variant, "secondary");
+        compare(shuffle.checked, true);
         compare(shuffle.tooltip, "Shuffle: on");
 
-        compare(repeat.variant, "ghost");
+        compare(repeat.checked, false);
         repeat.activate();
-        compare(repeat.variant, "secondary");
+        compare(repeat.checked, true);
         compare(repeat.iconName, "repeat");
         repeat.activate();
         compare(repeat.iconName, "repeat-one");
         repeat.activate();
-        compare(repeat.variant, "ghost");
+        compare(repeat.checked, false);
 
         // A track that loads is shown as playing; one that failed or ended is not.
         engine.state = "loading";

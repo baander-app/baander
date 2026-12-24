@@ -109,7 +109,8 @@ FocusScope {
                     text: modelData.label
                     iconName: modelData.icon
                     size: "sm"
-                    variant: page.viewMode === modelData.key ? "secondary" : "ghost"
+                    variant: "ghost"
+                    checked: page.viewMode === modelData.key
                     onClicked: page.setViewMode(modelData.key)
                 }
             }

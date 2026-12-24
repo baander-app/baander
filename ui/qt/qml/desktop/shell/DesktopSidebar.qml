@@ -380,9 +380,9 @@ Rectangle {
                         iconName: sidebarModel.iconForMedia(media)
                         tooltip: mediaLabel
                         accessibleName: mediaLabel
-                        variant: root.router && root.router.mediaMode === media ? "secondary" : "ghost"
-                        foregroundOverride: root.router && root.router.mediaMode === media
-                            ? DesktopTheme.color.foreground
+                        variant: "ghost"
+                        checked: root.router ? root.router.mediaMode === media : false
+                        foregroundOverride: mediaItem.checked ? null
                             : (mediaItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
                         onClicked: root.activateMedia(media)
                     }
@@ -509,12 +509,11 @@ Rectangle {
                             height: root.collapsed ? 32 : 34
                             size: "sm"
                             typeRoleOverride: DesktopTheme.text.body
-                            fontWeightOverride: root.collapsed ? DesktopTheme.font.weightMedium : DesktopTheme.font.weightRegular
-                            foregroundOverride: root.collapsed
-                                ? (active || navItem.hovered ? DesktopTheme.color.highlightForeground : DesktopTheme.color.mutedForeground)
-                                : (active ? DesktopTheme.color.highlightForeground
-                                    : (navItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground))
-                            variant: active ? "secondary" : "ghost"
+                            fontWeightOverride: active ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
+                            foregroundOverride: active ? null
+                                : (navItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
+                            variant: "ghost"
+                            checked: active
                             iconName: entryIcon
                             text: root.collapsed ? "" : entryLabel
                             iconOnly: root.collapsed

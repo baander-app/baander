@@ -78,6 +78,9 @@ Item {
                 enabled: modelData.path.length > 0
                 activeFocusOnTab: true
 
+                readonly property color secondaryColor: rowMouse.containsMouse
+                    ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
+
                 function activate() { root.openRequested(modelData.path); }
 
                 Keys.onReturnPressed: row.activate()
@@ -87,7 +90,7 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: DesktopTheme.radius.md
-                    color: rowMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
+                    color: rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent"
                     border.width: row.activeFocus ? DesktopTheme.focus.ringWidth : 0
                     border.color: DesktopTheme.focus.ringColor
                 }
@@ -128,7 +131,7 @@ Item {
                             anchors.rightMargin: timeLabel.width > 0 ? 6 : 0
                             text: row.subtitle
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
+                            color: row.secondaryColor
                         }
 
                         DesktopText {
@@ -136,7 +139,7 @@ Item {
                             anchors.right: parent.right
                             text: row.time
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
+                            color: row.secondaryColor
                         }
                     }
                 }

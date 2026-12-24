@@ -294,6 +294,10 @@ Popup {
             readonly property bool highlighted: ListView.view
                 && ListView.view.currentIndex === index && isEnabled
             readonly property bool hovered: entryMouse.containsMouse && isEnabled
+            readonly property bool pointed: highlighted || hovered
+            readonly property color secondaryColor: pointed
+                ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
+            readonly property color dangerColor: pointed ? DesktopTheme.color.stateDestructive : DesktopTheme.color.destructive
             width: ListView.view ? ListView.view.width : root.width
             height: isSeparator ? root.separatorHeight : root.itemHeight
 
@@ -310,7 +314,7 @@ Popup {
                 visible: !parent.isSeparator
                 anchors.fill: parent
                 radius: DesktopTheme.radius.sm
-                color: (parent.highlighted || parent.hovered) ? DesktopTheme.color.highlight : "transparent"
+                color: parent.pointed ? DesktopTheme.color.hover : "transparent"
 
                 DesktopIcon {
                     id: menuIcon
@@ -322,6 +326,7 @@ Popup {
                     size: 16
                     tone: !parent.parent.isEnabled ? "muted"
                         : (parent.parent.item.danger === true ? "danger" : "default")
+                    color: tone === "danger" ? parent.parent.dangerColor : toneColor
                 }
 
                 DesktopText {
@@ -333,7 +338,7 @@ Popup {
                     text: root.entryLabel(modelData)
                     typeRole: DesktopTheme.text.bodySm
                     color: !parent.parent.isEnabled ? DesktopTheme.color.mutedForeground
-                        : (parent.parent.item.danger === true ? DesktopTheme.color.destructive
+                        : (parent.parent.item.danger === true ? parent.parent.dangerColor
                             : DesktopTheme.color.foreground)
                     elide: Text.ElideRight
                 }
@@ -346,7 +351,7 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "chevron-right"
                     size: 14
-                    color: DesktopTheme.color.mutedForeground
+                    color: parent.parent.secondaryColor
                 }
 
                 DesktopText {
@@ -358,7 +363,7 @@ Popup {
                         && String(parent.parent.item.shortcut).length > 0
                     text: parent.parent.item.shortcut !== undefined ? String(parent.parent.item.shortcut) : ""
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
+                    color: parent.parent.secondaryColor
                 }
 
                 MouseArea {

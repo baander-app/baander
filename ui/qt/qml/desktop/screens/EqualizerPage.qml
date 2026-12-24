@@ -1109,7 +1109,8 @@ FocusScope {
                                     objectName: "equalizerVisualizerMode-" + modeId
                                     text: String(modelData.label)
                                     size: "sm"
-                                    variant: equalizerModel.visualizerMode === modeId ? "secondary" : "ghost"
+                                    variant: "ghost"
+                                    checked: equalizerModel.visualizerMode === modeId
                                     onClicked: equalizerModel.setVisualizerMode(modeId)
                                 }
                             }
@@ -1201,7 +1202,8 @@ FocusScope {
                                 objectName: "equalizerGraphicModeButton"
                                 text: "Simple"
                                 size: "sm"
-                                variant: equalizerModel.eqMode === "graphic" ? "secondary" : "ghost"
+                                variant: "ghost"
+                                checked: equalizerModel.eqMode === "graphic"
                                 onClicked: equalizerModel.setEqMode("graphic")
                             }
                             DesktopButton {
@@ -1209,7 +1211,8 @@ FocusScope {
                                 objectName: "equalizerParametricModeButton"
                                 text: "Parametric"
                                 size: "sm"
-                                variant: equalizerModel.eqMode === "parametric" ? "secondary" : "ghost"
+                                variant: "ghost"
+                                checked: equalizerModel.eqMode === "parametric"
                                 onClicked: equalizerModel.setEqMode("parametric")
                             }
                             DesktopButton {
@@ -1264,7 +1267,8 @@ FocusScope {
                                     objectName: "equalizerPreset-" + presetName
                                     text: presetName
                                     size: "sm"
-                                    variant: equalizerModel.preset === presetName ? "secondary" : "ghost"
+                                    variant: "ghost"
+                                    checked: equalizerModel.preset === presetName
                                     onClicked: equalizerModel.applyPreset(presetName)
                                 }
                             }
@@ -1640,7 +1644,8 @@ FocusScope {
                                                 objectName: "equalizerLoudnessPreset-" + String(modelData.value)
                                                 text: String(modelData.name) + " (" + String(modelData.value) + ")"
                                                 size: "sm"
-                                                variant: Math.abs(equalizerModel.targetLufs - modelData.value) < 0.001 ? "secondary" : "ghost"
+                                                variant: "ghost"
+                                                checked: Math.abs(equalizerModel.targetLufs - modelData.value) < 0.001
                                                 enabled: equalizerModel.normalizationEnabled
                                                 onClicked: root.setTargetLufsPreset(modelData.value)
                                             }
@@ -1915,7 +1920,8 @@ FocusScope {
                                             objectName: "equalizerStereoMode-" + String(modelData)
                                             text: String(modelData)
                                             size: "sm"
-                                            variant: equalizerModel.stereoMode === String(modelData) ? "secondary" : "ghost"
+                                            variant: "ghost"
+                                            checked: equalizerModel.stereoMode === String(modelData)
                                             onClicked: equalizerModel.setStereoMode(String(modelData))
                                         }
                                     }
@@ -1961,7 +1967,8 @@ FocusScope {
                                             objectName: "equalizerCrossfeedPreset-" + String(modelData)
                                             text: String(modelData)
                                             size: "sm"
-                                            variant: equalizerModel.crossfeedPreset === String(modelData) ? "secondary" : "ghost"
+                                            variant: "ghost"
+                                            checked: equalizerModel.crossfeedPreset === String(modelData)
                                             onClicked: equalizerModel.setCrossfeedPreset(String(modelData))
                                         }
                                     }
@@ -2021,7 +2028,8 @@ FocusScope {
                                     width: 180
                                     text: "Capture slot A"
                                     size: "sm"
-                                    variant: equalizerModel.activeSlot === "A" ? "secondary" : "outline"
+                                    variant: "outline"
+                                    checked: equalizerModel.activeSlot === "A"
                                     onClicked: equalizerModel.captureSlot("A")
                                 }
                                 DesktopText {
@@ -2059,7 +2067,8 @@ FocusScope {
                                     width: 180
                                     text: "Capture slot B"
                                     size: "sm"
-                                    variant: equalizerModel.activeSlot === "B" ? "secondary" : "outline"
+                                    variant: "outline"
+                                    checked: equalizerModel.activeSlot === "B"
                                     onClicked: equalizerModel.captureSlot("B")
                                 }
                                 DesktopText {
@@ -2335,7 +2344,8 @@ FocusScope {
                                                 objectName: "equalizerProfileActivate-" + index
                                                 text: "Use"
                                                 size: "sm"
-                                                variant: equalizerModel.activeProfileId === modelData.publicId ? "secondary" : "outline"
+                                                variant: "outline"
+                                                checked: equalizerModel.activeProfileId === modelData.publicId
                                                 enabled: !equalizerModel.profilesBusy
                                                 onClicked: root.activateProfile(modelData.publicId)
                                             }
@@ -2938,14 +2948,16 @@ FocusScope {
                         objectName: "equalizerExportBaanderButton"
                         text: "Bånder JSON"
                         size: "sm"
-                        variant: root.exportFormat === "baander" ? "secondary" : "ghost"
+                        variant: "ghost"
+                        checked: root.exportFormat === "baander"
                         onClicked: root.setExportFormat("baander")
                     }
                     DesktopButton {
                         objectName: "equalizerExportApoButton"
                         text: "Correction text"
                         size: "sm"
-                        variant: root.exportFormat === "apo" ? "secondary" : "ghost"
+                        variant: "ghost"
+                        checked: root.exportFormat === "apo"
                         onClicked: root.setExportFormat("apo")
                     }
                 }

@@ -15,7 +15,7 @@ Rectangle {
     width: parent ? parent.width : 160
     radius: 8
     color: primary ? (mouse.pressed ? DesktopTheme.color.primaryPressed : mouse.containsMouse ? DesktopTheme.color.primaryHover : DesktopTheme.color.primary)
-                   : (mouse.pressed ? DesktopTheme.color.highlight : mouse.containsMouse ? DesktopTheme.color.muted : DesktopTheme.color.secondary)
+                   : (mouse.pressed ? DesktopTheme.color.pressed : mouse.containsMouse ? DesktopTheme.color.hover : DesktopTheme.color.secondary)
     border.width: primary ? 0 : 1
     border.color: DesktopTheme.color.border
     opacity: enabled ? 1.0 : 0.5

@@ -54,6 +54,54 @@ TestCase {
         compare(icon.tooltip, "Search");
     }
 
+    function test_a_button_shows_that_it_is_on_in_every_theme() {
+        const icon = create(iconComponent, { iconName: "shuffle", variant: "ghost" });
+        const tab = create(buttonComponent, { iconName: "queue", variant: "ghost" });
+        for (const mood of DesktopTheme.moodNames) for (const accent of DesktopTheme.accentNames) {
+            DesktopTheme.applyTheme(mood, accent);
+            icon.checked = tab.checked = false;
+            const off = String(icon.fillColor);
+            compare(icon.onMark.visible, false);
+            icon.checked = tab.checked = true;
+            verify(String(icon.fillColor) !== off);
+            verify(Qt.colorEqual(icon.fillColor, DesktopTheme.color.selected));
+            verify(Qt.colorEqual(icon.icon.color, DesktopTheme.color.stateAccentText));
+            // The neutral accent is close to the text colour, so the dot has to tell the states apart.
+            compare(icon.onMark.visible, true);
+            compare(tab.onMark.visible, false);
+            verify(Qt.colorEqual(tab.foregroundColor, DesktopTheme.color.foreground));
+        }
+        DesktopTheme.applyTheme("dark", "violet");
+    }
+
+    function test_an_icon_only_button_centres_its_icon() {
+        for (const size of ["iconXs", "iconSm", "icon", "iconLg", "sm"]) for (const width of [0, 48]) {
+            const button = create(iconComponent, { iconName: "shuffle", size: size, alignment: Text.AlignLeft });
+            if (width > 0) button.width = width;
+            compare(button.icon.mapToItem(button, button.icon.width / 2, 0).x, button.width / 2, size);
+        }
+    }
+
+    function test_hover_and_press_change_a_buttons_fill() {
+        for (const variant of ["secondary", "ghost", "outline"]) {
+            const button = create(buttonComponent, { variant: variant, x: 100, y: 100 });
+            mouseMove(testCase.Window.window.contentItem, 10, 10);
+            tryCompare(button, "hovered", false);
+            const rest = String(button.fillColor);
+            mouseMove(button, 10, 10);
+            tryCompare(button, "hovered", true);
+            verify(Qt.colorEqual(button.fillColor, DesktopTheme.color.hover));
+            verify(String(button.fillColor) !== rest);
+            mousePress(button, 10, 10);
+            verify(Qt.colorEqual(button.fillColor, DesktopTheme.color.pressed));
+            mouseRelease(button, 10, 10);
+            button.checked = true;
+            verify(button.hovered);
+            verify(Qt.colorEqual(button.fillColor, DesktopTheme.color.selected));
+            button.visible = false;
+        }
+    }
+
     Component {
         id: iconComponent
         DesktopIconButton { tooltip: "Search" }

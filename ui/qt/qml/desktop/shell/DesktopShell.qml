@@ -500,6 +500,7 @@ FocusScope {
         controller: root.controller
         client: root.client
         partyPresence: partyPresence
+        openTab: root.contextPanelOpen ? contextPanel.activeTab : ""
         onPartyRequested: partyId => partyPresence.openParty(partyId)
         onQueueRequested: root.showContextTab("queue")
         onLyricsRequested: root.showContextTab("lyrics")

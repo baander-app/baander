@@ -275,7 +275,8 @@ DesktopDialog {
                         objectName: "videoMatchSearchStepButton"
                         text: "Search"
                         size: "sm"
-                        variant: root.step === "search" ? "secondary" : "ghost"
+                        variant: "ghost"
+                        checked: root.step === "search"
                         enabled: !root.busy
                         onClicked: root.changeStep("search")
                     }
@@ -285,7 +286,8 @@ DesktopDialog {
                         objectName: "videoMatchOrderingStepButton"
                         text: "Ordering"
                         size: "sm"
-                        variant: root.step === "ordering" ? "secondary" : "ghost"
+                        variant: "ghost"
+                        checked: root.step === "ordering"
                         enabled: !root.busy
                         onClicked: root.changeStep("ordering")
                     }
@@ -294,7 +296,8 @@ DesktopDialog {
                         objectName: "videoMatchFilesStepButton"
                         text: "Files"
                         size: "sm"
-                        variant: root.step === "files" ? "secondary" : "ghost"
+                        variant: "ghost"
+                        checked: root.step === "files"
                         enabled: !root.busy
                         onClicked: root.changeStep("files")
                     }

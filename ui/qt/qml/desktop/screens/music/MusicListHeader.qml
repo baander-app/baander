@@ -95,8 +95,8 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: DesktopTheme.radius.sm
-                    color: cellMouse.dragging || (cellMouse.containsMouse && cell.sortable)
-                        ? DesktopTheme.color.highlight : "transparent"
+                    color: cellMouse.dragging ? DesktopTheme.color.pressed
+                        : (cellMouse.containsMouse && cell.sortable ? DesktopTheme.color.hover : "transparent")
                     border.width: cell.activeFocus ? DesktopTheme.focus.ringWidth : 0
                     border.color: DesktopTheme.focus.ringColor
                     transform: Translate { x: cellMouse.dragged }
@@ -109,7 +109,8 @@ Item {
                         text: cell.modelData.label
                             + (cell.active ? (root.sortDirection === "desc" ? " \u25BC" : " \u25B2") : "")
                         typeRole: DesktopTheme.text.label
-                        color: DesktopTheme.color.mutedForeground
+                        color: cellMouse.dragging || cellMouse.containsMouse
+                            ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
                         elide: Text.ElideRight
                     }
                 }

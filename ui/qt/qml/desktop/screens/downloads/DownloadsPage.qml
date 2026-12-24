@@ -208,7 +208,8 @@ FocusScope {
                             objectName: "downloadAccount-" + index
                             width: Math.min(implicitWidth, parent.width)
                             text: modelData.userId + " · " + modelData.serverOrigin
-                            variant: chosen ? "secondary" : "outline"
+                            variant: "outline"
+                            checked: chosen
                             onClicked: root.downloads.selectAccount(modelData.serverOrigin, modelData.userId)
                         }
                     }

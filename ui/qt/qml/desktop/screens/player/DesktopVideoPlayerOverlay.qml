@@ -1168,7 +1168,8 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             iconName: "list"
                             tooltip: "Chapters"
-                            variant: root.panel === "chapters" ? "secondary" : "ghost"
+                            variant: "ghost"
+                            checked: root.panel === "chapters"
                             size: "iconSm"
                             onClicked: root.togglePanel("chapters")
                         }
@@ -1179,7 +1180,8 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             iconName: "sliders-horizontal"
                             tooltip: "Settings"
-                            variant: root.panel === "settings" ? "secondary" : "ghost"
+                            variant: "ghost"
+                            checked: root.panel === "settings"
                             size: "iconSm"
                             onClicked: root.togglePanel("settings")
                         }

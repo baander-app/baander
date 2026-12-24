@@ -317,7 +317,7 @@ under `ui/design-tokens/`: `tokens/base/`, `tokens/mood/moods.json`, and
 Run `yarn --cwd ui/design-tokens build` after changing those inputs. The generator
 resolves one table of 32 mood/accent combinations and emits both
 `ui/design-tokens/build/web/theme.css` and `theme.ts`. Do not edit generated files.
-The existing native theme outputs are unchanged.
+The same table supplies the Qt palettes in `ui/design-tokens/build/qml/`.
 
 `ui/web/src/index.css` imports the generated CSS; the root's `data-theme` and
 `data-accent` select its colors. `resolveTheme` looks up the same generated table
@@ -335,7 +335,11 @@ never hardcode palette values in components.
 | `--color-ring` | Focus indicators |
 | `--color-input-boundary` | Visible input edges |
 | `--color-secondary` / `--color-muted` | Subtle surfaces |
-| `--color-highlight` | Hover and selection backgrounds |
+| `--color-highlight` | Hover and selection backgrounds of rows on the page background |
+| `--color-hover` / `--color-pressed` | Hovered and pressed controls, and hovered entries on tinted surfaces |
+| `--color-selected` | Controls that are on, chosen or open, and selected entries on tinted surfaces |
+| `--color-state-accent-text` | Accent icons and links on the three state fills |
+| `--color-state-muted-foreground` / `--color-state-destructive` | Secondary and destructive text on the three state fills |
 | `--color-destructive` / `--color-destructive-foreground` | Destructive actions and errors |
 | `--color-success` / `--color-success-foreground` | Success status and paired content |
 | `--color-warning` / `--color-warning-foreground` | Warning status and paired content |
@@ -346,6 +350,23 @@ ordinary surface uses `accentText` or a suitable semantic text color; a fill's
 foreground belongs on that fill. The former `accent` and `accentForeground`
 aliases are removed. Status colors describe meaning independently of the user's
 accent choice.
+
+### State fills
+`--color-secondary`, `--color-muted` and `--color-highlight` have the same value in
+every mood, so none of them can show a state on a sidebar, panel, menu or secondary
+button. Theme generation therefore derives three state fills from the ordinary
+surfaces. `hover` differs from each surface by at least 1.12:1, `pressed` by 1.25:1
+and `selected` by 1.4:1. `selected` is mixed towards the accent, the other two
+towards the text color. The state text roles reach 4.5:1 on all three fills.
+
+- A control that is on, chosen or open takes `selected`, with its icon in
+  `stateAccentText` and its label in `foreground`. With the white accent both have the
+  text color.
+- An icon-only control that is on also shows a 3px dot below its icon, because the
+  white accent has no hue and color alone would not show the state.
+- Primary and destructive buttons keep their own hover and pressed colors.
+
+The Qt desktop client uses the state fills. The web app still uses `highlight`.
 
 ### Dynamic accent (blurhash-derived)
 On album and artist detail pages, extract the dominant color from the item's `coverImage.blurhash`:

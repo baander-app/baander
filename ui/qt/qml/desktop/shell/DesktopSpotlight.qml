@@ -187,11 +187,12 @@ Popup {
                     id: result
                     readonly property var row: modelData
                     readonly property bool heading: row.heading === true
+                    readonly property bool chosen: !heading && ListView.isCurrentItem
                     objectName: "spotlightRow-" + index
                     width: ListView.view ? ListView.view.width : 200
                     height: heading ? 28 : 34
                     radius: DesktopTheme.radius.md
-                    color: !heading && ListView.isCurrentItem ? DesktopTheme.color.highlight : "transparent"
+                    color: chosen ? DesktopTheme.color.selected : "transparent"
 
                     DesktopIcon {
                         id: resultIcon
@@ -200,7 +201,7 @@ Popup {
                         visible: !result.heading
                         name: result.heading ? "" : result.row.kind + "s"
                         size: 14
-                        tone: "muted"
+                        color: result.chosen ? DesktopTheme.color.stateAccentText : DesktopTheme.color.mutedForeground
                     }
 
                     DesktopText {
@@ -222,7 +223,7 @@ Popup {
                         width: Math.min(implicitWidth, result.width * 0.4)
                         text: result.row.meta || ""
                         typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
+                        color: result.chosen ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
                     }
 
                     MouseArea {

@@ -177,11 +177,12 @@ Rectangle {
             objectName: "spanRow-" + row.span.span_id
             readonly property var row: JSON.parse(model.json)
             readonly property bool failed: row.span.isError
+            readonly property bool selected: row.key === root.selectedKey
             readonly property color barColor: spanFormat.color(row.span)
             width: list.width
             height: 34
-            color: row.key === root.selectedKey ? DesktopTheme.color.highlight
-                : (row.key === root.cursorKey && list.activeFocus ? DesktopTheme.color.secondary : "transparent")
+            color: selected ? DesktopTheme.color.selected
+                : (row.key === root.cursorKey && list.activeFocus ? DesktopTheme.color.hover : "transparent")
 
             Rectangle {
                 anchors.bottom: parent.bottom
@@ -236,7 +237,7 @@ Rectangle {
                     text: [rowItem.row.span.service + " · " + rowItem.row.span.operation_name, rowItem.row.span.errorLabel,
                         rowItem.row.missingParent ? "Missing parent" : ""].filter(part => part.length > 0).join(" · ")
                     typeRole: DesktopTheme.text.bodySm
-                    color: rowItem.failed ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
+                    color: rowItem.failed ? DesktopTheme.color.stateDestructive : DesktopTheme.color.foreground
                     elide: Text.ElideRight
                 }
             }
@@ -281,6 +282,7 @@ Rectangle {
                 width: root.durationWidth
                 horizontalAlignment: Text.AlignRight
                 text: rowItem.row.span.durationText
+                color: DesktopTheme.color.stateMutedForeground
                 mono: true
             }
         }

@@ -19,7 +19,7 @@ Flow {
             objectName: "rangePreset-" + modelData.hours
             text: modelData.label
             size: "sm"
-            variant: checked ? "secondary" : "ghost"
+            variant: "ghost"
             checked: root.hours === modelData.hours
             onClicked: root.picked(modelData.hours)
         }

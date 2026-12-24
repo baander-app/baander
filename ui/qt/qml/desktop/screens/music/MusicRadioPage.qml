@@ -386,7 +386,8 @@ FocusScope {
                             objectName: "radioStationCountry-" + modelData
                             text: modelData.length > 0 ? modelData : "All"
                             size: "sm"
-                            variant: root.stationCountry === modelData ? "secondary" : "ghost"
+                            variant: "ghost"
+                            checked: root.stationCountry === modelData
                             onClicked: root.stationCountry = modelData
                         }
                     }

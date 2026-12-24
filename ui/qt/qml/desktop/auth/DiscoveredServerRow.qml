@@ -11,9 +11,10 @@ Rectangle {
     implicitHeight: column.implicitHeight + 16
     height: implicitHeight
     radius: DesktopTheme.radius.md
-    color: mouse.containsMouse ? DesktopTheme.color.muted : DesktopTheme.color.secondary
+    color: DesktopTheme.color.secondary
     border.width: 1
-    border.color: root.activeFocus ? DesktopTheme.color.accentText : DesktopTheme.color.border
+    border.color: root.activeFocus ? DesktopTheme.color.accentText
+        : (mouse.containsMouse ? DesktopTheme.color.inputBoundary : DesktopTheme.color.border)
     activeFocusOnTab: true
 
     Keys.onReturnPressed: root.chosen()

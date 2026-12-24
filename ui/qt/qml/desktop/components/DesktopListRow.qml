@@ -13,6 +13,8 @@ FocusScope {
     property bool selected: false
     property bool showSeparator: false
 
+    readonly property color secondaryColor: root.selected || rowMouse.containsMouse
+        ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
     readonly property alias titleText: titleLabel
     readonly property alias subtitleText: subtitleLabel
 
@@ -32,8 +34,8 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: DesktopTheme.radius.md
-        color: root.selected ? DesktopTheme.color.highlight
-            : (rowMouse.containsMouse ? DesktopTheme.color.secondary : "transparent")
+        color: root.selected ? DesktopTheme.color.selected
+            : (rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent")
     }
 
     DesktopIcon {
@@ -44,7 +46,7 @@ FocusScope {
         visible: root.iconName.length > 0
         name: root.iconName
         size: 15
-        color: root.selected ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+        color: root.selected ? DesktopTheme.color.stateAccentText : root.secondaryColor
     }
 
     Column {
@@ -71,7 +73,7 @@ FocusScope {
             visible: root.subtitle.length > 0
             text: root.subtitle
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
+            color: root.secondaryColor
             elide: Text.ElideRight
         }
 
@@ -80,7 +82,7 @@ FocusScope {
             visible: root.detail.length > 0
             text: root.detail
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
+            color: root.secondaryColor
             elide: Text.ElideRight
         }
     }
@@ -94,7 +96,7 @@ FocusScope {
         width: Math.min(implicitWidth, Math.max(0, root.width * 0.45))
         text: root.trailingText
         typeRole: DesktopTheme.text.caption
-        color: DesktopTheme.color.mutedForeground
+        color: root.secondaryColor
         elide: Text.ElideRight
     }
 

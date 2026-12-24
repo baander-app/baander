@@ -31,7 +31,8 @@ Column {
             width: root.width
             alignment: Text.AlignLeft
             text: root.formatTime(modelData.start) + (modelData.title ? " · " + modelData.title : "")
-            variant: index === root.currentIndex ? "secondary" : "ghost"
+            variant: "ghost"
+            checked: index === root.currentIndex
             onClicked: root.chapterChosen(modelData.start)
         }
     }

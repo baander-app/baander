@@ -33,10 +33,13 @@ Rectangle {
         }
     }
 
+    readonly property color captionColor: cardMouse.containsMouse
+        ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
+
     implicitHeight: Math.max(92, cardColumn.implicitHeight + 28)
     height: implicitHeight
     radius: DesktopTheme.radius.lg
-    color: cardMouse.containsMouse ? DesktopTheme.color.secondary : DesktopTheme.color.card
+    color: cardMouse.containsMouse ? DesktopTheme.color.hover : DesktopTheme.color.card
     border.width: 1
     border.color: root.outlined ? root.accentColor() : DesktopTheme.color.border
     activeFocusOnTab: root.link.length > 0
@@ -70,7 +73,7 @@ Rectangle {
             width: parent.width - (linkArrow.visible ? linkArrow.width + 8 : 0)
             text: root.label
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
+            color: root.captionColor
             elide: Text.ElideRight
         }
 
@@ -90,7 +93,8 @@ Rectangle {
             visible: shown.length > 0
             text: shown
             typeRole: DesktopTheme.text.caption
-            color: root.errorText.length > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
+            color: root.errorText.length === 0 ? root.captionColor
+                : (cardMouse.containsMouse ? DesktopTheme.color.stateDestructive : DesktopTheme.color.destructive)
             elide: Text.ElideRight
         }
 

@@ -34,13 +34,9 @@ FocusScope {
         color: root.playing
             ? Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
                       DesktopTheme.color.primary.b, 0.1)
-            : (root.focusedRow
-                ? Qt.rgba(DesktopTheme.color.highlight.r, DesktopTheme.color.highlight.g,
-                          DesktopTheme.color.highlight.b, 0.2)
-                : (pointer.hovered
-                    ? Qt.rgba(DesktopTheme.color.highlight.r, DesktopTheme.color.highlight.g,
-                              DesktopTheme.color.highlight.b, 0.4)
-                    : "transparent"))
+            : (root.focusedRow || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
+        border.width: root.focusedRow ? 1 : 0
+        border.color: DesktopTheme.color.ring
     }
 
     HoverHandler { id: pointer }

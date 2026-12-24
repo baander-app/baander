@@ -208,8 +208,8 @@ FocusScope {
                     width: list.width
                     height: root.optionHeight
                     radius: DesktopTheme.radius.sm
-                    color: index === list.currentIndex ? DesktopTheme.color.highlight
-                        : (itemMouse.containsMouse ? DesktopTheme.color.secondary : "transparent")
+                    color: index === list.currentIndex ? DesktopTheme.color.selected
+                        : (itemMouse.containsMouse ? DesktopTheme.color.hover : "transparent")
                     opacity: root.optionDisabled(modelData) ? 0.45 : 1.0
                     DesktopText {
                         anchors.left: parent.left

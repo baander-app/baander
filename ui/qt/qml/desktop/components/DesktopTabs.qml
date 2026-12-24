@@ -70,7 +70,9 @@ FocusScope {
                     size: "sm"
                     typeRoleOverride: root.compact ? DesktopTheme.text.caption : null
                     horizontalPaddingOverride: root.compact ? 6 : -1
-                    variant: root.currentKey === key ? "secondary" : "ghost"
+                    variant: "ghost"
+                    checked: root.currentKey === key
+                    foregroundOverride: tabButton.checked || tabButton.hovered ? null : DesktopTheme.color.mutedForeground
                     checkable: false
                     rightClickEnabled: root.contextMenuEnabled
                     onClicked: root.select(key)

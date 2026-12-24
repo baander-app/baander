@@ -10,6 +10,7 @@ FocusScope {
     property color hoveredSurface: root.surface
     property color outline: DesktopTheme.color.border
     property real radius: DesktopTheme.radius.lg
+    readonly property bool hovered: pointer.containsMouse
 
     default property alias content: contentArea.data
 
@@ -27,7 +28,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        color: pointer.containsMouse ? root.hoveredSurface : root.surface
+        color: root.hovered ? root.hoveredSurface : root.surface
         border.color: root.outline
         border.width: 1
     }

@@ -67,7 +67,7 @@ Column {
                 objectName: "cronPreset-" + modelData.expression
                 text: modelData.label
                 size: "sm"
-                variant: checked ? "secondary" : "outline"
+                variant: "outline"
                 checked: root.text === modelData.expression
                 onClicked: root.text = modelData.expression
             }

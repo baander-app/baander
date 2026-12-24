@@ -163,10 +163,9 @@ FocusScope {
 
                         Rectangle {
                             anchors.fill: parent
-                            color: entry.selected ? DesktopTheme.color.highlight
+                            color: entry.selected ? DesktopTheme.color.selected
                                 : (entryMouse.containsMouse
-                                    ? Qt.rgba(DesktopTheme.color.highlight.r, DesktopTheme.color.highlight.g,
-                                              DesktopTheme.color.highlight.b, 0.3)
+                                    ? DesktopTheme.color.highlight
                                     : "transparent")
                             border.width: root.isFocused && entry.selected ? 1 : 0
                             border.color: DesktopTheme.color.ring
@@ -206,7 +205,8 @@ FocusScope {
                             visible: entry.secondary.length > 0
                             text: entry.secondary
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.mutedForeground
+                            color: entry.selected ? DesktopTheme.color.stateMutedForeground
+                                : DesktopTheme.color.mutedForeground
                             elide: Text.ElideRight
                             width: Math.min(implicitWidth, Math.max(0, parent.width * 0.45))
                         }

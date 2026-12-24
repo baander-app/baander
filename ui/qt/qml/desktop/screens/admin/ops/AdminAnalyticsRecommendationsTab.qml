@@ -419,7 +419,7 @@ FocusScope {
                                 height: Math.max(44, jobRow.implicitHeight + 16)
                                 radius: DesktopTheme.radius.md
                                 color: root.selectedJobId === String(job.public_id)
-                                    ? DesktopTheme.color.highlight : DesktopTheme.color.card
+                                    ? DesktopTheme.color.selected : DesktopTheme.color.card
                                 RowLayout {
                                     id: jobRow
                                     anchors.left: parent.left

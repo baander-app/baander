@@ -157,7 +157,7 @@ FocusScope {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: DesktopTheme.radius.lg
-                                color: cardMouse.containsMouse ? DesktopTheme.color.card : DesktopTheme.color.secondary
+                                color: cardMouse.containsMouse ? DesktopTheme.color.hover : DesktopTheme.color.secondary
                                 border.width: parent.activeFocus ? DesktopTheme.focus.ringWidth : 1
                                 border.color: parent.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
                             }

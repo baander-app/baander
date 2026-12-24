@@ -16,6 +16,8 @@ Rectangle {
     property var client: null
     /** PartyPresence of the shell. */
     property var partyPresence: null
+    /** The tab the context panel shows, or empty while the panel is closed. */
+    property string openTab: ""
 
     readonly property alias playbackState: playback
     property alias playPauseButton: playPauseButton
@@ -118,7 +120,8 @@ Rectangle {
                     tooltip: playback.shuffle ? "Shuffle: on" : "Shuffle: off"
                     accessibleName: "Shuffle"
                     size: "icon"
-                    variant: playback.shuffle ? "secondary" : "ghost"
+                    variant: "ghost"
+                    checked: playback.shuffle
                     enabled: !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: playback.toggleShuffle()
                 }
@@ -172,7 +175,8 @@ Rectangle {
                         : (playback.repeat === "all" ? "Repeat: the queue" : "Repeat: off")
                     accessibleName: "Repeat"
                     size: "icon"
-                    variant: playback.repeat !== "off" ? "secondary" : "ghost"
+                    variant: "ghost"
+                    checked: playback.repeat !== "off"
                     enabled: !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: playback.toggleRepeat()
                 }
@@ -368,7 +372,8 @@ Rectangle {
                     objectName: "desktopDestinationButton"
                     anchors.verticalCenter: parent.verticalCenter
                     size: "icon"
-                    variant: playback.remote ? "secondary" : "ghost"
+                    variant: "ghost"
+                    checked: playback.remote
                     session: playback.session
                 }
 
@@ -380,6 +385,7 @@ Rectangle {
                     tooltip: "Queue"
                     size: "icon"
                     variant: "ghost"
+                    checked: root.openTab === "queue"
                     onClicked: root.queueRequested()
                 }
 
@@ -391,6 +397,7 @@ Rectangle {
                     tooltip: "Lyrics"
                     size: "icon"
                     variant: "ghost"
+                    checked: root.openTab === "lyrics"
                     onClicked: root.lyricsRequested()
                 }
 
@@ -402,6 +409,7 @@ Rectangle {
                     tooltip: "Now playing panel"
                     size: "icon"
                     variant: "ghost"
+                    checked: root.openTab === "nowPlaying" || root.openTab === "details"
                     onClicked: root.contextToggleRequested()
                 }
 

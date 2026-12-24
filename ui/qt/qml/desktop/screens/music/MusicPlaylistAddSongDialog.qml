@@ -181,7 +181,7 @@ Popup {
                     Rectangle {
                         anchors.fill: parent
                         radius: DesktopTheme.radius.md
-                        color: rowMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
+                        color: rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent"
                     }
 
                     DesktopText {
@@ -194,7 +194,9 @@ Popup {
                               (song.artistName ? "  ·  " + String(song.artistName) : "") +
                               (song.albumName ? "  ·  " + String(song.albumName) : "")
                         typeRole: DesktopTheme.text.bodySm
-                        color: song.available === false ? DesktopTheme.color.mutedForeground : DesktopTheme.color.foreground
+                        color: song.available !== false ? DesktopTheme.color.foreground
+                            : (rowMouse.containsMouse ? DesktopTheme.color.stateMutedForeground
+                                : DesktopTheme.color.mutedForeground)
                         elide: Text.ElideRight
                     }
 

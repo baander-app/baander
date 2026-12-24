@@ -166,7 +166,8 @@ FocusScope {
                     objectName: "lyricsFullscreenMode-" + modeId
                     text: String(modelData.label)
                     size: "sm"
-                    variant: root.effectiveModel.visualizerMode === modeId ? "secondary" : "ghost"
+                    variant: "ghost"
+                    checked: root.effectiveModel.visualizerMode === modeId
                     onClicked: root.effectiveModel.setVisualizerMode(modeId)
                 }
             }

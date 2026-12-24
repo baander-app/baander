@@ -80,7 +80,8 @@ Row {
     PartyChip {
         id: chip
         party: root.current
-        variant: root.panelOpen ? "secondary" : "ghost"
+        variant: "ghost"
+        checked: root.panelOpen
         onClicked: root.panelRequested()
     }
 }

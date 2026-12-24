@@ -176,7 +176,8 @@ FocusScope {
                             objectName: "genresListViewButton"
                             text: "List"
                             size: "sm"
-                            variant: root.viewMode === "list" ? "secondary" : "ghost"
+                            variant: "ghost"
+                            checked: root.viewMode === "list"
                             onClicked: root.setView("list")
                         }
                         DesktopButton {
@@ -184,7 +185,8 @@ FocusScope {
                             objectName: "genresTreeViewButton"
                             text: "Tree"
                             size: "sm"
-                            variant: root.viewMode === "tree" ? "secondary" : "ghost"
+                            variant: "ghost"
+                            checked: root.viewMode === "tree"
                             onClicked: root.setView("tree")
                         }
                     }
