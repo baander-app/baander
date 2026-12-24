@@ -50,6 +50,33 @@ const StyledThumb = styled(SliderPrimitive.Thumb)`
   &:disabled { pointer-events: none; opacity: 0.5; }
 `;
 
+/**
+ * Radix commits a keyboard step before it reports the change, and a drag the other way round. A caller
+ * that shows a draft until the commit would keep the draft of a keyboard step, so its commit waits.
+ */
+function useCommitAfterChange(
+  onValueChange?: (value: number[]) => void,
+  onValueCommit?: (value: number[]) => void
+) {
+  const keyboard = React.useRef(false);
+  const waiting = React.useRef<number[] | null>(null);
+
+  return {
+    onKeyDownCapture: () => { keyboard.current = true; },
+    onPointerDownCapture: () => { keyboard.current = false; },
+    onValueChange: (value: number[]) => {
+      onValueChange?.(value);
+      const committed = waiting.current;
+      waiting.current = null;
+      if (committed) onValueCommit?.(committed);
+    },
+    onValueCommit: (value: number[]) => {
+      if (keyboard.current) waiting.current = value;
+      else onValueCommit?.(value);
+    },
+  };
+}
+
 function Slider({
   defaultValue,
   value,
@@ -58,8 +85,11 @@ function Slider({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
   'aria-valuetext': ariaValueText,
+  onValueChange,
+  onValueCommit,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root>) {
+  const reports = useCommitAfterChange(onValueChange, onValueCommit);
   const _values = React.useMemo(
     () =>
       Array.isArray(value)
@@ -78,6 +108,7 @@ function Slider({
       min={min}
       max={max}
       {...props}
+      {...reports}
     >
       <StyledTrack data-slot="slider-track">
         <StyledRange data-slot="slider-range" />
