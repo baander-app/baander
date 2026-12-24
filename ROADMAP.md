@@ -12,14 +12,9 @@ verification.
 
 ## Next
 
-In this order (2026-12-23):
+Next (2026-12-24):
 
-1. Offline downloads with quality control
-   ([plan](docs/plans/2026-12-16-2020-feat-offline-downloads-plan.md)): U20, the
-   calibration and measurements, then U21, which ends the plan. The quality levels are
-   set. The finished files of the software encoders, the start and yield times and the
-   Dolby Vision conversion are still to be measured.
-2. U11 of the [test runner
+1. U11 of the [test runner
    consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md),
    job selection in `ci.yaml`. It waits for a passing scheduled full run and for a third
    replay (`php scripts/test.php select --replay 50`) once the newest 50 push runs all
@@ -79,7 +74,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51472880264 on `aa833fe5a` (2026-12-24). Open:
+The last run that passed every job is 51537793341 on `f4e14f82e` (2026-12-24). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -567,7 +562,17 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   and `av1_vaapi` on Mesa's `radeonsi` (an RX 9070 XT). NVENC, Quick Sync, AMF,
   VideoToolbox, VAAPI on Intel, and NVIDIA's and Intel's Vulkan drivers need a run of
   `scripts/download-calibration/` on such hardware. On Mesa 25.0.7 `hevc_vaapi` passes no
-  download check.
+  download check. Dolby Vision profile 5 is converted on RADV, measured on the same card,
+  and otherwise on the CPU.
+- **Dolby Vision on the CPU is slow.** lavapipe converts a 2160p profile 5 source to 1080p
+  at about 3 frames a second on eight threads. It also scores the samples of an estimate
+  that keeps HDR, which took 41 to 129 seconds a sample at 2160p, for 32 to 48 samples.
+  Scaling the picture before libplacebo, not in it, took a third less time per frame in a
+  trial (245 ms against 378 ms), but a title whose metadata bends the picture has not been
+  compared.
+- **Later.** Automatic downloads of a series' next episodes, music offline, and a choice by
+  screen and size budget that leaves codec and rate to the server were left out of the
+  first version.
 - **Variable frame rate in VVC.** libvvenc takes no time base finer than the frame
   rate, so frames off the beat lose their exact times. The other encoders keep them.
 - **Disc titles in several program chains.** FFmpeg's DVD demuxer reads one program chain
@@ -827,6 +832,9 @@ stays open for its hardware checks. Open:
 
 ## Development environment and tooling
 
+- **Make targets that write into the checkout.** The development containers mount the
+  checkout read-only, so `make composer-normalize` and `make phpstan-baseline` cannot write
+  their files.
 - **Linked worktrees.** Up to three `ApplicationInventoryTest` cases fail when a marker
   misses its window. Both `testInterruptedCollection…` cases fail every time and
   `testShellRecoversUncertainCreationWhenCollectorIsInterrupted` now and then; all three

@@ -37,6 +37,8 @@ Before the download starts, the member sees how large the file will be. For the 
 
 The size of a quality level depends on the film, so the server measures it. It encodes 32 to 48 samples of about 4 seconds each, spread across the title, with the settings the download would use. It scales the size of the samples up to the whole title and scores their picture against the source with VMAF, on a scale to 100. The score is meant for the kind of screen the device has: phones and tablets, laptops, desktops and 1080p televisions, and 4K televisions each have their own model, and scores from different models do not compare. A result answers again for 30 days, also when another member asks for the same selection.
 
+An estimate of a 1080p film took 2 to 10 minutes on a Ryzen 7 5800X3D, with seven threads for the encoder; H.265 took longest. HDR takes longer, because the samples are converted to SDR before they are scored. Without a GPU that downloads use, that is work for the CPU, and an HDR estimate can take an hour or more.
+
 An estimate needs a download slot, like a download, and goes before the downloads that wait. A member measures one estimate at a time; asking for another selection cancels the one before it. A member who starts a quality-level download without waiting for its estimate loses nothing, because the server measures the samples as the download's first step.
 
 ### Presets
@@ -100,7 +102,7 @@ The storage limit, the grace hours and the unfetched days are at least 1.
 A download encodes on one of the media worker's [video slots](../configuration/deployment-profiles.md), and live playback always goes first:
 
 - **Starting.** A download starts only while a video slot is free, and only after no video or disc menu has waited for a slot for 10 seconds.
-- **Giving the slot back.** When a playback start finds no free slot, the worker takes back the slot of the download it started last. That download stops its running command and becomes `paused` with the reason `live_playback`. It continues by itself, before the downloads that are still queued.
+- **Giving the slot back.** When a playback start finds no free slot, the worker takes back the slot of the download it started last. That download stops its running command and becomes `paused` with the reason `live_playback`. It continues by itself, before the downloads that are still queued. Taking a slot back costs the viewer little: on a Ryzen 7 5800X3D with eight slots, the first picture came after about 1.5 seconds instead of 1.4.
 - **Holding still.** When a playback start gets a slot of its own, the running downloads keep theirs, but their commands are stopped until the first picture of that start is ready, for at most 10 seconds. The download still reads `preparing`, and its progress stands still for that time.
 
 A paused download keeps the parts it finished. The video is encoded in parts of about two minutes, so a pause costs at most the part, or the audio track, that was running.
@@ -165,7 +167,7 @@ A title of a DVD or Blu-ray backup is only offered as a converted file, because 
 
 A Dolby Vision source with profile 7 or 8 carries a base picture that plays without Dolby Vision, and every converted download is made from it. The result keeps that picture's HDR or becomes SDR, as the member chose. It is never Dolby Vision.
 
-Profile 5 has no such picture. Its frames have the right colors only after each one is reshaped with the metadata it carries, which the server does with FFmpeg's libplacebo filter on a Vulkan device. The worker image carries a software Vulkan device for this, which downloads use up to a frame of 1920x1080, or 1080x1920 for an upright video. A larger frame needs a GPU whose driver downloads use; see [Encoders and GPUs for downloads](hardware-acceleration.md#encoders-and-gpus-for-downloads). Without one, larger frames of such a source are refused with `server_cannot_encode`. The converted file is HDR10 or SDR. The original file of a profile 5 source is offered only to a device that decodes profile 5.
+Profile 5 has no such picture. Its frames have the right colors only after each one is reshaped with the metadata it carries, which the server does with FFmpeg's libplacebo filter on a Vulkan device. The worker image carries a software Vulkan device for this, which downloads use up to a frame of 1920x1080, or 1080x1920 for an upright video. A larger frame needs a GPU whose driver downloads use, which so far means an AMD GPU; see [Encoders and GPUs for downloads](hardware-acceleration.md#encoders-and-gpus-for-downloads). Without one, larger frames of such a source are refused with `server_cannot_encode`, and the smaller ones take long: at the speed measured on a Ryzen 7 5800X3D, a two-hour film needs 16 to 18 hours in 1080p, against less than one on an RX 9070 XT. The converted file is HDR10 or SDR. The original file of a profile 5 source is offered only to a device that decodes profile 5.
 
 A profile 5 file in which some frames have lost their metadata fails with `encode_failed`, because those frames would come out in the wrong colors.
 
