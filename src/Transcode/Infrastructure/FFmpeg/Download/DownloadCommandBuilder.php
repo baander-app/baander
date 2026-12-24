@@ -265,7 +265,7 @@ final readonly class DownloadCommandBuilder
                 '-x265-params', sprintf('log-level=error:info=0:open-gop=0:level-idc=%.1f:high-tier=0', $level / 30) . ($threads === null ? '' : ':pools=' . $threads),
                 '-dolbyvision', '0',
             ],
-            'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d:%s', self::av1LevelNumber($level), self::SVT_AV1_TOLERANCE) . ($threads === null ? '' : ':lp=' . $threads), '-dolbyvision', '0'],
+            'libsvtav1' => ['-c:v', 'libsvtav1', '-svtav1-params', sprintf('level=%d:%s', self::av1LevelNumber($level), self::SVT_AV1_TOLERANCE) . ($threads === null ? '' : ':lp=' . self::svtAv1Parallelism($threads)), '-dolbyvision', '0'],
             'libvvenc' => [
                 '-c:v', 'libvvenc', '-pix_fmt', 'yuv420p10le', '-preset', 'faster',
                 '-vvenc-params', self::VVENC_PARAMETERS,
@@ -277,6 +277,21 @@ final readonly class DownloadCommandBuilder
             'av1_vaapi' => ['-c:v', 'av1_vaapi', '-tier', 'main', '-level', (string) $level],
             default => throw new InvalidArgumentException($encoder->encoder . ' makes no downloads.'),
         }];
+    }
+
+    /**
+     * SVT-AV1's level of parallelism that keeps about this many threads busy; the picture is the same at
+     * every level. Levels 5 and 6 hold up to twice the memory of level 4, 9 GB at 2160p, and were no
+     * faster on 16 threads.
+     */
+    private static function svtAv1Parallelism(int $threads): int
+    {
+        return match (true) {
+            $threads <= 1 => 1,
+            $threads <= 3 => 2,
+            $threads <= 6 => 3,
+            default => 4,
+        };
     }
 
     /** @return list<string> */

@@ -139,7 +139,10 @@ final class DownloadCommandBuilderTest extends TestCase
             ...self::CLOSING,
         ], $chunk(self::encoder('libx264', 'h264')));
         self::assertStringEndsWith(':pools=3', $value($chunk(self::encoder('libx265', 'hevc')), '-x265-params'));
-        self::assertSame('level=40:undershoot-pct=0:overshoot-pct=5:lp=3', $value($chunk(self::encoder('libsvtav1', 'av1')), '-svtav1-params'));
+        foreach ([1 => 1, 3 => 2, 6 => 3, 8 => 4, 32 => 4] as $threads => $level) {
+            $command = self::chunk(self::video($probe, self::encoder('libsvtav1', 'av1'), 8, false), ChunkRate::quality(30.0), threads: $threads);
+            self::assertSame('level=40:undershoot-pct=0:overshoot-pct=5:lp=' . $level, $value($command, '-svtav1-params'), 'SVT-AV1 takes a level of parallelism, not a count.');
+        }
 
         $vaapi = $chunk(new DownloadEncoder('h264_vaapi', 'h264', HardwareAccelerator::Vaapi, '/dev/dri/renderD128', [8 => ['quality' => 'icq']]));
         self::assertSame(['-filter_threads', '3'], array_slice($vaapi, 7, 2));
