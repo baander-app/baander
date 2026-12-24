@@ -223,18 +223,12 @@ Boundaries the audits recorded; the threat models hold the current controls.
 
 ### Security layer latency
 
-The [measurement of 2026-12-03](docs/verification/security-layer-latency.md) found that
-an authenticated API request spent about 2.6 ms of its 4.3 ms median in security
-work, 1.9 ms of it in seven sequential PostgreSQL reads. Two are left, the token's and
-the user's. The owner decided on 2026-12-16 to keep every check, so none of the record's
-weakening options is pursued. Open recommendations:
-
-1. Measure whole requests again, in the conditions of the record: one query now reads
-   the token's state, the pool pings a connection only after a second idle, and parsed
-   ES256 proof keys are kept.
-2. Evaluate the limiter in one script instead of a read and a commit, which saves one
-   round trip of about 50 µs and repeats Symfony's window policies in Lua. `EVALSHA` is
-   not allowed under the preset's Redis ACL.
+An authenticated API request took 4.3 ms in the median on 2026-12-03 and 2.4 ms on
+2026-12-24, on a quieter host ([record](docs/verification/security-layer-latency.md)). The
+owner decided on 2026-12-16 to keep every check, so none of the record's weakening options
+is pursued. One recommendation is open: evaluate the limiter in one script instead of a
+read and a commit, which saves one round trip of about 50 µs and repeats Symfony's window
+policies in Lua. `EVALSHA` is not allowed under the preset's Redis ACL.
 
 ## Watch parties and jams
 

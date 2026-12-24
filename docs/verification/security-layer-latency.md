@@ -209,7 +209,7 @@ three items above combined.
 Built since the measurement, on 2026-12-14: the web server sets `open_tcp_nodelay`; in RSA
 mode `ParsedKeyRs256Signer` keeps the parsed public key, the RSA half of the third item; and
 `isAccessTokenRevoked` reads the token's state as one scalar `COUNT`, the first step of the
-first item. None of these savings has been measured again.
+first item. The savings are in the whole-request times measured on 2026-12-24, below.
 
 Built on 2026-12-24: the rest of the first item, except the user. `standingOf` reads in one
 statement what four took: whether the token is live, its issuance, its fingerprint and its
@@ -230,13 +230,37 @@ Built on the same day, the cheap half of the second item and the rest of the thi
 - `ParsedKeyEs256Signer` keeps the parsed keys of ES256 proofs. The median of
   `JwkPublicKeyConverter::verify` went from 306 to 105 µs.
 
-Both were measured in the worker image without Xdebug, at a load average near 20. Whole
-requests have not been measured again. Evaluating the limiter in one script is not built: the
-script would have to repeat Symfony's three window policies in Lua to save one round trip.
+Both were measured in the worker image without Xdebug, at a load average near 20.
+Evaluating the limiter in one script is not built: the script would have to repeat Symfony's
+three window policies in Lua to save one round trip.
 
 Small costs not worth a change on their own: `DpopBindingListener` parses the access token
 a second time (11 µs), each proof's JWK thumbprint is computed twice (1 µs each), and the
 stream URL signature check takes 1.3 µs.
+
+## Whole requests measured again on 2026-12-24
+
+The same four requests were timed in HMAC mode with everything above built, on `ffb1bb3df`,
+again in four rounds of 400 interleaved cycles on one keep-alive connection, with 200,000
+seeded token rows, eight signed-in users and `app:serve` with `APP_ENV=prod`. Four
+conditions differ from those of 2026-12-03: the CI and database images are the current ones
+(PHP 8.5.14 ZTS without Xdebug, Swoole 6.2.4), the users are not admins, the track is a
+one-minute WAV, and the host was quiet. Its load average over one minute was 1.1 to 1.5
+during the runs, against 3.7 to 6.3 then. The medians and p95 values are from the second of
+two runs, in microseconds; the medians of the first agree with them within 1 %.
+
+| Request | 2026-12-03 median | p95 | 2026-12-24 median | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| `GET /live`, to last byte | 1,008 | 1,452 | 843 | 908 |
+| `GET /api/auth/me`, DPoP-bound token and proof, to last byte | 4,286 | 5,504 | 2,434 | 2,614 |
+| `GET /api/stream/original/track`, signed, to first byte | 3,673 | 4,534 | 3,600 | 3,909 |
+| The same stream with a DPoP-bound token, to first byte | 6,621 | 8,415 | 4,988 | 5,402 |
+
+The two differences that measure security work fell by about half. `/api/auth/me` minus
+`/live` went from 3.3 to 1.6 ms, and the DPoP stream minus the signed stream from 2.9 to
+1.4 ms. The quieter host accounts for part of that, and how much was not separated: `/live`
+does no security work and became 16 % faster, while the signed stream became 2 % faster.
+RSA mode and the components were not timed again.
 
 ## Options that would weaken a check
 
