@@ -128,6 +128,12 @@ apply. The saved series choice remains available for later episodes.
 | PGS/VobSub on a destination that selects tracks in the file | The original file plays with its embedded subtitle track; a copy or encode burns the subtitle in. |
 | PGS/VobSub on a destination that does not select tracks in the file, or any subtitle on a destination without a suitable renderer | Burn-in includes subtitles in every encoded video frame and requires a video transcode slot. |
 
+A text track inside a video is extracted when it is first selected. For a Matroska film
+the server reads the whole file for that, which takes minutes for a large film on a slow
+disk. The players wait 30 seconds and then ask to select the track again; the extraction
+goes on, for up to 50 minutes. The extracted track is kept for a day after its last use.
+[Extraction](../../../src/Transcode/Infrastructure/Subtitle/SubtitleAssetWorker.php)
+
 A DVD or Blu-ray title lists the disc's own bitmap subtitles: DVD subpicture streams
 and Blu-ray PGS streams. A selected one is burned in, and the encoder reads it from
 the same title it opens for the video. Text subtitle streams on a disc title are not

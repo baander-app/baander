@@ -31,10 +31,14 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
+use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
+use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class SubtitleAssetPreparationTest extends TestCase
@@ -306,7 +310,7 @@ final class SubtitleAssetPreparationTest extends TestCase
     public function testOneSourceCannotQueueUnboundedDifferentTracks(): void
     {
         $bus = $this->createMock(MessageBusInterface::class);
-        $bus->expects(self::exactly(3))->method('dispatch')->willReturnCallback(static fn(object $message): Envelope => new Envelope($message));
+        $bus->expects(self::exactly(4))->method('dispatch')->willReturnCallback(static fn(object $message): Envelope => new Envelope($message));
         $files = $this->createStub(LibraryMediaFilesInterface::class);
         $files->method('readSidecar')->willReturn("WEBVTT\n\n");
         $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
@@ -324,7 +328,57 @@ final class SubtitleAssetPreparationTest extends TestCase
             );
             self::assertNull($preparation->prepare($asset));
         }
-        self::assertCount(3, glob($this->directory . '/cache/*/*.pending'));
+        self::assertCount(4, glob($this->directory . '/cache/*/*.pending'));
+    }
+
+    public function testASourceWithManyLargeFontsStillPreparesItsSubtitle(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static fn(object $message): Envelope => new Envelope($message));
+        $preparation = new SubtitleAssetPreparation($bus, $this->createStub(LibraryMediaFilesInterface::class), $this->directory . '/cache');
+        $asset = self::embedded($this->asset()->source);
+        $directory = $this->directory . '/cache/' . hash('xxh128', $asset->source->videoId->toString() . $asset->source->hash . SubtitleAssetPreparation::fingerprint($asset->source->filePath));
+        mkdir($directory, recursive: true);
+        foreach (range(1, 8) as $font) {
+            self::sparseFile($directory . '/' . $font . '.font', 15 * 1024 * 1024);
+        }
+
+        self::assertNull($preparation->prepare($asset));
+        self::assertCount(1, glob($directory . '/*.vtt.pending') ?: []);
+    }
+
+    /** @return iterable<string, array{int, int}> a source's bytes and the seconds its extraction may take */
+    public static function timeLimits(): iterable
+    {
+        yield 'an episode' => [700_000_000, 120];
+        yield 'a film copied from a Blu-ray' => [28_000_000_000, 2800];
+        yield 'a film no hour is enough for' => [90_000_000_000, 3000];
+    }
+
+    #[DataProvider('timeLimits')]
+    public function testAnExtractionMayTakeAsLongAsASlowDiskReadsItsSource(int $bytes, int $seconds): void
+    {
+        self::sparseFile($this->directory . '/source', $bytes);
+        $handle = new NativeExecutionHandle(str_repeat('a', 64), 1);
+        $client = $this->createMock(NativeExecutionClientInterface::class);
+        $client->expects(self::once())->method('submit')->with(self::anything(), (float) $seconds)->willReturn($handle);
+        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => -1, 'stdout' => '', 'stderr' => '', 'error' => 'Native execution deadline exceeded.']);
+        $client->method('release')->willReturn(true);
+        $output = $this->directory . '/result.vtt';
+        ProcessExecutor::configureNativeExecution($client);
+        try {
+            new SubtitleAssetWorker()->handle(json_encode([
+                'source' => $this->directory . '/source',
+                'sourceIdentity' => SubtitleAssetPreparation::fingerprint($this->directory . '/source'),
+                'output' => $output,
+                'format' => 'vtt', 'codec' => 'subrip', 'sidecar' => false, 'streamIndex' => 2, 'origin' => null,
+            ], JSON_THROW_ON_ERROR));
+            self::fail('An extraction that ran out of time was accepted.');
+        } catch (UnrecoverableMessageHandlingException) {
+            self::assertFileExists($output . '.failed');
+        } finally {
+            ProcessExecutor::configureNativeExecution(null);
+        }
     }
 
     public function testSidecarBytesReadAfterResolutionMustMatchTheAuthorizedDigest(): void
@@ -624,6 +678,20 @@ final class SubtitleAssetPreparationTest extends TestCase
         self::assertNotNull($asset);
 
         return $asset;
+    }
+
+    private static function embedded(VideoSourceMetadata $source): VideoSubtitleAsset
+    {
+        return new VideoSubtitleAsset($source, 's2', 'subrip', 'embedded', 'revision', 2);
+    }
+
+    /** A file of this length that takes no space. */
+    private static function sparseFile(string $path, int $bytes): void
+    {
+        $file = fopen($path, 'c');
+        self::assertIsResource($file);
+        self::assertTrue(ftruncate($file, $bytes));
+        fclose($file);
     }
 
     private function asset(string $revision = 'revision'): VideoSubtitleAsset

@@ -8,10 +8,27 @@ use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
 final readonly class SubtitleAssetWorker
 {
+    /** Below the async transport's one-hour redelivery timeout, after which another worker would take the message. */
+    public const int LONGEST_SECONDS = 3000;
+
+    private const int SHORTEST_SECONDS = 120;
+
+    /** What a slow disk or a network share reads in a second: a Matroska stream's cues lie all along the file. */
+    private const int SLOWEST_READ = 10_000_000;
+
     public function __construct(private string $ffmpegPath = '/usr/bin/ffmpeg') {}
+
+    /** How long an extraction may take, in seconds, for the bytes it has to read. */
+    public static function timeLimit(int $sourceBytes): int
+    {
+        $reading = intdiv($sourceBytes, self::SLOWEST_READ);
+
+        return min(self::LONGEST_SECONDS, max(self::SHORTEST_SECONDS, $reading));
+    }
 
     #[AsMessageHandler(fromTransport: 'async', sign: true)]
     public function __invoke(PrepareSubtitleAsset $command): void
@@ -55,14 +72,18 @@ final readonly class SubtitleAssetWorker
                 if (!copy($source, $temporary)) {
                     throw new \RuntimeException('Unable to copy WebVTT sidecar.');
                 }
-                $result = ['code' => 0];
+                $result = ['code' => 0, 'error' => ''];
             } else {
                 $continue = static function () use ($temporary, $data, $source): bool {
                     clearstatcache(true, $temporary);
                     return (!is_file($temporary) || filesize($temporary) <= SubtitleAssetPreparation::MAX_BYTES)
                         && self::sourceUnchanged($data, $source);
                 };
-                $result = ProcessExecutor::exec($arguments, 120, $continue);
+                $result = ProcessExecutor::exec($arguments, self::timeLimit((int) filesize($source)), $continue);
+            }
+            if (ProcessExecutor::reachedDeadline($result['error'])) {
+                // A retry would read the whole source again; the next viewer who selects the track asks for one.
+                throw new UnrecoverableMessageHandlingException('Subtitle extraction ran out of time.');
             }
             if ($result['code'] !== 0 || !is_file($temporary)
                 || filesize($temporary) >= SubtitleAssetPreparation::MAX_BYTES || filesize($temporary) === 0) {

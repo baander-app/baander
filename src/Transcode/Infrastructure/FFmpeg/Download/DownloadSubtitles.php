@@ -29,9 +29,8 @@ use Symfony\Component\Filesystem\Filesystem;
  * One pass over the source extracts every embedded stream, because subtitle packets lie all along the
  * file. The streams keep the source's timestamps: FFmpeg would otherwise move a stream whose first cue
  * lies before the source's start time, and count an MPEG stream's from its first cue. The pass runs in
- * the download's own media child, not through the prepared assets playback uses: their extraction is
- * bounded to 120 s, which reading a whole film from a slow disk exceeds. The codecs, the timestamp
- * origin and the limits are theirs. A file takes its name when it is complete, so a stopped pass
+ * the download's own media child, not through the prepared assets playback uses: each of those takes a
+ * pass of its own on the message queue. The codecs, the timestamp origin and the limits are theirs. A file takes its name when it is complete, so a stopped pass
  * starts again and a resume extracts only what is missing.
  *
  * @phpstan-import-type ColourTags from DownloadBurnIn

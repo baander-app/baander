@@ -17,6 +17,14 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
 {
     public const int MAX_BYTES = 16 * 1024 * 1024;
 
+    /** What the cached assets of one source may hold: a film with styled subtitles can carry dozens of fonts. */
+    private const int SOURCE_BYTES = 256 * 1024 * 1024;
+
+    private const int TOTAL_BYTES = 512 * 1024 * 1024;
+
+    /** How many preparations of one source may wait or run at a time. */
+    private const int MOST_PENDING = 4;
+
     public function __construct(
         private MessageBusInterface $bus,
         private LibraryMediaFilesInterface $files,
@@ -83,9 +91,12 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
             }
             @unlink($path . '.part');
             $this->evict();
-            if ($this->reservedBytes($this->directory . '/*/*') + self::MAX_BYTES > 512 * 1024 * 1024
-                || $this->reservedBytes($directory . '/*') + self::MAX_BYTES > self::MAX_BYTES * 4) {
+            if (count(glob($directory . '/*.pending') ?: []) >= self::MOST_PENDING
+                || $this->reservedBytes($this->directory . '/*/*') + self::MAX_BYTES > self::TOTAL_BYTES) {
                 return null;
+            }
+            if ($this->reservedBytes($directory . '/*') + self::MAX_BYTES > self::SOURCE_BYTES) {
+                throw new \RuntimeException('Subtitle source cache budget exceeded.');
             }
             $source = $asset->source->filePath;
             $sidecar = $asset->sourceKind === 'sidecar';
@@ -106,13 +117,6 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
                 if (file_put_contents($source, $contents) !== strlen($contents)) {
                     throw new \RuntimeException('Unable to stage subtitle sidecar.');
                 }
-            }
-            $bytes = 0;
-            foreach (glob($directory . '/*') ?: [] as $entry) {
-                $bytes += is_file($entry) ? (int) filesize($entry) : 0;
-            }
-            if ($bytes > self::MAX_BYTES * 4) {
-                throw new \RuntimeException('Subtitle source cache budget exceeded.');
             }
             $leaseToken = bin2hex(random_bytes(16));
             $payload = json_encode([
@@ -220,10 +224,12 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
         }
         usort($entries, static fn(string $a, string $b): int => filemtime($a) <=> filemtime($b));
         foreach ($entries as $path) {
-            if (str_ends_with($path, '.lock') || str_ends_with($path, '.pending') || filemtime($path) > time() - 300) {
+            // A partial file grows only when a cue is read, which can be long after the one before it.
+            $idle = str_contains($path, '.part-') ? SubtitleAssetWorker::LONGEST_SECONDS : 300;
+            if (str_ends_with($path, '.lock') || str_ends_with($path, '.pending') || filemtime($path) > time() - $idle) {
                 continue;
             }
-            if ($bytes + self::MAX_BYTES <= 512 * 1024 * 1024 && filemtime($path) > time() - 86400) {
+            if ($bytes + self::MAX_BYTES <= self::TOTAL_BYTES && filemtime($path) > time() - 86400) {
                 continue;
             }
             $size = (int) filesize($path);

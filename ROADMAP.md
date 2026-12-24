@@ -597,9 +597,9 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   the disc menu too, and downloads refuse it. The owner's two discs hold none. A DVD on
   which every title jumps still lists its longest one as the movie, and **Play** then ends
   at the first jump.
-- **Subtitles of a very large video.** In playback, the prepared subtitles of one video
-  stop at 64 MiB together and one extraction at 120 s, which a very large file on a slow
-  disk exceeds.
+- **Subtitles of a very large video.** Playback extracts a text track when it is first
+  selected, and reads a Matroska film whole for it, once per track. The players wait 30
+  seconds and then ask to select the track again, although the extraction goes on.
 - **Lists.** The member's and the administrator's download lists have no pages.
 - **Web download pages.** `ui/web/src/features/downloads/` still holds the pages and the
   offline player that only the retired Electron app could show. They need a decision:
