@@ -1,5 +1,5 @@
-import { guardMutationCallbacks } from '@/shared/live/ownership'
-import { usePostPlaylistAddSong } from '@/features/playlist/hooks/use-playlist-mutations'
+import { capturePrincipal, guardMutationCallbacks } from '@/shared/live/ownership'
+import { useAddSongsToPlaylist } from '@/features/playlist/hooks/use-playlist-mutations'
 import { useState } from 'react'
 import {
   ContextMenu,
@@ -36,8 +36,9 @@ export function SongContextMenu({ song, children }: SongContextMenuProps) {
   const lyricsKeys = useShortcutDisplay('panel.lyrics')
   const infoKeys = useShortcutDisplay('panel.info')
   const { data: playlistsData } = usePlaylistIndex()
-  const { mutate: addSongToPlaylist } = usePostPlaylistAddSong()
-  const playlists = playlistsData?.data ?? []
+  const { mutate: addSongsToPlaylist } = useAddSongsToPlaylist()
+  // The songs of a smart playlist follow from its rules.
+  const playlists = (playlistsData?.data ?? []).filter((playlist) => !playlist.isSmart)
   const insertAfterCurrent = usePlayerStore((s) => s.insertAfterCurrent)
   const addToQueue = usePlayerStore((s) => s.addToQueue)
   const [lyricsOpen, setLyricsOpen] = useState(false)
@@ -98,12 +99,12 @@ export function SongContextMenu({ song, children }: SongContextMenuProps) {
                 <ContextMenuItem
                   key={playlist.publicId}
                   onClick={() => {
-                    addSongToPlaylist({
+                    addSongsToPlaylist({
                       publicId: playlist.publicId,
-                      data: { songId: song.publicId }
+                      songIds: [song.publicId],
                     }, guardMutationCallbacks({
                       onError: () => toast.error('Failed to add song to playlist'),
-                    }))
+                    }, capturePrincipal()))
                   }}
                 >
                   <ContentText textRole="body" text={playlist.name} />

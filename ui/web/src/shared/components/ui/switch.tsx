@@ -12,6 +12,7 @@ const StyledSwitch = styled(SwitchPrimitive.Root)`
   align-items: center;
   border-radius: 9999px;
   border: 2px solid transparent;
+  padding: 0;
   transition: background-color 60ms ease-out;
   ${focusVisibleRing}
   &:disabled { cursor: not-allowed; opacity: 0.5; }

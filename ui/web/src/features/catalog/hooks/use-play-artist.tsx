@@ -1,4 +1,4 @@
-import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
+import { captureOwnership, isCurrentOwnership, type OwnershipStamp } from '@/shared/live/ownership'
 import { isCancel } from 'axios'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -7,7 +7,7 @@ import { getSongIndex } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
 import { createLogger } from '@/shared/lib/logger'
 import { textRole } from '@/shared/theme'
-import { readAllCursorPages, type CursorRead } from '@/shared/utils/read-all-cursor-pages'
+import { readAllCursorPages } from '@/shared/utils/read-all-cursor-pages'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 
 const logger = createLogger('use-play-artist')
@@ -57,6 +57,28 @@ function shuffled(tracks: Track[]): Track[] {
   return [...tracks].sort(() => Math.random() - 0.5)
 }
 
+/** Every song of the artist, up to the session's queue limit, which is also the most a playlist holds. */
+function readArtistSongs(artistPublicId: string, owner: OwnershipStamp) {
+  return readAllCursorPages(
+    (cursor) => getSongIndex({
+      artistId: artistPublicId,
+      limit: SONG_PAGE_SIZE,
+      ...(cursor ? { cursor } : {}),
+    }),
+    {
+      maxRows: SESSION_QUEUE_LIMIT,
+      owner,
+    },
+  )
+}
+
+/** The public ids of the artist's songs, unavailable ones included. */
+export async function readArtistSongIds(artistPublicId: string): Promise<string[]> {
+  const { rows } = await readArtistSongs(artistPublicId, captureOwnership())
+
+  return rows.flatMap((song) => record(song) && typeof song.publicId === 'string' ? [song.publicId] : [])
+}
+
 function showReadFailure(retry: () => void): void {
   const id = toast.error(
     <FailureMessage>{"The artist's songs could not be loaded."}</FailureMessage>,
@@ -78,8 +100,7 @@ function showReadFailure(retry: () => void): void {
 }
 
 /**
- * Reads every song of the artist, up to the session's queue limit, and plays the
- * available ones. A failed page plays nothing and offers a retry.
+ * Reads the artist's songs and plays the available ones. A failed page plays nothing and offers a retry.
  */
 async function playArtistSongs(
   playTrack: PlayTrack,
@@ -89,19 +110,9 @@ async function playArtistSongs(
 ): Promise<void> {
   const request = ++latestRequest
   const owner = captureOwnership()
-  let read: CursorRead<unknown>
+  let read: Awaited<ReturnType<typeof readArtistSongs>>
   try {
-    read = await readAllCursorPages(
-      (cursor) => getSongIndex({
-        artistId: artistPublicId,
-        limit: SONG_PAGE_SIZE,
-        ...(cursor ? { cursor } : {}),
-      }),
-      {
-        maxRows: SESSION_QUEUE_LIMIT,
-        owner,
-      },
-    )
+    read = await readArtistSongs(artistPublicId, owner)
   } catch (error) {
     if (isCancel(error) || !isCurrentOwnership(owner) || request !== latestRequest) {
       return

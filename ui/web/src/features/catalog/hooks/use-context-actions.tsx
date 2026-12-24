@@ -34,7 +34,7 @@ export function useContextActions() {
   const navigate = useNavigate()
 
   const [playlistDialogOpen, setPlaylistDialogOpen] = useState(false)
-  const [playlistSongId, setPlaylistSongId] = useState<string | null>(null)
+  const [playlistSongIds, setPlaylistSongIds] = useState<string[]>([])
 
   const playSong = useCallback(
     (song: SongContextMenuData, queue?: Track[]) => {
@@ -84,10 +84,8 @@ export function useContextActions() {
 
   const addToPlaylist = useCallback(
     (songIds: string[]) => {
-      // For now, opens dialog for the first song
-      const songId = songIds[0]
-      if (!songId) return
-      setPlaylistSongId(songId)
+      if (songIds.length === 0) return
+      setPlaylistSongIds(songIds)
       setPlaylistDialogOpen(true)
     },
     [],
@@ -101,11 +99,11 @@ export function useContextActions() {
   )
 
   const playlistDialog =
-    playlistSongId !== null ? (
+    playlistSongIds.length > 0 ? (
       <AddToPlaylistDialog
         open={playlistDialogOpen}
         onOpenChange={setPlaylistDialogOpen}
-        songId={playlistSongId}
+        songIds={playlistSongIds}
       />
     ) : null
 

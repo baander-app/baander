@@ -42,7 +42,8 @@ vi.mock('@/features/player/stores/player-store', () => ({
 }))
 
 vi.mock('@/features/playlist/components/AddToPlaylistDialog', () => ({
-  AddToPlaylistDialog: () => null,
+  AddToPlaylistDialog: ({ open, songIds }: { open: boolean; songIds: readonly string[] }) =>
+    open ? <div role="dialog">{songIds.join(' ')}</div> : null,
 }))
 
 const mockSetSelectedItem = vi.fn()
@@ -129,6 +130,34 @@ describe('ArtistContextMenu', () => {
   it('renders children as the trigger', () => {
     renderMenu()
     expect(screen.getByTestId('trigger')).toHaveTextContent('Artist Card')
+  })
+
+  it('offers all songs of the artist to a playlist', async () => {
+    serveArtistSongs(130)
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    await user.click(screen.getByRole('menuitem', { name: 'Add to Playlist' }))
+    // Moving the pointer closes the submenu here, where nothing has a layout.
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Choose Playlist…' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent?.split(' ')).toEqual(songs(0, 130).map((song) => song.publicId))
+  })
+
+  it('says so when the songs for a playlist cannot be read', async () => {
+    mockGetSongIndex.mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    await user.click(screen.getByRole('menuitem', { name: 'Add to Playlist' }))
+    // Moving the pointer closes the submenu here, where nothing has a layout.
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Choose Playlist…' }))
+
+    expect(await screen.findByText("The artist's songs could not be loaded.")).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('shows menu items on right-click', async () => {

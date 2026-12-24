@@ -1,4 +1,4 @@
-import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
+import { capturePrincipal, isCurrentOwnership } from '@/shared/live/ownership'
 import { usePostPlaylistStore, useDeletePlaylistDestroy } from '@/features/playlist/hooks/use-playlist-mutations'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -208,7 +208,7 @@ export function PlaylistsPage() {
   const handleCreate = async () => {
     if (!newName.trim()) return
     const submittedRevision = draftRevision.current
-    const owner = captureOwnership()
+    const owner = capturePrincipal()
     try {
       await createPlaylist.mutateAsync({
         data: {
@@ -237,7 +237,7 @@ export function PlaylistsPage() {
   }
 
   const handleDelete = async (publicId: string) => {
-    const owner = captureOwnership()
+    const owner = capturePrincipal()
     try {
       await deletePlaylist.mutateAsync({ publicId })
       if (!isCurrentOwnership(owner)) return

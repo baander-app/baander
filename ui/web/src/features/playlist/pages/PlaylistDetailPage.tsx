@@ -1,5 +1,9 @@
-import { isAxiosError } from 'axios'
-import { useDeletePlaylistRemoveCollaborator } from '@/features/playlist/hooks/use-playlist-mutations'
+import { isAxiosError, isCancel } from 'axios'
+import {
+  useDeletePlaylistRemoveCollaborator,
+  useDeletePlaylistRemoveSong,
+  usePostPlaylistReorder,
+} from '@/features/playlist/hooks/use-playlist-mutations'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import styled from 'styled-components'
@@ -8,10 +12,11 @@ import { usePlayerStore, type Track } from '@/features/player/stores/player-stor
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { Button } from '@/shared/components/ui/button'
+import { SortableContainer, SortableItem } from '@/shared/components/ui/dnd-sortable'
 import { Badge } from '@/shared/components/ui/badge'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { ArrowLeft, LogOut, Play } from 'lucide-react'
-import { useMemo } from 'react'
+import { ArrowLeft, LogOut, Play, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { SharePlaylistDialog } from '../components/SharePlaylistDialog'
@@ -89,16 +94,24 @@ const ActionRow = styled.div`
   gap: 0.5rem;
 `
 
-const SongList = styled.ul`
+const SongList = styled.div`
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
 `
 
-const SongItem = styled.li`
+const SortableSongs = styled(SortableContainer)`
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+`
+
+const EmptyText = styled.p`
+  ${textRole('body-sm')}
+  color: var(--color-muted-foreground);
+`
+
+const SongItem = styled.div`
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -124,6 +137,7 @@ const SongInfo = styled.div`
 `
 
 const SongTitleLine = styled.p`
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -136,6 +150,7 @@ const SongTitle = styled(ContentText)`
 `
 
 const SongArtist = styled(ContentText)`
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,6 +158,7 @@ const SongArtist = styled(ContentText)`
 `
 
 const UnknownArtist = styled.p`
+  margin: 0;
   ${textRole('caption')}
   color: var(--color-muted-foreground);
 `
@@ -154,8 +170,20 @@ const SongDuration = styled.span`
 
 const EMPTY_SONGS: GetPlaylistShow200DataSongsItem[] = []
 
+/** The order the viewer's moves left, shown until the playlist is read with a change of someone else's. */
+interface MovedOrder {
+  /** The revision the first move was made from and those the server gave for each stored move. */
+  revisions: string[]
+  songIds: string[]
+}
+
 export function PlaylistDetailPage() {
   const { publicId } = useParams<{ publicId: string }>()
+
+  return <PlaylistDetail key={publicId} publicId={publicId} />
+}
+
+function PlaylistDetail({ publicId }: { publicId: string | undefined }) {
   const navigate = useNavigate()
   const { data, isPending, error } = useGetPlaylistShow(
     publicId!,
@@ -173,9 +201,31 @@ export function PlaylistDetailPage() {
     },
   })
 
+  const removeSong = useDeletePlaylistRemoveSong({
+    mutation: {
+      onError: (failure: unknown) => {
+        toast.error(parseApiError(failure, 'The song could not be removed.').message)
+      },
+    },
+  })
+  const reorder = usePostPlaylistReorder()
+  const [movedOrder, setMovedOrder] = useState<MovedOrder | null>(null)
+  /** The order to store next, and whether a call is storing one. */
+  const nextOrderRef = useRef<string[] | null>(null)
+  const storingRef = useRef(false)
+
   const denied = isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)
   const playlist = denied ? undefined : data?.data
-  const songs = playlist?.songs ?? EMPTY_SONGS
+  const readSongs = playlist?.songs ?? EMPTY_SONGS
+  const moved = movedOrder?.revisions.includes(playlist?.revision ?? '') ? movedOrder : null
+  const songs = useMemo(() => {
+    if (moved === null) return readSongs
+    const byId = new Map(readSongs.map((song) => [song.publicId, song]))
+    return moved.songIds.flatMap((id, position) => {
+      const song = byId.get(id)
+      return song ? [{ ...song, position }] : []
+    })
+  }, [moved, readSongs])
 
   const tracks: Track[] = useMemo(() =>
     songs
@@ -211,6 +261,38 @@ export function PlaylistDetailPage() {
   const isOwner = viewerPublicId !== undefined && playlist.ownerPublicId === viewerPublicId
   const isCollaborator = viewerPublicId !== undefined && (playlist.collaboratorPublicIds ?? []).includes(viewerPublicId)
 
+  // The songs of a smart playlist follow from its rules.
+  const canEditSongs = playlist.isSmart !== true && (isOwner || (isCollaborator && playlist.isCollaborative === true))
+  const songIds = songs.flatMap((song) => song.publicId ?? [])
+
+  const handleReorder = async (order: string[]) => {
+    let revisions = moved?.revisions ?? (playlist.revision === undefined ? [] : [playlist.revision])
+    if (revisions.length === 0 || removeSong.isPending) return
+    setMovedOrder({ revisions, songIds: order })
+    nextOrderRef.current = order
+    // The running call stores this order after its own.
+    if (storingRef.current) return
+    storingRef.current = true
+    try {
+      while (nextOrderRef.current !== null) {
+        const data = { expectedRevision: revisions[revisions.length - 1], songIds: nextOrderRef.current }
+        nextOrderRef.current = null
+        const saved = await reorder.mutateAsync({ publicId, data })
+        revisions = [...revisions, saved.data?.revision ?? data.expectedRevision]
+        setMovedOrder((current) => current && { ...current, revisions })
+      }
+    } catch (failure: unknown) {
+      nextOrderRef.current = null
+      setMovedOrder(null)
+      if (isCancel(failure)) return
+      toast.error(isAxiosError(failure) && failure.response?.status === 409
+        ? 'The playlist changed and was read again. Move the song once more.'
+        : parseApiError(failure, 'The songs could not be reordered.').message)
+    } finally {
+      storingRef.current = false
+    }
+  }
+
   const handlePlayAll = () => {
     if (tracks.length > 0) playTrack(tracks[0], tracks)
   }
@@ -219,6 +301,57 @@ export function PlaylistDetailPage() {
     if (!viewerPublicId) return
     leave.mutate({ publicId, userPublicId: viewerPublicId })
   }
+
+  const rows = songs.map((song, i) => {
+    const title = song.title || song.publicId || ''
+    const row = (
+      <SongItem
+        key={song.publicId}
+        role="listitem"
+        onClick={() => {
+          if (song.publicId) setSelectedItem({ type: 'song', publicId: song.publicId })
+          const selected = tracks.find((track) => track.publicId === song.publicId)
+          if (selected) playTrack(selected, tracks)
+        }}
+      >
+        <SongPosition>{(song.position ?? i) + 1}</SongPosition>
+        <SongInfo>
+          <SongTitleLine>
+            <SongTitle textRole="body-sm" text={title} language={song.albumLanguage} />
+            {song.available === false && <span> · Unavailable</span>}
+          </SongTitleLine>
+          {song.artistName
+            ? <SongArtist textRole="caption" text={song.artistName} element="p" />
+            : <UnknownArtist>Unknown artist</UnknownArtist>}
+        </SongInfo>
+        {song.length != null && (
+          <SongDuration>
+            {formatDuration(song.length)}
+          </SongDuration>
+        )}
+        {canEditSongs && song.publicId && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Remove ${title}`}
+            disabled={reorder.isPending || removeSong.isPending}
+            onClick={(event) => {
+              event.stopPropagation()
+              removeSong.mutate({ publicId, songId: song.publicId! })
+            }}
+          >
+            <X />
+          </Button>
+        )}
+      </SongItem>
+    )
+    if (!canEditSongs || !song.publicId) return row
+    return (
+      <SortableItem key={song.publicId} id={song.publicId} showHandle handleLabel={`Move ${title}`} disabled={removeSong.isPending}>
+        {row}
+      </SortableItem>
+    )
+  })
 
   return (
     <PageContainer>
@@ -254,34 +387,16 @@ export function PlaylistDetailPage() {
           </Button>
         )}
       </ActionRow>
-      <SongList>
-        {songs.map((song, i) => (
-          <SongItem
-            key={`${song.publicId}-${i}`}
-            onClick={() => {
-              if (song.publicId) setSelectedItem({ type: 'song', publicId: song.publicId })
-              const selected = tracks.find((track) => track.publicId === song.publicId)
-              if (selected) playTrack(selected, tracks)
-            }}
-          >
-            <SongPosition>{song.position ?? i + 1}</SongPosition>
-            <SongInfo>
-              <SongTitleLine>
-                <SongTitle textRole="body-sm" text={song.title || song.publicId || ''} language={song.albumLanguage} />
-                {song.available === false && <span> · Unavailable</span>}
-              </SongTitleLine>
-              {song.artistName
-                ? <SongArtist textRole="caption" text={song.artistName} element="p" />
-                : <UnknownArtist>Unknown artist</UnknownArtist>}
-            </SongInfo>
-            {song.length != null && (
-              <SongDuration>
-                {formatDuration(song.length)}
-              </SongDuration>
-            )}
-          </SongItem>
-        ))}
+      <SongList role="list" aria-label="Songs">
+        {canEditSongs
+          ? <SortableSongs items={songIds} onReorder={(order) => handleReorder(order.map(String))}>{rows}</SortableSongs>
+          : rows}
       </SongList>
+      {songs.length === 0 && (
+        <EmptyText>
+          {playlist.isSmart ? 'This smart playlist has no matching songs yet.' : 'This playlist has no songs yet.'}
+        </EmptyText>
+      )}
     </PageContainer>
   )
 }

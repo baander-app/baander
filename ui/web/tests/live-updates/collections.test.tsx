@@ -6,6 +6,7 @@ import { CountryPicker } from '@/features/radio/components/CountryPicker'
 import { StationBrowser } from '@/features/radio/components/StationBrowser'
 import { PlaylistsPage } from '@/features/playlist/pages/PlaylistsPage'
 import { PlaylistDetailPage } from '@/features/playlist/pages/PlaylistDetailPage'
+import { AddToPlaylistDialog } from '@/features/playlist/components/AddToPlaylistDialog'
 import { SharePlaylistDialog } from '@/features/playlist/components/SharePlaylistDialog'
 import { QueryClientProvider } from '@tanstack/react-query'
 import MockAdapter from 'axios-mock-adapter'
@@ -21,13 +22,13 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { OwnedQueryClient } from '@/shared/live/query-client'
 import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
 import { LiveCoordinatorContext } from '@/shared/live/context'
-import { advanceAuthorization, synchronizeOwnership } from '@/shared/live/ownership'
+import { advanceAuthorization, setAuthorityPending, synchronizeOwnership } from '@/shared/live/ownership'
 import type { LiveSnapshot } from '@/shared/live/recovery'
 import { playlistLiveDescriptors } from '@/features/playlist/live-descriptors'
 import { radioLiveDescriptors } from '@/features/radio/live-descriptors'
 import { catalogLiveDescriptors } from '@/features/catalog/live-descriptors'
 import { useGetPlaylistIndex, useGetPlaylistShow, useGetLyricsSearch } from '@/shared/api-client/gen/endpoints'
-import { usePostPlaylistStore, usePostPlaylistAddSong, usePatchPlaylistUpdate, useDeletePlaylistDestroy, useDeletePlaylistRemoveCollaborator } from '@/features/playlist/hooks/use-playlist-mutations'
+import { useAddSongsToPlaylist, usePostPlaylistStore, usePatchPlaylistUpdate, useDeletePlaylistDestroy, useDeletePlaylistRemoveCollaborator } from '@/features/playlist/hooks/use-playlist-mutations'
 import { useStations, useSubscriptions, useStarredStations, useStarStation, useUnstarStation } from '@/features/radio/hooks/use-radio-stations'
 import { useStarredStations as useCatalogStars } from '@/features/catalog/hooks/use-starred-stations'
 import { usePlayAlbum } from '@/features/catalog/hooks/use-play-album'
@@ -115,6 +116,45 @@ describe('personal collection freshness', () => {
     expect(http.history.get.filter(request => request.url === '/api/playlists/')).toHaveLength(1)
   })
 
+  // Creating a playlist changes the viewer's access. The live reset and the recovery that follows it
+  // each advance the authorization.
+  function changeAccess() {
+    setAuthorityPending(true)
+    advanceAuthorization()
+    setTimeout(advanceAuthorization, 20)
+    setTimeout(() => setAuthorityPending(false), 40)
+  }
+
+  it.each([
+    ['before the new playlist is answered', 0],
+    ['while its second song is added', 2],
+  ])('adds every song to a new playlist when the viewer’s access changes %s', async (_, changesAt) => {
+    http.onGet('/api/playlists/').reply(200, { data: [] })
+    http.onPost('/api/playlists/').reply(() => {
+      if (changesAt === 0) changeAccess()
+
+      return [201, { publicId: 'mix', name: 'Mix' }]
+    })
+    const added: string[] = []
+    http.onPost('/api/playlists/mix/songs').reply(request => {
+      added.push(JSON.parse(request.data).songId)
+      if (added.length === changesAt) changeAccess()
+
+      return [201, { data: { publicId: 'mix' } }]
+    })
+    const { client, wrapper: Wrapper } = setup()
+    stops.push(client.attach())
+    const onOpenChange = vi.fn()
+    render(<Wrapper><TestThemeProvider>
+      <AddToPlaylistDialog open onOpenChange={onOpenChange} songIds={['one', 'two', 'three']} />
+    </TestThemeProvider></Wrapper>)
+    fireEvent.change(await screen.findByPlaceholderText('New playlist name'), { target: { value: 'Mix' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(added).toEqual(['one', 'two', 'three'])
+    expect(screen.getByPlaceholderText('New playlist name')).toBeEnabled()
+  })
+
   it('waits for an initial held playlist read without claiming the playlist is missing', async () => {
     http.onGet('/api/playlists/mix').reply(200, { data: { publicId: 'mix', name: 'Available mix', songs: [] } })
     const { client, coordinator, wrapper: Wrapper } = setup()
@@ -151,7 +191,7 @@ describe('personal collection freshness', () => {
       index: useGetPlaylistIndex(),
       variant: useGetPlaylistIndex(undefined, { query: { queryKey: ['/api/playlists/', { filter: 'mounted' }] } }),
       detail: useGetPlaylistShow('mix'),
-      create: usePostPlaylistStore(), addSong: usePostPlaylistAddSong(), update: usePatchPlaylistUpdate(),
+      create: usePostPlaylistStore(), addSongs: useAddSongsToPlaylist(), update: usePatchPlaylistUpdate(),
       remove: useDeletePlaylistDestroy(), collaborator: useDeletePlaylistRemoveCollaborator(),
     }), { wrapper })
     await waitFor(() => expect(hook.result.current.detail.data?.data?.name).toBe('Before'))
@@ -160,7 +200,7 @@ describe('personal collection freshness', () => {
     await act(() => hook.result.current.update.mutateAsync({ publicId: 'mix', data: { name: 'Renamed' } }))
     await waitFor(() => expect(hook.result.current.detail.data?.data?.name).toBe('Renamed'))
     expect(hook.result.current.index.data?.data?.[0]?.name).toBe('Renamed')
-    await act(() => hook.result.current.addSong.mutateAsync({ publicId: 'mix', data: { songId: 'song' } }))
+    await act(() => hook.result.current.addSongs.mutateAsync({ publicId: 'mix', songIds: ['song'] }))
     await waitFor(() => expect(hook.result.current.detail.data?.data?.songCount).toBe(1))
     expect(hook.result.current.variant.data?.data?.[0]?.songCount).toBe(1)
     await act(() => hook.result.current.collaborator.mutateAsync({ publicId: 'mix', userPublicId: 'friend' }))

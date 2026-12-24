@@ -47,7 +47,7 @@ vi.mock('@/features/catalog/components/LyricsDialog', () => ({
 }))
 
 const { playlistIndex, love, toasts } = vi.hoisted(() => ({
-  playlistIndex: { rows: undefined as { publicId: string; name: string }[] | undefined },
+  playlistIndex: { rows: undefined as { publicId: string; name: string; isSmart?: boolean }[] | undefined },
   love: { getSongLoveState: vi.fn(), setSongLove: vi.fn(), deleteSongLove: vi.fn() },
   toasts: { error: vi.fn() },
 }))
@@ -58,7 +58,6 @@ vi.mock('@/features/playlist/hooks/use-playlist-index', () => ({
 
 vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
-  usePostPlaylistAddSong: () => ({ mutateAsync: vi.fn() }),
   ...love,
 }))
 
@@ -166,6 +165,21 @@ describe('SongContextMenu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Add to Playlist' }))
 
     expect(await screen.findByRole('menuitem', { name: 'Playlist 101' })).toBeInTheDocument()
+  })
+
+  it('leaves smart playlists out, whose songs follow from their rules', async () => {
+    playlistIndex.rows = [
+      { publicId: 'mix', name: 'Road trip', isSmart: false },
+      { publicId: 'rules', name: 'Loved lately', isSmart: true },
+    ]
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    await user.click(screen.getByRole('menuitem', { name: 'Add to Playlist' }))
+
+    expect(await screen.findByRole('menuitem', { name: 'Road trip' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Loved lately' })).not.toBeInTheDocument()
   })
 
   it('displays keyboard shortcut for Play', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import MockAdapter from 'axios-mock-adapter'
@@ -49,7 +49,8 @@ vi.mock('@/features/player/stores/player-store', () => ({
 }))
 
 vi.mock('@/features/playlist/components/AddToPlaylistDialog', () => ({
-  AddToPlaylistDialog: () => null,
+  AddToPlaylistDialog: ({ open, songIds }: { open: boolean; songIds: readonly string[] }) =>
+    open ? <div role="dialog">{songIds.join(' ')}</div> : null,
 }))
 
 const mockSetSelectedItem = vi.fn()
@@ -227,6 +228,23 @@ describe('AlbumContextMenu', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('/artists/artist-1')
   })
+  it('offers all songs of the album to a playlist, in track order', async () => {
+    api.onGet('/api/albums/album-1').reply(200, {
+      data: {
+        songs: ['first', 'second', 'third'].map((publicId) => ({ publicId, title: publicId, available: true })),
+      },
+    })
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger') })
+    await user.click(screen.getByRole('menuitem', { name: 'Add to Playlist' }))
+    // Moving the pointer closes the submenu here, where nothing has a layout.
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Choose Playlist…' }))
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('first second third')
+  })
+
   it('reads the album\'s Favorites state when the menu opens and adds it to Favorites', async () => {
     api.onPut(love).reply(200, { data: { albumPublicId: 'album-1', favorited: true } })
     const user = userEvent.setup()

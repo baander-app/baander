@@ -71,7 +71,7 @@ describe('usePlaylistIndex', () => {
   it('lets the add-to-playlist dialog find a playlist on the second page', async () => {
     render(
       <QueryClientProvider client={client()}>
-        <AddToPlaylistDialog open onOpenChange={vi.fn()} songId="song_1" />
+        <AddToPlaylistDialog open onOpenChange={vi.fn()} songIds={['song_1']} />
       </QueryClientProvider>,
     )
 

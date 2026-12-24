@@ -1,3 +1,5 @@
+import { isCancel } from 'axios'
+import { toast } from 'sonner'
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -10,7 +12,7 @@ import {
   ContextMenuShortcut,
 } from '@/shared/components/ui/context-menu'
 import { useContextActions, type ArtistContextMenuData } from '../../hooks/use-context-actions'
-import { usePlayArtist } from '../../hooks/use-play-artist'
+import { readArtistSongIds, usePlayArtist } from '../../hooks/use-play-artist'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useShortcutDisplay } from '@/shared/hooks/use-shortcut-display'
 import { FavoriteMenuItem } from './FavoriteMenuItem'
@@ -26,6 +28,14 @@ export function ArtistContextMenu({ artist, children }: ArtistContextMenuProps) 
   const { playArtist } = usePlayArtist()
   const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
   const setActiveTab = useContextPanelStore((s) => s.setActiveTab)
+
+  const handleAddToPlaylist = async () => {
+    try {
+      actions.addToPlaylist(await readArtistSongIds(artist.publicId))
+    } catch (failure: unknown) {
+      if (!isCancel(failure)) toast.error("The artist's songs could not be loaded.")
+    }
+  }
 
   return (
     <>
@@ -44,7 +54,7 @@ export function ArtistContextMenu({ artist, children }: ArtistContextMenuProps) 
           <ContextMenuSub>
             <ContextMenuSubTrigger>Add to Playlist</ContextMenuSubTrigger>
             <ContextMenuSubContent>
-              <ContextMenuItem>Choose Playlist…</ContextMenuItem>
+              <ContextMenuItem onClick={handleAddToPlaylist}>Choose Playlist…</ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuSub>
 

@@ -151,6 +151,8 @@ function SortableContainer({
     if (over && active.id !== over.id) {
       const oldIndex = items.indexOf(active.id);
       const newIndex = items.indexOf(over.id);
+      // An item can leave the list while it is dragged.
+      if (oldIndex === -1 || newIndex === -1) return;
       onReorder(arrayMove(items, oldIndex, newIndex));
     }
   }

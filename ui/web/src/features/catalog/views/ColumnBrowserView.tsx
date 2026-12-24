@@ -8,7 +8,6 @@ import { useColumnBrowser, type ColumnFocus } from '../hooks/use-column-browser'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useViewModeStore } from '../stores/view-mode-store'
-import { AddToPlaylistDialog } from '@/features/playlist/components/AddToPlaylistDialog'
 
 const PageContainer = styled.div`
   display: flex;
@@ -119,7 +118,6 @@ export function ColumnBrowserView() {
   const columnSplitPx = useViewModeStore((s) => s.columnSplitPx)
   const setColumnSplitPx = useViewModeStore((s) => s.setColumnSplitPx)
 
-  const [addToPlaylistSongId, setAddToPlaylistSongId] = useState<string | null>(null)
   const [focusedSongIndex, setFocusedSongIndex] = useState(0)
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -287,14 +285,6 @@ export function ColumnBrowserView() {
           />
         </SongListArea>
       </SongSection>
-
-      <AddToPlaylistDialog
-        open={!!addToPlaylistSongId}
-        onOpenChange={(open) => {
-          if (!open) setAddToPlaylistSongId(null)
-        }}
-        songId={addToPlaylistSongId ?? ''}
-      />
     </PageContainer>
   )
 }

@@ -1,5 +1,5 @@
-import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
-import { usePostPlaylistAddSong, usePostPlaylistStore } from '@/features/playlist/hooks/use-playlist-mutations'
+import { capturePrincipal, isCurrentOwnership } from '@/shared/live/ownership'
+import { useAddSongsToPlaylist, usePostPlaylistStore } from '@/features/playlist/hooks/use-playlist-mutations'
 import { useState } from 'react'
 import styled from 'styled-components'
 import {
@@ -69,6 +69,11 @@ const EmptyMessage = styled.p`
   color: var(--color-muted-foreground);
 `
 
+const Progress = styled.p`
+  ${textRole('body-sm')}
+  color: var(--color-muted-foreground);
+`
+
 const CreateRow = styled.div`
   display: flex;
   align-items: center;
@@ -80,15 +85,21 @@ const CreateRow = styled.div`
 interface AddToPlaylistDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  songId: string
+  /** The songs to add, in the order the playlist gets them. */
+  songIds: readonly string[]
 }
 
-export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylistDialogProps) {
+function songCount(count: number): string {
+  return count === 1 ? '1 song' : `${count} songs`
+}
+
+export function AddToPlaylistDialog({ open, onOpenChange, songIds }: AddToPlaylistDialogProps) {
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const { data, isPending: isLoading } = usePlaylistIndex({ enabled: open })
-  const addSong = usePostPlaylistAddSong()
+  const [added, setAdded] = useState(0)
+  const addSongs = useAddSongsToPlaylist()
   const createPlaylist = usePostPlaylistStore()
 
   const playlists = data?.data ?? []
@@ -97,22 +108,34 @@ export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylis
     : playlists
   const regularPlaylists = filtered.filter((p) => !p.isSmart)
 
+  const addTo = (publicId: string) => {
+    setAdded(0)
+    return addSongs.mutateAsync({
+      publicId,
+      songIds,
+      onAdded: setAdded,
+    })
+  }
+
   const handleAdd = async (playlistPublicId: string) => {
-    const owner = captureOwnership()
+    const owner = capturePrincipal()
     try {
-      await addSong.mutateAsync({ publicId: playlistPublicId, data: { songId } })
+      await addTo(playlistPublicId)
       if (!isCurrentOwnership(owner)) return
-      toast.success('Added to playlist')
+      toast.success(songIds.length === 1 ? 'Added to playlist' : `${songCount(songIds.length)} added to playlist`)
       onOpenChange(false)
     } catch (failure: unknown) {
       if (!isCurrentOwnership(owner)) return
-      toast.error(parseApiError(failure, 'Failed to add song to playlist').message)
+      toast.error(parseApiError(failure, 'Failed to add songs to playlist').message)
     }
   }
 
+  const busy = creating || addSongs.isPending
+
   const handleCreateAndAdd = async () => {
-    if (!newName.trim()) return
-    const owner = captureOwnership()
+    if (!newName.trim() || busy) return
+    const owner = capturePrincipal()
+    let created = false
     setCreating(true)
     try {
       const result = await createPlaylist.mutateAsync({
@@ -127,15 +150,21 @@ export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylis
       if (!isCurrentOwnership(owner)) return
       const newPlaylistId = result.publicId
       if (newPlaylistId) {
-        await addSong.mutateAsync({ publicId: newPlaylistId, data: { songId } })
+        created = true
+        await addTo(newPlaylistId)
         if (!isCurrentOwnership(owner)) return
-        toast.success(<>Created &quot;<ContentText textRole="body-sm" text={newName.trim()} />&quot; and added song</>)
+        toast.success(<>Created &quot;<ContentText textRole="body-sm" text={newName.trim()} />&quot; and added {songCount(songIds.length)}</>)
       }
       setNewName('')
       onOpenChange(false)
     } catch (failure: unknown) {
       if (!isCurrentOwnership(owner)) return
-      toast.error(parseApiError(failure, 'Failed to create playlist').message)
+      if (!created) {
+        toast.error(parseApiError(failure, 'Failed to create playlist').message)
+        return
+      }
+      toast.error(<>Created &quot;<ContentText textRole="body-sm" text={newName.trim()} />&quot;, but not every song was added. Choose it in the list to try again.</>)
+      setNewName('')
     } finally {
       if (isCurrentOwnership(owner)) setCreating(false)
     }
@@ -146,7 +175,10 @@ export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylis
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add to Playlist</DialogTitle>
-          <DialogDescription>Choose an existing playlist or create a new one.</DialogDescription>
+          <DialogDescription>
+            {songIds.length > 1 && `${songCount(songIds.length)}. `}
+            Choose an existing playlist or create a new one.
+          </DialogDescription>
         </DialogHeader>
 
         <ContentWrapper>
@@ -171,6 +203,7 @@ export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylis
                   <PlaylistButton
                     key={playlist.publicId}
                     type="button"
+                    disabled={busy}
                     onClick={() => handleAdd(playlist.publicId)}
                   >
                     <ContentText textRole="body" text={playlist.name} />
@@ -178,6 +211,10 @@ export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylis
                 ))}
               </PlaylistList>
             </ScrollArea>
+          )}
+
+          {addSongs.isPending && songIds.length > 1 && (
+            <Progress role="status">Adding songs: {added} of {songIds.length}…</Progress>
           )}
 
           <CreateRow>
@@ -189,12 +226,12 @@ export function AddToPlaylistDialog({ open, onOpenChange, songId }: AddToPlaylis
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleCreateAndAdd()
               }}
-              disabled={creating}
+              disabled={busy}
             />
             <Button
               size="sm"
               onClick={handleCreateAndAdd}
-              disabled={!newName.trim() || creating}
+              disabled={!newName.trim() || busy}
             >
               <Plus size={14} />
               Create
