@@ -129,7 +129,9 @@ struct BaanderClientTests {
         let socket = try #require(services.network.socket)
         socket.events.opened()
         try await until("the registration") { services.network.sent.contains { $0.contains("session.endpoint") } }
-        #expect(services.network.sent.contains { $0.contains("Living room") && $0.contains(#""capabilities":[]"#) })
+        let device = try #require(services.network.requests.first { $0.url.hasSuffix("/api/devices") })
+        #expect(String(decoding: device.body, as: UTF8.self).contains(#""name":"Living room""#))
+        #expect(services.network.sent.contains { $0.contains(#""capabilities":[]"#) && !$0.contains("Living room") })
 
         var states = client.watch("playback", as: Playing.self).makeAsyncIterator()
         #expect(try await states.next() == Playing(kind: "", title: "", playing: false, remote: false))
