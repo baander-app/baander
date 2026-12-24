@@ -121,6 +121,23 @@ final class RegisterUserHandlerTest extends TestCase
         $this->assertSame([], $this->delivered);
     }
 
+    /** Another account takes the address after the first look and commits while this one waits for the address's lock. */
+    public function testAnAddressTakenWhileWaitingForItsLockNotifiesItsOwner(): void
+    {
+        $owner = User::register(new Email('test@baander.app'), 'owner-hash', 'Owner');
+        $this->userRepository->method('lockEmail')->willReturnCallback(function () use ($owner): void {
+            $this->assertTrue($this->active, 'The address is locked inside the transaction.');
+            $this->existingOwner = $owner;
+        });
+
+        ($this->handler())(new RegisterUserCommand(new Email('test@baander.app'), 'Alice', 'password123'));
+
+        $this->assertSame([$owner], $this->noticed);
+        $this->assertSame([], $this->saved);
+        $this->assertSame([], $this->issued);
+        $this->assertSame([], $this->delivered);
+    }
+
     public function testANewAddressNotifiesNobody(): void
     {
         ($this->handler())(new RegisterUserCommand(new Email('test@baander.app'), 'Alice', 'password123'));

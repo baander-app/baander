@@ -38,11 +38,6 @@ final class UserService implements UserPortInterface
         return $this->userRepository->findByUuid($uuid);
     }
 
-    public function existsWithEmail(Email $email): bool
-    {
-        return $this->userRepository->existsWithEmail($email);
-    }
-
     public function delete(Uuid $id): void
     {
         $this->userRepository->delete($id);

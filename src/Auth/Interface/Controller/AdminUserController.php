@@ -20,7 +20,6 @@ use App\Auth\Application\Command\User\SetUserRolesCommand;
 use App\Auth\Application\DTO\UserPage;
 use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
-use App\Auth\Application\Port\UserPortInterface;
 use App\Auth\Application\Query\User\ListUsersQuery;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Interface\Request\Admin\AdminAssignRolesRequest;
@@ -65,7 +64,6 @@ final class AdminUserController
     private const string OWN_CREDENTIALS_REFUSAL = 'An administrator cannot change their own email address, password or TOTP through the admin API.';
 
     public function __construct(
-        private readonly UserPortInterface $userService,
         private readonly UserLookup $userLookup,
         private readonly MessageBusInterface $commandBus,
         private readonly Security $security,
@@ -226,15 +224,9 @@ final class AdminUserController
             return $this->forbidden('Admins may create users with ROLE_USER only, and only while admin.can_create_users is on.');
         }
 
-        $email = new Email($request->email);
-
-        if ($this->userService->existsWithEmail($email)) {
-            return $this->errorResponse('This email address is already in use.', Response::HTTP_CONFLICT);
-        }
-
         // The same use case as app:user:create, so both seed default preferences and announce the user.
         $user = $this->dispatch(new CreateUserCommand(
-            email: $email,
+            email: new Email($request->email),
             name: $request->name,
             plainPassword: $request->password,
             roles: $request->roles,

@@ -21,8 +21,6 @@ interface UserPortInterface
 
     public function findByUuid(Uuid $uuid): ?User;
 
-    public function existsWithEmail(Email $email): bool;
-
     /**
      * @return list<User>
      */

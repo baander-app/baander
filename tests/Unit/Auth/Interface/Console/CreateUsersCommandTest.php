@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Auth\Interface\Console;
 
 use App\Auth\Application\Command\User\CreateUserCommand;
+use App\Auth\Application\Exception\EmailAddressInUseException;
 use App\Auth\Interface\Console\CreateUsersCommand;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 final class CreateUsersCommandTest extends TestCase
@@ -56,6 +58,18 @@ final class CreateUsersCommandTest extends TestCase
                 ];
             }, $dispatched),
         );
+    }
+
+    public function testAnAccountThatExistsIsSkipped(): void
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(
+            static fn (object $message): never => throw new HandlerFailedException(new Envelope($message), [EmailAddressInUseException::create()]),
+        );
+        $tester = new CommandTester(new CreateUsersCommand($bus, 'dev', false));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([], ['interactive' => false]));
+        self::assertStringContainsString('User exists: user@baander.test', $tester->getDisplay());
     }
 
     public function testProdKernelWithoutDevelopmentInstanceMarkerCreatesNoUsers(): void

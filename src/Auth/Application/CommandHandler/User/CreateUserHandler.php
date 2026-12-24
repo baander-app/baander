@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Application\CommandHandler\User;
 
 use App\Auth\Application\Command\User\CreateUserCommand;
+use App\Auth\Application\Exception\EmailAddressInUseException;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Domain\Event\UserCreatedByOperator;
 use App\Auth\Domain\Model\User;
@@ -29,6 +30,10 @@ final class CreateUserHandler
     ) {
     }
 
+    /**
+     * @throws EmailAddressInUseException when another account uses the address
+     * @throws InvalidArgumentException   for a role that does not exist
+     */
     #[AsMessageHandler]
     public function __invoke(CreateUserCommand $command): User
     {
@@ -42,10 +47,6 @@ final class CreateUserHandler
             }
         }
 
-        if ($this->userRepository->existsWithEmail($command->getEmail())) {
-            throw new \RuntimeException('A user with this email already exists.');
-        }
-
         $hashedPassword = $this->passwordHasher->hash($command->getPlainPassword());
         $user = User::createByOperator(
             $command->getEmail(),
@@ -55,6 +56,10 @@ final class CreateUserHandler
         );
 
         return $this->transaction->run(function () use ($user, $command): User {
+            $this->userRepository->lockEmail($command->getEmail());
+            if ($this->userRepository->existsWithEmail($command->getEmail())) {
+                throw EmailAddressInUseException::create();
+            }
             $this->userRepository->save($user);
 
             $this->bus->dispatch(new SeedDefaultPreferencesCommand(

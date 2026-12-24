@@ -56,6 +56,8 @@ Three callers use it:
 
 Operator changes (`PATCH /api/admin/users/{publicId}`, `app:user:change-email`) do not use the issuer. They dispatch `ChangeEmailCommand`, which writes the new address as verified, drops a pending change and tells the old address.
 
+Every change that gives an account an address takes that address's lock first, so two accounts cannot pass the check for one address together: `UserRepositoryInterface::lockEmail()` is a transaction-level advisory lock on the address, taken after the user's row lock where the account exists already. `RegisterUserHandler`, `CreateUserHandler`, `ChangeEmailHandler` and `VerifyEmailHandler` check the address under it. The one that waited is refused like any request for a used address: a registration tells the owner instead, an operator's request answers `409`, and a link answers `400` and drops the pending change.
+
 `MarkEmailVerifiedHandler` serves `POST /api/admin/users/{publicId}/verify-email` and `app:user:mark-email-verified`. It verifies the current address on the operator's word and leaves a pending change alone; that change still takes effect only through its own link.
 
 Redemption and resend requests share the per-IP limit `auth_email_verification_ip`, which answers `429` with `Retry-After`.

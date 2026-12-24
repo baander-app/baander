@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Auth\Interface\Console;
 
 use App\Auth\Application\Command\User\CreateUserCommand as CreateUserMessage;
+use App\Auth\Application\Exception\EmailAddressInUseException;
 use App\Auth\Domain\Model\User;
 use App\Auth\Interface\Console\CreateUserCommand;
 use App\Auth\Interface\Resource\AdminUserResource;
@@ -18,7 +19,6 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
-use RuntimeException;
 
 final class CreateUserCommandTest extends TestCase
 {
@@ -225,7 +225,7 @@ final class CreateUserCommandTest extends TestCase
     public function testDuplicateEmail(): void
     {
         $this->commandBus->method('dispatch')->willThrowException(
-            new RuntimeException('A user with this email already exists.'),
+            EmailAddressInUseException::create(),
         );
 
         $tester = new CommandTester($this->createCommandWithStream("password123\n"));
@@ -236,7 +236,7 @@ final class CreateUserCommandTest extends TestCase
         ], ['interactive' => false]);
 
         $this->assertSame(Command::FAILURE, $tester->getStatusCode());
-        $this->assertStringContainsString('already exists', $tester->getDisplay());
+        $this->assertStringContainsString('already in use', $tester->getDisplay());
     }
 
     public function testInvalidRole(): void

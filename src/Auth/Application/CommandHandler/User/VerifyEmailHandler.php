@@ -119,6 +119,7 @@ final readonly class VerifyEmailHandler
                 return false;
             }
 
+            $this->userRepository->lockEmail($address);
             if ($this->userRepository->existsWithEmail($address)) {
                 if (!$user->isDisabled()) {
                     $user->discardPendingEmail();

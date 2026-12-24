@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Auth\Application\CommandHandler;
 
 use App\Auth\Application\Command\User\CreateUserCommand;
 use App\Auth\Application\CommandHandler\User\CreateUserHandler;
+use App\Auth\Application\Exception\EmailAddressInUseException;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Domain\Event\UserCreatedByOperator;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -93,8 +94,7 @@ final class CreateUserHandlerTest extends TestCase
         $email = new Email('test@baander.app');
         $this->userRepository->expects($this->once())->method('existsWithEmail')->with($email)->willReturn(true);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('already exists');
+        $this->expectException(EmailAddressInUseException::class);
 
         ($this->handler)(new CreateUserCommand($email, 'Alice', 'password123', ['ROLE_USER']));
     }

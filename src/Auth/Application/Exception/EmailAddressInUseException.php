@@ -6,7 +6,7 @@ namespace App\Auth\Application\Exception;
 
 use App\Shared\Application\Exception\ConflictException;
 
-/** An email change named an address that another account already uses; HTTP answers 409 and console commands fail. */
+/** A new account or an email change named an address that another account already uses; HTTP answers 409 and console commands fail. */
 final class EmailAddressInUseException extends ConflictException
 {
     public static function create(): self

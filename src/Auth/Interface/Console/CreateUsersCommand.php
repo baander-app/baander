@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Auth\Interface\Console;
 
 use App\Auth\Application\Command\User\CreateUserCommand;
+use App\Auth\Application\Exception\EmailAddressInUseException;
+use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Interface\Console\TerminalText;
 use Baander\Core\EnvironmentVariable;
@@ -79,7 +81,7 @@ final class CreateUsersCommand extends Command
                 ));
                 $io->text(sprintf('<info>✓</info> Created user: %s', $user['email']));
             } catch (\RuntimeException $e) {
-                if (str_contains($e->getMessage(), 'already exists')) {
+                if (HandlerFailure::cause($e) instanceof EmailAddressInUseException) {
                     $io->text(sprintf('<comment>•</comment> User exists: %s', $user['email']));
                 } else {
                     $io->error(sprintf('Failed to create user %s: %s', $user['email'], TerminalText::clean($e->getMessage())));

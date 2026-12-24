@@ -25,6 +25,7 @@ final class UserRepository implements UserRepositoryInterface
      */
     private const string SUPER_ADMIN_REMOVAL_LOCK_KEY = 'super-admin-removals';
     private const int SUPER_ADMIN_REMOVAL_LOCK_SEED = 20261122141800;
+    private const int EMAIL_LOCK_SEED = 20261224035000;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -99,6 +100,21 @@ final class UserRepository implements UserRepositoryInterface
     public function existsWithEmail(Email $email): bool
     {
         return $this->findEntityByEmail($email) !== null;
+    }
+
+    public function lockEmail(Email $email): void
+    {
+        $connection = $this->entityManager->getConnection();
+        if (!$connection->isTransactionActive()) {
+            // Outside a transaction the lock would end with its own statement and serialize nothing.
+            throw new \LogicException('Lock an email address inside the transaction that takes it.');
+        }
+
+        // Email keeps addresses in lower case, so spellings the CITEXT index holds equal share the lock.
+        $connection->executeQuery(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:email, ' . self::EMAIL_LOCK_SEED . '))',
+            ['email' => $email->toString()],
+        )->free();
     }
 
     public function delete(Uuid $id): void

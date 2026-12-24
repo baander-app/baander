@@ -30,6 +30,16 @@ interface UserRepositoryInterface
     public function existsWithEmail(Email $email): bool;
 
     /**
+     * Takes the lock on an email address, which every account that is about to take the address
+     * holds from before existsWithEmail() or findByEmail() until its transaction ends. Those reads
+     * then see the account of a writer the lock waited for. A transaction that also locks its
+     * user's row locks the row first.
+     *
+     * @throws \LogicException outside a transaction
+     */
+    public function lockEmail(Email $email): void;
+
+    /**
      * @return list<User>
      */
     public function findAll(?string $roleFilter = null, ?bool $disabledFilter = null, int $limit = 50, int $offset = 0): array;

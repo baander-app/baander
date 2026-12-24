@@ -19,6 +19,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Marks a user's current address verified on an operator's word, as redeeming its link would.
  * A pending email change is left alone: it still takes effect only through its own link.
  * Marking a verified address succeeds without change.
+ *
+ * The user is looked up before the transaction, so an unknown one is reported at once, and decided
+ * on again as read under its row's lock: an address its own link verified meanwhile is not
+ * announced twice.
  */
 final readonly class MarkEmailVerifiedHandler
 {
@@ -38,19 +42,21 @@ final readonly class MarkEmailVerifiedHandler
     #[AsMessageHandler]
     public function __invoke(MarkEmailVerifiedCommand $command): User
     {
-        $user = $this->userLookup->byIdentifier($command->identifier);
-        $email = $user->getEmail();
-        // An account without an address, a guest's, has nothing to verify.
-        if ($user->isEmailVerified() || $email === null) {
-            return $user;
-        }
+        $userId = $this->userLookup->byIdentifier($command->identifier)->getId();
 
-        $this->transaction->run(function () use ($user, $email): void {
+        return $this->transaction->run(function () use ($userId, $command): User {
+            $user = $this->userRepository->lockAndFind($userId) ?? throw UserNotFoundException::forIdentifier($command->identifier);
+            $email = $user->getEmail();
+            // An account without an address, a guest's, has nothing to verify.
+            if ($user->isEmailVerified() || $email === null) {
+                return $user;
+            }
+
             $user->verifyEmail();
             $this->userRepository->save($user);
-            $this->eventDispatcher->dispatch(new EmailVerified(userId: $user->getId(), email: Email::fromString($email)));
-        });
+            $this->eventDispatcher->dispatch(new EmailVerified(userId: $userId, email: Email::fromString($email)));
 
-        return $user;
+            return $user;
+        });
     }
 }

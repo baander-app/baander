@@ -59,6 +59,7 @@ final readonly class ChangeEmailHandler
                 if ($previous !== null && $email->equals($previous)) {
                     return [$locked, null];
                 }
+                $this->userRepository->lockEmail($email);
                 if ($this->userRepository->existsWithEmail($email)) {
                     throw EmailAddressInUseException::create();
                 }

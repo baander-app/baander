@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Application\CommandHandler\User;
 
 use App\Auth\Application\Command\User\RegisterUserCommand;
+use App\Auth\Application\DTO\IssuedEmailVerificationToken;
 use App\Auth\Application\Exception\RegistrationClosedException;
 use App\Auth\Application\Port\PasswordHasherInterface;
 use App\Auth\Application\Port\RegistrationAttemptNoticeInterface;
@@ -64,10 +65,8 @@ final class RegisterUserHandler
         $hashedAt = $this->clock->now();
 
         try {
-            $owner = $this->userRepository->findByEmail($command->getEmail());
-            if ($owner === null) {
-                $this->createAccount($command, $hashedPassword);
-            } else {
+            $owner = $this->userRepository->findByEmail($command->getEmail()) ?? $this->createAccount($command, $hashedPassword);
+            if ($owner !== null) {
                 $this->registrationAttemptNotice->deliver($owner);
             }
         } finally {
@@ -75,11 +74,17 @@ final class RegisterUserHandler
         }
     }
 
-    private function createAccount(RegisterUserCommand $command, string $hashedPassword): void
+    /** @return User|null the account that took the address while this one waited for its lock; null once the new account is stored */
+    private function createAccount(RegisterUserCommand $command, string $hashedPassword): ?User
     {
         $user = User::register($command->getEmail(), $hashedPassword, $command->getName());
 
-        $issued = $this->transaction->run(function () use ($user, $command) {
+        $result = $this->transaction->run(function () use ($user, $command): User|IssuedEmailVerificationToken|null {
+            $this->userRepository->lockEmail($command->getEmail());
+            $owner = $this->userRepository->findByEmail($command->getEmail());
+            if ($owner !== null) {
+                return $owner;
+            }
             $this->userRepository->save($user);
 
             // Stored only when it differs from the server default, so a user whose browser
@@ -105,9 +110,15 @@ final class RegisterUserHandler
             return $issued;
         });
 
+        if ($result instanceof User) {
+            return $result;
+        }
+
         // After the commit, so a rolled-back registration never emails a link. A delivery
         // failure is logged by the delivery and does not fail the registration.
-        $this->emailVerification->deliver($user, $issued);
+        $this->emailVerification->deliver($user, $result);
+
+        return null;
     }
 
     /**
