@@ -144,8 +144,10 @@ composer-unused: ## Shows unused packages by scanning and comparing package name
 source-docs:
 	./phpDocumentor.phar
 
-docs: ## Generate the documentation site from source code and docs-book/ in this preview
-	@make exec-bash cmd="php bin/console app:generate-docs"
+docs: ## Generate the documentation site from source code and docs-book/ in this preview, into docs/html/
+	@make exec-bash cmd="php bin/console app:generate-docs --output-dir=var/docs-html"
+	@mkdir -p docs/html
+	@$(DEV_ENVIRONMENT) exec $(DEV_TARGET) -- tar -cC var/docs-html . | tar -xC docs/html
 
 WEBSITE_PORT ?= 4177
 
