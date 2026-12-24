@@ -39,7 +39,7 @@ final class RegistrationLanguageTest extends TestCase
             'i18n.default_language' => $serverDefault,
             UserManagementSettingDefinitions::REGISTRATION_OPEN => true,
         ]);
-        $server = ['CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '198.51.100.' . random_int(1, 254)];
+        $server = ['CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254))];
         if ($acceptLanguage !== null) {
             $server['HTTP_ACCEPT_LANGUAGE'] = $acceptLanguage;
         }

@@ -76,7 +76,7 @@ final class ApiLanguageTest extends TestCase
         $this->client->request('POST', '/api/auth/password/reset-request', server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT_LANGUAGE' => 'th',
-            'REMOTE_ADDR' => '198.51.100.' . random_int(1, 254),
+            'REMOTE_ADDR' => sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254)),
         ], content: json_encode(['email' => 'nobody-' . bin2hex(random_bytes(4)) . '@baander.app'], JSON_THROW_ON_ERROR));
 
         self::assertSame(
