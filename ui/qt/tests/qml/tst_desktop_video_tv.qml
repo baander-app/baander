@@ -431,6 +431,27 @@ TestCase {
         verify(page.episodeRepeater.itemAt(0).menu.isWatched);
     }
 
+    PointerShape { id: pointer }
+
+    /** What the window shows with the pointer over the middle of `item`. */
+    function pointerOver(item) {
+        mouseMove(item, item.width / 2 - 1, item.height / 2);
+        mouseMove(item, item.width / 2, item.height / 2);
+        return pointer.over(item);
+    }
+
+    function test_the_right_click_areas_leave_the_buttons_their_hand() {
+        const page = openSeries({ watched: false, position: 750 });
+        waitForRendering(page);
+        const row = page.episodeRepeater.itemAt(0);
+        for (const name of ["seriesEpisodePlay-0", "seriesEpisodeDetails-0", "seriesEpisodeMenu-0"]) {
+            tryVerify(() => pointerOver(findChild(row, name)) === Qt.PointingHandCursor, 1000, name);
+        }
+        const play = findChild(row, "seriesEpisodePlay-0");
+        mouseClick(play, play.width / 2, play.height / 2, Qt.RightButton);
+        tryVerify(() => row.menu.menu !== null && row.menu.menu.opened, 1000, "also over a button");
+    }
+
     function test_a_row_shows_how_far_its_episode_was_watched() {
         const page = openSeries({ watched: false, position: 750 });
         const bar = findChild(page.episodeRepeater.itemAt(0), "seriesEpisodeProgress-0");

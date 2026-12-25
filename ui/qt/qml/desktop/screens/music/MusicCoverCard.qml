@@ -77,7 +77,6 @@ FocusScope {
         anchors.fill: parent
         kind: root.selectKind
         publicId: root.selectId
-        cursorShape: Qt.PointingHandCursor
         onActivated: root.activate()
         onPlayRequested: itemContextMenu.play(root.contextKind, root.contextItem)
         onMenuRequested: (x, y) => {

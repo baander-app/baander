@@ -335,7 +335,8 @@ FocusScope {
                         id: episodeHeaderContextArea
                         anchors.fill: parent
                         acceptedButtons: Qt.RightButton
-                        z: 100
+                        // Below the buttons, which leave this one to it and show a hand.
+                        z: -1
                         onPressed: function(mouse) {
                             if (mouse.button !== Qt.RightButton) return;
                             videoMenu.openAt(episodeHeaderArea, mouse.x, mouse.y);

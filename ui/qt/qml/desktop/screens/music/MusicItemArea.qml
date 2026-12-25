@@ -23,7 +23,7 @@ MouseArea {
 
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     hoverEnabled: true
-    cursorShape: root.selectable ? Qt.ArrowCursor : Qt.PointingHandCursor
+    cursorShape: Qt.PointingHandCursor
 
     onPressed: mouse => {
         root.parent.forceActiveFocus();

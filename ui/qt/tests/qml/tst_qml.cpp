@@ -1,6 +1,7 @@
 #include "desktop/desktop_files.h"
 #include "facts.h"
 #include "playback/audio_settings.h"
+#include "pointer_shape.h"
 #include "screen_reader.h"
 #include "scripted_client.h"
 #include "typography/fonts.h"
@@ -35,6 +36,7 @@ public slots:
         qmlRegisterType<baander::desktop::test::ScriptedClient>("Baander.Test", 1, 0, "ScriptedClient");
         qmlRegisterType<baander::desktop::test::Facts>("Baander.Test", 1, 0, "Facts");
         qmlRegisterType<baander::desktop::test::ScreenReader>("Baander.Test", 1, 0, "ScreenReader");
+        qmlRegisterType<baander::desktop::test::PointerShape>("Baander.Test", 1, 0, "PointerShape");
     }
 };
 

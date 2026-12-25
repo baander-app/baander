@@ -177,7 +177,7 @@ qt_add_executable(tst_fonts typography/tst_fonts.cpp)
 target_link_libraries(tst_fonts PRIVATE typographycore Qt6::Test Qt6::Gui)
 add_test(NAME tst_fonts COMMAND tst_fonts)
 
-qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/screen_reader.h qml/scripted_client.cpp qml/scripted_client.h
+qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/pointer_shape.h qml/screen_reader.h qml/scripted_client.cpp qml/scripted_client.h
     qml/scripted_downloads.cpp qml/scripted_downloads.h)
 target_link_libraries(tst_qml PRIVATE playback desktop typographycore themeplugin typographyplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
 # The key of the client core's own tests signs the requests of ScriptedClient.

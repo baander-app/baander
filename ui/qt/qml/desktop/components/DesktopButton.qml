@@ -206,6 +206,8 @@ FocusScope {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
         enabled: root.rightClickEnabled
+        // It lies over the other area, whose hand its own arrow would hide.
+        cursorShape: mouse.cursorShape
         z: 1001
         onPressed: function(mouse) {
             if (mouse.button !== Qt.RightButton) return;

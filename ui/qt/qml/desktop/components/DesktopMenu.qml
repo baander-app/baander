@@ -390,6 +390,7 @@ DesktopPopup {
                     anchors.fill: parent
                     enabled: parent.parent.isEnabled
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onEntered: {
                         ListView.view.currentIndex = index
                         if (parent.parent.isSubmenuList) {

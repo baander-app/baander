@@ -66,6 +66,11 @@ Item {
             root.committed(value)
         }
 
+        HoverHandler {
+            enabled: root.enabled
+            cursorShape: Qt.PointingHandCursor
+        }
+
         PointHandler {
             id: pointer
             property bool canceled: false

@@ -253,6 +253,7 @@ FocusScope {
                         id: itemMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectIndex(index)
                     }
                 }

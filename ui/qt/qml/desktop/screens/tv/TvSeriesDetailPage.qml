@@ -362,7 +362,8 @@ FocusScope {
                         id: seriesHeaderContextArea
                         anchors.fill: parent
                         acceptedButtons: Qt.RightButton
-                        z: 100
+                        // Below the buttons, which leave this one to it and show a hand.
+                        z: -1
                         onPressed: function(mouse) {
                             if (mouse.button !== Qt.RightButton) return;
                             seriesWatchMenuItem.openAt(seriesHeaderArea, mouse.x, mouse.y);
@@ -683,7 +684,7 @@ FocusScope {
                                 MouseArea {
                                     anchors.fill: parent
                                     acceptedButtons: Qt.RightButton
-                                    z: 100
+                                    z: -1
                                     onPressed: function(mouse) {
                                         titleButton.forceActiveFocus();
                                         episodeMenu.openAt(episodeRow, mouse.x, mouse.y);

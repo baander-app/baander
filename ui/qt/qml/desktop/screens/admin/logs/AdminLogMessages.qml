@@ -204,6 +204,7 @@ Rectangle {
 
             MouseArea {
                 anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     list.forceActiveFocus()
                     root.select(row.index)

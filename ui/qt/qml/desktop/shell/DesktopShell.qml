@@ -477,14 +477,18 @@ FocusScope {
         onActivated: root.toggleFullScreen()
     }
 
-    MouseArea {
+    // Over everything, because the panel takes every button. A MouseArea here would show its arrow in place of every hand.
+    Item {
         anchors.fill: parent
         z: 3000
-        acceptedButtons: Qt.BackButton | Qt.ForwardButton
-        enabled: !root.covered
-        onClicked: mouse => {
-            if (mouse.button === Qt.BackButton) root.back();
-            else root.forward();
+
+        TapHandler {
+            acceptedButtons: Qt.BackButton | Qt.ForwardButton
+            enabled: !root.covered
+            onTapped: (point, button) => {
+                if (button === Qt.BackButton) root.back();
+                else root.forward();
+            }
         }
     }
 

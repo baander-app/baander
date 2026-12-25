@@ -739,6 +739,15 @@ TestCase {
         compare(activated.count, 1);
     }
 
+    PointerShape { id: pointer }
+
+    /** What the window shows with the pointer over the middle of `item`. */
+    function pointerOver(item) {
+        mouseMove(item, item.width / 2 - 1, item.height / 2);
+        mouseMove(item, item.width / 2, item.height / 2);
+        return pointer.over(item);
+    }
+
     function test_track_row_and_cover_card_open_menus_on_right_click() {
         const api = createApi({
             "GET /api/user/songs/loved/state": ok(envelope({ song1: false })),
@@ -754,11 +763,15 @@ TestCase {
         });
         wait(0);
         compare(host.row.contextMenu.item, null, "a long list would make a menu for every row");
+        tryVerify(() => pointerOver(host.row) === Qt.PointingHandCursor);
+        tryVerify(() => pointerOver(host.cover) === Qt.PointingHandCursor);
         compare(host.cover.contextMenu.item, null);
 
         mouseClick(host.row, host.row.width / 2, 20, Qt.RightButton);
         wait(0);
         compare(host.row.contextMenu.item.menu.opened, true);
+        const entries = host.row.contextMenu.item.menu.listView;
+        tryVerify(() => entries.itemAtIndex(0) !== null && pointerOver(entries.itemAtIndex(0)) === Qt.PointingHandCursor);
         host.row.contextMenu.item.menu.close();
         wait(0);
 

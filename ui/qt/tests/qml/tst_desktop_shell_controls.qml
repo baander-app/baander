@@ -316,6 +316,28 @@ TestCase {
         compare(f.shell.sidebar.searchInput.input.text, "");
     }
 
+    PointerShape { id: pointer }
+
+    /** What the window shows with the pointer over the middle of `item`. */
+    function pointerOver(item) {
+        mouseMove(item, item.width / 2 - 1, item.height / 2);
+        mouseMove(item, item.width / 2, item.height / 2);
+        return pointer.over(item);
+    }
+
+    function test_what_can_be_clicked_shows_a_hand() {
+        const f = createShell();
+        const shell = f.shell;
+        waitForRendering(shell);
+        const bar = shell.nowPlayingBar;
+        shell.notify("The server is away.", "error");
+        const toast = findChild(shell.toasts, "desktopToast");
+        waitForItemPolished(toast.parent);
+        const items = [findChild(shell.sidebar, "desktopFooter-settings"), bar.volumeButton, bar.volumeSlider, toast.closeButton];
+        for (const item of items) tryVerify(() => pointerOver(item) === Qt.PointingHandCursor, 1000, String(item));
+        tryVerify(() => pointerOver(bar.titleText) === Qt.ArrowCursor, 1000, "a text is no link");
+    }
+
     function test_f6_goes_round_the_parts_of_the_window_and_comes_back() {
         const f = createShell();
         const shell = f.shell;
