@@ -6,6 +6,7 @@ namespace App\Shared\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
+use Baander\Core\ContainerLogs;
 use Baander\Core\EnvironmentVariable;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -198,6 +199,7 @@ final readonly class DeploymentContainerRecipe
             'container', 'create', '--pull=never', '--name', RegisteredDeploymentStart::containerName($this->namespace, $this->bootId, $this->unit),
             '--network', $this->network, '--oom-score-adj', (string) $this->oomScoreAdj,
             '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cgroupns', 'private', '--restart', 'no',
+            ...ContainerLogs::createArguments(),
             ...$this->deviceArguments(),
             '--label', 'app.baander.worker.namespace=' . $this->namespace,
             '--label', 'app.baander.worker.boot-id=' . $this->bootId, '--label', 'app.baander.worker.role=' . $this->unit->value,

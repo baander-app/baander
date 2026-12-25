@@ -6,6 +6,7 @@ namespace Baander\Deployment\Presets;
 
 use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Target;
+use Baander\Core\ContainerLogs;
 use Baander\Core\EnvironmentVariable;
 use Baander\Deployment\Database\Pooler;
 use Baander\Deployment\Observability\LogCollection;
@@ -17,12 +18,6 @@ final class Renderer
     public const string POSTGRES_CONFIG_PATH = '/etc/baander/postgresql.conf';
     /** The service that answers searches for servers on the local network. */
     public const string LAN_DISCOVERY = 'lan-discovery';
-
-    /**
-     * Docker's local log driver with five files of 50 MB, so each container's output stays
-     * bounded on the host. It is not a container limit: it bounds the daemon's log files.
-     */
-    public const array LOGGING = ['driver' => 'local', 'options' => ['max-size' => '50m', 'max-file' => '5']];
 
     /**
      * OpenTelemetry export stays off unless the configuration's environment sets a collector. The
@@ -170,7 +165,7 @@ final class Renderer
             $services['log-agent']['depends_on'][LogCollection::PROXY_SERVICE] = ['condition' => 'service_started'];
         }
         foreach ($services as &$service) {
-            $service['logging'] = self::LOGGING;
+            $service['logging'] = ContainerLogs::compose();
         }
         unset($service);
         $volumes = [];
