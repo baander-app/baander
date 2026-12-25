@@ -16,6 +16,9 @@ final class FlacReaderTest extends TestCase
     private FlacReader $reader;
     private LoggerInterface&Stub $logger;
 
+    /** @var list<string> The files of this test; other processes keep theirs in the same directory. */
+    private array $files = [];
+
     protected function setUp(): void
     {
         $this->logger = $this->createStub(LoggerInterface::class);
@@ -309,13 +312,14 @@ final class FlacReaderTest extends TestCase
     {
         $path = sys_get_temp_dir() . '/flac_' . uniqid() . '.flac';
         file_put_contents($path, $content);
+        $this->files[] = $path;
 
         return $path;
     }
 
     protected function tearDown(): void
     {
-        foreach (glob(sys_get_temp_dir() . '/flac_*.flac') as $file) {
+        foreach ($this->files as $file) {
             @unlink($file);
         }
     }
