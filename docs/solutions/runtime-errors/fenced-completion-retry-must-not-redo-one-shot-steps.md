@@ -113,4 +113,4 @@ The loop that waits for the `accepted` observation (`:106-118`) observes only an
 
 - [A heartbeat checked against a clock read before it looks as if it came from the future](heartbeat-checked-against-an-earlier-clock-reading-looks-future.md): another defect the same load proof found on the same branch, with a different mechanism.
 - [Work queued on a Swoole task must expire](../architecture-patterns/state-set-when-work-is-queued-on-swoole-task-must-expire.md): claim fencing from the holder's side, where a refused write means the claim was taken over. Here the fence also refuses writes for an ordinary concurrent revision.
-- [Load proof at the default slots](../../../docs-book/part-2-developer-guide/testing.md#load-proof-at-the-default-slots): the run that exposed the defect.
+- [Load proof at the default slots](../../../docs-book/part-2-developer-guide/testing/media-capacity.md#load-proof-at-the-default-slots): the run that exposed the defect.

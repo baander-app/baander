@@ -84,5 +84,5 @@ Taking `max($now, clock())` after the file read restores the intended meaning. A
 
 - [Work queued on a Swoole task must expire](../architecture-patterns/state-set-when-work-is-queued-on-swoole-task-must-expire.md): a different clock lesson. Lease expiry there is measured on one shared database clock so every process agrees.
 - [Health checks run in a Messenger consumer cannot see outages that stop it](../architecture-patterns/health-checks-run-in-a-messenger-consumer-cannot-see-outages-that-stop-it.md): the consumer heartbeat, a separate heartbeat with past-staleness bounds only.
-- [Background work, operator guide](../../../docs-book/part-1-operator-guide/background-work.md): a peer failure starts a worker drain.
-- [Load proof at the default slots](../../../docs-book/part-2-developer-guide/testing.md#load-proof-at-the-default-slots): the run that exposed the defect.
+- [Background work, operator guide](../../../docs-book/part-1-operator-guide/workers/background-work.md): a peer failure starts a worker drain.
+- [Load proof at the default slots](../../../docs-book/part-2-developer-guide/testing/media-capacity.md#load-proof-at-the-default-slots): the run that exposed the defect.

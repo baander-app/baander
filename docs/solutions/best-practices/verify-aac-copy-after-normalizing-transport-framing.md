@@ -88,4 +88,4 @@ requirement that arbitrary ADTS files reproduce identical headers.
 ## Related
 
 - [AAC transport vocabulary](../../../CONCEPTS.md#aac-transport)
-- [Backend and media verification](../../../docs-book/part-2-developer-guide/testing.md)
+- [Backend and media verification](../../../docs-book/part-2-developer-guide/testing/media-and-playback.md)

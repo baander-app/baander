@@ -191,4 +191,4 @@ After the fix, the native lane ran 911 tests OK on the Debian 13 images on
 
 - [Selected video endpoint](../../../CONCEPTS.md#selected-video-endpoint)
 - [Verify AAC stream copy after normalizing transport framing](verify-aac-copy-after-normalizing-transport-framing.md)
-- [Backend and media verification](../../../docs-book/part-2-developer-guide/testing.md)
+- [Backend and media verification](../../../docs-book/part-2-developer-guide/testing/media-and-playback.md)

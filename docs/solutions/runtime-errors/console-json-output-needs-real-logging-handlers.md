@@ -35,7 +35,7 @@ Capturing the live `app:library:list --json` process separately showed exit stat
 zero, empty stderr, and stdout containing a Messenger INFO record followed by `[]`.
 The application had no libraries yet; an empty catalog was a valid response.
 The consumer decodes the entire stdout string and wraps decoding failures in that
-error ([Libraries.php](../../../packages/baander-tooling/src/Development/Libraries.php), lines 27–47).
+error ([Libraries.php](../../../packages/baander-dev-environment/src/Runtime/Libraries.php), lines 36–54).
 
 ## What Didn't Work
 

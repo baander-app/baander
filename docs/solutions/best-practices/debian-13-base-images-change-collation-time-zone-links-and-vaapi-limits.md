@@ -74,7 +74,7 @@ on the database as a whole and need the owner's rights, and the pooler serves th
 application's roles in transaction mode (`docker/postgres/pooler/pgbouncer.ini:24`).
 A fresh volume is initialized under 2.41 and needs nothing. The operator procedure,
 including the managed-preset variant, is in
-[Moving to the Debian 13 images](../../../docs-book/part-1-operator-guide/upgrading.md#moving-to-the-debian-13-images).
+[Moving to the Debian 13 images](../../../docs-book/part-1-operator-guide/maintenance/debian-13-upgrade.md#moving-to-the-debian-13-images).
 
 The warning and the procedure come from commit `0bfede0d8` and this branch's
 analysis of the glibc change. The session that made the change did not capture
@@ -128,7 +128,7 @@ which commit `9765de531` records: 20-second `h264_vaapi` and `hevc_vaapi` encode
 on the RX 9070 XT produced bit-identical output (decoded MD5) with the default
 profile and with `seccomp=unconfined`. The default profile stays, and no
 capability is added; see
-[Hardware Acceleration](../../../docs-book/part-1-operator-guide/transcoding.md#hardware-acceleration).
+[Hardware Acceleration](../../../docs-book/part-1-operator-guide/media/hardware-acceleration.md#hardware-acceleration).
 
 ## Why This Matters
 
@@ -178,9 +178,9 @@ sprintf('nullsrc=s=%dx%d:d=0.1', $tier->width, $tier->height)
 
 - [End movie audio at a stated video end and read the average frame rate across FFmpeg upgrades](ffmpeg-major-upgrades-break-shortest-and-guessed-frame-rates.md):
   the FFmpeg 5.1 to 7.1 changes from the same image move.
-- [Moving to the Debian 13 images](../../../docs-book/part-1-operator-guide/upgrading.md#moving-to-the-debian-13-images):
+- [Moving to the Debian 13 images](../../../docs-book/part-1-operator-guide/maintenance/debian-13-upgrade.md#moving-to-the-debian-13-images):
   the operator procedure for existing data volumes.
-- [Hardware Acceleration](../../../docs-book/part-1-operator-guide/transcoding.md#hardware-acceleration):
+- [Hardware Acceleration](../../../docs-book/part-1-operator-guide/media/hardware-acceleration.md#hardware-acceleration):
   hardware encoder configuration, the test encode and the seccomp finding.
 - The configurable media capacity plan, retired and readable with
   `git show b9a67726f:docs/plans/2026-11-03-1905-feat-configurable-media-capacity-plan.md`: why the
