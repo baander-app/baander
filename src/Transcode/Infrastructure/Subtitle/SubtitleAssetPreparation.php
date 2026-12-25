@@ -133,6 +133,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
                 'sidecar' => $sidecar,
                 'streamIndex' => $asset->streamIndex,
                 'origin' => $sidecar ? null : $asset->source->sourceTimestampOrigin,
+                'start' => $sidecar ? null : $asset->source->sourceTimestampOrigin ?? $asset->source->containerStartTime,
                 'alongside' => $alongside,
             ], JSON_THROW_ON_ERROR);
             // Persist the leases before dispatch: another request must never queue the same producer.

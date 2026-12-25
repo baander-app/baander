@@ -6,6 +6,7 @@ namespace App\Transcode\Infrastructure\Subtitle;
 
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
+use App\Transcode\Infrastructure\FFmpeg\ListedSubtitleExtraction;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
@@ -16,6 +17,12 @@ final readonly class SubtitleAssetWorker
     public const int LONGEST_SECONDS = 3000;
 
     private const int SHORTEST_SECONDS = 120;
+
+    /**
+     * For reading the blocks a film's index lists, and again for FFmpeg. With two such readings before the
+     * longest extraction a message still ends within the hour.
+     */
+    private const int LISTED_SECONDS = 120;
 
     /** What a slow disk or a network share reads in a second: a Matroska stream's cues lie all along the file. */
     private const int SLOWEST_READ = 10_000_000;
@@ -51,6 +58,8 @@ final readonly class SubtitleAssetWorker
             return '';
         }
         $alongside = self::lease($data['alongside'] ?? []);
+        $selected = ['streamIndex' => $data['streamIndex'], 'format' => $data['format'], 'temporary' => $temporary];
+        $listed = false;
         try {
             if (!self::sourceUnchanged($data, $source)) {
                 throw new \RuntimeException('The authorized subtitle source changed.');
@@ -63,6 +72,9 @@ final readonly class SubtitleAssetWorker
                 if (!copy($source, $temporary)) {
                     throw new \RuntimeException('Unable to copy WebVTT sidecar.');
                 }
+                $result = ['code' => 0, 'error' => ''];
+            } elseif ($this->extractListed($data, [$selected])) {
+                $listed = true;
                 $result = ['code' => 0, 'error' => ''];
             } else {
                 $continue = static function () use ($temporary, $data, $source): bool {
@@ -103,6 +115,11 @@ final readonly class SubtitleAssetWorker
             if (!self::publish($temporary, $output, $data['format'])) {
                 throw new \RuntimeException('Subtitle output failed validation.');
             }
+            if ($listed) {
+                // Someone waits for the selected track, which now has its name. The others follow; one whose
+                // blocks the index does not list is read from the whole film when somebody selects it.
+                $this->extractListed($data, $alongside);
+            }
             foreach ($alongside as $other) {
                 self::publish($other['temporary'], $other['path'], $other['format']);
             }
@@ -122,6 +139,30 @@ final readonly class SubtitleAssetWorker
                 @unlink($source);
             }
         }
+    }
+
+    /**
+     * Writes text tracks without reading the video whole, where its index lists their blocks.
+     *
+     * @param array<string, mixed> $data
+     * @param list<array{streamIndex: int, format: string, temporary: string, ...}> $outputs
+     */
+    private function extractListed(array $data, array $outputs): bool
+    {
+        $start = $data['start'] ?? null;
+        if ($start === null || $data['sidecar'] || $data['format'] === 'font') {
+            return false;
+        }
+        $deadline = hrtime(true) + self::LISTED_SECONDS * 1_000_000_000;
+
+        return ListedSubtitleExtraction::extract(
+            $data['source'],
+            array_map(static fn (array $output): array => ['streamIndex' => $output['streamIndex'], 'format' => $output['format'], 'path' => $output['temporary']], $outputs),
+            $start,
+            $this->ffmpegPath,
+            self::LISTED_SECONDS,
+            static fn (): bool => hrtime(true) < $deadline && self::sourceUnchanged($data, $data['source']),
+        );
     }
 
     /**

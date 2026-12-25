@@ -16,6 +16,7 @@ use App\Transcode\Application\Exception\OfflineEncodeFailedException;
 use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
+use App\Transcode\Infrastructure\FFmpeg\ListedSubtitleExtraction;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
 use RuntimeException;
@@ -26,12 +27,12 @@ use Symfony\Component\Filesystem\Filesystem;
  * on the file's timeline, and the subtitle drawn into the picture as an ASS script with the source's
  * fonts, or as a copy of its image stream.
  *
- * One pass over the source extracts every embedded stream, because subtitle packets lie all along the
- * file. The streams keep the source's timestamps: FFmpeg would otherwise move a stream whose first cue
- * lies before the source's start time, and count an MPEG stream's from its first cue. The pass runs in
- * the download's own media child, not through the prepared assets playback uses: each of those takes a
- * pass of its own on the message queue. The codecs, the timestamp origin and the limits are theirs. A file takes its name when it is complete, so a stopped pass
- * starts again and a resume extracts only what is missing.
+ * The embedded streams of a Matroska source come from the blocks its index lists. Otherwise one pass over
+ * the source extracts them all, because subtitle packets lie all along the file. The streams keep the source's timestamps: FFmpeg would otherwise move a stream whose first cue
+ * lies before the source's start time, and count an MPEG stream's from its first cue. The
+ * extraction runs in the download's own media child, not through the prepared assets playback uses, which
+ * wait on the message queue. The codecs, the timestamp origin and the limits are theirs. A file takes its
+ * name when it is complete, so a stopped extraction starts again and a resume extracts only what is missing.
  *
  * @phpstan-import-type ColourTags from DownloadBurnIn
  */
@@ -121,7 +122,7 @@ final readonly class DownloadSubtitles
     }
 
     /**
-     * The pass that writes the missing embedded streams under temporary names.
+     * Writes the missing embedded streams under temporary names.
      *
      * @param array<string, array{VideoSubtitleAsset, string}> $missing the subtitles to write with their formats, by path
      * @param callable(): bool $continue
@@ -135,6 +136,17 @@ final readonly class DownloadSubtitles
             }
         }
         if ($streams === []) {
+            return;
+        }
+        $listed = !$video->source->isDisc() && ListedSubtitleExtraction::extract(
+            $video->source->path,
+            $streams,
+            0.0,
+            $this->ffmpegPath,
+            self::TIMEOUT_SECONDS,
+            $continue(...),
+        );
+        if ($listed) {
             return;
         }
         $command = FFmpegArguments::subtitleAssetsExtraction($video->source, $streams, 0.0, $this->ffmpegPath);

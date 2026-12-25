@@ -26,7 +26,7 @@ class EncodedSession
 {
 public:
     static constexpr milliseconds kPollInterval{500};
-    /** While a worker reads the whole film for the subtitle that the picture will hold. */
+    /** While a worker prepares the subtitle that the picture will hold. */
     static constexpr milliseconds kSubtitlePollInterval{2000};
     /** For the first playable segments, after an open and after each move. Preparing a subtitle does not count. */
     static constexpr milliseconds kReadyTimeout{90'000};

@@ -210,8 +210,10 @@ preceding audio needed after a seek, and retains endpoint padding and trimming.
 The subtitle adapter applies each correction to saved original cue times and
 reconciles cues that arrive later.
 
-A text track inside a video is read out of the file when a player first selects it, and
-a worker reads the whole film for it. Until the track is ready, its address answers `503`
+A text track inside a video is read out of the file when a player first selects it. A
+worker reads only the subtitle blocks of a Matroska film whose
+[cue index lists them](../contexts/transcode.md#ffmpeg), which takes seconds, and any other
+film whole, which can take many minutes. Until the track is ready, its address answers `503`
 with the reason `subtitle_preparation_pending`. The web player and the client core ask
 again every second, and every five seconds after the first thirty waits, for as long as
 the answer names that reason. Any other `503` is asked again up to 30 times and then

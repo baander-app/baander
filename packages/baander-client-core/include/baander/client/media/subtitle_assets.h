@@ -43,9 +43,9 @@ inline constexpr std::string_view kSubtitleChanged = "subtitle_changed";
 /**
  * Reads one subtitle and its fonts, one after the other: each is signed for the member and then read
  * from its signed address without credentials. The server answers 503 while a worker prepares a file,
- * and signing and reading start over. A worker has to read a whole film for its subtitle, which can take
- * many minutes, so there is no limit while the server says that it prepares the file; after any other 503
- * they start over until the attempts are used up.
+ * and signing and reading start over. A worker may have to read the whole film for its subtitle, which
+ * can take many minutes, so there is no limit while the server says that it prepares the file; after any
+ * other 503 they start over until the attempts are used up.
  */
 class SubtitleAssetLoader
 {

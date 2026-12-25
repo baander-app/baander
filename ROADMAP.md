@@ -599,9 +599,11 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   the disc menu too, and downloads refuse it. The owner's two discs hold none. A DVD on
   which every title jumps still lists its longest one as the movie, and **Play** then ends
   at the first jump.
-- **Subtitles of a very large video.** Playback extracts a film's text tracks when the
-  first one is selected, and reads a Matroska film whole for them. A stream that has a
-  track drawn into its picture starts only after that, which can take minutes.
+- **Subtitles of a very large video.** A Matroska film whose index lists no subtitle
+  blocks, such as one made with MakeMKV, is read whole when its first text track is
+  selected. A stream that has a text track drawn into its picture starts only after that,
+  which can take minutes. The reading of listed blocks was timed on an NVMe disk, also with
+  its reads limited to 120 a second, but not on a hard disk.
 - **The member's list.** `GET /api/downloads` answers with every download the member ever
   made, ended ones included, and has no pages. The Qt client matches the whole list with
   the files on the device, so pages need another way to ask about those files.

@@ -83,6 +83,8 @@ final class FFmpegArguments
      *
      * @param non-empty-list<array{streamIndex: int, format: string, path: string}> $assets each with the format
      *        `vtt`, `ass`, `font` or `copy`
+     * @param ?float $sourceTimestampOrigin the source time the subtitles count from; null for the first
+     *        timestamp FFmpeg finds, which may lie before zero
      * @return non-empty-list<string>
      */
     public static function subtitleAssetsExtraction(VideoSourceInput $source, array $assets, ?float $sourceTimestampOrigin = null, string $ffmpegPath = '/usr/bin/ffmpeg'): array
@@ -94,7 +96,7 @@ final class FFmpegArguments
             array_push($arguments, '-dump_attachment:' . $font['streamIndex'], $font['path']);
         }
         if ($streams !== [] && $sourceTimestampOrigin !== null) {
-            if (!is_finite($sourceTimestampOrigin) || $sourceTimestampOrigin < 0.0) {
+            if (!is_finite($sourceTimestampOrigin)) {
                 throw new \InvalidArgumentException('Invalid subtitle timestamp origin.');
             }
             array_push($arguments, '-copyts', '-itsoffset', sprintf('%.6f', -$sourceTimestampOrigin));

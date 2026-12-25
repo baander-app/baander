@@ -190,8 +190,8 @@ export function createSubtitleRenderer(
     })
   }
   /**
-   * A worker reads a whole film for its subtitles, which can take many minutes, so there is no limit
-   * while the server says that it prepares the file. onSlow is called when that takes a few seconds.
+   * A worker may have to read the whole film for its subtitles, which can take many minutes, so there
+   * is no limit while the server says that it prepares the file. onSlow is called when that takes a few seconds.
    */
   const signedBytes = async (
     videoId: string,

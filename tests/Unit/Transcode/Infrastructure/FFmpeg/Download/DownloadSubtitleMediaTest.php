@@ -123,10 +123,10 @@ final class DownloadSubtitleMediaTest extends TestCase
         $inventory = $this->fixtureInventory($video, $source);
         $request = $this->encodeRequest($video, $source, ['subtitles' => ['ass'], 'burnInSubtitle' => 'hdmv_pgs_subtitle']);
         $passes = [];
-        $errors = ['Native execution deadline exceeded.'];
+        $errors = array_fill(0, 2, 'Native execution deadline exceeded.');
         ProcessExecutor::configureNativeExecution(new ScriptedNativeExecution(static function (string $arguments) use (&$passes, &$errors, $request): ?string {
-            if (str_contains($arguments, $request->workDirectory . '/subtitle-') && str_contains($arguments, 'source.mkv') && !str_contains($arguments, 'chunk-')) {
-                $passes[] = substr_count($arguments, '.part');
+            if (str_contains($arguments, $request->workDirectory . '/subtitle-') && preg_match('/source\.mkv|\.part\.input/', $arguments) === 1 && !str_contains($arguments, 'chunk-')) {
+                $passes[] = (str_contains($arguments, 'source.mkv') ? 'film' : 'index') . ' ' . preg_match_all('/\.part(?!\.input)/', $arguments);
 
                 return array_shift($errors);
             }
@@ -138,12 +138,12 @@ final class DownloadSubtitleMediaTest extends TestCase
         self::assertEncodeFails(OfflineEncodeError::RunTimeExceeded, $encode);
         self::assertSame([], glob($request->workDirectory . '/subtitle-*'), 'A pass that did not finish leaves nothing a resume could take for a subtitle.');
         $encode();
-        self::assertSame([2, 2], $passes, 'One pass reads both streams.');
+        self::assertSame(['index 2', 'film 2', 'index 2'], $passes, 'One pass reads both streams, and the film is read whole only when its index led to nothing.');
         $encode();
-        self::assertSame([2, 2], $passes, 'Finished subtitles are not read again.');
+        self::assertCount(3, $passes, 'Finished subtitles are not read again.');
         unlink(glob($request->workDirectory . '/subtitle-*.vtt')[0]);
         $encode();
-        self::assertSame([2, 2, 1], $passes);
+        self::assertSame(['index 2', 'film 2', 'index 2', 'index 1'], $passes);
     }
 
     public function testASubtitleLeavesTheChunksHashAloneUntilItIsDrawn(): void
