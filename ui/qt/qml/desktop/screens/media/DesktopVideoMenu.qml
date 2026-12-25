@@ -2,7 +2,7 @@ import QtQuick
 import Baander.Desktop.Components
 
 /**
- * The action menu of one movie or episode: play or resume, details, party entries, watched,
+ * The action menu of one movie or episode: play or resume, start over, details, party entries, watched,
  * downloads, and for a movie Favorites and collections. Cards, list rows and detail pages place one
  * and open it with `openAt()`. `changed` follows every saved change, so the owner can read its data
  * again.
@@ -28,6 +28,7 @@ Item {
      * They carry no icon: the menu already has the three the design language allows.
      */
     property var extraEntries: []
+    property int submenuWidth: 200
 
     /** Reads whether a movie is a favorite from the start, and not only once the menu has been opened. */
     property bool showsFavorite: false
@@ -76,6 +77,7 @@ Item {
         const writable = root.titleId.length > 0 && !root.busy;
         const list = [{ id: "play", label: root.resumable ? "Resume" : "Play", icon: "play",
                         enabled: root.playable }];
+        if (root.resumable) list.push({ id: "startOver", label: "Start over", enabled: root.playable });
         if (root.showOpenDetails) list.push({ id: "open", label: "Open details" });
         list.push(...partyHelper.menuEntries());
         if (!root.watchedKnown || !root.isWatched) {
@@ -168,6 +170,7 @@ Item {
 
     function trigger(id) {
         if (id === "play") root.play();
+        else if (id === "startOver") root.playFrom(0);
         else if (id === "open") root.openDetails();
         else if (id === "watched" || id === "unwatched") root.markWatched(id === "watched");
         else if (id === "favorite" || id === "unfavorite") root.setFavorite(id === "favorite");
@@ -216,6 +219,7 @@ Item {
         objectName: "videoMenu"
         accessibleName: root.title
         width: 220
+        submenuWidth: root.submenuWidth
         model: root.entries
         onTriggered: function(id) { root.trigger(id); }
     }

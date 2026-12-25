@@ -5,7 +5,7 @@ import Baander.Desktop.Components
 /**
  * Web-like left navigation sidebar: logo, notifications bell, global search, media-type
  * switcher, navigation from the default or saved web sidebar schemas per media type, the items
- * played last, pinned footer links, and an optional collapsed state.
+ * played last, pinned footer links, and a collapsed state that shows every entry as an icon.
  */
 Rectangle {
     id: root
@@ -58,7 +58,7 @@ Rectangle {
     readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.badgeCount : 0
     readonly property var footerItems: {
         if (root.adminMode) {
-            return [{ key: "backToApp", label: "Back to app", icon: "chevron-left", showIcon: true, action: "backToApp" }];
+            return [{ key: "backToApp", label: "Back to app", icon: "chevron-left", alwaysIcon: true, action: "backToApp" }];
         }
         const items = [
             { key: "partyRooms", label: "Party rooms", icon: "party", route: "/party/rooms" },
@@ -371,12 +371,14 @@ Rectangle {
 
                     delegate: DesktopIconButton {
                         id: mediaItem
+                        readonly property real slot: (mediaSelectorBox.width - 16) / mediaRepeater.count
                         readonly property string media: String(modelData)
                         readonly property string mediaLabel: sidebarModel.labelForMedia(media)
                         objectName: "desktopMedia" + media.charAt(0).toUpperCase() + media.slice(1)
-                        x: root.collapsed ? Math.round((mediaSelectorBox.width - width) / 2) : 12 + index * 31
+                        x: root.collapsed ? Math.round((mediaSelectorBox.width - width) / 2)
+                            : Math.round(8 + index * slot + 4)
                         y: root.collapsed ? 4 + index * 28 : 10
-                        width: root.collapsed ? 24 : 28
+                        width: root.collapsed ? 24 : Math.round(slot - 8)
                         height: root.collapsed ? 24 : 28
                         size: root.collapsed ? "iconXs" : "iconSm"
                         iconOnly: true
@@ -563,8 +565,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: root.collapsed ? 0 : footerFlow.implicitHeight + 16
-        visible: !root.collapsed
+        height: footerFlow.implicitHeight + 16
         color: "transparent"
 
         Rectangle {
@@ -578,9 +579,9 @@ Rectangle {
         Flow {
             id: footerFlow
             objectName: "desktopFooterFlow"
-            x: 8
+            x: root.collapsed ? 4 : 8
             y: 8
-            width: parent.width - 16
+            width: parent.width - 2 * x
             spacing: 1
 
             Repeater {
@@ -590,24 +591,35 @@ Rectangle {
                 delegate: DesktopButton {
                     id: footerButton
                     readonly property var entry: modelData
+                    readonly property bool active: entry.route !== undefined && root.router !== null
+                        && root.routeMatches(entry.route, root.router.path)
                     objectName: "desktopFooter-" + entry.key
-                    width: implicitWidth
-                    height: 24
+                    width: root.collapsed ? footerFlow.width : implicitWidth
+                    height: root.collapsed ? 28 : 24
                     size: "sm"
                     variant: "ghost"
+                    twoState: entry.route !== undefined
+                    checked: active
                     typeRoleOverride: DesktopTheme.text.caption
-                    fontWeightOverride: DesktopTheme.font.weightRegular
-                    foregroundOverride: footerButton.hovered
-                        ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
-                    iconName: entry.showIcon === true && entry.icon !== undefined ? String(entry.icon) : ""
+                    fontWeightOverride: active ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
+                    foregroundOverride: active ? null
+                        : (footerButton.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
+                    iconName: root.collapsed || entry.alwaysIcon === true ? entry.icon : ""
                     text: String(entry.label)
+                    iconOnly: root.collapsed
                     alignment: Text.AlignLeft
-                    horizontalPaddingOverride: 3
+                    horizontalPaddingOverride: root.collapsed ? -1 : 3
                     onClicked: {
                         if (entry.action === "switchMode") root.switchToTvRequested();
                         else if (entry.action === "backToApp") root.navigate(root.router
                             ? root.router.routeForMedia(root.router.mediaMode) : "/music");
                         else root.navigate(entry.route);
+                    }
+
+                    DesktopTooltip {
+                        target: footerButton
+                        shown: root.collapsed && footerButton.hovered
+                        text: footerButton.text
                     }
                 }
             }

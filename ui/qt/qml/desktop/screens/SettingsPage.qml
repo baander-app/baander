@@ -85,25 +85,10 @@ FocusScope {
             width: Math.min(672, Math.max(0, scroll.availableWidth - 48))
             spacing: 24
 
-            Column {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 4
-
-                DesktopText {
-                    width: parent.width
-                    text: "Settings"
-                    typeRole: DesktopTheme.text.title
-                    color: DesktopTheme.color.foreground
-                }
-
-                DesktopText {
-                    width: parent.width
-                    text: "Appearance, playback, account and application settings."
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.mutedForeground
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
-                }
+                title: "Settings"
+                subtitle: "Appearance, playback, account and application settings."
             }
 
             // Audio

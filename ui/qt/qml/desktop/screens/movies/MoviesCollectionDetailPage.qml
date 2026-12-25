@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -151,37 +150,18 @@ FocusScope {
         ready: !root.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            RowLayout {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 10
-
-                DesktopText {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    text: root.displayTitle
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
-                    elide: Text.ElideRight
-                }
-
-                DesktopText {
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: text.length > 0
-                    text: root.countText
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.mutedForeground
-                    elide: Text.ElideRight
-                }
+                title: root.displayTitle
+                subtitle: root.countText
 
                 DesktopButton {
                     objectName: "collectionAllLink"
-                    Layout.alignment: Qt.AlignVCenter
                     text: "All collections"
                     variant: "link"
                     size: "sm"

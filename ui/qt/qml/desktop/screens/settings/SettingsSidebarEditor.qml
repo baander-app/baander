@@ -57,13 +57,15 @@ Column {
         id: helper
     }
 
+    ClientRead {
+        id: typesRead
+        client: root.client
+        name: "library.mediaTypes"
+    }
+
     function mediaOptions() {
-        const list = []
-        for (let i = 0; i < helper.mediaTypes.length; ++i) {
-            const value = helper.mediaTypes[i]
-            list.push({ label: helper.labelForMedia(value), value: value })
-        }
-        return list
+        const types = typesRead.value ? typesRead.value.types : []
+        return types.map(type => ({ label: helper.labelForMedia(type), value: type }))
     }
 
     function sectionOptions() {

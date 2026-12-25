@@ -88,15 +88,14 @@ FocusScope {
         ready: !root.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            DesktopText {
-                text: "Movie genres"
-                typeRole: DesktopTheme.text.hero
-                color: DesktopTheme.color.foreground
+            DesktopPageHeader {
+                width: parent.width
+                title: "Movie genres"
             }
 
             MediaStateView {

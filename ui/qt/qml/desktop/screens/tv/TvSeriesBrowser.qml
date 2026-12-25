@@ -147,27 +147,20 @@ FocusScope {
         ready: !root.loading && !continueRowItem.loading && !upNextRowItem.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
-            spacing: 18
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
+            spacing: DesktopTheme.layout.sectionGap
 
-            DesktopText {
-                text: root.heading
-                typeRole: DesktopTheme.text.hero
-                color: DesktopTheme.color.foreground
-            }
-
-            Flow {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 10
+                title: root.heading
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "tvSearchField"
-                    width: Math.min(320, parent.width)
-                    label: "Search TV shows"
-                    placeholderText: "Show name"
+                    width: 240
+                    placeholderText: "Search TV shows…"
                     onAccepted: root.applySearch()
                 }
 
@@ -176,18 +169,17 @@ FocusScope {
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"
-                    size: "sm"
                     onClicked: root.applySearch()
                 }
 
                 DesktopComboBox {
                     id: libraryComboItem
                     objectName: "tvLibraryCombo"
-                    width: Math.min(220, parent.width)
-                    label: "Library"
+                    accessibleName: "Library"
+                    width: 200
                     options: root.libraryOptions
                     value: root.library
-                    onOptionSelected: function(value) { root.selectLibrary(value); }
+                    onOptionSelected: value => root.selectLibrary(value)
                 }
             }
 

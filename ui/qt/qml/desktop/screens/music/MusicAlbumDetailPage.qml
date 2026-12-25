@@ -27,7 +27,7 @@ FocusScope {
     readonly property string artistName: String(page.album.artistName || "")
     readonly property string firstArtistId: page.artists.length > 0 ? String(page.artists[0].publicId || "") : ""
     readonly property string artworkUrl: String(page.album.artworkUrl || "")
-    readonly property string metaLine: [page.artistName, page.album.year, page.album.type, page.album.label, page.album.language]
+    readonly property string metaLine: [page.firstArtistId.length > 0 ? "" : page.artistName, page.album.year, page.album.type, page.album.label, page.album.language]
         .filter(part => part).join(" · ")
     readonly property bool playable: page.album.playable === true
     readonly property bool isAdmin: page.auth !== null && page.auth.isAdmin === true
@@ -44,7 +44,6 @@ FocusScope {
     readonly property alias stateView: stateView
     readonly property alias contentScroll: contentScroll
     readonly property alias trackRepeater: trackRepeater
-    readonly property alias addDialog: addDialog
 
     function param(name) {
         return page.params && page.params[name] !== undefined ? String(page.params[name]) : "";
@@ -86,13 +85,6 @@ FocusScope {
         parameters: ({ publicId: page.publicId })
     }
 
-    MusicAddToPlaylistDialog {
-        id: addDialog
-        client: page.client
-        auth: page.auth
-        onAdded: (playlistPublicId, playlistName) => DesktopToasts.success("Added to " + playlistName + ".")
-    }
-
     Rectangle {
         anchors.fill: parent
         color: DesktopTheme.color.background
@@ -116,12 +108,16 @@ FocusScope {
         spacing: 12
         visible: !stateView.visible
 
-        MusicPageHeader {
+        DesktopPageHeader {
             id: header
             width: parent.width
             backVisible: true
+            artworkIcon: "albums"
+            artworkSource: page.artworkUrl
             title: page.albumTitle
+            linkText: page.firstArtistId.length > 0 ? page.artistName : ""
             subtitle: page.metaLine
+            onLinkRequested: page.router.navigate("/music/artists/" + encodeURIComponent(page.firstArtistId))
             onBackRequested: page.goBack()
             onMenuRequested: (x, y) => headerMenu.openFor(x, y, "album", page.album)
 
@@ -164,16 +160,6 @@ FocusScope {
                 size: "sm"
                 variant: "ghost"
                 onClicked: page.factsShown = !page.factsShown
-            }
-
-            DesktopButton {
-                objectName: "musicAlbumEdit"
-                visible: page.isAdmin
-                text: "Edit"
-                iconName: "edit"
-                size: "sm"
-                variant: "outline"
-                onClicked: DesktopSelection.edit("album", page.publicId)
             }
 
             DesktopIconButton {
@@ -229,53 +215,6 @@ FocusScope {
             spacing: 16
             bottomPadding: 24
 
-            Row {
-                width: parent.width
-                spacing: 20
-
-                DesktopArtwork {
-                    id: cover
-                    objectName: "musicAlbumArtwork"
-                    width: 208
-                    height: 208
-                    radius: DesktopTheme.radius.lg
-                    source: page.artworkUrl
-                    iconName: "albums"
-                    iconSize: 46
-                }
-
-                Column {
-                    width: Math.max(120, parent.width - 228)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-
-                    DesktopText {
-                        width: parent.width
-                        text: page.albumTitle
-                        typeRole: DesktopTheme.text.title
-                        color: DesktopTheme.color.foreground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopText {
-                        visible: page.artistName.length > 0
-                        width: parent.width
-                        text: page.artistName
-                        typeRole: DesktopTheme.text.body
-                        color: DesktopTheme.color.mutedForeground
-                        elide: Text.ElideRight
-                    }
-
-                    DesktopTextLink {
-                        objectName: "musicAlbumArtistLink"
-                        visible: page.firstArtistId.length > 0
-                        text: "View artist"
-                        onClicked: page.router.navigate("/music/artists/" + encodeURIComponent(page.firstArtistId))
-                    }
-                }
-            }
-
             MusicAlbumFacts {
                 id: facts
                 objectName: "musicAlbumFacts"
@@ -312,6 +251,7 @@ FocusScope {
                         objectName: "musicAlbumTrack-" + index
                         width: tracks.width
                         selects: true
+                        compact: true
                         songData: song
                         client: page.client
                         controller: page.controller
@@ -319,16 +259,11 @@ FocusScope {
                         auth: page.auth
                         numberText: String(song.track !== undefined && song.track !== null ? song.track : index + 1)
                         title: String(song.title || "Unknown")
-                        subtitle: [song.artistName, song.albumName || page.albumTitle].filter(part => part).join(" · ")
-                        artworkSource: page.artworkUrl
+                        subtitle: song.artistName && song.artistName !== page.artistName ? String(song.artistName) : ""
                         durationText: song.lengthText
                         available: song.available !== false
                         badgeText: song.available === false ? "Unavailable" : ""
-                        showAdd: true
-                        showDetails: true
                         onActivated: page.playFrom(index)
-                        onAddRequested: addDialog.openFor(String(song.publicId), title)
-                        onDetailsRequested: page.router.navigate("/music/songs/" + encodeURIComponent(song.publicId))
                     }
                 }
             }

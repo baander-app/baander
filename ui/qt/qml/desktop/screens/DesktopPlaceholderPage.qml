@@ -47,9 +47,9 @@ FocusScope {
         anchors.fill: parent
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
             Row {

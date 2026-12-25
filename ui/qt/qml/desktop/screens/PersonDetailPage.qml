@@ -179,10 +179,10 @@ FocusScope {
         ready: !root.profileLoading && !root.creditsLoading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
-            spacing: 18
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
+            spacing: 16
 
             DesktopBackLink {
                 readonly property bool fromDirectors: openedFrom("/movies/directors") >= 0
@@ -192,17 +192,9 @@ FocusScope {
                 path: fromDirectors ? "/movies/directors" : "/people"
             }
 
-            Row {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 12
-
-                DesktopText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.displayTitle
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
-                    elide: Text.ElideRight
-                }
+                title: root.displayTitle
             }
 
             MediaStateView {

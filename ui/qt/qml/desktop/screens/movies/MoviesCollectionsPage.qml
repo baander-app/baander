@@ -196,26 +196,20 @@ FocusScope {
 
         Column {
             id: contentColumn
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 18
 
-            DesktopText {
-                text: "Collections"
-                typeRole: DesktopTheme.text.hero
-                color: DesktopTheme.color.foreground
-            }
-
-            Flow {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 10
+                title: "Collections"
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "collectionsSearch"
-                    width: Math.min(320, parent.width)
-                    placeholderText: "Search collections"
+                    width: 240
+                    placeholderText: "Search collections…"
                     onAccepted: root.applySearch()
                 }
 
@@ -223,8 +217,7 @@ FocusScope {
                     objectName: "collectionsSearchButton"
                     text: "Search"
                     iconName: "search"
-                    variant: "outline"
-                    size: "sm"
+                    variant: "secondary"
                     onClicked: root.applySearch()
                 }
             }

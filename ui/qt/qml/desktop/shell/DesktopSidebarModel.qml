@@ -24,7 +24,8 @@ Item {
     /** The account may not change its sidebar. */
     readonly property bool refused: root.failed && (sectionsRead.denied || sectionsRead.notFound)
 
-    readonly property var mediaTypes: names.mediaTypes
+    /** Those with something to show. */
+    readonly property var mediaTypes: typesRead.value ? typesRead.value.types : []
     readonly property var mediaIcons: ({
         music: "music", movies: "movies", tv: "tv",
         podcasts: "podcasts", concerts: "concerts", ebooks: "ebooks"
@@ -58,6 +59,7 @@ Item {
     /** Drops what was read for the previous account. */
     function restart() {
         root.loaded = ({})
+        typesRead.retry()
         root.reload()
     }
 
@@ -97,6 +99,13 @@ Item {
             }
             root.defaults = defaults
         }
+    }
+
+    ClientRead {
+        id: typesRead
+        client: root.client
+        name: "library.mediaTypes"
+        active: root.visible
     }
 
     ClientRead {

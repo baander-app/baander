@@ -808,9 +808,11 @@ six-pixel edge and twelve-pixel corner grips around the window that call the com
 components fall back to the containing window when no `targetWindow` is set. `DesktopShell` lays out the sidebar,
 the routed content area, the collapsible context panel and the bottom now-playing bar; F11 and the now-playing
 button toggle full screen through the window's `FullScreen` visibility. The sidebar has the Bånder cassette logo, a search field with its leading search icon, the
-Music/Movies/TV/Podcasts/Concerts/Ebooks Lucide media-type switcher, the default web navigation sections per
-media type, and a compact caption-link footer with Party rooms, Downloads, Settings, Equalizer, Admin when allowed,
-and the TV mode action; it collapses to a 56 px icon rail. Under `/admin` the sidebar switches to the Admin menu
+media-type switcher, the default web navigation sections per media type, and a compact caption-link footer with Party
+rooms, Downloads, Settings, Equalizer, Admin when allowed, and the TV mode action. The switcher shows the types of
+`library.mediaTypes`: music, movies and TV, and podcasts when the member has a library of them. The server has no
+libraries of concerts or ebooks yet, so the switcher leaves those out. `Ctrl+1` and the numbers after it follow the same list. The sidebar collapses to a 56 px icon rail,
+which keeps every entry: the footer links become icons with tooltips. Under `/admin` the sidebar switches to the Admin menu
 (Overview, Library, Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins)
 with a Back to app link back to the active media root; the search field, media switcher and app footer links are
 hidden there. Television also lists the member's TV libraries, each a link to its shows, beside the stored
@@ -855,7 +857,7 @@ tab, and a song plays with the other results as the queue.
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
 right-click menu for music track rows and album/artist cover cards: song entries cover Play, Play Next,
-Play Last, Go to Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
+Play Last, Go to Song/Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
 Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, Go to Artist, the playlist
 submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info. An
 administrator also gets Edit Metadata, and Find Duplicates on an album, which opens the Duplicates tab for that album.
@@ -865,7 +867,7 @@ is the playing one, the dialog also reloads the shared `LyricsModel`.
 `MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
 Movie cards and list rows, Continue Watching and Up Next cards, the featured movie, episode rows and the movie and
 episode pages open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
-episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, details, party entries, watched,
+episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, start over, details, party entries, watched,
 downloads, the owner's `extraEntries`, and for a movie Favorites and collections. An owner places it once and calls
 `openAt(source, x, y)`; its `isWatched`, `favorite` and `busy` also drive the buttons of the detail pages, and
 `loadFavorite(done)` lets a live read keep the shown favorite when it fails. The party entries come
@@ -938,7 +940,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
 | `DesktopSlider` | `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `pressed`, `moved(value)`, `committed(value)`, `control` |
 | `DesktopTabs` | `model` of `{key, label, icon}`, `currentKey`, `tabSelected(key)`, `select(key)`, `compact` |
-| `DesktopMenu`, `DesktopDropdown` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()`; dropdown wraps a button and menu |
+| `DesktopMenu` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()` |
 | `DesktopPopup` | Qt's `Popup` with `accessibleName` and `accessibleRole` |
 | `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
 | `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`); singleton for the keys that press, open a menu and move in a list |
@@ -1008,7 +1010,7 @@ of albums and artists are in the route instead, so Back finds them again.
 ### Metadata editing
 
 `DesktopSelection.edit(kind, publicId)` opens the Details tab with `MetadataEditor` for an album, artist or song. The
-item menu and the Edit button of the three detail pages call it, and the tab has an Edit button of its own. Only an
+item menu and the Edit button of the song page call it, and the tab has an Edit button of its own. Only an
 administrator sees these entries. The form comes from `metadata.forms` of the client core, which lists the fields of
 each kind. The server's answers leave some of them out, such as a song's comment; those show "Saved value not shown"
 and can still be set.
@@ -1127,6 +1129,12 @@ seconds without pointer or keyboard activity; pointer movement or a forwarded ke
 playback is paused or waiting and while a panel is open. Error and disc-menu states replace it. A drag on the timeline
 that ends without a release, because the player closed or moved to the other window, does not seek.
 
+Every page outside the admin area starts with `DesktopPageHeader`, `layout.pageMargin` (24 px) from the page's edges:
+the title, an optional subtitle, and the page's actions on the right, which move below the title when they do not fit
+beside it. An album, artist or song adds a Back button and a 32 px cover. The pages of a movie, series and episode have
+the title beside the poster instead, in the same type role. `layout.sectionGap` (32 px) separates the sections of a
+page.
+
 The movie, TV and people pages read through `ClientRead` and write through `ClientActions`, by the names in the
 [client core's README](../../packages/baander-client-core/README.md). The rows carry the words a page shows, such as a
 length, an episode number or the label of a version, so a page of the television mode, which
@@ -1151,7 +1159,8 @@ tab. The client core's `RadioPlayer`, `MusicEngine::radio` in QML, plays the cho
 other pages are open. It takes the most reliable stream first and the next one when a stream fails or has not started
 after 30 seconds, and starts and stops the server's radio session. Pages and the player bar reach it through
 `DesktopRadio`. Podcasts, Concerts and
-Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints.
+Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints; the sidebar
+leads to them once there is such an item.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, the queue, stepping out,
 leaving and saving a recap as a playlist; [Party screens](#party-screens) describes them. Starting or joining a party
 plays it on this computer, as [Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts, ebooks

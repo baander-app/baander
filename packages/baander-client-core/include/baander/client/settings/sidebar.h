@@ -10,6 +10,12 @@
 namespace baander::client {
 
 /**
+ * The media types to offer, in their order: podcasts only beside a library of them. A library of the server
+ * cannot hold concerts or ebooks, so neither is offered yet.
+ */
+Json offeredMediaTypes(const Json &libraries);
+
+/**
  * The sections of a sidebar that nobody has changed, for `music`, `movies`, `tv`, `podcasts`, `concerts`
  * or `ebooks`. Any other medium has those of music.
  */

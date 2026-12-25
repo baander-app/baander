@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -133,9 +132,9 @@ FocusScope {
         ready: !root.loading && !root.moviesLoading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
             Flow {
@@ -158,40 +157,16 @@ FocusScope {
                 }
             }
 
-            RowLayout {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 12
-
-                DesktopText {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    text: root.displayTitle
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
-                    elide: Text.ElideRight
-                }
-
-                DesktopText {
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: text.length > 0
-                    text: root.countText
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.mutedForeground
-                    elide: Text.ElideRight
-                }
-            }
-
-            Flow {
-                width: parent.width
-                spacing: 10
+                title: root.displayTitle
+                subtitle: root.countText
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "directorMoviesSearch"
-                    width: Math.min(320, parent.width)
-                    label: "Search this director’s movies"
-                    placeholderText: "Movie title"
+                    width: 240
+                    placeholderText: "Search this director’s movies…"
                     onAccepted: root.applySearch()
                 }
 
@@ -200,7 +175,6 @@ FocusScope {
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"
-                    size: "sm"
                     onClicked: root.applySearch()
                 }
             }

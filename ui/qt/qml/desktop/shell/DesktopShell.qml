@@ -340,7 +340,7 @@ FocusScope {
     }
 
     function openMedia(index) {
-        const media = router.mediaTypes[index];
+        const media = root.sidebar.model.mediaTypes[index];
         const base = router.routeForMedia(media);
         if (router.path !== base && router.path.indexOf(base + "/") !== 0) router.switchMedia(media);
     }

@@ -200,7 +200,8 @@ TestCase {
         const f = createShell();
         const page = openPage(f, "/music/albums/album-9", "music.album");
         tryCompare(page, "albumTitle", "Arrival");
-        findChild(page, "musicAlbumEdit").activate();
+        page.headerMenu.openFor(0, 0, "album", page.album);
+        page.headerMenu.trigger("edit");
         compare(f.shell.activeContextTab, "details");
         tryVerify(() => findChild(f.panel, "metadataEditor") !== null);
 
@@ -562,7 +563,8 @@ TestCase {
         tryCompare(findChild(f.panel, "contextSelectionTitle"), "text", "Arrival");
         verify(!findChild(f.panel, "contextSelectionEdit").visible);
         verify(findChild(f.panel, "metadataEditor") === null);
-        verify(!findChild(page, "musicAlbumEdit").visible);
+        page.headerMenu.openFor(0, 0, "album", page.album);
+        compare(page.headerMenu.buildModel().some(entry => entry.id === "edit"), false);
         compare(f.api.sent("GET /api/albums/album-9/duplicates").length, 0);
     }
 

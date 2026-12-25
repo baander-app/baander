@@ -141,28 +141,20 @@ FocusScope {
         anchors.fill: parent
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            Item {
+            DesktopPageHeader {
+                id: header
                 width: parent.width
-                height: header.height
-
-                ExtrasPageHeader {
-                    id: header
-                    width: parent.width - invitationsButton.width - 12
-                    title: "Party rooms"
-                    subtitle: "A room gives a group that meets again one permanent link. Everyone invited to one of its parties joins the later ones straight from the link."
-                    iconName: "party"
-                }
+                title: "Party rooms"
+                subtitle: "A room gives a group that meets again one permanent link. Everyone invited to one of its parties joins the later ones straight from the link."
 
                 DesktopButton {
                     id: invitationsButton
                     objectName: "partyOpenInvitations"
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
                     text: "Party invitations"
                     size: "sm"
                     variant: "secondary"

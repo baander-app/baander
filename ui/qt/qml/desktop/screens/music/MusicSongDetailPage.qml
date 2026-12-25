@@ -125,10 +125,12 @@ FocusScope {
         spacing: 14
         visible: !stateView.visible
 
-        MusicPageHeader {
+        DesktopPageHeader {
             id: header
             width: parent.width
             backVisible: true
+            artworkIcon: "music"
+            artworkSource: String(page.song.artworkUrl || "")
             title: page.songTitle
             subtitle: page.detailsLine
             onBackRequested: page.goBack()
@@ -189,8 +191,6 @@ FocusScope {
 
         DesktopCard {
             width: Math.min(720, parent.width)
-            title: page.songTitle
-
             Column {
                 width: parent.width
                 spacing: 8

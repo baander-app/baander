@@ -82,17 +82,16 @@ FocusScope {
         anchors.fill: parent
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            ExtrasPageHeader {
+            DesktopPageHeader {
                 id: header
                 width: parent.width
                 title: "Party invitations"
                 subtitle: "Parties that a host has invited you to."
-                iconName: "party"
             }
 
             Rectangle {

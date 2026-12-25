@@ -159,7 +159,7 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
-    MusicPageHeader {
+    DesktopPageHeader {
         id: header
         x: 24
         y: 24
@@ -180,7 +180,6 @@ FocusScope {
             objectName: page.prefix + "SearchButton"
             text: "Search"
             iconName: "search"
-            size: "sm"
             variant: "secondary"
             onClicked: page.applySearch()
         }
@@ -210,7 +209,6 @@ FocusScope {
             objectName: page.prefix + "ViewToggle"
             text: page.viewMode === "grid" ? "List" : "Grid"
             iconName: page.viewMode === "grid" ? "list" : "grid"
-            size: "sm"
             variant: "ghost"
             onClicked: page.toggleView()
         }

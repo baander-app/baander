@@ -236,10 +236,10 @@ FocusScope {
         ready: !root.loading && !root.episodesLoading && !creditsRead.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
-            spacing: 18
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
+            spacing: 16
 
             DesktopTextLink {
                 objectName: "seriesBackButton"
@@ -262,7 +262,7 @@ FocusScope {
 
             Column {
                 width: parent.width
-                spacing: 18
+                spacing: DesktopTheme.layout.sectionGap
                 visible: root.series !== null && !root.loading && root.errorMessage.length === 0
 
                 Item {
@@ -301,8 +301,9 @@ FocusScope {
 
                         DesktopText {
                             width: parent.width
+                            Accessible.role: Accessible.Heading
                             text: root.displayTitle
-                            typeRole: DesktopTheme.text.hero
+                            typeRole: DesktopTheme.text.title
                             color: DesktopTheme.color.foreground
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone

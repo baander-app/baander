@@ -157,11 +157,10 @@ FocusScope {
         anchors.margins: 24
         spacing: 16
 
-        ExtrasPageHeader {
+        DesktopPageHeader {
             width: parent.width
             title: "Radio"
             subtitle: "Browse internet radio stations from around the world."
-            iconName: "radio"
         }
 
         Item {

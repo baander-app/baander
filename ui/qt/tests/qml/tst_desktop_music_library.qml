@@ -566,7 +566,8 @@ TestCase {
         verify(page.facts.visible);
         verify(page.facts.facts.some(fact => fact.value === "Label"));
 
-        mouseClick(named(page, "musicAlbumArtistLink"));
+        compare(page.header.link.text, "ABBA");
+        mouseClick(page.header.link);
         compare(router.navigations, ["/music/artists/artist1"]);
 
         api.routes["GET /api/albums/album1"] = failure(404, "Album not found");

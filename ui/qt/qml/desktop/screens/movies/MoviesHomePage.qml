@@ -90,78 +90,40 @@ FocusScope {
             && !continueRowItem.loading && !upNextRowItem.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
-            spacing: 22
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
+            spacing: DesktopTheme.layout.sectionGap
 
-            Item {
-                id: moviesHomeHeader
+            DesktopPageHeader {
                 width: parent.width
-                readonly property real actionSpacing: 10
-                readonly property real actionsNaturalWidth: moviesFavoritesLink.implicitWidth
-                    + moviesRecentLink.implicitWidth + moviesBrowseLink.implicitWidth
-                    + actionSpacing * 2
-                readonly property bool inlineActions: width >= actionsNaturalWidth + 12 + moviesTitleText.implicitWidth + 12
-                height: inlineActions ? Math.max(titleRow.height, actionsFlow.height)
-                    : titleRow.height + 10 + actionsFlow.height
+                title: "Movies"
 
-                RowLayout {
-                    id: titleRow
-                    width: moviesHomeHeader.inlineActions
-                        ? Math.max(120, moviesHomeHeader.width - moviesHomeHeader.actionsNaturalWidth - 12)
-                        : moviesHomeHeader.width
-                    spacing: 10
-
-                    DesktopText {
-                        id: moviesTitleText
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Movies"
-                        typeRole: DesktopTheme.text.hero
-                        color: DesktopTheme.color.foreground
-                        elide: Text.ElideRight
-                    }
+                DesktopButton {
+                    objectName: "moviesFavoritesLink"
+                    text: "Favorites"
+                    iconName: "favorites"
+                    variant: "ghost"
+                    size: "sm"
+                    onClicked: root.navigate("/movies/favorites")
                 }
 
-                Flow {
-                    id: actionsFlow
-                    x: moviesHomeHeader.inlineActions ? moviesHomeHeader.width - actionsFlow.width : 0
-                    y: moviesHomeHeader.inlineActions ? 0 : titleRow.height + 10
-                    width: moviesHomeHeader.inlineActions
-                        ? moviesHomeHeader.actionsNaturalWidth : moviesHomeHeader.width
-                    spacing: moviesHomeHeader.actionSpacing
+                DesktopButton {
+                    objectName: "moviesRecentLink"
+                    text: "Recently Watched"
+                    iconName: "clock"
+                    variant: "ghost"
+                    size: "sm"
+                    onClicked: root.navigate("/movies/recent")
+                }
 
-                    DesktopButton {
-                        id: moviesFavoritesLink
-                        objectName: "moviesFavoritesLink"
-                        text: "Favorites"
-                        iconName: "favorites"
-                        variant: "ghost"
-                        size: "sm"
-                        onClicked: root.navigate("/movies/favorites")
-                    }
-
-                    DesktopButton {
-                        id: moviesRecentLink
-                        objectName: "moviesRecentLink"
-                        text: "Recently Watched"
-                        iconName: "clock"
-                        variant: "ghost"
-                        size: "sm"
-                        onClicked: root.navigate("/movies/recent")
-                    }
-
-                    DesktopButton {
-                        id: moviesBrowseLink
-                        objectName: "moviesBrowseLink"
-                        text: "Browse all movies"
-                        iconName: "browse"
-                        variant: "secondary"
-                        size: "sm"
-                        onClicked: root.navigate("/movies/browse")
-                    }
+                DesktopButton {
+                    objectName: "moviesBrowseLink"
+                    text: "Browse all movies"
+                    iconName: "browse"
+                    variant: "secondary"
+                    size: "sm"
+                    onClicked: root.navigate("/movies/browse")
                 }
             }
 

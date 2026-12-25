@@ -30,7 +30,6 @@ qt_add_qml_module(desktop_components
         DesktopCheckBox.qml
         DesktopComboBox.qml
         DesktopDialog.qml
-        DesktopDropdown.qml
         DesktopEmptyState.qml
         DesktopErrorState.qml
         DesktopFact.qml

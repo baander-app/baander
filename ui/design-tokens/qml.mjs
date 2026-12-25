@@ -152,6 +152,8 @@ export function generateDesktopQml(base, themes, accent) {
     ['contextPanelMinWidth', 240],
     ['contextPanelMaxWidth', 600],
     ['nowPlayingBarHeight', 92],
+    ['pageMargin', 24],
+    ['sectionGap', 32],
     ['windowDefaultWidth', 1440],
     ['windowDefaultHeight', 900],
     ['windowMinWidth', 1024],

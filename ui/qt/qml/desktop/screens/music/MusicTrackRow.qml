@@ -3,9 +3,10 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Song row with a number, artwork, title and subtitle, duration and conditional actions (favorite, details, add to
- * playlist, remove and playlist reorder controls). Return, Enter or Space activates it. With `selects` a click shows
- * the song in the context panel and a double click activates the row; without it a click activates the row.
+ * Song row with a number, artwork, title and subtitle, duration and the controls of the list it is in: favorite, and
+ * remove and reorder for a playlist. Every other action is in its menu. Return, Enter or Space activates it. With
+ * `selects` a click shows the song in the context panel and a double click activates the row; without it a click
+ * activates the row. `compact` leaves the artwork out, for a list of songs with one cover.
  */
 FocusScope {
     id: root
@@ -21,14 +22,13 @@ FocusScope {
     property bool available: true
     property bool loved: false
     property bool showLove: false
-    property bool showDetails: false
-    property bool showAdd: false
     property bool showRemove: false
     property bool showMoveUp: false
     property bool showMoveDown: false
     property bool canMoveUp: true
     property bool canMoveDown: true
     property bool selects: false
+    property bool compact: false
     /** Names the row to `DesktopPageScrollArea`. */
     property string positionKey: String(root.contextItem.publicId || "")
     property var songData: ({})
@@ -42,8 +42,6 @@ FocusScope {
         : ({ publicId: root.songId, title: root.title, available: root.available })
 
     readonly property alias loveButton: loveButton
-    readonly property alias detailsButton: detailsButton
-    readonly property alias addButton: addButton
     readonly property alias removeButton: removeButton
     readonly property alias moveUpButton: moveUpButton
     readonly property alias moveDownButton: moveDownButton
@@ -55,13 +53,11 @@ FocusScope {
 
     signal activated()
     signal lovedToggled()
-    signal detailsRequested()
-    signal addRequested()
     signal removeRequested()
     signal moveUpRequested()
     signal moveDownRequested()
 
-    implicitHeight: 52
+    implicitHeight: root.compact ? (root.subtitle.length > 0 ? 48 : 32) : 52
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem
@@ -124,6 +120,7 @@ FocusScope {
 
         DesktopArtwork {
             id: artwork
+            visible: !root.compact
             anchors.verticalCenter: parent.verticalCenter
             width: 36
             height: 36
@@ -242,27 +239,6 @@ FocusScope {
                 size: "iconXs"
                 variant: root.loved ? "primary" : "ghost"
                 onClicked: root.lovedToggled()
-            }
-
-            DesktopIconButton {
-                id: addButton
-                visible: root.showAdd
-                enabled: root.available
-                iconName: "playlists"
-                tooltip: "Add to playlist"
-                size: "iconXs"
-                variant: "ghost"
-                onClicked: root.addRequested()
-            }
-
-            DesktopIconButton {
-                id: detailsButton
-                visible: root.showDetails
-                iconName: "details"
-                tooltip: "Details"
-                size: "iconXs"
-                variant: "ghost"
-                onClicked: root.detailsRequested()
             }
 
             DesktopIconButton {

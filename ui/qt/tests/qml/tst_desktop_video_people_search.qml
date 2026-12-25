@@ -492,7 +492,7 @@ TestCase {
             const link = findChild(page, name);
             verify(link !== null && link.visible, name);
             const right = link.mapToItem(host, link.width, 0).x;
-            verify(right <= host.width - 28 + 0.5, name + " ends at " + right);
+            verify(right <= host.width - DesktopTheme.layout.pageMargin + 0.5, name + " ends at " + right);
         }
     }
 
@@ -549,15 +549,14 @@ TestCase {
         });
         verify(page !== null);
         wait(0);
-        const row = findChild(page, "searchHeaderRow");
-        const actions = findChild(page, "searchHeaderActions");
+        const title = findChild(page, "pageTitle");
         const field = findChild(page, "searchQueryField");
         const submit = findChild(page, "searchSubmitButton");
         const toggle = findChild(page, "searchScopeToggle");
-        verify(row !== null && actions !== null && field !== null && submit !== null && toggle !== null);
+        verify(title !== null && field !== null && submit !== null && toggle !== null);
         // The first layout is done with a later frame, not with the creation.
-        tryVerify(() => submit.mapToItem(host, 0, 0).y >= row.mapToItem(host, 0, row.height).y - 0.5, 5000,
-                  "search actions wrap below the title row");
+        tryVerify(() => submit.mapToItem(host, 0, 0).y >= title.mapToItem(host, 0, title.height).y - 0.5, 5000,
+                  "search actions wrap below the title");
         const controls = [field, submit, toggle];
         for (let i = 0; i < controls.length; ++i) {
             const item = controls[i];
@@ -568,7 +567,5 @@ TestCase {
             verify(point.y + item.height <= host.height + 0.5);
         }
         verify(field.width >= 120, "search field must keep a usable minimum width");
-        verify(actions.mapToItem(host, 0, 0).x >= -0.5);
-        verify(actions.width <= host.width + 0.5);
     }
 }

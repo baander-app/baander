@@ -84,7 +84,7 @@ FocusScope {
         anchors.margins: 24
         height: Math.max(52, header.implicitHeight)
 
-        ExtrasPageHeader {
+        DesktopPageHeader {
             id: header
             anchors.left: parent.left
             anchors.right: buttonsRow.left
@@ -93,7 +93,6 @@ FocusScope {
             title: root.recapMode ? "Party recap" : "Party"
             subtitle: root.recapMode ? "What the party played, and who added it."
                 : standingPanel.takesPart ? "" : "Join from the party link, wait for the host, or see what played."
-            iconName: "party"
         }
 
         Row {

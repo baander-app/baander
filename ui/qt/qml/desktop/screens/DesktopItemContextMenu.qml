@@ -91,9 +91,10 @@ Item {
             entries.push({ id: "playNext", label: "Play Next", enabled: root.available });
             entries.push({ id: "playLast", label: "Play Last", enabled: root.available });
             entries.push({ separator: true });
+            if (!root.showsSongPage()) entries.push({ id: "goToSong", label: "Go to Song" });
             if (root.albumId.length > 0) entries.push({ id: "goToAlbum", label: "Go to Album" });
             if (root.artistId.length > 0) entries.push({ id: "goToArtist", label: "Go to Artist" });
-            if (entries.length > 0 && entries[entries.length - 1].separator !== true) entries.push({ separator: true });
+            entries.push({ separator: true });
             entries.push({ id: "addToPlaylist", label: "Add to Playlist", submenu: playlistSubmenu() });
             entries.push({ id: "addToQueue", label: "Add to Queue", enabled: root.available });
             const songParty = partyHelper.menuEntries();
@@ -230,14 +231,23 @@ Item {
 
     function addToPlaylist(playlistId, songIds) {
         actions.call("playlists.addSongs", { publicId: playlistId, songIds: songIds }, answer => {
-            if (!answer.ok) DesktopToasts.error(answer.error);
+            const playlist = root.playlists.find(entry => entry.publicId === playlistId);
+            if (answer.ok) root.confirmAdded(playlist ? playlist.name : "the playlist");
+            else DesktopToasts.error(answer.error);
         });
     }
+
+    function confirmAdded(playlistName) { DesktopToasts.success("Added to " + playlistName + "."); }
 
     function choosePlaylist() {
         const name = root.itemName;
         if (root.kind === "album") root.fetchAlbumSongs(songIds => addDialog.openFor(songIds, name));
         else if (root.itemId.length > 0) addDialog.openFor(root.itemId, name);
+    }
+
+    /** Whether the page of this song is the one that is open. */
+    function showsSongPage() {
+        return root.router !== null && root.router.path === "/music/songs/" + encodeURIComponent(root.itemId);
     }
 
     function openPage(path, publicId) {
@@ -249,6 +259,7 @@ Item {
         else if (id === "shuffleAll") root.playItem(true);
         else if (id === "playNext") root.queueItem(true);
         else if (id === "playLast" || id === "addToQueue") root.queueItem(false);
+        else if (id === "goToSong") root.openPage("/music/songs/", root.itemId);
         else if (id === "goToAlbum") root.openPage("/music/albums/", root.albumId);
         else if (id === "goToArtist") root.openPage("/music/artists/", root.artistId);
         else if (id === "favorite") root.toggleFavorite();
@@ -303,6 +314,7 @@ Item {
         objectName: "itemContextAddPlaylistDialog"
         client: root.client
         auth: root.auth
+        onAdded: (playlistPublicId, playlistName) => root.confirmAdded(playlistName)
     }
 
     MusicLyricsDialog {

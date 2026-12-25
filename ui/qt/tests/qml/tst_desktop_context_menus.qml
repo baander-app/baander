@@ -371,10 +371,8 @@ TestCase {
         compare(controller.playbackQueue.calls[0].fn, "startPlaylist");
         compare(controller.playbackQueue.calls[0].tracks[0].publicId, "song1");
 
-        triggerMenuId(menuRoot, "goToAlbum");
-        triggerMenuId(menuRoot, "goToArtist");
-        compare(router.navigations[0], "/music/albums/album1");
-        compare(router.navigations[1], "/music/artists/artist1");
+        for (const id of ["goToSong", "goToAlbum", "goToArtist"]) triggerMenuId(menuRoot, id);
+        compare(router.navigations, ["/music/songs/song1", "/music/albums/album1", "/music/artists/artist1"]);
 
         const addIndex = entryIndex(menuRoot, "addToPlaylist");
         verify(addIndex >= 0);
@@ -929,7 +927,7 @@ TestCase {
             "POST /api/party/sessions/party-active/queue": ok(envelope({}))
         });
         compare(host.menu.menu.opened, true);
-        compare(menuIds(host.menu), ["play", "open", "partyAdd", "unwatched"]);
+        compare(menuIds(host.menu), ["play", "startOver", "open", "partyAdd", "unwatched"]);
         compare(host.menu.entries[0].label, "Resume");
         compare(host.client.server.requestsFor("GET", "/api/user/movies/loved/state").length, 0);
 
@@ -964,7 +962,7 @@ TestCase {
         });
         // A viewing item does not say whether its title is watched, so both marks are offered.
         compare(menuIds(host.menu),
-                ["play", "open", "partyAdd", "watched", "unwatched", "favorite", "addToCollection"]);
+                ["play", "startOver", "open", "partyAdd", "watched", "unwatched", "favorite", "addToCollection"]);
         compare(host.menu.entries[0].label, "Resume");
         host.menu.trigger("play");
         compare(host.controller.played[0].titleId, "movie1");
@@ -976,7 +974,7 @@ TestCase {
             { id: "lists", label: "Lists", submenu: [{ id: "list:small", label: "Small" }] }
         ];
         host.menu.showOpenDetails = false;
-        compare(menuIds(host.menu), ["play", "partyAdd", "watched", "unwatched", "report", "lists",
+        compare(menuIds(host.menu), ["play", "startOver", "partyAdd", "watched", "unwatched", "report", "lists",
                                      "favorite", "addToCollection"]);
         const chosen = [];
         host.menu.extraTriggered.connect(function(id) { chosen.push(id); });

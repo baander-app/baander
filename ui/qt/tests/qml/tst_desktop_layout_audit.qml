@@ -179,7 +179,7 @@ TestCase {
 
     Component {
         id: musicHeaderComponent
-        MusicPageHeader {
+        DesktopPageHeader {
             title: "Albums with a long library title"
             subtitle: "Recently played, new music and playlists."
             DesktopTextField { width: 190; placeholderText: "Search albums..." }

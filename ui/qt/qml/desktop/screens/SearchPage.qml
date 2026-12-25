@@ -201,63 +201,38 @@ FocusScope {
         ready: !root.moviesLoading && !root.musicLoading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 18
 
-            Column {
+            DesktopPageHeader {
+                id: headerItem
                 width: parent.width
-                spacing: 10
+                title: "Search"
 
-                RowLayout {
-                    id: searchHeaderRow
-                    objectName: "searchHeaderRow"
-                    width: parent.width
-                    spacing: 12
-
-                    DesktopText {
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "Search"
-                        typeRole: DesktopTheme.text.hero
-                        color: DesktopTheme.color.foreground
-                    }
-
-                    DesktopTextField {
-                        id: searchFieldItem
-                        objectName: "searchQueryField"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 120
-                        Layout.maximumWidth: 420
-                        Layout.alignment: Qt.AlignVCenter
-                        placeholderText: root.fieldPlaceholder
-                        onAccepted: root.submitSearch()
-                    }
+                DesktopTextField {
+                    id: searchFieldItem
+                    objectName: "searchQueryField"
+                    width: Math.min(420, headerItem.width)
+                    placeholderText: root.fieldPlaceholder
+                    onAccepted: root.submitSearch()
                 }
 
-                Flow {
-                    id: searchHeaderActions
-                    objectName: "searchHeaderActions"
-                    width: parent.width
-                    spacing: 8
+                DesktopButton {
+                    objectName: "searchSubmitButton"
+                    text: "Search"
+                    iconName: "search"
+                    variant: "secondary"
+                    onClicked: root.submitSearch()
+                }
 
-                    DesktopButton {
-                        objectName: "searchSubmitButton"
-                        text: "Search"
-                        iconName: "search"
-                        variant: "secondary"
-                        size: "sm"
-                        onClicked: root.submitSearch()
-                    }
-
-                    DesktopButton {
-                        id: scopeButtonItem
-                        objectName: "searchScopeToggle"
-                        text: root.toggleLabel
-                        variant: "ghost"
-                        size: "sm"
-                        onClicked: root.toggleScope()
-                    }
+                DesktopButton {
+                    id: scopeButtonItem
+                    objectName: "searchScopeToggle"
+                    text: root.toggleLabel
+                    variant: "ghost"
+                    onClicked: root.toggleScope()
                 }
             }
 

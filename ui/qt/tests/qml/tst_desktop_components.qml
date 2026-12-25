@@ -274,7 +274,7 @@ TestCase {
 
     Component { id: desktopIconComponent; DesktopIcon {} }
 
-    function test_menu_and_dropdown_trigger() {
+    function test_menu_triggers_the_chosen_entry() {
         const menu = create(menuComponent, {
             model: [
                 { id: "play", label: "Play now", icon: "play" },
@@ -291,20 +291,9 @@ TestCase {
         wait(0);
         compare(triggered, "queue");
         compare(menu.opened, false);
-
-        const dropdown = create(dropdownComponent, {
-            label: "Options",
-            model: [{ id: "one", label: "One" }, { id: "two", label: "Two" }]
-        });
-        compare(dropdown.button.text, "Options");
-        dropdown.menu.showAt(0, dropdown.height + 4);
-        wait(0);
-        compare(dropdown.menu.opened, true);
-        dropdown.menu.close();
     }
 
     Component { id: menuComponent; DesktopMenu {} }
-    Component { id: dropdownComponent; DesktopDropdown {} }
 
     function test_dialog_accepts_and_rejects() {
         const dialog = create(dialogComponent, { title: "Delete playlist?", message: "This cannot be undone.", confirmText: "Delete", danger: true });

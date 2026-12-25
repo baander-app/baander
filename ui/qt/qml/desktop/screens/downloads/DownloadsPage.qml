@@ -148,11 +148,9 @@ FocusScope {
             width: Math.max(0, scroll.availableWidth - 48)
             spacing: 16
 
-            DesktopText {
+            DesktopPageHeader {
                 width: parent.width
-                text: "Downloads"
-                typeRole: DesktopTheme.text.title
-                color: DesktopTheme.color.foreground
+                title: "Downloads"
             }
 
             Row {

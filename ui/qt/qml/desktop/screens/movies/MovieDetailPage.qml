@@ -4,9 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Movie detail: metadata, versions, play/resume/start over, disc menu, watched and favorite
- * actions, add to collection, genres/franchise links, extras, credits and viewing progress. The
- * watched and Favorites buttons and the action menu share the state of one `DesktopVideoMenu`.
+ * Movie detail: artwork, title, metadata, play or resume, Favorites, versions, viewing progress,
+ * genre and franchise links, extras and credits. Every other action is in the menu, which shares its
+ * state with the buttons.
  */
 FocusScope {
     id: root
@@ -58,6 +58,15 @@ FocusScope {
         ? Math.max(0, Math.min(1, Number(root.movie.progress))) : 0
     readonly property int tmdbCollectionId: root.hasMovie && root.movie.tmdbCollectionId !== undefined
         && root.movie.tmdbCollectionId !== null ? Number(root.movie.tmdbCollectionId) : 0
+    /** The actions that only this page has. */
+    readonly property var pageEntries: {
+        const discs = root.discMenus.map((disc, index) => ({ id: "disc:" + index, label: disc.name }));
+        const entries = [];
+        if (discs.length === 1) entries.push({ id: discs[0].id, label: "Disc menu" });
+        else if (discs.length > 1) entries.push({ id: "discs", label: "Disc menu", submenu: discs });
+        if (root.canEditMovie) entries.push({ id: "edit", label: "Edit metadata" });
+        return entries;
+    }
     readonly property bool canEditMovie: root.auth !== null && root.auth.isAdmin === true
     readonly property bool empty: !root.loading && root.errorMessage.length === 0 && (root.notFound || !root.hasMovie)
     readonly property string emptyText: root.notFound ? "This movie is no longer in your library."
@@ -65,13 +74,7 @@ FocusScope {
 
     readonly property alias stateView: stateViewItem
     readonly property alias playButton: playButtonItem
-    readonly property alias startOverButton: startOverButtonItem
-    readonly property alias discMenuButton: discMenuButtonItem
-    readonly property alias discMenuDropdown: discMenuDropdownItem
-    readonly property alias watchedButton: watchedButtonItem
     readonly property alias favoriteButton: favoriteButtonItem
-    readonly property alias addToCollectionButton: addToCollectionButtonItem
-    readonly property alias editButton: editButtonItem
     readonly property alias editDialog: editDialogItem
     readonly property alias versionCombo: versionComboItem
     readonly property alias menu: videoMenu
@@ -105,8 +108,6 @@ FocusScope {
 
     function playSelected() { videoMenu.play(); }
 
-    function startOver() { videoMenu.playFrom(0); }
-
     function openDiscMenu(index) {
         const video = root.selectedVideo;
         const disc = root.discMenus[index];
@@ -130,8 +131,6 @@ FocusScope {
         });
     }
 
-    function toggleWatched() { videoMenu.markWatched(!root.isWatched); }
-
     function toggleFavorite() { videoMenu.setFavorite(!root.favorite); }
 
     function openAddDialog() {
@@ -142,6 +141,11 @@ FocusScope {
     function openEditDialog() {
         if (!root.hasMovie || !root.canEditMovie) return;
         root.editDialog.openFor(root.movie);
+    }
+
+    function runPageEntry(id) {
+        if (id === "edit") root.openEditDialog();
+        else if (id.startsWith("disc:")) root.openDiscMenu(Number(id.slice(5)));
     }
 
     function openGenre(genre) {
@@ -199,37 +203,18 @@ FocusScope {
         ready: !movieRead.loading && !creditsRead.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
-            spacing: 18
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
+            spacing: 16
 
-            RowLayout {
-                width: parent.width
-                spacing: 10
-
-                DesktopButton {
-                    objectName: "movieBackButton"
-                    Layout.alignment: Qt.AlignVCenter
-                    text: "Back"
-                    iconName: "chevron-left"
-                    variant: "ghost"
-                    size: "sm"
-                    onClicked: {
-                        if (root.router && typeof root.router.canGoBack === "boolean" && root.router.canGoBack
-                                && typeof root.router.back === "function") root.router.back();
-                        else root.navigate("/movies/browse");
-                    }
-                }
-
-                DesktopText {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    text: root.displayTitle
-                    typeRole: DesktopTheme.text.hero
-                    color: DesktopTheme.color.foreground
-                    elide: Text.ElideRight
+            DesktopTextLink {
+                objectName: "movieBackButton"
+                text: "Back"
+                iconName: "chevron-left"
+                onClicked: {
+                    if (root.router && root.router.canGoBack === true) root.router.back();
+                    else root.navigate("/movies/browse");
                 }
             }
 
@@ -250,148 +235,18 @@ FocusScope {
 
             Column {
                 width: parent.width
-                spacing: 18
+                spacing: DesktopTheme.layout.sectionGap
                 visible: root.hasMovie && !root.loading && root.errorMessage.length === 0
 
-                Flow {
-                    width: parent.width
-                    spacing: 8
-
-                    DesktopButton {
-                        id: playButtonItem
-                        objectName: "moviePlayButton"
-                        text: root.resumable ? "Resume" : "Play"
-                        iconName: "play"
-                        variant: "primary"
-                        size: "md"
-                        enabled: videoMenu.playable
-                        onClicked: root.playSelected()
-                    }
-
-                    DesktopButton {
-                        id: startOverButtonItem
-                        objectName: "movieStartOverButton"
-                        text: "Start Over"
-                        variant: "secondary"
-                        size: "md"
-                        visible: root.resumable
-                        enabled: videoMenu.playable
-                        onClicked: root.startOver()
-                    }
-
-                    DesktopButton {
-                        id: discMenuButtonItem
-                        objectName: "movieDiscMenuButton"
-                        text: "Disc menu"
-                        iconName: "disc"
-                        variant: "outline"
-                        size: "md"
-                        visible: root.discMenus.length === 1
-                        onClicked: root.openDiscMenu(0)
-                    }
-
-                    DesktopDropdown {
-                        id: discMenuDropdownItem
-                        objectName: "movieDiscMenuDropdown"
-                        label: "Disc menu"
-                        // Disc names are file names, often long.
-                        menuWidth: 360
-                        iconName: "disc"
-                        variant: "outline"
-                        visible: root.discMenus.length > 1
-                        model: root.discMenus.map((disc, index) => ({ id: String(index), label: String(disc.name) }))
-                        onTriggered: id => root.openDiscMenu(Number(id))
-                    }
-
-                    DesktopComboBox {
-                        id: versionComboItem
-                        objectName: "movieVersionCombo"
-                        accessibleName: "Version"
-                        visible: root.videos.length > 1
-                        width: 190
-                        options: root.versionOptions()
-                        value: root.selectedVideoId
-                        onOptionSelected: function(value) { root.selectedVideoId = value; }
-                    }
-
-                    DesktopButton {
-                        id: watchedButtonItem
-                        objectName: "movieWatchedButton"
-                        text: root.isWatched ? "Mark as unwatched" : "Mark as watched"
-                        iconName: root.isWatched ? "close" : "check"
-                        variant: "secondary"
-                        size: "md"
-                        enabled: !videoMenu.busy
-                        onClicked: root.toggleWatched()
-                    }
-
-                    DesktopButton {
-                        id: favoriteButtonItem
-                        objectName: "movieFavoriteButton"
-                        text: root.favorite ? "Remove from Favorites" : "Add to Favorites"
-                        iconName: "favorites"
-                        variant: "secondary"
-                        size: "md"
-                        enabled: !videoMenu.busy
-                        onClicked: root.toggleFavorite()
-                    }
-
-                    DesktopButton {
-                        id: addToCollectionButtonItem
-                        objectName: "movieAddToCollectionButton"
-                        text: "Add to collection"
-                        iconName: "plus"
-                        variant: "secondary"
-                        size: "md"
-                        onClicked: root.openAddDialog()
-                    }
-
-                    DesktopButton {
-                        objectName: "movieDownloadButton"
-                        visible: videoMenu.download.available
-                        text: "Download…"
-                        iconName: "download"
-                        variant: "secondary"
-                        size: "md"
-                        onClicked: videoMenu.trigger("download")
-                    }
-
-                    DesktopButton {
-                        id: editButtonItem
-                        objectName: "movieEditButton"
-                        visible: root.canEditMovie
-                        text: "Edit metadata"
-                        iconName: "edit"
-                        variant: "secondary"
-                        size: "md"
-                        onClicked: root.openEditDialog()
-                    }
-
-                    DesktopIconButton {
-                        id: menuButtonItem
-                        objectName: "movieMenuButton"
-                        iconName: "more"
-                        tooltip: "Options for " + root.displayTitle
-                        variant: "ghost"
-                        enabled: !videoMenu.busy
-                        onClicked: videoMenu.openAt(menuButtonItem, 0, menuButtonItem.height + 4)
-                    }
-                }
-
-                Rectangle {
+                DesktopArtwork {
+                    objectName: "movieBackdrop"
                     width: parent.width
                     height: 220
+                    visible: source.length > 0
                     radius: DesktopTheme.radius.lg
-                    color: DesktopTheme.color.muted
-                    clip: true
-
-                    DesktopArtwork {
-                        anchors.fill: parent
-                        source: root.movie && (root.movie.backdropUrl || root.movie.posterUrl)
-                            ? String(root.movie.backdropUrl || root.movie.posterUrl) : ""
-                        iconName: "movies"
-                        iconSize: 42
-                    }
+                    source: root.movie && root.movie.backdropUrl ? String(root.movie.backdropUrl) : ""
+                    iconName: "movies"
+                    iconSize: 42
                 }
 
                 Item {
@@ -415,7 +270,7 @@ FocusScope {
                     RowLayout {
                         id: movieInfoRow
                         width: parent.width
-                        spacing: 22
+                        spacing: 24
 
                         readonly property real posterWidth: Math.min(200, Math.max(120, width * 0.3))
 
@@ -442,7 +297,9 @@ FocusScope {
                             spacing: 10
 
                             DesktopText {
+                                objectName: "movieTitle"
                                 width: parent.width
+                                Accessible.role: Accessible.Heading
                                 text: root.displayTitle
                                 typeRole: DesktopTheme.text.title
                                 color: DesktopTheme.color.foreground
@@ -468,6 +325,54 @@ FocusScope {
                                 font.italic: true
                                 color: DesktopTheme.color.mutedForeground
                                 fit: "wrap"
+                            }
+
+                            Flow {
+                                width: parent.width
+                                topPadding: 6
+                                bottomPadding: 6
+                                spacing: 8
+
+                                DesktopButton {
+                                    id: playButtonItem
+                                    objectName: "moviePlayButton"
+                                    text: root.resumable ? "Resume" : "Play"
+                                    iconName: "play"
+                                    variant: "primary"
+                                    enabled: videoMenu.playable
+                                    onClicked: root.playSelected()
+                                }
+
+                                DesktopButton {
+                                    id: favoriteButtonItem
+                                    objectName: "movieFavoriteButton"
+                                    text: root.favorite ? "Remove from Favorites" : "Add to Favorites"
+                                    iconName: "favorites"
+                                    variant: "secondary"
+                                    enabled: !videoMenu.busy
+                                    onClicked: root.toggleFavorite()
+                                }
+
+                                DesktopIconButton {
+                                    id: menuButtonItem
+                                    objectName: "movieMenuButton"
+                                    iconName: "more"
+                                    tooltip: "Options for " + root.displayTitle
+                                    variant: "ghost"
+                                    enabled: !videoMenu.busy
+                                    onClicked: videoMenu.openAt(menuButtonItem, 0, menuButtonItem.height + 4)
+                                }
+                            }
+
+                            DesktopComboBox {
+                                id: versionComboItem
+                                objectName: "movieVersionCombo"
+                                accessibleName: "Version"
+                                visible: root.videos.length > 1
+                                width: Math.min(280, parent.width)
+                                options: root.versionOptions()
+                                value: root.selectedVideoId
+                                onOptionSelected: function(value) { root.selectedVideoId = value; }
                             }
 
                             DesktopText {
@@ -591,7 +496,11 @@ FocusScope {
         videoId: root.selectedVideoId
         showOpenDetails: false
         showsFavorite: true
+        extraEntries: root.pageEntries
+        // Disc names are file names, often long.
+        submenuWidth: 360
         onChanged: movieRead.refresh()
+        onExtraTriggered: id => root.runPageEntry(id)
         onAddToCollectionRequested: root.openAddDialog()
     }
 

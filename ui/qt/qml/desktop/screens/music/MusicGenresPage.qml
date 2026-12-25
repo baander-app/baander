@@ -98,7 +98,7 @@ FocusScope {
         anchors.margins: 24
         spacing: 14
 
-        MusicPageHeader {
+        DesktopPageHeader {
             width: parent.width
             title: page.title
             subtitle: page.subtitle

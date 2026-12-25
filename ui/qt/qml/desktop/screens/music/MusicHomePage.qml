@@ -108,7 +108,7 @@ FocusScope {
             spacing: 32
             bottomPadding: 24
 
-            MusicPageHeader {
+            DesktopPageHeader {
                 width: parent.width
                 title: page.title
                 subtitle: page.subtitle

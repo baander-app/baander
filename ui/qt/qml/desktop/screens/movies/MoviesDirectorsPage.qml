@@ -105,27 +105,20 @@ FocusScope {
         ready: !root.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            DesktopText {
-                text: "Directors"
-                typeRole: DesktopTheme.text.hero
-                color: DesktopTheme.color.foreground
-            }
-
-            Flow {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 10
+                title: "Directors"
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "directorsSearch"
-                    width: Math.min(320, parent.width)
-                    label: "Search directors"
-                    placeholderText: "Name"
+                    width: 240
+                    placeholderText: "Search directors…"
                     onAccepted: root.applySearch()
                 }
 
@@ -134,7 +127,6 @@ FocusScope {
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"
-                    size: "sm"
                     onClicked: root.applySearch()
                 }
             }

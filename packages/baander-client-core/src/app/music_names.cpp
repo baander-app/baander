@@ -3,12 +3,15 @@
 #include "baander/client/library/music.h"
 #include "baander/client/library/music_tracks.h"
 #include "baander/client/library/named_routes.h"
+#include "baander/client/settings/sidebar.h"
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace baander::client {
 
@@ -30,6 +33,7 @@ ResourceRequest history(std::function<Json::Array(const Json::Array &)> arrange)
 
 void addReads(NamedRoutes &routes, Loop &loop)
 {
+    routes.read("library.libraries", {.path = "/api/libraries", .families = {"libraries"}, .failure = "Libraries failed to load."});
     routes.read("library.songs", {.path = "/api/songs/", .parts = Parts::Cursor, .families = {"catalog"}, .describeRow = describeSong,
                                   .failure = "Could not load songs.", .moreFailure = "Could not load more songs."});
     routes.read("library.song", {.path = "/api/songs/{publicId}", .families = {"catalog"}, .describeValue = describeSongPage,
@@ -124,6 +128,20 @@ void addTracks(Registry &names, Loop &loop, ApiClient &api)
     });
 }
 
+void addMediaTypes(Registry &names)
+{
+    names.addState("library.mediaTypes", [&names](const NamedCall &call, Registry::Report report) {
+        // Clients build controls from the types, so only a changed list is worth a report.
+        const auto tell = [report = std::move(report), told = std::make_shared<Json>()](const NamedOutcome &libraries) {
+            Json types = offeredMediaTypes(libraries ? libraries->value["rows"] : Json::array());
+            if (types == *told) return;
+            *told = types;
+            report(NamedReply{.value = Json::object({{"value", Json::object({{"types", std::move(types)}})}})});
+        };
+        return call.commands ? names.watch("library.libraries", call, tell) : names.call("library.libraries", call, tell);
+    });
+}
+
 void addGenres(Registry &names)
 {
     names.addAction("genres.slug", [](const NamedCall &call) -> NamedOutcome {
@@ -138,6 +156,7 @@ void addMusicNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &liv
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, loop);
     addTracks(names, loop, api);
+    addMediaTypes(names);
     addGenres(names);
 }
 

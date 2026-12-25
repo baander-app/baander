@@ -94,6 +94,13 @@ std::unexpected<Failure> refused(std::string sentence)
 
 } // namespace
 
+Json offeredMediaTypes(const Json &libraries)
+{
+    Json types = Json::array({"music", "movies", "tv"});
+    if (std::ranges::any_of(libraries.items(), [](const Json &library) { return library["type"] == Json("podcast"); })) types.append("podcasts");
+    return types;
+}
+
 Json defaultSidebar(std::string_view mediaType)
 {
     if (mediaType == "movies") return moviesSidebar();

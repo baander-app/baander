@@ -80,11 +80,7 @@ Item {
                             detailText: entry.playsText
                             available: songData.available
                             badgeText: songData.available ? "" : "Unavailable"
-                            showDetails: songData.publicId.length > 0
                             onActivated: row.contextMenu.play("song", songData)
-                            onDetailsRequested: {
-                                root.router.navigate("/music/songs/" + encodeURIComponent(songData.publicId));
-                            }
                         }
                     }
                 }

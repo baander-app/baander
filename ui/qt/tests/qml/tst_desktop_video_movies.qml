@@ -719,7 +719,7 @@ TestCase {
         page.menu.trigger("watched");
         settle(page.client.server);
         compare(page.isWatched, true);
-        compare(page.watchedButton.text, "Mark as unwatched");
+        verify(page.menu.entries.some(entry => entry.id === "unwatched"));
         page.menu.trigger("favorite");
         settle(page.client.server);
         compare(page.favoriteButton.text, "Remove from Favorites");
@@ -755,8 +755,8 @@ TestCase {
         movie.extras = [{ placementPublicId: "extra-1", videoPublicId: "extra-video-1", kind: "trailer",
                           duration: 60, positionSeconds: 0, disc: { title: 3, name: "Disc 2" } }];
         const page = openMovie(movie);
-        const button = findChild(page, "movieDownloadButton");
-        verify(!button.visible);
+        const offersDownload = () => page.menu.entries.some(entry => entry.id === "download");
+        verify(!offersDownload());
         verify(!findChild(page.extrasRow, "extraMenuButton").visible);
 
         const service = createTemporaryObject(fakeDownloadsComponent, testCase);
@@ -764,8 +764,8 @@ TestCase {
         page.menu.downloads = service;
         page.extrasRow.downloads = service;
         page.selectedVideoId = "video-2";
-        verify(button.visible);
-        button.activate();
+        verify(offersDownload());
+        page.menu.trigger("download");
         tryVerify(() => chosenVideos(page).length === 1);
         compare(chosenVideos(page), ["video-2"]);
         page.menu.download.dialog.close();
@@ -876,7 +876,7 @@ TestCase {
         compare(controller.playViewingCalls[0], {
             titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Arrival", positionSeconds: 120
         });
-        page.startOver();
+        page.menu.trigger("startOver");
         settle(api);
         compare(controller.playViewingCalls.length, 2);
         compare(controller.playViewingCalls[1].positionSeconds, 0);
@@ -884,13 +884,14 @@ TestCase {
 
         page.openDiscMenu(0);
         compare(controller.discMenuCalls.length, 0);
-        verify(!page.discMenuButton.visible);
+        const discMenus = () => page.menu.entries.filter(entry => entry.id.startsWith("disc:"));
+        compare(discMenus().length, 0);
         movie.videos[0].source = { kind: "disc", format: "bluray", name: "Arrival", menu: true, playable: true, unavailableReason: null };
         controller.playerOpen = true;
         controller.playerOpen = false;
-        tryCompare(page.discMenuButton, "visible", true);
-        verify(!page.discMenuDropdown.visible);
-        page.discMenuButton.clicked();
+        tryVerify(() => discMenus().length === 1);
+        compare(discMenus()[0].label, "Disc menu");
+        page.menu.trigger(discMenus()[0].id);
         compare(controller.playViewingCalls.length, 0);
         const film = {
             titleKind: "movie", titleId: "movie-1", videoId: "video-1", title: "Arrival", positionSeconds: 120,
@@ -902,13 +903,13 @@ TestCase {
         movie.extras[0].disc = { name: "Bonus", format: "dvd", title: 3 };
         controller.playerOpen = true;
         controller.playerOpen = false;
-        tryCompare(page.discMenuDropdown, "visible", true);
-        verify(!page.discMenuButton.visible);
-        compare(page.discMenuDropdown.model.map(entry => entry.label), ["Arrival", "Bonus"]);
-        page.discMenuDropdown.triggered("1");
+        const several = () => page.menu.entries.find(entry => entry.id === "discs");
+        tryVerify(() => several() !== undefined);
+        compare(several().submenu.map(entry => entry.label), ["Arrival", "Bonus"]);
+        page.menu.trigger(several().submenu[1].id);
         compare(controller.discMenuCalls[1], Object.assign({ discVideoId: "extra-video-1", format: "dvd" }, film));
 
-        page.toggleWatched();
+        page.menu.trigger("watched");
         settle(api);
         compare(page.isWatched, true);
         compare(requestsFor(api, "PUT", "/api/activity/watched/movie/movie-1").length, 1);
@@ -987,8 +988,7 @@ TestCase {
             client: api.client, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
         });
         settle(api);
-        verify(page.editButton.visible);
-        page.editButton.activate();
+        page.menu.trigger("edit");
         settle(api);
         verify(page.editDialog.opened);
         const titleField = findChild(page.editDialog, "movieEditTitle");
@@ -1023,7 +1023,7 @@ TestCase {
         compare(page.displayTitle, "Arrival Remastered");
         compare(page.videos.length, 1);
 
-        page.editButton.activate();
+        page.menu.trigger("edit");
         settle(api);
         const picture = Qt.resolvedUrl("cover.png");
         page.editDialog.uploadArtwork("poster", picture);
@@ -1063,7 +1063,7 @@ TestCase {
             client: api.client, controller: controller, router: router, auth: memberAuth, params: { publicId: "movie-1" }
         });
         settle(api);
-        verify(!memberPage.editButton.visible);
+        verify(!memberPage.menu.entries.some(entry => entry.id === "edit"));
     }
 
     function test_movie_detail_not_found_and_retry() {
@@ -1522,12 +1522,12 @@ TestCase {
         });
         verify(page !== null);
         wait(20);
-        const title = findChild(page, "moviesBrowseTitle");
+        const title = findChild(page, "pageTitle");
         const sortCombo = findChild(page, "moviesSortCombo");
         const viewToggle = findChild(page, "moviesViewToggle");
         const backButton = findChild(page, "moviesBrowseBack");
         verify(title !== null && sortCombo !== null && viewToggle !== null && backButton !== null);
-        verify(!title.truncated, "All Movies title must not elide when actions wrap");
+        verify(!title.truncated, "the title must not elide when actions wrap");
         verify(title.width + 0.5 >= title.implicitWidth);
         const titleBottom = title.mapToItem(page, 0, title.height).y;
         const controls = [backButton, sortCombo, viewToggle];

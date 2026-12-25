@@ -41,7 +41,7 @@ qt_add_qml_module(desktop_screens
         music/MusicColumnSongRow.qml
         music/MusicCoverCard.qml
         music/MusicEditPlaylistDialog.qml
-        common/ExtrasPageHeader.qml
+        common/DesktopPageHeader.qml
         common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
         media/DesktopPageScrollArea.qml
@@ -83,7 +83,6 @@ qt_add_qml_module(desktop_screens
         music/MusicSongsPage.qml
         music/MusicSongDetailPage.qml
         music/MusicGenresPage.qml
-        music/MusicPageHeader.qml
         music/MusicPlayer.qml
         music/MusicPlaylistAddSongDialog.qml
         music/MusicPlaylistsPage.qml

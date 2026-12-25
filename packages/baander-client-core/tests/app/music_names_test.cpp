@@ -54,6 +54,37 @@ TEST_CASE_FIXTURE(Fixture, "each kind of media has its own answer for what was p
     CHECK(value()["rows"].at(0)["openId"] == Json("m"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "the offered media types follow the libraries")
+{
+    std::vector<Json> offered;
+    const auto commands = std::make_shared<Signal<WatchCommand>>();
+    connection = names.watch("library.mediaTypes", {.commands = commands}, [&offered](const NamedOutcome &outcome) {
+        REQUIRE(outcome);
+        offered.push_back(outcome->value["value"]["types"]);
+    });
+    const Json usual = Json::array({"music", "movies", "tv"});
+    CHECK(offered == std::vector{usual});
+    CHECK(asked() == "GET /api/libraries");
+    answer(R"({"data": [{"publicId": "m", "type": "music"}]})");
+    CHECK(offered.size() == 1);
+
+    (*commands)(WatchCommand::Refresh);
+    answer(R"({"data": [{"publicId": "m", "type": "music"}, {"publicId": "p", "type": "podcast"}]})");
+    CHECK(offered == std::vector{usual, Json::array({"music", "movies", "tv", "podcasts"})});
+
+    (*commands)(WatchCommand::Refresh);
+    answer(R"({"error": {"message": "Down"}})", 500);
+    CHECK(offered.size() == 2);
+}
+
+TEST_CASE_FIXTURE(Fixture, "one call for the offered media types waits for the libraries")
+{
+    call("library.mediaTypes", "{}");
+    CHECK(outcomes.empty());
+    answer(R"({"data": [{"publicId": "p", "type": "podcast"}]})");
+    CHECK(value()["value"]["types"] == Json::array({"music", "movies", "tv", "podcasts"}));
+}
+
 TEST_CASE_FIXTURE(Fixture, "the history reads on past a part that holds films only")
 {
     call("activity.periods", R"({"limit": 1, "utcOffset": 60})");

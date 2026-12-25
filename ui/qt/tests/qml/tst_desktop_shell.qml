@@ -149,7 +149,7 @@ TestCase {
         compare(shell.sidebar.width, 224);
         compare(shell.sidebar.activeNavRoute, "/music");
         compare(shell.sidebar.sectionsRepeater.count, 4);
-        compare(shell.sidebar.mediaRepeater.count, 6);
+        compare(shell.sidebar.mediaRepeater.count, 3);
         compare(shell.contextPanel.visible, true);
         compare(shell.contextPanel.width, 360);
         compare(shell.nowPlayingBar.visible, true);

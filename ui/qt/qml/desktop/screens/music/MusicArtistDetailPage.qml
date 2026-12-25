@@ -99,13 +99,16 @@ FocusScope {
         emptyTitle: "Artist not found"
     }
 
-    MusicPageHeader {
+    DesktopPageHeader {
         id: header
         x: 24
         y: 24
         width: parent.width - 48
         visible: !stateView.visible
         backVisible: true
+        artworkIcon: "artists"
+        artworkSource: page.artworkUrl
+        artworkRound: true
         title: page.artistName
         subtitle: page.metaLine
         onBackRequested: page.goBack()
@@ -137,16 +140,6 @@ FocusScope {
             client: page.client
             kind: "artist"
             publicId: page.publicId
-        }
-
-        DesktopButton {
-            objectName: "musicArtistEdit"
-            visible: page.auth !== null && page.auth.isAdmin === true
-            text: "Edit"
-            iconName: "edit"
-            size: "sm"
-            variant: "outline"
-            onClicked: DesktopSelection.edit("artist", page.publicId)
         }
 
         DesktopIconButton {
@@ -189,58 +182,23 @@ FocusScope {
             spacing: 16
             bottomPadding: 24
 
-            Row {
-                width: parent.width
-                spacing: 16
-
-                DesktopArtwork {
-                    width: 72
-                    height: 72
-                    radius: 36
-                    source: page.artworkUrl
-                    iconName: "artists"
-                    iconSize: 30
-                }
-
-                Column {
-                    width: Math.max(120, parent.width - 88)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-
-                    DesktopText {
-                        width: parent.width
-                        text: page.artistName
-                        typeRole: DesktopTheme.text.title
-                        color: DesktopTheme.color.foreground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
-
-                    DesktopTextLink {
-                        id: personLink
-                        objectName: "musicArtistPerson"
-                        visible: page.personId.length > 0
-                        text: "Person and credits"
-                        onClicked: page.router.navigate("/people/" + encodeURIComponent(page.personId))
-                    }
-
-                    DesktopText {
-                        visible: text.length > 0
-                        width: parent.width
-                        text: String(page.artist.biography || "")
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideRight
-                        maximumLineCount: 3
-                    }
-                }
+            DesktopTextLink {
+                id: personLink
+                objectName: "musicArtistPerson"
+                visible: page.personId.length > 0
+                text: "Person and credits"
+                onClicked: page.router.navigate("/people/" + encodeURIComponent(page.personId))
             }
 
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: DesktopTheme.color.border
+            DesktopText {
+                objectName: "musicArtistBiography"
+                visible: text.length > 0
+                width: Math.min(720, parent.width)
+                text: String(page.artist.biography || "")
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.mutedForeground
+                fit: "wrap"
+                maxLines: 3
             }
 
             MusicReadState {

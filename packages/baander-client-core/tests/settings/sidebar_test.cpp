@@ -20,6 +20,13 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
     CHECK(sidebarOf(Json::object({{"sections", own}}), "tv") == own);
 }
 
+TEST_CASE("podcasts are offered beside a library of them")
+{
+    const auto library = [](const char *type) { return Json::object({{"type", type}}); };
+    CHECK(offeredMediaTypes(Json::array({library("music"), library("audiobook")})) == Json::array({"music", "movies", "tv"}));
+    CHECK(offeredMediaTypes(Json::array({library("podcast"), library("podcast")})) == Json::array({"music", "movies", "tv", "podcasts"}));
+}
+
 TEST_CASE("a new item is a link or opens a tab of the panel")
 {
     const Json sections = defaultSidebar("tv");

@@ -314,6 +314,8 @@ QtObject {
         readonly property int contextPanelMinWidth: 240
         readonly property int contextPanelMaxWidth: 600
         readonly property int nowPlayingBarHeight: 92
+        readonly property int pageMargin: 24
+        readonly property int sectionGap: 32
         readonly property int windowDefaultWidth: 1440
         readonly property int windowDefaultHeight: 900
         readonly property int windowMinWidth: 1024

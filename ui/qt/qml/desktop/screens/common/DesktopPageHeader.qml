@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Page heading shared by the music screens: optional back button, title, subtitle and a
+ * Page heading shared by the screens: optional back button and cover, title, subtitle and a
  * right-aligned action row supplied as children. A right click on it asks for the menu of the page's item.
  */
 Item {
@@ -11,14 +11,23 @@ Item {
     property string title: ""
     property string subtitle: ""
     property bool backVisible: false
+    /** The icon that stands in for a missing cover. The header shows a cover only when this is set. */
+    property string artworkIcon: ""
+    property string artworkSource: ""
+    property bool artworkRound: false
+    /** A link before the subtitle, such as an album's artist. */
+    property string linkText: ""
     default property alias actions: actionRow.data
 
     signal backRequested()
+    signal linkRequested()
     signal menuRequested(real x, real y)
 
     readonly property alias titleRow: titleRow
     readonly property alias actionRow: actionRow
     readonly property alias titleText: titleText
+    readonly property alias artwork: artwork
+    readonly property alias link: link
     readonly property alias actionRowWidth: actionRow.width
     readonly property real actionsNaturalWidth: {
         let total = 0
@@ -33,10 +42,11 @@ Item {
         return total
     }
     readonly property bool actionsInline: root.width >= 220 + root.actionsNaturalWidth + 16
+        + (artwork.visible ? artwork.width + titleRow.spacing : 0)
 
     implicitHeight: root.actionsInline
-        ? Math.max(44, Math.max(titleColumn.implicitHeight, actionRow.implicitHeight))
-        : titleColumn.implicitHeight + 10 + actionRow.implicitHeight
+        ? Math.max(44, titleRow.implicitHeight, actionRow.implicitHeight)
+        : titleRow.implicitHeight + 10 + actionRow.implicitHeight
 
     Keys.onPressed: event => {
         if (!DesktopKeys.opensMenu(event)) return;
@@ -61,8 +71,9 @@ Item {
 
         DesktopIconButton {
             id: backButton
-            objectName: "musicBackButton"
+            objectName: "pageBackButton"
             visible: root.backVisible
+            anchors.verticalCenter: parent.verticalCenter
             iconName: "chevron-left"
             tooltip: "Back"
             size: "iconSm"
@@ -70,29 +81,63 @@ Item {
             onClicked: root.backRequested()
         }
 
+        DesktopArtwork {
+            id: artwork
+            objectName: "pageArtwork"
+            visible: root.artworkIcon.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: 32
+            height: 32
+            radius: root.artworkRound ? width / 2 : DesktopTheme.radius.sm
+            source: root.artworkSource
+            iconName: root.artworkIcon
+            iconSize: 16
+        }
+
         Column {
             id: titleColumn
-            width: Math.max(0, titleRow.width - (backButton.visible ? backButton.width + titleRow.spacing : 0))
+            width: Math.max(0, titleRow.width - (backButton.visible ? backButton.width + titleRow.spacing : 0)
+                - (artwork.visible ? artwork.width + titleRow.spacing : 0))
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
             DesktopText {
                 id: titleText
+                objectName: "pageTitle"
                 width: parent.width
                 Accessible.role: Accessible.Heading
                 text: root.title
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.foreground
-                elide: Text.ElideRight
+                fit: "wrap"
+                maxLines: 2
             }
 
-            DesktopText {
+            Row {
+                id: subtitleRow
                 width: parent.width
-                visible: root.subtitle.length > 0
-                text: root.subtitle
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.mutedForeground
-                elide: Text.ElideRight
+                visible: root.subtitle.length > 0 || root.linkText.length > 0
+                spacing: 6
+
+                DesktopTextLink {
+                    id: link
+                    objectName: "pageHeaderLink"
+                    visible: root.linkText.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, subtitleRow.width / 2)
+                    text: root.linkText
+                    onClicked: root.linkRequested()
+                }
+
+                DesktopText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: subtitleRow.width - (link.visible ? link.width + subtitleRow.spacing : 0)
+                    visible: root.subtitle.length > 0
+                    text: (link.visible ? "· " : "") + root.subtitle
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
+                    fit: "wrap"
+                }
             }
         }
     }

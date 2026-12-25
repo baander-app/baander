@@ -99,7 +99,6 @@ void addUsers(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api)
                                        .describeRow = describeUserSetting, .failure = "Unable to load the user's settings."});
     routes.read("admin.libraryAccess", {.path = "/api/admin/users/{userId}/libraries", .families = {"admin-users"},
                                         .failure = "Unable to load the libraries."});
-    routes.read("library.libraries", {.path = "/api/libraries", .families = {"libraries"}, .failure = "Libraries failed to load."});
 
     routes.write("users.create", "POST", "/api/admin/users", newUser);
     routes.write("users.createGuest", "POST", "/api/admin/users/guests", newGuest);

@@ -94,12 +94,6 @@ FocusScope {
         player.play(Object.assign({ index: index }, page.choice()), error => page.actionError = error);
     }
 
-    function openSongDetails(index) {
-        const song = page.songs[index];
-        if (!song || !song.publicId) return;
-        page.navigate("/music/songs/" + encodeURIComponent(String(song.publicId)));
-    }
-
     function removeSong(index) {
         page.change("playlists.removeSong", { songId: page.songs[index].publicId });
     }
@@ -211,7 +205,7 @@ FocusScope {
         spacing: 10
         visible: page.state === "ready"
 
-        MusicPageHeader {
+        DesktopPageHeader {
             id: header
             width: parent.width
             backVisible: true
@@ -375,7 +369,6 @@ FocusScope {
                         durationText: song.lengthText
                         available: song.available !== false
                         badgeText: song.available === false ? "Unavailable" : ""
-                        showDetails: true
                         showRemove: page.canEditSongs
                         showMoveUp: page.canEditSongs
                         showMoveDown: page.canEditSongs
@@ -385,7 +378,6 @@ FocusScope {
                             DesktopSelection.select("song", String(song.publicId || ""));
                             page.playFrom(songIndex);
                         }
-                        onDetailsRequested: page.openSongDetails(songIndex)
                         onRemoveRequested: page.removeSong(songIndex)
                         onMoveUpRequested: page.reorderSong(songIndex, songIndex - 1)
                         onMoveDownRequested: page.reorderSong(songIndex, songIndex + 1)

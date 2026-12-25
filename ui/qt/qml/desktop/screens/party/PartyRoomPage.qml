@@ -140,7 +140,7 @@ FocusScope {
         anchors.margins: 24
         height: Math.max(52, header.implicitHeight)
 
-        ExtrasPageHeader {
+        DesktopPageHeader {
             id: header
             anchors.left: parent.left
             anchors.right: buttonsRow.left
@@ -153,7 +153,6 @@ FocusScope {
                 : (root.room
                     ? root.room.ownerName + "’s room · " + root.room.statusLabel
                     : "A permanent party room link.")
-            iconName: "party"
         }
 
         Row {

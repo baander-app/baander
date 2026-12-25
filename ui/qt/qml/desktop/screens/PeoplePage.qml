@@ -110,37 +110,28 @@ FocusScope {
         ready: !root.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            DesktopText {
-                text: "People"
-                typeRole: DesktopTheme.text.hero
-                color: DesktopTheme.color.foreground
-            }
-
-            Row {
+            DesktopPageHeader {
                 width: parent.width
-                spacing: 10
+                title: "People"
 
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "peopleSearch"
-                    width: 320
-                    label: "Search people"
-                    placeholderText: "Name"
+                    width: 240
+                    placeholderText: "Search people…"
                     onAccepted: root.applySearch()
                 }
 
                 DesktopButton {
                     objectName: "peopleSearchButton"
-                    anchors.bottom: parent.bottom
                     text: "Search"
                     iconName: "search"
                     variant: "secondary"
-                    size: "sm"
                     onClicked: root.applySearch()
                 }
             }

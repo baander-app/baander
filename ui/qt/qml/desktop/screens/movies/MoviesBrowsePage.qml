@@ -219,85 +219,45 @@ FocusScope {
         ready: !root.loading
 
         Column {
-            x: 28
-            y: 24
-            width: Math.max(0, parent.width - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            Item {
-                id: browseHeader
-                objectName: "moviesBrowseHeader"
+            DesktopPageHeader {
                 width: parent.width
-                readonly property real actionSpacing: 10
-                readonly property real actionsNaturalWidth: browseBackButton.implicitWidth
-                    + sortComboItem.width + browseViewToggle.implicitWidth + actionSpacing * 2
-                readonly property bool inlineActions: width >= actionsNaturalWidth + 12 + browseTitleText.implicitWidth + 12
-                height: inlineActions ? Math.max(titleRow.height, actionsFlow.height)
-                    : titleRow.height + 10 + actionsFlow.height
+                title: "All Movies"
 
-                RowLayout {
-                    id: titleRow
-                    width: browseHeader.inlineActions
-                        ? Math.max(120, browseHeader.width - browseHeader.actionsNaturalWidth - 12)
-                        : browseHeader.width
-                    spacing: 10
-
-                    DesktopText {
-                        id: browseTitleText
-                        objectName: "moviesBrowseTitle"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        text: "All Movies"
-                        typeRole: DesktopTheme.text.hero
-                        color: DesktopTheme.color.foreground
-                        elide: Text.ElideRight
-                    }
+                DesktopButton {
+                    objectName: "moviesBrowseBack"
+                    text: "Movies home"
+                    variant: "ghost"
+                    onClicked: root.navigate("/movies")
                 }
 
-                Flow {
-                    id: actionsFlow
-                    x: browseHeader.inlineActions ? browseHeader.width - actionsFlow.width : 0
-                    y: browseHeader.inlineActions ? 0 : titleRow.height + 10
-                    width: browseHeader.inlineActions ? browseHeader.actionsNaturalWidth : browseHeader.width
-                    spacing: browseHeader.actionSpacing
+                DesktopComboBox {
+                    id: sortComboItem
+                    objectName: "moviesSortCombo"
+                    accessibleName: "Sort by"
+                    width: 190
+                    options: [
+                        { label: "Title (A–Z)", value: "title_asc" },
+                        { label: "Title (Z–A)", value: "title_desc" },
+                        { label: "Newest releases", value: "year_desc" },
+                        { label: "Oldest releases", value: "year_asc" },
+                        { label: "Highest rated", value: "rating_desc" },
+                        { label: "Recently added", value: "added_desc" }
+                    ]
+                    value: root.sort
+                    onOptionSelected: function(value) { root.changeSort(value); }
+                }
 
-                    DesktopButton {
-                        id: browseBackButton
-                        objectName: "moviesBrowseBack"
-                        text: "Movies home"
-                        variant: "ghost"
-                        size: "sm"
-                        onClicked: root.navigate("/movies")
-                    }
-
-                    DesktopComboBox {
-                        id: sortComboItem
-                        objectName: "moviesSortCombo"
-                        accessibleName: "Sort by"
-                        width: 190
-                        height: 34
-                        options: [
-                            { label: "Title (A–Z)", value: "title_asc" },
-                            { label: "Title (Z–A)", value: "title_desc" },
-                            { label: "Newest releases", value: "year_desc" },
-                            { label: "Oldest releases", value: "year_asc" },
-                            { label: "Highest rated", value: "rating_desc" },
-                            { label: "Recently added", value: "added_desc" }
-                        ]
-                        value: root.sort
-                        onOptionSelected: function(value) { root.changeSort(value); }
-                    }
-
-                    DesktopButton {
-                        id: browseViewToggle
-                        objectName: "moviesViewToggle"
-                        text: root.viewMode === "grid" ? "List view" : "Grid view"
-                        iconName: root.viewMode === "grid" ? "queue" : "browse"
-                        variant: "ghost"
-                        size: "sm"
-                        onClicked: root.toggleView()
-                    }
+                DesktopButton {
+                    objectName: "moviesViewToggle"
+                    text: root.viewMode === "grid" ? "List view" : "Grid view"
+                    iconName: root.viewMode === "grid" ? "queue" : "browse"
+                    variant: "ghost"
+                    onClicked: root.toggleView()
                 }
             }
 
@@ -308,17 +268,16 @@ FocusScope {
                 DesktopTextField {
                     id: searchFieldItem
                     objectName: "moviesSearchField"
-                    width: 280
-                    label: "Search movies"
-                    placeholderText: "Find a title"
+                    width: 200
+                    placeholderText: "Search movies…"
                     onAccepted: root.applyFilters()
                 }
 
                 DesktopComboBox {
                     id: genreComboItem
                     objectName: "moviesGenreCombo"
-                    width: 200
-                    label: "Genre"
+                    width: 180
+                    accessibleName: "Genre"
                     options: root.genreOptions
                     value: root.genreDraft
                     onOptionSelected: function(value) { root.genreDraft = value; }
@@ -328,7 +287,7 @@ FocusScope {
                     id: yearFieldItem
                     objectName: "moviesYearField"
                     width: 120
-                    label: "Release year"
+                    accessibleName: "Release year"
                     placeholderText: "Any year"
                     onAccepted: root.applyFilters()
                 }
@@ -337,7 +296,7 @@ FocusScope {
                     id: watchedComboItem
                     objectName: "moviesWatchedCombo"
                     width: 150
-                    label: "Watched"
+                    accessibleName: "Watched"
                     options: [
                         { label: "All movies", value: "all" },
                         { label: "Watched", value: "watched" },
@@ -351,7 +310,6 @@ FocusScope {
                     objectName: "moviesApplyFilters"
                     text: "Apply"
                     variant: "secondary"
-                    size: "sm"
                     onClicked: root.applyFilters()
                 }
 
@@ -360,7 +318,6 @@ FocusScope {
                     visible: root.hasFilters
                     text: "Clear filters"
                     variant: "ghost"
-                    size: "sm"
                     onClicked: root.clearFilters()
                 }
             }

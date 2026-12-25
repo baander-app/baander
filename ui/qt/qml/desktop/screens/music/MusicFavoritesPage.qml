@@ -49,7 +49,6 @@ FocusScope {
     readonly property alias pageLabel: pageLabel
     readonly property alias actionErrorText: actionErrorText
     readonly property alias statusText: statusText
-    readonly property alias addDialog: addDialog
 
     function param(name) {
         if (!page.params || page.params[name] === undefined) return "";
@@ -102,18 +101,6 @@ FocusScope {
             error => page.actionError = error);
     }
 
-    function openSongDetails(index) {
-        const song = page.items[index];
-        if (!song || !song.publicId) return;
-        page.navigate("/music/songs/" + encodeURIComponent(String(song.publicId)));
-    }
-
-    function openAddDialog(index) {
-        const song = page.items[index];
-        if (!song || !song.publicId) return;
-        addDialog.openFor(String(song.publicId), String(song.title || ""));
-    }
-
     /** `kind` is `song`, `album` or `artist`. */
     function unlove(kind, publicId) {
         if (page.unloveBusy || !publicId) return;
@@ -156,15 +143,6 @@ FocusScope {
         controller: page.controller
     }
 
-    MusicAddToPlaylistDialog {
-        id: addDialog
-        client: page.client
-        auth: page.auth
-        onAdded: function(playlistPublicId, playlistName) {
-            page.statusMessage = "Added to " + playlistName + ".";
-        }
-    }
-
     Rectangle {
         anchors.fill: parent
         color: DesktopTheme.color.background
@@ -175,7 +153,7 @@ FocusScope {
         anchors.margins: 24
         spacing: 12
 
-        MusicPageHeader {
+        DesktopPageHeader {
             width: parent.width
             title: page.title
             subtitle: page.subtitle
@@ -272,12 +250,8 @@ FocusScope {
                                 badgeText: song.available === false ? "Unavailable" : ""
                                 loved: true
                                 showLove: true
-                                showAdd: true
-                                showDetails: true
                                 onActivated: page.playSong(index)
                                 onLovedToggled: page.unlove("song", song.publicId)
-                                onAddRequested: page.openAddDialog(index)
-                                onDetailsRequested: page.openSongDetails(index)
                             }
                         }
                     }

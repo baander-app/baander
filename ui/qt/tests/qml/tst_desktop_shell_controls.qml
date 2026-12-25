@@ -881,6 +881,40 @@ TestCase {
         verify(!findChild(sidebar, "sidebarRecentMessage").visible);
     }
 
+    function test_podcasts_show_beside_a_library_of_them() {
+        const f = createShell({ routes: { "GET /api/libraries": ok({ data: [{ publicId: "p1", name: "Podcasts", type: "podcast" }] }) } });
+        const sidebar = f.shell.sidebar;
+        tryCompare(sidebar.mediaRepeater, "count", 4);
+        compare([0, 1, 2, 3].map(i => sidebar.mediaRepeater.itemAt(i).media), ["music", "movies", "tv", "podcasts"]);
+        f.shell.openMedia(3);
+        compare(f.shell.router.path, "/podcasts");
+        f.shell.openMedia(4);
+        compare(f.shell.router.path, "/podcasts");
+        const chords = findChild(f.shell, "desktopShortcutsOverlay").groups.find(group => group.title === "Media type").entries;
+        compare(chords.map(entry => entry.label), ["Music", "Movies", "TV shows", "Podcasts"]);
+    }
+
+    function test_the_collapsed_sidebar_keeps_its_destinations() {
+        const f = createShell({});
+        const sidebar = f.shell.sidebar;
+        const settings = findChild(sidebar, "desktopFooter-settings");
+        verify(!settings.iconOnly && !settings.checked);
+        sidebar.toggleCollapsed();
+        tryCompare(sidebar, "width", DesktopTheme.layout.sidebarCollapsedWidth);
+        for (const key of ["partyRooms", "downloads", "settings", "equalizer"]) {
+            const entry = findChild(sidebar, "desktopFooter-" + key);
+            verify(entry !== null, key);
+            verify(entry.visible && entry.iconOnly && entry.iconName.length > 0 && entry.text.length > 0, key);
+            tryVerify(() => {
+                const place = entry.mapToItem(sidebar, 0, 0);
+                return place.x >= 0 && place.x + entry.width <= sidebar.width && place.y + entry.height <= sidebar.height;
+            }, 1000, key);
+        }
+        settings.activate();
+        compare(f.shell.router.path, "/settings");
+        verify(settings.checked);
+    }
+
     function test_the_sidebar_shows_why_its_configuration_did_not_load() {
         const f = createShell({ routes: { "GET /api/user/sidebar-config/music": failure(500, "The server failed.") } });
         const notice = findChild(f.shell.sidebar, "sidebarConfigError");
@@ -909,7 +943,7 @@ TestCase {
         compare(f.shell.contextPanel.details.kind, "");
         verify(findChild(sidebar, "sidebarRecent-0") === null);
         tryVerify(() => f.api.held.length === 1);
-        f.api.held[0]();
+        f.api.held.forEach(answer => answer());
         tryVerify(() => findChild(sidebar, "sidebarRecent-0") !== null && findChild(sidebar, "sidebarRecent-0").title === "SOS");
         tryVerify(() => f.api.sent("/api/user/sidebar-config/music").length === configs + 1);
         tryCompare(f.shell, "contextPanelOpen", false);

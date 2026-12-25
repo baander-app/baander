@@ -1,7 +1,6 @@
 import QtCore
 import QtQuick
 import QtQuick.Dialogs
-import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -21,7 +20,6 @@ FocusScope {
     property string routeName: "equalizer"
     property string title: "Equalizer"
     property string subtitle: "Audio processing, equalizer profiles, output assignments and visualizer."
-    property string iconName: "equalizer"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var files: typeof desktopFiles !== "undefined" ? desktopFiles : null
     property bool autoLoad: true
@@ -860,100 +858,47 @@ FocusScope {
 
         Column {
             id: contentColumn
-            x: 28
-            y: 24
-            width: Math.max(0, scrollArea.availableWidth - 56)
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, scrollArea.availableWidth - 2 * x)
             spacing: 16
 
-            // Header
-            Item {
+            DesktopPageHeader {
                 width: parent.width
-                height: Math.max(headerRow.implicitHeight, saveRow.implicitHeight)
+                title: root.title
+                subtitle: root.subtitle
 
-                Row {
-                    id: headerRow
-                    width: Math.max(0, parent.width - saveRow.width - 12)
-                    spacing: 14
-
-                    Rectangle {
-                        width: 48
-                        height: 48
-                        radius: DesktopTheme.radius.lg
-                        color: DesktopTheme.color.secondary
-                        border.color: DesktopTheme.color.border
-                        border.width: 1
-                        DesktopIcon {
-                            anchors.centerIn: parent
-                            name: root.iconName
-                            size: 22
-                            color: DesktopTheme.color.foreground
-                        }
-                    }
-
-                    Column {
-                        width: Math.max(0, parent.width - 62)
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-
-                        DesktopText {
-                            id: headingLabel
-                            objectName: "equalizerHeading"
-                            width: parent.width
-                            text: root.title
-                            typeRole: DesktopTheme.text.title
-                            color: DesktopTheme.color.foreground
-                            elide: Text.ElideRight
-                        }
-
-                        DesktopText {
-                            width: parent.width
-                            text: root.subtitle
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.mutedForeground
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                        }
-                    }
+                DesktopButton {
+                    objectName: "equalizerReloadButton"
+                    text: "Reload"
+                    variant: "ghost"
+                    size: "sm"
+                    iconName: "refresh"
+                    enabled: !equalizerModel.saving
+                    onClicked: root.loadAll()
                 }
 
-                Row {
-                    id: saveRow
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
+                DesktopButton {
+                    objectName: "equalizerDiscardButton"
+                    visible: equalizerModel.dirty
+                    text: "Discard"
+                    variant: "outline"
+                    size: "sm"
+                    enabled: !equalizerModel.saving && !equalizerModel.profilesBusy
+                    onClicked: root.discardEdits()
+                }
 
-                    DesktopButton {
-                        objectName: "equalizerReloadButton"
-                        text: "Reload"
-                        variant: "ghost"
-                        size: "sm"
-                        iconName: "refresh"
-                        enabled: !equalizerModel.saving
-                        onClicked: root.loadAll()
-                    }
-
-                    DesktopButton {
-                        objectName: "equalizerDiscardButton"
-                        visible: equalizerModel.dirty
-                        text: "Discard"
-                        variant: "outline"
-                        size: "sm"
-                        enabled: !equalizerModel.saving && !equalizerModel.profilesBusy
-                        onClicked: root.discardEdits()
-                    }
-
-                    DesktopButton {
-                        id: saveButton
-                        objectName: "equalizerSaveButton"
-                        text: equalizerModel.saving ? "Saving…"
-                            : (equalizerModel.activeProfileId.length > 0 ? "Save to profile" : "Save changes")
-                        variant: "primary"
-                        size: "sm"
-                        iconName: "check"
-                        enabled: equalizerModel.prefsLoaded && equalizerModel.dirty
-                            && !equalizerModel.saving && !equalizerModel.profilesBusy && !equalizerModel.hasConflict
-                        onClicked: root.savePreferences()
-                    }
+                DesktopButton {
+                    id: saveButton
+                    objectName: "equalizerSaveButton"
+                    text: equalizerModel.saving ? "Saving…"
+                        : (equalizerModel.activeProfileId.length > 0 ? "Save to profile" : "Save changes")
+                    variant: "primary"
+                    size: "sm"
+                    iconName: "check"
+                    enabled: equalizerModel.prefsLoaded && equalizerModel.dirty
+                        && !equalizerModel.saving && !equalizerModel.profilesBusy && !equalizerModel.hasConflict
+                    onClicked: root.savePreferences()
                 }
             }
 

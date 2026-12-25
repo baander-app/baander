@@ -93,6 +93,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
 | `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText` |
 | `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, and its songs are those of a list |
+| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, and `podcasts` when the account can see a library of them. The server has no libraries of concerts or ebooks yet |
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |

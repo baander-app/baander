@@ -493,7 +493,7 @@ TestCase {
             { tag: "collection order", route: "/movies/collections/group-1", path: "/api/movies/collections/group-1",
               change: page => page.moveMovie(1, -1), shown: page => page.movies[0].publicId, wanted: "movie-1" },
             { tag: "watched movie", route: "/movies/movie-1", path: "/api/movies/movie-1",
-              change: page => page.toggleWatched(), shown: page => page.isWatched, wanted: true },
+              change: page => page.menu.trigger("watched"), shown: page => page.isWatched, wanted: true },
             { tag: "favorite movie", route: "/movies/movie-1", path: "/api/user/movies/loved/state",
               change: page => page.toggleFavorite(), shown: page => page.favorite, wanted: true }
         ]
