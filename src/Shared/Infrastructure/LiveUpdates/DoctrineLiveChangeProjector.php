@@ -25,6 +25,8 @@ final readonly class DoctrineLiveChangeProjector implements LiveChangeProjector
                     return 0;
                 }
 
+                // One statement reads one snapshot, so the rows up to the highest selected id are the
+                // selected ones. A join with them becomes a nested loop on the statistics of an empty inbox.
                 return (int) $connection->fetchOne(<<<'SQL'
                     WITH selected AS MATERIALIZED (
                         SELECT id, family, scope_kind, scope_id
@@ -41,10 +43,9 @@ final readonly class DoctrineLiveChangeProjector implements LiveChangeProjector
                         DO UPDATE SET revision = query_scope_revision.revision + 1
                         RETURNING 1
                     ), deleted AS (
-                        DELETE FROM query_change_inbox inbox
-                        USING selected
-                        WHERE inbox.id = selected.id AND (SELECT count(*) FROM advanced) >= 0
-                        RETURNING inbox.id
+                        DELETE FROM query_change_inbox
+                        WHERE id <= (SELECT max(id) FROM selected) AND (SELECT count(*) FROM advanced) >= 0
+                        RETURNING id
                     )
                     SELECT count(*) FROM deleted
                     SQL);

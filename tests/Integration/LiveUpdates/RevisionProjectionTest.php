@@ -93,6 +93,17 @@ final class RevisionProjectionTest extends TestCase
         self::assertSame(['catalog:library:baander.app' => '2'], $this->revisions());
     }
 
+    /** Statistics of a nearly empty inbox stay until the next autovacuum, up to a minute into a burst. */
+    public function testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox(): void
+    {
+        $this->writer->executeStatement("INSERT INTO query_change_inbox(family,scope_kind,scope_id) SELECT 'recommendations','user',md5(n::text) FROM generate_series(1,12000) n");
+        $this->writer->executeStatement("SELECT pg_restore_relation_stats('schemaname', ?::text, 'relname', 'query_change_inbox', 'relpages', 300, 'reltuples', 2::real)", [$this->schema]);
+
+        self::assertSame(1000, $this->fold());
+        self::assertSame(11_000, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
+        self::assertSame(1001, (int) $this->writer->fetchOne('SELECT min(id) FROM query_change_inbox'));
+    }
+
     public function testFailureAfterRevisionWriteRollsBackAndRetryProjectsExactlyOnce(): void
     {
         $this->append();
