@@ -49,6 +49,8 @@ async function seekWithTimeline(
   const thumb = await slider.boundingBox()
   if (!thumb) throw new Error('Movie timeline thumb has no geometry.')
   await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2)
+  // Hidden controls take no press; the move brings them back with the next render.
+  await expect(player).toHaveAttribute('data-idle', 'false')
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * position / duration, box.y + box.height / 2)
   await expect(slider).toHaveAttribute('aria-valuenow', String(position))

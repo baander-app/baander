@@ -553,7 +553,8 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
     if (closeReport) {
       expect(closeReports.map(report => report.incarnationId)).toEqual([beforeReload.activeIncarnationId])
       expect(closeReport.checkpoint.media).toEqual(beforeReload.media)
-      expect(recovered.position).toBe(closeReport.checkpoint.position)
+      // The database driver sends a float with 14 significant digits.
+      expect(recovered.position).toBeCloseTo(closeReport.checkpoint.position, 6)
       expect(closeReport.checkpoint.position).toBeGreaterThanOrEqual(nativePositionBeforeReload)
       expect(closeReport.checkpoint.position).toBeLessThanOrEqual(
         nativePositionBeforeReload + (closeReport.sentAt - measuredBeforeReloadAt) / 1000 + 0.25
@@ -604,9 +605,6 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
         )
       )
       .toBeCloseTo(recovered.position, 1)
-    await movieControls(source.page)
-      .getByRole('button', { name: 'Play', exact: true })
-      .click()
     await expect
       .poll(
         () =>

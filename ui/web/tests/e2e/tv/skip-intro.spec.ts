@@ -147,8 +147,11 @@ for (const delivery of ['original', 'encoded'] as const) {
           await progress.wait('pause', undefined, reportsBeforePause)
           const state = await scope.inspect()
           const saved = state.member.resumes.find(value => value.videoPublicId === manifest.span.videoPublicId)?.positionSeconds
-          expect(saved).toBeGreaterThan(19)
-          expect(saved).toBeLessThan(manifest.durationSeconds * 0.9)
+          const paused = progress.reports.slice(reportsBeforePause).find(report => report.action === 'pause')!.positionSeconds
+          expect(paused).toBeGreaterThan(19)
+          // Past nine tenths the episode counts as watched, and the server keeps no position to resume at.
+          if (paused > manifest.durationSeconds * 0.9) expect(saved).toBeNull()
+          else expect(saved).toBeCloseTo(paused, 5)
           expect(state.secondMember.resumes).toEqual([])
           await testInfo.attach('intro-playback-evidence', {
             body: JSON.stringify({
