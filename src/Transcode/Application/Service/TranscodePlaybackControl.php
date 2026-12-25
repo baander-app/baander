@@ -45,7 +45,7 @@ final readonly class TranscodePlaybackControl
             }
             $previous = $this->ownership->find($source->getJobId());
             if ($previous === null || !$previous->sessionId->equals($sessionId)
-                || ($seek && $expectedGeneration !== null && $previous->generation !== $expectedGeneration)
+                || ($seek && $expectedGeneration !== null && !$previous->latestRequestSeenAt($expectedGeneration))
                 || ($progress && ($previous->generation !== $expectedGeneration
                     || $previous->desiredRevision !== $expectedRevision || $previous->desired->status !== 'running'))
             ) {

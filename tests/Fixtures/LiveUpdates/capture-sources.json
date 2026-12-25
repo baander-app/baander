@@ -2667,7 +2667,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["job_id", "session_id", "request_id", "desired", "desired_revision", "observed_revision", "generation", "outcome", "output_directory", "error", "admission_deadline"],
-      "excluded_columns": ["worker_namespace", "worker_boot_id", "worker_id", "worker_launch_generation", "worker_lease_epoch", "claim_token", "lease_expires_at", "updated_at"],
+      "excluded_columns": ["requested_generation", "worker_namespace", "worker_boot_id", "worker_id", "worker_launch_generation", "worker_lease_epoch", "claim_token", "lease_expires_at", "updated_at"],
       "families": ["admin-media"],
       "scope_routes": ["admin"],
       "readers": ["src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php"],

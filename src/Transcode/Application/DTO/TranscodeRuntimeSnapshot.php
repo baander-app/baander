@@ -22,5 +22,13 @@ final readonly class TranscodeRuntimeSnapshot
         public ?string $outputDirectory,
         public ?string $error,
         public bool $ownershipLive = false,
+        /** The generation the latest request began; a worker's claim of that request begins a later one. */
+        public ?int $requestedGeneration = null,
     ) {}
+
+    /** Whether a client that saw this generation has seen the latest request, claimed or not. */
+    public function latestRequestSeenAt(int $generation): bool
+    {
+        return $generation >= ($this->requestedGeneration ?? $this->generation) && $generation <= $this->generation;
+    }
 }

@@ -36,6 +36,9 @@ final class TranscodeRuntimeEntity
     #[ORM\Column(name: 'generation', type: 'integer')]
     private int $generation;
 
+    #[ORM\Column(name: 'requested_generation', type: 'integer', options: ['default' => 0])]
+    private int $requestedGeneration = 0;
+
     #[ORM\Column(name: 'outcome', type: 'text')]
     private string $outcome;
 

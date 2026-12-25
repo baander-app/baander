@@ -14,7 +14,11 @@ Seeking while paused preserves the paused state.
 
 Native seek events carry the generation captured when the media element was
 attached. The server checks it under the existing playback locks and ignores an
-old event without changing the generation, revision or desired position. Explicit
+old event without changing the generation, revision or desired position. An event
+is old when the client has not seen the generation that the latest seek or
+audio-profile change began (`requested_generation`). A worker's claim of that
+request begins one more generation without a new request, so a client that saw
+the request still seeks. Explicit
 seek requests remain new user intent. Progress separately requires both the
 current generation and revision; it cannot overwrite a later explicit seek.
 
@@ -44,7 +48,8 @@ element stands at the target.
 
 A pause that arrives while the media at a seek's target is still in production goes to
 the session with the target as its position and stops the media element at once. The
-new generation then attaches paused instead of playing first.
+new generation then attaches paused instead of playing first. A play in that
+window goes to the session in the same way, and the generation attaches playing.
 
 ### Progress, pause and resume after temporary failures
 

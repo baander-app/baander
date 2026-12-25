@@ -500,11 +500,6 @@ ends the stream (owner decision, 2026-12-13).
   without a browser session ID. Reconcile by the Playback client-session identity;
   cancellation must target the former admission and keep a successor
   ([playback controls](docs-book/part-2-developer-guide/development/video-playback-controls.md#audio-tracks-and-timing)).
-- **A lost skip.** A skip names the generation the player last saw, and a worker that
-  claims the job raises the generation too. A skip sent right after another one, or right
-  after a start, can therefore be refused as outdated although nothing newer was asked
-  for; the player takes the answer for an acceptance and stays at the earlier target.
-  `tv/series-playback.spec.ts` fails on the encoded stream for it.
 - **Rescans.** A same-size, in-place video rewrite that keeps file identity and
   timestamps within one second still needs a rescan.
 - `TranscodeProcessPool::extractSubtitles()` has no production caller since the

@@ -1008,6 +1008,8 @@ so neither is stale. A web player also ends its own session as its page unloads.
 The identity of one admitted media execution attempt inside a job-specific output
 directory. A seek or restarted attempt advances the generation so stale output
 cannot be delivered as current output. Different jobs have independent generations.
+A worker's claim advances it too, without a new request; the job also keeps the
+generation its latest request began, which decides whether a client's seek is outdated.
 This identity is distinct from a worker deployment's boot generation.
 
 ### Transcode control revision

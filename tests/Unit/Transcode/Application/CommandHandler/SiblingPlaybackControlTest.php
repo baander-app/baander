@@ -211,7 +211,7 @@ final class SiblingPlaybackControlTest extends TestCase
     }
 
     #[DataProvider('seekGenerations')]
-    public function testSeekGenerationIsCheckedBeforeAnyTierChanges(int $generation, ?int $expectedGeneration, bool $accepted): void
+    public function testSeekGenerationIsCheckedBeforeAnyTierChanges(int $generation, int $requestedGeneration, ?int $expectedGeneration, bool $accepted): void
     {
         $source = $this->sessions[0];
         $this->runtimes[$source->getJobId()->toString()] = new TranscodeRuntimeSnapshot(
@@ -226,6 +226,7 @@ final class SiblingPlaybackControlTest extends TestCase
             '/generation-' . $generation,
             null,
             true,
+            $requestedGeneration,
         );
         $before = $this->runtimes;
         $result = $this->dispatch('seek', Uuid::generate()->toString(), expectedRevision: 5, expectedGeneration: $expectedGeneration);
@@ -247,12 +248,13 @@ final class SiblingPlaybackControlTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{int, ?int, bool}> */
+    /** @return iterable<string, array{int, int, ?int, bool}> */
     public static function seekGenerations(): iterable
     {
-        yield 'stale native seek' => [4, 3, false];
-        yield 'current generation despite newer heartbeat revision' => [3, 3, true];
-        yield 'explicit intent without generation' => [4, null, true];
+        yield 'stale native seek' => [4, 4, 3, false];
+        yield 'current generation despite newer heartbeat revision' => [3, 3, 3, true];
+        yield 'the latest request, which a worker has claimed since' => [4, 3, 3, true];
+        yield 'explicit intent without generation' => [4, 4, null, true];
     }
 
     /** @return iterable<string, array{string}> */

@@ -10467,7 +10467,7 @@ export type PostTranscodeSessionPositionBody = {
   position?: number;
   action?: PostTranscodeSessionPositionBodyAction;
   /**
-     * Required for progress; optional for seek to fence native events to the attached generation
+     * Required for progress; optional for seek, which is ignored when a newer seek or audio change began a generation the client had not seen
      * @minimum 1
      */
   generation?: number;

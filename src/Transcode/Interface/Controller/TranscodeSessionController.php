@@ -618,7 +618,7 @@ final class TranscodeSessionController
                             enum: ['seek', 'pause', 'resume', 'progress'],
                         ),
                         'generation' => new OA\Schema(
-                            description: 'Required for progress; optional for seek to fence native events to the attached generation',
+                            description: 'Required for progress; optional for seek, which is ignored when a newer seek or audio change began a generation the client had not seen',
                             type: 'integer',
                             minimum: 1,
                         ),

@@ -37,6 +37,24 @@ final class TranscodeControlRevisionTest extends TestCase
         self::assertSame($resumed->generation, $replayed->generation);
     }
 
+    public function testAClientThatSawTheLatestRequestIsNotOutdatedByAWorkersClaim(): void
+    {
+        $admitted = $this->admit();
+        $claimed = $this->runtime->claim($this->jobId, $this->worker())?->runtime;
+        self::assertNotNull($claimed);
+        self::assertSame($admitted->generation + 1, $claimed->generation);
+        self::assertTrue($claimed->latestRequestSeenAt($admitted->generation));
+        self::assertTrue($claimed->latestRequestSeenAt($claimed->generation));
+        self::assertFalse($claimed->latestRequestSeenAt($claimed->generation + 1));
+
+        $paused = $this->runtime->control($this->jobId, $this->sessionId, 'pause', status: 'paused')->runtime;
+        self::assertTrue($paused->latestRequestSeenAt($admitted->generation), 'A pause asks for no new generation.');
+
+        $sought = $this->runtime->control($this->jobId, $this->sessionId, 'seek', position: 45.5)->runtime;
+        self::assertFalse($sought->latestRequestSeenAt($claimed->generation));
+        self::assertTrue($sought->latestRequestSeenAt($sought->generation));
+    }
+
     public function testOlderSeekReplayCannotReplaceALaterSeek(): void
     {
         $this->admit();
