@@ -18,7 +18,7 @@ FocusScope {
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
 
     readonly property bool available: root.song.available !== false
-    readonly property bool playing: itemContextMenu.player.isCurrent(String(root.song.publicId || ""))
+    readonly property bool playing: player.isCurrent(String(root.song.publicId || ""))
     readonly property bool selected: pointerArea.selected
     readonly property alias contextMenu: itemContextMenu
 
@@ -121,10 +121,14 @@ FocusScope {
         }
     }
 
-    DesktopItemContextMenu {
+    MusicPlayer {
+        id: player
+        client: root.client
+        controller: root.controller
+    }
+
+    MusicItemMenu {
         id: itemContextMenu
-        objectName: "musicListRowContextMenu"
-        contextItem: root.song
         client: root.client
         controller: root.controller
         router: root.router

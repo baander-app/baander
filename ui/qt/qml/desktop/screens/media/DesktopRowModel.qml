@@ -10,16 +10,23 @@ ListModel {
     property var items: []
     /** The field that names an item; items that share a name are told apart by their order. */
     property string keyField: "publicId"
+    /** The names of `items` from `keysOf`, when these are a part of a longer list. */
+    property var keys: null
 
     onItemsChanged: root.sync()
 
-    function sync() {
+    function keysOf(items) {
         const seen = {};
-        const rows = root.items.map(function(item) {
+        return items.map(function(item) {
             const name = String(item[root.keyField]);
             seen[name] = (seen[name] || 0) + 1;
-            return { key: name + "#" + seen[name], json: JSON.stringify(item) };
+            return name + "#" + seen[name];
         });
+    }
+
+    function sync() {
+        const keys = root.keys || root.keysOf(root.items);
+        const rows = root.items.map((item, index) => ({ key: keys[index], json: JSON.stringify(item) }));
         const kept = new Set(rows.map(row => row.key));
         for (let i = root.count - 1; i >= 0; --i) {
             if (!kept.has(root.get(i).key)) root.remove(i);

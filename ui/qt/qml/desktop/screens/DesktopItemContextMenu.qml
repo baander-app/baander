@@ -44,6 +44,7 @@ Item {
     readonly property alias lyricsDialog: lyricsDialog
     readonly property alias party: partyHelper
     readonly property alias player: player
+    readonly property bool busy: actions.busy || player.actions.busy
 
     function stringValue(value) {
         return value === undefined || value === null ? "" : String(value);

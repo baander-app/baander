@@ -28,6 +28,7 @@ qt_add_qml_module(desktop_screens
         music/MusicAlbumFacts.qml
         music/MusicLoadMore.qml
         music/MusicItemArea.qml
+        music/MusicItemMenu.qml
         music/MusicSongIndex.qml
         music/MusicCatalogItem.qml
         music/MusicCatalogCard.qml
@@ -45,6 +46,7 @@ qt_add_qml_module(desktop_screens
         common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
         media/DesktopPageScrollArea.qml
+        media/DesktopCardGrid.qml
         media/DesktopRowModel.qml
         media/DesktopViewMemory.qml
         media/DesktopTile.qml

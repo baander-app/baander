@@ -7,7 +7,8 @@ import Baander.Desktop.Components
  * Scroll area of a page that keeps its scroll position and focused card across Back, Forward and a
  * reload of its data. The position is stored with the router's history entry and applied once `ready`;
  * a new entry starts at the top, also when the page stays loaded because only its query changed. A card
- * takes part by naming itself in `positionKey`.
+ * takes part by naming itself in `positionKey`. Its `contentItem` can also be a `ListView`. A list that has only the
+ * cards near its visible part makes the one of a key in its function `cardOf(key)`.
  */
 DesktopScrollArea {
     id: root
@@ -28,12 +29,14 @@ DesktopScrollArea {
     function position() {
         let item = root.Window.activeFocusItem;
         while (item && item !== root && !item.positionKey) item = item.parent;
-        return { y: root.flickableItem.contentY, key: item && item !== root ? String(item.positionKey) : "" };
+        return { y: root.flickableItem.contentY - root.flickableItem.originY, key: item && item !== root ? String(item.positionKey) : "" };
     }
 
     function findCard(item, key) {
         if (!item.visible) return null;
         if (item.positionKey === key) return item;
+        const made = typeof item.cardOf === "function" ? item.cardOf(key) : null;
+        if (made) return made;
         for (let i = 0; i < item.children.length; ++i) {
             const found = root.findCard(item.children[i], key);
             if (found) return found;
@@ -44,11 +47,13 @@ DesktopScrollArea {
     function restore() {
         if (root.pending === null || !root.ready) return;
         const flickable = root.flickableItem;
-        flickable.contentY = Math.max(0, Math.min(root.pending.y, flickable.contentHeight - flickable.height));
-        const card = root.pending.key.length > 0 ? root.findCard(flickable.contentItem, root.pending.key) : null;
+        flickable.contentY = flickable.originY + Math.max(0, Math.min(root.pending.y, flickable.contentHeight - flickable.height));
+        const card = root.pending.key.length > 0 ? root.findCard(flickable, root.pending.key) : null;
         if (card === null) return;
         // Focus inside the page's scopes only, so a field in use elsewhere keeps the keyboard.
         card.focus = true;
+        // An item view is a scope of its own.
+        if (typeof flickable.itemAtIndex === "function") flickable.focus = true;
         root.focus = true;
     }
 

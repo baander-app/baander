@@ -32,7 +32,7 @@ FocusScope {
     readonly property bool isAdmin: page.auth !== null && page.auth.isAdmin === true
 
     readonly property alias read: genresRead
-    readonly property alias cards: cards
+    readonly property alias cards: grid.cards
     readonly property alias stateView: stateView
     readonly property alias createButton: createButton
     readonly property alias createDialog: createDialog
@@ -129,72 +129,70 @@ FocusScope {
             }
 
             DesktopPageScrollArea {
+                id: scroll
                 anchors.fill: parent
                 visible: !stateView.visible
                 router: page.router
                 ready: !genresRead.loading
 
-                Flow {
-                    objectName: "musicGenresFlow"
+                DesktopCardGrid {
+                    id: grid
                     width: parent.width
+                    view: scroll.flickableItem
+                    cellWidth: 200
+                    cellHeight: DesktopTheme.scaled(84)
                     spacing: 14
+                    items: page.genres
+                    keyField: "slug"
 
-                    ArrowGroup {}
+                    ArrowGroup { page: scroll.flickableItem }
 
-                    Repeater {
-                        id: cards
-                        model: DesktopRowModel {
-                            items: page.genres
-                            keyField: "slug"
+                    delegate: FocusScope {
+                        readonly property var genre: JSON.parse(model.json)
+                        readonly property string positionKey: String(genre.slug || genre.publicId)
+                        objectName: "musicGenreCard-" + index
+                        width: 200
+                        height: DesktopTheme.scaled(84)
+                        activeFocusOnTab: true
+
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: String(genre.name || genre.slug || "Unknown")
+                        Accessible.onPressAction: page.openGenre(genre)
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: DesktopTheme.radius.lg
+                            color: cardMouse.containsMouse ? DesktopTheme.color.hover : DesktopTheme.color.secondary
+                            border.width: parent.activeFocus ? DesktopTheme.focus.ringWidth : 1
+                            border.color: parent.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
                         }
 
-                        delegate: FocusScope {
-                            readonly property var genre: JSON.parse(model.json)
-                            readonly property string positionKey: String(genre.slug || genre.publicId)
-                            objectName: "musicGenreCard-" + index
-                            width: 200
-                            height: DesktopTheme.scaled(84)
-                            activeFocusOnTab: true
+                        DesktopText {
+                            anchors.centerIn: parent
+                            width: parent.width - 20
+                            text: String(genre.name || genre.slug || "Unknown")
+                            typeRole: DesktopTheme.text.body
+                            fontWeight: 500
+                            color: DesktopTheme.color.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                        }
 
-                            Accessible.role: Accessible.ListItem
-                            Accessible.name: String(genre.name || genre.slug || "Unknown")
-                            Accessible.onPressAction: page.openGenre(genre)
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: DesktopTheme.radius.lg
-                                color: cardMouse.containsMouse ? DesktopTheme.color.hover : DesktopTheme.color.secondary
-                                border.width: parent.activeFocus ? DesktopTheme.focus.ringWidth : 1
-                                border.color: parent.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
-                            }
-
-                            DesktopText {
-                                anchors.centerIn: parent
-                                width: parent.width - 20
-                                text: String(genre.name || genre.slug || "Unknown")
-                                typeRole: DesktopTheme.text.body
-                                fontWeight: 500
-                                color: DesktopTheme.color.foreground
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-
-                            MouseArea {
-                                id: cardMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    parent.forceActiveFocus();
-                                    page.openGenre(genre);
-                                }
-                            }
-
-                            Keys.onPressed: event => {
-                                if (!DesktopKeys.activates(event)) return;
+                        MouseArea {
+                            id: cardMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                parent.forceActiveFocus();
                                 page.openGenre(genre);
-                                event.accepted = true;
                             }
+                        }
+
+                        Keys.onPressed: event => {
+                            if (!DesktopKeys.activates(event)) return;
+                            page.openGenre(genre);
+                            event.accepted = true;
                         }
                     }
                 }

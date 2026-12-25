@@ -1,5 +1,7 @@
 #include "desktop/focus_reveal.h"
 
+#include "desktop/arrow_group.h"
+
 #include <QKeyEvent>
 #include <QQuickWindow>
 #include <QScopedValueRollback>
@@ -59,7 +61,7 @@ bool FocusReveal::eventFilter(QObject *, QEvent *event)
 void FocusReveal::follow()
 {
     QQuickItem *item = window_->activeFocusItem();
-    if ((!tabbed_ && !focusing_) || !item || !view_) return;
+    if ((!tabbed_ && !focusing_) || !item || !view_ || ArrowGroup::passesOn(item)) return;
     auto *content = view_->property("contentItem").value<QQuickItem *>();
     if (!content || !content->isAncestorOf(item)) return;
     const QRectF area = item->mapRectToItem(content, item->boundingRect()).adjusted(-margin_, -margin_, margin_, margin_);

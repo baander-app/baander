@@ -41,13 +41,13 @@ FocusScope {
         ? root.songData
         : ({ publicId: root.songId, title: root.title, available: root.available })
 
-    readonly property alias loveButton: loveButton
-    readonly property alias removeButton: removeButton
-    readonly property alias moveUpButton: moveUpButton
-    readonly property alias moveDownButton: moveDownButton
+    readonly property Item loveButton: loveButtonMaker.count > 0 ? loveButtonMaker.itemAt(0) : null
+    readonly property Item removeButton: removeButtonMaker.count > 0 ? removeButtonMaker.itemAt(0) : null
+    readonly property Item moveUpButton: moveUpButtonMaker.count > 0 ? moveUpButtonMaker.itemAt(0) : null
+    readonly property Item moveDownButton: moveDownButtonMaker.count > 0 ? moveDownButtonMaker.itemAt(0) : null
     readonly property alias activateArea: activateMouse
     readonly property alias playButton: indexCell.playButton
-    readonly property bool playing: itemContextMenu.player.isCurrent(String(root.contextItem.publicId || ""))
+    readonly property bool playing: player.isCurrent(String(root.contextItem.publicId || ""))
     readonly property bool selected: DesktopSelection.shows("song", String(root.contextItem.publicId || ""))
     readonly property alias contextMenu: itemContextMenu
 
@@ -209,54 +209,67 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
-            DesktopIconButton {
-                id: moveUpButton
-                visible: root.showMoveUp
-                enabled: root.canMoveUp
-                iconName: "chevron-up"
-                tooltip: "Move up"
-                size: "iconXs"
-                variant: "ghost"
-                onClicked: root.moveUpRequested()
+            // Each button exists only where it is shown. A Loader would be a focus scope between the row and its button.
+            Repeater {
+                id: moveUpButtonMaker
+                model: root.showMoveUp ? 1 : 0
+                DesktopIconButton {
+                    enabled: root.canMoveUp
+                    iconName: "chevron-up"
+                    tooltip: "Move up"
+                    size: "iconXs"
+                    variant: "ghost"
+                    onClicked: root.moveUpRequested()
+                }
             }
 
-            DesktopIconButton {
-                id: moveDownButton
-                visible: root.showMoveDown
-                enabled: root.canMoveDown
-                iconName: "chevron-down"
-                tooltip: "Move down"
-                size: "iconXs"
-                variant: "ghost"
-                onClicked: root.moveDownRequested()
+            Repeater {
+                id: moveDownButtonMaker
+                model: root.showMoveDown ? 1 : 0
+                DesktopIconButton {
+                    enabled: root.canMoveDown
+                    iconName: "chevron-down"
+                    tooltip: "Move down"
+                    size: "iconXs"
+                    variant: "ghost"
+                    onClicked: root.moveDownRequested()
+                }
             }
 
-            DesktopIconButton {
-                id: loveButton
-                visible: root.showLove
-                iconName: "star"
-                tooltip: root.loved ? "Remove from Favorites" : "Add to Favorites"
-                size: "iconXs"
-                variant: root.loved ? "primary" : "ghost"
-                onClicked: root.lovedToggled()
+            Repeater {
+                id: loveButtonMaker
+                model: root.showLove ? 1 : 0
+                DesktopIconButton {
+                    iconName: "star"
+                    tooltip: root.loved ? "Remove from Favorites" : "Add to Favorites"
+                    size: "iconXs"
+                    variant: root.loved ? "primary" : "ghost"
+                    onClicked: root.lovedToggled()
+                }
             }
 
-            DesktopIconButton {
-                id: removeButton
-                visible: root.showRemove
-                iconName: "trash"
-                tooltip: "Remove from playlist"
-                size: "iconXs"
-                variant: "ghost"
-                onClicked: root.removeRequested()
+            Repeater {
+                id: removeButtonMaker
+                model: root.showRemove ? 1 : 0
+                DesktopIconButton {
+                    iconName: "trash"
+                    tooltip: "Remove from playlist"
+                    size: "iconXs"
+                    variant: "ghost"
+                    onClicked: root.removeRequested()
+                }
             }
         }
     }
 
-    DesktopItemContextMenu {
+    MusicPlayer {
+        id: player
+        client: root.client
+        controller: root.controller
+    }
+
+    MusicItemMenu {
         id: itemContextMenu
-        objectName: "musicTrackContextMenu"
-        contextItem: root.contextItem
         client: root.client
         controller: root.controller
         router: root.router

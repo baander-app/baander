@@ -12,13 +12,18 @@ Item {
     /** Whether the pointer is on the row. */
     property bool pointed: false
 
-    readonly property alias playButton: playButton
+    /** Made when the pointer first comes. */
+    readonly property Item playButton: playLoader.item
+    readonly property bool offersPlay: !root.playing && root.available
+        && (root.pointed || (root.playButton !== null && root.playButton.hovered))
 
     signal playRequested()
 
+    onOffersPlayChanged: if (root.offersPlay) playLoader.active = true
+
     DesktopText {
         objectName: "musicSongNumber"
-        visible: !root.playing && !playButton.visible
+        visible: !root.playing && !root.offersPlay
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
@@ -39,17 +44,20 @@ Item {
         color: DesktopTheme.color.accentText
     }
 
-    DesktopIconButton {
-        id: playButton
-        objectName: "musicSongPlay"
-        visible: !root.playing && root.available && (root.pointed || playButton.hovered)
+    Loader {
+        id: playLoader
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        iconName: "play"
-        tooltip: "Play " + root.songTitle
-        size: "iconXs"
-        variant: "ghost"
-        activeFocusOnTab: false
-        onClicked: root.playRequested()
+        active: false
+        visible: root.offersPlay
+        sourceComponent: DesktopIconButton {
+            objectName: "musicSongPlay"
+            iconName: "play"
+            tooltip: "Play " + root.songTitle
+            size: "iconXs"
+            variant: "ghost"
+            activeFocusOnTab: false
+            onClicked: root.playRequested()
+        }
     }
 }

@@ -10,7 +10,7 @@ Item {
     property var auth: null
 
     readonly property alias read: albumsRead
-    readonly property alias cards: cards
+    readonly property alias cards: grid.cards
     readonly property alias loadMore: footer
     readonly property alias stateView: stateView
 
@@ -29,7 +29,15 @@ Item {
         emptyTitle: "No albums found"
     }
 
+    /** Gives every card its height. */
+    MusicCatalogCard {
+        id: sample
+        visible: false
+        item: ({ title: "Title", artistName: "Artist" })
+    }
+
     DesktopPageScrollArea {
+        id: scroll
         anchors.fill: parent
         router: root.router
         ready: !albumsRead.loading
@@ -39,25 +47,24 @@ Item {
             width: parent.width
             spacing: 16
 
-            Flow {
+            DesktopCardGrid {
+                id: grid
                 objectName: "musicBrowseGrid"
                 width: parent.width
-                spacing: 16
+                view: scroll.flickableItem
+                cellWidth: sample.width
+                cellHeight: sample.implicitHeight
+                items: albumsRead.rows
 
-                ArrowGroup {}
+                ArrowGroup { page: scroll.flickableItem }
 
-                Repeater {
-                    id: cards
-                    model: DesktopRowModel { items: albumsRead.rows }
-
-                    delegate: MusicCatalogCard {
-                        kind: "album"
-                        item: JSON.parse(model.json)
-                        client: root.client
-                        controller: root.controller
-                        router: root.router
-                        auth: root.auth
-                    }
+                delegate: MusicCatalogCard {
+                    kind: "album"
+                    item: JSON.parse(model.json)
+                    client: root.client
+                    controller: root.controller
+                    router: root.router
+                    auth: root.auth
                 }
             }
 

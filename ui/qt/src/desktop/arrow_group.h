@@ -17,6 +17,11 @@ class ArrowGroup : public QObject, public QQmlParserStatus
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
     QML_ELEMENT
+    /**
+     * The Flickable around controls that exist only near its visible part, as in a `DesktopCardGrid`. A key first shows
+     * the part of it with the control that it goes to, which makes that control.
+     */
+    Q_PROPERTY(QQuickItem *page MEMBER page_)
 
 public:
     using QObject::QObject;
@@ -26,17 +31,23 @@ public:
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
+    /** Whether the group around `item`, which Tab has just focused, will focus another control instead. */
+    static bool passesOn(QQuickItem *item);
+
 private:
     void watchWindow(QQuickWindow *window);
     void follow();
     void returnToPlace();
+    QQuickItem *entrance() const;
     bool leave(bool back);
     bool move(int key);
     QQuickItem *beside(const QList<QQuickItem *> &stops, QQuickItem *from, int key) const;
+    void turnPage(int key);
     void makeWay(int key);
     QQuickItem *delegateAt(int index) const;
 
     QPointer<QQuickItem> scope_;
+    QPointer<QQuickItem> page_;
     QPointer<QQuickWindow> window_;
     QPointer<QQuickItem> last_;
     /** In a view: the delegate of `last_`, and which of its controls that is. */

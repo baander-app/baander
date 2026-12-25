@@ -45,7 +45,7 @@ FocusScope {
     readonly property alias leaveButton: leaveButton
     readonly property alias stateView: stateView
     readonly property alias contentScroll: contentScroll
-    readonly property alias trackRepeater: trackRepeater
+    readonly property alias tracks: tracks
     readonly property alias actionErrorText: actionErrorText
     readonly property alias statusText: statusText
     readonly property alias shareDialog: shareDialog
@@ -328,6 +328,15 @@ FocusScope {
             color: DesktopTheme.color.border
         }
 
+        DesktopText {
+            objectName: "musicPlaylistDetailEmpty"
+            visible: page.songs.length === 0
+            width: parent.width
+            text: page.isSmart ? "This smart playlist has no matching songs yet." : "This playlist has no songs yet."
+            typeRole: DesktopTheme.text.bodySm
+            color: DesktopTheme.color.mutedForeground
+        }
+
         DesktopPageScrollArea {
             id: contentScroll
             router: page.router
@@ -335,58 +344,54 @@ FocusScope {
             width: parent.width
             height: Math.max(120, parent.height - header.height - 132)
 
-            Column {
-                width: Math.max(0, parent.width)
+            contentItem: ListView {
+                id: tracks
                 spacing: 2
-
-                DesktopText {
-                    visible: page.songs.length === 0
-                    width: parent.width
-                    text: page.isSmart
-                        ? "This smart playlist has no matching songs yet."
-                        : "This playlist has no songs yet."
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.mutedForeground
-                }
+                boundsBehavior: Flickable.StopAtBounds
+                highlightFollowsCurrentItem: false
+                model: DesktopRowModel { items: page.songs }
 
                 ArrowGroup {}
 
-                Repeater {
-                    id: trackRepeater
-                    model: DesktopRowModel { items: page.songs }
-
-                    delegate: MusicTrackRow {
-                        readonly property int songIndex: index
-                        readonly property var song: JSON.parse(model.json)
-                        objectName: "musicPlaylistTrack-" + index
-                        width: parent ? parent.width : 0
-                        songData: song
-                        client: page.client
-                        controller: page.controller
-                        router: page.router
-                        auth: page.auth
-                        numberText: song.numberText
-                        title: String(song.title || song.publicId || "Unknown")
-                        subtitle: song.creditText
-                        durationText: song.lengthText
-                        available: song.available !== false
-                        badgeText: song.available === false ? "Unavailable" : ""
-                        showRemove: page.canEditSongs
-                        showMoveUp: page.canEditSongs
-                        showMoveDown: page.canEditSongs
-                        canMoveUp: songIndex > 0
-                        canMoveDown: songIndex < page.songs.length - 1
-                        onActivated: {
-                            DesktopSelection.select("song", String(song.publicId || ""));
-                            page.playFrom(songIndex);
-                        }
-                        onRemoveRequested: page.removeSong(songIndex)
-                        onMoveUpRequested: page.reorderSong(songIndex, songIndex - 1)
-                        onMoveDownRequested: page.reorderSong(songIndex, songIndex + 1)
-                    }
+                /** For `DesktopPageScrollArea`: a view always has its current delegate. */
+                function cardOf(key) {
+                    const index = page.songs.findIndex(song => song.publicId === key);
+                    if (index < 0 || index >= tracks.count) return null;
+                    tracks.currentIndex = index;
+                    return tracks.currentItem;
                 }
 
-                Item { width: 1; height: 12 }
+                delegate: MusicTrackRow {
+                    readonly property int songIndex: index
+                    readonly property var song: JSON.parse(model.json)
+                    objectName: "musicPlaylistTrack-" + index
+                    width: ListView.view.width
+                    songData: song
+                    client: page.client
+                    controller: page.controller
+                    router: page.router
+                    auth: page.auth
+                    numberText: song.numberText
+                    title: String(song.title || song.publicId || "Unknown")
+                    subtitle: song.creditText
+                    durationText: song.lengthText
+                    available: song.available !== false
+                    badgeText: song.available === false ? "Unavailable" : ""
+                    showRemove: page.canEditSongs
+                    showMoveUp: page.canEditSongs
+                    showMoveDown: page.canEditSongs
+                    canMoveUp: songIndex > 0
+                    canMoveDown: songIndex < page.songs.length - 1
+                    onActivated: {
+                        DesktopSelection.select("song", String(song.publicId || ""));
+                        page.playFrom(songIndex);
+                    }
+                    onRemoveRequested: page.removeSong(songIndex)
+                    onMoveUpRequested: page.reorderSong(songIndex, songIndex - 1)
+                    onMoveDownRequested: page.reorderSong(songIndex, songIndex + 1)
+                }
+
+                footer: Item { width: 1; height: 12 }
             }
         }
     }

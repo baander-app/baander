@@ -16,7 +16,8 @@ Item {
     property var parameters: ({})
     readonly property bool starts: root.operation === "party.start"
     readonly property alias busy: actions.busy
-    readonly property alias switchDialog: switchDialog
+    /** Made when it first opens. */
+    readonly property var switchDialog: switchLoader.item
 
     signal entered(string partyId)
     /** `answer` is that of the operation. */
@@ -41,7 +42,8 @@ Item {
                 if (root.controller && root.controller.party) root.controller.party.enter(reply.value.publicId);
                 root.entered(reply.value.publicId);
             } else if (reply.reason === "party_in_another_party" && parameters.leaveOther !== true) {
-                switchDialog.open();
+                switchLoader.active = true;
+                root.switchDialog.open();
             } else {
                 root.refused(reply);
             }
@@ -53,14 +55,17 @@ Item {
         client: root.client
     }
 
-    DesktopDialog {
-        id: switchDialog
-        objectName: "partySwitchDialog"
-        parent: Overlay.overlay
-        title: root.starts ? "Leave the party to start a new one?" : "Leave the party to join this one?"
-        message: "You can be in one party at a time. Leaving it stops the party on all your devices."
-        confirmText: root.starts ? "Leave and start" : "Leave and join"
-        onAccepted: root.send(Object.assign({}, root.parameters, { leaveOther: true }))
-        onRejected: root.cancelled()
+    Loader {
+        id: switchLoader
+        active: false
+        sourceComponent: DesktopDialog {
+            objectName: "partySwitchDialog"
+            parent: Overlay.overlay
+            title: root.starts ? "Leave the party to start a new one?" : "Leave the party to join this one?"
+            message: "You can be in one party at a time. Leaving it stops the party on all your devices."
+            confirmText: root.starts ? "Leave and start" : "Leave and join"
+            onAccepted: root.send(Object.assign({}, root.parameters, { leaveOther: true }))
+            onRejected: root.cancelled()
+        }
     }
 }

@@ -465,10 +465,10 @@ TestCase {
         const page = openSearch(api, controller, makeRouter(window, "/search?q=night&scope=music", "music"));
         const item = page[row.repeater].itemAt(0);
         mouseClick(item, 30, 20, Qt.RightButton);
-        tryCompare(item.contextMenu.menu, "opened", true);
-        compare(item.contextMenu.kind, row.kind);
-        compare(item.contextMenu.contextItem.publicId, row.id);
-        item.contextMenu.menu.close();
+        tryCompare(item.contextMenu.item.menu, "opened", true);
+        compare(item.contextMenu.item.kind, row.kind);
+        compare(item.contextMenu.item.contextItem.publicId, row.id);
+        item.contextMenu.item.menu.close();
     }
 
     function test_search_result_headings_fit_a_narrow_window() {

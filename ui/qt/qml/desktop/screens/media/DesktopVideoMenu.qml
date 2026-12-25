@@ -55,7 +55,8 @@ Item {
     readonly property bool isWatched: !!root.item && root.item.watched === true
     readonly property var entries: root.buildEntries()
 
-    readonly property alias menu: menuPopup
+    /** Made when it first opens. */
+    readonly property var menu: menuLoader.item
     readonly property alias party: partyHelper
     readonly property alias download: downloadHelper
 
@@ -104,8 +105,9 @@ Item {
 
     /** Opens the menu at a point of `source`, or closes it when it is open. */
     function openAt(source, x, y) {
-        if (menuPopup.opened) {
-            menuPopup.close();
+        menuLoader.active = true;
+        if (root.menu.opened) {
+            root.menu.close();
             return;
         }
         const point = root.mapFromItem(source, x, y);
@@ -116,7 +118,7 @@ Item {
             root.showsFavorite = true;
         }
         downloadHelper.prepare();
-        menuPopup.showAt(point.x, point.y);
+        root.menu.showAt(point.x, point.y);
     }
 
     function openDetails() {
@@ -215,12 +217,15 @@ Item {
         titleId: root.titleId
     }
 
-    DesktopMenu {
-        id: menuPopup
-        objectName: "videoMenu"
-        accessibleName: root.title
-        submenuWidth: root.submenuWidth
-        model: root.entries
-        onTriggered: function(id) { root.trigger(id); }
+    Loader {
+        id: menuLoader
+        active: false
+        sourceComponent: DesktopMenu {
+            objectName: "videoMenu"
+            accessibleName: root.title
+            submenuWidth: root.submenuWidth
+            model: root.entries
+            onTriggered: function(id) { root.trigger(id); }
+        }
     }
 }

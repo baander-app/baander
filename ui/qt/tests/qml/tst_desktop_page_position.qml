@@ -78,6 +78,20 @@ TestCase {
         }
     }
 
+    Component {
+        id: playerComponent
+        QtObject {
+            property bool playerOpen: false
+            property QtObject musicEngine: null
+            property QtObject playbackQueue: QtObject {
+                property int started: 0
+                function startPlaylist(id, name, tracks, index) { started += 1; return true; }
+            }
+        }
+    }
+
+    Component { id: memberComponent; QtObject { property string publicId: "viewer" } }
+
     property int reads: 0
 
     function ok(data, meta) {
@@ -135,6 +149,25 @@ TestCase {
             return ok({ movies: movies(20), people: [], franchises: groups(4), collections: groups(4) });
         }
         if (path === "/api/user/movies/loved/state") return ok({});
+        if (path === "/api/albums/" && query.sort === "year") {
+            const albums = [];
+            for (let i = 0; i < 400; ++i) albums.push({ publicId: "album-" + i, title: "Album " + i, year: 1980 + Math.floor(i / 10) });
+            return ok(albums, { current_page: 1, last_page: 1 });
+        }
+        if (path.startsWith("/api/albums/album-")) {
+            return ok({ publicId: path.slice(12), title: "Album", songs: [{ publicId: "song-1", title: "Song 1", available: true }] });
+        }
+        if (path === "/api/genres/") {
+            const list = [];
+            // The key of the sixth comes once more.
+            for (let i = 0; i < 600; ++i) list.push({ slug: "genre-" + (i === 300 ? 5 : i), name: "Genre " + String(i).padStart(3, "0") });
+            return ok(list, { last_page: 1 });
+        }
+        if (path === "/api/playlists/long" || path === "/api/playlists/empty") {
+            const songs = [];
+            for (let i = 0; path === "/api/playlists/long" && i < 400; ++i) songs.push({ publicId: "song-" + i, title: "Song " + i, available: true });
+            return ok({ publicId: path.slice(15), name: "List", songs: songs, isOwned: true, ownerPublicId: "viewer" });
+        }
         if (path === "/api/albums/" || path === "/api/artists/" || path === "/api/songs/") {
             const items = [];
             for (let i = 0; i < 20; ++i) items.push({ publicId: "music-" + i, title: "Item " + i, name: "Item " + i });
@@ -267,6 +300,192 @@ TestCase {
         verify(shell.router.back());
         verify(shell.router.forward());
         verifyRestored(shell, row.key, y);
+    }
+
+    function test_a_long_page_makes_only_the_cards_near_the_view_data() {
+        // The timeline shows the newest year first.
+        return [
+            { tag: "timeline", route: "/music/browse?view=timeline", last: "album-9" },
+            { tag: "playlist", route: "/music/playlists/long", last: "song-399" }
+        ];
+    }
+
+    function test_a_long_page_makes_only_the_cards_near_the_view(row) {
+        const shell = makeShell(row.route);
+        const view = () => flickable(shell);
+        const made = function() {
+            const cards = [];
+            const collect = function(item) {
+                if (item.positionKey) cards.push(item);
+                else for (let i = 0; i < item.children.length; ++i) collect(item.children[i]);
+            };
+            collect(view().contentItem);
+            return cards;
+        };
+        tryVerify(() => view().contentHeight > 5 * view().height && made().length > 0);
+        waitForRendering(shell);
+        verify(made().length < 200, made().length + " cards");
+        view().contentY = Math.round(view().contentHeight / 2);
+        waitForRendering(shell);
+        const item = made().find(card => card.mapToItem(view(), 0, 0).y > 100);
+        const key = item.positionKey;
+        const y = view().contentY;
+        item.forceActiveFocus();
+        shell.router.navigate("/movies/movie-1");
+        verify(shell.router.back());
+        verifyRestored(shell, key, y);
+
+        // The focused card keeps the focus out of sight.
+        view().contentY = 0;
+        waitForRendering(shell);
+        verify(card(shell, key).activeFocus);
+        verify(made().length < 200, made().length + " cards");
+        keyClick(Qt.Key_End);
+        tryVerify(() => card(shell, row.last) !== null && card(shell, row.last).activeFocus);
+        verify(card(shell, row.last).mapToItem(view(), 0, 0).y < view().height, "it is in sight");
+    }
+
+    /** The key of the card that has the focus. */
+    function focusedKey(shell) {
+        let item = shell.Window.activeFocusItem;
+        while (item && !item.positionKey) item = item.parent;
+        return item ? item.positionKey : "";
+    }
+
+    /** Opens a long page, focuses the card `key` and scrolls it out of sight. */
+    function leaveCard(route, key) {
+        const shell = makeShell(route);
+        tryVerify(() => flickable(shell).contentHeight > 5 * flickable(shell).height && card(shell, key) !== null);
+        waitForRendering(shell);
+        card(shell, key).forceActiveFocus();
+        flickable(shell).contentY = Math.round(flickable(shell).contentHeight / 2);
+        waitForRendering(shell);
+        return shell;
+    }
+
+    function test_the_arrow_keys_start_from_the_focused_card_out_of_sight_data() {
+        return [Qt.Key_Down, Qt.Key_Right, Qt.Key_Up, Qt.Key_Left].map(key => ({ tag: String(key), key: key }));
+    }
+
+    function test_the_arrow_keys_start_from_the_focused_card_out_of_sight(row) {
+        const shell = leaveCard("/music/genres", "genre-22");
+        const view = flickable(shell);
+        const away = view.contentY;
+        view.contentY = 0;
+        waitForRendering(shell);
+        keyClick(row.key);
+        const next = focusedKey(shell);
+        verify(next !== "genre-22");
+
+        card(shell, "genre-22").forceActiveFocus();
+        view.contentY = away;
+        waitForRendering(shell);
+        keyClick(row.key);
+        compare(focusedKey(shell), next);
+        const y = card(shell, next).mapToItem(view, 0, 0).y;
+        verify(y > -1 && y < view.height, "it is in sight");
+    }
+
+    function test_back_restores_a_focused_card_out_of_sight_data() {
+        return [
+            { tag: "genres", route: "/music/genres", key: "genre-20" },
+            { tag: "timeline", route: "/music/browse?view=timeline", key: "album-395" },
+            { tag: "playlist", route: "/music/playlists/long", key: "song-3" }
+        ];
+    }
+
+    function test_back_restores_a_focused_card_out_of_sight(row) {
+        const shell = leaveCard(row.route, row.key);
+        compare(focusedKey(shell), row.key);
+        const y = flickable(shell).contentY;
+        shell.router.navigate("/movies/movie-1");
+        verify(shell.router.back());
+        verifyRestored(shell, row.key, y);
+    }
+
+    function test_two_items_of_one_key_keep_their_own_focus() {
+        const shell = makeShell("/music/genres");
+        const view = flickable(shell);
+        tryVerify(() => view.contentHeight > 5 * view.height && card(shell, "genre-0") !== null);
+        waitForRendering(shell);
+        view.contentY = card(shell, "genre-0").parent.height / 2 - 200;
+        waitForRendering(shell);
+        const second = card(shell, "genre-5");
+        compare(second.Accessible.name, "Genre 300");
+        second.forceActiveFocus();
+        view.contentY = 0;
+        waitForRendering(shell);
+        compare(shell.Window.activeFocusItem.Accessible.name, "Genre 300");
+    }
+
+    function test_the_open_menu_and_dialog_of_a_card_stay_when_it_goes_out_of_sight() {
+        const shell = makeShell("/music/browse?view=timeline");
+        const view = flickable(shell);
+        tryVerify(() => view.contentHeight > 5 * view.height && card(shell, "album-395") !== null);
+        waitForRendering(shell);
+        const item = card(shell, "album-395");
+        mouseClick(item, 40, 40, Qt.RightButton);
+        const menu = item.contextMenu.item;
+        tryVerify(() => menu.menu.opened);
+        view.contentY = view.contentHeight / 2;
+        waitForRendering(shell);
+        verify(menu.menu.opened);
+        menu.menu.close();
+        menu.trigger("choosePlaylist");
+        tryVerify(() => menu.addDialog.opened);
+        view.contentY = view.contentHeight / 2 + 400;
+        waitForRendering(shell);
+        verify(menu.addDialog.opened);
+        menu.addDialog.close();
+    }
+
+    function test_a_card_waits_for_the_songs_it_plays() {
+        const shell = makeShell("/music/browse?view=timeline");
+        const player = createTemporaryObject(playerComponent, testCase);
+        shell.routeView.currentScreen.controller = player;
+        const view = flickable(shell);
+        tryVerify(() => view.contentHeight > 5 * view.height && card(shell, "album-395") !== null);
+        waitForRendering(shell);
+        shell.api.holding = true;
+        mouseDoubleClickSequence(card(shell, "album-395"), 40, 40);
+        tryVerify(() => shell.api.held.length > 0);
+        shell.outsideField.forceActiveFocus();
+        view.contentY = view.contentHeight / 2;
+        waitForRendering(shell);
+        shell.api.release();
+        tryCompare(player.playbackQueue, "started", 1);
+    }
+
+    function test_an_empty_playlist_says_so_after_back() {
+        const shell = makeShell("/music/playlists/empty");
+        const text = () => findChild(shell.routeView.currentScreen, "musicPlaylistDetailEmpty");
+        tryVerify(() => text() !== null && text().visible);
+        waitForRendering(shell);
+        const y = text().mapToItem(shell, 0, 0).y;
+        shell.router.navigate("/movies/movie-1");
+        verify(shell.router.back());
+        tryVerify(() => text() !== null && text().visible);
+        waitForRendering(shell);
+        tryVerify(() => text().mapToItem(shell, 0, 0).y === y);
+        verify(!findChild(shell.routeView.currentScreen, "musicPlaylistTrack-0"));
+    }
+
+    function test_the_focus_comes_back_from_a_button_to_its_row() {
+        const shell = makeShell("/music/playlists/long");
+        shell.routeView.currentScreen.auth = createTemporaryObject(memberComponent, testCase);
+        tryVerify(() => shell.routeView.currentScreen.canEditSongs && card(shell, "song-1") !== null);
+        waitForRendering(shell);
+        const row = card(shell, "song-1");
+        row.forceActiveFocus();
+        keyClick(Qt.Key_Right);
+        compare(shell.Window.activeFocusItem, row.moveUpButton);
+        keyClick(Qt.Key_Left);
+        compare(shell.Window.activeFocusItem, row);
+
+        // The first song cannot move up any further, which takes the focus from the button.
+        keyClick(Qt.Key_Right);
+        row.canMoveUp = false;
+        compare(shell.Window.activeFocusItem, row);
     }
 
     function test_a_tile_opens_with_the_keyboard_data() {

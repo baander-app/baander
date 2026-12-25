@@ -133,10 +133,8 @@ FocusScope {
         event.accepted = true;
     }
 
-    DesktopItemContextMenu {
+    MusicItemMenu {
         id: itemContextMenu
-        objectName: "musicCatalogRowMenu"
-        contextItem: root.item
         client: root.client
         controller: root.controller
         router: root.router

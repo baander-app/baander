@@ -436,7 +436,7 @@ TestCase {
         compare(tooltip.bubble.y, 20 + 30 + 6);
         tooltip.shown = false;
         wait(0);
-        verify(!tooltip.bubble.visible);
+        compare(tooltip.bubble, null);
         DesktopTooltipLayer.host = null;
     }
 

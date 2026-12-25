@@ -371,7 +371,7 @@ TestCase {
         compare(page.controller.playbackQueue.calls[0].tracks[page.controller.playbackQueue.calls[0].index].publicId, "s1");
         keyClick(Qt.Key_F10, Qt.ShiftModifier);
         const row = browser.songsList.currentItem;
-        tryVerify(() => row.contextMenu.menu.opened);
+        tryVerify(() => row.contextMenu.item.menu.opened);
         keyClick(Qt.Key_Escape);
         tryVerify(() => row.activeFocus);
 
@@ -444,7 +444,7 @@ TestCase {
         });
         compare(page.title, "Browse Music");
         compare(page.viewMode, "grid");
-        compare(page.view.cards.count, 1);
+        tryCompare(page.view.cards, "count", 1);
         verify(page.view.loadMore.button.visible);
         page.view.loadMore.button.activate();
         tryCompare(page.view.cards, "count", 2);
@@ -511,8 +511,8 @@ TestCase {
         verify(!rows[0].playing);
 
         mouseClick(rows[0], 40, 20, Qt.RightButton);
-        compare(rows[0].contextMenu.menu.opened, true);
-        rows[0].contextMenu.menu.close();
+        compare(rows[0].contextMenu.item.menu.opened, true);
+        rows[0].contextMenu.item.menu.close();
     }
 
     function test_columns_and_view_return_after_a_restart() {

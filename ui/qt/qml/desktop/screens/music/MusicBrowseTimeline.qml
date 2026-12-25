@@ -35,7 +35,16 @@ Item {
         emptyTitle: "No albums with year information"
     }
 
+    /** Gives every card its height. */
+    MusicCatalogCard {
+        id: sample
+        visible: false
+        width: 112
+        item: ({ title: "Title", artistName: "Artist" })
+    }
+
     DesktopPageScrollArea {
+        id: scroll
         anchors.fill: parent
         router: root.router
         ready: !albumsRead.loading
@@ -47,7 +56,7 @@ Item {
             width: parent.width
             spacing: 20
 
-            ArrowGroup {}
+            ArrowGroup { page: scroll.flickableItem }
 
             Repeater {
                 id: decadeRows
@@ -91,22 +100,22 @@ Item {
                                 color: DesktopTheme.color.mutedForeground
                             }
 
-                            Flow {
+                            DesktopCardGrid {
                                 width: parent.width
+                                view: scroll.flickableItem
+                                cellWidth: sample.width
+                                cellHeight: sample.implicitHeight
                                 spacing: 12
+                                items: yearRow.year.albums
 
-                                Repeater {
-                                    model: DesktopRowModel { items: yearRow.year.albums }
-
-                                    delegate: MusicCatalogCard {
-                                        width: 112
-                                        kind: "album"
-                                        item: JSON.parse(model.json)
-                                        client: root.client
-                                        controller: root.controller
-                                        router: root.router
-                                        auth: root.auth
-                                    }
+                                delegate: MusicCatalogCard {
+                                    width: sample.width
+                                    kind: "album"
+                                    item: JSON.parse(model.json)
+                                    client: root.client
+                                    controller: root.controller
+                                    router: root.router
+                                    auth: root.auth
                                 }
                             }
                         }

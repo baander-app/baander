@@ -111,6 +111,7 @@ TestCase {
         tryCompare(client, "current", true);
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, { client: client });
         tryCompare(page.countriesRead, "loading", false);
+        tryVerify(() => page.countriesRepeater.count > 0 || page.visibleCountries.length === 0);
         return { api: api, client: client, page: page, toasts: toasts, state: state };
     }
 
@@ -128,6 +129,45 @@ TestCase {
         f.page.countryFilter = "nowhere";
         verify(f.page.countriesEmptyState.visible);
         compare(f.page.countriesEmptyState.title, "No countries match your filter.");
+    }
+
+    function test_a_long_list_keeps_the_button_in_use_and_reaches_its_ends_with_the_keyboard() {
+        const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const codes = Array.from({ length: 240 }, (_, i) => letters[Math.floor(i / 26)] + letters[i % 26]);
+        const f = createPage({ "GET /api/radio/countries": codes.map(code => ({ code: code, name: "Country " + code, station_count: 1 })) });
+        const repeater = f.page.countriesRepeater;
+        const button = code => findChild(f.page, "radioCountrySubscribe-" + code);
+        verify(repeater.count < 120, repeater.count + " cards");
+        const shown = f.page.visibleCountries;
+        const first = shown[0].code;
+        const last = shown[shown.length - 1].code;
+        const scroll = repeater.parent.view;
+        const filter = findChild(f.page, "radioCountryFilter");
+        waitForRendering(f.page);
+        scroll.contentY = Math.round(scroll.contentHeight / 2);
+        waitForRendering(f.page);
+        filter.forceActiveFocus();
+        keyClick(Qt.Key_Tab);
+        const entered = testCase.Window.activeFocusItem;
+        verify(entered.objectName.startsWith("radioCountrySubscribe-"), entered.objectName);
+        compare(scroll.contentY, Math.round(scroll.contentHeight / 2), "Tab goes to a country in sight");
+        keyClick(Qt.Key_Down);
+        const next = testCase.Window.activeFocusItem;
+        verify(next !== entered);
+        const place = scroll.contentY;
+        filter.forceActiveFocus();
+        keyClick(Qt.Key_Tab);
+        compare(testCase.Window.activeFocusItem, next, "Tab comes back to the country that had the focus");
+        compare(scroll.contentY, place);
+
+        scroll.contentY = 0;
+        waitForRendering(f.page);
+        button(first).forceActiveFocus();
+        keyClick(Qt.Key_End);
+        tryVerify(() => button(last) !== null && button(last).activeFocus);
+        verify(repeater.count < 120, repeater.count + " cards");
+        keyClick(Qt.Key_Home);
+        tryVerify(() => button(first) !== null && button(first).activeFocus);
     }
 
     function test_subscribe_unsubscribe_and_update_the_stations() {

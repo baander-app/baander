@@ -33,6 +33,8 @@ FocusScope {
     readonly property alias titleText: titleLabel
     readonly property alias subtitleText: subtitleLabel
     readonly property alias contextMenu: itemContextMenu
+    /** For `DesktopCardGrid`. */
+    readonly property bool busy: itemContextMenu.busy
     readonly property bool hovered: pointer.hovered
     readonly property alias selected: pointerArea.selected
 
@@ -160,10 +162,8 @@ FocusScope {
         elide: Text.ElideRight
     }
 
-    DesktopItemContextMenu {
+    MusicItemMenu {
         id: itemContextMenu
-        objectName: "musicCardContextMenu"
-        contextItem: root.contextItem
         client: root.client
         controller: root.controller
         router: root.router

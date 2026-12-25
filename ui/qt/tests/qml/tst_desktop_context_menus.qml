@@ -753,18 +753,20 @@ TestCase {
             client: createClient(api), controller: controller, router: router, auth: auth
         });
         wait(0);
+        compare(host.row.contextMenu.item, null, "a long list would make a menu for every row");
+        compare(host.cover.contextMenu.item, null);
 
         mouseClick(host.row, host.row.width / 2, 20, Qt.RightButton);
         wait(0);
-        compare(host.row.contextMenu.menu.opened, true);
-        host.row.contextMenu.menu.close();
+        compare(host.row.contextMenu.item.menu.opened, true);
+        host.row.contextMenu.item.menu.close();
         wait(0);
 
         mouseClick(host.cover, 60, 60, Qt.RightButton);
         wait(0);
-        compare(host.cover.contextMenu.menu.opened, true);
-        compare(host.cover.contextMenu.kind, "album");
-        host.cover.contextMenu.menu.close();
+        compare(host.cover.contextMenu.item.menu.opened, true);
+        compare(host.cover.contextMenu.item.kind, "album");
+        host.cover.contextMenu.item.menu.close();
     }
 
     Component {

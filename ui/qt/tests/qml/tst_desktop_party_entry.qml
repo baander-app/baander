@@ -157,9 +157,9 @@ TestCase {
         };
         const page = show(invitationsComponent, { client: testCase.client, router: testCase.router, controller: testCase.controller });
         tryCompare(page, "state", "ready");
-        const dialog = page.entry.switchDialog;
-
         page.joinInvitation(page.invitations[0]);
+        tryVerify(() => page.entry.switchDialog !== null);
+        const dialog = page.entry.switchDialog;
         tryCompare(dialog, "opened", true);
         compare(dialog.title, "Leave the party to join this one?");
         dialog.reject();

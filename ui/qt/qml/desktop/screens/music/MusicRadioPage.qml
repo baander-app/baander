@@ -47,7 +47,7 @@ FocusScope {
     readonly property alias starredRead: starredRead
     readonly property alias stations: stations
     readonly property alias starredStations: starredStations
-    readonly property alias countriesRepeater: countriesRepeater
+    readonly property alias countriesRepeater: countryGrid.cards
     readonly property alias stationsList: stationsList
     readonly property alias starredList: starredList
     readonly property alias countriesErrorState: countriesErrorState
@@ -270,86 +270,90 @@ FocusScope {
                 anchors.topMargin: countryFilterInput.height + 16
                 visible: !countriesRead.loading && root.visibleCountries.length > 0
 
-                Flow {
-                    objectName: "radioCountriesList"
+                DesktopCardGrid {
+                    id: countryGrid
                     width: parent.width
+                    view: countriesScroll.flickableItem
+                    cellWidth: DesktopTheme.scaled(280)
+                    cellHeight: DesktopTheme.scaled(112)
                     spacing: 12
+                    items: root.visibleCountries
+                    keyField: "code"
 
-                    ArrowGroup {}
+                    ArrowGroup { page: countriesScroll.flickableItem }
 
-                    Repeater {
-                        id: countriesRepeater
-                        model: DesktopRowModel { items: root.visibleCountries; keyField: "code" }
+                    delegate: FocusScope {
+                        id: countryCard
+                        readonly property var country: JSON.parse(model.json)
+                        readonly property string code: country.code
+                        readonly property bool subscribed: country.subscribed
+                        width: DesktopTheme.scaled(280)
+                        height: DesktopTheme.scaled(112)
 
-                        delegate: Rectangle {
-                            id: countryCard
-                            readonly property var country: JSON.parse(model.json)
-                            readonly property string code: country.code
-                            readonly property bool subscribed: country.subscribed
-                            width: DesktopTheme.scaled(280)
-                            height: DesktopTheme.scaled(112)
+                        Rectangle {
+                            anchors.fill: parent
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.width: 1
-                            border.color: subscribed ? DesktopTheme.color.primary : DesktopTheme.color.border
+                            border.color: countryCard.subscribed ? DesktopTheme.color.primary : DesktopTheme.color.border
+                        }
 
-                            Column {
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                spacing: 6
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 6
 
-                                Row {
-                                    width: parent.width
-                                    spacing: 8
+                            Row {
+                                width: parent.width
+                                spacing: 8
 
-                                    DesktopIcon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        name: countryCard.subscribed ? "check" : "globe"
-                                        size: 16
-                                        color: countryCard.subscribed ? DesktopTheme.color.accentText
-                                            : DesktopTheme.color.mutedForeground
-                                    }
-
-                                    DesktopText {
-                                        width: Math.max(0, parent.width - 24)
-                                        text: countryCard.country.name + " (" + countryCard.code + ")"
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: 500
-                                        color: DesktopTheme.color.foreground
-                                    }
+                                DesktopIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: countryCard.subscribed ? "check" : "globe"
+                                    size: 16
+                                    color: countryCard.subscribed ? DesktopTheme.color.accentText
+                                        : DesktopTheme.color.mutedForeground
                                 }
 
                                 DesktopText {
-                                    width: parent.width
-                                    text: countryCard.country.stationsText
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
+                                    width: Math.max(0, parent.width - 24)
+                                    text: countryCard.country.name + " (" + countryCard.code + ")"
+                                    typeRole: DesktopTheme.text.bodySm
+                                    fontWeight: 500
+                                    color: DesktopTheme.color.foreground
+                                }
+                            }
+
+                            DesktopText {
+                                width: parent.width
+                                text: countryCard.country.stationsText
+                                typeRole: DesktopTheme.text.caption
+                                color: DesktopTheme.color.mutedForeground
+                            }
+
+                            Row {
+                                spacing: 6
+
+                                DesktopButton {
+                                    objectName: "radioCountrySubscribe-" + countryCard.code
+                                    text: countryCard.subscribed ? "Unsubscribe" : "Subscribe"
+                                    Accessible.name: text + ": " + countryCard.country.name
+                                    size: "sm"
+                                    variant: countryCard.subscribed ? "secondary" : "primary"
+                                    // Without the subscriptions it is not known which of the two applies.
+                                    enabled: !root.subscribing && root.subscriptions.subscriptionsKnown
+                                    onClicked: root.toggleSubscription(countryCard.country)
                                 }
 
-                                Row {
-                                    spacing: 6
-
-                                    DesktopButton {
-                                        objectName: "radioCountrySubscribe-" + countryCard.code
-                                        text: countryCard.subscribed ? "Unsubscribe" : "Subscribe"
-                                        Accessible.name: text + ": " + countryCard.country.name
-                                        size: "sm"
-                                        variant: countryCard.subscribed ? "secondary" : "primary"
-                                        // Without the subscriptions it is not known which of the two applies.
-                                        enabled: !root.subscribing && root.subscriptions.subscriptionsKnown
-                                        onClicked: root.toggleSubscription(countryCard.country)
-                                    }
-
-                                    DesktopButton {
-                                        objectName: "radioCountryRefresh-" + countryCard.code
-                                        text: root.updatingCountry === countryCard.code ? "Updating…" : "Update stations"
-                                        Accessible.name: text + ": " + countryCard.country.name
-                                        size: "sm"
-                                        variant: "ghost"
-                                        visible: countryCard.subscribed
-                                        enabled: root.updatingCountry.length === 0
-                                        onClicked: root.updateStations(countryCard.country)
-                                    }
+                                DesktopButton {
+                                    objectName: "radioCountryRefresh-" + countryCard.code
+                                    text: root.updatingCountry === countryCard.code ? "Updating…" : "Update stations"
+                                    Accessible.name: text + ": " + countryCard.country.name
+                                    size: "sm"
+                                    variant: "ghost"
+                                    visible: countryCard.subscribed
+                                    enabled: root.updatingCountry.length === 0
+                                    onClicked: root.updateStations(countryCard.country)
                                 }
                             }
                         }

@@ -721,6 +721,8 @@ reader its name, role and state. The shared controls carry most of that:
 - A grid, a list or a row of controls declares an `ArrowGroup`, which makes it one Tab stop: the arrow keys go to the
   nearest control in it, Home and End to the first and the last, and Tab leaves it and comes back to the control that
   had the focus last. A control that uses an arrow key itself, such as a slider, keeps it. A form keeps its Tab stops.
+  Around a `DesktopCardGrid` the group also names the Flickable in `page`, so that the keys reach the cards that do not
+  exist yet.
 - A button that every row repeats names its row in `Accessible.name`, such as "Rename Kitchen", because a reader hears
   the button without the row.
 - `DesktopScrollArea`, `DesktopListView` and `DesktopTabs` scroll to the control that Tab reaches. `FocusReveal` does
@@ -873,7 +875,8 @@ tab, and a song plays with the other results as the queue.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
-right-click menu for music track rows and album/artist cover cards: song entries cover Play, Play Next,
+right-click menu for music track rows and album/artist cover cards, which hold it in a `MusicItemMenu` that makes it on
+first use: song entries cover Play, Play Next,
 Play Last, Go to Song/Album/Artist, the Add to Playlist submenu with Choose Playlist, Add to Queue, Favorites,
 Lyrics and Get Info; album entries cover Play All, Shuffle All, Play Next/Last, Go to Artist, the playlist
 submenu, Favorites and Get Info; artist entries cover Play/Shuffle All Songs, Favorites and Get Info. An
@@ -962,7 +965,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
 | `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`); singleton for the keys that press, open a menu and move in a list |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
-| `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside |
+| `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid` |
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
@@ -1264,7 +1267,11 @@ drop its content, and `differs(shown, answer)` whether an answer changes anythin
 The account settings use it for the profile, which the session reads. Every other page names a state of the client core
 with `ClientRead`, and the core reads it again by the same rules. A `Repeater` over such a list takes a
 `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its focus, open menu and
-artwork. A delegate takes its item from `JSON.parse(model.json)`.
+artwork. A delegate takes its item from `JSON.parse(model.json)`. The music timeline, the album grid, the genres and
+the radio countries can hold many hundred items, so they use a `DesktopCardGrid`, which makes only the cards near the
+visible part of the page and keeps a card that has the focus, an open menu or an answer to wait for. A delegate that
+repeats this often makes its menus and dialogs in a `Loader` on first use. A button that only some rows show comes from
+a `Repeater` of one instead, because a `Loader` is a focus scope and would take the focus from the row.
 
 `DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
 15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away

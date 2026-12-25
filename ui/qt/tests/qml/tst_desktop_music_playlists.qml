@@ -536,11 +536,12 @@ TestCase {
         const host = createTemporaryObject(selectionHostComponent, testCase);
         DesktopSelection.host = host;
         const click = function(index) {
-            const row = page.trackRepeater.itemAt(index);
+            const row = page.tracks.itemAtIndex(index);
             waitForItemPolished(row.parent);
             mouseClick(row, 200, row.height / 2);
         };
-        compare(page.trackRepeater.itemAt(0).subtitle, "Unknown artist");
+        waitForItemPolished(page.tracks);
+        compare(page.tracks.itemAtIndex(0).subtitle, "Unknown artist");
         click(2);
         click(1);
         DesktopSelection.host = null;

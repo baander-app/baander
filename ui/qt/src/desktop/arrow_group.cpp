@@ -34,6 +34,14 @@ QList<QQuickItem *> stopsIn(const QQuickItem *scope)
     return stops;
 }
 
+/** Lays out `item` from the inside out. A positioner that was just made places its children only before the next frame. */
+void layOut(QQuickItem *item)
+{
+    const auto children = item->childItems();
+    for (QQuickItem *child : children) layOut(child);
+    item->ensurePolished();
+}
+
 /** The stops of a delegate, which can be one itself. */
 QList<QQuickItem *> stopsOf(QQuickItem *delegate)
 {
@@ -54,9 +62,11 @@ QQuickItem *stopAround(const QQuickItem *scope, QQuickItem *item)
 /** Focuses `stop` itself. A focus scope would pass the focus on to the stop in it that had it before. */
 void focusStop(QQuickItem *stop)
 {
-    for (QQuickItem *inner = stop->scopedFocusItem(); inner; inner = inner->scopedFocusItem()) {
+    QQuickItem *outer = stop->scopedFocusItem();
+    for (QQuickItem *inner = outer; inner; inner = inner->scopedFocusItem()) {
         if (!inner->activeFocusOnTab()) continue;
-        inner->setFocus(false);
+        // `inner` can lie in a scope of its own, such as a Loader, which would then take the focus.
+        outer->setFocus(false);
         break;
     }
     FocusReveal::focusByTab(stop, Qt::TabFocusReason);
@@ -130,9 +140,12 @@ void ArrowGroup::follow()
     const bool entered = !inside_;
     inside_ = item && scope_ && scope_->isAncestorOf(item);
     if (!inside_) return;
-    if (entered && last_ && last_ != item && last_->isVisible() && last_->isEnabled() && (tabbed_ || FocusReveal::focusing())) {
-        focusStop(last_);
-        return;
+    if (entered && (tabbed_ || FocusReveal::focusing())) {
+        QQuickItem *entry = entrance();
+        if (entry && entry != item) {
+            focusStop(entry);
+            return;
+        }
     }
     QQuickItem *stop = stopAround(scope_, item);
     if (!stop) {
@@ -153,6 +166,33 @@ void ArrowGroup::follow()
     scope_->setProperty("currentIndex", index);
     // The view has then focused the delegate, not the control in it.
     if (window_->activeFocusItem() != item) item->forceActiveFocus(Qt::OtherFocusReason);
+}
+
+bool ArrowGroup::passesOn(QQuickItem *item)
+{
+    for (QQuickItem *scope = item->parentItem(); scope; scope = scope->parentItem()) {
+        const auto *group = scope->findChild<ArrowGroup *>(Qt::FindDirectChildrenOnly);
+        if (!group) continue;
+        QQuickItem *entry = group->inside_ ? nullptr : group->entrance();
+        return entry && entry != item;
+    }
+    return false;
+}
+
+/**
+ * The control that Tab goes to from outside, or null for the first in the focus chain. That one can lie above what
+ * `page_` shows, in a card made in advance, so the first that is whole in sight takes its place.
+ */
+QQuickItem *ArrowGroup::entrance() const
+{
+    if (last_ && last_->isVisible() && last_->isEnabled()) return last_;
+    if (!page_) return nullptr;
+    auto stops = stopsIn(scope_);
+    stops.removeIf([this](const QQuickItem *stop) {
+        const QRectF area = stop->mapRectToItem(page_, QRectF(0, 0, stop->width(), stop->height()));
+        return area.top() < 0 || area.bottom() > page_->height();
+    });
+    return edgeOf(scope_, stops, false);
 }
 
 /** Focuses the control at the place in the view where the last one was. */
@@ -195,6 +235,7 @@ bool ArrowGroup::leave(bool back)
 bool ArrowGroup::move(int key)
 {
     if (view_) makeWay(key);
+    if (page_) turnPage(key);
     const auto stops = stopsIn(scope_);
     QQuickItem *from = window_->activeFocusItem();
     while (from && !stops.contains(from)) from = from->parentItem();
@@ -202,6 +243,25 @@ bool ArrowGroup::move(int key)
     QQuickItem *next = key == Qt::Key_Home || key == Qt::Key_End ? edgeOf(scope_, stops, key == Qt::Key_End) : beside(stops, from, key);
     if (next) focusStop(next);
     return next != nullptr;
+}
+
+/** Shows the part of `page_` with the control that `key` leads to: an end, or what is around the focused control. */
+void ArrowGroup::turnPage(int key)
+{
+    const qreal shown = page_->property("contentY").toReal();
+    qreal wanted = shown;
+    if (key == Qt::Key_Home) {
+        wanted = 0;
+    } else if (key == Qt::Key_End) {
+        wanted = std::max(0.0, page_->property("contentHeight").toReal() - page_->height());
+    } else {
+        const QQuickItem *from = window_->activeFocusItem();
+        const QRectF area = from->mapRectToItem(page_, QRectF(0, 0, from->width(), from->height()));
+        wanted += std::min(area.top(), std::max(0.0, area.bottom() - page_->height()));
+    }
+    if (wanted == shown) return;
+    page_->setProperty("contentY", wanted);
+    layOut(scope_);
 }
 
 QQuickItem *ArrowGroup::beside(const QList<QQuickItem *> &stops, QQuickItem *from, int key) const

@@ -17,7 +17,7 @@ FocusScope {
 
     readonly property alias contextMenu: itemContextMenu
     readonly property alias rowMouse: rowMouse
-    readonly property bool playing: itemContextMenu.player.isCurrent(String(root.song.publicId || ""))
+    readonly property bool playing: player.isCurrent(String(root.song.publicId || ""))
     readonly property bool available: root.song ? root.song.available !== false : false
     readonly property string title: root.song && root.song.title ? String(root.song.title) : "Unknown"
 
@@ -133,10 +133,14 @@ FocusScope {
         Math.min(Math.round(row.width * 0.25), Math.floor(Math.max(0, row.width - 40 - DesktopTheme.scaled(64)) / 2)))
     readonly property real titleWidth: Math.max(0, row.width - 40 - DesktopTheme.scaled(64) - quarterWidth * 2)
 
-    DesktopItemContextMenu {
+    MusicPlayer {
+        id: player
+        client: root.client
+        controller: root.controller
+    }
+
+    MusicItemMenu {
         id: itemContextMenu
-        objectName: "columnBrowserSongContextMenu"
-        contextItem: root.song || ({})
         client: root.client
         controller: root.controller
         router: root.router
