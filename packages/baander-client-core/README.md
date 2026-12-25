@@ -164,6 +164,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `settings.themeMood`, `settings.accentColor` | `mood` or `color` |
 | `settings.player`, `settings.audio`, `settings.layout` | A document, see below |
 | `account.passkeys` | A list; `value` has `onlyWayIn`, whether the account has no other way to sign in than the one passkey |
+| `account.appKeys` | A list of the keys that sign the member's music apps in to the Subsonic-compatible API |
 | `account.connections` | A list of the account's API connections |
 | `devices.registered`, `devices.signedIn`, `devices.companions` | Lists |
 | `sidebar.sections` | `sections` of the sidebar for `mediaType`, the default ones while the server has none |
@@ -388,6 +389,8 @@ again after a failure.
 | `account.enableTotp` | `code`, the first of the app | `message` |
 | `account.disableTotp` | `currentPassword`, `totpCode` | `message` |
 | `account.deletePasskey` | `publicId`, `currentPassword`, `totpCode` | the server's answer |
+| `account.createAppKey` | `name`, `currentPassword`, `totpCode` | what the music app asks for: `server`, `user` and the `key`, given once; and the new row's `publicId`, `name` and `createdAt` |
+| `account.revokeAppKey` | `publicId` | nothing |
 | `account.createConnection`, `account.revokeConnection` | `name`; `publicId` | the connection; the server's answer |
 | `devices.register` | `deviceId`, `name` | `device` and all `devices` |
 | `devices.rename`, `devices.forget` | `publicId`, and `name` | the server's answer |

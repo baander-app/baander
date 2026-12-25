@@ -175,6 +175,7 @@ TestCase {
             "GET /api/user/player-preferences/": ok({ data: { payload: { volume: 0.8 }, version: 1 } }),
             "GET /api/devices": ok({ data: [] }),
             "GET /api/user/signed-in-devices": ok({ data: [] }),
+            "GET /api/user/app-keys": ok({ data: [] }),
             "GET /api/oauth/clients/": ok({ data: [] }),
             "GET /api/user/sidebar-config/music": fail(404, "Not found"),
             "PUT /api/user/theme-mood/": ok({ mood: "dark" }),
@@ -631,6 +632,105 @@ TestCase {
         section.retryButton.activate()
         tryCompare(section.emptyLabel, "visible", true)
         verify(!section.errorLabel.visible)
+    }
+
+    function test_an_app_key_is_made_after_a_step_up_shown_once_and_revoked() {
+        let keys = [{ publicId: "key-1", name: "Car", createdAt: "2026-12-01T09:00:00+00:00", lastUsedAt: null }]
+        let answer = fail(422, "The password or code is incorrect.")
+        let revocation = fail(503, "Not now.")
+        const f = createPage(baseRoutes({
+            "GET /api/user/app-keys": () => ok({ data: keys }),
+            "POST /api/user/app-keys": body => {
+                if (!answer.ok) return answer
+                const made = { publicId: "key-2", name: body.name, createdAt: "2026-12-25T09:00:00+00:00" }
+                keys = [Object.assign({ lastUsedAt: null }, made)].concat(keys)
+                return ok({ data: Object.assign({ key: "x7k2m-9qwer-4tyh8-z3cvb-n5p6d" }, made) }, 201)
+            },
+            "DELETE /api/user/app-keys/key-1": () => {
+                if (revocation.ok) keys = keys.filter(entry => entry.publicId !== "key-1")
+                return revocation
+            }
+        }), { totpEnabled: true })
+        const section = f.page.appKeysSection
+        compare(section.rows.count, 1)
+        verify(findChild(section, "settingsAppKeyMeta-key-1").text.endsWith("Not used yet"))
+
+        section.makeButton.activate()
+        const dialog = section.dialog
+        tryCompare(dialog, "opened", true)
+        dialog.submit()
+        compare(dialog.errorLabel.text, "Enter the name of the app or device.")
+        dialog.nameField.text = "Phone"
+        dialog.passwordField.text = "wrong"
+        dialog.totpField.text = "111111"
+        dialog.confirmButton.activate()
+        tryCompare(dialog.errorLabel, "text", "The password or code is incorrect.")
+        compare(dialog.passwordField.text, "")
+        compare(dialog.nameField.text, "Phone")
+
+        answer = ok({})
+        dialog.passwordField.text = "current-password"
+        dialog.totpField.text = "222222"
+        dialog.confirmButton.activate()
+        tryCompare(dialog.keyEntry, "text", "x7k2m-9qwer-4tyh8-z3cvb-n5p6d")
+        compare(callsFor(f.api, "POST", "/api/user/app-keys")[1].body, { name: "Phone", currentPassword: "current-password", totpCode: "222222" })
+        compare(dialog.userEntry.text, "anna@baander.app")
+        verify(dialog.serverEntry.text.startsWith("https://"))
+        verify(!dialog.passwordField.visible)
+        dialog.keyEntry.copyButton.activate()
+        compare(dialog.keyEntry.copyButton.text, "Copied")
+        tryCompare(section.rows, "count", 2)
+        dialog.confirmButton.activate()
+        tryCompare(dialog, "visible", false)
+        compare(dialog.keyEntry.text, "")
+
+        findChild(section, "settingsRevokeAppKey-key-1").activate()
+        tryCompare(section.revokeDialog, "opened", true)
+        verify(section.revokeDialog.title.indexOf("Car") >= 0)
+        compare(callsFor(f.api, "DELETE", "/api/user/app-keys/key-1").length, 0)
+        section.revokeDialog.accept()
+        tryCompare(section.errorLabel, "text", "Not now.")
+        compare(section.rows.count, 2)
+        revocation = ok(null, 204)
+        section.requestRevoke(section.keys[1])
+        section.revokeDialog.accept()
+        tryCompare(section.rows, "count", 1)
+        verify(!section.errorLabel.visible)
+    }
+
+    function test_a_new_app_key_leaves_the_screen_with_the_session() {
+        const f = createPage(baseRoutes({
+            "POST /api/user/app-keys": body => ok({ data: { publicId: "key-1", name: body.name, key: "x7k2m-9qwer-4tyh8-z3cvb-n5p6d", createdAt: "2026-12-25T09:00:00+00:00" } }, 201)
+        }))
+        const section = f.page.appKeysSection
+        section.makeButton.activate()
+        tryCompare(section.dialog, "opened", true)
+        section.dialog.nameField.text = "Phone"
+        section.dialog.passwordField.text = "current-password"
+        section.dialog.confirmButton.activate()
+        tryCompare(section.dialog.keyEntry, "text", "x7k2m-9qwer-4tyh8-z3cvb-n5p6d")
+
+        f.auth.authenticated = false
+        tryCompare(section.dialog, "visible", false)
+        compare(section.dialog.keyEntry.text, "")
+    }
+
+    function test_app_keys_say_what_an_account_without_a_password_and_a_failed_read_need() {
+        let answer = fail(500, "App keys are unavailable.")
+        const f = createPage(baseRoutes({ "GET /api/user/app-keys": () => answer }), { hasPassword: false })
+        const section = f.page.appKeysSection
+        verify(section.errorLabel.visible)
+        verify(!section.emptyLabel.visible)
+        answer = ok({ data: [] })
+        section.retryButton.activate()
+        tryCompare(section.emptyLabel, "visible", true)
+        verify(!section.errorLabel.visible)
+
+        section.makeButton.activate()
+        tryCompare(section.dialog, "opened", true)
+        verify(section.dialog.passwordlessNote.visible)
+        verify(!section.dialog.confirmButton.enabled)
+        verify(!section.dialog.nameField.visible)
     }
 
     Component {

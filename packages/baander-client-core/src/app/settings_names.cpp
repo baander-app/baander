@@ -145,6 +145,21 @@ void addAccountNames(NamedRoutes &routes, SignedInAccount &session)
         .failure = "Failed to delete passkey.",
     });
 
+    routes.read("account.appKeys", {.path = "/api/user/app-keys", .families = {"account"}, .failure = "Unable to load your app keys."});
+    routes.write("account.createAppKey", "POST", "/api/user/app-keys", {
+        .prepare = [&session](Json &parameters) -> Refusal {
+            if (auto missing = named("Enter the name of the app or device.")(parameters)) return missing;
+            return confirmationProblem(session.account(), parameters,
+                                       "This account has no password. Passkey confirmation is unavailable in the desktop client; use the web app in a browser.");
+        },
+        .accepted = [&session](Json &value, const Json &) {
+            value.set("server", session.api().server().origin());
+            value.set("user", session.account().email);
+        },
+        .failure = "The key was not made.",
+    });
+    routes.write("account.revokeAppKey", "DELETE", "/api/user/app-keys/{publicId}", {.failure = "The key was not revoked."});
+
     routes.read("account.connections", {.path = "/api/oauth/clients/", .families = {"account"}, .failure = "Unable to load your connections."});
     routes.write("account.createConnection", "POST", "/api/oauth/clients/", {
         .prepare = [](Json &parameters) -> Refusal {

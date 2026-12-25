@@ -33,6 +33,7 @@ FocusScope {
     readonly property alias securitySection: securitySection
     readonly property alias devicesSection: devicesSection
     readonly property alias companionsSection: companionsSection
+    readonly property alias appKeysSection: appKeysSection
     readonly property alias connectionsSection: connectionsSection
     readonly property alias sidebarSection: sidebarSection
     readonly property alias aboutSection: aboutSection
@@ -295,6 +296,27 @@ FocusScope {
                     id: companionsSection
                     objectName: "settingsCompanions"
                     width: parent.width
+                    client: root.client
+                }
+            }
+
+            // Music apps
+            Column {
+                width: parent.width
+                spacing: 10
+
+                DesktopText {
+                    width: parent.width
+                    text: "Music apps"
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                SettingsAppKeys {
+                    id: appKeysSection
+                    objectName: "settingsAppKeysSection"
+                    width: parent.width
+                    auth: root.auth
                     client: root.client
                 }
             }

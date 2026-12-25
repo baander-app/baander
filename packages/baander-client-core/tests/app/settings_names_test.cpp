@@ -207,6 +207,23 @@ TEST_CASE_FIXTURE(Fixture, "two-factor sign-in goes on with the first code of th
     CHECK(requests().back() == "GET /api/auth/me");
 }
 
+TEST_CASE_FIXTURE(Fixture, "a new app key comes with all that a music app asks for")
+{
+    CHECK(sentBy("account.createAppKey", json(R"({"name": " ", "currentPassword": "secret"})")).empty());
+    CHECK(last->failure() == "name_missing: Enter the name of the app or device.");
+    CHECK(sentBy("account.createAppKey", json(R"({"name": "Phone"})")).empty());
+    CHECK(last->failure() == "password_missing: Enter your current password.");
+
+    CHECK(sentBy("account.createAppKey", json(R"({"name": " Phone ", "currentPassword": "secret"})")) == "POST /api/user/app-keys");
+    CHECK(latest().json() == json(R"({"name": "Phone", "currentPassword": "secret"})"));
+    const Json &made = answered(201, json(R"({"data": {"publicId": "k1", "name": "Phone", "key": "x7k2m-9qwer", "createdAt": "2026-12-25T09:00:00Z"}})"));
+    CHECK(made["key"] == Json("x7k2m-9qwer"));
+    CHECK(made["server"] == Json("https://music.baander.app"));
+    CHECK(made["user"] == Json("anna@baander.app"));
+
+    CHECK(sentBy("account.revokeAppKey", json(R"({"publicId": "k1"})")) == "DELETE /api/user/app-keys/k1");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a password is in no state, no file and no line of the log once the call has ended")
 {
     const auto session = watch("session");
@@ -220,11 +237,16 @@ TEST_CASE_FIXTURE(Fixture, "a password is in no state, no file and no line of th
     sentBy("account.startTotpSetup", json(R"({"currentPassword": "battery staple"})"));
     answered(200, json(R"({"data": {"secret": "JBSWY3DPEHPK3PXP", "provisioningUri": "otpauth://totp/B:a?secret=JBSWY3DPEHPK3PXP"}})"));
     clock.settle();
+    const auto appKeys = watch("account.appKeys");
+    asked("/api/user/app-keys").answer(200, json(R"({"data": []})"));
+    sentBy("account.createAppKey", json(R"({"name": "Phone", "currentPassword": "battery staple"})"));
+    answered(201, json(R"({"data": {"publicId": "k1", "name": "Phone", "key": "x7k2m-9qwer", "createdAt": "2026-12-25T09:00:00Z"}})"));
+    clock.settle();
 
-    std::string kept = session->value().dump();
+    std::string kept = session->value().dump() + appKeys->value().dump();
     for (const auto &[name, bytes] : storage.entries) kept += bytes;
     for (const std::string &line : log.lines) kept += line;
-    for (const char *secret : {"correct horse", "battery staple", "ABCD-EFGH", "JBSWY3DP", "JBSW Y3DP"}) CHECK(kept.find(secret) == std::string::npos);
+    for (const char *secret : {"correct horse", "battery staple", "ABCD-EFGH", "JBSWY3DP", "JBSW Y3DP", "x7k2m-9qwer"}) CHECK(kept.find(secret) == std::string::npos);
 }
 
 TEST_CASE("the last passkey of an account without a password stays")

@@ -23,6 +23,7 @@ Popup {
 
     readonly property bool hasPassword: root.auth ? root.auth.hasPassword !== false : true
     readonly property bool scanning: root.setup !== null
+    readonly property bool signedIn: root.auth ? root.auth.authenticated !== false : true
 
     readonly property alias passwordField: passwordField
     readonly property alias codeField: codeField
@@ -96,6 +97,9 @@ Popup {
         passwordField.text = ""
         codeField.text = ""
     }
+
+    // The shell is only hidden when the session ends, and the overlay of this dialog lies above the sign-in.
+    onSignedInChanged: if (!root.signedIn) root.close()
 
     onClosed: {
         root.setup = null

@@ -4158,6 +4158,47 @@
     },
     {
       "method": "get",
+      "path": "/api/user/app-keys",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.name",
+          "data.createdAt",
+          "data.lastUsedAt"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/user/app-keys",
+      "request": [
+        "name",
+        "currentPassword",
+        "totpCode"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.name",
+          "data.key",
+          "data.createdAt"
+        ],
+        "409": [],
+        "422": [],
+        "429": []
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/app-keys/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/user/sidebar-config/{mediaType}",
       "request": [],
       "responses": {

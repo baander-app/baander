@@ -164,6 +164,7 @@ TestCase {
                 return ok({ data: { message: "Device forgotten." } })
             },
             "GET /api/user/signed-in-devices": ok({ data: [] }),
+            "GET /api/user/app-keys": ok({ data: [] }),
             "GET /api/oauth/clients/": ok({ data: [] })
         })
         const f = createPage(routes)

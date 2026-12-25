@@ -160,6 +160,7 @@ private slots:
         one("settings.audio", u"payload"_s);
         one("settings.layout", u"payload"_s);
         row("account.passkeys");
+        row("account.appKeys");
         row("account.connections");
         row("devices.registered", u"publicId name"_s);
         row("devices.signedIn");
@@ -366,6 +367,12 @@ private slots:
         const auto reset = member_->call("sidebar.reset", json(text(R"({"mediaType": "music"})")));
         VERIFY_CALL(reset);
         QVERIFY(!reset->value["sections"].empty());
+
+        const auto appKey = member_->call("account.createAppKey", json(text(R"({"name": "%1", "currentPassword": "user"})").arg(unique())));
+        VERIFY_CALL(appKey);
+        QVERIFY(!appKey->value["key"].string().empty());
+        const auto revokedKey = member_->call("account.revokeAppKey", Json::object({{"publicId", appKey->value["publicId"]}}));
+        VERIFY_CALL(revokedKey);
 
         const auto connection = member_->call("account.createConnection", json(text(R"({"name": "%1"})").arg(unique())));
         VERIFY_CALL(connection);
