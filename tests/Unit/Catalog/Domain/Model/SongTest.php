@@ -628,6 +628,47 @@ final class SongTest extends TestCase
         $this->assertTrue($song->isExplicit());
     }
 
+    public function testTheTextOfALyricsFileFollowsTheFileUntilTheLyricsAreEdited(): void
+    {
+        $song = $this->songWithLyrics(null);
+
+        self::assertTrue($song->takeLyricsFile('First'));
+        self::assertFalse($song->takeLyricsFile('First'), 'The same text changes nothing.');
+        self::assertTrue($song->takeLyricsFile('Second'));
+        self::assertFalse($song->takeLyricsFile(null), 'A file that is gone takes no lyrics away.');
+        self::assertSame('Second', $song->getLyrics());
+
+        $song->updateMetadata(comment: 'Another field', lyrics: 'Second');
+        self::assertTrue($song->takeLyricsFile('Third'), 'An edit that keeps the text is no edit of it.');
+
+        $song->updateMetadata(lyrics: 'By hand');
+        self::assertFalse($song->takeLyricsFile('Fourth'));
+        self::assertSame('By hand', $song->getLyrics());
+    }
+
+    public function testLyricsEqualToTheFileCountAsTheFiles(): void
+    {
+        $song = $this->songWithLyrics('First');
+
+        self::assertTrue($song->takeLyricsFile('First'));
+        self::assertTrue($song->takeLyricsFile('Second'));
+        self::assertSame('Second', $song->getLyrics());
+    }
+
+    public function testALockedLyricsFieldTakesNoFile(): void
+    {
+        $song = $this->songWithLyrics(null);
+        $song->lockField('lyrics');
+
+        self::assertFalse($song->takeLyricsFile('First'));
+        self::assertNull($song->getLyrics());
+    }
+
+    private function songWithLyrics(?string $lyrics): Song
+    {
+        return Song::create($this->albumId, 'Title', '/path.flac', 1024, 'audio/flac', lyrics: $lyrics);
+    }
+
     public function testUpdateFromTagsRejectsAnEmptyTitle(): void
     {
         $song = Song::create($this->albumId, 'Old Title', '/path.flac', 1024, 'audio/flac');

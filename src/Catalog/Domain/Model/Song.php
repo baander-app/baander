@@ -146,7 +146,10 @@ final class Song
         $this->state->disc = $disc ?? $this->state->disc;
         $this->state->year = $year ?? $this->state->year;
         $this->state->comment = $comment ?? $this->state->comment;
-        $this->state->lyrics = $lyrics ?? $this->state->lyrics;
+        if ($lyrics !== null && $lyrics !== $this->state->lyrics) {
+            $this->state->lyrics = $lyrics;
+            $this->state->lyricsFromFile = false;
+        }
 
         if ($explicit !== null) {
             $this->state->explicit = $explicit;
@@ -156,17 +159,27 @@ final class Song
     }
 
     /**
-     * Give a song without lyrics the text of the file beside it. Lyrics it has, and a locked
-     * lyrics field, stay.
+     * Give the song the text of the lyrics file beside it, when it has no lyrics or still has those
+     * the file held before. Edited lyrics and a locked lyrics field stay, and so do the lyrics of a
+     * song whose file is gone or blank. Lyrics equal to the text count as the file's from now on.
      *
-     * @return bool whether the song took the text
+     * @return bool whether the song changed
      */
-    public function fillLyrics(?string $lyrics): bool
+    public function takeLyricsFile(?string $text): bool
     {
-        if (($lyrics ?? '') === '' || ($this->state->lyrics ?? '') !== '' || $this->isFieldLocked('lyrics')) {
+        if (($text ?? '') === '' || $this->isFieldLocked('lyrics')) {
             return false;
         }
-        $this->state->lyrics = $lyrics;
+        $sameText = $this->state->lyrics === $text;
+        if ($sameText && $this->state->lyricsFromFile) {
+            return false;
+        }
+        $edited = ($this->state->lyrics ?? '') !== '' && !$this->state->lyricsFromFile;
+        if ($edited && !$sameText) {
+            return false;
+        }
+        $this->state->lyrics = $text;
+        $this->state->lyricsFromFile = true;
 
         return true;
     }

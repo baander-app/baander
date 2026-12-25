@@ -20,6 +20,7 @@ final class SongState
      * @param string[] $lockedFields
      * @param list<string> $matchedFields the fields a match set, and `credits` when it set the artist credits
      * @param DateTimeImmutable|null $matchCheckedAt when an album match last compared the song with its release; null while none has
+     * @param bool $lyricsFromFile whether the lyrics are the text of the file beside the song, not an edit
      */
     public function __construct(
         public readonly Uuid $id,
@@ -60,6 +61,7 @@ final class SongState
         public ?int $streamIndex = null,
         public array $matchedFields = [],
         public ?DateTimeImmutable $matchCheckedAt = null,
+        public bool $lyricsFromFile = false,
     ) {
     }
 }

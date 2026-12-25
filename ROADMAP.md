@@ -675,9 +675,7 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   Provider-wide filmographies need visibility rules, and further MusicBrainz recording,
   release and work relationships need mapping and precedence rules
   ([people and credits](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits)).
-- **Lyrics.** Plan the website's lyrics page, scene and pictures. A rescan does not take
-  a changed `.lrc` file for a song that has lyrics, because it cannot tell an older file's
-  text from a hand edit.
+- **Lyrics.** Plan the website's lyrics page, scene and pictures.
 - **Matching.** Old queued lyrics jobs without the queued flag fail decoding on upgrade
   and hold songs a day; running bulk fetches are lost until later. Unchanged-count
   review albums are not resubmitted ("Ten Thousand Fists" needs a manual choice among

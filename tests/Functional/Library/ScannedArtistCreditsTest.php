@@ -191,9 +191,33 @@ final class ScannedArtistCreditsTest extends TestCase
 
         $this->scan();
 
-        self::assertSame(
-            ["[00:00.10]På en søndag\n[00:00.60]går vi hjem\n"],
-            $this->connection()->fetchFirstColumn('SELECT s.lyrics FROM songs s JOIN albums al ON al.id = s.album_id WHERE al.library_id = ?', [$this->library->getId()->toString()]),
+        self::assertSame(["[00:00.10]På en søndag\n[00:00.60]går vi hjem\n"], $this->storedLyrics());
+    }
+
+    public function testARescanTakesACorrectedLyricsFileUntilTheLyricsAreEditedByHand(): void
+    {
+        $this->flac('Abba/03 - Waterloo.flac', 1.0, [['TITLE', 'Waterloo'], ['ALBUM', 'Waterloo'], ['ARTIST', 'ABBA']]);
+        $file = $this->libraryDirectory . '/Abba/03 - Waterloo.lrc';
+        file_put_contents($file, "[00:00.10]My my\n");
+        $this->scan();
+
+        file_put_contents($file, "[00:00.40]My my\n");
+        $this->scan(rescan: true);
+        self::assertSame(["[00:00.40]My my\n"], $this->storedLyrics());
+
+        $publicId = $this->connection()->fetchOne('SELECT s.public_id FROM songs s JOIN albums al ON al.id = s.album_id WHERE al.library_id = ?', [$this->library->getId()->toString()]);
+        $this->console('app:song:update', ['public-id' => $publicId, '--lyrics' => 'At Waterloo']);
+        file_put_contents($file, "[00:00.50]My my\n");
+        $this->scan(rescan: true);
+        self::assertSame(['At Waterloo'], $this->storedLyrics());
+    }
+
+    /** @return list<string|null> */
+    private function storedLyrics(): array
+    {
+        return $this->connection()->fetchFirstColumn(
+            'SELECT s.lyrics FROM songs s JOIN albums al ON al.id = s.album_id WHERE al.library_id = ?',
+            [$this->library->getId()->toString()],
         );
     }
 

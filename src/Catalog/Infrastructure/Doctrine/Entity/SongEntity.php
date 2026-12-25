@@ -55,6 +55,10 @@ class SongEntity
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $lyrics = null;
 
+    /** Whether the lyrics are the text of the file beside the song, not an edit. */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $lyricsFromFile = false;
+
     #[ORM\Column(type: 'integer', nullable: true)]
     private ?int $track = null;
 
@@ -256,6 +260,16 @@ class SongEntity
     {
         $this->lyrics = $lyrics;
         $this->updatedAt = new \DateTimeImmutable();
+    }
+
+    public function isLyricsFromFile(): bool
+    {
+        return $this->lyricsFromFile;
+    }
+
+    public function setLyricsFromFile(bool $lyricsFromFile): void
+    {
+        $this->lyricsFromFile = $lyricsFromFile;
     }
 
     public function getTrack(): ?int

@@ -348,7 +348,7 @@ final class FilesDiscoveredHandler
             'genres' => [],
             'known' => true,
             'probe' => $this->probeKnownFile($file),
-            'lyrics' => $this->lyricsForSongWithout($libraryId, $stored, $file),
+            'lyrics' => $this->findLyricsFile($libraryId, $file->absolutePath),
         ];
         if ($renamed) {
             $song['previousPath'] = $stored->getPath();
@@ -401,7 +401,7 @@ final class FilesDiscoveredHandler
                 'tagged' => $tags['tagged'],
                 'probe' => $this->audioProbe->probeAudio($file->absolutePath),
             ],
-            'lyrics' => $this->lyricsForSongWithout($libraryId, $stored, $file),
+            'lyrics' => $this->findLyricsFile($libraryId, $file->absolutePath),
         ];
     }
 
@@ -422,7 +422,6 @@ final class FilesDiscoveredHandler
             size: $file->size,
             mimeType: $this->detectMimeType($file->extension),
             length: $probe->length(),
-            lyrics: $this->findLyricsFile($album->getLibraryId(), $file->absolutePath),
             track: $fields['track'],
             disc: $fields['disc'],
             year: $fields['year'],
@@ -435,6 +434,7 @@ final class FilesDiscoveredHandler
             containerFormat: $probe->containerFormat,
             streamIndex: $probe->streamIndex,
         );
+        $song->takeLyricsFile($this->findLyricsFile($album->getLibraryId(), $file->absolutePath));
 
         return [
             'file' => $file,
@@ -924,8 +924,9 @@ final class FilesDiscoveredHandler
 
     /**
      * Repairs a known song from its file: moves it to the file's path when the file was renamed,
-     * takes its length from the audio, fills technical fields and lyrics it lacks, and credits its
-     * tagged artists when it kept its tagged credit. The song is written only when something changed.
+     * takes its length from the audio, fills technical fields it lacks, takes the lyrics beside the
+     * file unless its own were edited, and credits its tagged artists when it kept its tagged credit.
+     * The song is written only when something changed.
      *
      * @param PreparedSong        $song
      * @param array<string, Uuid> $artistIds the artist of each identity, by its key
@@ -957,7 +958,7 @@ final class FilesDiscoveredHandler
                 $gainedLength = $length !== null;
             }
         }
-        $changed = $stored->fillLyrics($song['lyrics'] ?? null) || $changed;
+        $changed = $stored->takeLyricsFile($song['lyrics'] ?? null) || $changed;
         if ($changed) {
             $this->songService->persist($stored);
         }
@@ -976,7 +977,8 @@ final class FilesDiscoveredHandler
      * match set changes only when the tags carry a value for it. The credits its tags give replace
      * every credit it held, hand-made ones and a match's too; tags that name no artist leave it
      * without credits. Credits a match gave stay instead when the batch kept them. The song keeps its
-     * ID, album, MusicBrainz ID, genres and lyrics; one without lyrics takes those beside the file.
+     * ID, album, MusicBrainz ID and genres, and takes the lyrics beside the file unless its own were
+     * edited.
      *
      * @param PreparedSong        $song
      * @param Retag               $retag
@@ -1001,7 +1003,7 @@ final class FilesDiscoveredHandler
         $length = $retag['probe']->length();
         $gainedLength = $length !== null && $stored->getLength() !== $length;
         $stored->updateLength($length);
-        $stored->fillLyrics($song['lyrics'] ?? null);
+        $stored->takeLyricsFile($song['lyrics'] ?? null);
         $keepsCredits = $retag['keepsCredits'] ?? false;
         if (!$keepsCredits) {
             $stored->forgetMatchedFields(MatchedSongField::Credits);
@@ -1385,12 +1387,6 @@ final class FilesDiscoveredHandler
             }
         }
         return null;
-    }
-
-    /** The text beside a stored song's file, when the song has no lyrics for it to replace. */
-    private function lyricsForSongWithout(Uuid $libraryId, Song $stored, DiscoveredFile $file): ?string
-    {
-        return ($stored->getLyrics() ?? '') === '' ? $this->findLyricsFile($libraryId, $file->absolutePath) : null;
     }
 
     /**

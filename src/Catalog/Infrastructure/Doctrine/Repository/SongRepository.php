@@ -339,6 +339,7 @@ final class SongRepository implements SongRepositoryInterface
          *     lockedFields: list<string>,
          *     matchedFields: list<string>,
          *     matchCheckedAt: ?\DateTimeImmutable,
+         *     lyricsFromFile: bool,
          *     createdAt: \DateTimeImmutable,
          *     updatedAt: \DateTimeImmutable,
          *     album: array{id: Uuid, publicId: PublicId}
@@ -393,6 +394,7 @@ final class SongRepository implements SongRepositoryInterface
                 streamIndex: $row['streamIndex'],
                 matchedFields: $row['matchedFields'],
                 matchCheckedAt: $row['matchCheckedAt'],
+                lyricsFromFile: $row['lyricsFromFile'],
             ));
         }
 
@@ -975,6 +977,7 @@ final class SongRepository implements SongRepositoryInterface
             streamIndex: $entity->getStreamIndex(),
             matchedFields: $entity->getMatchedFields(),
             matchCheckedAt: $entity->getMatchCheckedAt(),
+            lyricsFromFile: $entity->isLyricsFromFile(),
         ));
     }
 
@@ -1028,6 +1031,7 @@ final class SongRepository implements SongRepositoryInterface
         $entity->setMimeType($song->getMimeType());
         $entity->setLength($song->getLength());
         $entity->setLyrics($song->getLyrics());
+        $entity->setLyricsFromFile($song->getState()->lyricsFromFile);
         $entity->setTrack($song->getTrack());
         $entity->setDisc($song->getDisc());
         $entity->setYear($song->getYear());

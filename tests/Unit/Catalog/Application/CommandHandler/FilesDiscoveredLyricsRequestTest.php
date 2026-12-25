@@ -119,7 +119,22 @@ final class FilesDiscoveredLyricsRequestTest extends TestCase
         self::assertContains('song persisted', $state->events);
     }
 
-    public function testRescanKeepsTheLyricsATrackHas(): void
+    public function testRescanTakesAChangedLyricsFile(): void
+    {
+        $file = $this->file('01 One.mp3', 'hash-one');
+        $state = $this->state();
+        $song = $state->visibleSongs[] = $this->existingSong('01 One.mp3', 'hash-one');
+        $handler = $this->handler($state, $this->createStub(LyricsFetchRequestInterface::class));
+        file_put_contents($this->directory . '/01 One.lrc', "[00:01.00]First line\n");
+        $handler($this->message($file));
+
+        file_put_contents($this->directory . '/01 One.lrc', "[00:02.00]First line, on time\n");
+        $handler($this->message($file));
+
+        self::assertSame("[00:02.00]First line, on time\n", $song->getLyrics());
+    }
+
+    public function testRescanKeepsLyricsThatWereEdited(): void
     {
         file_put_contents($this->directory . '/01 One.lrc', "[00:01.00]From the file\n");
         $state = $this->state();
