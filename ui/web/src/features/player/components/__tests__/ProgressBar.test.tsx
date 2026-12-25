@@ -32,6 +32,22 @@ describe('progress control', () => {
     expect(seekTo).not.toHaveBeenCalled()
   })
 
+  it('shows the length of the track until the media reports one, and only then seeks', () => {
+    const currentTrack = usePlayerStore.getState().currentTrack
+    usePlayerStore.setState({ duration: 0, currentTrack: { publicId: 'song-1', title: 'Tone 2', duration: 240 } as never })
+    updateTime(22)
+    render(<ProgressBar />)
+    const slider = screen.getByRole('slider', { name: 'Seek' })
+
+    expect(screen.getByText('4:00')).toBeVisible()
+    expect(slider).toHaveAttribute('aria-valuenow', '22')
+    expect(slider).toHaveAttribute('data-disabled')
+    act(() => usePlayerStore.setState({ duration: 241 }))
+    expect(screen.getByText('4:01')).toBeVisible()
+    expect(slider).not.toHaveAttribute('data-disabled')
+    act(() => usePlayerStore.setState({ currentTrack }))
+  })
+
   it('keeps a drag draft across clock updates and commits one seek on release', () => {
     render(<ProgressBar />)
     const thumb = screen.getByRole('slider', { name: 'Seek' })

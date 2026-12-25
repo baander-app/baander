@@ -31,10 +31,13 @@ export function ProgressBar() {
   const currentTime = useCurrentTime()
   const [draft, setDraft] = useState<number | null>(null)
   const duration = usePlayerStore((s) => s.duration)
+  const trackLength = usePlayerStore((s) => s.currentTrack?.duration ?? 0)
   const seekTo = usePlayerStore((s) => s.seekTo)
   const canSeek = Number.isFinite(duration) && duration > 0
-  const position = canSeek && Number.isFinite(currentTime)
-    ? Math.max(0, Math.min(currentTime, duration))
+  // The media reports no length before it has loaded, and a progressive transcode never does.
+  const length = canSeek ? duration : trackLength
+  const position = length > 0 && Number.isFinite(currentTime)
+    ? Math.max(0, Math.min(currentTime, length))
     : 0
 
   return (
@@ -45,7 +48,7 @@ export function ProgressBar() {
       <Slider
         aria-label="Seek"
         min={0}
-        max={canSeek ? duration : 1}
+        max={length > 0 ? length : 1}
         step={1}
         value={[draft ?? position]}
         disabled={!canSeek}
@@ -56,7 +59,7 @@ export function ProgressBar() {
         }}
         onPointerCancel={() => setDraft(null)}
       />
-      <TimeLabel>{formatTime(duration)}</TimeLabel>
+      <TimeLabel>{formatTime(length)}</TimeLabel>
     </ProgressRow>
   )
 }

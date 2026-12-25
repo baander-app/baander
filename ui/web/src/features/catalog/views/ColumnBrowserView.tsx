@@ -70,7 +70,8 @@ const SongHeader = styled.div`
   padding: 0 0.75rem;
 `
 
-const SongHeaderLabel = styled.span`
+const SongHeaderLabel = styled.h1`
+  margin: 0;
   ${textRole('label')}
   color: var(--color-muted-foreground);
 `
