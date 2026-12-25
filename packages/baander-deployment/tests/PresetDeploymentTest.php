@@ -1041,6 +1041,38 @@ final class PresetDeploymentTest extends TestCase
         }
     }
 
+    /** A start creates its volumes before PostgreSQL would refuse one of these names. */
+    #[TestWith(['DB_USERNAME', 'postgres'])]
+    #[TestWith(['DB_USERNAME', 'pg_baander'])]
+    #[TestWith(['DB_USERNAME', 'public'])]
+    #[TestWith(['DB_USERNAME', 'none'])]
+    #[TestWith(['DB_USERNAME', 'baander-app'])]
+    #[TestWith(['DB_DATABASE', '1baander'])]
+    #[TestWith(['DB_DATABASE', 'a_name_of_56_characters_leaves_no_room_for_the_suffix__x'])]
+    public function testADatabaseNameTheServerOrThePoolerRefusesIsRefusedInTheConfiguration(string $variable, string $name): void
+    {
+        $data = self::configuration();
+        $data['environment'][$variable] = $name;
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($variable . ' must ');
+        Configuration::fromArray($data);
+    }
+
+    public function testTheConfigurationTakesTheDatabaseNamesThePoolersScriptsTake(): void
+    {
+        $scripts = dirname(__DIR__, 3) . '/docker/postgres/pooler/';
+        foreach (['baander-pooler', 'baander-pooler-credentials'] as $script) {
+            self::assertStringContainsString("'[A-Za-z_][A-Za-z0-9_]{0,54}'", (string) file_get_contents($scripts . $script));
+        }
+        foreach (['baander', '_Media_2', str_repeat('a', 55)] as $name) {
+            $data = self::configuration();
+            $data['environment'] = ['DB_USERNAME' => $name, 'DB_DATABASE' => $name] + $data['environment'];
+
+            self::assertSame($name, Configuration::fromArray($data)->environment['DB_USERNAME']);
+        }
+    }
+
     /** @return iterable<string, array{string, bool}> */
     public static function announcedOrigins(): iterable
     {

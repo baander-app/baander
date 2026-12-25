@@ -74,6 +74,21 @@ final class Pooler
         return self::pools(['webWorkers' => 4, 'sharedCopySlots' => 0, 'videoEncoderSlots' => 8, 'audioEncoderSlots' => 12]);
     }
 
+    /**
+     * Why PostgreSQL or the pooler refuses the application role or the database under this name, or
+     * null. The pooler's scripts take the same names; the length leaves room for CONTROL_SUFFIX.
+     */
+    public static function nameProblem(string $variable, string $name): ?string
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,54}$/D', $name) !== 1) {
+            return $variable . ' must hold 1 to 55 letters, digits and underscores and must not begin with a digit.';
+        }
+        $reserved = $variable === 'DB_USERNAME'
+            && (in_array($name, [self::SUPERUSER, 'public', 'none'], true) || str_starts_with($name, 'pg_'));
+
+        return $reserved ? $variable . ' must not be ' . $name . ', a role name PostgreSQL keeps for itself.' : null;
+    }
+
     /** PostgreSQL's max_connections: both pools, the direct reserve and the superuser slots.
      * @param array{application:int,control:int,direct:int} $pools
      */

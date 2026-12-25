@@ -753,8 +753,7 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **Preset operations** ([rotation guide](docs-book/part-1-operator-guide/maintenance/credential-rotation.md)).
   Unavailable: offline OAuth-key rotation, database-password rotation, `APP_SECRET`
   rotation with webhook delivery held, and maintenance with PostgreSQL running while
-  web and workers are stopped. `DB_USERNAME=postgres` passes validation but fails after volume
-  creation, naming internal variables. Worker containers created by
+  web and workers are stopped. Worker containers created by
   `DeploymentContainerRecipe` keep the daemon's default log driver. Web and worker
   environments repeat `REDIS_PASSWORD`, which `REDIS_URL` already carries.
 - **Guest runs.** `stop --cleanup` leaves each run's `docker-proxy`, `log-index`,

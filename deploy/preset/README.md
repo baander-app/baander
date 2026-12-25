@@ -276,7 +276,9 @@ for the pooler's aliases and pools.
 
 Web, the pooler and the worker pair connect to PostgreSQL as `DB_USERNAME`, which
 owns the `DB_DATABASE` database and is not a superuser: it cannot create roles or
-run programs on the server. PostgreSQL initializes the cluster with the bootstrap
+run programs on the server. Both names hold 1 to 55 letters, digits and underscores
+and do not begin with a digit, and `DB_USERNAME` is none of PostgreSQL's own role
+names, such as `postgres`. PostgreSQL initializes the cluster with the bootstrap
 superuser `postgres` and a password generated at each render that no other service
 receives. The pooler-credentials helper joins no network; it reaches PostgreSQL's
 local socket through the `<name>-postgres-socket` volume, creates the application

@@ -8,6 +8,7 @@ use Baander\Core\EnvironmentVariable;
 use Baander\Core\Secrets;
 use Baander\Configuration\Images\ImageSelection;
 use Baander\Configuration\Sources\JsonDocument;
+use Baander\Deployment\Database\Pooler;
 use Baander\Deployment\Profiles\ImageProfile;
 
 final readonly class Configuration
@@ -115,6 +116,12 @@ final readonly class Configuration
         // A secret or password may be left out for the preset to generate; one that is present holds a value.
         foreach (['DB_USERNAME', 'DB_DATABASE', ...array_intersect(self::secretVariables(), array_keys($environment))] as $key) {
             self::string($environment, $key);
+        }
+        foreach (['DB_USERNAME', 'DB_DATABASE'] as $key) {
+            $problem = Pooler::nameProblem($key, $environment[$key]);
+            if ($problem !== null) {
+                throw new \InvalidArgumentException($problem);
+            }
         }
         if (array_key_exists(EnvironmentVariable::TRUSTED_PROXIES, $environment)) {
             throw new \InvalidArgumentException(
