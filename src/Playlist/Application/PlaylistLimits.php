@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Playlist\Application;
 
+use App\Playlist\Application\Port\MemberPlaylistsInterface;
+
 /**
  * The bounds on what a member may store in playlists. The request classes validate the
  * lengths and list sizes, the handlers enforce the counts, and the database checks the
@@ -13,7 +15,7 @@ final class PlaylistLimits
 {
     public const int NAME_LENGTH = 255;
 
-    public const int DESCRIPTION_LENGTH = 2000;
+    public const int DESCRIPTION_LENGTH = MemberPlaylistsInterface::DESCRIPTION_LENGTH;
 
     public const int SMART_RULES = 50;
 

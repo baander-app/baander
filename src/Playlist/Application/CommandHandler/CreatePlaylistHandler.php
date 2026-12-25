@@ -75,8 +75,6 @@ final class CreatePlaylistHandler
         if (count($songs) > PlaylistLimits::SONGS_PER_PLAYLIST) {
             throw PlaylistLimitReachedException::songs();
         }
-        foreach ($songs as $position => $songId) {
-            $playlist->addSong($songId, $position);
-        }
+        $playlist->setSongs($songs);
     }
 }

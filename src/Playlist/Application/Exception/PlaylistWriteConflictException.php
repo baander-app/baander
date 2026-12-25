@@ -8,8 +8,8 @@ use App\Shared\Application\Exception\ConflictException;
 
 final class PlaylistWriteConflictException extends ConflictException
 {
-    public function __construct()
+    public function __construct(?\Throwable $previous = null)
     {
-        parent::__construct('The playlist has changed. Refresh it before trying again.');
+        parent::__construct('The playlist has changed. Refresh it before trying again.', previous: $previous);
     }
 }

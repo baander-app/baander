@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
+use App\Catalog\Application\Port\SongLookupInterface;
 use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Playlist\Application\Command\AddCollaboratorCommand;
 use App\Playlist\Application\Command\AddSongCommand;
+use App\Playlist\Application\Command\ChangePlaylistCommand;
 use App\Playlist\Application\Command\CreatePlaylistCommand;
 use App\Playlist\Application\Exception\PlaylistLimitReachedException;
 use App\Playlist\Application\CommandHandler\AddSongHandler;
+use App\Playlist\Application\CommandHandler\ChangePlaylistHandler;
+use App\Playlist\Application\DTO\PlaylistChange;
 use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Application\Command\ReorderSongsCommand;
 use App\Playlist\Application\CommandHandler\ReorderSongsHandler;
@@ -20,13 +24,14 @@ use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Infrastructure\Doctrine\Repository\PlaylistRepository;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Exception\TransactionDeadlockException;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Support\FinalSchemaBootstrap;
 use App\Tests\Fixtures\Playlist\PlaylistWriteRace;
 use App\Playlist\Application\Exception\PlaylistWriteConflictException;
-use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
@@ -336,6 +341,55 @@ final class PlaylistConcurrencyTest extends TestCase
         self::assertSame(array_map(static fn(Uuid $id): string => $id->toString(), $this->songIds) |> array_reverse(...), array_map(static fn($song): string => $song->getSongId()->toString(), $fresh->getSongs()));
     }
 
+    public function testAChangeIsAppliedAgainToWhatAnotherWriterLeft(): void
+    {
+        $added = $this->additionalSong();
+
+        $this->change(new PlaylistChange(removedPlaces: [0], addedSongs: [$added]), function (): void {
+            $repository = $this->repository($this->manager());
+            $winner = $this->load($repository);
+            $winner->setSongs([$this->songIds[1], $this->songIds[0]]);
+            $repository->save($winner);
+        });
+
+        self::assertSame([[$this->songIds[1]->toString(), 0], [$added->toString(), 1]], $this->storedEntries());
+    }
+
+    public function testAChangeLeavesOutASongThatIsDeletedBeforeTheSaveReachesIt(): void
+    {
+        $deleted = $this->additionalSong();
+
+        $this->change(new PlaylistChange(addedSongs: [$deleted, $this->songIds[1]]), function () use ($deleted): void {
+            $this->observer->executeStatement('DELETE FROM songs WHERE id = ?', [$deleted->toString()]);
+        });
+
+        self::assertSame([[$this->songIds[0]->toString(), 0], [$this->songIds[1]->toString(), 1]], $this->storedEntries());
+    }
+
+    /** Runs the handler on songs that all exist, with another writer between its first look at the songs to add and its save. */
+    private function change(PlaylistChange $change, \Closure $otherWriter): void
+    {
+        $repository = $this->repository($this->manager());
+        $visibility = $this->createStub(PlaylistSongVisibilityInterface::class);
+        $isFirstLook = true;
+        $visibility->method('visibleSongs')->willReturnCallback(function (array $songs) use ($change, $otherWriter, &$isFirstLook): array {
+            $existing = array_filter($songs, fn (Uuid $song): bool => $this->observer->fetchOne('SELECT 1 FROM songs WHERE id = ?', [$song->toString()]) !== false);
+            if ($songs === $change->addedSongs && $isFirstLook) {
+                $isFirstLook = false;
+                $otherWriter();
+            }
+
+            return array_values($existing);
+        });
+
+        new ChangePlaylistHandler($repository, $visibility)(new ChangePlaylistCommand(
+            $this->load($repository)->getPublicId(),
+            $this->ownerId,
+            LibraryReadScope::unrestricted(),
+            $change,
+        ));
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function collaboratorAdditions(): iterable
     {
@@ -605,6 +659,31 @@ final class PlaylistConcurrencyTest extends TestCase
         }
     }
 
+    public function testAPlaylistCanBeSavedAgainAfterItsSongsChanged(): void
+    {
+        $repository = $this->repository($this->manager());
+        $playlist = $this->load($repository);
+        $third = $this->additionalSong();
+
+        $playlist->setSongs([$this->songIds[1], $third, $this->songIds[0]]);
+        $repository->save($playlist);
+        $playlist->setSongs([$this->songIds[0], $this->songIds[1]]);
+        $repository->save($playlist);
+
+        self::assertSame([[$this->songIds[0]->toString(), 0], [$this->songIds[1]->toString(), 1]], $this->storedEntries());
+    }
+
+    public function testASaveThatDeadlocksIsAConflictThatCanBeTriedAgain(): void
+    {
+        $manager = $this->manager();
+        $playlist = $this->load($this->repository($manager));
+        $transaction = $this->createStub(TransactionPortInterface::class);
+        $transaction->method('run')->willThrowException(new TransactionDeadlockException(new \RuntimeException('deadlock detected')));
+
+        $this->expectException(PlaylistWriteConflictException::class);
+        new PlaylistRepository($manager, $this->createStub(SongLookupInterface::class), $transaction)->save($playlist);
+    }
+
     public function testRejectedStaleSaveClearsTheManagerForFreshReloadAndWrite(): void
     {
         $manager = $this->manager();
@@ -642,7 +721,7 @@ final class PlaylistConcurrencyTest extends TestCase
         try {
             $repository->save($playlist);
             self::fail('An absent catalog song must fail its foreign key.');
-        } catch (ForeignKeyConstraintViolationException) {
+        } catch (PlaylistWriteConflictException) {
             self::assertSame($before, $this->storedState());
             self::assertFalse($manager->getConnection()->isTransactionActive());
         }
@@ -782,6 +861,15 @@ final class PlaylistConcurrencyTest extends TestCase
         self::assertNotNull($playlist);
 
         return $playlist;
+    }
+
+    /** @return list<array{string, int}> the ID and position of each song in the playlist */
+    private function storedEntries(): array
+    {
+        /** @var list<array{string, int}> $entries */
+        $entries = $this->observer->fetchAllNumeric('SELECT song_id, position FROM playlist_song WHERE playlist_id = ? ORDER BY position', [$this->playlistId->toString()]);
+
+        return $entries;
     }
 
     /**

@@ -16,10 +16,12 @@ use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistCollaboratorEntity;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistEntity;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistSongEntity;
+use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -46,7 +48,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
             throw new \LogicException('A metadata-only playlist cannot be saved. Load the complete playlist first.');
         }
 
-        $version = $this->transaction->run(function () use ($playlist): int {
+        $write = function () use ($playlist): int {
             $isNew = $playlist->isNew();
             if (!$isNew) {
                 $this->guardExistingWrite($playlist);
@@ -54,13 +56,19 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
 
             $entity = $this->findEntityOrCreate($playlist);
             $this->syncToEntity($playlist, $entity);
-            $this->syncSongsToEntity($playlist, $entity);
             $this->syncCollaboratorsToEntity($playlist, $entity, $isNew);
             $this->entityManager->persist($entity);
             $this->entityManager->flush();
+            $this->writeSongs($playlist);
 
             return $entity->getPersistenceVersion();
-        });
+        };
+        try {
+            $version = $this->transaction->run($write);
+        } catch (TransactionDeadlockException $deadlock) {
+            // With a writer that deletes songs, whose cascade locks the entries in another order.
+            throw new PlaylistWriteConflictException($deadlock);
+        }
 
         // An enclosing transaction still owns its final commit; after rollback callers reload.
         $playlist->markPersisted($version);
@@ -566,49 +574,60 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
     }
 
     /**
-     * Reconcile persisted playlist_song rows with the aggregate's song collection.
-     *
-     * The aggregate is the source of truth (callers must load it with its songs
-     * before mutating + saving). Inserts new members, updates positions of retained
-     * songs, and removes dropped songs.
+     * Writes the entries that differ from the snapshot, which guardExistingWrite() has compared with
+     * the locked rows; a new playlist has neither. SQL, because one change can move thousands of
+     * entries, and DQL has no upsert. fk_playlist_song_song_id rejects unknown songs.
      */
-    private function syncSongsToEntity(Playlist $playlist, PlaylistEntity $entity): void
+    private function writeSongs(Playlist $playlist): void
     {
-        /** @var array<string, int> $desired songId => position */
+        $stored = $playlist->getPersistenceSnapshot()->songPositions ?? [];
         $desired = [];
         foreach ($playlist->getSongs() as $song) {
             $desired[$song->getSongId()->toString()] = $song->getPosition();
         }
+        $dropped = array_diff_key($stored, $desired);
+        $written = array_diff_assoc($desired, $stored);
 
-        $existing = $this->entityManager
-            ->getRepository(PlaylistSongEntity::class)
-            ->createQueryBuilder('ps')
-            ->innerJoin('ps.playlist', 'p')
-            ->where('p.id = :playlistId')
-            ->setParameter('playlistId', $playlist->getId())
-            ->getQuery()
-            ->setHint(Query::HINT_REFRESH, true)
-            ->getResult();
-
-        /** @var array<string, PlaylistSongEntity> $existingBySong */
-        $existingBySong = [];
-        foreach ($existing as $psEntity) {
-            $existingBySong[$psEntity->getSongId()->toString()] = $psEntity;
+        $connection = $this->entityManager->getConnection();
+        if ($dropped !== []) {
+            $connection->executeStatement(
+                'DELETE FROM playlist_song WHERE playlist_id = :playlist AND song_id = ANY(CAST(:songs AS uuid[]))',
+                ['playlist' => $playlist->getId()->toString(), 'songs' => self::arrayLiteral(array_keys($dropped))],
+            );
         }
-
-        // Remove dropped songs; update positions of retained songs.
-        foreach ($existingBySong as $songIdStr => $psEntity) {
-            if (!array_key_exists($songIdStr, $desired)) {
-                $this->entityManager->remove($psEntity);
-            } elseif ($psEntity->getPosition() !== $desired[$songIdStr]) {
-                $psEntity->setPosition($desired[$songIdStr]);
-            }
+        if ($written === []) {
+            return;
         }
-
-        // Insert newly added songs; fk_playlist_song_song_id rejects unknown songs.
-        foreach (array_diff_key($desired, $existingBySong) as $songIdStr => $position) {
-            $this->entityManager->persist(new PlaylistSongEntity($entity, Uuid::fromString((string) $songIdStr), $position));
+        try {
+            $connection->executeStatement(
+                <<<'SQL'
+                    INSERT INTO playlist_song (id, playlist_id, song_id, position, created_at, updated_at)
+                    SELECT uuidv7(), :playlist, entry.song_id, entry.position, now(), now()
+                    FROM unnest(CAST(:songs AS uuid[]), CAST(:positions AS integer[])) AS entry (song_id, position)
+                    ON CONFLICT (playlist_id, song_id) DO UPDATE SET position = EXCLUDED.position, updated_at = EXCLUDED.updated_at
+                    SQL,
+                [
+                    'playlist' => $playlist->getId()->toString(),
+                    'songs' => self::arrayLiteral(array_keys($written)),
+                    'positions' => self::arrayLiteral($written),
+                ],
+            );
+        } catch (ForeignKeyConstraintViolationException $violation) {
+            // An added song is gone: reading again shows that, as after any other writer's change.
+            throw str_contains($violation->getMessage(), 'fk_playlist_song_song_id')
+                ? new PlaylistWriteConflictException($violation)
+                : $violation;
         }
+    }
+
+    /**
+     * A PostgreSQL array literal of values that need no quoting.
+     *
+     * @param array<array-key, string|int> $values
+     */
+    private static function arrayLiteral(array $values): string
+    {
+        return '{' . implode(',', $values) . '}';
     }
 
     /**

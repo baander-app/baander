@@ -9,7 +9,6 @@ use App\Playlist\Application\Command\CreatePlaylistCommand;
 use App\Playlist\Application\DTO\CreatedPlaylist;
 use App\Playlist\Application\Port\PlaylistCreationPortInterface;
 use App\Playlist\Domain\Model\Playlist;
-use App\Playlist\Domain\Model\PlaylistSong;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -47,7 +46,7 @@ final readonly class PlaylistCreation implements PlaylistCreationPortInterface
 
         return new CreatedPlaylist(
             $playlist->getPublicId(),
-            array_map(static fn (PlaylistSong $song): Uuid => $song->getSongId(), $playlist->getSongs()) |> array_values(...),
+            $playlist->songIds(),
         );
     }
 }

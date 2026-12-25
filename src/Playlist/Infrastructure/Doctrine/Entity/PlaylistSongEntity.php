@@ -68,12 +68,6 @@ class PlaylistSongEntity
         return $this->position;
     }
 
-    public function setPosition(int $position): void
-    {
-        $this->position = $position;
-        $this->updatedAt = new \DateTimeImmutable();
-    }
-
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;

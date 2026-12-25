@@ -35,8 +35,7 @@ final class AddSongHandler
             throw new NotFoundException('Playlist not found.');
         }
 
-        if (!$playlist->getUserId()->equals($command->getActorUuid())
-            && !($playlist->isCollaborative() && $playlist->isCollaborator($command->getActorUuid()))) {
+        if (!$playlist->mayChangeSongs($command->getActorUuid())) {
             throw new AccessDeniedException('Only the owner, or a collaborator while the playlist is collaborative, may change its songs.');
         }
 

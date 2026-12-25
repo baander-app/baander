@@ -288,6 +288,64 @@ final class CommittedCaptureTest extends TestCase
         self::assertNotContains(['family' => 'playlists', 'scope_kind' => 'global', 'scope_id' => '*'], $this->scopes());
     }
 
+    public function testPlaylistEntryStatementsCaptureEachAudienceOnce(): void
+    {
+        $first = $this->user();
+        $second = $this->user();
+        $playlists = [$this->playlist($first), $this->playlist($second)];
+        $album = $this->album($this->library());
+        $songs = [$this->song($album), $this->song($album), $this->song($album)];
+        $audiences = static fn (string $playlist, string $owner): array => [
+            ['family' => 'playlists', 'scope_kind' => 'playlist', 'scope_id' => $playlist],
+            ['family' => 'playlists', 'scope_kind' => 'user', 'scope_id' => $owner],
+        ];
+        $both = [...$audiences($playlists[0], $first), ...$audiences($playlists[1], $second)];
+        $songList = '{' . implode(',', $songs) . '}';
+
+        $this->clearInbox();
+        $this->writer->executeStatement(<<<'SQL'
+            INSERT INTO playlist_song (id, playlist_id, song_id, position, created_at, updated_at)
+            SELECT gen_random_uuid(), playlist, song, place - 1, now(), now()
+            FROM unnest(CAST(? AS uuid[])) playlist, unnest(CAST(? AS uuid[])) WITH ORDINALITY entry (song, place)
+            SQL, ['{' . implode(',', $playlists) . '}', $songList]);
+        self::assertEqualsCanonicalizing($both, $this->scopes());
+        self::assertSame(4, $this->pendingCount());
+
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE playlist_song SET updated_at = clock_timestamp()');
+        self::assertSame(0, $this->pendingCount());
+        $this->writer->executeStatement('UPDATE playlist_song SET position = position + CASE WHEN playlist_id = ? THEN 1 ELSE 0 END', [$playlists[0]]);
+        self::assertEqualsCanonicalizing($audiences($playlists[0], $first), $this->scopes());
+        self::assertSame(2, $this->pendingCount());
+
+        $this->writer->executeStatement('DELETE FROM playlist_song WHERE playlist_id = ? AND song_id = ?', [$playlists[1], $songs[0]]);
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE playlist_song SET playlist_id = ? WHERE playlist_id = ? AND song_id = ?', [$playlists[1], $playlists[0], $songs[0]]);
+        self::assertEqualsCanonicalizing($both, $this->scopes());
+
+        // Moves the one entry left in the first playlist and adds one to the second.
+        $this->writer->executeStatement('DELETE FROM playlist_song WHERE song_id = ? OR (song_id = ? AND playlist_id = ?)', [$songs[2], $songs[1], $playlists[1]]);
+        $this->clearInbox();
+        $this->writer->executeStatement(<<<'SQL'
+            INSERT INTO playlist_song (id, playlist_id, song_id, position, created_at, updated_at)
+            SELECT gen_random_uuid(), playlist, ?, 9, now(), now() FROM unnest(CAST(? AS uuid[])) playlist
+            ON CONFLICT (playlist_id, song_id) DO UPDATE SET position = EXCLUDED.position
+            SQL, [$songs[1], '{' . implode(',', $playlists) . '}']);
+        self::assertEqualsCanonicalizing($both, $this->scopes());
+        self::assertSame(4, $this->pendingCount());
+
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM playlist_song WHERE playlist_id = ?', [$playlists[1]]);
+        self::assertEqualsCanonicalizing($audiences($playlists[1], $second), $this->scopes());
+        self::assertSame(2, $this->pendingCount());
+
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM songs WHERE id = ?', [$songs[1]]);
+        foreach ($audiences($playlists[0], $first) as $audience) {
+            self::assertContains($audience, $this->scopes());
+        }
+    }
+
     public function testPublicPlaylistFlagDoesNotPublishOutsideAuthorizedOwners(): void
     {
         $user = $this->user();

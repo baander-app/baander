@@ -44,7 +44,7 @@ deptrac:
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
-        Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
+        Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Member Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
         Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
@@ -976,6 +976,11 @@ deptrac:
         - type: classLike
           value: '^App\\Playlist\\Application\\(Port\\PlaylistCreationPortInterface|DTO\\CreatedPlaylist)$'
 
+    - name: 'Playlist Member Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Playlist\\Application\\(Port\\MemberPlaylistsInterface|DTO\\(MemberPlaylist|PlaylistChange))$'
+
     - name: 'Playlist Application'
       collectors:
         - type: bool
@@ -991,6 +996,8 @@ deptrac:
               value: '^App\\Playlist\\Application\\Port\\AlbumPlaylistMergePortInterface$'
             - type: classLike
               value: '^App\\Playlist\\Application\\(Port\\PlaylistCreationPortInterface|DTO\\CreatedPlaylist)$'
+            - type: classLike
+              value: '^App\\Playlist\\Application\\(Port\\MemberPlaylistsInterface|DTO\\(MemberPlaylist|PlaylistChange))$'
 
     - name: 'Playlist Infrastructure'
       collectors:
@@ -2365,11 +2372,16 @@ deptrac:
     'Playlist Creation Contract':
       - Core
       - 'Shared Domain'
+    'Playlist Member Contract':
+      - Core
+      - 'Shared Domain'
+      - 'Shared Application'
     'Playlist Domain':
       - Core
       - 'Shared Domain'
     'Playlist Application':
       - Core
+      - 'Playlist Member Contract'
       - 'Playlist Domain'
       - 'Shared Domain'
       - 'Shared Application'
@@ -2383,6 +2395,7 @@ deptrac:
       - 'Playlist Deletion Preview Contract'
       - 'Playlist Album Merge Contract'
       - 'Playlist Creation Contract'
+      - 'Playlist Member Contract'
       - 'Shared Application'
       - 'Playlist Domain'
       - 'Playlist Application'

@@ -206,17 +206,7 @@ final class Playlist
      */
     public function removeSong(Uuid $songId): void
     {
-        $this->songs = array_values(array_filter(
-            $this->songs,
-            static fn(PlaylistSong $s): bool => !$s->getSongId()->equals($songId),
-        ));
-
-        // Re-index positions after removal
-        foreach ($this->songs as $index => $song) {
-            $this->songs[$index] = new PlaylistSong($song->getSongId(), $index);
-        }
-
-        $this->updatedAt = new DateTimeImmutable();
+        $this->setSongs(array_filter($this->songIds(), static fn (Uuid $id): bool => !$id->equals($songId)));
     }
 
     /**
@@ -228,28 +218,25 @@ final class Playlist
      */
     public function reorderSongs(array $songIds): void
     {
-        $existingById = [];
-        foreach ($this->songs as $song) {
-            $existingById[$song->getSongId()->toString()] = $song;
-        }
+        $present = $this->songIds();
+        $presentIds = array_map(static fn (Uuid $songId): string => $songId->toString(), $present) |> array_flip(...);
+        $listed = array_filter($songIds, static fn (Uuid $songId): bool => isset($presentIds[$songId->toString()]));
 
-        $reordered = [];
+        $this->setSongs([...$listed, ...$present]);
+    }
+
+    /**
+     * Make the given songs the playlist's entries, each once, in the given order.
+     *
+     * @param Uuid[] $songIds
+     */
+    public function setSongs(array $songIds): void
+    {
+        $songs = [];
         foreach ($songIds as $songId) {
-            $key = $songId->toString();
-            if (!isset($existingById[$key])) {
-                continue;
-            }
-            $reordered[] = $existingById[$key]->getSongId();
-            unset($existingById[$key]);
+            $songs[$songId->toString()] ??= new PlaylistSong($songId, count($songs));
         }
-        foreach ($existingById as $song) {
-            $reordered[] = $song->getSongId();
-        }
-
-        $this->songs = [];
-        foreach ($reordered as $position => $songId) {
-            $this->songs[] = new PlaylistSong($songId, $position);
-        }
+        $this->songs = array_values($songs);
         $this->updatedAt = new DateTimeImmutable();
     }
 
@@ -311,6 +298,16 @@ final class Playlist
         return isset($this->collaboratorIds[$userId->toString()]);
     }
 
+    public function belongsTo(Uuid $userId): bool
+    {
+        return $this->userId->equals($userId) || $this->isCollaborator($userId);
+    }
+
+    public function mayChangeSongs(Uuid $userId): bool
+    {
+        return $this->userId->equals($userId) || ($this->isCollaborative && $this->isCollaborator($userId));
+    }
+
     /**
      * @return list<Uuid>
      */
@@ -365,6 +362,12 @@ final class Playlist
     public function getSmartRules(): array
     {
         return $this->smartRules;
+    }
+
+    /** @return list<Uuid> the songs in their order */
+    public function songIds(): array
+    {
+        return array_map(static fn (PlaylistSong $song): Uuid => $song->getSongId(), $this->songs) |> array_values(...);
     }
 
     /**

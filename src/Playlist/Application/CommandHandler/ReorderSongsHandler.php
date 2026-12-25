@@ -24,8 +24,7 @@ final readonly class ReorderSongsHandler
         if ($playlist === null) {
             throw new NotFoundException('Playlist not found.');
         }
-        if (!$playlist->getUserId()->equals($command->actorUuid)
-            && !($playlist->isCollaborative() && $playlist->isCollaborator($command->actorUuid))) {
+        if (!$playlist->mayChangeSongs($command->actorUuid)) {
             throw new AccessDeniedException('Only the owner, or a collaborator while the playlist is collaborative, may change its songs.');
         }
         if ($playlist->getRevision() !== $command->expectedRevision) {

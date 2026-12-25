@@ -27,6 +27,8 @@ The Playlist context manages user-created playlists: ordered song collections wh
 |---------|---------|---------|
 | `CreatePlaylistCommand` | `CreatePlaylistHandler` | Create a new playlist; with songs and a read scope, it starts with the songs the scope shows, each once, in the given order |
 | `UpdatePlaylistCommand` | `UpdatePlaylistHandler` | Update playlist metadata |
+| `ChangePlaylistCommand` | `ChangePlaylistHandler` | Change a playlist's name, description, visibility and songs in one save, for another context's clients |
+| `DeletePlaylistCommand` | `DeletePlaylistHandler` | Delete a playlist of the actor's |
 | `AddSongCommand` | `AddSongHandler` | Add a song to a playlist |
 | `RemoveSongCommand` | `RemoveSongHandler` | Remove a song from a playlist |
 | `ReorderSongsCommand` | `ReorderSongsHandler` | Reorder songs against the displayed playlist revision |
@@ -45,6 +47,7 @@ The Playlist context manages user-created playlists: ordered song collections wh
 | `PlaylistCollaboratorResolverInterface` | Turns a user's public id into the user id, through the Auth user-identifier contract's public-id lookup only | `PlaylistCollaboratorResolver` |
 | `PlaylistSongVisibilityInterface` | Answers whether a song is visible under a read scope, and which of a list of songs are, through the Catalog song-lookup contract | `PlaylistSongVisibility` |
 | `PlaylistCreationPortInterface` | Published contract for creating a playlist from another context (the `Playlist Creation Contract` Deptrac layer, with `CreatedPlaylist`): a private playlist of the owner's, holding the given songs the owner sees in their own libraries, under the playlist API's limits | `PlaylistCreation` |
+| `MemberPlaylistsInterface` | Published contract for a member's playlists in another context's API (the `Playlist Member Contract` Deptrac layer, with `MemberPlaylist` and `PlaylistChange`): lists and finds the playlists the member owns or collaborates on, with the counts and songs a read scope shows, and changes and deletes them with the rights of the playlist API, except that an administrator reads no foreign playlist and nobody changes the songs of a smart playlist | `MemberPlaylists` |
 
 ## API Endpoints
 
@@ -109,6 +112,12 @@ the handler reloads the playlist and checks ownership again, for at most three
 attempts in total. Exhaustion answers `409`; unrelated database failures are not
 retried as conflicts.
 
+`ChangePlaylistCommand` carries no revision, because the Subsonic protocol it serves has
+none. Its removals arrive as places among the songs the actor sees. The handler turns
+them into song IDs before its first save, so that a retry after another writer's change
+removes the same songs, and it makes at most three attempts. A replacement keeps the
+entries the actor cannot see after the new songs. A smart playlist refuses song changes.
+
 `tests/Integration/PlaylistMutationFirewallTest.php` proves this contract for owner, collaborator, collaborator with the flag off, unrelated member, administrator and anonymous on every mutation and both collaborator routes, through the production firewall.
 
 ## Cross-Context Dependencies
@@ -120,6 +129,7 @@ retried as conflicts.
 | Depends on | Library | Uses `LibraryReadScopeProviderInterface` to scope visible songs and counts |
 | Depends on | Catalog | References songs and checks visibility and availability (`SongPortInterface`, `SongLookupInterface`, `SongAvailabilityPortInterface`) |
 | Depended on by | Catalog | `AlbumMergeService` folds a duplicate song's entries into the kept song through `AlbumPlaylistMergePortInterface`. A save that read a playlist before the merge raised its version answers its existing 409 |
+| Depended on by | Catalog | The Subsonic-compatible API reads and changes a member's playlists through `MemberPlaylistsInterface` and creates them through `PlaylistCreationPortInterface` |
 | Depended on by | Party | Saving a jam's recap creates the playlist through `PlaylistCreationPortInterface` |
 
 ## Infrastructure
@@ -137,8 +147,14 @@ Every save of an existing playlist uses compare-and-swap against its original
 persistence version and complete song and collaborator membership. A stale writer
 answers `409` instead of replacing the winning metadata or collections, and a
 removed playlist cannot be recreated by a stale save. The repository also checks
-membership removed by cascades and rolls back a conflicting write. Metadata-only
-read projections cannot be saved as complete aggregates.
+membership removed by cascades and rolls back a conflicting write. A save that deadlocks
+with a deletion of songs, or that adds a song deleted since the visibility check, is the
+same conflict. Metadata-only read projections cannot be saved as complete aggregates.
+
+A save writes the entries whose song or position differs from the snapshot, in one
+`DELETE` and one upsert. Their live-update capture runs once per statement
+([committed capture](../architecture/live-updates.md#committed-capture-and-projection)),
+so moving thousands of entries names each affected member once.
 
 When a save runs inside an enclosing transaction, the aggregate's updated snapshot
 remains provisional until that transaction commits. After an outer rollback,
@@ -156,4 +172,5 @@ the in-memory object.
 | `PlaylistCollaboratorResolver` | Adapter for the collaborator resolver port |
 | `PlaylistSongVisibility` | Adapter for the song visibility port |
 | `PlaylistCreation` | Implements `PlaylistCreationPortInterface`: dispatches `CreatePlaylistCommand` with the owner's scope from `LibraryReadScopeProviderInterface` |
+| `MemberPlaylists` | Implements `MemberPlaylistsInterface`: reads through `MemberPlaylistsReadQuery` and dispatches `ChangePlaylistCommand` and `DeletePlaylistCommand` |
 | `PlaylistVoter` | Authorization voter evaluating `VIEW`, `EDIT_SONGS`, `EDIT`, `DELETE`, `MANAGE_COLLABORATORS`, and `LEAVE` on `Playlist` aggregates |

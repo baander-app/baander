@@ -192,6 +192,10 @@ in the same transaction. A rollback therefore removes the hint as well as the
 write. Triggers compare the relevant fields, retain old and new audiences, and
 resolve deletion dependencies before their parent rows disappear. Bulk personal
 updates use statement transition tables to record each affected recipient once.
+Playlist entries do the same per playlist: `query_live_capture_statement()` resolves
+each distinct value of the columns its routes read, here `playlist_id`, once per
+statement, because one edit can move thousands of entries of the same playlist.
+
 The inbox stores identifiers rather than source rows or secrets. TOTP capture
 compares only whether the secret is absent, because that changes visible security
 status.

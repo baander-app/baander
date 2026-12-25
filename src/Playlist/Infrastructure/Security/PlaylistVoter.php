@@ -66,7 +66,7 @@ final class PlaylistVoter extends Voter
 
         return match ($attribute) {
             self::VIEW => $isOwner || $isCollaborator || $isAdmin,
-            self::EDIT_SONGS => $isOwner || ($isCollaborator && $subject->isCollaborative()),
+            self::EDIT_SONGS => $subject->mayChangeSongs($userId),
             self::EDIT, self::DELETE, self::MANAGE_COLLABORATORS => $isOwner,
             self::LEAVE => $isCollaborator,
         };
