@@ -3,7 +3,10 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** One column of the music column browser: an "All" option, then a row per item with its cover and second name. */
+/**
+ * One column of the music column browser: an "All" option, then a row per item with its cover and second name. Up,
+ * Down, Home and End choose a row while the column has the focus.
+ */
 FocusScope {
     id: root
     property string title: ""
@@ -11,27 +14,31 @@ FocusScope {
     property string selectedId: ""
     property bool loading: false
     property string errorMessage: ""
-    property bool isFocused: false
 
     readonly property var rows: [{ id: "", label: "All", isAll: true }].concat(root.items)
     readonly property alias listView: list
 
     signal itemSelected(string id)
     signal retryRequested()
-    signal focused()
 
     implicitWidth: 220
     implicitHeight: 220
 
     onLoadingChanged: if (root.loading) list.positionViewAtBeginning()
-    onSelectedIdChanged: {
-        list.positionViewAtIndex(root.rows.findIndex(row => row.id === root.selectedId), ListView.Contain);
+    onSelectedIdChanged: root.followSelected()
+
+    function followSelected() {
+        list.currentIndex = Math.max(0, root.rows.findIndex(row => row.id === root.selectedId));
     }
 
     function selectIndex(index) {
         if (index < 0 || index >= root.rows.length) return;
         const item = root.rows[index];
         root.itemSelected(String(item && item.id !== undefined ? item.id : ""));
+    }
+
+    function focusList() {
+        list.forceActiveFocus();
     }
 
     Rectangle {
@@ -140,6 +147,21 @@ FocusScope {
                     visible: !root.loading && root.errorMessage.length === 0
                     clip: true
                     spacing: 0
+                    activeFocusOnTab: true
+                    keyNavigationEnabled: false
+                    highlightMoveDuration: 0
+                    onCountChanged: root.followSelected()
+
+                    Accessible.role: Accessible.List
+                    Accessible.name: root.title
+
+                    Keys.onPressed: event => {
+                        const target = DesktopKeys.rowFor(event, list.currentIndex, root.rows.length);
+                        if (target < 0) return;
+                        root.selectIndex(target);
+                        event.accepted = true;
+                    }
+
                     model: DesktopRowModel {
                         items: root.rows
                         keyField: "id"
@@ -161,14 +183,22 @@ FocusScope {
                         width: list.width
                         height: 32
 
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: [String(entry.entryData.label || ""), entry.secondary]
+                            .filter(part => part.length > 0).join(", ")
+                        Accessible.focusable: true
+                        Accessible.selectable: true
+                        Accessible.selected: entry.selected
+                        Accessible.onPressAction: root.selectIndex(index)
+
                         Rectangle {
                             anchors.fill: parent
                             color: entry.selected ? DesktopTheme.color.selected
                                 : (entryMouse.containsMouse
                                     ? DesktopTheme.color.highlight
                                     : "transparent")
-                            border.width: root.isFocused && entry.selected ? 1 : 0
-                            border.color: DesktopTheme.color.ring
+                            border.width: entry.activeFocus ? DesktopTheme.focus.ringWidth : 0
+                            border.color: DesktopTheme.focus.ringColor
                         }
 
                         DesktopArtwork {
@@ -217,7 +247,7 @@ FocusScope {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                root.focused();
+                                entry.forceActiveFocus();
                                 root.selectIndex(index);
                             }
                         }

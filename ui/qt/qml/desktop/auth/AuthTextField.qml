@@ -27,6 +27,7 @@ Item {
         visible: root.label.length > 0
         width: parent.width
         text: root.label
+        Accessible.ignored: true
         typeRole: DesktopTheme.text.label
         color: DesktopTheme.color.mutedForeground
     }
@@ -45,6 +46,7 @@ Item {
 
         TextInput {
             id: input
+            readonly property string accessibleLabel: root.label.length > 0 ? root.label : root.placeholder
             objectName: root.objectNameInput
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -57,6 +59,12 @@ Item {
             echoMode: root.echoMode
             readOnly: root.readOnly
             activeFocusOnTab: true
+            Accessible.role: Accessible.EditableText
+            Accessible.name: input.accessibleLabel
+            // Qt hides the name of a field whose text is a password.
+            Accessible.description: input.echoMode === TextInput.Password ? input.accessibleLabel : ""
+            Accessible.editable: !root.readOnly
+            Accessible.readOnly: root.readOnly
             inputMethodHints: root.inputMethodHints
             clip: true
             onAccepted: root.accepted()
@@ -70,6 +78,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             visible: input.text.length === 0 && root.placeholder.length > 0
             text: root.placeholder
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.body
             color: DesktopTheme.color.mutedForeground
             elide: Text.ElideRight

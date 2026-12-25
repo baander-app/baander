@@ -57,6 +57,7 @@ Item {
     DesktopMenu {
         id: extraMenu
         objectName: "extraMenu"
+        accessibleName: root.menuExtra ? root.menuExtra.fullName : ""
         width: 220
         model: downloadHelper.entries
         onTriggered: function(id) { downloadHelper.trigger(id); }

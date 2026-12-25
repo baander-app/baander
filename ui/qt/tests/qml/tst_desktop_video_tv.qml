@@ -354,6 +354,13 @@ TestCase {
         settle(api);
         compare(requestsFor(api, "PUT", "/api/activity/watched/episode/episode-1")[0].body.watched, true);
 
+        page.nextEpisodePlayButton.forceActiveFocus();
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        const nextMenu = findChild(page, "seriesNextEpisodeMenu");
+        tryCompare(nextMenu.menu, "opened", true);
+        nextMenu.menu.close();
+        tryCompare(nextMenu.menu, "opened", false);
+
         page.nextEpisodePlayButton.activate();
         compare(controller.playViewingCalls.length, 1);
         compare(controller.playViewingCalls[0].titleId, "episode-2");

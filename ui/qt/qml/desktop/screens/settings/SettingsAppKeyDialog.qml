@@ -4,8 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /** Asks which app a key is for and for the password, and then shows once what the app needs. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: root.created ? "Key for " + root.created.name : "Make a key for a music app"
 
     property var client: null
     property var auth: null
@@ -69,6 +70,7 @@ Popup {
             id: value
             width: Math.max(0, parent.width - copyButton.width - parent.spacing)
             readOnly: true
+            accessibleName: entry.label
         }
 
         DesktopButton {

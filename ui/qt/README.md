@@ -695,6 +695,35 @@ moods and eight accents.
 
 ## Desktop mode
 
+### Keyboard and screen readers
+
+Every action of the desktop has to work from the keyboard with visible focus, and every control has to tell a screen
+reader its name, role and state. The shared controls carry most of that:
+
+- A control takes its name from its `text`, `label` or `tooltip`. A slider, and a switch, combo box or field without one
+  of those, needs `accessibleName`: a label beside it names it on screen only. `valueText` gives a slider's value in
+  words, such as a time. Qt hides the name of a password field, so the shared fields give its label as the description.
+- A button that binds `checked` sets `twoState: true`, so that a reader also hears that it is off.
+- A popup is a `DesktopPopup` with an `accessibleName`, because Qt's `Popup` has no property for a name.
+- An item of its own that takes the focus sets `Accessible.role`, a name and `Accessible.onPressAction`, holds a
+  `DesktopFocusRing`, and asks `DesktopKeys` which keys count: `activates(event)` for Return, Enter and Space,
+  `opensMenu(event)` for the Menu key and Shift+F10, and `rowFor(event, current, count)` for Up, Down, Home and End in
+  a list.
+- A list whose rows are chosen with the arrow keys is one Tab stop, and its current row holds the focus, so a reader
+  hears the row.
+- `DesktopScrollArea`, `DesktopListView` and `DesktopTabs` scroll to the control that Tab reaches. `FocusReveal` does
+  that for another Flickable.
+- A layer over the page that is no popup holds a `TabFence`, which keeps Tab inside it. The fence works only while the
+  focus is in the layer, so the layer takes the focus when it opens and gives it back when it closes.
+- `DesktopRouteView` names each page from the `title` of its route, and the page takes the focus when it opens.
+- What appears without taking the focus is announced: toasts, a field's error, the chosen result of quick search and
+  the alerts of the sign-in pages.
+
+`ui/qt/scripts/check-accessible-names.mjs` fails on a control without a name, on `checked` without `twoState`, on a Tab
+stop without a role and on a raw `Popup`. It runs as `tst_accessible_names_audit` and its self-test as
+`tst_accessible_names_audit_self`. `tst_desktop_accessibility.qml` reads the shared controls through Qt's accessibility
+interface, and `tst_desktop_shell.qml` walks through every page with Tab and fails on a stop without a name or role.
+
 ### Object literals
 
 Qt 6.12.1 compiles bindings and functions with typed signatures to C++, and that code loses a member that is written
@@ -801,9 +830,9 @@ publicId)` leaves the panel as it is, as opening an item's page does.
 `DesktopSelection.shows(kind, publicId)` tells whether the tab holds an item. The movie and music cards and list rows
 mark that item with an accent on their left edge; the title of a movie, album or artist, or Return or Space, opens its
 page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
-Dragging the panel's left edge sets its width between 240 and 600 px, which `DesktopSettings` keeps. In a window
-narrower than 1100 px the panel closes, and opening it there lays it over the page without changing the saved layout.
-Escape closes the panel while it has focus or covers the page.
+Dragging the panel's left edge, or Left and Right with the focus on it, sets its width between 240 and 600 px, which
+`DesktopSettings` keeps. In a window narrower than 1100 px the panel closes, and opening it there lays it over the page
+without changing the saved layout. Escape closes the panel while it has focus or covers the page.
 The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,
 context-panel and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
 It shows "Reconnecting…" in place of the position while the engine recovers a track, and the engine's error in place
@@ -842,10 +871,11 @@ downloads, the owner's `extraEntries`, and for a movie Favorites and collections
 `loadFavorite(done)` lets a live read keep the shown favorite when it fails. The party entries come
 from `DesktopPartyActions`: Start a jam/watch party, room submenu and Add to party when following a matching
 party; a guest gets Add to party only. Starting one while in another party asks first.
-`MusicListHeader` drives the browse list columns with sortable headers and a right-click column visibility checklist rendered by `MusicListRow`. `DesktopWatchedMenu` opens on right-click for the
-series header and season tabs, and `DesktopTabs` forwards per-tab right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
+`MusicListHeader` drives the browse list columns with sortable headers and a right-click column visibility checklist
+rendered by `MusicListRow`; Ctrl+Left and Ctrl+Right move the focused column, and Shift+Left and Shift+Right resize it.
+`DesktopWatchedMenu` opens on right-click for the series header and season tabs, and `DesktopTabs` forwards per-tab right-clicks through `tabContextRequested`. `MusicColumnBrowser` follows the web ColumnBrowserView: three
 equal columns with an All row at the top of each, 32 px rows, album cover thumbnails and right-aligned
-secondary labels, a draggable splitter above the songs section, and the fixed Songs header with the web
+secondary labels, a splitter above the songs section that drags or moves with Up and Down, and the fixed Songs header with the web
 # / Title / Artist / Album / Time table columns.
 
 `DesktopRouter` (`qml/desktop/shell/DesktopRouter.qml`) holds `route` (path plus query), `path`, parsed `query`,
@@ -900,15 +930,19 @@ separate popup surface over the fullscreen shell.
 
 | Component | API |
 |---|---|
-| `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
+| `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `twoState`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
 | `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
 | `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), plain text with `typeRole`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
 | `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signals `accepted()`/`escapePressed()` (text field) |
 | `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()` |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
-| `DesktopSlider` | `from`, `to`, `value`, `stepSize`, `orientation`, `pressed`, `moved(value)`, `committed(value)`, `control` |
+| `DesktopSlider` | `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `pressed`, `moved(value)`, `committed(value)`, `control` |
 | `DesktopTabs` | `model` of `{key, label, icon}`, `currentKey`, `tabSelected(key)`, `select(key)`, `compact` |
 | `DesktopMenu`, `DesktopDropdown` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()`; dropdown wraps a button and menu |
+| `DesktopPopup` | Qt's `Popup` with `accessibleName` and `accessibleRole` |
+| `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
+| `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`); singleton for the keys that press, open a menu and move in a list |
+| `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |

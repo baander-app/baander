@@ -31,7 +31,6 @@ FocusScope {
     readonly property alias addDialog: addDialogItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }

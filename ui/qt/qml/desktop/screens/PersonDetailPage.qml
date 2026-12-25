@@ -56,7 +56,6 @@ FocusScope {
     readonly property alias biographyText: biographyLabel
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {

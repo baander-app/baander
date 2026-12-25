@@ -69,6 +69,7 @@ Rectangle {
             DesktopSwitch {
                 id: toggle
                 objectName: "settingsCrossfadeSwitch"
+                accessibleName: "Crossfade"
                 enabled: root.loaded
                 onToggled: function(value) { root.save({ crossfadeEnabled: value }) }
             }
@@ -96,6 +97,8 @@ Rectangle {
             DesktopSlider {
                 id: lengthSlider
                 objectName: "settingsCrossfadeLength"
+                accessibleName: "Crossfade length"
+                valueText: lengthLabel.text
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(80, parent.width - lengthTitle.width - lengthLabel.width - 24)
                 from: 1

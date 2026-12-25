@@ -7,6 +7,7 @@ DesktopTile {
     id: root
     property var group: ({})
     property string iconName: "movies"
+    accessibleName: [root.group.name ? String(root.group.name) : "Untitled", String(root.group.countText || "")].filter(part => part.length > 0).join(", ")
 
     width: 260
     height: 76

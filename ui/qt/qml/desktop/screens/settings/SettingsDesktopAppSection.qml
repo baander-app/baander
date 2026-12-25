@@ -31,6 +31,7 @@ DesktopCard {
             DesktopSwitch {
                 id: toggle
                 objectName: "settingsHardwareDecoding"
+                accessibleName: root.title
                 checked: root.settings !== null && root.settings.hardwareDecoding
                 onToggled: function(value) {
                     root.saveFailed = !root.settings.setHardwareDecoding(value)

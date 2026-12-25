@@ -145,6 +145,7 @@ Rectangle {
             DesktopSwitch {
                 id: toggle
                 objectName: "settingsSwitch-" + root.settingKey
+                accessibleName: titleLabel.text
                 enabled: !root.busy && !root.unavailable
                 checked: root.checked
                 onToggled: function(value) { root.requestToggle(value) }

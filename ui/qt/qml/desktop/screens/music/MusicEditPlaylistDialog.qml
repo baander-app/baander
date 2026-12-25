@@ -8,8 +8,9 @@ import Baander.Desktop.Components
  * edits follows `current`; one with edits keeps them and lets the user choose when the playlist
  * changes, because saving sends all three fields.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Edit playlist"
     objectName: "musicEditPlaylistDialog"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     /** The version the form's edits are based on. */
@@ -156,6 +157,7 @@ Popup {
             DesktopSwitch {
                 id: publicSwitch
                 objectName: "musicEditPlaylistPublicSwitch"
+                accessibleName: "Public playlist"
                 checked: root.isPublic
                 enabled: !root.busy
                 onToggled: function(checked) { root.isPublic = checked; }

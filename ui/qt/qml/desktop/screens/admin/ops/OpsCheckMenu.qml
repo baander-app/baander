@@ -22,8 +22,9 @@ DesktopButton {
         root.picked(root.values.filter(name => name === value ? on : root.chosen.indexOf(name) >= 0))
     }
 
-    Popup {
+    DesktopPopup {
         id: popup
+        accessibleName: root.allText
         y: root.height + 4
         width: Math.max(root.width, 220)
         height: Math.min(320, entries.implicitHeight + 2 * padding)

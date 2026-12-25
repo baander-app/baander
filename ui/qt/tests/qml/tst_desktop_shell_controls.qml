@@ -660,6 +660,35 @@ TestCase {
         tryVerify(() => findChild(panel, "contextLyricLine-20") !== null && Math.abs(lineOffset(panel, 20)) < 2);
     }
 
+    function test_the_arrow_keys_choose_a_lyric_line_and_return_seeks_to_it_data() {
+        return [{ tag: "panel", open: f => f.shell.showContextTab("lyrics"), list: f => f.shell.contextPanel.lyricsList },
+                { tag: "full screen", open: f => f.shell.openFullscreenLyrics(), list: f => f.shell.lyricsOverlay.lyricsList }];
+    }
+
+    function test_the_arrow_keys_choose_a_lyric_line_and_return_seeks_to_it(data) {
+        const f = createShell();
+        data.open(f);
+        const list = data.list(f);
+        // The list has centred the active line.
+        tryVerify(() => list.visible && list.itemAtIndex(6) !== null && list.contentY > list.originY);
+        wait(50);
+        list.forceActiveFocus();
+        const start = list.currentIndex;
+        compare(start, f.controller.lyricsModel.currentLine);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, start + 2);
+        const line = list.itemAtIndex(start + 2);
+        verify(line.activeFocus);
+        compare(reader.read(line).role, "ListItem");
+        const shown = list.contentY;
+        f.controller.lyricsModel.currentLine = 30;
+        wait(20);
+        compare(list.contentY, shown);
+        keyClick(Qt.Key_Return);
+        compare(f.engine.position, line.timestamp);
+    }
+
     function test_scrolling_the_lyrics_pauses_the_centring() {
         const f = createShell();
         const panel = f.shell.contextPanel;
@@ -676,6 +705,55 @@ TestCase {
         wait(50);
         compare(list.contentY, scrolled);
         tryVerify(() => status.text === "40 lines synced" && Math.abs(lineOffset(panel, 7)) < 2, 6000);
+    }
+
+    // ---- screen reader ----
+
+    ScreenReader { id: reader }
+
+    function test_a_message_is_spoken() {
+        const f = createShell();
+        reader.spoken();
+        DesktopToasts.error("The song could not be loaded.");
+        verify(reader.spoken().indexOf("The song could not be loaded.") >= 0);
+        f.shell.clearQueue();
+        verify(reader.spoken().some(text => text.endsWith(", Undo")));
+    }
+
+    function test_quick_search_speaks_the_chosen_result() {
+        const f = createShell({ routes: searchRoutes({
+            a: { albums: [{ publicId: "a-1", title: "First Album" }, { publicId: "a-2", title: "Second Album" }] }
+        }) });
+        const spotlight = openSpotlight(f);
+        reader.spoken();
+        type("a");
+        tryCompare(spotlight, "loading", false);
+        tryVerify(() => labels(spotlight).length > 1);
+        verify(reader.spoken().some(text => text.startsWith("First Album")));
+        keyClick(Qt.Key_Down);
+        verify(reader.spoken().some(text => text.startsWith("Second Album")));
+    }
+
+    function test_tab_stays_in_what_covers_the_page_data() {
+        return [{ tag: "shortcuts help", open: f => f.shell.openShortcutsHelp(), layer: f => f.shell.shortcutsOverlay, name: "Keyboard shortcuts" },
+                { tag: "lyrics", open: f => f.shell.openFullscreenLyrics(), layer: f => f.shell.lyricsOverlay, name: "Full-screen lyrics" },
+                { tag: "notifications", open: f => f.shell.sidebar.notificationsButton.activate(), layer: f => f.shell.notificationsPanel,
+                  name: "Notifications" }];
+    }
+
+    function test_tab_stays_in_what_covers_the_page(data) {
+        const f = createShell();
+        data.open(f);
+        const layer = data.layer(f);
+        tryVerify(() => layer.visible && layer.activeFocus);
+        compare(reader.read(layer).role, "Dialog");
+        compare(reader.read(layer).name, data.name);
+        for (const modifier of [Qt.NoModifier, Qt.ShiftModifier]) {
+            for (let i = 0; i < 30; ++i) {
+                keyClick(Qt.Key_Tab, modifier);
+                verify(layer.activeFocus, "stop " + i + " is " + testCase.Window.window.activeFocusItem);
+            }
+        }
     }
 
     // ---- panel ----
@@ -706,6 +784,18 @@ TestCase {
             controller: f.controller, client: f.client, localSettings: f.settings
         });
         compare(next.contextPanel.width, kept);
+    }
+
+    function test_the_panel_resizes_with_the_arrow_keys() {
+        const f = createShell();
+        const panel = f.shell.contextPanel;
+        findChild(panel, "contextPanelResize").forceActiveFocus();
+        const before = panel.width;
+        keyClick(Qt.Key_Left);
+        compare(panel.width, before + 24);
+        compare(f.settings.contextPanelWidth, panel.width);
+        keyClick(Qt.Key_Right);
+        compare(panel.width, before);
     }
 
     function test_escape_closes_the_panel_that_has_focus() {

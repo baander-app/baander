@@ -83,9 +83,15 @@ Item {
 
                 function activate() { root.openRequested(modelData.path); }
 
-                Keys.onReturnPressed: row.activate()
-                Keys.onEnterPressed: row.activate()
-                Keys.onSpacePressed: row.activate()
+                Accessible.role: Accessible.ListItem
+                Accessible.name: [row.title, row.subtitle, row.time].filter(part => part.length > 0).join(", ")
+                Accessible.onPressAction: row.activate()
+
+                Keys.onPressed: event => {
+                    if (!DesktopKeys.activates(event)) return
+                    row.activate()
+                    event.accepted = true
+                }
 
                 Rectangle {
                     anchors.fill: parent

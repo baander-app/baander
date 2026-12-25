@@ -27,6 +27,12 @@ FocusScope {
     implicitHeight: 48
     activeFocusOnTab: true
 
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [facts.title, facts.subtitle, root.trailingText].filter(part => part.length > 0).join(", ")
+    Accessible.selectable: true
+    Accessible.selected: root.selected
+    Accessible.onPressAction: facts.open()
+
     MusicCatalogItem {
         id: facts
         kind: root.kind
@@ -121,8 +127,9 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space) return;
-        facts.open();
+        if (DesktopKeys.activates(event)) facts.open();
+        else if (DesktopKeys.opensMenu(event)) pointerArea.menuRequested(root.width / 2, root.height);
+        else return;
         event.accepted = true;
     }
 

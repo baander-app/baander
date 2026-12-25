@@ -19,6 +19,7 @@ Flow {
         objectName: "tmdbLink"
         visible: root.provider === "tmdb"
         width: 80
+        Accessible.name: "The Movie Database"
         url: "https://www.themoviedb.org"
 
         Image {

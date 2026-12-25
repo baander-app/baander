@@ -148,4 +148,8 @@ tracks it under "Web app and website".
 `ui/DESIGN.md` already requires 4.5:1 contrast for normal text and 3:1 for focus and
 input boundaries. The web app also honors the browser's reduced-motion setting.
 
-Undecided: the standard for the Qt client and the planned native apps.
+The Qt client's target (owner, 2026-12-24): every action works from the keyboard with
+visible focus, and the shared controls tell a screen reader their name, role and state.
+`ui/qt/README.md` describes how it does that and what checks it.
+
+Undecided: the standard for the planned native apps.

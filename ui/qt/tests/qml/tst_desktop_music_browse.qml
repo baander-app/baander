@@ -282,7 +282,7 @@ TestCase {
         mouseClick(second, 100, 10);
         compare(testCase.selection.contextPanel.details.publicId, "song2");
         compare(controller.playbackQueue.calls.length, 0);
-        compare(browser.focusedSongIndex, 1);
+        compare(browser.songsList.currentIndex, 1);
         verify(Math.abs(browser.genreColumn.width - browser.width / 3) <= 1);
         verify(browser.topHeight > 0 && browser.topHeight < browser.height);
         compare(browser.songsHeader.height, 32);
@@ -323,6 +323,64 @@ TestCase {
         compare(browser.selectedGenreId, "");
         compare(browser.selectedGenreSlug, "");
         asked(api, "/api/artists/", query => query.genre === undefined);
+    }
+
+    ScreenReader { id: reader }
+
+    function test_the_column_browser_is_used_from_the_keyboard_and_left_again() {
+        const rows = (key, names) => names.map((name, index) => ({ publicId: key + index, name: name, title: name, slug: key + index, available: true }));
+        const pages = { current_page: 1, last_page: 1 };
+        const page = openSongs(createApi({
+            "GET /api/genres/": ok(envelope(rows("g", ["Jazz", "Rock"]))),
+            "GET /api/artists/": ok(envelope(rows("r", ["Ada", "Bo"]), pages)),
+            "GET /api/albums/": ok(envelope(rows("a", ["Early", "Late"]), pages)),
+            "GET /api/songs/": ok(envelope(rows("s", ["One", "Two", "Three"]), { next_cursor: null, has_next_page: false, total: 3 }))
+        }));
+        const browser = page.columnBrowser;
+        const heard = () => reader.read(testCase.Window.window.activeFocusItem);
+        page.focusInitial();
+        tryVerify(() => browser.genreColumn.activeFocus);
+        compare(heard().name, "All");
+        keyClick(Qt.Key_Down);
+        compare(browser.selectedGenreId, "g0");
+        compare(heard().name, "Jazz");
+        compare(heard().role, "ListItem");
+        verify(heard().states.indexOf("selected") >= 0);
+        keyClick(Qt.Key_Home);
+        compare(browser.selectedGenreId, "");
+        tryVerify(() => browser.artistColumn.listView.visible && browser.albumColumn.listView.visible && browser.songsList.visible);
+
+        const stops = [browser.artistColumn, browser.albumColumn, browser.handle, browser.songsList];
+        for (const stop of stops) {
+            keyClick(Qt.Key_Tab);
+            verify(stop.activeFocus, stop + " has no focus");
+        }
+        compare(heard().name, "One");
+        keyClick(Qt.Key_End);
+        compare(heard().name, "Three");
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Return);
+        compare(page.controller.playbackQueue.calls.length, 1);
+        compare(page.controller.playbackQueue.calls[0].tracks[page.controller.playbackQueue.calls[0].index].publicId, "s1");
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        const row = browser.songsList.currentItem;
+        tryVerify(() => row.contextMenu.menu.opened);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => row.activeFocus);
+
+        for (const stop of stops.slice(0, -1).reverse().concat([browser.genreColumn])) {
+            keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+            verify(stop.activeFocus, stop + " has no focus on the way back");
+        }
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(!browser.genreColumn.activeFocus, "Shift+Tab does not leave the first column");
+
+        browser.handle.forceActiveFocus();
+        const height = browser.topHeight;
+        keyClick(Qt.Key_Down);
+        compare(browser.topHeight, height + 24);
+        keyClick(Qt.Key_Home);
+        compare(browser.topHeight, height);
     }
 
     function test_a_song_brings_the_cover_of_its_album_to_the_player() {
@@ -486,6 +544,13 @@ TestCase {
         keyClick(Qt.Key_Left, Qt.ControlModifier);
         const order = ["#", "title", "album", "artist", "bitrate", "duration"];
         compare(shown(), order);
+        const wide = header.layout.fitted.bitrate;
+        keyClick(Qt.Key_Left, Qt.ShiftModifier);
+        verify(Math.abs(header.layout.fitted.bitrate - wide + 16) <= 1, header.layout.fitted.bitrate + " from " + wide);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        tryVerify(() => header.columnMenu.opened);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !header.columnMenu.visible);
         const widths = header.layout.fitted;
 
         const after = openBrowse(testCase.songRoutes);

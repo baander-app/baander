@@ -23,7 +23,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     ClientRead { id: limitersRead; client: root.client; name: "adminDiagnostics.rateLimiters" }
     ClientActions { id: actions; client: root.client }

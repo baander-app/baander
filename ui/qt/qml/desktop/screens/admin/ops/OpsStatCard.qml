@@ -44,9 +44,14 @@ Rectangle {
     border.color: root.outlined ? root.accentColor() : DesktopTheme.color.border
     activeFocusOnTab: root.link.length > 0
 
+    Accessible.role: root.link.length > 0 ? Accessible.Button : Accessible.Grouping
+    Accessible.name: [root.label, root.value, root.errorText.length > 0 ? root.errorText : root.sub]
+        .filter(part => part.length > 0).join(", ")
+    Accessible.onPressAction: if (root.link.length > 0) root.activated()
+
     Keys.enabled: root.link.length > 0
     Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space) return
+        if (!DesktopKeys.activates(event)) return
         event.accepted = true
         root.activated()
     }
@@ -118,14 +123,5 @@ Rectangle {
         tone: "muted"
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -DesktopTheme.focus.ringOffset
-        z: 1000
-        radius: root.radius + DesktopTheme.focus.ringOffset
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        visible: root.activeFocus
-    }
+    DesktopFocusRing { controlRadius: root.radius }
 }

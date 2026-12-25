@@ -93,7 +93,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     SettingsDates { id: dates }
 

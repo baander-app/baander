@@ -13,7 +13,6 @@ FocusScope {
     readonly property alias browser: browserItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {

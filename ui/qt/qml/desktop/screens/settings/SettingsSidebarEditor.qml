@@ -292,6 +292,7 @@ Column {
                 DesktopComboBox {
                     id: mediaCombo
                     objectName: "settingsSidebarMedia"
+                    accessibleName: "Media type"
                     Layout.fillWidth: true
                     Layout.maximumWidth: 220
                     Layout.minimumWidth: 120
@@ -538,6 +539,7 @@ Column {
                     DesktopComboBox {
                         id: targetSectionCombo
                         objectName: "settingsSidebarTargetSection"
+                        accessibleName: "Section"
                         width: Math.min(280, parent.width)
                         options: root.sectionOptions()
                         value: root.addTargetSectionId
@@ -565,6 +567,7 @@ Column {
                         DesktopComboBox {
                             id: newTypeCombo
                             objectName: "settingsSidebarNewType"
+                            accessibleName: "Item type"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 100
                             Layout.preferredWidth: 160
@@ -580,6 +583,7 @@ Column {
                         DesktopComboBox {
                             id: newIconCombo
                             objectName: "settingsSidebarNewIcon"
+                            accessibleName: "Item icon"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 100
                             Layout.preferredWidth: 160

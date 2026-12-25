@@ -130,6 +130,27 @@ Column {
                         border.width: 1
                         border.color: active ? DesktopTheme.color.ring : DesktopTheme.color.inputBoundary
 
+                        function choose() {
+                            root.selectMood(String(option.value))
+                        }
+
+                        activeFocusOnTab: true
+
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: String(option.label)
+                        Accessible.checkable: true
+                        Accessible.checked: active
+                        Accessible.onPressAction: choose()
+                        Accessible.onToggleAction: choose()
+
+                        Keys.onPressed: event => {
+                            if (!DesktopKeys.activates(event)) return
+                            choose()
+                            event.accepted = true
+                        }
+
+                        DesktopFocusRing { controlRadius: parent.radius }
+
                         Column {
                             anchors.fill: parent
                             anchors.margins: 8
@@ -165,7 +186,7 @@ Column {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.selectMood(String(option.value))
+                            onClicked: choose()
                         }
                     }
                 }
@@ -226,11 +247,32 @@ Column {
                         border.width: active ? 2 : 0
                         border.color: DesktopTheme.color.foreground
 
+                        function choose() {
+                            root.selectAccent(String(option.value))
+                        }
+
+                        activeFocusOnTab: true
+
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: String(option.label)
+                        Accessible.checkable: true
+                        Accessible.checked: active
+                        Accessible.onPressAction: choose()
+                        Accessible.onToggleAction: choose()
+
+                        Keys.onPressed: event => {
+                            if (!DesktopKeys.activates(event)) return
+                            choose()
+                            event.accepted = true
+                        }
+
+                        DesktopFocusRing { controlRadius: parent.radius }
+
                         MouseArea {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.selectAccent(String(option.value))
+                            onClicked: choose()
                         }
                     }
                 }

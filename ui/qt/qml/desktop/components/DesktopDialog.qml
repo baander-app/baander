@@ -8,8 +8,9 @@ import Baander.DesktopTheme
  * `reject()` from custom content; Escape or clicking outside rejects. `alternativeText` adds a
  * second way to go on, which emits `alternativeChosen()`.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: root.title
     property string title: ""
     property string message: ""
     property string confirmText: "OK"
@@ -71,6 +72,11 @@ Popup {
         clip: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        FocusReveal {
+            view: bodyFlick
+            margin: DesktopTheme.focus.ringOffset + DesktopTheme.focus.ringWidth
+        }
 
         Column {
             id: bodyColumn

@@ -49,7 +49,6 @@ FocusScope {
     signal signInRequested()
 
     anchors.fill: parent
-    activeFocusOnTab: true
 
     onRowsChanged: {
         const byId = Object.assign({}, root.rowsById);
@@ -209,6 +208,7 @@ FocusScope {
                             width: Math.min(implicitWidth, parent.width)
                             text: modelData.userId + " · " + modelData.serverOrigin
                             variant: "outline"
+                            twoState: true
                             checked: chosen
                             onClicked: root.downloads.selectAccount(modelData.serverOrigin, modelData.userId)
                         }
@@ -267,6 +267,7 @@ FocusScope {
 
                 DesktopComboBox {
                     objectName: "downloadDeviceFilter"
+                    accessibleName: "Device"
                     width: Math.min(240, parent.width)
                     options: root.deviceOptions
                     value: root.shownDeviceId

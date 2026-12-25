@@ -13,6 +13,8 @@ FocusScope {
     property alias text: input.text
     property alias placeholderText: input.placeholderText
     property string label: ""
+    /** Names a field without a label where the placeholder does not. */
+    property string accessibleName: ""
     property string errorText: ""
     property alias readOnly: input.readOnly
     property alias echoMode: input.echoMode
@@ -42,6 +44,7 @@ FocusScope {
     function selectAll() { input.selectAll() }
     function insert(text) { input.insert(input.length, text) }
 
+    onErrorTextChanged: if (root.errorText.length > 0) input.Accessible.announce(root.errorText, Accessible.Assertive)
     onActiveFocusChanged: {
         if (root.activeFocus && !input.activeFocus) input.forceActiveFocus();
     }
@@ -55,12 +58,14 @@ FocusScope {
             visible: root.label.length > 0
             width: parent.width
             text: root.label
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.label
             color: DesktopTheme.color.mutedForeground
         }
 
         TextField {
             id: input
+            readonly property string accessibleLabel: root.accessibleName || root.label || input.placeholderText
             width: parent.width
             height: Math.max(32, Math.ceil(DesktopTheme.text.body.size * Typography.inputLineHeight))
             activeFocusOnTab: false
@@ -75,6 +80,10 @@ FocusScope {
             bottomPadding: 0
             verticalAlignment: TextInput.AlignVCenter
             selectByMouse: true
+            Accessible.name: input.accessibleLabel
+            // Qt hides the name of a field whose text is a password.
+            Accessible.description: [input.echoMode === TextInput.Password ? input.accessibleLabel : "", root.errorText]
+                .filter(part => part.length > 0).join(". ")
             onAccepted: root.accepted()
             Keys.onEscapePressed: function(event) {
                 root.escapePressed()
@@ -104,6 +113,7 @@ FocusScope {
             visible: root.hasError
             width: parent.width
             text: root.errorText
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.destructive
             wrapMode: Text.WordWrap

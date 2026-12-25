@@ -168,6 +168,7 @@ Rectangle {
                 DesktopSwitch {
                     id: booleanSwitch
                     objectName: root.settingType === "boolean" ? "settingSwitch-" + root.settingKey : ""
+                    accessibleName: labelText.text
                     visible: root.settingType === "boolean"
                     anchors.verticalCenter: parent.verticalCenter
                     enabled: root.canEdit && !root.saving
@@ -178,6 +179,7 @@ Rectangle {
                 DesktopComboBox {
                     id: enumControl
                     objectName: root.settingType === "enum" ? "settingEnum-" + root.settingKey : ""
+                    accessibleName: labelText.text
                     visible: root.settingType === "enum"
                     width: parent.width
                     enabled: root.canEdit && !root.saving
@@ -196,6 +198,7 @@ Rectangle {
                 DesktopTextField {
                     id: textControl
                     objectName: (root.settingType === "integer" || root.settingType === "string") ? "settingInput-" + root.settingKey : ""
+                    accessibleName: labelText.text
                     visible: root.settingType === "integer" || root.settingType === "string"
                     anchors.fill: parent
                     enabled: root.canEdit && !root.saving

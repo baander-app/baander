@@ -4,8 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /** Confirms the deletion of a passkey with the current password and, when it is on, a TOTP code. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Delete passkey"
 
     property var client: null
     property var auth: null

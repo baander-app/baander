@@ -10,7 +10,6 @@ FocusScope {
     id: root
     property var song: ({})
     property int songIndex: 0
-    property bool focusedRow: false
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var controller: typeof appController !== "undefined" ? appController : null
     property var router: null
@@ -22,21 +21,33 @@ FocusScope {
     readonly property bool available: root.song ? root.song.available !== false : false
     readonly property string title: root.song && root.song.title ? String(root.song.title) : "Unknown"
 
-    /** A click on the row moves the list's cursor to it. */
-    signal focusRequested()
     signal playRequested()
 
     implicitHeight: 32
-    activeFocusOnTab: false
+
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [root.title, root.playing ? "Playing" : "", root.available ? "" : "Unavailable", root.song.artistName,
+                      root.song.albumName, root.song.lengthText].filter(part => part).join(", ")
+    Accessible.focusable: true
+    Accessible.selectable: true
+    Accessible.selected: rowMouse.selected
+    Accessible.onPressAction: root.playRequested()
+
+    Keys.onPressed: event => {
+        if (DesktopKeys.activates(event)) root.playRequested();
+        else if (DesktopKeys.opensMenu(event)) rowMouse.menuRequested(root.width / 2, root.height);
+        else return;
+        event.accepted = true;
+    }
 
     Rectangle {
         anchors.fill: parent
         color: root.playing
             ? Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
                       DesktopTheme.color.primary.b, 0.1)
-            : (root.focusedRow || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
-        border.width: root.focusedRow ? 1 : 0
-        border.color: DesktopTheme.color.ring
+            : (root.activeFocus || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
+        border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
+        border.color: DesktopTheme.focus.ringColor
     }
 
     HoverHandler { id: pointer }
@@ -46,7 +57,6 @@ FocusScope {
         anchors.fill: parent
         kind: "song"
         publicId: String(root.song.publicId || "")
-        onClicked: mouse => { if (mouse.button === Qt.LeftButton) root.focusRequested(); }
         onPlayRequested: root.playRequested()
         onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, "song", root.song)
     }

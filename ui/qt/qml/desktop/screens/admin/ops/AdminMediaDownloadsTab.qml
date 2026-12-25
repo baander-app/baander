@@ -20,7 +20,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     ClientRead { id: downloadsRead; client: root.client; name: "adminMedia.downloads"; held: root.discarding }
     ClientActions { id: actions; client: root.client }

@@ -28,6 +28,8 @@ Item {
             toastKind: kind !== undefined && kind !== null ? String(kind) : "info",
             toastAction: action ? String(actionText) : ""
         });
+        root.Accessible.announce(action ? message + ", " + actionText : message,
+            kind === "error" ? Accessible.Assertive : Accessible.Polite);
     }
 
     function dismissAt(index) {
@@ -80,6 +82,9 @@ Item {
                 border.color: DesktopTheme.color.border
                 border.width: 1
                 z: 1000
+
+                Accessible.role: Accessible.Notification
+                Accessible.name: toastText
 
                 Timer {
                     interval: toastAction.length > 0 ? root.offerDuration : root.toastDuration

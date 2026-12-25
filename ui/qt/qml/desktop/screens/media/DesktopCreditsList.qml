@@ -67,6 +67,7 @@ Item {
                     width: 240
                     height: 64
                     positionKey: String(credit.publicId)
+                    accessibleName: [root.creditName(credit), credit.roleLine].filter(part => part).join(", ")
                     radius: DesktopTheme.radius.md
                     surface: "transparent"
                     hoveredSurface: DesktopTheme.color.highlight

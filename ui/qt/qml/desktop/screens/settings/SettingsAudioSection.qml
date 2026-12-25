@@ -181,6 +181,7 @@ Column {
             DesktopSwitch {
                 id: normalizationSwitch
                 objectName: "settingsNormalizationSwitch"
+                accessibleName: "Volume normalization"
                 enabled: root.controlsEnabled
                 onToggled: function(value) { root.setNormalization(value) }
             }
@@ -223,6 +224,7 @@ Column {
             DesktopComboBox {
                 id: loudnessCombo
                 objectName: "settingsLoudnessTarget"
+                accessibleName: "Loudness target"
                 width: Math.min(320, parent.width)
                 options: root.loudnessOptions
                 value: root.selectedTargetKey

@@ -1,0 +1,32 @@
+pragma Singleton
+import QtQuick
+
+/** Which keys act on the control that has the keyboard focus. */
+QtObject {
+    /** Return, Enter or Space presses it. */
+    function activates(event) {
+        return event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space;
+    }
+
+    /** The Menu key or Shift+F10 opens the menu that a right-click opens. */
+    function opensMenu(event) {
+        return event.key === Qt.Key_Menu || event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier;
+    }
+
+    /** Shift, Ctrl, Alt or Meta is held, as in the shell's shortcuts with arrow keys. */
+    function modified(event) {
+        return (event.modifiers & ~Qt.KeypadModifier) !== 0;
+    }
+
+    /** The row that Up, Down, Home or End goes to from the row `current`, or -1 for another key or an empty list. */
+    function rowFor(event, current, count) {
+        if (modified(event)) return -1;
+        switch (event.key) {
+        case Qt.Key_Up: return Math.min(count - 1, Math.max(0, current - 1));
+        case Qt.Key_Down: return Math.min(count - 1, current + 1);
+        case Qt.Key_Home: return Math.min(count - 1, 0);
+        case Qt.Key_End: return count - 1;
+        default: return -1;
+        }
+    }
+}

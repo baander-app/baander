@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 
 /** What a party that has just ended played, over the page that the person is on. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Party recap"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string partyId: ""
     property bool endedByAdministrator: false

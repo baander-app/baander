@@ -9,6 +9,9 @@ import Baander.Desktop.Components
  */
 Rectangle {
     id: root
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Navigation"
+
     property var router: null
     property var controller: null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
@@ -381,6 +384,7 @@ Rectangle {
                         tooltip: mediaLabel
                         accessibleName: mediaLabel
                         variant: "ghost"
+                        twoState: true
                         checked: root.router ? root.router.mediaMode === media : false
                         foregroundOverride: mediaItem.checked ? null
                             : (mediaItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
@@ -513,9 +517,10 @@ Rectangle {
                             foregroundOverride: active ? null
                                 : (navItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
                             variant: "ghost"
+                            twoState: true
                             checked: active
                             iconName: entryIcon
-                            text: root.collapsed ? "" : entryLabel
+                            text: entryLabel
                             iconOnly: root.collapsed
                             alignment: Text.AlignLeft
                             horizontalPaddingOverride: root.collapsed ? -1 : 10

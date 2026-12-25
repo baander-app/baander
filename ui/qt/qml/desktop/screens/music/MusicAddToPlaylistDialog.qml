@@ -7,8 +7,9 @@ import Baander.Desktop.Components
  * Adds a song, or the songs of an album, to an existing non-smart playlist or to a new one.
  * Mirrors the web dialog: search playlists, add directly, create-and-add.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Add to playlist"
     objectName: "musicAddToPlaylistDialog"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
@@ -174,6 +175,8 @@ Popup {
                 color: DesktopTheme.color.mutedForeground
             }
 
+            FocusReveal { view: playlistList }
+
             ListView {
                 id: playlistList
                 anchors.fill: parent
@@ -190,6 +193,20 @@ Popup {
                     width: playlistList.width
                     height: 38
                     activeFocusOnTab: true
+
+                    function choose() {
+                        if (!actions.busy) root.addToPlaylist(playlistId, playlistName);
+                    }
+
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: playlistName + ", " + modelData.songsText
+                    Accessible.onPressAction: choose()
+
+                    Keys.onPressed: event => {
+                        if (!DesktopKeys.activates(event)) return;
+                        choose();
+                        event.accepted = true;
+                    }
 
                     Rectangle {
                         anchors.fill: parent
@@ -217,7 +234,7 @@ Popup {
                         hoverEnabled: true
                         enabled: !actions.busy
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.addToPlaylist(playlistId, playlistName)
+                        onClicked: choose()
                     }
                 }
             }

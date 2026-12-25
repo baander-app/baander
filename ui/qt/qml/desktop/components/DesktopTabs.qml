@@ -18,6 +18,8 @@ FocusScope {
     signal tabSelected(string key)
     signal tabContextRequested(int index, string key, var source, real x, real y)
 
+    Accessible.role: Accessible.PageTabList
+
     implicitWidth: tabRow.implicitWidth
     implicitHeight: 32
 
@@ -35,6 +37,11 @@ FocusScope {
         if (index < 0 || index >= root.count) return
         const entry = root.model[index]
         root.select(String(entry.key !== undefined ? entry.key : entry))
+    }
+
+    FocusReveal {
+        view: tabFlick
+        margin: tabFlick.ring
     }
 
     Flickable {
@@ -74,6 +81,9 @@ FocusScope {
                     checked: root.currentKey === key
                     foregroundOverride: tabButton.checked || tabButton.hovered ? null : DesktopTheme.color.mutedForeground
                     checkable: false
+                    Accessible.role: Accessible.PageTab
+                    Accessible.selectable: true
+                    Accessible.selected: tabButton.checked
                     rightClickEnabled: root.contextMenuEnabled
                     onClicked: root.select(key)
                     onContextMenuRequested: function(x, y) {

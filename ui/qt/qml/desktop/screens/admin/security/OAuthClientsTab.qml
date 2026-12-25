@@ -440,6 +440,7 @@ FocusScope {
 
                     DesktopTextField {
                         objectName: "createdClientSecretField"
+                        accessibleName: "Client secret"
                         width: parent.width
                         readOnly: true
                         text: root.createResult ? String(root.createResult.clientSecret || "") : ""
@@ -660,6 +661,7 @@ FocusScope {
 
                     DesktopTextField {
                         objectName: "rotatedClientSecretField"
+                        accessibleName: "Client secret"
                         width: parent.width
                         readOnly: true
                         text: root.rotateSecret

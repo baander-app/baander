@@ -59,6 +59,8 @@ Item {
 
     DesktopSlider {
         id: slider
+        accessibleName: "Position"
+        valueText: root.formatTime(slider.value) + " of " + root.formatTime(root.duration)
         anchors.fill: parent
         from: 0
         to: root.duration > 0 ? root.duration : 1

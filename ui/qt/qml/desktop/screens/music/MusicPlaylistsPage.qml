@@ -317,6 +317,12 @@ FocusScope {
                             height: 56
                             activeFocusOnTab: true
 
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: [String(playlist.name || "Playlist"), playlist.isShared ? "Shared with you" : "",
+                                              playlist.isSmart === true ? "Smart" : "", playlist.detailText]
+                                .filter(part => part).join(", ")
+                            Accessible.onPressAction: page.openPlaylist(playlist)
+
                             Rectangle {
                                 anchors.fill: parent
                                 radius: DesktopTheme.radius.md
@@ -391,7 +397,7 @@ FocusScope {
                             }
 
                             Keys.onPressed: event => {
-                                if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space) return;
+                                if (!DesktopKeys.activates(event)) return;
                                 page.openPlaylist(playlist);
                                 event.accepted = true;
                             }
@@ -408,6 +414,7 @@ FocusScope {
                                     visible: playlist.isOwned
                                     iconName: "edit"
                                     tooltip: "Edit playlist"
+                                    accessibleName: "Edit " + playlist.name
                                     size: "iconXs"
                                     variant: "ghost"
                                     onClicked: page.openEdit(playlist)
@@ -418,6 +425,7 @@ FocusScope {
                                     visible: playlist.isOwned
                                     iconName: "trash"
                                     tooltip: "Delete playlist"
+                                    accessibleName: "Delete " + playlist.name
                                     size: "iconXs"
                                     variant: "ghost"
                                     onClicked: page.requestDelete(playlist)

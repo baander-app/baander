@@ -40,4 +40,9 @@ Text {
     // Names and descriptions come from the server, and AutoText would render markup in them and
     // fetch the source of an <img> tag. A caller with markup of its own sets another format.
     textFormat: Text.PlainText
+
+    // A control that names itself with this text sets `Accessible.ignored` on it.
+    Accessible.role: Accessible.StaticText
+    Accessible.name: root.text
+    Accessible.ignored: root.text.length === 0
 }

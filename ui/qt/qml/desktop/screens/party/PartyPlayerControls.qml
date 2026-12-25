@@ -81,6 +81,7 @@ Row {
         id: chip
         party: root.current
         variant: "ghost"
+        twoState: true
         checked: root.panelOpen
         onClicked: root.panelRequested()
     }

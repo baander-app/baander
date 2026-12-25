@@ -232,12 +232,14 @@ OpsPage {
             DesktopComboBox {
                 id: serviceField
                 objectName: "spansService"
+                accessibleName: "Service"
                 width: 170
                 options: [{ label: "All services", value: "" }].concat(root.services.map(name => ({ label: name, value: name })))
             }
             DesktopComboBox {
                 id: statusField
                 objectName: "spansStatus"
+                accessibleName: "Status"
                 width: 140
                 value: "all"
                 options: [
@@ -263,6 +265,7 @@ OpsPage {
             DesktopComboBox {
                 id: sortField
                 objectName: "spansSort"
+                accessibleName: "Sort by"
                 width: 120
                 value: "newest"
                 options: [{ label: "Newest", value: "newest" }, { label: "Slowest", value: "slowest" }]
@@ -302,6 +305,7 @@ OpsPage {
             DesktopComboBox {
                 id: zoomField
                 objectName: "spansZoom"
+                accessibleName: "Zoom"
                 width: 90
                 value: "1"
                 options: [{ label: "Fit", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }, { label: "8×", value: "8" }]

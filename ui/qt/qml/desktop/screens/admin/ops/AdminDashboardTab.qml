@@ -52,7 +52,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     function refreshAll() {
         for (const read of [statsRead, statusRead, transcodeRead, freshnessRead, storageRead, alertsRead]) read.retry()

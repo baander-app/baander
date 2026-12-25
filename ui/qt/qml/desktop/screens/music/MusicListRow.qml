@@ -27,6 +27,13 @@ FocusScope {
     implicitHeight: 32
     activeFocusOnTab: true
 
+    Accessible.role: Accessible.ListItem
+    Accessible.name: root.layout.shown.map(column => column.id === "#" ? (root.playing ? "Playing" : "") : root.cellText(column.id))
+        .filter(part => part.length > 0).join(", ")
+    Accessible.selectable: true
+    Accessible.selected: root.selected
+    Accessible.onPressAction: root.activated()
+
     function cellText(columnId) {
         const item = root.song;
         switch (columnId) {
@@ -125,8 +132,9 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space) return;
-        root.activated();
+        if (DesktopKeys.activates(event)) root.activated();
+        else if (DesktopKeys.opensMenu(event)) pointerArea.menuRequested(root.width / 2, root.height);
+        else return;
         event.accepted = true;
     }
 }

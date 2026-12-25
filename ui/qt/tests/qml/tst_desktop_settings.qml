@@ -267,6 +267,28 @@ TestCase {
         verify(!error.visible)
     }
 
+    ScreenReader { id: reader }
+
+    function test_a_theme_and_an_accent_are_chosen_from_the_keyboard() {
+        const f = createPage(baseRoutes({
+            "PUT /api/user/theme-mood/": ok({ mood: "warm" }),
+            "PUT /api/user/accent-color/": ok({ data: { color: "blue" } })
+        }))
+        for (const [name, chosen] of [["settingsMood-warm", () => DesktopTheme.mood], ["settingsAccent-blue", () => DesktopTheme.accentName]]) {
+            const swatch = findChild(f.page, name)
+            verify(swatch.activeFocusOnTab)
+            const before = reader.read(swatch)
+            compare(before.role, "RadioButton")
+            compare(before.name, name === "settingsMood-warm" ? "Warm" : "Blue")
+            verify(before.states.indexOf("checkable") >= 0 && before.states.indexOf("checked") < 0)
+            swatch.forceActiveFocus()
+            verify(findChild(swatch, "focusRing").visible)
+            keyClick(Qt.Key_Space)
+            compare(chosen(), name.split("-")[1])
+            verify(reader.read(swatch).states.indexOf("checked") >= 0)
+        }
+    }
+
     function test_page_loads_sections_with_web_defaults_and_server_preferences() {
         const f = createPage(baseRoutes({
             "GET /api/user/theme-mood/": ok({ mood: "warm" }),

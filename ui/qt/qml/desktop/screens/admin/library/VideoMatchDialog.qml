@@ -276,6 +276,7 @@ DesktopDialog {
                         text: "Search"
                         size: "sm"
                         variant: "ghost"
+                        twoState: true
                         checked: root.step === "search"
                         enabled: !root.busy
                         onClicked: root.changeStep("search")
@@ -287,6 +288,7 @@ DesktopDialog {
                         text: "Ordering"
                         size: "sm"
                         variant: "ghost"
+                        twoState: true
                         checked: root.step === "ordering"
                         enabled: !root.busy
                         onClicked: root.changeStep("ordering")
@@ -297,6 +299,7 @@ DesktopDialog {
                         text: "Files"
                         size: "sm"
                         variant: "ghost"
+                        twoState: true
                         checked: root.step === "files"
                         enabled: !root.busy
                         onClicked: root.changeStep("files")

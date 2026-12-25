@@ -84,6 +84,7 @@ Rectangle {
             DesktopSlider {
                 id: heightSlider
                 objectName: "logsInspectorHeight"
+                accessibleName: "View height"
                 anchors.verticalCenter: parent.verticalCenter
                 width: 120
                 from: 180

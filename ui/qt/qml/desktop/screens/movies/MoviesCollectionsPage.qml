@@ -63,7 +63,6 @@ FocusScope {
     readonly property alias scrollArea: scrollAreaItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }

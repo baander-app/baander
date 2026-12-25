@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import Baander.Desktop.Components
 
 /** Scrolling list of the stations of a `ClientRead`, which reads on near its end. */
 ListView {
@@ -14,6 +15,8 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     model: DesktopRowModel { items: root.source.rows }
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+    FocusReveal { view: root }
 
     readonly property bool nearEnd: root.contentY + 2 * root.height > root.originY + root.contentHeight
     onNearEndChanged: if (root.nearEnd && root.visible) root.source.more()

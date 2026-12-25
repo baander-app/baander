@@ -4,8 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /** Searches the song catalog and adds the chosen song to a playlist. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Add a song"
     objectName: "musicPlaylistAddSongDialog"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string playlistPublicId: ""
@@ -161,6 +162,8 @@ Popup {
                 color: DesktopTheme.color.mutedForeground
             }
 
+            FocusReveal { view: songsList }
+
             ListView {
                 id: songsList
                 objectName: "musicPlaylistAddSongList"
@@ -178,13 +181,30 @@ Popup {
                     height: 46
                     activeFocusOnTab: true
 
+                    function choose() {
+                        if (!actions.busy) root.addSong(song);
+                    }
+
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: songText.text
+                    Accessible.onPressAction: choose()
+
+                    Keys.onPressed: event => {
+                        if (!DesktopKeys.activates(event)) return;
+                        choose();
+                        event.accepted = true;
+                    }
+
                     Rectangle {
                         anchors.fill: parent
                         radius: DesktopTheme.radius.md
                         color: rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent"
+                        border.width: parent.activeFocus ? DesktopTheme.focus.ringWidth : 0
+                        border.color: DesktopTheme.focus.ringColor
                     }
 
                     DesktopText {
+                        id: songText
                         anchors.left: parent.left
                         anchors.leftMargin: 10
                         anchors.right: parent.right
@@ -207,15 +227,9 @@ Popup {
                         enabled: !actions.busy
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            rowMouseFocus.forceActiveFocus();
-                            root.addSong(song);
+                            parent.forceActiveFocus();
+                            choose();
                         }
-                    }
-
-                    FocusScope {
-                        id: rowMouseFocus
-                        anchors.fill: parent
-                        visible: false
                     }
                 }
             }

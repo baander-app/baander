@@ -9,8 +9,9 @@ import Baander.Screens
  * and asks for its first code. The server turns it on only with that code, so closing the dialog before
  * leaves the account as it was.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Two-factor authentication"
 
     property var client: null
     property var auth: null

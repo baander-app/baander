@@ -6,7 +6,8 @@ import Baander.Desktop.Components
 /**
  * Column header of the song list. A click on a sortable column asks for its order, a drag moves the column, and a
  * drag on its right edge resizes it. Right-click opens a checklist of all columns. With the keyboard, Return, Enter
- * or Space sorts and Ctrl+Left and Ctrl+Right move the focused column.
+ * or Space sorts, Ctrl+Left and Ctrl+Right move the focused column, Shift+Left and Shift+Right resize it, and the Menu
+ * key or Shift+F10 opens the checklist.
  */
 Item {
     id: root
@@ -81,12 +82,17 @@ Item {
 
                 Accessible.role: Accessible.ColumnHeader
                 Accessible.name: String(modelData.label)
+                Accessible.description: cell.active ? (root.sortDirection === "desc" ? "Sorted descending" : "Sorted ascending") : ""
+                Accessible.onPressAction: if (cell.sortable) root.sortRequested(cell.modelData.sortField)
 
                 Keys.onPressed: event => {
-                    const activates = event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space;
                     const step = event.key === Qt.Key_Left ? -1 : (event.key === Qt.Key_Right ? 1 : 0);
-                    if (activates && cell.sortable) root.sortRequested(cell.modelData.sortField);
+                    if (DesktopKeys.activates(event) && cell.sortable) root.sortRequested(cell.modelData.sortField);
                     else if (step !== 0 && event.modifiers & Qt.ControlModifier) root.moveAndFocus(cell.columnId, cell.index + step);
+                    else if (step !== 0 && event.modifiers & Qt.ShiftModifier) {
+                        root.layout.resize(cell.columnId, root.layout.fitted, step * 16);
+                        root.layout.save();
+                    } else if (DesktopKeys.opensMenu(event)) columnMenu.showAt(cell.x, root.height);
                     else return;
                     event.accepted = true;
                 }
@@ -200,8 +206,9 @@ Item {
         cellRepeater.itemAt(index).forceActiveFocus();
     }
 
-    Popup {
+    DesktopPopup {
         id: columnMenu
+        accessibleName: "Columns"
         objectName: "musicListColumnMenu"
         width: 200
         padding: 4
@@ -220,6 +227,7 @@ Item {
             open();
         }
 
+        onOpened: checkboxRepeater.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
         contentItem: Column {
             spacing: 2
             width: parent ? parent.width : 192

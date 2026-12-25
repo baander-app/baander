@@ -177,6 +177,7 @@ FocusScope {
                             text: "List"
                             size: "sm"
                             variant: "ghost"
+                            twoState: true
                             checked: root.viewMode === "list"
                             onClicked: root.setView("list")
                         }
@@ -186,6 +187,7 @@ FocusScope {
                             text: "Tree"
                             size: "sm"
                             variant: "ghost"
+                            twoState: true
                             checked: root.viewMode === "tree"
                             onClicked: root.setView("tree")
                         }

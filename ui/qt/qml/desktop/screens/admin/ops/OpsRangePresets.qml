@@ -20,6 +20,7 @@ Flow {
             text: modelData.label
             size: "sm"
             variant: "ghost"
+            twoState: true
             checked: root.hours === modelData.hours
             onClicked: root.picked(modelData.hours)
         }

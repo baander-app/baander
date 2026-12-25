@@ -21,7 +21,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     ClientRead { id: definitionsRead; client: root.client; name: "adminSettings.definitions" }
     ClientRead { id: settingsRead; client: root.client; name: "admin.settings"; held: root.openEdits > 0 }

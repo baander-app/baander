@@ -305,12 +305,48 @@ TestCase {
         wait(0);
         compare(root.currentPage.objectName, "loginScreen");
 
+        downloadsSpy.clear();
         downloadsSpy.target = root;
         findChild(root.currentPage, "loginDownloadsLink").clicked();
         compare(downloadsSpy.count, 1);
     }
 
     SignalSpy { id: downloadsSpy; signalName: "downloadsRequested" }
+
+    function test_every_screen_works_from_the_keyboard_and_names_its_controls() {
+        const root = createRoot(makeStub());
+        const window = testCase.Window.window;
+        for (const open of ["openLogin", "openRegister", "openForgotPassword", "openServerSetup"]) {
+            root[open]();
+            wait(0);
+            const links = [];
+            const seen = [];
+            root.currentPage.forceActiveFocus();
+            for (let i = 0; i < 40; ++i) {
+                keyClick(Qt.Key_Tab);
+                const item = window.activeFocusItem;
+                if (seen.indexOf(item) >= 0) break;
+                seen.push(item);
+                // Qt hides the name of a password field, which has its label as the description instead.
+                verify((item.Accessible.name || item.Accessible.description).length > 0, open + " has a stop without a name: " + item);
+                verify(item.Accessible.role !== Accessible.NoRole, open + ": " + item.Accessible.name + " has no role");
+                if (item.Accessible.role === Accessible.Link) links.push(item.Accessible.name);
+            }
+            verify(seen.length > 1);
+            if (open === "openLogin") verify(links.indexOf("Forgot password?") >= 0, "links: " + links);
+        }
+
+        root.openLogin();
+        wait(0);
+        const login = root.currentPage;
+        login.loginButton.forceActiveFocus();
+        verify(findChild(login.loginButton, "focusRing").visible);
+        downloadsSpy.clear();
+        downloadsSpy.target = root;
+        findChild(login, "loginDownloadsLink").forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(downloadsSpy.count, 1);
+    }
 
     function test_register_forgot_reset_screens() {
         const stub = makeStub();

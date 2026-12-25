@@ -8,8 +8,9 @@ import Baander.Desktop.Components
  * offers them to this computer, with the reason of every refused choice, a size estimate that follows
  * the selection, and the device's presets. What the choices mean is the client core's `downloads.form`.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Download " + (root.title.title || "video " + root.videoId)
     objectName: "downloadDialog"
 
     property var client: null

@@ -110,7 +110,8 @@ Item {
                     size: "iconXs"
                     variant: "ghost"
                     horizontalPaddingOverride: 2
-                    text: "Drag to reorder"
+                    text: "Move " + row.title
+                    Accessible.description: "Up and Down move the track"
                     foregroundOverride: DesktopTheme.color.mutedForeground
                     opacity: hover.hovered || handle.activeFocus || root.dragFrom === index ? 1 : 0.4
 
@@ -169,6 +170,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "close"
                     tooltip: "Remove from queue"
+                    accessibleName: "Remove " + row.title + " from the queue"
                     size: "iconXs"
                     variant: "ghost"
                     horizontalPaddingOverride: 6

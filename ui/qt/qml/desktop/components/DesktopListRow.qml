@@ -21,6 +21,12 @@ FocusScope {
     signal clicked()
     signal activated()
 
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [root.title, root.subtitle, root.detail, root.trailingText].filter(part => part.length > 0).join(", ")
+    Accessible.selectable: true
+    Accessible.selected: root.selected
+    Accessible.onPressAction: root.activate()
+
     implicitWidth: 240
     implicitHeight: (subtitle.length > 0 ? 52 : 40) + (detail.length > 0 ? 18 : 0)
     activeFocusOnTab: true
@@ -61,6 +67,7 @@ FocusScope {
             id: titleLabel
             width: parent.width
             text: root.title
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.bodySm
             fontWeight: root.selected ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
             color: DesktopTheme.color.foreground
@@ -72,6 +79,7 @@ FocusScope {
             width: parent.width
             visible: root.subtitle.length > 0
             text: root.subtitle
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.caption
             color: root.secondaryColor
             elide: Text.ElideRight
@@ -81,6 +89,7 @@ FocusScope {
             width: parent.width
             visible: root.detail.length > 0
             text: root.detail
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.caption
             color: root.secondaryColor
             elide: Text.ElideRight
@@ -95,6 +104,7 @@ FocusScope {
         visible: root.trailingText.length > 0
         width: Math.min(implicitWidth, Math.max(0, root.width * 0.45))
         text: root.trailingText
+        Accessible.ignored: true
         typeRole: DesktopTheme.text.caption
         color: root.secondaryColor
         elide: Text.ElideRight
@@ -121,21 +131,11 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -DesktopTheme.focus.ringOffset
-        z: 1000
-        radius: DesktopTheme.radius.md + DesktopTheme.focus.ringOffset
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        visible: root.activeFocus
-    }
+    DesktopFocusRing {}
 
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            root.activate()
-            event.accepted = true
-        }
+        if (!DesktopKeys.activates(event)) return
+        root.activate()
+        event.accepted = true
     }
 }

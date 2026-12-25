@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * The Lyrics tab. Synced lines seek when clicked, and the active line stays centred until the
- * user scrolls; four seconds after the last scroll it is centred again.
+ * user scrolls; four seconds after the last scroll it is centred again. With the focus on the lines, Up, Down, Home
+ * and End choose one, Return seeks to it, and the list stays where it is.
  */
 Item {
     id: root
@@ -22,11 +23,21 @@ Item {
 
     signal fullscreenRequested()
 
+    readonly property bool paused: scrollPause.running || list.activeFocus
+
     function centre() {
-        if (scrollPause.running || list.count === 0 || !root.visible) return;
+        if (root.paused || list.count === 0 || !root.visible) return;
         // The line that was active before has shrunk.
         list.forceLayout();
         list.positionViewAtIndex(Math.max(0, Math.min(list.count - 1, root.playback.activeLyricIndex)), ListView.Center);
+    }
+
+    function seekToLine(index) {
+        const timestamp = root.playback.lyricLineTimestamp(root.playback.lyricLines[index]);
+        // During a video the lines still belong to the queue's track, but a seek would move the video.
+        if (timestamp < 0 || root.playback.videoActive) return;
+        scrollPause.stop();
+        root.playback.seekTo(timestamp);
     }
 
     onVisibleChanged: if (root.visible) {
@@ -46,7 +57,8 @@ Item {
     Timer {
         id: scrollPause
         interval: 4000
-        onTriggered: root.centre()
+        // `running` changes after this signal.
+        onTriggered: Qt.callLater(root.centre)
     }
 
     Column {
@@ -66,7 +78,7 @@ Item {
             objectName: "contextLyricsStatus"
             width: parent.width
             text: !root.synced ? "Unsynced lyrics"
-                : (scrollPause.running ? "Scrolling paused"
+                : (root.paused ? "Scrolling paused"
                 : list.count + (list.count === 1 ? " line synced" : " lines synced"))
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
@@ -135,15 +147,17 @@ Item {
         anchors.topMargin: 48
         visible: root.playback.lyricsState !== "loading" && root.playback.lyricsState !== "error" && root.playback.hasLyrics
 
-        ListView {
+        DesktopLyricList {
             id: list
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 12
             visible: root.synced
-            clip: true
             model: root.playback.lyricLines
-            boundsBehavior: Flickable.StopAtBounds
+            activeIndex: root.playback.activeLyricIndex
+            onLineActivated: index => root.seekToLine(index)
+            onFocusLost: Qt.callLater(root.centre)
+
             // The first and the last line can reach the middle too.
             header: Item { width: 1; height: list.height / 2 }
             footer: Item { width: 1; height: list.height / 2 }
@@ -161,6 +175,22 @@ Item {
 
                 width: ListView.view ? ListView.view.width : 240
                 height: line.implicitHeight + 8
+
+                Accessible.role: Accessible.ListItem
+                Accessible.name: line.text
+                Accessible.focusable: true
+                Accessible.selectable: true
+                Accessible.selected: active
+                Accessible.onPressAction: root.seekToLine(index)
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: parent.activeFocus
+                    radius: DesktopTheme.radius.md
+                    color: "transparent"
+                    border.width: DesktopTheme.focus.ringWidth
+                    border.color: DesktopTheme.focus.ringColor
+                }
 
                 DesktopText {
                     id: line
@@ -180,14 +210,10 @@ Item {
                 MouseArea {
                     id: lineMouse
                     anchors.fill: parent
-                    // During a video the lines still belong to the queue's track, but a seek would move the video.
                     enabled: parent.timestamp >= 0 && !root.playback.videoActive
                     hoverEnabled: true
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        scrollPause.stop();
-                        root.playback.seekTo(parent.timestamp);
-                    }
+                    onClicked: root.seekToLine(index)
                 }
             }
         }

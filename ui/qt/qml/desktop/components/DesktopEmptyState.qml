@@ -17,7 +17,10 @@ FocusScope {
 
     implicitWidth: 320
     implicitHeight: content.implicitHeight
-    activeFocusOnTab: true
+    Accessible.role: Accessible.Grouping
+    Accessible.name: root.title
+    Accessible.description: root.description
+    Accessible.focusable: true
 
     function focusInitial() {
         if (actionButton.visible) actionButton.forceActiveFocus();
@@ -42,6 +45,7 @@ FocusScope {
             id: titleLabel
             width: parent.width
             text: root.title
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.foreground
             horizontalAlignment: Text.AlignHCenter
@@ -54,6 +58,7 @@ FocusScope {
             width: parent.width
             visible: root.description.length > 0
             text: root.description
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.mutedForeground
             horizontalAlignment: Text.AlignHCenter

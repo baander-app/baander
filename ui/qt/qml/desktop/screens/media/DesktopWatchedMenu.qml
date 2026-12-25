@@ -62,6 +62,7 @@ Item {
     DesktopMenu {
         id: menuPopup
         objectName: "watchedMenu"
+        accessibleName: "Watched options"
         model: [
             { id: "watched", label: "Mark as watched", icon: "check" },
             { id: "unwatched", label: "Mark as unwatched", icon: "close" }

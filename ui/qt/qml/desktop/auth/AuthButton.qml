@@ -21,9 +21,15 @@ Rectangle {
     opacity: enabled ? 1.0 : 0.5
     activeFocusOnTab: true
 
-    Keys.onReturnPressed: if (enabled) root.clicked()
-    Keys.onEnterPressed: if (enabled) root.clicked()
-    Keys.onSpacePressed: if (enabled) root.clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: root.text
+    Accessible.onPressAction: if (root.enabled) root.clicked()
+
+    Keys.onPressed: event => {
+        if (!DesktopKeys.activates(event)) return
+        root.clicked()
+        event.accepted = true
+    }
 
     DesktopText {
         anchors.fill: parent
@@ -32,6 +38,7 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
         text: root.text
+        Accessible.ignored: true
         typeRole: DesktopTheme.text.body
         fontWeight: root.primary ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightMedium
         color: root.primary ? DesktopTheme.color.primaryForeground : DesktopTheme.color.foreground
@@ -45,4 +52,6 @@ Rectangle {
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: if (root.enabled) root.clicked()
     }
+
+    DesktopFocusRing { controlRadius: root.radius }
 }

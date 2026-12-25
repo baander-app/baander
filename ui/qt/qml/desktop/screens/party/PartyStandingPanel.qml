@@ -102,7 +102,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     PartySessionPanel {
         id: sessionPanel

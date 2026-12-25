@@ -25,6 +25,8 @@ Rectangle {
     border.width: list.activeFocus ? DesktopTheme.focus.ringWidth : 1
     border.color: list.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
 
+    onSelectedIdChanged: list.currentIndex = root.logs ? root.logs.indexOf(root.selectedId) : -1
+
     function select(index) {
         root.selected(root.logs.records[index])
         list.positionViewAtIndex(index, ListView.Contain)
@@ -75,7 +77,13 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         reuseItems: true
         model: root.logs
+        highlightFollowsCurrentItem: false
+        currentIndex: -1
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        Accessible.role: Accessible.List
+        Accessible.name: "Log messages"
+
         // The inspector takes its height from the list.
         onHeightChanged: {
             const selected = root.logs ? root.logs.indexOf(root.selectedId) : -1
@@ -83,21 +91,15 @@ Rectangle {
         }
 
         Keys.onPressed: event => {
-            const last = root.logs.count - 1
-            const current = root.logs.indexOf(root.selectedId)
-            let target = -1
             if (event.key === Qt.Key_Escape && root.selectedId.length > 0) {
                 event.accepted = true
                 root.closeRequested()
                 return
             }
-            if (event.key === Qt.Key_Down) target = Math.min(last, current + 1)
-            else if (event.key === Qt.Key_Up) target = Math.max(0, current - 1)
-            else if (event.key === Qt.Key_Home) target = 0
-            else if (event.key === Qt.Key_End) target = last
-            else return
+            const target = DesktopKeys.rowFor(event, root.logs.indexOf(root.selectedId), root.logs.count)
+            if (target < 0) return
             event.accepted = true
-            if (target >= 0 && target <= last) root.select(target)
+            root.select(target)
         }
 
         delegate: Rectangle {
@@ -115,6 +117,15 @@ Rectangle {
 
             width: list.width
             height: 30
+
+            Accessible.role: Accessible.ListItem
+            Accessible.name: [row.record.level, row.record.service || row.record.node, row.message, row.record.timestamp]
+                .filter(part => part).join(", ")
+            Accessible.focusable: true
+            Accessible.selectable: true
+            Accessible.selected: row.isSelected
+            Accessible.onPressAction: root.select(row.index)
+
             color: row.isSelected ? DesktopTheme.color.primary : "transparent"
 
             Rectangle {

@@ -40,6 +40,10 @@ FocusScope {
     height: implicitHeight
     activeFocusOnTab: true
 
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [root.seriesTitle, root.title, root.episodeLabel, root.resumeText].filter(part => part.length > 0).join(", ")
+    Accessible.onPressAction: root.activate()
+
     function activate() { videoMenu.play(); }
 
     Rectangle {
@@ -154,23 +158,14 @@ FocusScope {
         }
     }
 
-    Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            root.activate();
-            event.accepted = true;
-        }
+    Keys.onPressed: event => {
+        if (DesktopKeys.activates(event)) root.activate();
+        else if (DesktopKeys.opensMenu(event)) videoMenu.openAt(root, root.width / 2, root.width / 2);
+        else return;
+        event.accepted = true;
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -DesktopTheme.focus.ringOffset
-        z: 100
-        radius: DesktopTheme.focus.ringOffset + DesktopTheme.radius.md
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        visible: root.activeFocus
-    }
+    DesktopFocusRing {}
 
     DesktopVideoMenu {
         id: videoMenu

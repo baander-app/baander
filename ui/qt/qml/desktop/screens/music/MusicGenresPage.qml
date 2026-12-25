@@ -154,6 +154,10 @@ FocusScope {
                             height: 84
                             activeFocusOnTab: true
 
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: String(genre.name || genre.slug || "Unknown")
+                            Accessible.onPressAction: page.openGenre(genre)
+
                             Rectangle {
                                 anchors.fill: parent
                                 radius: DesktopTheme.radius.lg
@@ -184,11 +188,10 @@ FocusScope {
                                 }
                             }
 
-                            Keys.onPressed: function(event) {
-                                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                                    page.openGenre(genre);
-                                    event.accepted = true;
-                                }
+                            Keys.onPressed: event => {
+                                if (!DesktopKeys.activates(event)) return;
+                                page.openGenre(genre);
+                                event.accepted = true;
                             }
                         }
                     }
@@ -197,8 +200,9 @@ FocusScope {
         }
     }
 
-    Popup {
+    DesktopPopup {
         id: createDialog
+        accessibleName: "Create genre"
         objectName: "musicCreateGenreDialog"
         parent: page
         modal: true

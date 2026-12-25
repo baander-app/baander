@@ -400,7 +400,7 @@ and press.
 |-------|--------|
 | **Click** | Select — highlight row/card, show preview in context panel |
 | **Enter / Space** | Commit — play item or open full detail page |
-| **Right-click** | Native context menu (full action vocabulary) |
+| **Right-click, Menu key or Shift+F10** | Native context menu (full action vocabulary) |
 | **Drag** | Shortcut for common actions (add to playlist, reorder queue) |
 | **Keyboard** | Fully customizable, discoverable defaults |
 
@@ -412,7 +412,7 @@ Selection is a first-class concept. The selected item is:
 - Visually distinct (accent-colored left border or background tint, NOT full-row highlight)
 
 ### Context menus
-Right-click opens the context menu. Movie cards and rows also show a More button with the same actions for keyboard and touch.
+Right-click opens the context menu. In the Qt client the Menu key or Shift+F10 opens it for the focused item. Movie cards and rows also show a More button with the same actions for keyboard and touch.
 
 Each item type's menu is defined in its source. The song, album and artist menus live in
 `ui/web/src/features/catalog/components/menus/`. Movie and episode menus render through

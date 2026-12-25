@@ -1110,6 +1110,7 @@ FocusScope {
                                     text: String(modelData.label)
                                     size: "sm"
                                     variant: "ghost"
+                                    twoState: true
                                     checked: equalizerModel.visualizerMode === modeId
                                     onClicked: equalizerModel.setVisualizerMode(modeId)
                                 }
@@ -1203,6 +1204,7 @@ FocusScope {
                                 text: "Simple"
                                 size: "sm"
                                 variant: "ghost"
+                                twoState: true
                                 checked: equalizerModel.eqMode === "graphic"
                                 onClicked: equalizerModel.setEqMode("graphic")
                             }
@@ -1212,6 +1214,7 @@ FocusScope {
                                 text: "Parametric"
                                 size: "sm"
                                 variant: "ghost"
+                                twoState: true
                                 checked: equalizerModel.eqMode === "parametric"
                                 onClicked: equalizerModel.setEqMode("parametric")
                             }
@@ -1238,6 +1241,8 @@ FocusScope {
                             }
                             DesktopSlider {
                                 objectName: "equalizerPreampSlider"
+                                accessibleName: "Input preamp"
+                                valueText: equalizerModel.preampDb.toFixed(1) + " dB"
                                 width: Math.max(120, parent.width - 190)
                                 from: -24
                                 to: 24
@@ -1268,6 +1273,7 @@ FocusScope {
                                     text: presetName
                                     size: "sm"
                                     variant: "ghost"
+                                    twoState: true
                                     checked: equalizerModel.preset === presetName
                                     onClicked: equalizerModel.applyPreset(presetName)
                                 }
@@ -1310,6 +1316,8 @@ FocusScope {
 
                                             DesktopSlider {
                                                 objectName: "equalizerBandSlider-" + index
+                                                accessibleName: equalizerModel.bandLabels[index] + " Hz"
+                                                valueText: gain.toFixed(1) + " dB"
                                                 anchors.horizontalCenter: parent.horizontalCenter
                                                 width: 24
                                                 height: 112
@@ -1441,6 +1449,7 @@ FocusScope {
 
                                                 DesktopComboBox {
                                                     objectName: "equalizerFilterType-" + index
+                                                    accessibleName: "Type of filter " + (index + 1)
                                                     width: 118
                                                     height: 34
                                                     options: [
@@ -1589,6 +1598,8 @@ FocusScope {
                                     }
                                     DesktopSlider {
                                         objectName: "equalizerMasterGainSlider"
+                                        accessibleName: "Master gain"
+                                        valueText: equalizerModel.masterGain.toFixed(1) + " dB"
                                         width: Math.max(120, parent.width - 190)
                                         from: -12
                                         to: 12
@@ -1645,6 +1656,7 @@ FocusScope {
                                                 text: String(modelData.name) + " (" + String(modelData.value) + ")"
                                                 size: "sm"
                                                 variant: "ghost"
+                                                twoState: true
                                                 checked: Math.abs(equalizerModel.targetLufs - modelData.value) < 0.001
                                                 enabled: equalizerModel.normalizationEnabled
                                                 onClicked: root.setTargetLufsPreset(modelData.value)
@@ -1797,6 +1809,8 @@ FocusScope {
                                     DesktopText { text: "Threshold"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorThresholdSlider"
+                                        accessibleName: "Compressor threshold"
+                                        valueText: equalizerModel.compressorThreshold.toFixed(0) + " dB"
                                         width: Math.max(120, parent.width - 190)
                                         from: -50
                                         to: 0
@@ -1819,6 +1833,8 @@ FocusScope {
                                     DesktopText { text: "Ratio"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorRatioSlider"
+                                        accessibleName: "Compressor ratio"
+                                        valueText: equalizerModel.compressorRatio.toFixed(1) + " to 1"
                                         width: Math.max(120, parent.width - 190)
                                         from: 1
                                         to: 20
@@ -1841,6 +1857,8 @@ FocusScope {
                                     DesktopText { text: "Knee"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorKneeSlider"
+                                        accessibleName: "Compressor knee"
+                                        valueText: equalizerModel.compressorKnee.toFixed(0) + " dB"
                                         width: Math.max(120, parent.width - 190)
                                         from: 0
                                         to: 40
@@ -1863,6 +1881,8 @@ FocusScope {
                                     DesktopText { text: "Attack"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorAttackSlider"
+                                        accessibleName: "Compressor attack"
+                                        valueText: equalizerModel.compressorAttack.toFixed(1) + " milliseconds"
                                         width: Math.max(120, parent.width - 190)
                                         from: 0.1
                                         to: 100
@@ -1885,6 +1905,8 @@ FocusScope {
                                     DesktopText { text: "Release"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorReleaseSlider"
+                                        accessibleName: "Compressor release"
+                                        valueText: equalizerModel.compressorRelease.toFixed(0) + " milliseconds"
                                         width: Math.max(120, parent.width - 190)
                                         from: 10
                                         to: 1000
@@ -1921,6 +1943,7 @@ FocusScope {
                                             text: String(modelData)
                                             size: "sm"
                                             variant: "ghost"
+                                            twoState: true
                                             checked: equalizerModel.stereoMode === String(modelData)
                                             onClicked: equalizerModel.setStereoMode(String(modelData))
                                         }
@@ -1932,6 +1955,8 @@ FocusScope {
                                     DesktopText { text: "Width"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerStereoWidthSlider"
+                                        accessibleName: "Stereo width"
+                                        valueText: Math.round(equalizerModel.stereoWidth * 100) + " percent"
                                         width: Math.max(120, parent.width - 190)
                                         from: 0
                                         to: 2
@@ -1968,6 +1993,7 @@ FocusScope {
                                             text: String(modelData)
                                             size: "sm"
                                             variant: "ghost"
+                                            twoState: true
                                             checked: equalizerModel.crossfeedPreset === String(modelData)
                                             onClicked: equalizerModel.setCrossfeedPreset(String(modelData))
                                         }
@@ -2029,6 +2055,7 @@ FocusScope {
                                     text: "Capture slot A"
                                     size: "sm"
                                     variant: "outline"
+                                    twoState: true
                                     checked: equalizerModel.activeSlot === "A"
                                     onClicked: equalizerModel.captureSlot("A")
                                 }
@@ -2068,6 +2095,7 @@ FocusScope {
                                     text: "Capture slot B"
                                     size: "sm"
                                     variant: "outline"
+                                    twoState: true
                                     checked: equalizerModel.activeSlot === "B"
                                     onClicked: equalizerModel.captureSlot("B")
                                 }
@@ -2241,6 +2269,7 @@ FocusScope {
                                 }
                                 DesktopComboBox {
                                     objectName: "equalizerNewProfileIconBox"
+                                    accessibleName: "Icon of the new profile"
                                     width: 180
                                     options: equalizerModel.profileIcons.map(function(icon) {
                                         return { label: equalizerModel.profileIconLabels[icon] + " — " + icon, value: icon };
@@ -2345,6 +2374,7 @@ FocusScope {
                                                 text: "Use"
                                                 size: "sm"
                                                 variant: "outline"
+                                                twoState: true
                                                 checked: equalizerModel.activeProfileId === modelData.publicId
                                                 enabled: !equalizerModel.profilesBusy
                                                 onClicked: root.activateProfile(modelData.publicId)
@@ -2403,6 +2433,7 @@ FocusScope {
                                             }
                                             DesktopComboBox {
                                                 objectName: "equalizerEditProfileIconBox"
+                                                accessibleName: "Icon of the profile"
                                                 width: 180
                                                 options: equalizerModel.profileIcons.map(function(icon) {
                                                     return { label: equalizerModel.profileIconLabels[icon] + " — " + icon, value: icon };
@@ -2804,6 +2835,8 @@ FocusScope {
                             }
                             DesktopSlider {
                                 objectName: "equalizerVolumeSlider"
+                                accessibleName: "Volume"
+                                valueText: Math.round(root.playback.volume * 100) + " percent"
                                 width: Math.max(120, parent.width - 190)
                                 from: 0
                                 to: 1
@@ -2949,6 +2982,7 @@ FocusScope {
                         text: "Bånder JSON"
                         size: "sm"
                         variant: "ghost"
+                        twoState: true
                         checked: root.exportFormat === "baander"
                         onClicked: root.setExportFormat("baander")
                     }
@@ -2957,6 +2991,7 @@ FocusScope {
                         text: "Correction text"
                         size: "sm"
                         variant: "ghost"
+                        twoState: true
                         checked: root.exportFormat === "apo"
                         onClicked: root.setExportFormat("apo")
                     }

@@ -433,6 +433,7 @@ Column {
             DesktopComboBox {
                 id: languageCombo
                 objectName: "settingsLanguageCombo"
+                accessibleName: "Language"
                 width: Math.min(320, parent.width)
                 options: root.languageOptions
                 value: root.languageValue

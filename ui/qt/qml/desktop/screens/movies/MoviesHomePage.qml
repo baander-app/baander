@@ -46,7 +46,6 @@ FocusScope {
     readonly property alias addDialog: addDialogItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }
@@ -193,6 +192,12 @@ FocusScope {
 
                 /** The artwork stands above the copy where both side by side leave too little width. */
                 readonly property bool stacked: width < 700
+
+                Keys.onPressed: event => {
+                    if (!DesktopKeys.opensMenu(event)) return;
+                    featuredMenu.openAt(featuredCardItem, featuredCardItem.width / 2, featuredCardItem.height / 2);
+                    event.accepted = true;
+                }
 
                 MouseArea {
                     anchors.fill: parent

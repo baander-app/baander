@@ -230,8 +230,12 @@ TestCase {
         tryVerify(() => f.page.stationsList.itemAtIndex(1) !== null);
         const second = f.page.stationsList.itemAtIndex(1);
         compare(second.starButton.text, "Star station");
+        compare(second.starButton.checked, false);
+        compare(second.starButton.tooltip, "Star station");
         second.starButton.activate();
-        tryCompare(second.starButton, "text", "Unstar station");
+        tryCompare(second.starButton, "checked", true);
+        compare(second.starButton.tooltip, "Unstar station");
+        compare(second.starButton.text, "Star station");
         compare(f.api.made("POST", "/api/radio/starred")[0].input, { stationId: "st-2" });
         f.page.selectTab("starred");
         tryCompare(f.page.starredList, "count", 2);

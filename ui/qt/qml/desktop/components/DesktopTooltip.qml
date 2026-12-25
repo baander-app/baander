@@ -65,6 +65,7 @@ Item {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, root.availableWidth)
             text: root.text
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.popoverForeground
             wrapMode: Text.Wrap

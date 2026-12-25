@@ -96,6 +96,7 @@ Rectangle {
 
         DesktopMenu {
             id: menuPopup
+            accessibleName: "Menu"
             model: root.menu !== null ? root.menu.entries : []
             onTriggered: function(id) { root.menu.trigger(id) }
         }

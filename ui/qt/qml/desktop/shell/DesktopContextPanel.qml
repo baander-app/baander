@@ -4,10 +4,14 @@ import Baander.Desktop.Components
 
 /**
  * Collapsible right context panel with Now Playing, Queue, Details and Lyrics tabs, driven by
- * DesktopPlaybackState from the shared AppController. Its left edge drags to resize it.
+ * DesktopPlaybackState from the shared AppController. Its left edge drags to resize it, and with the focus on
+ * that edge Left and Right do.
  */
 Rectangle {
     id: root
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Context panel"
+
     property var controller: null
     property var client: null
     property bool isAdmin: false
@@ -281,6 +285,17 @@ Rectangle {
         property real pressedX: 0
         property int pressedWidth: 0
 
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Splitter
+        Accessible.name: "Width of the panel"
+
+        Keys.onPressed: event => {
+            if (DesktopKeys.modified(event) || event.key !== Qt.Key_Left && event.key !== Qt.Key_Right) return;
+            root.panelWidth = root.fitWidth(root.width + (event.key === Qt.Key_Left ? 24 : -24));
+            root.resized(root.panelWidth);
+            event.accepted = true;
+        }
+
         onPressed: mouse => {
             resizeHandle.pressedX = resizeHandle.mapToGlobal(mouse.x, 0).x;
             resizeHandle.pressedWidth = root.width;
@@ -295,8 +310,8 @@ Rectangle {
         Rectangle {
             width: 4
             height: parent.height
-            visible: resizeHandle.containsMouse || resizeHandle.pressed
-            color: Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
+            visible: resizeHandle.containsMouse || resizeHandle.pressed || resizeHandle.activeFocus
+            color: resizeHandle.activeFocus ? DesktopTheme.focus.ringColor : Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
                            DesktopTheme.color.primary.b, 0.2)
         }
     }

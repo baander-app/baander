@@ -83,8 +83,10 @@ DesktopIconButton {
         alignment: Text.AlignLeft
     }
 
-    Popup {
+    DesktopPopup {
         id: menu
+        accessibleName: "Playback destination"
+        accessibleRole: Accessible.PopupMenu
         objectName: "playbackDestinationMenu"
         width: 300
         padding: 4

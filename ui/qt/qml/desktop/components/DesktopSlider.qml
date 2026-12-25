@@ -16,6 +16,10 @@ Item {
     property real stepSize: 1
     property int orientation: Qt.Horizontal
     property bool live: false
+    /** Says what the slider sets, since no label belongs to it. */
+    property string accessibleName: ""
+    /** The value in words where the number alone says too little, such as a time. */
+    property string valueText: ""
 
     readonly property alias pressed: control.pressed
     readonly property alias hovered: control.hovered
@@ -47,6 +51,8 @@ Item {
         stepSize: root.stepSize
         orientation: root.orientation
         enabled: root.enabled
+        Accessible.name: root.accessibleName
+        Accessible.description: root.valueText
         onMoved: {
             root.moved(value)
             if (root.live || !pressed) {
@@ -106,6 +112,11 @@ Item {
             border.width: 1
             border.color: DesktopTheme.color.ring
             opacity: root.enabled ? 1.0 : 0.5
+
+            DesktopFocusRing {
+                controlRadius: parent.radius
+                visible: control.visualFocus
+            }
         }
     }
 }

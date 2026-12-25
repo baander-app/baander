@@ -31,6 +31,11 @@ Item {
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
     }
 
+    FocusReveal {
+        view: list
+        margin: DesktopTheme.focus.ringOffset + DesktopTheme.focus.ringWidth
+    }
+
     DesktopEmptyState {
         anchors.centerIn: parent
         width: Math.min(parent.width, 360)

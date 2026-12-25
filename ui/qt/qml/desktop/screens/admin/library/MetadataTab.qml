@@ -471,6 +471,7 @@ FocusScope {
 
                                     DesktopSwitch {
                                         objectName: "metadataProviderSwitch-" + String(provider.id || "")
+                                        accessibleName: String(provider.name || provider.id || "")
                                         visible: root.canManageProviders
                                         checked: provider.enabled === true
                                         enabled: !root.providerBusy

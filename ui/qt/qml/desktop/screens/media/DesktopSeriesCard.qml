@@ -24,6 +24,10 @@ FocusScope {
     height: implicitHeight
     activeFocusOnTab: true
 
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [root.seriesName, root.metaText].filter(part => part.length > 0).join(", ")
+    Accessible.onPressAction: root.activate()
+
     function openDetail() {
         if (root.seriesId.length === 0) return;
         if (root.router && typeof root.router.navigate === "function") {
@@ -44,11 +48,10 @@ FocusScope {
         }
     }
 
-    Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            root.openDetail();
-            event.accepted = true;
-        }
+    Keys.onPressed: event => {
+        if (!DesktopKeys.activates(event)) return;
+        root.openDetail();
+        event.accepted = true;
     }
 
     Rectangle {
@@ -102,14 +105,5 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -DesktopTheme.focus.ringOffset
-        z: 100
-        radius: DesktopTheme.radius.lg + DesktopTheme.focus.ringOffset
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        visible: root.activeFocus
-    }
+    DesktopFocusRing { controlRadius: DesktopTheme.radius.lg }
 }

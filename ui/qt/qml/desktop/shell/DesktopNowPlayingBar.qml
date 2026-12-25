@@ -12,6 +12,9 @@ import Baander.Desktop.Screens
  */
 Rectangle {
     id: root
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Now playing"
+
     property var controller: null
     property var client: null
     /** PartyPresence of the shell. */
@@ -121,6 +124,7 @@ Rectangle {
                     accessibleName: "Shuffle"
                     size: "icon"
                     variant: "ghost"
+                    twoState: true
                     checked: playback.shuffle
                     enabled: !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: playback.toggleShuffle()
@@ -141,6 +145,7 @@ Rectangle {
                 DesktopButton {
                     id: playPauseButton
                     objectName: "desktopPlayPauseButton"
+                    text: playback.playing ? "Pause" : "Play"
                     iconOnly: true
                     iconName: playback.playing ? "pause" : "play"
                     variant: "secondary"
@@ -176,6 +181,7 @@ Rectangle {
                     accessibleName: "Repeat"
                     size: "icon"
                     variant: "ghost"
+                    twoState: true
                     checked: playback.repeat !== "off"
                     enabled: !playback.videoActive && !playback.remoteVideo && !playback.radio
                     onClicked: playback.toggleRepeat()
@@ -269,6 +275,8 @@ Rectangle {
                             DesktopSlider {
                                 id: progressSlider
                                 objectName: "nowPlayingProgress"
+                                accessibleName: "Position"
+                                valueText: playback.formatTime(playback.position) + " of " + playback.formatTime(playback.duration)
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 18
                                 from: 0
@@ -336,6 +344,8 @@ Rectangle {
                 DesktopSlider {
                     id: volumeSlider
                     objectName: "desktopVolumeSlider"
+                    accessibleName: "Volume"
+                    valueText: Math.round(playback.volume * 100) + " percent"
                     anchors.verticalCenter: parent.verticalCenter
                     width: 80
                     height: 20
@@ -374,6 +384,8 @@ Rectangle {
                     size: "icon"
                     variant: "ghost"
                     checked: playback.remote
+                    // It opens a menu, and its tooltip says where playback is.
+                    twoState: false
                     session: playback.session
                 }
 
@@ -385,6 +397,7 @@ Rectangle {
                     tooltip: "Queue"
                     size: "icon"
                     variant: "ghost"
+                    twoState: true
                     checked: root.openTab === "queue"
                     onClicked: root.queueRequested()
                 }
@@ -397,6 +410,7 @@ Rectangle {
                     tooltip: "Lyrics"
                     size: "icon"
                     variant: "ghost"
+                    twoState: true
                     checked: root.openTab === "lyrics"
                     onClicked: root.lyricsRequested()
                 }
@@ -409,6 +423,7 @@ Rectangle {
                     tooltip: "Now playing panel"
                     size: "icon"
                     variant: "ghost"
+                    twoState: true
                     checked: root.openTab === "nowPlaying" || root.openTab === "details"
                     onClicked: root.contextToggleRequested()
                 }

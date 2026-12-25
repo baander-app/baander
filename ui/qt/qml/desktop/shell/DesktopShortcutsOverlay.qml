@@ -17,11 +17,22 @@ FocusScope {
     enabled: open
     z: 2000
 
+    Accessible.role: Accessible.Dialog
+    Accessible.name: "Keyboard shortcuts"
+    Accessible.focusable: true
+
     function requestClose() { root.closeRequested(); }
+
+    TabFence {
+        scope: root
+        active: root.open
+    }
 
     component KeyCaps: Row {
         id: caps
         property string combination: ""
+        Accessible.role: Accessible.StaticText
+        Accessible.name: caps.combination
         spacing: 3
 
         Repeater {
@@ -36,6 +47,7 @@ FocusScope {
 
                 DesktopText {
                     id: cap
+                    Accessible.ignored: true
                     anchors.centerIn: parent
                     text: modelData
                     typeRole: DesktopTheme.text.caption

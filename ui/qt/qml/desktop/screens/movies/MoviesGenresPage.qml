@@ -29,7 +29,6 @@ FocusScope {
     readonly property alias nextButton: nextButtonItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }
@@ -124,6 +123,7 @@ FocusScope {
                         width: 210
                         height: 108
                         positionKey: genre.slug
+                        accessibleName: String(genre.name || genre.slug) + ", " + genre.countText
                         onActivated: root.openGenre(genre)
 
                         Column {

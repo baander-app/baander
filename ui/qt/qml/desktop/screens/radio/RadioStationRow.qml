@@ -92,7 +92,9 @@ Rectangle {
             size: "iconSm"
             iconName: "star"
             tooltip: root.starred ? "Unstar station" : "Star station"
+            accessibleName: "Star station"
             variant: "ghost"
+            twoState: true
             checked: root.starred
             onClicked: root.starToggleRequested()
         }

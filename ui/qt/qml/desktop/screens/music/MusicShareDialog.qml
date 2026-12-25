@@ -5,8 +5,9 @@ import Baander.Desktop.Components
 import Baander.Typography
 
 /** Owner sharing controls for a playlist: collaborative toggle, collaborators, add/remove. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Share playlist"
     objectName: "musicShareDialog"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var playlist: ({})
@@ -117,6 +118,7 @@ Popup {
             DesktopSwitch {
                 id: collaborativeSwitch
                 objectName: "musicShareCollaborativeSwitch"
+                accessibleName: "Let collaborators edit"
                 checked: root.playlist.isCollaborative === true
                 enabled: !root.busy
                 onToggled: function(checked) { root.updateCollaborative(checked); }

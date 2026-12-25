@@ -27,7 +27,6 @@ FocusScope {
     signal actionRequested()
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {

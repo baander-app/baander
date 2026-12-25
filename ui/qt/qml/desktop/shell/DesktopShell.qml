@@ -330,7 +330,7 @@ FocusScope {
     /** Leaves the arrow keys to a focused control, which the user may expect to react to them. */
     function changeVolumeFromPage(step) {
         const focused = root.Window.activeFocusItem;
-        if (focused.visible && focused.activeFocusOnTab && focused !== routeView.currentScreen) return false;
+        if (focused.visible && focused.activeFocusOnTab) return false;
         root.changeVolume(step);
     }
 

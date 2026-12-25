@@ -11,6 +11,19 @@ DesktopText {
     color: DesktopTheme.color.accentText
     horizontalAlignment: alignCenter ? Text.AlignHCenter : Text.AlignLeft
     width: alignCenter && parent ? parent.width : implicitWidth
+    activeFocusOnTab: true
+
+    Accessible.role: Accessible.Link
+    Accessible.onPressAction: root.clicked()
+
+    Keys.onPressed: event => {
+        if (!DesktopKeys.activates(event)) return
+        root.clicked()
+        event.accepted = true
+    }
+
+    DesktopFocusRing { controlRadius: DesktopTheme.radius.sm }
+
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true

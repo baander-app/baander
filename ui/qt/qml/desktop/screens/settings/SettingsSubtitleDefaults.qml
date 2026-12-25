@@ -149,6 +149,7 @@ Column {
             DesktopComboBox {
                 id: modeCombo
                 objectName: "settingsSubtitleMode"
+                accessibleName: "Subtitle preference"
                 width: Math.min(320, parent.width)
                 options: root.modeOptions
                 value: root.mode

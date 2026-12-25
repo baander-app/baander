@@ -312,6 +312,7 @@ TestCase {
         verify(shell.notificationsPanel !== null)
         verify(!shell.notificationsPanel.visible)
 
+        shell.sidebar.notificationsButton.forceActiveFocus()
         shell.sidebar.notificationsButton.activate()
         wait(0)
         compare(shell.notificationCenter.panelOpen, true)
@@ -328,6 +329,13 @@ TestCase {
         wait(0)
         compare(shell.notificationCenter.panelOpen, false)
         verify(!shell.notificationsPanel.visible)
+        verify(shell.sidebar.notificationsButton.activeFocus)
+
+        shell.sidebar.notificationsButton.activate()
+        tryVerify(() => shell.notificationsPanel.activeFocus)
+        keyClick(Qt.Key_Escape)
+        verify(!shell.notificationCenter.panelOpen)
+        verify(shell.sidebar.notificationsButton.activeFocus)
     }
 
     Component {

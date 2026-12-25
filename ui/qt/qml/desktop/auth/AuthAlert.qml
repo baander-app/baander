@@ -7,6 +7,17 @@ Rectangle {
     property string text: ""
     property string tone: "error"
     visible: text.length > 0
+
+    Accessible.role: Accessible.AlertMessage
+    Accessible.name: root.text
+    onVisibleChanged: Qt.callLater(root.announce)
+    onTextChanged: Qt.callLater(root.announce)
+
+    /** Once, although the text and the visibility change together. */
+    function announce() {
+        if (root.visible) root.Accessible.announce(root.text, root.tone === "error" ? Accessible.Assertive : Accessible.Polite)
+    }
+
     width: parent ? parent.width : 0
     height: visible ? alertText.implicitHeight + 20 : 0
     radius: DesktopTheme.radius.sm
@@ -30,6 +41,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.margins: 10
         text: root.text
+        Accessible.ignored: true
         typeRole: DesktopTheme.text.bodySm
         color: root.tone === "error" ? DesktopTheme.color.destructive : DesktopTheme.color.foreground
         wrapMode: Text.WordWrap

@@ -78,6 +78,7 @@ FocusScope {
             DesktopComboBox {
                 id: librarySelector
                 objectName: "duplicatesLibrarySelector"
+                accessibleName: "Library"
                 visible: root.albumId.length === 0
                 width: 260
                 options: root.libraries.map(library => ({ label: String(library.name || ""), value: String(library.publicId) }))

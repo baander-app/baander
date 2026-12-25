@@ -254,6 +254,7 @@ OpsPage {
         DesktopComboBox {
             id: levelField
             objectName: "logsLevel"
+            accessibleName: "Level"
             width: 130
             options: [{ label: "All levels", value: "" }].concat(
                 ["debug", "info", "notice", "warning", "error", "critical", "alert", "emergency"]
@@ -278,6 +279,7 @@ OpsPage {
         DesktopComboBox {
             id: rangeField
             objectName: "logsTimeRange"
+            accessibleName: "Time range"
             width: 130
             value: "all"
             options: root.ranges

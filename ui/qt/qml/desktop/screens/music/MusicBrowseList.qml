@@ -86,6 +86,7 @@ FocusScope {
         DesktopComboBox {
             id: sortCombo
             objectName: "musicBrowseListSort"
+            accessibleName: "Sort by"
             width: 160
             options: columns.all.filter(column => column.sortField)
                 .map(column => ({ label: column.label, value: column.sortField }))
@@ -96,6 +97,7 @@ FocusScope {
         DesktopComboBox {
             id: orderCombo
             objectName: "musicBrowseListOrder"
+            accessibleName: "Order"
             width: 150
             options: [{ label: "Ascending", value: "asc" }, { label: "Descending", value: "desc" }]
             value: root.sortOrder

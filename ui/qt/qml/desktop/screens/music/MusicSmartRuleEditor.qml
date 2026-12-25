@@ -153,6 +153,7 @@ Column {
 
                     DesktopComboBox {
                         objectName: "musicSmartField-" + ruleIndex
+                        accessibleName: "Field of rule " + (ruleIndex + 1)
                         width: 122
                         options: root.choices.fields
                         value: String(rule.field || "genre")
@@ -162,6 +163,7 @@ Column {
 
                     DesktopComboBox {
                         objectName: "musicSmartOperator-" + ruleIndex
+                        accessibleName: "Condition of rule " + (ruleIndex + 1)
                         width: 142
                         options: root.choices.operators
                         value: String(rule.operator || "equals")

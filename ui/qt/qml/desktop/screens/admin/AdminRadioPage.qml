@@ -113,6 +113,7 @@ OpsPage {
                 DesktopComboBox {
                     id: countryField
                     objectName: "radioCountryFilter"
+                    accessibleName: "Country"
                     width: Math.min(220, parent.width)
                     options: root.countryOptions
                     value: root.countryFilter

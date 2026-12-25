@@ -49,7 +49,6 @@ FocusScope {
     readonly property alias nextButton: nextButtonItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function queryParam(name, fallback) {

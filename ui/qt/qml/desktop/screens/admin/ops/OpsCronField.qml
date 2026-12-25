@@ -68,6 +68,7 @@ Column {
                 text: modelData.label
                 size: "sm"
                 variant: "outline"
+                twoState: true
                 checked: root.text === modelData.expression
                 onClicked: root.text = modelData.expression
             }

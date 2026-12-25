@@ -28,7 +28,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     ClientRead { id: statsRead; client: root.client; name: "adminMedia.storage" }
     ClientActions { id: actions; client: root.client }

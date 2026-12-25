@@ -637,6 +637,7 @@ FocusScope {
                 DesktopComboBox {
                     id: roleFilterCombo
                     objectName: "userRoleFilter"
+                    accessibleName: "Role"
                     width: Math.min(170, parent.width)
                     options: [
                         { label: "All Roles", value: "" },
@@ -651,6 +652,7 @@ FocusScope {
                 DesktopComboBox {
                     id: statusFilterCombo
                     objectName: "userStatusFilter"
+                    accessibleName: "Status"
                     width: Math.min(170, parent.width)
                     options: [
                         { label: "All Status", value: "" },
@@ -1083,6 +1085,7 @@ FocusScope {
 
                     DesktopTextField {
                         objectName: "guestSetupUrlField"
+                        accessibleName: "Setup link"
                         width: parent.width
                         readOnly: true
                         text: root.guestSetupLink ? String(root.guestSetupLink.setupUrl || "") : ""
@@ -1658,6 +1661,7 @@ FocusScope {
 
                     DesktopTextField {
                         objectName: "newSetupLinkUrlField"
+                        accessibleName: "Setup link"
                         width: parent.width
                         readOnly: true
                         text: root.setupLinkResult ? String(root.setupLinkResult.setupUrl || "") : ""
@@ -1845,6 +1849,7 @@ FocusScope {
                                 DesktopSwitch {
                                     visible: setting.type === "boolean"
                                     objectName: "userSettingSwitch-" + String(setting.key)
+                                    accessibleName: String(setting.label || setting.key)
                                     text: setting.value === true ? "On" : "Off"
                                     checked: setting.value === true
                                     enabled: root.settingsBusyKey.length === 0
@@ -1854,6 +1859,7 @@ FocusScope {
                                 DesktopComboBox {
                                     visible: setting.type === "enum"
                                     objectName: "userSettingEnum-" + String(setting.key)
+                                    accessibleName: String(setting.label || setting.key)
                                     width: parent.width
                                     options: {
                                         const items = [];
@@ -1874,6 +1880,7 @@ FocusScope {
 
                                     DesktopTextField {
                                         objectName: "userSettingTextField-" + String(setting.key)
+                                        accessibleName: String(setting.label || setting.key)
                                         width: 270
                                         text: root.draftOf(setting)
                                         enabled: root.settingsBusyKey.length === 0

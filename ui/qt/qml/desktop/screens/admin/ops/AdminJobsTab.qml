@@ -51,7 +51,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     OpsFormat { id: fmt }
 
@@ -326,6 +325,7 @@ FocusScope {
                         DesktopComboBox {
                             id: statusField
                             objectName: "jobsStatusFilter"
+                            accessibleName: "Status"
                             width: Math.min(130, parent.width)
                             options: [
                                 { label: "All statuses", value: "" },

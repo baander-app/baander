@@ -280,6 +280,72 @@ TestCase {
         verify(musicItems.indexOf("/music/radio") >= 0);
     }
 
+    ScreenReader { id: reader }
+
+    /** What Tab reaches in the shell, starting at the page. */
+    function tabStops(shell) {
+        const window = testCase.Window.window;
+        const stops = [];
+        let next = shell.routeView.currentScreen.nextItemInFocusChain();
+        while (stops.indexOf(next) < 0 && stops.length < 500) {
+            stops.push(next);
+            next = next.nextItemInFocusChain();
+        }
+        return stops.map(stop => {
+            stop.forceActiveFocus(Qt.TabFocusReason);
+            return window.activeFocusItem;
+        });
+    }
+
+    function test_every_page_has_a_name_and_so_does_every_control_that_tab_reaches() {
+        const shell = createShell().shell;
+        const unnamed = [];
+        for (const route of shell.routeView.routes) {
+            shell.navigate(route.pattern.replace(/:[A-Za-z]+/g, "sample"));
+            wait(0);
+            tryCompare(shell.routeView.currentScreen, "routeName", route.name);
+            const page = reader.read(shell.routeView.currentScreen);
+            compare(page.role, "Pane", route.name);
+            compare(page.name, route.title);
+            for (const item of tabStops(shell)) {
+                const heard = reader.read(item);
+                if (heard.role === "NoRole" || (heard.name || heard.description).length === 0) unnamed.push(route.name + ": " + (item.objectName || item));
+            }
+        }
+        compare(unnamed.filter((entry, index) => unnamed.indexOf(entry) === index).join("\n"), "");
+    }
+
+    function test_tab_goes_on_from_the_page_that_has_opened() {
+        const window = testCase.Window.window;
+        const openPage = () => {
+            const view = createShell().shell;
+            view.navigate("/settings");
+            tryVerify(() => view.routeView.currentScreen !== null && window.activeFocusItem === view.routeView.currentScreen);
+            return view.routeView.currentScreen;
+        };
+        let page = openPage();
+        keyClick(Qt.Key_Tab);
+        verify(page.activeFocus && window.activeFocusItem !== page);
+        const first = window.activeFocusItem.objectName;
+
+        page = openPage();
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(!page.activeFocus);
+        keyClick(Qt.Key_Tab);
+        verify(page.activeFocus);
+        compare(window.activeFocusItem.objectName, first);
+    }
+
+    function test_the_collapsed_sidebar_keeps_the_names_of_its_entries() {
+        const shell = createShell().shell;
+        const names = () => tabStops(shell).filter(stop => stop.objectName.startsWith("desktopNavItem-")).map(stop => reader.read(stop).name);
+        const wide = names();
+        verify(wide.length > 0 && wide.every(name => name.length > 0));
+        shell.toggleSidebar();
+        tryCompare(shell.sidebar, "collapsed", true);
+        compare(names(), wide);
+    }
+
     function test_the_sidebar_lists_the_tv_libraries_beside_the_saved_sections() {
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
             controller: createTemporaryObject(fakeControllerComponent, testCase),

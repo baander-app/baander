@@ -6,6 +6,7 @@ FocusScope {
     id: root
     property bool checked: false
     property string text: ""
+    /** Names a box whose label stands elsewhere, or says more than the label does. */
     property string accessibleName: ""
     readonly property alias label: labelText
 
@@ -14,6 +15,13 @@ FocusScope {
     implicitWidth: 16 + 8 + labelText.implicitWidth
     implicitHeight: Math.max(20, labelText.implicitHeight)
     activeFocusOnTab: true
+
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: root.accessibleName.length > 0 ? root.accessibleName : root.text
+    Accessible.checkable: true
+    Accessible.checked: root.checked
+    Accessible.onPressAction: root.toggle()
+    Accessible.onToggleAction: root.toggle()
 
     function toggle() {
         if (!root.enabled) return
@@ -54,6 +62,7 @@ FocusScope {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: root.text
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.bodySm
             color: root.enabled ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
             elide: Text.ElideRight
@@ -71,21 +80,11 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -DesktopTheme.focus.ringOffset
-        z: 1000
-        radius: DesktopTheme.radius.sm
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        visible: root.activeFocus
-    }
+    DesktopFocusRing { controlRadius: DesktopTheme.radius.sm }
 
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.toggle()
-            event.accepted = true
-        }
+        if (!DesktopKeys.activates(event)) return
+        root.toggle()
+        event.accepted = true
     }
 }

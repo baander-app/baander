@@ -45,6 +45,8 @@ Rectangle {
     AdminSpanFormat { id: spanFormat }
     DesktopRowModel { id: rowModel; keyField: "key"; items: root.visibleRows }
 
+    onCursorKeyChanged: list.currentIndex = root.indexOf(root.cursorKey)
+
     function indexOf(key) { return root.visibleRows.findIndex(row => row.key === key) }
 
     function moveTo(index) {
@@ -126,8 +128,14 @@ Rectangle {
         activeFocusOnTab: true
         keyNavigationEnabled: false
         boundsBehavior: Flickable.StopAtBounds
+        highlightFollowsCurrentItem: false
+        currentIndex: -1
         model: rowModel
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        Accessible.role: Accessible.Tree
+        Accessible.name: "Spans"
+
         // The inspector takes its height from the list.
         onHeightChanged: {
             const selected = root.indexOf(root.selectedKey)
@@ -179,8 +187,25 @@ Rectangle {
             readonly property bool failed: row.span.isError
             readonly property bool selected: row.key === root.selectedKey
             readonly property color barColor: spanFormat.color(row.span)
+
+            function choose() {
+                list.forceActiveFocus()
+                root.cursorKey = rowItem.row.key
+                root.activated(rowItem.row.span)
+            }
+
             width: list.width
             height: 34
+
+            Accessible.role: Accessible.TreeItem
+            Accessible.name: spanName.text + ", " + rowItem.row.span.durationText
+            Accessible.focusable: true
+            Accessible.selectable: true
+            Accessible.selected: rowItem.selected
+            Accessible.expandable: toggle.visible
+            Accessible.expanded: toggle.visible && !root.collapsed[rowItem.row.key]
+            Accessible.onPressAction: rowItem.choose()
+
             color: selected ? DesktopTheme.color.selected
                 : (row.key === root.cursorKey && list.activeFocus ? DesktopTheme.color.hover : "transparent")
 
@@ -194,11 +219,7 @@ Rectangle {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: {
-                    list.forceActiveFocus()
-                    root.cursorKey = rowItem.row.key
-                    root.activated(rowItem.row.span)
-                }
+                onClicked: rowItem.choose()
             }
 
             Item {
@@ -230,6 +251,7 @@ Rectangle {
                     color: rowItem.barColor
                 }
                 DesktopText {
+                    id: spanName
                     anchors.left: mark.right
                     anchors.leftMargin: 8
                     anchors.right: parent.right

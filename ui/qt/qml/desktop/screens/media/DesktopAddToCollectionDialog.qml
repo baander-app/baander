@@ -4,8 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /** Chooses one of the member's personal movie collections and adds the movie to it. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Add to collection"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string movieId: ""
     property string movieTitle: ""

@@ -35,6 +35,7 @@ Item {
 
     DesktopMenu {
         id: menu
+        accessibleName: root.label
         model: root.model
         width: Math.max(root.width, root.menuWidth)
         onTriggered: function(id) { root.triggered(id) }

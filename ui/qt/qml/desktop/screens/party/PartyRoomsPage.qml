@@ -113,7 +113,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     ClientRead {
         id: roomsRead

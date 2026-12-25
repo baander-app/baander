@@ -4,9 +4,10 @@ import Baander.DesktopTheme
 /**
  * Web-like button. Properties: `text`, `variant` (primary, secondary, ghost, outline,
  * destructive, link), `size` (sm, md, lg, iconSm, icon, iconXs, iconLg), `iconName`,
- * `iconOnly`, `checkable`/`checked`, `enabled`; signals `clicked()` and `activated()`.
+ * `iconOnly`, `checkable`/`checked`, `enabled`; signals `clicked()` and `activated()`. `text` names an icon-only button too.
  * `checked` marks a control that is on, chosen or open: the selected fill and an accent icon, and on an icon-only
- * button also a dot, because the neutral accent has no hue to tell the states apart.
+ * button also a dot, because the neutral accent has no hue to tell the states apart. `twoState` announces the state
+ * while it is off as well, so a button that binds `checked` sets it.
  */
 FocusScope {
     id: root
@@ -17,6 +18,7 @@ FocusScope {
     property bool iconOnly: false
     property bool checkable: false
     property bool checked: false
+    property bool twoState: root.checkable
     property int alignment: Text.AlignHCenter
     property int horizontalPaddingOverride: -1
     property QtObject typeRoleOverride: null
@@ -106,6 +108,13 @@ FocusScope {
     signal activated()
     signal contextMenuRequested(real x, real y)
 
+    Accessible.role: Accessible.Button
+    Accessible.name: root.text
+    Accessible.checkable: root.twoState
+    Accessible.checked: root.twoState && root.checked
+    Accessible.onPressAction: root.activate()
+    Accessible.onToggleAction: root.activate()
+
     function activate() {
         if (!root.enabled) return
         if (root.checkable) root.checked = !root.checked
@@ -160,6 +169,7 @@ FocusScope {
                 contentRow.groupWidth - (iconItem.visible ? iconItem.width + root.iconGap : 0)))
             visible: !root.iconOnly && root.text.length > 0
             text: root.text
+            Accessible.ignored: true
             typeRole: root.typeRole
             fontWeight: root.labelWeight
             color: root.foregroundColor
@@ -203,24 +213,14 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        id: focusRing
-        anchors.fill: parent
-        anchors.margins: -DesktopTheme.focus.ringOffset
-        z: 1000
-        radius: DesktopTheme.radius.md + DesktopTheme.focus.ringOffset
-        color: "transparent"
-        border.color: DesktopTheme.focus.ringColor
-        border.width: DesktopTheme.focus.ringWidth
-        visible: root.activeFocus
-    }
+    DesktopFocusRing { id: focusRing }
 
     // A button that hides while it has focus, such as Retry, still receives the keys.
     Keys.enabled: root.visible
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            root.activate()
-            event.accepted = true
-        }
+        if (DesktopKeys.activates(event)) root.activate()
+        else if (root.rightClickEnabled && DesktopKeys.opensMenu(event)) root.contextMenuRequested(0, root.height)
+        else return
+        event.accepted = true
     }
 }

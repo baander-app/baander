@@ -214,6 +214,7 @@ Item {
     DesktopMenu {
         id: menuPopup
         objectName: "videoMenu"
+        accessibleName: root.title
         width: 220
         model: root.entries
         onTriggered: function(id) { root.trigger(id); }

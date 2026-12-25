@@ -14,6 +14,8 @@ FocusScope {
     property real panelMaxHeight: 440
 
     readonly property bool open: root.center ? root.center.panelOpen : false
+    /** Has the focus again after the panel closes. */
+    property Item opener: null
 
     readonly property alias panel: panel
     readonly property alias closeButton: closeButton
@@ -34,6 +36,25 @@ FocusScope {
     visible: root.open
     enabled: root.open
     z: 1800
+
+    Accessible.role: Accessible.Dialog
+    Accessible.name: "Notifications"
+    Accessible.focusable: true
+
+    TabFence {
+        scope: root
+        active: root.open
+    }
+
+    onOpenChanged: {
+        if (root.open) {
+            root.opener = root.Window.activeFocusItem
+            // An item takes no focus until `enabled` has followed `open`.
+            Qt.callLater(() => { if (root.open) root.forceActiveFocus() })
+        } else if (root.opener) root.opener.forceActiveFocus()
+    }
+
+    Keys.onEscapePressed: root.closePanel()
 
     function closePanel() {
         root.closeRequested()
@@ -256,6 +277,10 @@ FocusScope {
                             border.width: 1
                             border.color: opener.containsMouse ? DesktopTheme.color.primary : DesktopTheme.color.border
 
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: [notification.isRead ? "" : "Unread", titleLabel.text, bodyLabel.text, dateLabel.text]
+                                .filter(part => part.length > 0).join(", ")
+
                             MouseArea {
                                 id: opener
                                 anchors.fill: parent
@@ -286,6 +311,7 @@ FocusScope {
                                     }
 
                                     DesktopText {
+                                        id: titleLabel
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.alignment: Qt.AlignVCenter
@@ -300,6 +326,7 @@ FocusScope {
                                 }
 
                                 DesktopText {
+                                    id: bodyLabel
                                     width: parent.width
                                     visible: notification.body !== null && notification.body !== undefined
                                         && String(notification.body).length > 0
@@ -312,6 +339,7 @@ FocusScope {
                                 }
 
                                 DesktopText {
+                                    id: dateLabel
                                     width: parent.width
                                     text: dates.relative(notification.createdAt)
                                     typeRole: DesktopTheme.text.caption

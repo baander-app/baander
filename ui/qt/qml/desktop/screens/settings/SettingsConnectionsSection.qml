@@ -262,8 +262,9 @@ Column {
         }
     }
 
-    Popup {
+    DesktopPopup {
         id: revokeDialog
+        accessibleName: "Revoke connection"
         objectName: "settingsRevokeConnectionDialog"
         parent: Overlay.overlay
         modal: true

@@ -7,8 +7,9 @@ import Baander.Desktop.Components
  * Lyrics dialog for a song chosen from a library menu. Reads the cached lyrics and shows plain
  * or synced lines. An administrator can fetch missing lyrics from LRCLIB, or search it and apply a result.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Lyrics of " + root.songTitle
     objectName: "musicLyricsDialog"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null

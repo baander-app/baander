@@ -4,8 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /** Change-password dialog with current-password and optional TOTP step-up. */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Change password"
 
     property var client: null
     property var auth: null

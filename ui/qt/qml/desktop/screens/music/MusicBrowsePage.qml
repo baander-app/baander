@@ -110,6 +110,7 @@ FocusScope {
                     iconName: modelData.icon
                     size: "sm"
                     variant: "ghost"
+                    twoState: true
                     checked: page.viewMode === modelData.key
                     onClicked: page.setViewMode(modelData.key)
                 }

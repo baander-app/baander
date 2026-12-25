@@ -188,6 +188,7 @@ FocusScope {
         DesktopComboBox {
             id: sortCombo
             objectName: page.prefix + "Sort"
+            accessibleName: "Sort by"
             width: 140
             options: page.sortOptions
             value: page.sortKey
@@ -197,6 +198,7 @@ FocusScope {
         DesktopComboBox {
             id: genreCombo
             objectName: page.prefix + "Genre"
+            accessibleName: "Genre"
             width: 140
             options: page.genreOptions
             value: page.selectedGenre

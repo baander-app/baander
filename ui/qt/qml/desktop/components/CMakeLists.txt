@@ -1,4 +1,5 @@
 set_source_files_properties(LucideIcons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(DesktopKeys.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopRadio.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopSelection.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopToasts.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -17,6 +18,10 @@ qt_add_qml_module(desktop_components
         ../../../src/desktop/client_read.h
         ../../../src/desktop/client_watch.cpp
         ../../../src/desktop/client_watch.h
+        ../../../src/desktop/focus_reveal.cpp
+        ../../../src/desktop/focus_reveal.h
+        ../../../src/desktop/tab_fence.cpp
+        ../../../src/desktop/tab_fence.h
     QML_FILES
         DesktopArtwork.qml
         DesktopBadge.qml
@@ -29,14 +34,18 @@ qt_add_qml_module(desktop_components
         DesktopEmptyState.qml
         DesktopErrorState.qml
         DesktopFact.qml
+        DesktopFocusRing.qml
         DesktopIcon.qml
         DesktopIconButton.qml
+        DesktopKeys.qml
         DesktopListRow.qml
         DesktopListView.qml
+        DesktopLyricList.qml
         DesktopLiveReload.qml
         DesktopMenu.qml
         DesktopPanel.qml
         DesktopPlaybackDestinationMenu.qml
+        DesktopPopup.qml
         DesktopRadio.qml
         DesktopScrollArea.qml
         DesktopSelection.qml

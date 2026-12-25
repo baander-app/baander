@@ -20,60 +20,60 @@ FocusScope {
     signal screenLoaded(var screen)
 
     readonly property var routes: [
-        { name: "music.home", pattern: "/music", source: "music/MusicHomePage.qml" },
-        { name: "music.albums", pattern: "/music/albums", source: "music/MusicAlbumsPage.qml" },
-        { name: "music.album", pattern: "/music/albums/:publicId", source: "music/MusicAlbumDetailPage.qml" },
-        { name: "music.artists", pattern: "/music/artists", source: "music/MusicArtistsPage.qml" },
-        { name: "music.artist", pattern: "/music/artists/:publicId", source: "music/MusicArtistDetailPage.qml" },
-        { name: "music.songs", pattern: "/music/songs", source: "music/MusicSongsPage.qml" },
-        { name: "music.song", pattern: "/music/songs/:publicId", source: "music/MusicSongDetailPage.qml" },
-        { name: "music.genres", pattern: "/music/genres", source: "music/MusicGenresPage.qml" },
-        { name: "music.browse", pattern: "/music/browse", source: "music/MusicBrowsePage.qml" },
-        { name: "music.playlists", pattern: "/music/playlists", source: "music/MusicPlaylistsPage.qml" },
-        { name: "music.playlist", pattern: "/music/playlists/:publicId", source: "music/MusicPlaylistDetailPage.qml" },
-        { name: "music.favorites", pattern: "/music/favorites", source: "music/MusicFavoritesPage.qml" },
-        { name: "music.radio", pattern: "/music/radio", source: "music/MusicRadioPage.qml" },
-        { name: "movies.home", pattern: "/movies", source: "movies/MoviesHomePage.qml" },
-        { name: "movies.browse", pattern: "/movies/browse", source: "movies/MoviesBrowsePage.qml" },
-        { name: "movies.genres", pattern: "/movies/genres", source: "movies/MoviesGenresPage.qml" },
-        { name: "movies.people", pattern: "/movies/people", source: "movies/MoviesPeoplePage.qml" },
-        { name: "movies.collections", pattern: "/movies/collections", source: "movies/MoviesCollectionsPage.qml" },
-        { name: "movies.collection", pattern: "/movies/collections/:publicId", source: "movies/MoviesCollectionDetailPage.qml" },
-        { name: "movies.franchise", pattern: "/movies/franchises/:collectionId", source: "movies/MoviesFranchisePage.qml" },
-        { name: "movies.favorites", pattern: "/movies/favorites", source: "movies/MoviesFavoritesPage.qml" },
-        { name: "movies.recent", pattern: "/movies/recent", source: "movies/MoviesRecentlyWatchedPage.qml" },
-        { name: "movies.directors", pattern: "/movies/directors", source: "movies/MoviesDirectorsPage.qml" },
-        { name: "movies.director", pattern: "/movies/directors/:publicId", source: "movies/MoviesDirectorDetailPage.qml" },
-        { name: "movies.movie", pattern: "/movies/:publicId", source: "movies/MovieDetailPage.qml" },
-        { name: "tv.home", pattern: "/tv", source: "tv/TvHomePage.qml" },
-        { name: "tv.shows", pattern: "/tv/shows", source: "tv/TvShowsPage.qml" },
-        { name: "tv.browse", pattern: "/tv/browse", source: "tv/TvBrowsePage.qml" },
-        { name: "tv.series", pattern: "/tv/series/:publicId", source: "tv/TvSeriesDetailPage.qml" },
-        { name: "tv.episode", pattern: "/tv/episodes/:publicId", source: "tv/TvEpisodeDetailPage.qml" },
-        { name: "podcasts.home", pattern: "/podcasts", source: "podcasts/PodcastsHomePage.qml" },
-        { name: "concerts.home", pattern: "/concerts", source: "concerts/ConcertsHomePage.qml" },
-        { name: "ebooks.home", pattern: "/ebooks", source: "ebooks/EbooksHomePage.qml" },
-        { name: "people.list", pattern: "/people", source: "PeoplePage.qml" },
-        { name: "people.person", pattern: "/people/:publicId", source: "PersonDetailPage.qml" },
-        { name: "search", pattern: "/search", source: "SearchPage.qml" },
-        { name: "equalizer", pattern: "/equalizer", source: "EqualizerPage.qml" },
-        { name: "settings", pattern: "/settings", source: "SettingsPage.qml" },
-        { name: "downloads", pattern: "/downloads", source: "downloads/DownloadsPage.qml" },
-        { name: "party.invitations", pattern: "/party/invitations", source: "party/PartyInvitationsPage.qml" },
-        { name: "party.rooms", pattern: "/party/rooms", source: "party/PartyRoomsPage.qml" },
-        { name: "party.room", pattern: "/party/rooms/:publicId", source: "party/PartyRoomPage.qml" },
-        { name: "party.link", pattern: "/party/:publicId", source: "party/PartyLinkPage.qml" },
-        { name: "admin.overview", pattern: "/admin", source: "admin/AdminOverviewPage.qml" },
-        { name: "admin.library", pattern: "/admin/library", source: "admin/AdminLibraryPage.qml" },
-        { name: "admin.libraryDetail", pattern: "/admin/library/:id", source: "admin/AdminLibraryDetailPage.qml" },
-        { name: "admin.security", pattern: "/admin/security", source: "admin/AdminSecurityPage.qml" },
-        { name: "admin.media", pattern: "/admin/media", source: "admin/AdminMediaPage.qml" },
-        { name: "admin.radio", pattern: "/admin/radio", source: "admin/AdminRadioPage.qml" },
-        { name: "admin.analytics", pattern: "/admin/analytics", source: "admin/AdminAnalyticsPage.qml" },
-        { name: "admin.settings", pattern: "/admin/settings", source: "admin/AdminSettingsPage.qml" },
-        { name: "admin.logs", pattern: "/admin/logs", source: "admin/AdminLogsPage.qml" },
-        { name: "admin.spans", pattern: "/admin/spans", source: "admin/AdminSpansPage.qml" },
-        { name: "admin.parties", pattern: "/admin/parties", source: "admin/AdminPartiesPage.qml" }
+        { name: "music.home", title: "Music", pattern: "/music", source: "music/MusicHomePage.qml" },
+        { name: "music.albums", title: "Albums", pattern: "/music/albums", source: "music/MusicAlbumsPage.qml" },
+        { name: "music.album", title: "Album", pattern: "/music/albums/:publicId", source: "music/MusicAlbumDetailPage.qml" },
+        { name: "music.artists", title: "Artists", pattern: "/music/artists", source: "music/MusicArtistsPage.qml" },
+        { name: "music.artist", title: "Artist", pattern: "/music/artists/:publicId", source: "music/MusicArtistDetailPage.qml" },
+        { name: "music.songs", title: "Songs", pattern: "/music/songs", source: "music/MusicSongsPage.qml" },
+        { name: "music.song", title: "Song", pattern: "/music/songs/:publicId", source: "music/MusicSongDetailPage.qml" },
+        { name: "music.genres", title: "Genres", pattern: "/music/genres", source: "music/MusicGenresPage.qml" },
+        { name: "music.browse", title: "Browse music", pattern: "/music/browse", source: "music/MusicBrowsePage.qml" },
+        { name: "music.playlists", title: "Playlists", pattern: "/music/playlists", source: "music/MusicPlaylistsPage.qml" },
+        { name: "music.playlist", title: "Playlist", pattern: "/music/playlists/:publicId", source: "music/MusicPlaylistDetailPage.qml" },
+        { name: "music.favorites", title: "Favorite music", pattern: "/music/favorites", source: "music/MusicFavoritesPage.qml" },
+        { name: "music.radio", title: "Radio", pattern: "/music/radio", source: "music/MusicRadioPage.qml" },
+        { name: "movies.home", title: "Movies", pattern: "/movies", source: "movies/MoviesHomePage.qml" },
+        { name: "movies.browse", title: "Browse movies", pattern: "/movies/browse", source: "movies/MoviesBrowsePage.qml" },
+        { name: "movies.genres", title: "Movie genres", pattern: "/movies/genres", source: "movies/MoviesGenresPage.qml" },
+        { name: "movies.people", title: "Movie cast and crew", pattern: "/movies/people", source: "movies/MoviesPeoplePage.qml" },
+        { name: "movies.collections", title: "Collections", pattern: "/movies/collections", source: "movies/MoviesCollectionsPage.qml" },
+        { name: "movies.collection", title: "Collection", pattern: "/movies/collections/:publicId", source: "movies/MoviesCollectionDetailPage.qml" },
+        { name: "movies.franchise", title: "Franchise", pattern: "/movies/franchises/:collectionId", source: "movies/MoviesFranchisePage.qml" },
+        { name: "movies.favorites", title: "Favorite movies", pattern: "/movies/favorites", source: "movies/MoviesFavoritesPage.qml" },
+        { name: "movies.recent", title: "Recently watched movies", pattern: "/movies/recent", source: "movies/MoviesRecentlyWatchedPage.qml" },
+        { name: "movies.directors", title: "Directors", pattern: "/movies/directors", source: "movies/MoviesDirectorsPage.qml" },
+        { name: "movies.director", title: "Director", pattern: "/movies/directors/:publicId", source: "movies/MoviesDirectorDetailPage.qml" },
+        { name: "movies.movie", title: "Movie", pattern: "/movies/:publicId", source: "movies/MovieDetailPage.qml" },
+        { name: "tv.home", title: "TV", pattern: "/tv", source: "tv/TvHomePage.qml" },
+        { name: "tv.shows", title: "TV shows", pattern: "/tv/shows", source: "tv/TvShowsPage.qml" },
+        { name: "tv.browse", title: "Browse TV", pattern: "/tv/browse", source: "tv/TvBrowsePage.qml" },
+        { name: "tv.series", title: "Series", pattern: "/tv/series/:publicId", source: "tv/TvSeriesDetailPage.qml" },
+        { name: "tv.episode", title: "Episode", pattern: "/tv/episodes/:publicId", source: "tv/TvEpisodeDetailPage.qml" },
+        { name: "podcasts.home", title: "Podcasts", pattern: "/podcasts", source: "podcasts/PodcastsHomePage.qml" },
+        { name: "concerts.home", title: "Concerts", pattern: "/concerts", source: "concerts/ConcertsHomePage.qml" },
+        { name: "ebooks.home", title: "Ebooks", pattern: "/ebooks", source: "ebooks/EbooksHomePage.qml" },
+        { name: "people.list", title: "People", pattern: "/people", source: "PeoplePage.qml" },
+        { name: "people.person", title: "Person", pattern: "/people/:publicId", source: "PersonDetailPage.qml" },
+        { name: "search", title: "Search", pattern: "/search", source: "SearchPage.qml" },
+        { name: "equalizer", title: "Equalizer", pattern: "/equalizer", source: "EqualizerPage.qml" },
+        { name: "settings", title: "Settings", pattern: "/settings", source: "SettingsPage.qml" },
+        { name: "downloads", title: "Downloads", pattern: "/downloads", source: "downloads/DownloadsPage.qml" },
+        { name: "party.invitations", title: "Party invitations", pattern: "/party/invitations", source: "party/PartyInvitationsPage.qml" },
+        { name: "party.rooms", title: "Party rooms", pattern: "/party/rooms", source: "party/PartyRoomsPage.qml" },
+        { name: "party.room", title: "Party room", pattern: "/party/rooms/:publicId", source: "party/PartyRoomPage.qml" },
+        { name: "party.link", title: "Party", pattern: "/party/:publicId", source: "party/PartyLinkPage.qml" },
+        { name: "admin.overview", title: "Admin overview", pattern: "/admin", source: "admin/AdminOverviewPage.qml" },
+        { name: "admin.library", title: "Admin libraries", pattern: "/admin/library", source: "admin/AdminLibraryPage.qml" },
+        { name: "admin.libraryDetail", title: "Library", pattern: "/admin/library/:id", source: "admin/AdminLibraryDetailPage.qml" },
+        { name: "admin.security", title: "Admin security", pattern: "/admin/security", source: "admin/AdminSecurityPage.qml" },
+        { name: "admin.media", title: "Admin media", pattern: "/admin/media", source: "admin/AdminMediaPage.qml" },
+        { name: "admin.radio", title: "Admin radio", pattern: "/admin/radio", source: "admin/AdminRadioPage.qml" },
+        { name: "admin.analytics", title: "Admin analytics", pattern: "/admin/analytics", source: "admin/AdminAnalyticsPage.qml" },
+        { name: "admin.settings", title: "Admin settings", pattern: "/admin/settings", source: "admin/AdminSettingsPage.qml" },
+        { name: "admin.logs", title: "Admin logs", pattern: "/admin/logs", source: "admin/AdminLogsPage.qml" },
+        { name: "admin.spans", title: "Admin spans", pattern: "/admin/spans", source: "admin/AdminSpansPage.qml" },
+        { name: "admin.parties", title: "Admin parties", pattern: "/admin/parties", source: "admin/AdminPartiesPage.qml" }
     ]
 
     function decodeSegment(value) {
@@ -121,6 +121,7 @@ FocusScope {
         const params = best !== null ? best.params : {};
         return {
             name: bestRoute.name,
+            title: bestRoute.title,
             pattern: bestRoute.pattern,
             source: bestRoute.source,
             params: params,
@@ -163,6 +164,20 @@ FocusScope {
         }
     }
 
+    /** Qt lets Tab start only from a Tab stop, which a screen is not, and otherwise goes to the window's first control. */
+    function moveFocus(event) {
+        event.accepted = !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier));
+        if (!event.accepted) return;
+        // Backwards from an item that is no Tab stop, the chain can lead into that item.
+        const next = root.Window.activeFocusItem.nextItemInFocusChain();
+        if (event.key === Qt.Key_Backtab || event.modifiers & Qt.ShiftModifier)
+            next.nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason);
+        else next.forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    Keys.onTabPressed: event => root.moveFocus(event)
+    Keys.onBacktabPressed: event => root.moveFocus(event)
+
     Component.onCompleted: Qt.callLater(root.loadRoute)
 
     Connections {
@@ -177,6 +192,10 @@ FocusScope {
         anchors.fill: parent
         onLoaded: {
             if (item) {
+                // The screen takes the focus, so a reader starts with the name of the page.
+                item.Accessible.role = Accessible.Pane
+                item.Accessible.name = root.currentMatch.title
+                item.Accessible.focusable = true
                 root.screenLoaded(item)
                 Qt.callLater(function() {
                     if (item && typeof item.focusInitial === "function") item.focusInitial();

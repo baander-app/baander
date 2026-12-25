@@ -39,7 +39,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     /** Writes the shown tab or filter into the route, without a history entry. */
     function showRoute(path) {

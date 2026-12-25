@@ -81,7 +81,6 @@ FocusScope {
     readonly property alias addDialog: addDialogItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {
@@ -307,6 +306,7 @@ FocusScope {
                     DesktopComboBox {
                         id: versionComboItem
                         objectName: "movieVersionCombo"
+                        accessibleName: "Version"
                         visible: root.videos.length > 1
                         width: 190
                         options: root.versionOptions()
@@ -399,6 +399,12 @@ FocusScope {
                     objectName: "movieHeaderArea"
                     width: parent.width
                     height: movieInfoRow.height
+
+                    Keys.onPressed: event => {
+                        if (!DesktopKeys.opensMenu(event)) return;
+                        videoMenu.openAt(movieHeaderArea, movieHeaderArea.width / 2, movieHeaderArea.height / 2);
+                        event.accepted = true;
+                    }
 
                     MouseArea {
                         anchors.fill: parent

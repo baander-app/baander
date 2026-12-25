@@ -9,6 +9,8 @@ FocusScope {
     property alias text: area.text
     property alias placeholderText: area.placeholderText
     property string label: ""
+    /** Names a field without a label where the placeholder does not. */
+    property string accessibleName: ""
     property string errorText: ""
     property alias readOnly: area.readOnly
     property alias wrapMode: area.wrapMode
@@ -26,6 +28,7 @@ FocusScope {
     function focusInput() { area.forceActiveFocus() }
     function selectAll() { area.selectAll() }
 
+    onErrorTextChanged: if (root.errorText.length > 0) area.Accessible.announce(root.errorText, Accessible.Assertive)
     onActiveFocusChanged: {
         if (root.activeFocus && !area.activeFocus) area.forceActiveFocus();
     }
@@ -39,6 +42,7 @@ FocusScope {
             visible: root.label.length > 0
             width: parent.width
             text: root.label
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.label
             color: DesktopTheme.color.mutedForeground
         }
@@ -62,6 +66,8 @@ FocusScope {
                 font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
+                Accessible.name: root.accessibleName || root.label || area.placeholderText
+                Accessible.description: root.errorText
                 leftPadding: 10
                 rightPadding: 10
                 topPadding: 8
@@ -84,6 +90,7 @@ FocusScope {
             visible: root.errorText.length > 0
             width: parent.width
             text: root.errorText
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.destructive
             wrapMode: Text.WordWrap

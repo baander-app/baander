@@ -13,13 +13,21 @@ Rectangle {
     radius: DesktopTheme.radius.md
     color: DesktopTheme.color.secondary
     border.width: 1
-    border.color: root.activeFocus ? DesktopTheme.color.accentText
-        : (mouse.containsMouse ? DesktopTheme.color.inputBoundary : DesktopTheme.color.border)
+    border.color: mouse.containsMouse ? DesktopTheme.color.inputBoundary : DesktopTheme.color.border
     activeFocusOnTab: true
 
-    Keys.onReturnPressed: root.chosen()
-    Keys.onEnterPressed: root.chosen()
-    Keys.onSpacePressed: root.chosen()
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [root.server.name, root.server.url, "announced by " + root.server.address,
+                      root.server.encrypted === false ? "unencrypted" : ""].filter(part => part).join(", ")
+    Accessible.onPressAction: root.chosen()
+
+    Keys.onPressed: event => {
+        if (!DesktopKeys.activates(event)) return
+        root.chosen()
+        event.accepted = true
+    }
+
+    DesktopFocusRing { controlRadius: root.radius }
 
     Column {
         id: column

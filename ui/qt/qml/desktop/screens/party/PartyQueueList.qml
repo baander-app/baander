@@ -107,6 +107,8 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+        FocusReveal { view: list }
+
         delegate: Item {
             id: entry
             readonly property var item: root.shown[index] || ({})
@@ -133,7 +135,7 @@ Item {
                 variant: "ghost"
                 horizontalPaddingOverride: 2
                 text: "Move " + entry.title
-                Accessible.name: text
+                Accessible.description: "Up and Down move it"
                 foregroundOverride: DesktopTheme.color.mutedForeground
                 opacity: hover.hovered || handle.activeFocus || root.dragFrom === index ? 1 : 0.4
                 Keys.onUpPressed: root.moveWithKeys(index, index - 1)
@@ -196,7 +198,6 @@ Item {
                 iconName: "close"
                 tooltip: "Remove from the queue"
                 accessibleName: "Remove " + entry.title + " from the queue"
-                Accessible.name: accessibleName
                 size: "iconXs"
                 variant: "ghost"
                 horizontalPaddingOverride: 6

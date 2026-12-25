@@ -8,8 +8,9 @@ import Baander.Desktop.Screens
  * Quick search over artists, albums and songs. An artist or album opens in the context panel; a
  * song plays with the other playable results as the queue.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleName: "Search"
     property var client: null
     property var controller: null
 
@@ -32,6 +33,7 @@ Popup {
         root.showFound();
         list.currentIndex = root.rows.length > 0 ? 1 : -1;
         list.positionViewAtBeginning();
+        if (root.query.length > 0) root.announceChosen();
     }
 
     modal: true
@@ -80,6 +82,13 @@ Popup {
         })));
     }
 
+    /** The focus stays in the field, so a reader hears the chosen result only this way. */
+    function announceChosen() {
+        const row = root.rows[list.currentIndex];
+        const text = row ? [row.label, row.kind, row.meta].filter(part => part).join(", ") : root.message;
+        if (text.length > 0) searchField.Accessible.announce(text);
+    }
+
     function step(delta) {
         for (let next = list.currentIndex + delta; next >= 0 && next < root.rows.length; next += delta) {
             if (root.rows[next].heading) continue;
@@ -87,6 +96,7 @@ Popup {
             // The heading above the first result scrolls into view with it.
             if (next === 1) list.positionViewAtBeginning();
             else list.positionViewAtIndex(next, ListView.Contain);
+            root.announceChosen();
             return;
         }
     }
@@ -189,6 +199,11 @@ Popup {
                     readonly property bool heading: row.heading === true
                     readonly property bool chosen: !heading && ListView.isCurrentItem
                     objectName: "spotlightRow-" + index
+                    Accessible.role: heading ? Accessible.Heading : Accessible.ListItem
+                    Accessible.name: [row.label, row.meta].filter(part => part).join(", ")
+                    Accessible.selectable: !heading
+                    Accessible.selected: chosen
+                    Accessible.onPressAction: root.choose(index)
                     width: ListView.view ? ListView.view.width : 200
                     height: heading ? 28 : 34
                     radius: DesktopTheme.radius.md

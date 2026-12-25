@@ -61,7 +61,7 @@ FocusScope {
     }
 
     function centerActiveLine() {
-        if (syncedList.count <= 0) return;
+        if (syncedList.count <= 0 || syncedList.activeFocus) return;
         const active = root.effectivePlayback.activeLyricIndex;
         const index = Math.max(0, Math.min(syncedList.count - 1, active >= 0 ? active : 0));
         syncedList.positionViewAtIndex(index, ListView.Center);
@@ -72,6 +72,15 @@ FocusScope {
             root.forceActiveFocus();
             Qt.callLater(root.centerActiveLine);
         }
+    }
+
+    Accessible.role: Accessible.Dialog
+    Accessible.name: "Full-screen lyrics"
+    Accessible.focusable: true
+
+    TabFence {
+        scope: root
+        active: root.visible
     }
 
     Keys.onEscapePressed: function(event) {
@@ -167,6 +176,7 @@ FocusScope {
                     text: String(modelData.label)
                     size: "sm"
                     variant: "ghost"
+                    twoState: true
                     checked: root.effectiveModel.visualizerMode === modeId
                     onClicked: root.effectiveModel.setVisualizerMode(modeId)
                 }
@@ -253,7 +263,7 @@ FocusScope {
                 : "Lyrics appear here when the current track has them."
         }
 
-        ListView {
+        DesktopLyricList {
             id: syncedList
             objectName: "lyricsFullscreenList"
             anchors.fill: parent
@@ -262,10 +272,12 @@ FocusScope {
             visible: root.effectivePlayback.lyricsState !== "loading"
                 && root.effectivePlayback.lyricsState !== "error"
                 && root.effectivePlayback.lyricLines.length > 0
-            clip: true
             spacing: 8
             model: root.effectivePlayback.lyricLines
-            boundsBehavior: Flickable.StopAtBounds
+            activeIndex: root.effectivePlayback.activeLyricIndex
+            onLineActivated: index => root.seekToLine(index)
+            onFocusLost: Qt.callLater(root.centerActiveLine)
+
             header: Item { width: syncedList.width; height: Math.max(24, syncedList.height / 2 - 60) }
             footer: Item { width: syncedList.width; height: Math.max(24, syncedList.height / 2 - 60) }
             delegate: Item {
@@ -273,6 +285,22 @@ FocusScope {
                 readonly property real timestamp: root.effectivePlayback.lyricLineTimestamp(modelData)
                 width: syncedList.width
                 height: lineLabel.implicitHeight + 18
+
+                Accessible.role: Accessible.ListItem
+                Accessible.name: lineLabel.text
+                Accessible.focusable: true
+                Accessible.selectable: true
+                Accessible.selected: active
+                Accessible.onPressAction: root.seekToLine(index)
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: parent.activeFocus
+                    radius: DesktopTheme.radius.md
+                    color: "transparent"
+                    border.width: DesktopTheme.focus.ringWidth
+                    border.color: DesktopTheme.focus.ringColor
+                }
 
                 Rectangle {
                     anchors.centerIn: parent
@@ -386,6 +414,8 @@ FocusScope {
                 DesktopSlider {
                     id: progressSlider
                     objectName: "lyricsFullscreenProgress"
+                    accessibleName: "Position"
+                    valueText: root.effectivePlayback.formatTime(root.effectivePlayback.position) + " of " + root.effectivePlayback.formatTime(root.effectivePlayback.duration)
                     width: Math.max(80, parent.width - 118)
                     height: 22
                     from: 0
@@ -427,6 +457,7 @@ FocusScope {
                 DesktopButton {
                     id: playPauseButton
                     objectName: "lyricsFullscreenPlayPause"
+                    text: root.effectivePlayback.playing ? "Pause" : "Play"
                     iconOnly: true
                     iconName: root.effectivePlayback.playing ? "pause" : "play"
                     variant: "primary"

@@ -72,7 +72,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     Rectangle {
         anchors.fill: parent

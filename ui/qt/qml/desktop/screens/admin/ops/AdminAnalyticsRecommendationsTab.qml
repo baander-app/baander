@@ -39,7 +39,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     OpsFormat { id: fmt }
 
@@ -161,6 +160,7 @@ FocusScope {
                 DesktopComboBox {
                     id: modeField
                     objectName: "recommendationsMode"
+                    accessibleName: "Mode"
                     width: Math.min(170, parent.width)
                     enabled: !root.generatingBlocked
                     options: [

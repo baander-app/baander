@@ -14,7 +14,6 @@ FocusScope {
     readonly property alias selfNavigating: browserItem.selfNavigating
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {

@@ -9,8 +9,9 @@ import Baander.DesktopTheme
  * `submenu` array opens that list beside the main list and emits its leaf id when chosen.
  * A menu taller than its window scrolls, with an arrow at each edge that hides entries.
  */
-Popup {
+DesktopPopup {
     id: root
+    accessibleRole: Accessible.PopupMenu
     property var model: []
     property int itemHeight: 32
     readonly property int separatorHeight: 9
@@ -198,6 +199,7 @@ Popup {
         root.submenuCurrentIndex = root.firstEnabledIndexFor(entries)
         submenuList.currentIndex = root.submenuCurrentIndex
         root.updateSubmenuSize()
+        root.focusEntry()
     }
 
     function closeSubmenu() {
@@ -207,6 +209,13 @@ Popup {
         root.submenuCurrentIndex = 0
         submenuList.currentIndex = 0
         root.updateSubmenuSize()
+        root.focusEntry()
+    }
+
+    /** The current entry holds the focus, so that a reader hears it. */
+    function focusEntry() {
+        const view = root.submenuOpen ? submenuList : list
+        view.forceActiveFocus()
     }
 
     function triggerIndex(index) {
@@ -300,6 +309,14 @@ Popup {
             readonly property color dangerColor: pointed ? DesktopTheme.color.stateDestructive : DesktopTheme.color.destructive
             width: ListView.view ? ListView.view.width : root.width
             height: isSeparator ? root.separatorHeight : root.itemHeight
+            enabled: isEnabled
+            Accessible.role: isSeparator ? Accessible.Separator : Accessible.MenuItem
+            Accessible.name: root.entryLabel(modelData)
+            Accessible.description: item.shortcut !== undefined ? String(item.shortcut) : ""
+            Accessible.focusable: isEnabled
+            Accessible.expandable: hasSubmenu
+            Accessible.expanded: hasSubmenu && root.submenuOpen && root.submenuIndex === index
+            Accessible.onPressAction: isSubmenuList ? root.triggerSubmenuIndex(index) : root.triggerIndex(index)
 
             Rectangle {
                 visible: parent.isSeparator
@@ -336,6 +353,7 @@ Popup {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.entryLabel(modelData)
+                    Accessible.ignored: true
                     typeRole: DesktopTheme.text.bodySm
                     color: !parent.parent.isEnabled ? DesktopTheme.color.mutedForeground
                         : (parent.parent.item.danger === true ? parent.parent.dangerColor
@@ -362,6 +380,7 @@ Popup {
                     visible: !parent.parent.hasSubmenu && parent.parent.item.shortcut !== undefined
                         && String(parent.parent.item.shortcut).length > 0
                     text: parent.parent.item.shortcut !== undefined ? String(parent.parent.item.shortcut) : ""
+                    Accessible.ignored: true
                     typeRole: DesktopTheme.text.caption
                     color: parent.parent.secondaryColor
                 }
@@ -403,6 +422,8 @@ Popup {
                 id: list
                 objectName: "menuList"
                 property bool mainList: true
+                focus: true
+                keyNavigationEnabled: false
                 width: root.baseWidth - 8
                 height: row.height
                 clip: true
@@ -423,6 +444,7 @@ Popup {
                 id: submenuList
                 objectName: "menuSubmenuList"
                 property bool mainList: false
+                keyNavigationEnabled: false
                 width: root.submenuOpen ? root.submenuWidth : 0
                 height: row.height
                 clip: true
@@ -451,7 +473,6 @@ Popup {
                     const entries = root.entrySubmenu(root.model[list.currentIndex])
                     if (entries.length > 0) {
                         root.openSubmenu(list.currentIndex)
-                        menuFocus.forceActiveFocus()
                         event.accepted = true
                     }
                 }
@@ -460,7 +481,7 @@ Popup {
                     root.closeSubmenu()
                     event.accepted = true
                 }
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            } else if (DesktopKeys.activates(event)) {
                 if (root.submenuOpen) root.triggerSubmenuIndex(submenuList.currentIndex)
                 else root.triggerIndex(list.currentIndex)
                 event.accepted = true
@@ -480,7 +501,7 @@ Popup {
         root.submenuModel = []
         submenuList.currentIndex = 0
         list.currentIndex = root.firstEnabledIndexFor(root.model)
-        Qt.callLater(function() { menuFocus.forceActiveFocus() })
+        Qt.callLater(root.focusEntry)
     }
     onClosed: {
         root.submenuIndex = -1

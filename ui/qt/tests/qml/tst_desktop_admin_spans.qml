@@ -117,6 +117,19 @@ TestCase {
         compare(page.selectedSpan.span_id, "lost")
     }
 
+    ScreenReader { id: reader }
+
+    function test_the_keys_go_on_from_the_span_that_a_reader_pressed() {
+        const { page, list } = open(trace())
+        page.openTrace(page.spans[0])
+        tryVerify(() => findChild(page, "spanRow-a") !== null)
+        verify(reader.act(findChild(page, "spanRow-a"), "Press"))
+        verify(list.activeFocus)
+        keyClick(Qt.Key_Down)
+        keyClick(Qt.Key_Return)
+        compare(page.selectedSpan.span_id, "a1")
+    }
+
     function test_zoom_widens_the_axis() {
         const { page } = open(trace())
         page.openTrace(page.spans[0])

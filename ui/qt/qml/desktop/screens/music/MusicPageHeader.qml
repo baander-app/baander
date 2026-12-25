@@ -38,6 +38,12 @@ Item {
         ? Math.max(44, Math.max(titleColumn.implicitHeight, actionRow.implicitHeight))
         : titleColumn.implicitHeight + 10 + actionRow.implicitHeight
 
+    Keys.onPressed: event => {
+        if (!DesktopKeys.opensMenu(event)) return;
+        root.menuRequested(0, root.height);
+        event.accepted = true;
+    }
+
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
@@ -73,6 +79,7 @@ Item {
             DesktopText {
                 id: titleText
                 width: parent.width
+                Accessible.role: Accessible.Heading
                 text: root.title
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.foreground

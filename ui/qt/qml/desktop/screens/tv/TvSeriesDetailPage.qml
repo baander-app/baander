@@ -71,7 +71,6 @@ FocusScope {
     readonly property alias creditsList: creditsListControl
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {
@@ -352,6 +351,12 @@ FocusScope {
                     }
                     }
 
+                    Keys.onPressed: event => {
+                        if (!DesktopKeys.opensMenu(event)) return;
+                        seriesWatchMenuItem.openAt(seriesHeaderArea, seriesHeaderArea.width / 2, seriesHeaderArea.height / 2);
+                        event.accepted = true;
+                    }
+
                     MouseArea {
                         id: seriesHeaderContextArea
                         anchors.fill: parent
@@ -375,6 +380,12 @@ FocusScope {
                     color: DesktopTheme.color.card
                     border.color: DesktopTheme.color.border
                     border.width: 1
+
+                    Keys.onPressed: event => {
+                        if (!DesktopKeys.opensMenu(event)) return;
+                        nextEpisodeMenu.openAt(nextEpisodeCardItem, nextEpisodeCardItem.width / 2, nextEpisodeCardItem.height / 2);
+                        event.accepted = true;
+                    }
 
                     MouseArea {
                         anchors.fill: parent

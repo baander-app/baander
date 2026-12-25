@@ -24,8 +24,6 @@ DesktopScrollArea {
      */
     readonly property var layoutWindow: root.ready && !root.settled ? root.Window.window : null
     property int frames: 0
-    /** Whether the next focus change comes from Tab. */
-    property bool tabbed: false
 
     function position() {
         let item = root.Window.activeFocusItem;
@@ -52,30 +50,6 @@ DesktopScrollArea {
         // Focus inside the page's scopes only, so a field in use elsewhere keeps the keyboard.
         card.focus = true;
         root.focus = true;
-    }
-
-    function reveal(item) {
-        const flickable = root.flickableItem;
-        let parent = item;
-        while (parent && parent !== flickable.contentItem) parent = parent.parent;
-        if (!parent) return;
-        const room = DesktopTheme.focus.ringOffset + DesktopTheme.focus.ringWidth;
-        const top = item.mapToItem(flickable.contentItem, 0, 0).y - room;
-        const bottom = top + item.height + 2 * room;
-        const y = Math.min(top, Math.max(bottom - flickable.height, flickable.contentY));
-        flickable.contentY = Math.max(0, Math.min(y, flickable.contentHeight - flickable.height));
-    }
-
-    Keys.onShortcutOverride: event => {
-        root.tabbed = event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
-    }
-
-    // Not for a click or a window that returns: both focus a card where the member scrolled to.
-    Window.onActiveFocusItemChanged: {
-        const item = root.Window.activeFocusItem;
-        if (!root.tabbed || !item) return;
-        root.tabbed = false;
-        root.reveal(item);
     }
 
     onLayoutWindowChanged: {

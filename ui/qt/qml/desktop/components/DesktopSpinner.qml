@@ -9,6 +9,9 @@ Item {
     /** The ring; the default disappears on a filled button. */
     property color trackColor: DesktopTheme.color.muted
 
+    Accessible.role: Accessible.Animation
+    Accessible.name: "Loading"
+
     implicitWidth: 20
     implicitHeight: 20
 

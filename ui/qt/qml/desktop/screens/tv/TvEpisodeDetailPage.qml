@@ -55,7 +55,6 @@ FocusScope {
     readonly property alias creditsList: creditsListControl
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function param(name) {
@@ -323,6 +322,12 @@ FocusScope {
                             provider: root.hasEpisode ? String(root.episode.metadataSource || "") : ""
                         }
                     }
+                    }
+
+                    Keys.onPressed: event => {
+                        if (!DesktopKeys.opensMenu(event)) return;
+                        videoMenu.openAt(episodeHeaderArea, episodeHeaderArea.width / 2, episodeHeaderArea.height / 2);
+                        event.accepted = true;
                     }
 
                     MouseArea {

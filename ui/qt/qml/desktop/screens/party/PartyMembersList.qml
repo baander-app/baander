@@ -103,7 +103,6 @@ Column {
                 enabled: !root.busy
                 iconName: "more"
                 tooltip: "Actions for " + String(row.member.displayName || "Member")
-                Accessible.name: tooltip
                 size: "iconSm"
                 variant: "ghost"
                 onClicked: root.openMenu(row.member, actionsButton)
@@ -114,6 +113,7 @@ Column {
     DesktopMenu {
         id: menu
         objectName: "partyMemberMenu"
+        accessibleName: root.chosen !== null ? String(root.chosen.displayName || "Member") : ""
         width: 200
         model: root.chosen === null ? [] : [
             { id: "host", label: "Make host", enabled: root.chosen.mayBecomeHost },

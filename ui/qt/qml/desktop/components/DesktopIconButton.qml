@@ -8,6 +8,7 @@ DesktopButton {
     property string accessibleName: ""
     iconOnly: true
     text: accessibleName.length > 0 ? accessibleName : tooltip
+    Accessible.description: root.tooltip !== root.text ? root.tooltip : ""
 
     /** Clicked since the pointer came: the label would lie on what the click has opened. */
     property bool answered: false

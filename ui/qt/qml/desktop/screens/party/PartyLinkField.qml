@@ -78,6 +78,7 @@ Item {
             DesktopTextField {
                 id: field
                 objectName: "partyLinkAddress"
+                accessibleName: root.label.length > 0 ? root.label : "Link"
                 width: Math.max(0, parent.width - copyButton.width - parent.spacing)
                 readOnly: true
                 text: root.address

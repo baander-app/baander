@@ -462,8 +462,9 @@ Column {
     }
 
     // Rename dialog
-    Popup {
+    DesktopPopup {
         id: renameDialog
+        accessibleName: "Rename device"
         objectName: "settingsRenameDialog"
         parent: Overlay.overlay
         modal: true
@@ -600,8 +601,9 @@ Column {
     }
 
     // Forget confirmation
-    Popup {
+    DesktopPopup {
         id: forgetDialog
+        accessibleName: "Forget device"
         objectName: "settingsForgetDialog"
         parent: Overlay.overlay
         modal: true
@@ -671,8 +673,9 @@ Column {
     }
 
     // Revoke confirmation
-    Popup {
+    DesktopPopup {
         id: revokeDialog
+        accessibleName: "Revoke sign-in"
         objectName: "settingsRevokeDialog"
         parent: Overlay.overlay
         modal: true

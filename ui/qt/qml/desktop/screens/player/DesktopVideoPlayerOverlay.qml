@@ -1102,6 +1102,8 @@ FocusScope {
                         DesktopSlider {
                             id: volumeSliderItem
                             objectName: "desktopPlayerVolume"
+                            accessibleName: "Volume"
+                            valueText: Math.round(root.volume * 100) + " percent"
                             anchors.verticalCenter: parent.verticalCenter
                             width: 84
                             height: 22
@@ -1169,6 +1171,7 @@ FocusScope {
                             iconName: "list"
                             tooltip: "Chapters"
                             variant: "ghost"
+                            twoState: true
                             checked: root.panel === "chapters"
                             size: "iconSm"
                             onClicked: root.togglePanel("chapters")
@@ -1181,6 +1184,7 @@ FocusScope {
                             iconName: "sliders-horizontal"
                             tooltip: "Settings"
                             variant: "ghost"
+                            twoState: true
                             checked: root.panel === "settings"
                             size: "iconSm"
                             onClicked: root.togglePanel("settings")

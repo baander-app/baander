@@ -26,6 +26,11 @@ Item {
         contentHeight: Math.max(height, card.height + 64)
         clip: true
 
+        FocusReveal {
+            view: flick
+            margin: 24
+        }
+
         Rectangle {
             id: card
             width: Math.min(flick.width - 48, 460)

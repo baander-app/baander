@@ -13,6 +13,9 @@ FocusScope {
     property string value: ""
     property string placeholderText: "Select..."
     property string label: ""
+    /** Names a box without a label. */
+    property string accessibleName: ""
+    readonly property string spokenName: root.accessibleName.length > 0 ? root.accessibleName : root.label
 
     readonly property int optionCount: options ? options.length : 0
     property alias popup: popup
@@ -29,6 +32,13 @@ FocusScope {
     implicitWidth: 200
     implicitHeight: (label.length > 0 ? labelText.implicitHeight + 4 : 0) + 32
     activeFocusOnTab: true
+
+    Accessible.role: Accessible.ComboBox
+    Accessible.name: root.spokenName
+    Accessible.description: root.currentLabel.length > 0 ? root.currentLabel : root.placeholderText
+    Accessible.expandable: true
+    Accessible.expanded: popup.opened
+    Accessible.onPressAction: root.toggle()
 
     function optionValue(option) {
         if (option === null || option === undefined) return ""
@@ -61,6 +71,11 @@ FocusScope {
     }
 
     function close() { popup.close() }
+
+    function toggle() {
+        if (popup.opened) root.close()
+        else root.open()
+    }
 
     function preferredPopupHeight() {
         const count = Math.max(1, root.optionCount);
@@ -108,6 +123,7 @@ FocusScope {
         width: parent.width
         visible: root.label.length > 0
         text: root.label
+        Accessible.ignored: true
         typeRole: DesktopTheme.text.label
         color: DesktopTheme.color.mutedForeground
     }
@@ -130,6 +146,7 @@ FocusScope {
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             text: root.currentLabel.length > 0 ? root.currentLabel : root.placeholderText
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.body
             color: root.currentLabel.length > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
             elide: Text.ElideRight
@@ -152,8 +169,7 @@ FocusScope {
             cursorShape: Qt.PointingHandCursor
             onClicked: {
                 root.forceActiveFocus()
-                if (popup.opened) root.close()
-                else root.open()
+                root.toggle()
             }
         }
     }
@@ -166,8 +182,9 @@ FocusScope {
         property int popupHeight: root.preferredPopupHeight()
     }
 
-    Popup {
+    DesktopPopup {
         id: popup
+        accessibleName: root.spokenName
         x: Math.round(popupPlacement.offsetX)
         y: Math.round(popupPlacement.offsetY)
         width: root.width
@@ -200,6 +217,10 @@ FocusScope {
             ListView {
                 id: list
                 anchors.fill: parent
+                focus: true
+                keyNavigationEnabled: false
+                Accessible.role: Accessible.List
+                Accessible.name: root.spokenName
                 clip: true
                 spacing: 2
                 model: root.options
@@ -211,6 +232,12 @@ FocusScope {
                     color: index === list.currentIndex ? DesktopTheme.color.selected
                         : (itemMouse.containsMouse ? DesktopTheme.color.hover : "transparent")
                     opacity: root.optionDisabled(modelData) ? 0.45 : 1.0
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: root.optionLabel(modelData)
+                    Accessible.focusable: true
+                    Accessible.selectable: true
+                    Accessible.selected: index === root.currentIndex
+                    Accessible.onPressAction: root.selectIndex(index)
                     DesktopText {
                         anchors.left: parent.left
                         anchors.leftMargin: 8
@@ -218,6 +245,7 @@ FocusScope {
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.optionLabel(modelData)
+                        Accessible.ignored: true
                         typeRole: DesktopTheme.text.body
                         color: DesktopTheme.color.foreground
                     }
@@ -237,7 +265,7 @@ FocusScope {
                 } else if (event.key === Qt.Key_Up) {
                     list.currentIndex = Math.max(0, list.currentIndex - 1);
                     event.accepted = true;
-                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                } else if (DesktopKeys.activates(event)) {
                     root.selectIndex(list.currentIndex >= 0 ? list.currentIndex : 0);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Escape) {
@@ -251,7 +279,7 @@ FocusScope {
             list.currentIndex = root.currentIndex;
         }
         onOpened: {
-            Qt.callLater(function() { popupFocus.forceActiveFocus() })
+            Qt.callLater(function() { list.forceActiveFocus() })
         }
         onClosed: {
             if (root.activeFocus) root.forceActiveFocus()
@@ -259,10 +287,8 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Down || event.key === Qt.Key_Up
-                || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            if (popup.opened) popup.close()
-            else root.open()
+        if (event.key === Qt.Key_Down || event.key === Qt.Key_Up || DesktopKeys.activates(event)) {
+            root.toggle()
             event.accepted = true
         } else if (event.key === Qt.Key_Escape) {
             root.close()

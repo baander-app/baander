@@ -32,6 +32,7 @@ Column {
             alignment: Text.AlignLeft
             text: root.formatTime(modelData.start) + (modelData.title ? " · " + modelData.title : "")
             variant: "ghost"
+            twoState: true
             checked: index === root.currentIndex
             onClicked: root.chapterChosen(modelData.start)
         }

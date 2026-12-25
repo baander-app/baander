@@ -57,7 +57,6 @@ FocusScope {
     readonly property alias addDialog: addDialogItem
 
     focus: false
-    activeFocusOnTab: true
     anchors.fill: parent
 
     function focusInitial() { root.forceActiveFocus(); }
@@ -275,6 +274,7 @@ FocusScope {
                     DesktopComboBox {
                         id: sortComboItem
                         objectName: "moviesSortCombo"
+                        accessibleName: "Sort by"
                         width: 190
                         height: 34
                         options: [

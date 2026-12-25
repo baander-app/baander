@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Genre, artist and album columns that narrow each other, above the songs that match. The divider between them can be
- * dragged, a double click on it restores the even split, and this device keeps its place for the account.
+ * dragged, a double click on it restores the even split, and this device keeps its place for the account. Tab moves
+ * between the columns, the divider and the songs. On the divider Up and Down move it and Home restores the split.
  */
 FocusScope {
     id: root
@@ -37,20 +38,14 @@ FocusScope {
 
     /** The height of the upper columns; -1 for the even split. */
     property real columnSplitPx: Number(views.recall("columnSplit", -1)) || -1
-    property string focusedColumn: "genre"
-    property int focusedSongIndex: 0
 
     readonly property real handleHeight: 4
     readonly property real minPane: 80
     readonly property real topHeight: {
         const available = Math.max(0, root.height - root.handleHeight);
-        if (root.columnSplitPx > 0) {
-            return Math.max(root.minPane, Math.min(root.columnSplitPx,
-                Math.max(root.minPane, available - root.minPane)));
-        }
+        if (root.columnSplitPx > 0) return root.fitSplit(root.columnSplitPx);
         return Math.max(root.minPane, Math.round(available * 0.5));
     }
-    readonly property var columnFocusOrder: ["genre", "artist", "album", "song"]
 
     readonly property alias player: player
     readonly property alias genreColumn: genreColumn
@@ -60,9 +55,6 @@ FocusScope {
     readonly property alias handle: resizeHandle
     readonly property alias songsHeader: songHeaderBar
     readonly property alias songTableHeader: songTableHeaderItem
-
-    onSongsChanged: root.focusedSongIndex = Math.max(0, Math.min(root.focusedSongIndex, root.songs.length - 1))
-    onFocusedSongIndexChanged: songsList.positionViewAtIndex(root.focusedSongIndex, ListView.Contain)
 
     function sortedByLabel(rows) {
         return rows.sort((a, b) => a.label.localeCompare(b.label));
@@ -111,50 +103,12 @@ FocusScope {
         });
     }
 
-    function focusColumn(column) {
-        if (root.columnFocusOrder.indexOf(column) < 0) return;
-        root.focusedColumn = column;
-        root.forceActiveFocus();
-    }
-
-    function selectFocusedColumnItem(delta) {
-        let items = [];
-        let selected = "";
-        let select = null;
-        if (root.focusedColumn === "genre") {
-            items = root.genres;
-            selected = root.selectedGenreId;
-            select = root.selectGenre;
-        } else if (root.focusedColumn === "artist") {
-            items = root.artists;
-            selected = root.selectedArtistId;
-            select = root.selectArtist;
-        } else if (root.focusedColumn === "album") {
-            items = root.albums;
-            selected = root.selectedAlbumId;
-            select = root.selectAlbum;
-        } else {
-            if (root.songs.length === 0) return;
-            const nextSong = Math.max(0, Math.min(root.songs.length - 1,
-                root.focusedSongIndex + delta));
-            root.focusedSongIndex = nextSong;
-            return;
-        }
-        if (!items || items.length === 0) return;
-        let index = -1;
-        for (let i = 0; i < items.length; ++i) {
-            if (String(items[i].id) === String(selected)) {
-                index = i;
-                break;
-            }
-        }
-        const next = index < 0 ? (delta > 0 ? 0 : items.length - 1)
-            : Math.max(0, Math.min(items.length - 1, index + delta));
-        if (next >= 0 && next < items.length) select(String(items[next].id));
-    }
-
     function focusInitial() {
-        root.forceActiveFocus();
+        genreColumn.focusList();
+    }
+
+    function fitSplit(pixels) {
+        return Math.max(root.minPane, Math.min(pixels, root.height - root.minPane - root.handleHeight));
     }
 
     function splitAt(pixels) {
@@ -167,42 +121,6 @@ FocusScope {
         function onSaved(kind) {
             const read = { album: albumsRead, artist: artistsRead, song: songsRead }[kind];
             if (read) read.refresh();
-        }
-    }
-
-    Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-            const current = root.columnFocusOrder.indexOf(root.focusedColumn);
-            const direction = event.key === Qt.Key_Backtab || event.modifiers & Qt.ShiftModifier ? -1 : 1;
-            const next = (Math.max(0, current) + direction + root.columnFocusOrder.length)
-                % root.columnFocusOrder.length;
-            root.focusedColumn = root.columnFocusOrder[next];
-            event.accepted = true;
-            return;
-        }
-        if (event.key === Qt.Key_Up) {
-            root.selectFocusedColumnItem(-1);
-            event.accepted = true;
-            return;
-        }
-        if (event.key === Qt.Key_Down) {
-            root.selectFocusedColumnItem(1);
-            event.accepted = true;
-            return;
-        }
-        if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-            if (root.focusedColumn === "song" && root.songs.length > 0) {
-                root.focusedSongIndex = event.key === Qt.Key_Home ? 0 : root.songs.length - 1;
-            } else if (root.focusedColumn !== "song") {
-                root.selectFocusedColumnItem(event.key === Qt.Key_Home ? -10000 : 10000);
-            }
-            event.accepted = true;
-            return;
-        }
-        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
-                && root.focusedColumn === "song" && root.songs.length > 0) {
-            root.playSong(root.focusedSongIndex);
-            event.accepted = true;
         }
     }
 
@@ -276,8 +194,6 @@ FocusScope {
                         selectedId: root.selectedGenreId
                         loading: genresRead.loading
                         errorMessage: genresRead.errorMessage
-                        isFocused: root.focusedColumn === "genre"
-                        onFocused: root.focusColumn("genre")
                         onItemSelected: function(id) { root.selectGenre(id); }
                         onRetryRequested: genresRead.retry()
                     }
@@ -292,8 +208,6 @@ FocusScope {
                         selectedId: root.selectedArtistId
                         loading: artistsRead.loading
                         errorMessage: artistsRead.errorMessage
-                        isFocused: root.focusedColumn === "artist"
-                        onFocused: root.focusColumn("artist")
                         onItemSelected: function(id) { root.selectArtist(id); }
                         onRetryRequested: artistsRead.retry()
                     }
@@ -308,8 +222,6 @@ FocusScope {
                         selectedId: root.selectedAlbumId
                         loading: albumsRead.loading
                         errorMessage: albumsRead.errorMessage
-                        isFocused: root.focusedColumn === "album"
-                        onFocused: root.focusColumn("album")
                         onItemSelected: function(id) { root.selectAlbum(id); }
                         onRetryRequested: albumsRead.retry()
                     }
@@ -321,7 +233,20 @@ FocusScope {
                 objectName: "columnBrowserHandle"
                 width: parent.width
                 height: root.handleHeight
-                color: DesktopTheme.color.border
+                color: resizeHandle.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
+                activeFocusOnTab: true
+
+                Accessible.role: Accessible.Splitter
+                Accessible.name: "Divider between the columns and the songs"
+
+                Keys.onPressed: event => {
+                    if (DesktopKeys.modified(event)) return;
+                    if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+                        root.splitAt(root.fitSplit(root.topHeight + (event.key === Qt.Key_Up ? -24 : 24)));
+                    else if (event.key === Qt.Key_Home) root.splitAt(-1);
+                    else return;
+                    event.accepted = true;
+                }
 
                 Rectangle {
                     anchors.centerIn: parent
@@ -347,8 +272,7 @@ FocusScope {
                     onPositionChanged: function(mouse) {
                         if (!dragging) return;
                         const point = mapToItem(root, mouse.x, mouse.y);
-                        const available = Math.max(root.minPane, root.height - root.minPane - root.handleHeight);
-                        root.columnSplitPx = Math.max(root.minPane, Math.min(point.y, available));
+                        root.columnSplitPx = root.fitSplit(point.y);
                     }
                     onReleased: {
                         dragging = false;
@@ -541,22 +465,31 @@ FocusScope {
                         spacing: 0
                         model: DesktopRowModel { items: root.songs }
                         boundsBehavior: Flickable.StopAtBounds
+                        activeFocusOnTab: count > 0
+                        keyNavigationEnabled: false
+                        highlightMoveDuration: 0
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        Accessible.role: Accessible.List
+                        Accessible.name: "Songs"
+
+                        Keys.onPressed: event => {
+                            const target = DesktopKeys.rowFor(event, songsList.currentIndex, songsList.count);
+                            if (target < 0) return;
+                            songsList.currentIndex = target;
+                            event.accepted = true;
+                        }
 
                         delegate: MusicColumnSongRow {
                             objectName: "columnBrowserSong-" + index
                             width: songsList.width
                             song: JSON.parse(model.json)
                             songIndex: index
-                            focusedRow: root.focusedColumn === "song" && root.focusedSongIndex === index
                             client: root.client
                             controller: root.controller
                             router: root.router
                             auth: root.auth
-                            onFocusRequested: {
-                                root.focusColumn("song");
-                                root.focusedSongIndex = songIndex;
-                            }
+                            onActiveFocusChanged: if (activeFocus) songsList.currentIndex = index
                             onPlayRequested: root.playSong(songIndex)
                         }
                     }

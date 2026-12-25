@@ -60,7 +60,6 @@ FocusScope {
 
     anchors.fill: parent
     focus: false
-    activeFocusOnTab: true
 
     function focusInitial() { root.forceActiveFocus(); }
 
@@ -387,6 +386,7 @@ FocusScope {
                             text: modelData.length > 0 ? modelData : "All"
                             size: "sm"
                             variant: "ghost"
+                            twoState: true
                             checked: root.stationCountry === modelData
                             onClicked: root.stationCountry = modelData
                         }
