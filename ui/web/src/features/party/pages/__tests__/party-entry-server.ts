@@ -71,6 +71,7 @@ export function preview(overrides: Partial<PartyLinkPreviewResource> = {}): Part
     recap: false,
     endedByAdministrator: false,
     requestExpiresAt: null,
+    invitation: overrides.status === 'invited' ? 'open' : null,
     ...overrides,
   }
 }
@@ -175,6 +176,12 @@ export const fakeServer = {
     }
     if (method === 'GET' && url === '/api/party/sessions/invitations') {
       return { data: this.invitations }
+    }
+    const declined = /^\/api\/party\/sessions\/invitations\/([^/]+)$/.exec(url)
+    if (method === 'DELETE' && declined !== null) {
+      this.invitations = this.invitations.filter(invitation => invitation.partyId !== declined[1])
+      this.previews.set(declined[1], preview({ ...this.previewOf(declined[1]), invitation: 'declined' }))
+      return undefined
     }
     const previewed = /^\/api\/party\/sessions\/([^/]+)\/preview$/.exec(url)
     if (method === 'GET' && previewed !== null) {

@@ -9,20 +9,13 @@ use App\Shared\Domain\Model\Uuid;
 
 interface PartyInvitationRepositoryInterface
 {
-    /** Stores a new invitation. An invitation never changes, so saving a stored one writes nothing. */
+    /** Stores a new invitation, or the user's answer to a stored one. */
     public function save(PartyInvitation $invitation): void;
 
+    /** The invitation as it is stored now, whatever was loaded earlier. */
     public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyInvitation;
 
-    /** Whether the invitation's row exists now, whatever was loaded earlier. */
-    public function existsForUserAndSession(Uuid $userId, Uuid $sessionId): bool;
-
-    /**
-     * A session's invitations, oldest first: by creation time, then by ID.
-     *
-     * @return list<PartyInvitation>
-     */
-    public function findBySession(Uuid $sessionId): array;
+    public function countBySession(Uuid $sessionId): int;
 
     public function delete(PartyInvitation $invitation): void;
 }

@@ -29,7 +29,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * who is not the host is forbidden all three, and a signed-in user who is not a member is
  * answered as for a party that does not exist. A new invitation to a running party gives the
  * invited user a Party notification, and taking out a member bars them until the host invites
- * them again; an administrator's removal no host can lift.
+ * them again; an administrator's removal no host can lift. An invited user may decline, which
+ * bars nobody: they can still join, and the host can invite them again.
  *
  * The party here has its host, one member who was invited and joined, and an outsider who is
  * neither invited nor a member.
@@ -275,6 +276,82 @@ final class PartyInvitationTest extends TestCase
         self::assertFalse($preferences->isEnabled($this->outsider->getId(), NotificationCategory::Party, NotificationChannel::Email));
     }
 
+    public function testAnInvitedUserWhoDeclinesTwiceNoLongerHasThePartyOnTheirListAndMayStillJoin(): void
+    {
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+        self::assertSame([$this->party], $this->pending($this->outsider));
+        self::assertSame(['invited', 'open'], $this->standing($this->outsider));
+
+        $this->assertNoContent($this->decline($this->outsider));
+        $declined = $this->invitationOf($this->outsider);
+        $this->assertNoContent($this->decline($this->outsider));
+
+        self::assertSame([], $this->pending($this->outsider));
+        self::assertSame(['invited', 'declined'], $this->standing($this->outsider));
+        self::assertIsString($declined['declinedAt']);
+        self::assertSame($declined, $this->invitationOf($this->outsider), 'The first answer stands.');
+
+        self::assertSame('member', $this->join($this->outsider, $this->party)['role']);
+
+        self::assertSame([null, true], [$this->invitationOf($this->outsider)['declinedAt'], $this->invitationOf($this->outsider)['inParty']]);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/leave', $this->outsider), 200);
+        self::assertSame([$this->party], $this->pending($this->outsider), 'Joining took the decline back.');
+        self::assertFalse($this->invitationOf($this->outsider)['inParty']);
+
+        // Who has left is waited for again, so taking the invitation back is no removal.
+        $this->assertNoContent($this->authenticatedRequest('DELETE', $this->invitationUri($this->outsider, $this->party) . '?unlessJoined=true', $this->host));
+        self::assertSame([], array_intersect($this->publicIds($this->outsider), $this->invited($this->host)));
+    }
+
+    public function testAnInviteAfterADeclineHeadsTheUsersListAndTellsThemOnceMore(): void
+    {
+        $laterHost = $this->viewer($this->library);
+        $later = $this->createParty($laterHost, $this->video);
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+        $this->assertNoContent($this->decline($this->outsider));
+        $this->assertNoContent($this->authenticatedRequest('PUT', $this->invitationUri($this->outsider, $later), $laterHost));
+        $this->entityManager->getConnection()->executeStatement("UPDATE party_invitations SET created_at = created_at - interval '1 minute'");
+
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+
+        self::assertSame([$this->party, $later], $this->pending($this->outsider));
+        self::assertNull($this->invitationOf($this->outsider)['declinedAt']);
+        self::assertSame([$this->party, $later, $this->party], array_column($this->recordedInvitations($this->outsider), 'party_id'));
+    }
+
+    public function testDecliningChangesNothingWithoutAPendingInvitationToARunningParty(): void
+    {
+        $this->assertNoContent($this->decline($this->outsider));
+        self::assertSame(['can_ask', null], $this->standing($this->outsider));
+
+        $this->assertNoContent($this->decline($this->member));
+        self::assertSame([null, true], [$this->invitationOf($this->member)['declinedAt'], $this->invitationOf($this->member)['inParty']]);
+
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $this->party, $this->host), 200);
+        $this->assertNoContent($this->decline($this->outsider));
+        self::assertNull($this->invitationOf($this->outsider)['declinedAt']);
+
+        self::assertSame(self::MISSING, $this->authenticatedRequest('DELETE', self::URI . 'invitations/' . new PublicId()->toString(), $this->outsider)->getContent());
+        $this->assertJsonResponse($this->anonymousRequest('DELETE', self::URI . 'invitations/' . $this->party), 401);
+    }
+
+    public function testAWithdrawalFromAnOutdatedListLeavesAUserWhoJoinedMeanwhileInTheParty(): void
+    {
+        $spare = '?unlessJoined=1';
+        $refused = $this->authenticatedRequest('DELETE', $this->invitationUri($this->member, $this->party) . $spare, $this->host);
+
+        self::assertSame(['reason' => 'party_invitee_joined'], $this->assertJsonResponse($refused, 409, 'error')['error']['details']);
+        self::assertSame($this->publicIds($this->host, $this->member), $this->invited($this->host));
+        self::assertEqualsCanonicalizing($this->publicIds($this->host, $this->member), $this->members($this->host));
+        self::assertSame([], $this->barSources());
+
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+        $this->assertNoContent($this->authenticatedRequest('DELETE', $this->invitationUri($this->outsider, $this->party) . $spare, $this->host));
+        self::assertSame($this->publicIds($this->host, $this->member), $this->invited($this->host));
+    }
+
     public function testAnInvitationToAnEndedPartyTellsNobody(): void
     {
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $this->party, $this->host), 200);
@@ -299,9 +376,11 @@ final class PartyInvitationTest extends TestCase
 
         self::assertSame($this->publicIds($this->outsider, $this->host, $this->member), array_column($list, 'userId'));
         foreach ($list as $entry) {
-            self::assertSame(['userId', 'invitedAt'], array_keys($entry));
+            self::assertSame(['userId', 'displayName', 'invitedAt', 'declinedAt', 'inParty'], array_keys($entry));
             self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', $entry['invitedAt']);
         }
+        self::assertSame([$this->outsider->getName(), $this->host->getName(), $this->member->getName()], array_column($list, 'displayName'));
+        self::assertSame([false, true, true], array_column($list, 'inParty'));
         self::assertEquals(new \DateTimeImmutable('2026-01-01T10:00:00+00:00'), new \DateTimeImmutable($list[0]['invitedAt']));
         self::assertGreaterThan(new \DateTimeImmutable('2026-01-01T10:00:00+00:00'), new \DateTimeImmutable($list[1]['invitedAt']));
 
@@ -403,6 +482,33 @@ final class PartyInvitationTest extends TestCase
     private function invite(User $caller, User|PublicId $user): Response
     {
         return $this->authenticatedRequest('PUT', $this->invitationUri($user, $this->party), $caller);
+    }
+
+    private function decline(User $caller): Response
+    {
+        return $this->authenticatedRequest('DELETE', self::URI . 'invitations/' . $this->party, $caller);
+    }
+
+    /** @return list<string> the parties the user is asked to join, as they read them */
+    private function pending(User $user): array
+    {
+        return array_column($this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . 'invitations', $user), 200, 'data')['data'], 'partyId');
+    }
+
+    /** @return array{string, ?string} where the party's link says the user stands, and what they made of their invitation */
+    private function standing(User $user): array
+    {
+        $preview = $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party . '/preview', $user), 200, 'data')['data'];
+
+        return [$preview['status'], $preview['invitation']];
+    }
+
+    /** @return array<string, mixed> the user's invitation as the party's host reads it */
+    private function invitationOf(User $user): array
+    {
+        $list = $this->assertJsonResponse($this->listInvitations($this->host), 200, 'data')['data'];
+
+        return array_column($list, null, 'userId')[$user->getPublicId()->toString()];
     }
 
     private function revoke(User $caller, User|PublicId $user): Response

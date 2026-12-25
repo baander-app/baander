@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Port;
 
-use App\Party\Application\DTO\PartyInvitationView;
 use App\Party\Application\DTO\PartyMemberView;
 use App\Party\Application\DTO\PartyQueueItemView;
 use App\Party\Application\DTO\PartySessionView;
-use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Shared\Domain\Model\PublicId;
@@ -47,16 +45,6 @@ interface PartyPublicIdentityPortInterface
      * @return list<PartyMemberView>
      */
     public function members(array $participants, SyncedPartySession $session, ?Uuid $viewer = null): array;
-
-    /**
-     * The invitations with their users' public IDs, in the given order. All users are resolved
-     * in one lookup.
-     *
-     * @param list<PartyInvitation> $invitations
-     *
-     * @return list<PartyInvitationView>
-     */
-    public function invitations(array $invitations): array;
 
     public function userId(PublicId $publicId): Uuid;
 

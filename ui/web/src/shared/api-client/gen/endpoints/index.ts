@@ -7632,8 +7632,17 @@ export interface PartyInvitationResource {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   userId: string;
+  /** The invited user's name */
+  displayName: string;
   /** Invitation timestamp */
   invitedAt: string;
+  /**
+     * When the user declined the invitation; null for one they have not declined, or joined with since
+     * @nullable
+     */
+  declinedAt: string | null;
+  /** Whether the user takes live part in the party */
+  inParty: boolean;
 }
 
 /**
@@ -7725,6 +7734,18 @@ export const PartyLinkPreviewResourceBarSource = {
   removed_by_administrator: 'removed_by_administrator',
 } as const;
 
+/**
+ * Whether an invited caller declined their invitation: they may still join, and joining takes the decline back. Null for a caller the party's room remembers who holds no invitation, and unless the status is `invited`
+ * @nullable
+ */
+export type PartyLinkPreviewResourceInvitation = typeof PartyLinkPreviewResourceInvitation[keyof typeof PartyLinkPreviewResourceInvitation] | null;
+
+
+export const PartyLinkPreviewResourceInvitation = {
+  open: 'open',
+  declined: 'declined',
+} as const;
+
 export interface PartyLinkPreviewResource {
   /**
      * Party session public ID
@@ -7746,6 +7767,11 @@ export interface PartyLinkPreviewResource {
      * @nullable
      */
   barSource: PartyLinkPreviewResourceBarSource;
+  /**
+     * Whether an invited caller declined their invitation: they may still join, and joining takes the decline back. Null for a caller the party's room remembers who holds no invitation, and unless the status is `invited`
+     * @nullable
+     */
+  invitation: PartyLinkPreviewResourceInvitation;
   /** Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days or belongs to a party room */
   recap: boolean;
   /** Whether an administrator ended the party; false unless the status is `ended`. It never says which administrator */
@@ -13626,6 +13652,11 @@ export type GetAdminPartyRoomsList200 = {
 
 export type GetPartyInvitationIndex200 = {
   data?: PartyInvitationResource[];
+};
+
+export type DeletePartyInvitationRevokeParams = {
+  /** Withdraw the invitation only of a user who is not a member of the party */
+  unlessJoined?: boolean;
 };
 
 export type GetPartyItemShow200 = {
@@ -43231,7 +43262,7 @@ export const getGetPartyInvitationIndexUrl = (publicId: string,) => {
 }
 
 /**
- * Only the host may list the invitations. They are ordered oldest first.
+ * Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.
  * @summary List the invitations of a party session
  */
 export const getPartyInvitationIndex = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyInvitationIndex200> => {
@@ -43279,7 +43310,7 @@ export type GetPartyInvitationIndexQueryError = ErrorType<ApiError>
 
 
 /**
- * Only the host may list the invitations. They are ordered oldest first.
+ * Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.
  * @summary List the invitations of a party session
  */
 export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof getPartyInvitationIndex>>, TError = ErrorType<ApiError>>(
@@ -43293,7 +43324,7 @@ export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof get
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Only the host may list the invitations. They are ordered oldest first.
+ * Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.
  * @summary List the invitations of a party session
  */
 export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof getPartyInvitationIndex>>, TError = ErrorType<ApiError>>(
@@ -43307,7 +43338,7 @@ export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof get
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Only the host may list the invitations. They are ordered oldest first.
+ * Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.
  * @summary List the invitations of a party session
  */
 export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof getPartyInvitationIndex>>, TError = ErrorType<ApiError>>(
@@ -43315,7 +43346,7 @@ export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof get
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Only the host may list the invitations. They are ordered oldest first.
+ * Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.
  * @summary List the invitations of a party session
  */
 export function useGetPartyInvitationIndex<TData = Awaited<ReturnType<typeof getPartyInvitationIndex>>, TError = ErrorType<ApiError>>(
@@ -43346,7 +43377,7 @@ export const getPutPartyInvitationInviteUrl = (publicId: string,
 }
 
 /**
- * Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.
+ * Only the host may invite. Inviting a user who is invited already changes nothing, unless they declined: then the invitation is a new one. A party holds at most 200 invitations. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.
  * @summary Invite a user to a party session
  */
 export const putPartyInvitationInvite = async (publicId: string,
@@ -43400,7 +43431,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutPartyInvitationInviteMutationVariables = {publicId: string;userPublicId: string}
 
     /**
- * Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.
+ * Only the host may invite. Inviting a user who is invited already changes nothing, unless they declined: then the invitation is a new one. A party holds at most 200 invitations. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.
  * @summary Invite a user to a party session
  */
 export const usePutPartyInvitationInvite = <TError = ErrorType<ApiError>,
@@ -43415,22 +43446,31 @@ export const usePutPartyInvitationInvite = <TError = ErrorType<ApiError>,
     }
 
 export const getDeletePartyInvitationRevokeUrl = (publicId: string,
-    userPublicId: string,) => {
+    userPublicId: string,
+    params?: DeletePartyInvitationRevokeParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/invitations/${encodeURIComponent(String(userPublicId))}`
+  return stringifiedParams.length > 0 ? `/api/party/sessions/${encodeURIComponent(String(publicId))}/invitations/${encodeURIComponent(String(userPublicId))}?${stringifiedParams}` : `/api/party/sessions/${encodeURIComponent(String(publicId))}/invitations/${encodeURIComponent(String(userPublicId))}`
 }
 
 /**
- * Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.
+ * Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing. With `unlessJoined` a member stays: the request is refused and changes nothing.
  * @summary Revoke a user's invitation to a party session
  */
 export const deletePartyInvitationRevoke = async (publicId: string,
-    userPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+    userPublicId: string,
+    params?: DeletePartyInvitationRevokeParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
 
-  return customInstance<void>(getDeletePartyInvitationRevokeUrl(publicId,userPublicId),
+  return customInstance<void>(getDeletePartyInvitationRevokeUrl(publicId,userPublicId,params),
   {
     ...options,
     method: 'DELETE'
@@ -43460,9 +43500,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartyInvitationRevoke>>, DeletePartyInvitationRevokeMutationVariables> = (props) => {
-          const {publicId,userPublicId} = props ?? {};
+          const {publicId,userPublicId,params} = props ?? {};
 
-          return  deletePartyInvitationRevoke(publicId,userPublicId,requestOptions)
+          return  deletePartyInvitationRevoke(publicId,userPublicId,params,requestOptions)
         }
 
 
@@ -43475,10 +43515,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeletePartyInvitationRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartyInvitationRevoke>>>
 
     export type DeletePartyInvitationRevokeMutationError = ErrorType<ApiError>
-    export type DeletePartyInvitationRevokeMutationVariables = {publicId: string;userPublicId: string}
+    export type DeletePartyInvitationRevokeMutationVariables = {publicId: string;userPublicId: string;params?: DeletePartyInvitationRevokeParams}
 
     /**
- * Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.
+ * Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing. With `unlessJoined` a member stays: the request is refused and changes nothing.
  * @summary Revoke a user's invitation to a party session
  */
 export const useDeletePartyInvitationRevoke = <TError = ErrorType<ApiError>,
@@ -46405,7 +46445,7 @@ export const getGetPartySessionInvitationsUrl = () => {
 }
 
 /**
- * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn or declined invitations are left out.
  * @summary List the caller's pending party invitations
  */
 export const getPartySessionInvitations = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPartySessionInvitations200> => {
@@ -46453,7 +46493,7 @@ export type GetPartySessionInvitationsQueryError = ErrorType<ApiError>
 
 
 /**
- * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn or declined invitations are left out.
  * @summary List the caller's pending party invitations
  */
 export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
@@ -46467,7 +46507,7 @@ export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn or declined invitations are left out.
  * @summary List the caller's pending party invitations
  */
 export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
@@ -46481,7 +46521,7 @@ export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn or declined invitations are left out.
  * @summary List the caller's pending party invitations
  */
 export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
@@ -46489,7 +46529,7 @@ export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn or declined invitations are left out.
  * @summary List the caller's pending party invitations
  */
 export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
@@ -46509,6 +46549,82 @@ export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getDeletePartySessionDeclineInvitationUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/invitations/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * The party leaves the caller's pending invitations, and its host sees that they declined. The caller may still join from the party's link, which takes the decline back, and the host may invite them again. Declining twice, without an invitation, while taking part in the party or after it ended changes nothing.
+ * @summary Decline the caller's invitation to a party
+ */
+export const deletePartySessionDeclineInvitation = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeletePartySessionDeclineInvitationUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartySessionDeclineInvitationMutationKey = () => ['deletePartySessionDeclineInvitation'] as const;
+
+export const getDeletePartySessionDeclineInvitationMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartySessionDeclineInvitation>>, TError,DeletePartySessionDeclineInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartySessionDeclineInvitation>>, TError,DeletePartySessionDeclineInvitationMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartySessionDeclineInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartySessionDeclineInvitation>>, DeletePartySessionDeclineInvitationMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deletePartySessionDeclineInvitation(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartySessionDeclineInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartySessionDeclineInvitation>>>
+
+    export type DeletePartySessionDeclineInvitationMutationError = ErrorType<ApiError>
+    export type DeletePartySessionDeclineInvitationMutationVariables = {publicId: string}
+
+    /**
+ * The party leaves the caller's pending invitations, and its host sees that they declined. The caller may still join from the party's link, which takes the decline back, and the host may invite them again. Declining twice, without an invitation, while taking part in the party or after it ended changes nothing.
+ * @summary Decline the caller's invitation to a party
+ */
+export const useDeletePartySessionDeclineInvitation = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartySessionDeclineInvitation>>, TError,DeletePartySessionDeclineInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartySessionDeclineInvitation>>,
+        TError,
+        DeletePartySessionDeclineInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartySessionDeclineInvitationMutationOptions(options), queryClient);
+    }
 
 export const getGetPartySessionPreviewUrl = (publicId: string,) => {
 

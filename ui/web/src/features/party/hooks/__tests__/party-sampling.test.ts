@@ -3,8 +3,10 @@ import { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import {
+  getGetPartyInvitationIndexQueryKey,
   getGetPartyRoomIndexQueryKey,
   getGetPartyRoomPreviewQueryKey,
+  getPartyInvitationIndex,
   getPartyRoomIndex,
   getPartyRoomPreview,
 } from '@/shared/api-client/gen/endpoints'
@@ -23,6 +25,7 @@ vi.mock('@/shared/crypto/dpop-store', () => ({
 }))
 
 const ROOM_ID = 'roomFridayFilms000001'
+const PARTY_ID = 'partyFriday0000000001'
 const previousAdapter = AXIOS_INSTANCE.defaults.adapter
 const resources: Array<() => void> = []
 
@@ -81,7 +84,7 @@ function answer(data: () => unknown) {
   }))
 }
 
-describe('party room refresh', () => {
+describe('sampled party reads', () => {
   it('samples a room link every five seconds while it is shown, so a party that starts appears', async () => {
     const client = setup()
     let party: { publicId: string } | null = null
@@ -102,6 +105,28 @@ describe('party room refresh', () => {
 
     expect(adapter.mock.calls.length).toBe(initialReads + 1)
     expect(client.getQueryData(key)).toEqual({ data: { publicId: ROOM_ID, status: 'running', party: { publicId: 'partyStartedNow000001' } } })
+  })
+
+  it('samples the host\'s list of invitations every five seconds, so a decline appears', async () => {
+    const client = setup()
+    let declinedAt: string | null = null
+    const adapter = answer(() => ({ data: [{ userId: 'memberBen000000000002', declinedAt }] }))
+    AXIOS_INSTANCE.defaults.adapter = adapter
+    const key = getGetPartyInvitationIndexQueryKey(PARTY_ID)
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      queryFn: ({ signal }) => getPartyInvitationIndex(PARTY_ID, { signal }),
+      retry: false,
+    })
+    resources.push(observer.subscribe(() => undefined))
+
+    await vi.advanceTimersByTimeAsync(200)
+    const initialReads = adapter.mock.calls.length
+    declinedAt = '2026-12-25T18:05:00+00:00'
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(adapter.mock.calls.length).toBe(initialReads + 1)
+    expect(client.getQueryData(key)).toEqual({ data: [{ userId: 'memberBen000000000002', declinedAt }] })
   })
 
   it('reads the list of the user\'s rooms on demand only', async () => {

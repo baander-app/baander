@@ -46,7 +46,8 @@ function LocationProbe() {
 export function renderRoutes(routes: { path: string; element: ReactElement }[], entry: string) {
   const client = new QueryClient({
     defaultOptions: {
-      queries: { retry: false },
+      // The app's client keeps an answer for five minutes too.
+      queries: { retry: false, staleTime: 5 * 60_000 },
       mutations: { retry: false },
     },
   })

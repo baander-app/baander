@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
+use App\Party\Application\Command\DeclinePartyInvitationCommand;
 use App\Party\Application\Command\InvitePartyMemberCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
 use App\Party\Application\Command\RevokePartyInvitationCommand;
 use App\Party\Application\Command\TransferHostCommand;
+use App\Party\Application\CommandHandler\DeclinePartyInvitationHandler;
 use App\Party\Application\CommandHandler\InvitePartyMemberHandler;
 use App\Party\Application\CommandHandler\JoinPartySessionHandler;
 use App\Party\Application\CommandHandler\LeavePartySessionHandler;
@@ -28,6 +30,7 @@ use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\Doctrine\DatabasePartyClock;
 use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
@@ -154,7 +157,7 @@ final class PartyMembershipSerializationTest extends TestCase
         self::assertSame([], $this->dispatched);
     }
 
-    public function testAnInviteAndARevokeFailOnTheHeldPartyLockAndChangeNothing(): void
+    public function testAnInviteADeclineAndARevokeFailOnTheHeldPartyLockAndChangeNothing(): void
     {
         [$party, [$host, $guest, $uninvited]] = $this->party(guests: 2);
         // The guest holds an invitation for the revoke to delete and a participation for it to
@@ -171,6 +174,7 @@ final class PartyMembershipSerializationTest extends TestCase
 
         $changes = [
             'invite' => fn () => $this->invite($this->manager, $party, $host, $uninvited),
+            'decline' => fn () => $this->decline($this->manager, $party, $guest),
             'revoke' => fn () => $this->revoke($this->manager, $party, $host, $guest),
         ];
         foreach ($changes as $name => $change) {
@@ -274,6 +278,42 @@ final class PartyMembershipSerializationTest extends TestCase
         );
     }
 
+    public function testADeclineThatWaitedForTheUsersOwnJoinLeavesTheMemberTheirInvitation(): void
+    {
+        [$party] = $this->party(guests: 0);
+        $invited = $this->user();
+        $this->manager->flush();
+        $this->invitations($this->manager)->invite($invited->getId(), $party);
+        $this->manager->clear();
+
+        // A route loads the session, and the invitation as it stood, before it dispatches.
+        self::assertNotNull($this->sessions($this->manager)->findByUuid($party));
+        self::assertSame(InvitationStanding::Open, $this->invitations($this->manager)->standing($invited->getId(), $party));
+
+        $this->join($this->competitor, $party, $invited);
+        $this->decline($this->manager, $party, $invited);
+
+        self::assertContains($invited->getId()->toString(), $this->stored($party)['members']);
+        self::assertNull($this->first->fetchOne('SELECT declined_at FROM party_invitations WHERE user_id = ?', [$invited->getId()->toString()]));
+    }
+
+    public function testAJoinThatWaitedForTheUsersOwnDeclineTakesItBack(): void
+    {
+        [$party] = $this->party(guests: 0);
+        $invited = $this->user();
+        $this->manager->flush();
+        $this->invitations($this->manager)->invite($invited->getId(), $party);
+        $this->manager->clear();
+        self::assertSame(InvitationStanding::Open, $this->invitations($this->manager)->standing($invited->getId(), $party));
+
+        $this->decline($this->competitor, $party, $invited);
+        self::assertIsString($this->first->fetchOne('SELECT declined_at FROM party_invitations WHERE user_id = ?', [$invited->getId()->toString()]));
+        $this->join($this->manager, $party, $invited);
+
+        self::assertContains($invited->getId()->toString(), $this->stored($party)['members']);
+        self::assertNull($this->first->fetchOne('SELECT declined_at FROM party_invitations WHERE user_id = ?', [$invited->getId()->toString()]));
+    }
+
     public function testAJoinDecidesOnAParticipationACompetingRevokeEndedAfterItWasLoaded(): void
     {
         [$party, [$host, $guest]] = $this->party(guests: 1);
@@ -352,6 +392,13 @@ final class PartyMembershipSerializationTest extends TestCase
         $handler = new InvitePartyMemberHandler($this->timelines($manager), $this->guestList($manager), $this->events());
 
         $handler(new InvitePartyMemberCommand($party, $host->getId(), $user->getPublicId()));
+    }
+
+    private function decline(EntityManager $manager, Uuid $party, UserEntity $user): void
+    {
+        $handler = new DeclinePartyInvitationHandler($this->timelines($manager), $this->guestList($manager));
+
+        $handler(new DeclinePartyInvitationCommand($party, $user->getId()));
     }
 
     private function revoke(EntityManager $manager, Uuid $party, UserEntity $host, UserEntity $user): void

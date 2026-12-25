@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { isAxiosError } from 'axios'
 import styled from 'styled-components'
 import {
@@ -21,6 +22,7 @@ import {
   LinkText,
 } from './party-link-styles'
 import { partyRefusalMessage, type PartyRefusalCode } from '../refusal-messages'
+import { declineInvitation } from '../services/party-actions'
 import { requestPartyEntry } from '../services/party-entry'
 import { openPartyView } from '../services/party-view'
 import { usePartyViewStore } from '../stores/party-view-store'
@@ -61,12 +63,14 @@ export interface PartyStandingProps {
   show: (preview: PartyLinkPreviewResource) => void
 }
 
-function InvitedStanding({ preview, show }: PartyStandingProps) {
+function InvitedStanding({ preview, reread, show }: PartyStandingProps) {
   const { t } = useTranslation()
   const { pending, failure, run, fail } = usePartyRequest()
+  const [answer, setAnswer] = useState<'join' | 'decline'>('join')
 
   // The tap on Join is the gesture the browser needs to start the party's playback here.
   const join = () => {
+    setAnswer('join')
     run(() => requestPartyEntry({
       entry: {
         action: 'join',
@@ -80,11 +84,26 @@ function InvitedStanding({ preview, show }: PartyStandingProps) {
     }))
   }
 
+  const decline = () => {
+    setAnswer('decline')
+    run(async () => {
+      await declineInvitation(preview.publicId)
+      await reread()
+    })
+  }
+
   return (
     <LinkBody>
-      <LinkText>{t('party.entry.invited')}</LinkText>
+      <LinkText>{t(preview.invitation === 'declined' ? 'party.entry.declined' : 'party.entry.invited')}</LinkText>
       <LinkActions>
-        <Button disabled={pending} onClick={join}>{pending ? t('party.entry.joining') : t('party.entry.join')}</Button>
+        <Button disabled={pending} onClick={join}>
+          {pending && answer === 'join' ? t('party.entry.joining') : t('party.entry.join')}
+        </Button>
+        {preview.invitation === 'open' && (
+          <Button variant="ghost" disabled={pending} onClick={decline}>
+            {pending && answer === 'decline' ? t('party.entry.declining') : t('party.entry.decline')}
+          </Button>
+        )}
       </LinkActions>
       {failure !== null && <LinkError role="alert">{failure}</LinkError>}
     </LinkBody>
@@ -176,7 +195,7 @@ function BarredStanding({ preview }: PartyStandingProps) {
 }
 
 /**
- * What a party's link offers the user from where they stand: join with an invitation, ask to
+ * What a party's link offers the user from where they stand: join with an invitation or decline it, ask to
  * join and wait for the host's answer, read why they are kept out, or see that the party ended.
  * A member gets the party itself, which the page renders instead.
  */

@@ -7,6 +7,7 @@ namespace App\Party\Interface\Resource;
 use App\Party\Application\DTO\PartyLinkPreview;
 use App\Party\Application\DTO\PartyViewerStatus;
 use App\Party\Domain\ValueObject\BarSource;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
@@ -39,6 +40,12 @@ use OpenApi\Spec as OA;
             enum: ['declined_by_host', 'removed_by_host', 'removed_by_administrator'],
             nullable: true,
         ),
+        'invitation' => new OA\Schema(
+            description: 'Whether an invited caller declined their invitation: they may still join, and joining takes the decline back. Null for a caller the party\'s room remembers who holds no invitation, and unless the status is `invited`',
+            type: 'string',
+            enum: [InvitationStanding::Open->value, InvitationStanding::Declined->value],
+            nullable: true,
+        ),
         'recap' => new OA\Schema(
             description: 'Whether the caller may read the ended party\'s recap: they took part, were not removed, and the party ended within the last 30 days or belongs to a party room',
             type: 'boolean',
@@ -54,7 +61,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
     ],
-    required: ['publicId', 'kind', 'hostDisplayName', 'status', 'barSource', 'recap', 'endedByAdministrator', 'requestExpiresAt'],
+    required: ['publicId', 'kind', 'hostDisplayName', 'status', 'barSource', 'invitation', 'recap', 'endedByAdministrator', 'requestExpiresAt'],
     component: 'PartyLinkPreviewResource',
 )]
 final class PartyLinkPreviewResource extends AbstractResource
@@ -69,6 +76,7 @@ final class PartyLinkPreviewResource extends AbstractResource
             'hostDisplayName' => $source->hostName,
             'status' => $source->status->value,
             'barSource' => $source->barSource?->value,
+            'invitation' => $source->invitation?->value,
             'recap' => $source->recap,
             'endedByAdministrator' => $source->endedByAdministrator,
             'requestExpiresAt' => $source->requestLapsesAt?->format(\DateTimeInterface::ATOM),

@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 use App\Party\Application\Command\RevokePartyInvitationCommand;
 use App\Party\Application\CommandHandler\RevokePartyInvitationHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartyTimelineChanged;
@@ -145,6 +147,25 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         self::assertTrue($left->getUserId()->equals($this->userIds['guest']));
     }
 
+    public function testARevokeThatSparesMembersIsRefusedForAMemberAndWithdrawsAnyOtherInvitation(): void
+    {
+        $this->stand('guest', invited: true, joined: true);
+        $this->stand('other', invited: true, joined: false);
+
+        $refused = $this->refusalOf($this->revoke(by: 'host', user: 'guest', unlessJoined: true));
+
+        self::assertInstanceOf(PartyRefusedException::class, $refused);
+        self::assertSame(PartyRefusal::InviteeJoined, $refused->refusal);
+        self::assertSame(['host', 'guest', 'other'], $this->guests->invitedNames());
+        self::assertSame(['host', 'guest'], $this->liveNames());
+        self::assertSame([], $this->guests->barSources());
+
+        ($this->handler)($this->revoke(by: 'host', user: 'other', unlessJoined: true));
+
+        self::assertSame(['host', 'guest'], $this->guests->invitedNames());
+        self::assertSame([], $this->dispatched);
+    }
+
     public function testRevokingAUserWhoLeftKeepsTheirLeaveAndTellsNobody(): void
     {
         $this->stand('guest', invited: true, joined: true);
@@ -229,9 +250,9 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         self::assertSame([], $this->dispatched);
     }
 
-    private function revoke(string $by, string $user): RevokePartyInvitationCommand
+    private function revoke(string $by, string $user, bool $unlessJoined = false): RevokePartyInvitationCommand
     {
-        return new RevokePartyInvitationCommand($this->sessionId, $this->userIds[$by], $this->guests->publicIds[$user]);
+        return new RevokePartyInvitationCommand($this->sessionId, $this->userIds[$by], $this->guests->publicIds[$user], $unlessJoined);
     }
 
     private function refusalOf(RevokePartyInvitationCommand $command): \Throwable

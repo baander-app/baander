@@ -6,7 +6,6 @@ namespace App\Tests\Fixtures\Party;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\CommandHandler\CreatePartySessionHandler;
-use App\Party\Application\DTO\PartyInvitationView;
 use App\Party\Application\DTO\PartyMedia;
 use App\Party\Application\DTO\PartyMediaReference;
 use App\Party\Application\DTO\PartyMediaType;
@@ -194,12 +193,6 @@ final class PartyCreationRace
             public function recapItems(SyncedPartySession $session): array
             {
                 throw new \LogicException('A creation reads no recap.');
-            }
-
-            /** @return list<PartyInvitationView> */
-            public function invitations(array $invitations): array
-            {
-                throw new \LogicException('A creation reads no invitation views.');
             }
 
             public function userId(PublicId $publicId): Uuid

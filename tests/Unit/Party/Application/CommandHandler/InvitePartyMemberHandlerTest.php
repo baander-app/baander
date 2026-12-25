@@ -10,11 +10,13 @@ use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyGuestList;
 use App\Party\Domain\Event\PartyInvitationIssued;
 use App\Party\Domain\Event\PartyJoinRequestSettled;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\BarSource;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\PartyMemberService;
@@ -130,6 +132,39 @@ final class InvitePartyMemberHandlerTest extends TestCase
         self::assertCount(1, $this->dispatched);
     }
 
+    public function testAnInviteAfterADeclineIsANewInvitationAndTellsTheUserAgain(): void
+    {
+        $this->guests->invite('outsider', InvitationStanding::Declined);
+
+        ($this->handler)($this->invite(by: 'host', user: 'outsider'));
+
+        self::assertSame(InvitationStanding::Open, $this->guests->invited[$this->guests->userIds['outsider']->toString()]);
+        self::assertCount(1, $this->dispatched);
+        self::assertInstanceOf(PartyInvitationIssued::class, $this->dispatched[0][0]);
+    }
+
+    public function testAPartyWithAllItsInvitationsInvitesOnlyThoseWhoHoldOneOrAskedToJoin(): void
+    {
+        $this->fillInvitations();
+        $this->guests->ask('guest', $this->turns->now);
+
+        $refused = $this->refusalOf($this->invite(by: 'host', user: 'outsider'));
+
+        self::assertInstanceOf(PartyRefusedException::class, $refused);
+        self::assertSame(PartyRefusal::InvitationsFull, $refused->refusal);
+        self::assertCount(PartyGuestList::MAX_INVITATIONS, $this->guests->invited);
+        self::assertSame([], $this->dispatched);
+
+        ($this->handler)($this->invite(by: 'host', user: 'guest'));
+
+        self::assertCount(PartyGuestList::MAX_INVITATIONS + 1, $this->guests->invited, 'Someone who asked to join is let in.');
+
+        $this->guests->invite('guest', InvitationStanding::Declined);
+        ($this->handler)($this->invite(by: 'host', user: 'guest'));
+
+        self::assertSame(InvitationStanding::Open, $this->guests->invited[$this->guests->userIds['guest']->toString()], 'An invitation after a decline adds none.');
+    }
+
     /** @return iterable<string, array{BarSource}> */
     public static function hostBars(): iterable
     {
@@ -239,6 +274,13 @@ final class InvitePartyMemberHandlerTest extends TestCase
         self::assertSame(PartyNotFoundException::class, $refused::class);
         self::assertSame('Resource not found.', $refused->getMessage());
         self::assertSame(['host'], $this->guests->invitedNames());
+    }
+
+    private function fillInvitations(): void
+    {
+        while (count($this->guests->invited) < PartyGuestList::MAX_INVITATIONS) {
+            $this->guests->invited[Uuid::v4()->toString()] = InvitationStanding::Open;
+        }
     }
 
     private function invite(string $by, string $user): InvitePartyMemberCommand

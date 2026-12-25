@@ -171,7 +171,7 @@ describe('feature query descriptors', () => {
     }
   })
 
-  it('reads every party key on demand in the sessions family, each through one descriptor', () => {
+  it('reads every other party key on demand in the sessions family, each through one descriptor', () => {
     const party = 'partyFriday0000000001'
     const room = 'roomFridayFilms000001'
     for (const key of [
@@ -180,7 +180,6 @@ describe('feature query descriptors', () => {
       generated.getGetPartySessionPreviewQueryKey(party),
       generated.getGetPartyMemberIndexQueryKey(party),
       generated.getGetPartyJoinRequestIndexQueryKey(party),
-      generated.getGetPartyInvitationIndexQueryKey(party),
       generated.getGetPartyRecapShowQueryKey(party),
       generated.getGetPartySessionInvitationsQueryKey(),
       generated.getGetPartyPeopleSearchQueryKey({ q: 'Bjørn' }),
@@ -196,8 +195,10 @@ describe('feature query descriptors', () => {
     }
   })
 
-  it('samples a party room link every five seconds in the sessions family, through one descriptor', () => {
-    const key = generated.getGetPartyRoomPreviewQueryKey('roomFridayFilms000001')
+  it.each([
+    ['a party room link', generated.getGetPartyRoomPreviewQueryKey('roomFridayFilms000001')],
+    ['the invitations of a hosted party', generated.getGetPartyInvitationIndexQueryKey('partyFriday0000000001')]
+  ])('samples %s every five seconds in the sessions family, through one descriptor', (_, key) => {
     expect(matches(key).map((descriptor) => [descriptor.family, descriptor.refreshPolicy, descriptor.sampleIntervalMs]))
       .toEqual([['sessions', 'sampled', 5000]])
   })

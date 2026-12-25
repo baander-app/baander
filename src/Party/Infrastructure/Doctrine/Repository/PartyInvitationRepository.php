@@ -10,7 +10,9 @@ use App\Party\Domain\Repository\PartyInvitationRepositoryInterface;
 use App\Party\Infrastructure\Doctrine\Entity\PartyInvitationEntity;
 use App\Party\Infrastructure\Doctrine\Entity\SyncedPartySessionEntity;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final class PartyInvitationRepository implements PartyInvitationRepositoryInterface
 {
@@ -22,6 +24,14 @@ final class PartyInvitationRepository implements PartyInvitationRepositoryInterf
     public function save(PartyInvitation $invitation): void
     {
         if ($this->entityManager->find(PartyInvitationEntity::class, $invitation->getId()) !== null) {
+            $this->entityManager->createQuery(
+                'UPDATE ' . PartyInvitationEntity::class . ' invitation SET invitation.declinedAt = :declinedAt'
+                . ' WHERE invitation.id = :id',
+            )
+                ->setParameter('declinedAt', $invitation->getDeclinedAt(), Types::DATETIME_IMMUTABLE)
+                ->setParameter('id', $invitation->getId(), 'uuid')
+                ->execute();
+
             return;
         }
 
@@ -30,43 +40,33 @@ final class PartyInvitationRepository implements PartyInvitationRepositoryInterf
             $invitation->getUserId(),
             $this->entityManager->getReference(SyncedPartySessionEntity::class, $invitation->getSessionId()),
             $invitation->getCreatedAt(),
+            $invitation->getDeclinedAt(),
         ));
         $this->entityManager->flush();
     }
 
     public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyInvitation
     {
-        $entity = $this->entityManager
-            ->getRepository(PartyInvitationEntity::class)
-            ->findOneBy(['userId' => $userId, 'session' => $sessionId]);
-
-        return $entity !== null ? $this->toDomain($entity) : null;
-    }
-
-    public function existsForUserAndSession(Uuid $userId, Uuid $sessionId): bool
-    {
-        return (int) $this->entityManager->createQuery(
-            'SELECT COUNT(invitation.id) FROM ' . PartyInvitationEntity::class . ' invitation'
+        $entity = $this->entityManager->createQuery(
+            'SELECT invitation FROM ' . PartyInvitationEntity::class . ' invitation'
             . ' WHERE invitation.userId = :user AND invitation.session = :session',
         )
             ->setParameter('user', $userId, 'uuid')
             ->setParameter('session', $sessionId, 'uuid')
-            ->getSingleScalarResult() > 0;
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+
+        return $entity instanceof PartyInvitationEntity ? $this->toDomain($entity) : null;
     }
 
-    /** @return list<PartyInvitation> */
-    public function findBySession(Uuid $sessionId): array
+    public function countBySession(Uuid $sessionId): int
     {
-        /** @var list<PartyInvitationEntity> $entities */
-        $entities = $this->entityManager->createQuery(
-            'SELECT invitation FROM ' . PartyInvitationEntity::class . ' invitation'
-            . ' WHERE invitation.session = :session'
-            . ' ORDER BY invitation.createdAt ASC, invitation.id ASC',
+        return (int) $this->entityManager->createQuery(
+            'SELECT COUNT(invitation.id) FROM ' . PartyInvitationEntity::class . ' invitation'
+            . ' WHERE invitation.session = :session',
         )
             ->setParameter('session', $sessionId, 'uuid')
-            ->getResult();
-
-        return array_map($this->toDomain(...), $entities);
+            ->getSingleScalarResult();
     }
 
     public function delete(PartyInvitation $invitation): void
@@ -86,6 +86,7 @@ final class PartyInvitationRepository implements PartyInvitationRepositoryInterf
             userId: $entity->getUserId(),
             sessionId: $entity->getSessionId(),
             createdAt: $entity->getCreatedAt(),
+            declinedAt: $entity->getDeclinedAt(),
         ));
     }
 }

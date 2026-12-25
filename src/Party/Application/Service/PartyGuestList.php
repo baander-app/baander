@@ -19,6 +19,7 @@ use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
 use App\Party\Domain\Repository\PartyRoomMemberRepositoryInterface;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\BarSource;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Application\Exception\NotFoundException;
@@ -44,6 +45,12 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  */
 final readonly class PartyGuestList
 {
+    /**
+     * How many invitations a party holds at most, those of its members and the declined ones
+     * included. It bounds the stored rows, not how often a host invites the same people.
+     */
+    public const int MAX_INVITATIONS = 200;
+
     public function __construct(
         private PartyInvitationPortInterface $invitations,
         private PartyBarRepositoryInterface $bars,
@@ -61,10 +68,22 @@ final readonly class PartyGuestList
      */
     public function isExpected(SyncedPartySession $session, Uuid $userId): bool
     {
+        return $this->isRemembered($session, $userId)
+            || $this->invitationOf($userId, $session->getId()) !== null;
+    }
+
+    /** Whether the party is in a party room that remembers the user. */
+    public function isRemembered(SyncedPartySession $session, Uuid $userId): bool
+    {
         $roomId = $session->getRoomId();
 
-        return ($roomId !== null && $this->roomMembers->remembers($roomId, $userId))
-            || $this->invitations->isInvited($userId, $session->getId());
+        return $roomId !== null && $this->roomMembers->remembers($roomId, $userId);
+    }
+
+    /** The standing of the user's invitation to the party; null for a user who holds none. */
+    public function invitationOf(Uuid $userId, Uuid $sessionId): ?InvitationStanding
+    {
+        return $this->invitations->standing($userId, $sessionId);
     }
 
     /**
@@ -100,11 +119,14 @@ final readonly class PartyGuestList
     /**
      * Invites the user on the host's word. A bar the host set is lifted, an administrator's
      * removal is final, and a pending request to join is settled as admitted. A new invitation to
-     * a running party goes to the outbox in this transaction, for the user's notification.
+     * a running party, also one after a decline, goes to the outbox in this transaction, for the
+     * user's notification. The limit on a party's invitations refuses only a user who neither
+     * holds one nor asked to join.
      *
      * @return list<object> the events to dispatch once the turn commits
      *
-     * @throws PartyRefusedException when an administrator removed the user from the party
+     * @throws PartyRefusedException when an administrator removed the user from the party, or it holds as many
+     *                               invitations as it may
      */
     public function invite(PartyTimeline $timeline, Uuid $userId, DateTimeImmutable $now): array
     {
@@ -122,6 +144,11 @@ final readonly class PartyGuestList
         $request = $this->pendingRequest($userId, $sessionId, $now);
         if ($request !== null) {
             $this->requests->delete($request);
+        } elseif (
+            $this->invitationOf($userId, $sessionId) === null
+            && $this->invitations->countBySession($sessionId) >= self::MAX_INVITATIONS
+        ) {
+            throw new PartyRefusedException(PartyRefusal::InvitationsFull);
         }
 
         $roomId = $session->getRoomId();
@@ -142,6 +169,24 @@ final readonly class PartyGuestList
         }
 
         return $request === null ? [] : [new PartyJoinRequestSettled($sessionId, $userId, JoinRequestOutcome::Admitted)];
+    }
+
+    /**
+     * Records that the user declined their invitation, unless the party has ended or they take
+     * live part in it. They stay invited, and on the list of the party's room.
+     */
+    public function declineInvitation(PartyTimeline $timeline, Uuid $userId, DateTimeImmutable $now): void
+    {
+        $session = $timeline->session();
+        if ($session->isActive() && $timeline->member($userId)?->isLive() !== true) {
+            $this->invitations->decline($userId, $session->getId(), $now);
+        }
+    }
+
+    /** A user who joins takes back that they declined their invitation. */
+    public function reopenInvitation(Uuid $userId, Uuid $sessionId): void
+    {
+        $this->invitations->reopen($userId, $sessionId);
     }
 
     /**

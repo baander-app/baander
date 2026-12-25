@@ -37,6 +37,8 @@ final class PartyRefusedException extends ConflictException
             PartyRefusal::NotInvited => 'You are not invited to this party. Ask to join, and the host can let you in.',
             PartyRefusal::InviteeRemovedByAdministrator => 'An administrator removed this user from the party, so a host cannot invite them back. Ask an administrator.',
             PartyRefusal::RoomBusy => 'A party is running in this room. Join it, or start the next one when it ends.',
+            PartyRefusal::InvitationsFull => 'The party holds as many invitations as it can. Withdraw one, then invite again.',
+            PartyRefusal::InviteeJoined => 'They have joined the party, so their invitation stays. Remove them from its members instead.',
         };
     }
 }

@@ -100,6 +100,29 @@ describe('the party link', () => {
     expect(useContextPanelStore.getState().showsParty).toBe(true)
   })
 
+  it('lets an invitee decline, and still offers them Join', async () => {
+    fakeServer.previews.set(PARTY_ID, preview({ status: 'invited' }))
+    openLink()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+
+    expect(await screen.findByText('You declined this invitation. You can still join while the party runs.')).toBeInTheDocument()
+    expect(fakeServer.sent('DELETE', `/api/party/sessions/invitations/${PARTY_ID}`)).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+
+    await waitFor(() => expect(usePartyStore.getState().sessionId).toBe(PARTY_ID))
+  })
+
+  it('offers nothing to decline to someone the room remembers without an invitation', async () => {
+    fakeServer.previews.set(PARTY_ID, preview({ status: 'invited', invitation: null }))
+    openLink()
+
+    expect(await screen.findByRole('button', { name: 'Join' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull()
+  })
+
   it('gives a member of a watch party the stage, with the party open beside it', async () => {
     fakeServer.previews.set(PARTY_ID, preview({ status: 'member', kind: 'watch_party' }))
     openLink()

@@ -2263,7 +2263,7 @@
       "table": "party_invitations",
       "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyInvitationEntity.php",
       "classification": "excluded",
-      "reason": "Party join permissions read only by the party handlers; the current web application has no party query consumer."
+      "reason": "Party invitations and their answers; the web application samples the host's list over HTTP while it is shown and reads a user's own when the page opens."
     },
     {
       "table": "party_items",

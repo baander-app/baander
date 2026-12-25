@@ -8,22 +8,21 @@ use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Party\Application\Command\InvitePartyMemberCommand;
 use App\Party\Application\Command\RevokePartyInvitationCommand;
 use App\Party\Application\DTO\PartyInvitationView;
-use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
-use App\Party\Application\Port\PartyPublicIdentityPortInterface;
+use App\Party\Application\Port\PartyMembershipReadPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
-use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartyInvitationController;
-use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
@@ -65,9 +64,9 @@ final class PartyInvitationControllerTest extends TestCase
     {
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch');
-        $invitations = $this->createMock(PartyInvitationPortInterface::class);
-        $invitations->expects($this->never())->method('findBySession');
-        $controller = $this->controller(null, $bus, $invitations);
+        $reads = $this->createMock(PartyMembershipReadPortInterface::class);
+        $reads->expects($this->never())->method('invitations');
+        $controller = $this->controller(null, $bus, $reads);
 
         foreach ($this->answers($controller, $this->party()) as $route => $answer) {
             self::assertSame(401, $answer->getStatusCode(), $route);
@@ -78,9 +77,9 @@ final class PartyInvitationControllerTest extends TestCase
     {
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch');
-        $invitations = $this->createMock(PartyInvitationPortInterface::class);
-        $invitations->expects($this->never())->method('findBySession');
-        $controller = $this->controller(new Uuid(), $bus, $invitations);
+        $reads = $this->createMock(PartyMembershipReadPortInterface::class);
+        $reads->expects($this->never())->method('invitations');
+        $controller = $this->controller(new Uuid(), $bus, $reads);
 
         $hidden = $this->answers($controller, $this->party());
         $missing = $this->answers($controller, (new PublicId())->toString());
@@ -104,7 +103,7 @@ final class PartyInvitationControllerTest extends TestCase
 
         // The caller is a member who is not the host and nobody has the target's public ID. The
         // handler decides both under the party's lock, so the route dispatches without asking.
-        $response = $this->controller($this->member, $bus, identities: $this->identitiesThatKnowNobody())
+        $response = $this->controller($this->member, $bus)
             ->invite($this->party(), $target->toString());
 
         self::assertSame(204, $response->getStatusCode());
@@ -117,53 +116,63 @@ final class PartyInvitationControllerTest extends TestCase
         $bus->expects($this->once())->method('dispatch')
             ->with($this->callback(fn (RevokePartyInvitationCommand $command): bool => $command->getSessionId()->equals($this->session->getId())
                 && $command->getHostUserId()->equals($this->member)
+                && $command->isUnlessJoined()
                 && $command->getUserPublicId()->equals($target)))
             ->willReturnCallback(static fn (object $command): Envelope => new Envelope($command));
 
-        $response = $this->controller($this->member, $bus, identities: $this->identitiesThatKnowNobody())
-            ->revoke($this->party(), $target->toString());
+        $response = $this->controller($this->member, $bus)
+            ->revoke($this->party(), $target->toString(), new Request(['unlessJoined' => '1']));
 
         self::assertSame(204, $response->getStatusCode());
     }
 
     public function testTheListIsForbiddenToAMemberWhoIsNotTheHost(): void
     {
-        $invitations = $this->createMock(PartyInvitationPortInterface::class);
-        $invitations->expects($this->never())->method('findBySession');
-        $controller = $this->controller($this->member, invitations: $invitations);
+        $reads = $this->createMock(PartyMembershipReadPortInterface::class);
+        $reads->expects($this->never())->method('invitations');
+        $controller = $this->controller($this->member, reads: $reads);
 
         $this->expectException(AccessDeniedException::class);
 
         $controller->index($this->party());
     }
 
-    public function testTheHostListsTheInvitationsWithTheirUsersPublicIds(): void
+    public function testTheHostListsTheInvitationsWithTheirUsersAndAnswers(): void
     {
-        $stored = [
-            PartyInvitation::issue($this->host, $this->session->getId()),
-            PartyInvitation::issue($this->member, $this->session->getId()),
-        ];
-        $publicIds = [new PublicId(), new PublicId()];
-        $invitations = $this->createStub(PartyInvitationPortInterface::class);
-        $invitations->method('findBySession')->willReturnCallback(
-            fn (Uuid $sessionId): array => $sessionId->equals($this->session->getId()) ? $stored : [],
-        );
-        $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $identities->method('invitations')->willReturnCallback(
-            static fn (array $listed): array => array_map(
-                static fn (PartyInvitation $invitation, PublicId $publicId): PartyInvitationView => new PartyInvitationView($invitation, $publicId),
-                $listed,
-                $publicIds,
+        $views = [
+            new PartyInvitationView(new PublicId(), 'Anna', new DateTimeImmutable('2026-12-25T18:00:00+00:00'), null, inParty: true),
+            new PartyInvitationView(
+                new PublicId(),
+                'Ben',
+                new DateTimeImmutable('2026-12-25T18:01:00+00:00'),
+                new DateTimeImmutable('2026-12-25T18:05:00+00:00'),
+                inParty: false,
             ),
+        ];
+        $reads = $this->createStub(PartyMembershipReadPortInterface::class);
+        $reads->method('invitations')->willReturnCallback(
+            fn (Uuid $sessionId): array => $sessionId->equals($this->session->getId()) ? $views : [],
         );
 
-        $response = $this->controller($this->host, invitations: $invitations, identities: $identities)->index($this->party());
+        $response = $this->controller($this->host, reads: $reads)->index($this->party());
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(
             ['data' => [
-                ['userId' => $publicIds[0]->toString(), 'invitedAt' => $stored[0]->getCreatedAt()->format(\DateTimeInterface::ATOM)],
-                ['userId' => $publicIds[1]->toString(), 'invitedAt' => $stored[1]->getCreatedAt()->format(\DateTimeInterface::ATOM)],
+                [
+                    'userId' => $views[0]->userId->toString(),
+                    'displayName' => 'Anna',
+                    'invitedAt' => '2026-12-25T18:00:00+00:00',
+                    'declinedAt' => null,
+                    'inParty' => true,
+                ],
+                [
+                    'userId' => $views[1]->userId->toString(),
+                    'displayName' => 'Ben',
+                    'invitedAt' => '2026-12-25T18:01:00+00:00',
+                    'declinedAt' => '2026-12-25T18:05:00+00:00',
+                    'inParty' => false,
+                ],
             ]],
             json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR),
         );
@@ -177,35 +186,25 @@ final class PartyInvitationControllerTest extends TestCase
         return [
             'list' => $controller->index($party),
             'invite' => $controller->invite($party, $user),
-            'revoke' => $controller->revoke($party, $user),
+            'revoke' => $controller->revoke($party, $user, new Request()),
         ];
     }
 
     private function controller(
         ?Uuid $caller,
         ?MessageBusInterface $bus = null,
-        ?PartyInvitationPortInterface $invitations = null,
-        ?PartyPublicIdentityPortInterface $identities = null,
+        ?PartyMembershipReadPortInterface $reads = null,
     ): PartyInvitationController {
         $controller = new PartyInvitationController(
             $this->security($caller === null ? null : new SecurityUser($caller->toString(), 'caller@baander.app', '')),
             $bus ?? $this->createStub(MessageBusInterface::class),
             $this->sessions,
             $this->members,
-            $invitations ?? $this->createStub(PartyInvitationPortInterface::class),
-            $identities ?? $this->createStub(PartyPublicIdentityPortInterface::class),
+            $reads ?? $this->createStub(PartyMembershipReadPortInterface::class),
         );
         $controller->setTranslator(new Translator('en'));
 
         return $controller;
-    }
-
-    private function identitiesThatKnowNobody(): PartyPublicIdentityPortInterface&Stub
-    {
-        $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $identities->method('userId')->willThrowException(new NotFoundException('User not found.'));
-
-        return $identities;
     }
 
     private function party(): string

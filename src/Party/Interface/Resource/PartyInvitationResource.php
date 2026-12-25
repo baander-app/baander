@@ -19,13 +19,24 @@ use OpenApi\Spec as OA;
             maxLength: PublicId::LENGTH,
             pattern: PublicId::SCHEMA_PATTERN,
         ),
+        'displayName' => new OA\Schema(description: 'The invited user\'s name', type: 'string'),
         'invitedAt' => new OA\Schema(
             description: 'Invitation timestamp',
             type: 'string',
             format: 'date-time',
         ),
+        'declinedAt' => new OA\Schema(
+            description: 'When the user declined the invitation; null for one they have not declined, or joined with since',
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+        ),
+        'inParty' => new OA\Schema(
+            description: 'Whether the user takes live part in the party',
+            type: 'boolean',
+        ),
     ],
-    required: ['userId', 'invitedAt'],
+    required: ['userId', 'displayName', 'invitedAt', 'declinedAt', 'inParty'],
     component: 'PartyInvitationResource',
 )]
 final class PartyInvitationResource extends AbstractResource
@@ -36,7 +47,10 @@ final class PartyInvitationResource extends AbstractResource
 
         return [
             'userId' => $source->userId->toString(),
-            'invitedAt' => $source->model->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            'displayName' => $source->displayName,
+            'invitedAt' => $source->invitedAt->format(\DateTimeInterface::ATOM),
+            'declinedAt' => $source->declinedAt?->format(\DateTimeInterface::ATOM),
+            'inParty' => $source->inParty,
         ];
     }
 }

@@ -22624,7 +22624,7 @@
                     "Party"
                 ],
                 "summary": "List the invitations of a party session",
-                "description": "Only the host may list the invitations. They are ordered oldest first.",
+                "description": "Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.",
                 "operationId": "get_party_invitation_index",
                 "parameters": [
                     {
@@ -22698,7 +22698,7 @@
                     "Party"
                 ],
                 "summary": "Invite a user to a party session",
-                "description": "Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.",
+                "description": "Only the host may invite. Inviting a user who is invited already changes nothing, unless they declined: then the invitation is a new one. A party holds at most 200 invitations. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.",
                 "operationId": "put_party_invitation_invite",
                 "parameters": [
                     {
@@ -22761,7 +22761,7 @@
                         }
                     },
                     "409": {
-                        "description": "An administrator removed the user from the party (`error.details.reason` `party_invitee_removed_by_administrator`)",
+                        "description": "An administrator removed the user from the party (`error.details.reason` `party_invitee_removed_by_administrator`), or the party holds 200 invitations and the user neither holds one nor asked to join (`party_invitations_full`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -22787,7 +22787,7 @@
                     "Party"
                 ],
                 "summary": "Revoke a user's invitation to a party session",
-                "description": "Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.",
+                "description": "Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing. With `unlessJoined` a member stays: the request is refused and changes nothing.",
                 "operationId": "delete_party_invitation_revoke",
                 "parameters": [
                     {
@@ -22813,11 +22813,31 @@
                             "maxLength": 21,
                             "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
+                    },
+                    {
+                        "name": "unlessJoined",
+                        "in": "query",
+                        "description": "Withdraw the invitation only of a user who is not a member of the party",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
                     }
                 ],
                 "responses": {
                     "204": {
                         "description": "The user is neither invited nor a member any more"
+                    },
+                    "409": {
+                        "description": "With `unlessJoined`, the user has joined the party (`error.details.reason` `party_invitee_joined`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Not authenticated",
@@ -25414,7 +25434,7 @@
                     "Party"
                 ],
                 "summary": "List the caller's pending party invitations",
-                "description": "The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.",
+                "description": "The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn or declined invitations are left out.",
                 "operationId": "get_party_session_invitations",
                 "responses": {
                     "200": {
@@ -25437,6 +25457,55 @@
                     },
                     "401": {
                         "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/invitations/{publicId}": {
+            "delete": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Decline the caller's invitation to a party",
+                "description": "The party leaves the caller's pending invitations, and its host sees that they declined. The caller may still join from the party's link, which takes the decline back, and the host may invite them again. Declining twice, without an invitation, while taking part in the party or after it ended changes nothing.",
+                "operationId": "delete_party_session_decline_invitation",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Party session public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The caller has no pending invitation to the party"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -48790,15 +48859,32 @@
                         "maxLength": 21,
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
+                    "displayName": {
+                        "type": "string",
+                        "description": "The invited user's name"
+                    },
                     "invitedAt": {
                         "type": "string",
                         "format": "date-time",
                         "description": "Invitation timestamp"
+                    },
+                    "declinedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the user declined the invitation; null for one they have not declined, or joined with since",
+                        "nullable": true
+                    },
+                    "inParty": {
+                        "type": "boolean",
+                        "description": "Whether the user takes live part in the party"
                     }
                 },
                 "required": [
                     "userId",
-                    "invitedAt"
+                    "displayName",
+                    "invitedAt",
+                    "declinedAt",
+                    "inParty"
                 ]
             },
             "PartyItemResource": {
@@ -48892,6 +48978,15 @@
                             "removed_by_administrator"
                         ]
                     },
+                    "invitation": {
+                        "type": "string",
+                        "description": "Whether an invited caller declined their invitation: they may still join, and joining takes the decline back. Null for a caller the party's room remembers who holds no invitation, and unless the status is `invited`",
+                        "nullable": true,
+                        "enum": [
+                            "open",
+                            "declined"
+                        ]
+                    },
                     "recap": {
                         "type": "boolean",
                         "description": "Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days or belongs to a party room"
@@ -48913,6 +49008,7 @@
                     "hostDisplayName",
                     "status",
                     "barSource",
+                    "invitation",
                     "recap",
                     "endedByAdministrator",
                     "requestExpiresAt"

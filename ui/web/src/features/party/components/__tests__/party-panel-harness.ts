@@ -2,6 +2,7 @@ import { createElement, Fragment, type ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import type {
+  PartyInvitationResource,
   PartyJoinRequestResource,
   PartyMemberResource,
   PartyPersonResource,
@@ -42,18 +43,24 @@ export const fakeServer = {
   requests: [] as RecordedRequest[],
   joinRequests: [] as PartyJoinRequestResource[],
   people: [] as PartyPersonResource[],
+  /** The party's invitations; an invite adds or renews one, and a withdrawal takes it away. */
+  invitations: [] as PartyInvitationResource[],
   recap: emptyRecap(),
   playlist: null as PartyRecapPlaylistResource | null,
   /** A refusal code the next mutation answers with, as `error.details.reason` of a 409. */
   refuseNext: null as string | null,
+  /** Whether a read of the invitations fails. */
+  invitationsFail: false,
 
   reset(): void {
     this.requests = []
     this.joinRequests = []
     this.people = []
+    this.invitations = []
     this.recap = emptyRecap()
     this.playlist = null
     this.refuseNext = null
+    this.invitationsFail = false
   },
 
   sent(method: string, path: string): RecordedRequest[] {
@@ -87,6 +94,21 @@ export const fakeServer = {
       this.joinRequests = this.joinRequests.filter(request => request.userId !== answered[1])
       return undefined
     }
+    const invitations = /^\/api\/party\/sessions\/[^/]+\/invitations\/([^/?]*)/.exec(url)
+    if (invitations !== null) {
+      if (method === 'GET') {
+        if (this.invitationsFail) {
+          throw new Error('Network Error')
+        }
+        return { data: this.invitations }
+      }
+      const others = this.invitations.filter(invitation => invitation.userId !== invitations[1])
+      const invited = this.people.find(person => person.userId === invitations[1])
+      this.invitations = method === 'PUT' && invited !== undefined
+        ? [...others, invitation(invited.userId, invited.displayName)]
+        : others
+      return undefined
+    }
     if (method === 'GET' && url.startsWith('/api/party/people')) {
       return { data: this.people }
     }
@@ -98,6 +120,17 @@ export const fakeServer = {
     }
     return { data: {} }
   },
+}
+
+export function invitation(userId: string, displayName: string, overrides: Partial<PartyInvitationResource> = {}): PartyInvitationResource {
+  return {
+    userId,
+    displayName,
+    invitedAt: '2026-12-12T19:45:00+00:00',
+    declinedAt: null,
+    inParty: false,
+    ...overrides,
+  }
 }
 
 export function member(userId: string, displayName: string, overrides: Partial<PartyMemberResource> = {}): PartyMemberResource {

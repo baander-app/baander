@@ -221,6 +221,7 @@ final class PartySessionAccessTest extends TestCase
             'hostDisplayName' => $this->host->getName(),
             'status' => 'can_ask',
             'barSource' => null,
+            'invitation' => null,
             'recap' => false,
             'endedByAdministrator' => false,
             'requestExpiresAt' => null,

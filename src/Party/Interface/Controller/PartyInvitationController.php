@@ -7,9 +7,8 @@ namespace App\Party\Interface\Controller;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Party\Application\Command\InvitePartyMemberCommand;
 use App\Party\Application\Command\RevokePartyInvitationCommand;
-use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
-use App\Party\Application\Port\PartyPublicIdentityPortInterface;
+use App\Party\Application\Port\PartyMembershipReadPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Interface\Resource\PartyInvitationResource;
 use App\Shared\Domain\Model\PublicId;
@@ -19,6 +18,7 @@ use App\Shared\Interface\DTO\ApiError;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -42,15 +42,14 @@ final class PartyInvitationController
         private readonly MessageBusInterface $commandBus,
         private readonly PartySessionPortInterface $sessionPort,
         private readonly PartyMemberPortInterface $memberPort,
-        private readonly PartyInvitationPortInterface $invitationPort,
-        private readonly PartyPublicIdentityPortInterface $identities,
+        private readonly PartyMembershipReadPortInterface $reads,
     ) {
     }
 
     #[OA\Operation\Get(
         path: '/api/party/sessions/{publicId}/invitations/',
         summary: 'List the invitations of a party session',
-        description: 'Only the host may list the invitations. They are ordered oldest first.',
+        description: 'Only the host may list the invitations: who was invited, who declined and who takes part. They are ordered oldest first.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -121,15 +120,15 @@ final class PartyInvitationController
             throw new AccessDeniedException('Only the host may manage the party\'s invitations.');
         }
 
-        $invitations = $this->invitationPort->findBySession($session->getId());
-
-        return $this->successResponse(PartyInvitationResource::collection($this->identities->invitations($invitations)));
+        return $this->reads->invitations($session->getId())
+            |> PartyInvitationResource::collection(...)
+            |> $this->successResponse(...);
     }
 
     #[OA\Operation\Put(
         path: '/api/party/sessions/{publicId}/invitations/{userPublicId}',
         summary: 'Invite a user to a party session',
-        description: 'Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user\'s pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.',
+        description: 'Only the host may invite. Inviting a user who is invited already changes nothing, unless they declined: then the invitation is a new one. A party holds at most 200 invitations. The invitation lifts a decline or a removal the host made and admits the user\'s pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -181,7 +180,7 @@ final class PartyInvitationController
             ),
             new OA\Response(
                 response: '409',
-                description: 'An administrator removed the user from the party (`error.details.reason` `party_invitee_removed_by_administrator`)',
+                description: 'An administrator removed the user from the party (`error.details.reason` `party_invitee_removed_by_administrator`), or the party holds 200 invitations and the user neither holds one nor asked to join (`party_invitations_full`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -220,7 +219,7 @@ final class PartyInvitationController
     #[OA\Operation\Delete(
         path: '/api/party/sessions/{publicId}/invitations/{userPublicId}',
         summary: "Revoke a user's invitation to a party session",
-        description: 'Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.',
+        description: 'Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing. With `unlessJoined` a member stays: the request is refused and changes nothing.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -246,9 +245,23 @@ final class PartyInvitationController
                     pattern: PublicId::SCHEMA_PATTERN,
                 ),
             ),
+            new OA\Parameter(
+                name: 'unlessJoined',
+                in: 'query',
+                description: 'Withdraw the invitation only of a user who is not a member of the party',
+                required: false,
+                schema: new OA\Schema(type: 'boolean', default: false),
+            ),
         ],
         responses: [
             new OA\Response(response: '204', description: 'The user is neither invited nor a member any more'),
+            new OA\Response(
+                response: '409',
+                description: 'With `unlessJoined`, the user has joined the party (`error.details.reason` `party_invitee_joined`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
@@ -280,7 +293,7 @@ final class PartyInvitationController
         ],
     )]
     #[Route('/{userPublicId}', name: 'revoke', requirements: ['userPublicId' => PublicId::PATTERN], methods: ['DELETE'])]
-    public function revoke(string $publicId, string $userPublicId): JsonResponse
+    public function revoke(string $publicId, string $userPublicId, Request $request): JsonResponse
     {
         $user = $this->security->getUser();
         if (!$user instanceof AuthenticatedUserIdentityInterface) {
@@ -296,6 +309,7 @@ final class PartyInvitationController
             sessionId: $session->getId(),
             hostUserId: Uuid::fromString($user->getId()),
             userPublicId: PublicId::fromString($userPublicId),
+            unlessJoined: $request->query->getBoolean('unlessJoined'),
         ));
 
         return $this->noContent();

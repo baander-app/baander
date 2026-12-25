@@ -61,8 +61,9 @@ final readonly class PartyLinkPreviews
         if ($bar !== null) {
             return $preview(PartyViewerStatus::Barred, barSource: $bar->getSource());
         }
-        if ($this->guestList->isExpected($session, $viewer)) {
-            return $preview(PartyViewerStatus::Invited);
+        $invitation = $this->guestList->invitationOf($viewer, $sessionId);
+        if ($invitation !== null || $this->guestList->isRemembered($session, $viewer)) {
+            return $preview(PartyViewerStatus::Invited, invitation: $invitation);
         }
 
         $request = $this->requests->findByUserAndSession($viewer, $sessionId);

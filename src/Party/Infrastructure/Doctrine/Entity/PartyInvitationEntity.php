@@ -7,8 +7,8 @@ namespace App\Party\Infrastructure\Doctrine\Entity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\Mapping as ORM;
 
-// A row is inserted and deleted, never updated, so the unit of work computes no changes for it.
-// That also keeps a loaded invitation out of every later flush. Without it, the flush after a
+// The unit of work computes no changes for a row: the repository updates the user's answer with a
+// statement of its own. That keeps a loaded invitation out of every later flush. Without it, the flush after a
 // party's removal refuses the removed session as a new entity found through a loaded invitation,
 // whose row the database has already deleted with the party.
 #[ORM\Entity(readOnly: true)]
@@ -32,20 +32,26 @@ class PartyInvitationEntity
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
+    #[ORM\Column(name: 'declined_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $declinedAt;
+
     public function __construct(
         Uuid $id,
         Uuid $userId,
         SyncedPartySessionEntity $session,
         \DateTimeImmutable $createdAt,
+        ?\DateTimeImmutable $declinedAt,
     ) {
         $this->id = $id;
         $this->userId = $userId;
         $this->session = $session;
         $this->createdAt = $createdAt;
+        $this->declinedAt = $declinedAt;
     }
 
     public function getId(): Uuid { return $this->id; }
     public function getUserId(): Uuid { return $this->userId; }
     public function getSessionId(): Uuid { return $this->session->getId(); }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    public function getDeclinedAt(): ?\DateTimeImmutable { return $this->declinedAt; }
 }

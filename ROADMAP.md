@@ -272,8 +272,8 @@ Server:
   log.
 - A member with no following device renews no lease and shows as away after 60 s. The web
   app and the Qt client claim a device as soon as they join or start a party.
-- Not built: a way for an invitee to decline an invitation, and a cap on invitations
-  per party.
+- Notifications of repeated invitations are not limited: a host who withdraws an
+  invitation and invites the same user again sends them one each time.
 - `WebSocketController::handlePartyJoin` tests for the base `NotFoundException`,
   because Deptrac keeps `PartyNotFoundException` out of the Shared controller.
   `PartyJoinNotFoundTest` pins that a join's only not-found causes, an unknown party

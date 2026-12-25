@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Party\Application\DTO\PartyInvitationView;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Domain\Model\PartyBar;
@@ -15,6 +16,7 @@ use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\BarSource;
 use App\Party\Domain\ValueObject\DeadlineKind;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberState;
 use App\Party\Domain\ValueObject\MediaKind;
@@ -35,6 +37,7 @@ use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyJoinRequestRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
+use App\Party\Infrastructure\Doctrine\PartyMembershipReads;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
 use App\Party\Infrastructure\PartyMemberService;
@@ -146,6 +149,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
             ['session_id', 'uuid', 'NO', null],
             ['user_id', 'uuid', 'NO', null],
             ['created_at', 'timestamp with time zone', 'NO', null],
+            ['declined_at', 'timestamp with time zone', 'YES', null],
         ], $connection->fetchAllNumeric(<<<'SQL'
             SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
              WHERE table_schema = current_schema() AND table_name = 'party_invitations'
@@ -541,10 +545,10 @@ final class PartyOwnershipPersistenceTest extends TestCase
             $removed[] = $party;
         }
         // Every child stays managed while the database deletes its row with the party.
-        foreach ($removed as $party) {
+        foreach ($removed as $index => $party) {
             self::assertCount(1, $items->findBySession($party->getId()));
             self::assertCount(1, $members->findMembersBySession($party->getId()));
-            self::assertCount(1, $invitations->findBySession($party->getId()));
+            self::assertNotNull($invitations->standing($guests[$index], $party->getId()));
         }
 
         foreach ($removed as $party) {
@@ -642,18 +646,59 @@ final class PartyOwnershipPersistenceTest extends TestCase
             "UPDATE party_invitations SET created_at = TIMESTAMPTZ '2026-01-01 00:00:00.250000+00' WHERE session_id = :session",
             ['session' => $session->toString()],
         );
-        $first = $port->findBySession($session);
-        self::assertCount(1, $first);
+        $invitations = new PartyInvitationRepository($this->manager);
+        $first = $invitations->findByUserAndSession($guest, $session);
         $this->manager->clear();
 
+        self::assertFalse($port->invite($guest, $session));
+        $this->manager->clear();
+
+        $stored = $invitations->findByUserAndSession($guest, $session);
+        self::assertNotNull($first);
+        self::assertNotNull($stored);
+        self::assertSame(1, $port->countBySession($session));
+        self::assertTrue($stored->getId()->equals($first->getId()));
+        self::assertTrue($stored->getUserId()->equals($guest));
+        self::assertSame('2026-01-01T00:00:00.250000+00:00', self::utc($stored->getCreatedAt()));
+    }
+
+    public function testADeclineIsStoredOnceTakenBackAndGoneFromANewInvitation(): void
+    {
+        $guest = $this->createUser();
+        $session = $this->savedSession($this->createUser())->getId();
+        $port = $this->invitationPort();
+        $invitations = new PartyInvitationRepository($this->manager);
         $port->invite($guest, $session);
-        $this->manager->clear();
+        $issued = $invitations->findByUserAndSession($guest, $session);
 
-        $stored = $port->findBySession($session);
-        self::assertCount(1, $stored);
-        self::assertTrue($stored[0]->getId()->equals($first[0]->getId()));
-        self::assertTrue($stored[0]->getUserId()->equals($guest));
-        self::assertSame('2026-01-01T00:00:00.250000+00:00', $stored[0]->getCreatedAt()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'));
+        // The entity manager stays open throughout, so each read must see what the statement before it stored.
+        $port->decline($guest, $session, new \DateTimeImmutable('2026-12-25T18:00:00.250000+00:00'));
+        $port->decline($guest, $session, new \DateTimeImmutable('2026-12-25T19:00:00+00:00'));
+        self::assertSame(InvitationStanding::Declined, $port->standing($guest, $session));
+        self::assertSame('2026-12-25T18:00:00.250000+00:00', self::utc($invitations->findByUserAndSession($guest, $session)?->getDeclinedAt()));
+
+        $port->reopen($guest, $session);
+        self::assertSame(InvitationStanding::Open, $port->standing($guest, $session));
+        self::assertTrue($invitations->findByUserAndSession($guest, $session)?->getId()->equals($issued?->getId()));
+
+        $port->decline($guest, $session, new \DateTimeImmutable('2026-12-25T20:00:00+00:00'));
+        self::assertTrue($port->invite($guest, $session));
+        self::assertSame(InvitationStanding::Open, $port->standing($guest, $session));
+        self::assertFalse($invitations->findByUserAndSession($guest, $session)?->getId()->equals($issued?->getId()));
+        self::assertSame(1, $port->countBySession($session));
+    }
+
+    public function testDecliningWithoutAnInvitationStoresNothing(): void
+    {
+        $guest = $this->createUser();
+        $session = $this->savedSession($this->createUser())->getId();
+        $port = $this->invitationPort();
+
+        $port->decline($guest, $session, new \DateTimeImmutable());
+        $port->reopen($guest, $session);
+
+        self::assertNull($port->standing($guest, $session));
+        self::assertSame(0, $port->countBySession($session));
     }
 
     public function testRevokingDeletesTheInvitationAndReportsWhetherOneExisted(): void
@@ -666,16 +711,16 @@ final class PartyOwnershipPersistenceTest extends TestCase
         $port->invite($bystander, $session);
         $this->manager->clear();
 
-        self::assertTrue($port->isInvited($guest, $session));
+        self::assertSame(InvitationStanding::Open, $port->standing($guest, $session));
         self::assertTrue($port->revoke($guest, $session));
-        self::assertFalse($port->isInvited($guest, $session));
+        self::assertNull($port->standing($guest, $session));
         self::assertFalse($port->revoke($guest, $session));
-        self::assertTrue($port->isInvited($bystander, $session));
+        self::assertSame(InvitationStanding::Open, $port->standing($bystander, $session));
         self::assertSame(0, $this->countOwnedRows('party_invitations', 'user_id', $guest));
 
         // A revoked user can be invited again.
         $port->invite($guest, $session);
-        self::assertTrue($port->isInvited($guest, $session));
+        self::assertSame(InvitationStanding::Open, $port->standing($guest, $session));
     }
 
     public function testWhetherAUserIsInvitedIsReadFromTheStoredRow(): void
@@ -685,13 +730,13 @@ final class PartyOwnershipPersistenceTest extends TestCase
         $port = $this->invitationPort();
         $port->invite($guest, $session);
         // The invitation stays loaded while its row is deleted behind it, as a cascade or another request would.
-        self::assertCount(1, $port->findBySession($session));
+        self::assertSame(InvitationStanding::Open, $port->standing($guest, $session));
         $this->manager->getConnection()->executeStatement(
             'DELETE FROM party_invitations WHERE user_id = :user',
             ['user' => $guest->toString()],
         );
 
-        self::assertFalse($port->isInvited($guest, $session));
+        self::assertNull($port->standing($guest, $session));
     }
 
     public function testInvitationsOfAPartyAreListedOldestFirstThenByIdentity(): void
@@ -699,6 +744,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
         $session = $this->savedSession($this->createUser())->getId();
         $elsewhere = $this->savedSession($this->createUser())->getId();
         $invitations = new PartyInvitationRepository($this->manager);
+        $guests = [];
         // Saved newest first. The oldest has the highest identity, and of the two that share
         // a creation time the higher identity is saved first.
         foreach ([
@@ -708,23 +754,19 @@ final class PartyOwnershipPersistenceTest extends TestCase
             ['0199bf3c-8a00-7000-8000-000000000009', $session, '12:00:01.499999'],
             ['0199bf3c-8a00-7000-8000-000000000000', $elsewhere, '12:00:00.000000'],
         ] as [$id, $party, $time]) {
+            $guest = $this->createUser();
+            $guests[substr($id, -1)] = $this->publicIdOf($guest);
             $invitations->save(PartyInvitation::reconstitute(new PartyInvitationState(
                 id: Uuid::fromString($id),
-                userId: $this->createUser(),
+                userId: $guest,
                 sessionId: $party,
                 createdAt: new \DateTimeImmutable('2026-11-17 ' . $time . '+00:00'),
             )));
         }
-        $this->manager->clear();
 
-        self::assertSame([
-            '0199bf3c-8a00-7000-8000-000000000009',
-            '0199bf3c-8a00-7000-8000-000000000002',
-            '0199bf3c-8a00-7000-8000-000000000003',
-            '0199bf3c-8a00-7000-8000-000000000001',
-        ], array_map(
-            static fn (PartyInvitation $invitation): string => $invitation->getId()->toString(),
-            $this->invitationPort()->findBySession($session),
+        self::assertSame([$guests['9'], $guests['2'], $guests['3'], $guests['1']], array_map(
+            static fn (PartyInvitationView $invitation): string => $invitation->userId->toString(),
+            new PartyMembershipReads($this->manager->getConnection())->invitations($session),
         ));
     }
 
@@ -815,6 +857,11 @@ final class PartyOwnershipPersistenceTest extends TestCase
         (new SyncedPartySessionRepository($this->manager))->save($session);
 
         return $session;
+    }
+
+    private function publicIdOf(Uuid $user): string
+    {
+        return (string) $this->manager->getConnection()->fetchOne('SELECT public_id FROM users WHERE id = :user', ['user' => $user->toString()]);
     }
 
     private function invitationPort(): PartyInvitationPortInterface

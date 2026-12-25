@@ -2,7 +2,7 @@
 
 A party lets a group play the same queue together, each member on their own device and in their own player. A party is a **watch party**, which plays videos and episodes, or a **jam**, which plays songs and albums; its kind is fixed when it starts. The server holds the party's queue and its timeline, the position every member's player follows, and reaches members through authenticated HTTP APIs and the application's WebSocket connection. A client must create or join the party and apply its playback updates.
 
-In the web app, a user who may host parties starts a jam from a song's or album's menu and a watch party from a movie's or episode's menu, or turns what is playing into a party with **Invite people** in the player. The party's link opens a page where an invited user joins, another user asks to join and waits for the host's answer, and a user the party keeps out reads why. **Party invitations**, at `/party/invitations`, lists the invitations not yet joined. Join on a Party notification opens the party's link. Joining or starting a party while taking part in another asks first, and leaves the other party only once the user agrees.
+In the web app, a user who may host parties starts a jam from a song's or album's menu and a watch party from a movie's or episode's menu, or turns what is playing into a party with **Invite people** in the player. The party's link opens a page where an invited user joins or declines, another user asks to join and waits for the host's answer, and a user the party keeps out reads why. **Party invitations**, at `/party/invitations`, lists the invitations the user has not answered, each with **Join** and **Decline**. Join on a Party notification opens the party's link. Joining or starting a party while taking part in another asks first, and leaves the other party only once the user agrees.
 
 A party does not replace access to source media, [transcoding](transcoding.md), or its independent worker. Establish ordinary playback first, then investigate party membership and synchronization separately.
 
@@ -62,23 +62,28 @@ Each change carries a request ID that the client picks; a change sent again with
 - **Invite**: `PUT /api/party/sessions/{publicId}/invitations/{userPublicId}`
 - **Revoke**: `DELETE /api/party/sessions/{publicId}/invitations/{userPublicId}`
 - **List invitations**: `GET /api/party/sessions/{publicId}/invitations/`
+- **Decline your invitation**: `DELETE /api/party/sessions/invitations/{publicId}`
 - **Remove a member**: `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`
 - **Find people to invite**: `GET /api/party/people?q=` — at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, from 2 characters, people you took part in parties with first. Email addresses are never searched or shown, and a user who may not host parties gets `409 Conflict` with the reason `party_may_not_host`
-- **Your pending invitations**: `GET /api/party/sessions/invitations` — the live parties that invited you and that you have not joined, newest first
+- **Your pending invitations**: `GET /api/party/sessions/invitations` — the live parties that invited you and whose invitation you have neither joined nor declined, newest first
 
-The host decides who may join. An invitation names one user by public ID, and only the session's current host can invite, revoke or list. A member who is not the host gets `403 Forbidden` from all three routes. When the host role moves to another member, the new host manages every invitation of the session, including those an earlier host issued.
+The host decides who may join. An invitation names one user by public ID, and only the session's current host can invite, revoke or list. A member who is not the host gets `403 Forbidden` from these three routes. When the host role moves to another member, the new host manages every invitation of the session, including those an earlier host issued.
 
-Invite and revoke return `204 No Content`. Inviting a user who is already invited changes nothing, and so does revoking a user who holds no invitation. A public ID that belongs to no user returns `404 Not Found` with the message `User not found.`, and the host cannot invite or revoke themself: that returns `422 Unprocessable Entity`. A new invitation to a running party gives the invited user a notification in the **Party** category, which a new account receives in the app and by push and not by email. That notification names the party by its public ID as `party`, and its Join opens the party's link. The list has one entry per invited user, oldest first, with the user's public ID as `userId` and the time of the invitation as `invitedAt`.
+Invite and revoke return `204 No Content`. Inviting a user who is already invited and has not declined changes nothing, and so does revoking a user who holds no invitation. A public ID that belongs to no user returns `404 Not Found` with the message `User not found.`, and the host cannot invite or revoke themself: that returns `422 Unprocessable Entity`. A new invitation to a running party gives the invited user a notification in the **Party** category, which a new account receives in the app and by push and not by email. That notification names the party by its public ID as `party`, and its Join opens the party's link. The list has one entry per invited user, oldest first, with the user's public ID as `userId`, their `displayName`, the time of the invitation as `invitedAt`, the time they declined it as `declinedAt`, which is null for everyone else, and `inParty`, whether they take part in the party now.
+
+In the web app and the desktop client, the host reads this list in the party panel under **Invited**, without the people who are in the party. A person who declined is marked **Declined**, and **Withdraw** takes an invitation back. The list is read again every five seconds while it is shown.
+
+An invited user who does not want to come declines, on **Party invitations** or on the party's link. The invitation then leaves their list, and the host sees the mark; nobody gets a notification. Declining bars nobody: the party's link still offers Join, a party room keeps the person on its list, and joining takes the decline back. When the host invites a person who declined, that counts as a new invitation, with a new time and a new notification. Declining twice changes nothing, and neither does a decline by a member of the party, by someone without an invitation, or after the party has ended.
 
 An invitation lasts until the host revokes it, or until its session or its user is deleted. An invitation to a party in a [party room](#party-rooms) also puts the user on the room's list. Joining and leaving do not use it up: an invited user who leaves can join again without a second invitation. The session's creator holds an invitation from the session's creation, so a creator who hands the host role to another member and then leaves can also join again. Ending the session removes neither its members nor its invitations, and the invitation routes keep working afterwards, until the [purge](#after-a-party-ends) deletes the session 30 days after its end.
 
-Revoking the invitation of a user who has joined removes that user from the session, and so does removing them as a member. Their membership ends, their WebSocket connections get a `removed` notice and leave the session's room, and the remaining members receive a leave event with the reason `removed`. A removed user cannot join or ask to join again until the host invites them again. Revoking the invitation of a user who has not joined, or who has left, only withdraws it; they may still ask to join. A user an [administrator removed](#administrators) cannot be invited back by a host: the invite returns `409 Conflict` with the reason `party_invitee_removed_by_administrator`.
+Revoking the invitation of a user who has joined removes that user from the session, and so does removing them as a member. Their membership ends, their WebSocket connections get a `removed` notice and leave the session's room, and the remaining members receive a leave event with the reason `removed`. A removed user cannot join or ask to join again until the host invites them again. Revoking the invitation of a user who has not joined, or who has left, only withdraws it; they may still ask to join. With `?unlessJoined=true`, which the apps send, the revoke spares a user who has joined meanwhile and answers `409 Conflict` with the reason `party_invitee_joined`. A user an [administrator removed](#administrators) cannot be invited back by a host: the invite returns `409 Conflict` with the reason `party_invitee_removed_by_administrator`.
 
 Invitations have these limits:
 
 - An invited user sees only the session's link preview before joining it: the session list shows only sessions the caller hosts or has joined.
 - An invitation is not checked against library access. The host can invite a user who cannot see the session's video in their own libraries; once joined, that member plays it [through the party](#playing-through-the-party).
-- The number of invitations per session is not capped. The member limit bounds how many users are in the session at once.
+- A session holds at most 200 invitations, those of its members and the declined ones included. Inviting another user then returns `409 Conflict` with the reason `party_invitations_full` until the host revokes one. Admitting a request to join and inviting a person again who declined are not refused by this limit. The member limit bounds how many users are in the session at once.
 
 ## Requests to Join
 
@@ -91,7 +96,7 @@ A signed-in user with the session's link who holds no invitation asks to join. A
 
 ## Joining and Leaving
 
-- **Link preview**: `GET /api/party/sessions/{publicId}/preview` — the host's name, the session's kind and where you stand: `member`, `invited`, `can_ask`, `requested`, `barred` with who barred you, or `ended`, with `recap` saying whether you read the party's [recap](#after-a-party-ends) and `endedByAdministrator` whether an [administrator](#administrators) ended it
+- **Link preview**: `GET /api/party/sessions/{publicId}/preview` — the host's name, the session's kind and where you stand: `member`, `invited`, `can_ask`, `requested`, `barred` with who barred you, or `ended`, with `invitation` saying whether the invitation you hold is `open` or `declined` (null without one), `recap` whether you read the party's [recap](#after-a-party-ends) and `endedByAdministrator` whether an [administrator](#administrators) ended it
 - **Join**: `POST /api/party/sessions/{publicId}/join`, with an optional `deviceId`
 - **Leave**: `POST /api/party/sessions/{publicId}/leave`
 - **List sessions**: `GET /api/party/sessions/` — only the active parties you host or have joined
@@ -232,6 +237,8 @@ A refusal by a party rule answers `409 Conflict` with a stable code in the error
 | `party_in_another_party` | A creation or a join by a user who takes live part in another party |
 | `party_not_invited` | A join by a user who holds no invitation and whom the party's room does not remember |
 | `party_invitee_removed_by_administrator` | A host's invitation of a user an administrator removed |
+| `party_invitations_full` | A host's invitation of another user while the party holds 200 invitations |
+| `party_invitee_joined` | A revoke with `unlessJoined=true` of a user who has joined |
 | `party_room_busy` | A start in a party room in which another party has not ended |
 | `party_no_stream_free` | A transcode start for a party item, from `POST /api/transcode/sessions/` or `POST /api/stream/sign`, while the party's members hold every slot **Transcode slots per party** allows |
 

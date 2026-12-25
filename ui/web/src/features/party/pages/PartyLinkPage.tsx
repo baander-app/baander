@@ -24,6 +24,8 @@ function PartyLink({ publicId }: { publicId: string }) {
   const preview = useGetPartySessionPreview(publicId, {
     query: {
       retry: false,
+      // The user may have answered in the list of invitations since the link was last open.
+      gcTime: 0,
     },
   })
   const data = preview.data?.data

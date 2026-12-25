@@ -6,6 +6,7 @@ namespace App\Party\Interface\Controller;
 
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Party\Application\Command\CreatePartySessionCommand;
+use App\Party\Application\Command\DeclinePartyInvitationCommand;
 use App\Party\Application\Command\EndPartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
@@ -192,7 +193,7 @@ final class PartySessionController
     #[OA\Operation\Get(
         path: '/api/party/sessions/invitations',
         summary: 'List the caller\'s pending party invitations',
-        description: 'The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host\'s display name and kind. Ended parties and withdrawn invitations are left out.',
+        description: 'The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host\'s display name and kind. Ended parties and withdrawn or declined invitations are left out.',
         responses: [
             new OA\Response(
                 response: '200',
@@ -224,6 +225,46 @@ final class PartySessionController
         return $this->reads->pendingInvitations(Uuid::fromString($user->getId()))
             |> PartyPendingInvitationResource::collection(...)
             |> $this->successResponse(...);
+    }
+
+    #[OA\Operation\Delete(
+        path: '/api/party/sessions/invitations/{publicId}',
+        summary: 'Decline the caller\'s invitation to a party',
+        description: 'The party leaves the caller\'s pending invitations, and its host sees that they declined. The caller may still join from the party\'s link, which takes the decline back, and the host may invite them again. Declining twice, without an invitation, while taking part in the party or after it ended changes nothing.',
+        parameters: [
+            new OA\Parameter(
+                name: 'publicId',
+                in: 'path',
+                description: 'Party session public ID',
+                required: true,
+                schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
+            ),
+        ],
+        responses: [
+            new OA\Response(response: '204', description: 'The caller has no pending invitation to the party'),
+            new OA\Response(
+                response: '401',
+                description: 'Not authenticated',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'The session does not exist',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+        ],
+    )]
+    #[Route('/invitations/{publicId}', name: 'decline_invitation', requirements: ['publicId' => PublicId::PATTERN], methods: ['DELETE'])]
+    public function declineInvitation(string $publicId, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
+    {
+        $session = $this->sessionPort->findByPublicIdentifier($publicId);
+        if ($session === null) {
+            return $this->notFound();
+        }
+
+        $this->commandBus->dispatch(new DeclinePartyInvitationCommand($session->getId(), Uuid::fromString($user->getId())));
+
+        return $this->noContent();
     }
 
     #[OA\Operation\Get(

@@ -70,7 +70,7 @@ export const partyLiveCoverage = [
     family: 'sessions',
     policy: {
       kind: 'demand',
-      reason: 'Party tables are excluded from live capture. The link page reads where the user stands with the party when it opens, after each of the user\'s own requests, when the user\'s socket hears a notice about that party, and when a request to join lapses; the invitations view reads the user\'s pending invitations when it opens and after a refused join.',
+      reason: 'Party tables are excluded from live capture. The link page reads where the user stands with the party when it opens, after each of the user\'s own requests, when the user\'s socket hears a notice about that party, and when a request to join lapses; the invitations view reads the user\'s pending invitations when it opens, after a refused join and after a decline.',
     },
     audiences: ['user'],
     sourceTables: [],
@@ -118,8 +118,33 @@ export const partyLiveCoverage = [
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {
       unitProofs: [
-        'src/features/party/hooks/__tests__/party-room-sampling.test.ts',
+        'src/features/party/hooks/__tests__/party-sampling.test.ts',
         'src/features/party/pages/__tests__/PartyRoomPage.test.tsx',
+      ],
+    },
+  },
+  {
+    id: 'party.sent-invitations',
+    family: 'sessions',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 5000,
+      reason: 'Party tables are excluded from live capture, and no socket tells the host that an invitee declined. The host\'s party panel samples the party\'s invitations while it is visible and reads them again after each invite and withdrawal.',
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ['/api/party/sessions/{publicId}/invitations/'],
+    keyVariants: ['getGetPartyInvitationIndexQueryKey(sessionId)'],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: ['src/features/party/components/PartyInvite.tsx#useGetPartyInvitationIndex:generated'],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'src/features/party/hooks/__tests__/party-sampling.test.ts',
+        'src/features/party/components/__tests__/PartyInvite.test.tsx',
       ],
     },
   },
@@ -154,7 +179,7 @@ export const partyLiveCoverage = [
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {
       unitProofs: [
-        'src/features/party/hooks/__tests__/party-room-sampling.test.ts',
+        'src/features/party/hooks/__tests__/party-sampling.test.ts',
         'src/features/party/pages/__tests__/PartyRoomsPage.test.tsx',
         'src/features/party/pages/__tests__/PartyRoomPage.test.tsx',
       ],

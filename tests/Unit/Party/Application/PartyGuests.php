@@ -17,6 +17,7 @@ use App\Party\Domain\Repository\PartyBarRepositoryInterface;
 use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
 use App\Party\Domain\Repository\PartyRoomMemberRepositoryInterface;
 use App\Party\Domain\ValueObject\BarSource;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -34,7 +35,7 @@ final class PartyGuests
     public array $userIds = [];
     /** @var array<string, PublicId> by name, with one for `unknown` that nobody has */
     public array $publicIds = [];
-    /** @var array<string, true> the invited users, by user ID */
+    /** @var array<string, InvitationStanding> the invited users' standings, by user ID */
     public array $invited = [];
     /** @var array<string, PartyBar> by user ID */
     public array $bars = [];
@@ -65,9 +66,9 @@ final class PartyGuests
         return new PartyGuestList($this->invitations(), $this->barStore(), $this->requestStore(), $this->userLocks(), $this->identities(), $events, self::roomlessParty());
     }
 
-    public function invite(string $name): void
+    public function invite(string $name, InvitationStanding $standing = InvitationStanding::Open): void
     {
-        $this->invited[$this->userIds[$name]->toString()] = true;
+        $this->invited[$this->userIds[$name]->toString()] = $standing;
     }
 
     public function bar(string $name, BarSource $source): void
@@ -118,10 +119,10 @@ final class PartyGuests
             public function invite(Uuid $userId, Uuid $sessionId): bool
             {
                 $this->guests->touch($sessionId);
-                $held = isset($this->guests->invited[$userId->toString()]);
-                $this->guests->invited[$userId->toString()] = true;
+                $held = $this->guests->invited[$userId->toString()] ?? null;
+                $this->guests->invited[$userId->toString()] = InvitationStanding::Open;
 
-                return !$held;
+                return $held !== InvitationStanding::Open;
             }
 
             public function revoke(Uuid $userId, Uuid $sessionId): bool
@@ -133,16 +134,36 @@ final class PartyGuests
                 return $held;
             }
 
-            public function isInvited(Uuid $userId, Uuid $sessionId): bool
+            public function decline(Uuid $userId, Uuid $sessionId, \DateTimeImmutable $at): void
+            {
+                $this->answer($userId, $sessionId, InvitationStanding::Declined);
+            }
+
+            public function reopen(Uuid $userId, Uuid $sessionId): void
+            {
+                $this->answer($userId, $sessionId, InvitationStanding::Open);
+            }
+
+            public function standing(Uuid $userId, Uuid $sessionId): ?InvitationStanding
             {
                 $this->guests->touch($sessionId);
 
-                return isset($this->guests->invited[$userId->toString()]);
+                return $this->guests->invited[$userId->toString()] ?? null;
             }
 
-            public function findBySession(Uuid $sessionId): array
+            public function countBySession(Uuid $sessionId): int
             {
-                throw new \LogicException('Not read by the handlers.');
+                $this->guests->touch($sessionId);
+
+                return count($this->guests->invited);
+            }
+
+            private function answer(Uuid $userId, Uuid $sessionId, InvitationStanding $standing): void
+            {
+                $this->guests->touch($sessionId);
+                if (isset($this->guests->invited[$userId->toString()])) {
+                    $this->guests->invited[$userId->toString()] = $standing;
+                }
             }
         };
     }

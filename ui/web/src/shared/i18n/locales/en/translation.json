@@ -531,6 +531,9 @@
       "hostedBy": "Hosted by {{name}}",
       "noHost": "Nobody hosts this party right now.",
       "invited": "You are invited. Join to play along from where the party is now.",
+      "declined": "You declined this invitation. You can still join while the party runs.",
+      "decline": "Decline",
+      "declining": "Declining…",
       "join": "Join",
       "joining": "Joining…",
       "canAsk": "Ask the host to let you in.",
@@ -574,7 +577,9 @@
         "party_in_another_party": "You are in another party. Leave it first, then try again.",
         "party_not_invited": "You are not invited to this party. Ask to join, and the host can let you in.",
         "party_invitee_removed_by_administrator": "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator.",
-        "party_room_busy": "A party is already running in this room. End it before you start another."
+        "party_room_busy": "A party is already running in this room. End it before you start another.",
+        "party_invitations_full": "The party holds as many invitations as it can. Withdraw one, then invite again.",
+        "party_invitee_joined": "They have just joined the party. To take them out, remove them under People."
       },
       "notice": {
         "removed": "The host removed you from the party. Ask the host to invite you again.",
@@ -643,7 +648,13 @@
       "invite": "Invite",
       "invited": "Invited",
       "inParty": "In the party",
-      "failed": "{{name}} could not be invited. Try again."
+      "failed": "{{name}} could not be invited. Try again.",
+      "sent": "Invited",
+      "sentFailed": "The people you invited could not be loaded.",
+      "declined": "Declined",
+      "withdraw": "Withdraw",
+      "withdrawLabel": "Withdraw the invitation of {{name}}",
+      "withdrawFailed": "The invitation could not be withdrawn. Try again."
     },
     "queue": {
       "title": "Queue",

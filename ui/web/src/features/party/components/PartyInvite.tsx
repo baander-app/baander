@@ -1,13 +1,21 @@
 import { useEffect, useId, useState } from 'react'
 import styled from 'styled-components'
-import { useGetPartyPeopleSearch, type PartyPersonResource, type PartySessionResource } from '@/shared/api-client/gen/endpoints'
+import {
+  useGetPartyInvitationIndex,
+  useGetPartyPeopleSearch,
+  type PartyInvitationResource,
+  type PartyPersonResource,
+  type PartySessionResource,
+} from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { useTranslation } from '@/shared/i18n'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { textRole } from '@/shared/theme'
+import { useInvitationChange } from '../hooks/use-invitation-change'
 import { partyLink, partyMembers } from '../party-state'
 import { inviteToParty } from '../services/party-actions'
+import { PartyInvitedPeople } from './PartyInvitedPeople'
 import {
   ErrorText,
   ItemList,
@@ -50,33 +58,28 @@ function useDebounced(value: string): string {
   return settled
 }
 
-type InviteStatus = 'pending' | 'invited' | 'failed'
-
 interface PersonRowProps {
   sessionId: string
   person: PartyPersonResource
   inParty: boolean
+  /** Whether the person holds an invitation they have not declined. */
+  invited: boolean
 }
 
-function PersonRow({ sessionId, person, inParty }: PersonRowProps) {
+function PersonRow({ sessionId, person, inParty, invited }: PersonRowProps) {
   const { t } = useTranslation()
-  const [status, setStatus] = useState<InviteStatus | null>(null)
+  const { pending, failure, run } = useInvitationChange(sessionId)
 
-  const invite = async () => {
-    setStatus('pending')
-    try {
-      await inviteToParty(sessionId, person.userId)
-      setStatus('invited')
-    } catch {
-      setStatus('failed')
-    }
-  }
+  const invite = () => run(
+    () => inviteToParty(sessionId, person.userId),
+    t('party.invite.failed', { name: person.displayName }),
+  )
 
   return (
     <ItemRow>
       <ItemText>
         <ItemName element="span" textRole="body-sm" text={person.displayName} />
-        {status === 'failed' && <ErrorText role="alert">{t('party.invite.failed', { name: person.displayName })}</ErrorText>}
+        {failure !== null && <ErrorText role="alert">{failure}</ErrorText>}
       </ItemText>
       {inParty ? (
         <Muted>{t('party.invite.inParty')}</Muted>
@@ -84,24 +87,32 @@ function PersonRow({ sessionId, person, inParty }: PersonRowProps) {
         <Button
           size="xs"
           variant="outline"
-          disabled={status === 'pending' || status === 'invited'}
+          disabled={pending || invited}
           onClick={invite}
         >
-          {status === 'invited' ? t('party.invite.invited') : t('party.invite.invite')}
+          {invited ? t('party.invite.invited') : t('party.invite.invite')}
         </Button>
       )}
     </ItemRow>
   )
 }
 
-function PeopleSearch({ party }: { party: PartySessionResource }) {
+interface PeopleSearchProps {
+  sessionId: string
+  memberIds: ReadonlySet<string | undefined>
+  invitations: PartyInvitationResource[]
+}
+
+function PeopleSearch({ sessionId, memberIds, invitations }: PeopleSearchProps) {
   const { t } = useTranslation()
   const inputId = useId()
   const [query, setQuery] = useState('')
   const settled = useDebounced(query.trim())
   const searching = settled.length >= MIN_QUERY_LENGTH
   const people = useGetPartyPeopleSearch({ q: settled }, { query: { enabled: searching } })
-  const members = new Set(partyMembers(party).map(member => member.userId))
+  const invitedIds = new Set(invitations
+    .filter(invitation => invitation.declinedAt === null)
+    .map(invitation => invitation.userId))
   const found = people.data?.data ?? []
 
   return (
@@ -123,12 +134,36 @@ function PeopleSearch({ party }: { party: PartySessionResource }) {
           {found.map(person => (
             <PersonRow
               key={person.userId}
-              sessionId={party.publicId}
+              sessionId={sessionId}
               person={person}
-              inParty={members.has(person.userId)}
+              inParty={memberIds.has(person.userId)}
+              invited={invitedIds.has(person.userId)}
             />
           ))}
         </ItemList>
+      )}
+    </>
+  )
+}
+
+/** The host's search for people to invite, over the list of those who were invited and are not in the party. */
+function HostInvitations({ party }: { party: PartySessionResource }) {
+  const { t } = useTranslation()
+  const sent = useGetPartyInvitationIndex(party.publicId)
+  const invitations = sent.data?.data ?? []
+  const memberIds = new Set(partyMembers(party).map(member => member.userId))
+  // The socket tells of a join before the list is read again.
+  const awaited = invitations.filter(invitation => !invitation.inParty && !memberIds.has(invitation.userId))
+
+  return (
+    <>
+      <PeopleSearch sessionId={party.publicId} memberIds={memberIds} invitations={awaited} />
+      <PartyInvitedPeople sessionId={party.publicId} invitations={awaited} />
+      {sent.isError && (
+        <div role="alert">
+          <ErrorText>{t('party.invite.sentFailed')}</ErrorText>
+          <Button size="xs" variant="ghost" onClick={() => sent.refetch()}>{t('party.entry.retry')}</Button>
+        </div>
       )}
     </>
   )
@@ -140,7 +175,7 @@ interface PartyInviteProps {
   isHost: boolean
 }
 
-/** The party link to copy, and for the host a search of people to invite by name. */
+/** The party link to copy, and for the host a search of people to invite by name and the people invited. */
 export function PartyInvite({ party, isHost }: PartyInviteProps) {
   const { t } = useTranslation()
   const linkId = useId()
@@ -160,7 +195,7 @@ export function PartyInvite({ party, isHost }: PartyInviteProps) {
         </Button>
       </LinkRow>
       {copy === 'failed' && <ErrorText role="alert">{t('party.invite.copyFailed')}</ErrorText>}
-      {isHost && <PeopleSearch party={party} />}
+      {isHost && <HostInvitations party={party} />}
     </PanelSection>
   )
 }

@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Party\Infrastructure;
 
-use App\Party\Application\DTO\PartyInvitationView;
 use App\Party\Application\DTO\PartyItemView;
 use App\Party\Application\DTO\PartyMemberView;
 use App\Party\Application\DTO\PartyQueueItemView;
 use App\Party\Application\DTO\PartySessionView;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
-use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\ItemState;
@@ -77,22 +75,6 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
                 );
             },
             $participants,
-        );
-    }
-
-    public function invitations(array $invitations): array
-    {
-        $users = $this->users(array_map(
-            static fn (PartyInvitation $invitation): Uuid => $invitation->getUserId(),
-            $invitations,
-        ));
-
-        return array_map(
-            static fn (PartyInvitation $invitation): PartyInvitationView => new PartyInvitationView(
-                $invitation,
-                ($users[$invitation->getUserId()->toString()] ?? throw new NotFoundException('Party user not found.'))[0],
-            ),
-            $invitations,
         );
     }
 

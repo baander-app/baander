@@ -12,6 +12,7 @@ import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { partyFailureMessage } from '../refusal-messages'
 import { partyRoute } from '../party-route'
+import { declineInvitation } from '../services/party-actions'
 import { requestPartyEntry } from '../services/party-entry'
 
 const Page = styled.section`
@@ -91,20 +92,21 @@ const RowSkeleton = styled(Skeleton)`
   border-radius: var(--radius-md);
 `
 
-function InvitationRow({ invitation, onJoin, onFailed }: {
+function InvitationRow({ invitation, onAnswer, onDeclined, onFailed }: {
   invitation: PartyPendingInvitationResource
-  onJoin: () => void
+  onAnswer: () => void
+  onDeclined: () => Promise<void>
   onFailed: (error: unknown) => void
 }) {
   const { t } = useTranslation()
   const interfaceLanguage = useInterfaceLanguage()
   const navigate = useNavigate()
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<'join' | 'decline' | null>(null)
 
   // The tap on Join is the gesture the browser needs to start the party's playback here.
   const join = () => {
-    setPending(true)
-    onJoin()
+    setPending('join')
+    onAnswer()
     requestPartyEntry({
       entry: {
         action: 'join',
@@ -113,8 +115,19 @@ function InvitationRow({ invitation, onJoin, onFailed }: {
       onEntered: partyId => navigate(partyRoute(partyId)),
       onFailed,
     }).finally(() => {
-      setPending(false)
+      setPending(null)
     })
+  }
+
+  const decline = () => {
+    setPending('decline')
+    onAnswer()
+    declineInvitation(invitation.partyId)
+      .then(onDeclined)
+      .catch(onFailed)
+      .finally(() => {
+        setPending(null)
+      })
   }
 
   return (
@@ -133,8 +146,11 @@ function InvitationRow({ invitation, onJoin, onFailed }: {
                 />
               )}
         </RowText>
-        <Button size="sm" disabled={pending} onClick={join}>
-          {pending ? t('party.entry.joining') : t('party.entry.join')}
+        <Button size="sm" disabled={pending !== null} onClick={join}>
+          {pending === 'join' ? t('party.entry.joining') : t('party.entry.join')}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={pending !== null} onClick={decline}>
+          {pending === 'decline' ? t('party.entry.declining') : t('party.entry.decline')}
         </Button>
       </RowLine>
     </Row>
@@ -142,8 +158,8 @@ function InvitationRow({ invitation, onJoin, onFailed }: {
 }
 
 /**
- * The parties the user is invited to and has not joined, each with Join. A join the party refuses
- * says why, and the list is read again, since the refusal may mean the invitation is gone.
+ * The parties the user is invited to and has not joined, each with Join and Decline. An answer the
+ * party refuses says why, and the list is read again, since the refusal may mean the invitation is gone.
  */
 export function PartyInvitationsPage() {
   const { t } = useTranslation()
@@ -151,6 +167,8 @@ export function PartyInvitationsPage() {
   const invitations = useGetPartySessionInvitations({
     query: {
       retry: false,
+      // The user may have answered on the party's link since the page was last open.
+      gcTime: 0,
     },
   })
   const rows = invitations.data?.data ?? []
@@ -159,7 +177,11 @@ export function PartyInvitationsPage() {
     invitations.refetch().catch(() => undefined)
   }
 
-  const joinFailed = (error: unknown) => {
+  const declined = async () => {
+    await invitations.refetch()
+  }
+
+  const answerFailed = (error: unknown) => {
     setFailure(partyFailureMessage(error, t))
     reread()
   }
@@ -192,8 +214,9 @@ export function PartyInvitationsPage() {
             <InvitationRow
               key={invitation.partyId}
               invitation={invitation}
-              onJoin={() => setFailure(null)}
-              onFailed={joinFailed}
+              onAnswer={() => setFailure(null)}
+              onDeclined={declined}
+              onFailed={answerFailed}
             />
           ))}
         </List>

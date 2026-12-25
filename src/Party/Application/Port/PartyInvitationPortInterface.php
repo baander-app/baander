@@ -4,21 +4,22 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Port;
 
-use App\Party\Domain\Model\PartyInvitation;
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 /**
- * Which users a party session's host has invited to it.
+ * Which users a party session's host has invited to it, and which of them declined.
  *
- * `invite` checks for the invitation and then inserts it, so the caller serialises the writes
- * of one session by holding that session's row lock; two unserialised invitations of one user
- * would collide on the unique index.
+ * Each write reads the invitation first, so the caller serialises the writes of one session by
+ * holding that session's row lock; two unserialised invitations of one user would collide on the
+ * unique index.
  */
 interface PartyInvitationPortInterface
 {
     /**
-     * Invites the user unless they are invited already; a repeated call keeps the first
-     * invitation and its creation time.
+     * Invites the user unless they hold an open invitation; a repeated call keeps it and its
+     * creation time. An invitation they declined is replaced by a new one.
      *
      * @return bool whether a new invitation was stored
      */
@@ -27,13 +28,15 @@ interface PartyInvitationPortInterface
     /** Deletes the user's invitation. True when one was deleted. */
     public function revoke(Uuid $userId, Uuid $sessionId): bool;
 
-    /** Whether the user's invitation is stored now, whatever was loaded earlier. */
-    public function isInvited(Uuid $userId, Uuid $sessionId): bool;
+    /** Records that the user declined their invitation, once: a repeated call keeps the first instant. */
+    public function decline(Uuid $userId, Uuid $sessionId, DateTimeImmutable $at): void;
 
-    /**
-     * The session's invitations, oldest first: by creation time, then by ID.
-     *
-     * @return list<PartyInvitation>
-     */
-    public function findBySession(Uuid $sessionId): array;
+    /** Takes back that the user declined their invitation. */
+    public function reopen(Uuid $userId, Uuid $sessionId): void;
+
+    /** The standing of the user's invitation as it is stored now; null for a user who holds none. */
+    public function standing(Uuid $userId, Uuid $sessionId): ?InvitationStanding;
+
+    /** How many invitations the session holds, open and declined. */
+    public function countBySession(Uuid $sessionId): int;
 }

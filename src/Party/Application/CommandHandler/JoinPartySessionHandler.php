@@ -131,6 +131,7 @@ final readonly class JoinPartySessionHandler
 
         $role = $session->roleOf($userId);
         $participant = $this->memberPort->join($userId, $sessionId, $now);
+        $this->guestList->reopenInvitation($userId, $sessionId);
         $timeline->admit($participant);
         if ($device !== null) {
             $timeline->follow($userId, $device, $now);

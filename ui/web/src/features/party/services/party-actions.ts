@@ -1,5 +1,7 @@
 import {
+  deletePartyInvitationRevoke,
   deletePartyMemberRemove,
+  deletePartySessionDeclineInvitation,
   deletePartySessionEnd,
   postPartyJoinRequestAdmit,
   postPartyJoinRequestDecline,
@@ -68,6 +70,16 @@ export async function declineJoinRequest(sessionId: string, userId: string): Pro
 
 export async function inviteToParty(sessionId: string, userId: string): Promise<void> {
   await putPartyInvitationInvite(sessionId, userId)
+}
+
+/** Takes back an invitation; one whose user has joined meanwhile stays, and the request is refused. */
+export async function withdrawInvitation(sessionId: string, userId: string): Promise<void> {
+  await deletePartyInvitationRevoke(sessionId, userId, { unlessJoined: true })
+}
+
+/** Turns down the user's own invitation; they may still join from the party's link. */
+export async function declineInvitation(sessionId: string): Promise<void> {
+  await deletePartySessionDeclineInvitation(sessionId)
 }
 
 export async function transferHost(sessionId: string, userId: string): Promise<void> {

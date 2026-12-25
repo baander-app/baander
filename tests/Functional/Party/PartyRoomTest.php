@@ -50,6 +50,7 @@ final class PartyRoomTest extends TestCase
         $second = $this->startInRoom($anna, $room, $video);
         $seenByBen = $this->roomPreview($ben, $room);
         self::assertSame(['running', $second, 'invited'], [$seenByBen['status'], $seenByBen['party']['publicId'], $seenByBen['party']['status']]);
+        self::assertNull($seenByBen['party']['invitation'], 'The room remembers him, so there is no invitation to decline.');
         $this->join($ben, $second);
         self::assertSame(0, $this->invitationsOf($ben, $second), 'Ben joined through the room, without an invitation to this party.');
 

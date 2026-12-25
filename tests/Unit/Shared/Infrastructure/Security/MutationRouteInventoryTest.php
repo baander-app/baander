@@ -95,7 +95,7 @@ final class MutationRouteInventoryTest extends TestCase
             'party_session_create', 'party_session_join', 'party_session_leave', 'party_session_end',
             'party_playback_command', 'party_playback_step_out', 'party_playback_return', 'party_playback_report',
             'party_member_update_me', 'party_member_transfer_host', 'party_member_remove',
-            'party_invitation_invite', 'party_invitation_revoke',
+            'party_invitation_invite', 'party_invitation_revoke', 'party_session_decline_invitation',
             'party_join_request_ask', 'party_join_request_cancel', 'party_join_request_admit', 'party_join_request_decline',
             'party_queue_add', 'party_queue_move', 'party_queue_remove',
             'party_recap_playlist',

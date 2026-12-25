@@ -1,5 +1,6 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Link } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { audioService } from '@/features/player/services/audio-service'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
@@ -116,6 +117,75 @@ describe('the party invitations', () => {
     expect(fakeServer.sent('POST', `/api/party/sessions/${PARTY_ID}/join`)).toHaveLength(1)
     expect(usePartyStore.getState().sessionId).toBe(PARTY_ID)
     expect(controller.playHere).toHaveBeenCalledOnce()
+  })
+
+  it('takes a declined party off the list and keeps the others', async () => {
+    fakeServer.invitations = [
+      invite(PARTY_ID, 'watch_party', 'Anna'),
+      invite(OTHER_PARTY_ID, 'jam', null),
+    ]
+    renderRoutes(ROUTES, '/party/invitations')
+    await screen.findByText('Watch party')
+    const answer = fakeServer.hold('DELETE', `/api/party/sessions/invitations/${PARTY_ID}`)
+
+    await userEvent.click(within(row('Watch party')).getByRole('button', { name: 'Decline' }))
+
+    expect(within(row('Watch party')).getByRole('button', { name: 'Declining…' })).toBeDisabled()
+    expect(within(row('Watch party')).getByRole('button', { name: 'Join' })).toBeDisabled()
+
+    act(() => answer.release())
+
+    await waitFor(() => expect(screen.queryByText('Watch party')).toBeNull())
+    expect(within(row('Jam')).getByRole('button', { name: 'Decline' })).toBeEnabled()
+    expect(fakeServer.sent('DELETE', `/api/party/sessions/invitations/${PARTY_ID}`)).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(location()).toBe('/party/invitations')
+  })
+
+  it('keeps the invitation and says so when declining it fails', async () => {
+    fakeServer.invitations = [invite(PARTY_ID, 'jam', 'Anna')]
+    fakeServer.refusals.set(`DELETE /api/party/sessions/invitations/${PARTY_ID}`, 'unknown')
+    renderRoutes(ROUTES, '/party/invitations')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Check your connection and try again.')
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled()
+  })
+
+  it('agrees with the party link on an answer given at either of them', async () => {
+    fakeServer.invitations = [
+      invite(PARTY_ID, 'watch_party', 'Anna'),
+      invite(OTHER_PARTY_ID, 'jam', 'Ben'),
+    ]
+    fakeServer.previews.set(PARTY_ID, preview({ status: 'invited', kind: 'watch_party' }))
+    fakeServer.previews.set(OTHER_PARTY_ID, preview({ publicId: OTHER_PARTY_ID, status: 'invited', kind: 'jam' }))
+    const pages = (
+      <nav>
+        <Link to="/party/invitations">All invitations</Link>
+        <Link to={`/party/${PARTY_ID}`}>Party of Anna</Link>
+        <Link to={`/party/${OTHER_PARTY_ID}`}>Party of Ben</Link>
+      </nav>
+    )
+    renderRoutes(ROUTES.map(({ path, element }) => ({ path, element: <>{pages}{element}</> })), `/party/${OTHER_PARTY_ID}`)
+    await screen.findByRole('button', { name: 'Decline' })
+    await userEvent.click(screen.getByRole('link', { name: 'All invitations' }))
+    await screen.findByText('Watch party')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Party of Anna' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+    await screen.findByText('You declined this invitation. You can still join while the party runs.')
+    await userEvent.click(screen.getByRole('link', { name: 'All invitations' }))
+
+    expect(await screen.findByText('Jam')).toBeInTheDocument()
+    expect(screen.queryByText('Watch party')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Decline' }))
+    await screen.findByText('You have no party invitations.')
+    await userEvent.click(screen.getByRole('link', { name: 'Party of Ben' }))
+
+    expect(await screen.findByText('You declined this invitation. You can still join while the party runs.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull()
   })
 
   it('says so when no invitation waits', async () => {

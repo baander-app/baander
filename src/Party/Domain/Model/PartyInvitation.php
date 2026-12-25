@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Party\Domain\Model;
 
+use App\Party\Domain\ValueObject\InvitationStanding;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 /**
  * A host's standing permission for one user to join one party.
  *
- * Joining and leaving do not use it up: it lasts until it is revoked or its party or user is deleted.
+ * Joining, leaving and declining do not use it up: it lasts until it is revoked or replaced, or its
+ * party or user is deleted.
  */
 final class PartyInvitation
 {
@@ -42,6 +44,33 @@ final class PartyInvitation
         return new self($state);
     }
 
+    /** Records the user's no; the instant of the first one stands. True when it was open before. */
+    public function decline(DateTimeImmutable $at): bool
+    {
+        if ($this->state->declinedAt !== null) {
+            return false;
+        }
+        $this->state->declinedAt = $at;
+
+        return true;
+    }
+
+    /** Takes the user's no back. True when they had declined. */
+    public function reopen(): bool
+    {
+        if ($this->state->declinedAt === null) {
+            return false;
+        }
+        $this->state->declinedAt = null;
+
+        return true;
+    }
+
+    public function getStanding(): InvitationStanding
+    {
+        return $this->state->declinedAt === null ? InvitationStanding::Open : InvitationStanding::Declined;
+    }
+
     public function getId(): Uuid
     {
         return $this->state->id;
@@ -60,6 +89,11 @@ final class PartyInvitation
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->state->createdAt;
+    }
+
+    public function getDeclinedAt(): ?DateTimeImmutable
+    {
+        return $this->state->declinedAt;
     }
 
     public function getState(): PartyInvitationState
