@@ -13,7 +13,9 @@ use App\Catalog\Application\MessageHandler\RefreshVideoMatchHandler;
 use App\Catalog\Application\MessageHandler\QueueArtistSyncsHandler;
 use App\Catalog\Application\MessageHandler\RequestAlbumMatchHandler;
 use App\Catalog\Application\MessageHandler\SyncArtistHandler;
+use App\Media\Application\Command\DeleteImageFilesCommand;
 use App\Media\Application\Command\GenerateImageDerivativeCommand;
+use App\Media\Application\CommandHandler\DeleteImageFilesHandler;
 use App\Media\Application\CommandHandler\GenerateImageDerivativeHandler;
 use App\Metadata\Application\DTO\Video\VideoKind;
 use App\Metadata\Application\Message\SyncAlbumMessage;
@@ -70,6 +72,7 @@ final class SwooleFallbackHandlerRegistrationTest extends TestCase
         $messages = [
             ExecuteRecommendationJobHandler::class => new ExecuteRecommendationJobCommand(Uuid::v7()),
             GenerateImageDerivativeHandler::class => new GenerateImageDerivativeCommand('source.png'),
+            DeleteImageFilesHandler::class => new DeleteImageFilesCommand(['source.png']),
             SendPushHandler::class => new SendPushCommand(Uuid::v7(), NotificationCategory::Security, 'title', 'body', 'notification'),
             SendPushToSubscriptionHandler::class => new SendPushToSubscriptionCommand(Uuid::v7(), Uuid::v7(), 'title', 'body', 'notification'),
             SendEmailHandler::class => new SendEmailCommand(Uuid::v7(), 'worker@baander.app', NotificationCategory::Security, 'title', [], 'body', [], new \DateTimeImmutable()),

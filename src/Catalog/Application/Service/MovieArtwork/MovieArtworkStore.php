@@ -23,9 +23,8 @@ use Throwable;
 
 /**
  * Stores and removes a movie's uploaded poster and backdrop. Each upload has its own storage path,
- * so replacing artwork never overwrites the file it replaces. Only images under the movie's own
- * artwork path are deleted; provider artwork and video sidecar images are left untouched when a
- * movie stops pointing at them.
+ * so replacing artwork never overwrites the file it replaces. Provider artwork and video sidecar
+ * images are left untouched when a movie stops pointing at them.
  */
 final readonly class MovieArtworkStore
 {
@@ -43,6 +42,7 @@ final readonly class MovieArtworkStore
         private StoragePortInterface $storage,
         private MimeDetectorPortInterface $mimeDetector,
         private TransactionPortInterface $transaction,
+        private UploadedMovieArtwork $uploads,
         private CoverImageDiscarder $discarder,
         private LoggerInterface $logger,
     ) {
@@ -75,7 +75,7 @@ final readonly class MovieArtworkStore
             imageableType: 'movie',
             libraryId: $movie->getLibraryId(),
         );
-        $previous = $this->managedImage($movie, $kind);
+        $previous = $this->uploads->find($movie, $kind);
 
         $saved = false;
         try {
@@ -124,7 +124,7 @@ final readonly class MovieArtworkStore
             throw new NotFoundException(sprintf('Movie "%s" has no %s.', $publicId, strtolower($kind->label())));
         }
 
-        $previous = $this->managedImage($movie, $kind);
+        $previous = $this->uploads->find($movie, $kind);
         if ($kind === MovieArtworkKind::Poster) {
             $movie->setPosterUrl(null);
         } else {
@@ -173,30 +173,6 @@ final readonly class MovieArtworkStore
         }
 
         return [$mimeType, self::EXTENSIONS[$mimeType]];
-    }
-
-    /** The image uploaded for this movie's slot, if the stored URL names one of its uploads. */
-    private function managedImage(Movie $movie, MovieArtworkKind $kind): ?Image
-    {
-        $url = $kind === MovieArtworkKind::Poster ? $movie->getPosterUrl() : $movie->getBackdropUrl();
-        if ($url === null || preg_match('#^/api/images/([^/?]+)/file(?:\\?.*)?$#D', $url, $matches) !== 1) {
-            return null;
-        }
-        try {
-            $imagePublicId = CatalogInput::publicId($matches[1]);
-        } catch (InvalidInputException) {
-            return null;
-        }
-        $image = $this->images->findByPublicId($imagePublicId);
-        if ($image === null || $image->getImageableType() !== 'movie') {
-            return null;
-        }
-        $prefix = sprintf('images/movie/%s/', $movie->getId()->toString());
-        if (!str_starts_with($image->getPath(), $prefix)) {
-            return null;
-        }
-
-        return $image;
     }
 
     private function removeUncommittedFile(string $path): void

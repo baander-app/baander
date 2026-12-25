@@ -9,6 +9,7 @@ use App\Catalog\Application\Command\Movie\DeleteMovieCommand;
 use App\Catalog\Application\Command\Song\DeleteSongCommand;
 use App\Catalog\Application\CommandHandler\Album\DeleteAlbumHandler;
 use App\Catalog\Application\Service\CoverImageDiscarder;
+use App\Catalog\Application\Service\MovieArtwork\UploadedMovieArtwork;
 use App\Catalog\Application\CommandHandler\Movie\DeleteMovieHandler;
 use App\Catalog\Application\CommandHandler\Song\DeleteSongHandler;
 use App\Catalog\Application\Port\AlbumPortInterface;
@@ -200,9 +201,11 @@ final class CatalogDeleteHandlersTest extends TestCase
         self::assertSame(['/music/a.flac'], $result->removed);
     }
 
-    public function testAMovieDeleteCollectsItsFeaturesAndExtrasBeforeDeletingUnlinkedVideos(): void
+    public function testAMovieDeleteTakesItsUnlinkedVideosAndItsUploadedArtwork(): void
     {
         $movie = Movie::create(new Uuid(), 'Movie');
+        $this->cover = $this->image('movie', sprintf('images/movie/%s/poster.jpg', $movie->getId()->toString()));
+        $movie->setPosterUrl('/api/images/' . $this->cover->getPublicId()->toString() . '/file');
         $first = new Uuid();
         $second = new Uuid();
         $movies = $this->createStub(MoviePortInterface::class);
@@ -226,9 +229,19 @@ final class CatalogDeleteHandlersTest extends TestCase
                 return 1;
             });
 
-        $result = (new DeleteMovieHandler($movies, $videos, $this->transaction()))(new DeleteMovieCommand($movie->getPublicId()->toString()));
+        $handler = new DeleteMovieHandler(
+            $movies,
+            $videos,
+            $this->transaction(),
+            new UploadedMovieArtwork($this->images()),
+            $this->discarder(),
+        );
+        $result = $handler(new DeleteMovieCommand($movie->getPublicId()->toString()));
 
-        self::assertSame(['begin', 'collect movie videos', 'delete movie', 'delete unlinked videos', 'commit'], $this->log);
+        self::assertSame(
+            ['begin', 'collect movie videos', 'delete movie', 'delete unlinked videos', 'commit', 'delete image', 'delete image file'],
+            $this->log,
+        );
         self::assertSame(['movies' => 1, 'videos' => 1], $result->deleted);
     }
 
@@ -274,32 +287,39 @@ final class CatalogDeleteHandlersTest extends TestCase
         return Song::create($album->getId(), basename($path), $path, 7, 'audio/flac');
     }
 
-    private function image(): Image
+    private function image(string $owner = 'album', string $path = 'images/cover.jpg'): Image
     {
         return Image::create(
-            path: 'images/cover.jpg',
+            path: $path,
             extension: 'jpg',
             mimeType: 'image/jpeg',
             size: 10,
             width: 1,
             height: 1,
-            imageableType: 'album',
+            imageableType: $owner,
         );
+    }
+
+    private function images(): ImagePortInterface
+    {
+        $images = $this->createStub(ImagePortInterface::class);
+        $images->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?Image => $this->cover?->getId()->equals($id) === true ? $this->cover : null);
+        $images->method('findByPublicId')->willReturnCallback(fn (PublicId $id): ?Image => $this->cover?->getPublicId()->equals($id) === true ? $this->cover : null);
+        $images->method('delete')->willReturnCallback(function (): void {
+            $this->log[] = 'delete image';
+        });
+
+        return $images;
     }
 
     private function discarder(): CoverImageDiscarder
     {
-        $images = $this->createStub(ImagePortInterface::class);
-        $images->method('findByUuid')->willReturnCallback(fn (Uuid $id): ?Image => $this->cover !== null && $this->cover->getId()->equals($id) ? $this->cover : null);
-        $images->method('delete')->willReturnCallback(function (): void {
-            $this->log[] = 'delete image';
-        });
         $storage = $this->createStub(StoragePortInterface::class);
         $storage->method('delete')->willReturnCallback(function (): void {
             $this->log[] = 'delete image file';
         });
 
-        return new CoverImageDiscarder($images, $storage, new NullLogger());
+        return new CoverImageDiscarder($this->images(), $storage, new NullLogger());
     }
 
     private function transaction(): TransactionPortInterface

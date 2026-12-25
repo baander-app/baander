@@ -23,6 +23,7 @@ The Media context handles media file operations: image storage (album art, artis
 | Command | Handler | Purpose |
 |---------|---------|---------|
 | `GenerateImageDerivativeCommand` | `GenerateImageDerivativeHandler` | Generates a WebP conversion or size preset (`thumb`, `small`, `medium`, `large`) on the `async` transport via `ImageDerivativePortInterface` |
+| `DeleteImageFilesCommand` | `DeleteImageFilesHandler` | Deletes up to 500 stored image files and their WebP derivatives whose `Image` records are gone, on the `async` transport; a file that cannot be deleted is logged |
 | `PruneMissingImagesCommand` | `PruneMissingImagesHandler` | Scans stored `Image` records in batches and deletes records whose backing files no longer exist in `StoragePortInterface` |
 
 ## Ports
@@ -30,6 +31,7 @@ The Media context handles media file operations: image storage (album art, artis
 | Port | Purpose | Implemented By |
 |------|---------|----------------|
 | `ImagePortInterface` | Image CRUD and visibility-scoped read/BlurHash operations | `ImageService` |
+| `LibraryImagesInterface` | The storage paths of a library's images, and the queued deletion of those files after the library is deleted | `LibraryImages` |
 | `StoragePortInterface` | Abstract file storage for binary data (`store`, `storeFromStream`, `read`, `readAsStream`, `delete`, `exists`, `size`, `mimeType`, `resolve`) | `FlysystemStorage` (Flysystem adapter) |
 | `StreamPortInterface` | Track path resolution, `TrackStreamMetadata` lookup, and library ID lookup for a track | `StreamService` |
 | `DeliveryDecisionPortInterface` | Chooses compatible playback delivery (`Original`, `Copy`, `Cached`, `Encoded`, `Incompatible`) for video and audio tracks | `DeliveryDecisionService` |
@@ -98,7 +100,7 @@ A completed audio rendition goes out as `audio/ogg` for Opus, `audio/aac` for AA
 | `BlurHashGenerator` | Generates a compact BlurHash string from an image. Used by the frontend to render a low-fidelity placeholder while the full image loads. |
 | `ImageConversionAdapter` | Implements `ImageConversionPortInterface` by delegating to the image-processing package's `GdImageConverter`, which uses GD to publish WebP files and responsive presets (`thumb`, `small`, `medium`, `large`) atomically. |
 | `ImageDerivativeGenerator` | Implements `ImageDerivativePortInterface` with file locking (`flock`) around `ImageConversionPortInterface`. |
-| `MediaMessagePayloadCodec` | Encodes `GenerateImageDerivativeCommand` and `PruneMissingImagesCommand` for the `async` transport and job monitor. |
+| `MediaMessagePayloadCodec` | Encodes `DeleteImageFilesCommand`, `GenerateImageDerivativeCommand` and `PruneMissingImagesCommand` for the `async` transport and job monitor. |
 | `ImageEntity` | Doctrine ORM entity for the `images` table. |
 | `PruneMissingImagesCommand` | Console command (`app:image:prune-missing`) that removes image records whose backing files no longer exist in storage, or lists them with `--dry-run`. |
 | `ImageStatsCommand` | Console command (`app:image:stats`) that shows image counts and stored sizes by owner type. |
@@ -115,6 +117,7 @@ A completed audio rendition goes out as `audio/ogg` for Opus, `audio/aac` for AA
 | Depends on | Playlist | `ImageEntity` and `ImageRepository` join `PlaylistEntity` to scope playlist cover visibility |
 | Depends on | Transcode | `StreamController`, `OriginalMediaController`, `DeliveryController`, `DeliveryDecisionService`, and `DeliveryCompatibility` use `AudioRenditionPortInterface` (the `Transcode Audio Rendition Contract` Deptrac layer), `MediaExecutionPolicyInterface`, `CompletedVideoArtifactPort`, `CompletedVideoDeliveryPort`, `CopyPresentationPortInterface`, and `StreamAuthPortInterface` |
 | Depended on by | Catalog | Stores and reads cover art images for albums and artists via `ImagePortInterface` and `StoragePortInterface` (`Media Image Contract`) |
+| Depended on by | Library | `DeleteLibraryHandler` deletes the image files of a deleted library through `LibraryImagesInterface` (`Media Library Images Contract`) |
 | Depended on by | Metadata | `ExtractAlbumCoverHandler` stores extracted album cover art via `ImagePortInterface`, `StoragePortInterface`, and `Image` |
 | Depended on by | Session | `PlaybackCoordinator` verifies track and video access via `PlaybackMediaAccessInterface` (`Media Playback Access Contract`) |
 | Depended on by | Transcode | `CompletedVideoDeliveryAdapter` checks video playback access via `PlaybackMediaAccessInterface` (`Media Playback Access Contract`) |

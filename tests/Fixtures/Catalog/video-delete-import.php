@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 use App\Catalog\Application\Command\Movie\DeleteMovieCommand;
 use App\Catalog\Application\CommandHandler\Movie\DeleteMovieHandler;
+use App\Catalog\Application\Service\CoverImageDiscarder;
+use App\Catalog\Application\Service\MovieArtwork\UploadedMovieArtwork;
 use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
 use App\Catalog\Infrastructure\MovieService;
+use App\Media\Infrastructure\Doctrine\Repository\ImageRepository;
+use App\Media\Infrastructure\ImageService;
+use App\Media\Infrastructure\Storage\FlysystemStorage;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
+use Psr\Log\NullLogger;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -31,10 +37,13 @@ $transaction = new readonly class ($manager) implements TransactionPortInterface
         });
     }
 };
+$images = new ImageService(new ImageRepository($manager));
 $handler = new DeleteMovieHandler(
     new MovieService(new MovieRepository($manager)),
     new VideoRepository($manager),
     $transaction,
+    new UploadedMovieArtwork($images),
+    new CoverImageDiscarder($images, new FlysystemStorage(sys_get_temp_dir()), new NullLogger()),
 );
 try {
     $result = $handler(new DeleteMovieCommand($publicId));

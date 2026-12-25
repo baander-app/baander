@@ -11,6 +11,7 @@ use App\Library\Application\Command\ScanLibraryCommand;
 use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Lyrics\Application\Command\FetchLyricsCommand;
+use App\Media\Application\Command\DeleteImageFilesCommand;
 use App\Media\Application\Command\GenerateImageDerivativeCommand;
 use App\Media\Application\Command\PruneMissingImagesCommand;
 use App\Metadata\Application\Command\ExtractAlbumCoverCommand;
@@ -170,6 +171,11 @@ return static function (ContainerConfigurator $container): void {
         GenerateImageDerivativeCommand::class => [
             'transport' => 'async',
             'resource_class' => 'cpu',
+            'default' => true,
+        ],
+        DeleteImageFilesCommand::class => [
+            'transport' => 'async',
+            'resource_class' => 'io',
             'default' => true,
         ],
         PrepareSubtitleAsset::class => [

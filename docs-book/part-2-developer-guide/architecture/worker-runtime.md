@@ -340,6 +340,7 @@ environment adds `FailureTransportProbe`, routed to `async`.
 | `FilesDiscovered` | Library | `async` | `io` | Default |
 | `ScanLibraryCommand` | Library | `async` | `io` | Default |
 | `FetchLyricsCommand` | Lyrics | `async` | `io` | Explicit only |
+| `DeleteImageFilesCommand` | Media | `async` | `io` | Default |
 | `GenerateImageDerivativeCommand` | Media | `async` | `cpu` | Default |
 | `PruneMissingImagesCommand` | Media | `async` | `io` | Default |
 | `ExtractAlbumCoverCommand` | Metadata | `async` | `cpu` | Default |

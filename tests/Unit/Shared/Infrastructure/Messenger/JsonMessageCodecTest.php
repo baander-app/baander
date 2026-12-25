@@ -15,6 +15,7 @@ use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Lyrics\Application\Command\FetchLyricsCommand;
+use App\Media\Application\Command\DeleteImageFilesCommand;
 use App\Media\Application\Command\GenerateImageDerivativeCommand;
 use App\Media\Application\Command\PruneMissingImagesCommand;
 use App\Metadata\Application\Command\ExtractAlbumCoverCommand;
@@ -92,6 +93,7 @@ final class JsonMessageCodecTest extends TestCase
         yield [new PruneMissingImagesCommand()];
         yield [new GenerateImageDerivativeCommand('source.png')];
         yield [new GenerateImageDerivativeCommand('source.png', 'thumb')];
+        yield [new DeleteImageFilesCommand(['images/album/a/one.jpg', 'images/movie/b/two.png'])];
         yield [new ExecuteRecommendationJobCommand(Uuid::v7())];
         yield [new SyncCountryStationsCommand($id, 'de')];
         yield [new ExecuteScheduledJobCommand('job-id', 'command', 'command-name', ['limit' => 3])];

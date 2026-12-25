@@ -709,8 +709,8 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   non-ASCII genre slugs and Unicode-normalization artist duplicates (none seen in real
   libraries); the forced-sync rename and wrong-ID path (unreachable today); stale-copy
   album and cover edits; unlocked repair of known songs; stale `credits` marks on artist
-  deletion; one failed request ending an import's other matches; movie deletion gaps,
-  uploaded posters and backdrops left behind included (`MovieArtworkStore`).
+  deletion; one failed request ending an import's other matches; copies of local video
+  artwork that no movie or series shows any more, until their library is deleted.
 - **Refactoring candidates.** The import handler and `PreparedSong`; a shared provider
   User-Agent; duplicated candidate ranking; `nextRequestDueAt()`'s requested-row scan;
   the LRCLIB sleep closure against `SleeperInterface`; the eight-argument

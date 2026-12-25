@@ -14,6 +14,11 @@ use App\Library\Domain\Model\Library;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Notification\Application\DTO\CreateNotificationCommand;
 use App\Notification\Domain\Repository\NotificationRepositoryInterface;
+use App\Media\Application\Command\DeleteImageFilesCommand;
+use App\Media\Application\CommandHandler\DeleteImageFilesHandler;
+use App\Media\Application\Port\ImagePortInterface;
+use App\Media\Application\Port\StoragePortInterface;
+use App\Media\Domain\Model\Image;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -24,7 +29,9 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * The admin API and the `app:library:*` commands reach the same use cases, only admins
@@ -311,6 +318,33 @@ final class LibraryAdministrationTest extends TestCase
         self::assertNull($this->service(LibraryPortInterface::class)->findBySlug(new LibrarySlug($library['slug'])));
     }
 
+    public function testDeletingALibraryDeletesTheFilesOfItsImages(): void
+    {
+        $admin = $this->createAdminUser();
+        $library = $this->createThroughApi('covers-' . bin2hex(random_bytes(3)), $admin);
+        $neighbour = $this->createThroughApi('covers-' . bin2hex(random_bytes(3)), $admin);
+        $deleted = $this->storedImage($this->libraryId($library['publicId']));
+        $kept = $this->storedImage($this->libraryId($neighbour['publicId']));
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $transport->reset();
+
+        try {
+            $this->assertJsonResponse($this->authenticatedRequest('DELETE', '/api/libraries/' . $library['publicId'], $admin), 200);
+            $messages = array_map(static fn (Envelope $envelope): object => $envelope->getMessage(), $transport->getSent());
+            $message = array_find($messages, static fn (object $sent): bool => $sent instanceof DeleteImageFilesCommand);
+            self::assertEquals(new DeleteImageFilesCommand([$deleted]), $message);
+            $this->service(DeleteImageFilesHandler::class)($message);
+
+            $storage = $this->service(StoragePortInterface::class);
+            self::assertFalse($storage->exists($deleted));
+            self::assertTrue($storage->exists($kept));
+        } finally {
+            $this->service(StoragePortInterface::class)->delete($deleted);
+            $this->service(StoragePortInterface::class)->delete($kept);
+        }
+    }
+
     public function testRenameThroughTheConsoleMatchesTheApi(): void
     {
         $admin = $this->createAdminUser();
@@ -429,6 +463,25 @@ final class LibraryAdministrationTest extends TestCase
         (new Filesystem())->dumpFile($root . '/Album/track.flac', 'not really audio');
 
         return $root;
+    }
+
+    /** Stores an image of the library and returns its storage path. */
+    private function storedImage(Uuid $libraryId): string
+    {
+        $path = sprintf('images/album/%s/cover.jpg', Uuid::generate()->toString());
+        $stored = $this->service(StoragePortInterface::class)->storeFromBytes('image', $path);
+        $this->service(ImagePortInterface::class)->save(Image::create(
+            path: $stored->getPath(),
+            extension: 'jpg',
+            mimeType: 'image/jpeg',
+            size: $stored->getSize(),
+            width: 1,
+            height: 1,
+            imageableType: 'album',
+            libraryId: $libraryId,
+        ));
+
+        return $path;
     }
 
     private function library(string $slug): Library

@@ -319,6 +319,20 @@ final class ImageRepository implements ImageRepositoryInterface
         return array_map($this->toDomain(...), $entities);
     }
 
+    public function pathsByLibrary(Uuid $libraryId): array
+    {
+        /** @var list<string> $paths */
+        $paths = $this->entityManager->createQueryBuilder()
+            ->select('i.path')
+            ->from(ImageEntity::class, 'i')
+            ->where('i.libraryId = :library')
+            ->setParameter('library', $libraryId, 'uuid')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $paths;
+    }
+
     public function findPrimaryForOwner(string $imageableType, Uuid $ownerId): ?Image
     {
         $qb = $this->entityManager

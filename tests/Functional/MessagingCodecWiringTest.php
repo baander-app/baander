@@ -17,6 +17,7 @@ use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Lyrics\Application\Command\FetchLyricsCommand;
+use App\Media\Application\Command\DeleteImageFilesCommand;
 use App\Media\Application\Command\GenerateImageDerivativeCommand;
 use App\Media\Application\Command\PruneMissingImagesCommand;
 use App\Metadata\Application\Command\ExtractAlbumCoverCommand;
@@ -66,6 +67,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ScanLibraryCommand(new LibrarySlug('music'), true),
             new PruneMissingImagesCommand(),
             new GenerateImageDerivativeCommand('image.png', 'thumb'),
+            new DeleteImageFilesCommand(['image.png']),
             new ExecuteRecommendationJobCommand($id),
             new ExtractAlbumCoverCommand($id),
             new SendWebhookCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),
@@ -90,7 +92,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ComputeOriginalChecksum($id),
         ];
 
-        self::assertCount(31, $messages);
+        self::assertCount(32, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

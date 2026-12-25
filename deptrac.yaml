@@ -40,7 +40,7 @@ deptrac:
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Song Read Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
-        Media: ['Media Stream Contract', 'Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
+        Media: ['Media Stream Contract', 'Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Library Images Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
@@ -735,6 +735,12 @@ deptrac:
         - type: classLike
           value: '^App\\Media\\Application\\Port\\StreamPortInterface$'
 
+    # A library delete removes the files of the library's stored images through this contract.
+    - name: 'Media Library Images Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Media\\Application\\Port\\LibraryImagesInterface$'
+
     # Download judges whether a device plays a video's source file as it is through this contract.
     - name: 'Media Original Playability Contract'
       collectors:
@@ -750,6 +756,8 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
+            - type: classLike
+              value: '^App\\Media\\Application\\Port\\LibraryImagesInterface$'
             - type: classLike
               value: '^App\\Media\\Application\\(Port\\OriginalPlayabilityInterface|DTO\\DeliveryDestination)$'
             - type: classLike
@@ -2060,6 +2068,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Library Application':
+      - 'Media Library Images Contract'
       - 'Library Intro Settings Contract'
       - 'Library Access Grant Contract'
       - 'Transcode Disc Probe Contract'
@@ -2141,6 +2150,9 @@ deptrac:
     'Media Image Contract':
       - Core
       - 'Shared Domain'
+    'Media Library Images Contract':
+      - Core
+      - 'Shared Domain'
     'Media Domain':
       - Core
       - 'Media Image Contract'
@@ -2165,6 +2177,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Media Infrastructure':
+      - 'Media Library Images Contract'
       - 'Media Playback Access Contract'
       - 'Media Stream Contract'
       - 'Filesystem MIME Contract'

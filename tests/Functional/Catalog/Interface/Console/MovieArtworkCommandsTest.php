@@ -98,6 +98,26 @@ final class MovieArtworkCommandsTest extends TestCase
         self::assertNull($this->imagePath($backdropData['publicId']));
     }
 
+    public function testDeletingAMovieDeletesItsUploadedPosterAndBackdrop(): void
+    {
+        $admin = $this->createAdminUser();
+        $movie = $this->movie();
+        $other = $this->movie();
+        $deleted = [
+            $this->uploadOverHttp($admin, $movie, 'poster', $this->jpeg(4, 6), 200)['data']['publicId'],
+            $this->uploadOverHttp($admin, $movie, 'backdrop', $this->jpeg(16, 9), 200)['data']['publicId'],
+        ];
+        $kept = $this->uploadOverHttp($admin, $other, 'poster', $this->jpeg(4, 6), 200)['data']['publicId'];
+        $files = array_map(fn (string $image): string => $this->storage()->resolve((string) $this->imagePath($image)), $deleted);
+        array_map(self::assertFileExists(...), $files);
+
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', '/api/movies/' . $movie, $admin), 200, 'data');
+
+        self::assertSame([null, null], array_map($this->imagePath(...), $deleted));
+        array_map(self::assertFileDoesNotExist(...), $files);
+        self::assertFileExists($this->storage()->resolve((string) $this->imagePath($kept)));
+    }
+
     public function testRejectedMovieArtworkChangesNothing(): void
     {
         $admin = $this->createAdminUser();

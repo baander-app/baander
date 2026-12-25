@@ -28,7 +28,7 @@ make exec cmd="php bin/console app:library:delete my-music --force"
 
 ## Details
 
-Deletion cannot be undone. The database removes the library's albums and their songs, its movies, its file index and the users' access grants with it. The media files on disk stay where they are.
+Deletion cannot be undone. The database removes the library's albums and their songs, its movies, its file index and the users' access grants with it. The media files on disk stay where they are. A worker then deletes the covers and artwork that Baander stored for the library.
 
 On a terminal, the command asks before it deletes; answering no leaves the library as it was. Without a terminal and without `--force`, the command deletes nothing and exits with code 2. In the API, only admins may delete a library.
 

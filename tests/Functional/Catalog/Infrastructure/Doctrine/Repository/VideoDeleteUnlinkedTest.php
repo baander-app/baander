@@ -17,7 +17,6 @@ use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Catalog\Domain\ValueObject\VideoName\ExtraKind;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
-use App\Shared\Application\Port\TransactionPortInterface;
 use App\Tests\Functional\TestCase;
 
 final class VideoDeleteUnlinkedTest extends TestCase
@@ -57,7 +56,7 @@ final class VideoDeleteUnlinkedTest extends TestCase
         $catalog->savePlacement($placement);
         $catalog->flush();
 
-        $handler = new DeleteMovieHandler($movies, $videos, $container->get(TransactionPortInterface::class));
+        $handler = $container->get(DeleteMovieHandler::class);
         $result = $handler(new DeleteMovieCommand($movie->getPublicId()->toString()));
         self::assertSame(['movies' => 1, 'videos' => 1], $result->deleted);
         // A later write in the same worker also flushes its managed associations.

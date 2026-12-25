@@ -27,7 +27,7 @@ The Library context manages media libraries — collections of media files organ
 |---------|---------|---------|
 | `CreateLibraryCommand` | `CreateLibraryHandler` | Creates a new library with a name, type, and filesystem path, validates the path, generates a slug, and optionally grants access to the creating user. |
 | `UpdateLibraryCommand` | `UpdateLibraryHandler` | Updates a library's `name` and/or `sortOrder`. |
-| `DeleteLibraryCommand` | `DeleteLibraryHandler` | Deletes a library by public ID or slug. |
+| `DeleteLibraryCommand` | `DeleteLibraryHandler` | Deletes a library by public ID or slug, then queues the deletion of its stored covers and artwork through Media's `LibraryImagesInterface`. |
 | `StartLibraryScanCommand` | `StartLibraryScanHandler` | Claims a library for scanning and dispatches `ScanLibraryCommand` with that claim ID. |
 | `ScanAllLibrariesCommand` | `ScanAllLibrariesHandler` | Claims every library not currently held by a live claim and dispatches `ScanLibraryCommand` for each. |
 | `ClaimLibraryScanCommand` | `ClaimLibraryScanHandler` | Claims a single library for an inline scan run (`app:library:scan`). |

@@ -957,6 +957,9 @@ services:
     App\Media\Application\Port\ImagePortInterface:
         alias: App\Media\Infrastructure\ImageService
 
+    App\Media\Application\Port\LibraryImagesInterface:
+        alias: App\Media\Infrastructure\LibraryImages
+
     App\Media\Application\Port\MediaReadScopeProviderInterface:
         alias: App\Media\Infrastructure\MediaReadScopeProvider
 

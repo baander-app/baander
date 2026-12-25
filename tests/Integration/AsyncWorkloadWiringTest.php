@@ -26,8 +26,8 @@ final class AsyncWorkloadWiringTest extends KernelTestCase
         self::bootKernel();
         $container = self::getContainer();
         $catalog = $container->get(AsyncWorkloadCatalog::class);
-        self::assertCount(31, $catalog->workloads());
-        self::assertCount(29, array_filter($catalog->workloads(), static fn(array $workload): bool => $workload['default']));
+        self::assertCount(32, $catalog->workloads());
+        self::assertCount(30, array_filter($catalog->workloads(), static fn(array $workload): bool => $workload['default']));
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => true], $catalog->workloads()[DiscBackupObserved::class]);
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => true], $catalog->workloads()[DrainAlbumMatchesMessage::class]);
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => true], $catalog->workloads()[DrainVideoMatchesMessage::class]);

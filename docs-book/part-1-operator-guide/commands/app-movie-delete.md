@@ -31,7 +31,7 @@ make exec cmd="php bin/console app:movie:delete V1StGXR8_Z5jdHi6B-myT --force"
 
 On a terminal the command asks before it deletes anything. Without a terminal and without `--force` it deletes nothing and exits with code 2. `--json` does not stand in for `--force`.
 
-The [delete handler](../../../src/Catalog/Application/CommandHandler/Movie/DeleteMovieHandler.php) considers the movie's features and extras in the same transaction. A video record survives if any movie or placement still links it, including a placement for a television episode or extra. The source files stay on disk. The record deletion cannot be undone.
+The [delete handler](../../../src/Catalog/Application/CommandHandler/Movie/DeleteMovieHandler.php) considers the movie's features and extras in the same transaction. A video record survives if any movie or placement still links it, including a placement for a television episode or extra. The source files stay on disk. A poster and backdrop [uploaded for the movie](app-movie-artwork-set.md) are deleted with it. The deletion cannot be undone.
 
 ## Exit codes
 
