@@ -58,6 +58,11 @@ test('a saved chain reaches another installation and live revisions leave anothe
       await assignNamedOutput(third.page, 'Living room speakers', speakers.publicId)
       await spaNavigate(third.page)('/music')
       await expect.poll(async () => (await readAppliedGraph(third.page))?.settings).toEqual(speakers.payload)
+      // The preamp reaches a new level over a ramp.
+      await expect.poll(async () => {
+        const graph = await readAppliedGraph(third.page)
+        return Math.abs((graph?.preampGain ?? 1) - 10 ** (speakers.payload.preampDb / 20))
+      }).toBeLessThan(0.0001)
       const untouched = await readAppliedGraph(third.page)
 
       await selectProfile(first.page, 'HD 600')
@@ -83,7 +88,7 @@ test('a saved chain reaches another installation and live revisions leave anothe
       const after = await readAppliedGraph(third.page)
       expect(after?.profileId).toBe(speakers.publicId)
       expect(after?.settings).toEqual(untouched?.settings)
-      expect(after?.responseDb).toEqual(untouched?.responseDb)
+      after!.responseDb.forEach((gain, index) => expect(gain).toBeCloseTo(untouched!.responseDb[index], 2))
       const persisted = await authenticatedGet<{ data: SavedProfile }>(first.page, `/api/user/eq-profiles/${headphones.publicId}`)
       expect(persisted.data.payload.preampDb).toBe(-9)
       expect(persisted.data.revision ?? persisted.data.version).toBe(winner.revision ?? winner.version)

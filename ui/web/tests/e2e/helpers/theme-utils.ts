@@ -3,8 +3,17 @@ import { expect, type Page } from '@playwright/test'
 export const MOODS = ['dark', 'warm', 'cool', 'balanced'] as const
 export const ACCENTS = ['white', 'blue', 'violet', 'rose', 'amber', 'emerald', 'cyan', 'pink'] as const
 
+/** Answers a read of the account's saved appearance; the app applies the answer whenever it arrives. */
+async function serveSavedAppearance(page: Page, mood: string, accent: string) {
+  for (const [path, data] of [['theme-mood', { mood }], ['accent-color', { color: accent }]] as const) {
+    await page.route(`**/api/user/${path}/`, route =>
+      route.request().method() === 'GET' ? route.fulfill({ json: { data } }) : route.fallback())
+  }
+}
+
 /** Set render-only appearance. Persistence is exercised through Settings separately. */
 export async function setTheme(page: Page, mood: string, accent: string) {
+  await serveSavedAppearance(page, mood, accent)
   await page.evaluate(([theme, color]) => {
     const root = document.documentElement
     root.classList.add('theme-transitioning')

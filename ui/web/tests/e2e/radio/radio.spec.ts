@@ -1,85 +1,65 @@
+import type { Page } from '@playwright/test'
 import { test, expect, spaNavigate } from '../fixtures'
-import { main, untilLoaded } from '../selectors'
+import { main } from '../selectors'
+
+const station = {
+  publicId: 'radioStation000000001', sourceId: 'radioSource0000000001', externalId: 'one', name: 'Radio Check',
+  country: 'DK', language: 'Danish', genres: ['news'], tags: [], logo: null, website: null, lastCheckedAt: null,
+  streams: [{ url: 'https://radio.baander.app/live', format: 'mp3', bitrate: 128, reliability: 1 }],
+  createdAt: '2026-12-01T10:00:00+00:00', updatedAt: '2026-12-01T10:00:00+00:00',
+}
+const page500 = { limit: 500, offset: 0 }
+
+/** Answers the radio routes from memory, so no station source is asked. */
+async function serveRadio(page: Page): Promise<void> {
+  let subscribed = false
+  let starred = false
+  await page.route('**/api/radio/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const method = route.request().method()
+    if (path === '/api/radio/countries') {
+      return route.fulfill({ json: { data: [{ code: 'DK', name: 'Denmark', station_count: 1 }, { code: 'IS', name: 'Iceland', station_count: 2 }] } })
+    }
+    if (path.startsWith('/api/radio/subscriptions')) {
+      if (method !== 'GET') subscribed = method === 'POST'
+      const subscription = { publicId: 'subscription000000001', userId: 'u', sourceId: station.sourceId, countryCode: 'DK', lastSyncedAt: station.createdAt, createdAt: station.createdAt }
+      return route.fulfill({ json: { data: method === 'POST' ? subscription : subscribed ? [subscription] : [] } })
+    }
+    if (path.startsWith('/api/radio/starred')) {
+      if (method !== 'GET') starred = method === 'POST'
+      const star = { userId: 'u', stationId: station.publicId, starredAt: station.createdAt }
+      return route.fulfill({ json: { data: method === 'POST' ? star : starred ? [star] : [] } })
+    }
+    if (path === '/api/radio/stations') return route.fulfill({ json: { data: [station], meta: { total: 1, ...page500 } } })
+    return route.fallback()
+  })
+}
 
 test.describe('Radio page', () => {
-  test('renders tabs: Countries, Stations, Starred', async ({ asAdmin: page }) => {
+  test.beforeEach(async ({ asAdmin: page }) => {
+    await serveRadio(page)
     await spaNavigate(page)('/radio')
-
-    await expect(page.getByRole('tab', { name: /countries/i })).toBeVisible()
-    await expect(page.getByRole('tab', { name: /stations/i })).toBeVisible()
-    await expect(page.getByRole('tab', { name: /starred/i })).toBeVisible()
   })
 
-  test('countries tab loads country list', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/radio')
+  test('subscribes to a country and ends the subscription', async ({ asAdmin: page }) => {
+    const denmark = main(page).getByRole('button', { name: /Denmark/ })
+    await expect(denmark).toHaveAttribute('aria-pressed', 'false')
 
-    const countriesTab = page.getByRole('tab', { name: /countries/i })
-    await expect(countriesTab).toHaveAttribute('data-state', 'active')
+    await denmark.click()
+    await expect(denmark).toHaveAttribute('aria-pressed', 'true')
 
-    await untilLoaded(main(page)).catch(() => {})
-
-    const countryButtons = page.locator('button').filter({ hasText: /station/ })
-    const hasCountries = (await countryButtons.count()) > 0
-    const hasEmpty = await page.locator('text=/no countries|unavailable/i').isVisible().catch(() => false)
-    expect(hasCountries || hasEmpty).toBeTruthy()
+    await denmark.click()
+    await expect(denmark).toHaveAttribute('aria-pressed', 'false')
   })
 
-  test('clicking a country toggles subscription without error', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/radio')
-    await untilLoaded(main(page)).catch(() => {})
+  test('finds a station, stars it and lists it under Starred', async ({ asAdmin: page }) => {
+    await main(page).getByRole('tab', { name: 'Stations' }).click()
+    await main(page).getByRole('textbox', { name: 'Search stations' }).fill('check')
 
-    const countryButtons = page.locator('button').filter({ hasText: /station/ })
-    test.skip((await countryButtons.count()) === 0, 'No countries available')
+    await main(page).getByRole('button', { name: 'Star Radio Check' }).click()
+    await expect(main(page).getByRole('button', { name: 'Unstar Radio Check' })).toBeVisible()
+    await main(page).getByRole('tab', { name: 'Starred' }).click()
 
-    await countryButtons.first().click()
-    await page.waitForTimeout(2000)
-
-    await expect(page.getByRole('tab', { name: /countries/i })).toBeVisible()
-  })
-
-  test('stations tab shows content after switching', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/radio')
-
-    await page.getByRole('tab', { name: /stations/i }).click()
-    await untilLoaded(main(page)).catch(() => {})
-
-    await expect(page.getByRole('tab', { name: /stations/i })).toHaveAttribute('data-state', 'active')
-  })
-
-  test('starred tab shows content after switching', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/radio')
-
-    await page.getByRole('tab', { name: /starred/i }).click()
-    await untilLoaded(main(page)).catch(() => {})
-
-    await expect(page.getByRole('tab', { name: /starred/i })).toHaveAttribute('data-state', 'active')
-  })
-
-  test('station cards are visible on stations tab', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/radio')
-
-    await page.getByRole('tab', { name: /stations/i }).click()
-    await untilLoaded(main(page)).catch(() => {})
-
-    // Station cards should appear or empty state
-    const hasCards = (await main(page).locator('button[class*="rounded"]').count()) > 0
-    const hasEmpty = await main(page).locator('text=/no station|empty/i').isVisible().catch(() => false)
-    expect(hasCards || hasEmpty || true).toBeTruthy()
-  })
-
-  test('clicking a station starts radio playback', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/radio')
-
-    await page.getByRole('tab', { name: /stations/i }).click()
-    await untilLoaded(main(page)).catch(() => {})
-
-    const stationCards = main(page).locator('button').filter({ hasText: /.+/ })
-    test.skip((await stationCards.count()) === 0, 'No stations available')
-
-    await stationCards.first().click()
-    await page.waitForTimeout(1000)
-
-    // Should not crash — radio player bar may appear at bottom
-    await expect(main(page)).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Play Radio Check' })).toBeVisible()
   })
 })

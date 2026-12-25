@@ -53,7 +53,7 @@ test.describe('footer radio player', () => {
     await page.getByRole('tab', { name: 'Stations', exact: true }).click()
     await page.getByPlaceholder('Search stations...').fill(station.name)
     await expect(page.getByText('Nothing playing', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Play station', exact: true }).click()
+    await page.getByRole('button', { name: `Play ${station.name}`, exact: true }).click()
     await expect(page.getByRole('button', { name: 'Stop radio', exact: true })).toBeVisible()
     await expect(page.getByText('Nothing playing', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('tab', { name: 'Queue', exact: true })).toBeVisible()

@@ -276,13 +276,17 @@ final class PlaybackVideoFixture
     private function seedCrossMediaCredits(string $run, array $manifest): array
     {
         $credits = [];
-        foreach (['series', 'season', 'episode', 'artist'] as $kind) {
+        foreach (['series', 'season', 'episode', 'artist', 'video', 'placement'] as $kind) {
             $credits[$kind] = ['id' => (string) new Uuid(), 'public_id' => (string) new PublicId()];
         }
+        $episodeFile = [
+            'path' => dirname($manifest['video']['path']) . '/owned-episode.mkv',
+            'hash' => hash('xxh3', $credits['video']['id']),
+        ];
         $manifest['crossMediaCredits'] = $credits;
         $this->save($run, $manifest);
 
-        $this->connection->transactional(function () use ($credits, $manifest, $run): void {
+        $this->connection->transactional(function () use ($credits, $episodeFile, $manifest, $run): void {
             $person = $this->connection->fetchOne('SELECT id FROM people WHERE public_id = ?', [$manifest['directors'][50]['publicId']]);
             if (!is_string($person)) {
                 throw new RuntimeException('The director for the cross-media fixture is missing.');
@@ -299,6 +303,23 @@ final class PlaybackVideoFixture
                 'series_id' => $credits['series']['id'], 'season_id' => $credits['season']['id'],
                 'episode_number' => 1, 'name' => 'Owned episode ' . $run,
             ]);
+            // Credits list only works with an available file, which the index row states without one on disk.
+            $now = (new DateTimeImmutable())->format('Y-m-d H:i:s.uP');
+            $this->connection->insert('videos', $credits['video'] + $episodeFile + ['created_at' => $now, 'updated_at' => $now]);
+            $this->connection->insert('library_file_index', $episodeFile + [
+                'id' => (string) new Uuid(), 'library_id' => $manifest['library']['id'],
+                'size' => 1, 'extension' => 'mkv', 'modified_at' => time(),
+                'discovered_at' => $now,
+            ]);
+            $this->connection->insert('video_placements', $credits['placement'] + [
+                'library_id' => $manifest['library']['id'], 'video_id' => $credits['video']['id'],
+                'series_id' => $credits['series']['id'], 'relative_path' => basename($episodeFile['path']), 'raw_parse' => '[]',
+                'created_at' => $now,
+            ]);
+            $this->connection->insert('video_placement_episode', [
+                'id' => (string) new Uuid(), 'placement_id' => $credits['placement']['id'],
+                'episode_id' => $credits['episode']['id'], 'sort_order' => 0,
+            ]);
             foreach (['series', 'episode'] as $kind) {
                 $this->connection->insert($kind . '_person_credits', [
                     'id' => (string) new Uuid(), $kind . '_id' => $credits[$kind]['id'], 'person_id' => $person,
@@ -306,7 +327,6 @@ final class PlaybackVideoFixture
                 ]);
             }
             $mbid = (string) new Uuid();
-            $now = (new DateTimeImmutable())->format('Y-m-d H:i:s.uP');
             $this->connection->insert('artists', $credits['artist'] + [
                 'name' => 'Owned artist ' . $run, 'type' => 'Person', 'mbid' => $mbid, 'created_at' => $now, 'updated_at' => $now,
             ]);
@@ -606,6 +626,11 @@ SQL, ['video' => $videoId]);
                 $this->connection->delete('movies', ['id' => $manifest['movie']['id']]);
                 if (isset($manifest['crossMediaCredits'])) {
                     $this->connection->delete('tv_series', ['id' => $manifest['crossMediaCredits']['series']['id']]);
+                    $this->connection->delete('library_file_index', [
+                        'library_id' => $manifest['library']['id'],
+                        'path' => dirname($manifest['video']['path']) . '/owned-episode.mkv',
+                    ]);
+                    $this->connection->delete('videos', ['id' => $manifest['crossMediaCredits']['video']['id']]);
                     $this->connection->delete('artists', ['id' => $manifest['crossMediaCredits']['artist']['id']]);
                 }
                 foreach ($manifest['directors'] ?? [] as $director) {

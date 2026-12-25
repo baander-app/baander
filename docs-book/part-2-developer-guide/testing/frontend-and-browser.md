@@ -40,9 +40,49 @@ E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless
 The runner does not provision an app or fall back to `baander.test`. Preview source
 media is read-only and writable state is isolated; workers use the snapshot from
 `make preview-up`. The local `.test` preview names are the explicit exception to
-the `baander.app` fixture rule for this application browser workflow. Scripted
-browser-auth and DSP suites retain their own disposable servers.
+the `baander.app` fixture rule for this application browser workflow. The
+browser-auth, audio-graph, store-debug and typography suites bring their own
+disposable servers and configurations, so this runner leaves them out.
 See [Frontend Development](../development/frontend-development.md) for more details.
+
+Give each preview one run at a time. The server fixtures work through `make exec`,
+which holds the preview's lifecycle lock, so a second run against the same preview waits
+for the first one's fixture and its tests time out. The specs also share the seeded
+administrator: a theme that one spec saves reaches the open pages of another. To split
+the suite, start a second preview from another worktree and give each half its own URL.
+`live-updates/capacity.spec.ts` measures times, so it needs a host without other load,
+and two cases of `live-updates/recovery.spec.ts` reload and restart the preview itself.
+
+A spec that plays media signs in as a fixture user. The listening session belongs to the
+account, and a page that goes away while it plays keeps the session, so playback as the
+administrator depends on what ran before. `player/player.spec.ts` shows the pattern.
+
+Chromium on the host aborts every open request with `net::ERR_NETWORK_CHANGED` when a
+Docker container or network starts or stops, because that adds or removes a network
+interface. On a host where other containers come and go, run the browsers in
+Playwright's container, whose network namespace does not change. The container joins the
+gateway's network and resolves the preview's name to the gateway:
+
+```bash
+url="$(make preview-url)"
+gateway="$(docker ps --filter name=baander-development-gateway --format '{{.Names}}')"
+network="${gateway%-gateway-1}"
+address="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$gateway")"
+docker run -d --rm --init --name baander-browsers --network "$network" \
+  --add-host "${url#https://}:$address" -p 127.0.0.1:38421:38421 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp --shm-size 2g --security-opt label=disable \
+  -v "$PWD/ui/web/node_modules:/tests/node_modules:ro" -w /tests \
+  mcr.microsoft.com/playwright:v1.64.1-noble \
+  node node_modules/playwright/cli.js run-server --port 38421 --host 0.0.0.0
+PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:38421/ \
+  PW_TEST_CONNECT_EXPOSE_NETWORK='<loopback>' E2E_BASE_URL="$url" \
+  yarn --cwd ui/web e2e:headless --project=chromium
+docker stop baander-browsers
+```
+
+The image's version is the one of `@playwright/test` in `ui/web/package.json`. A spec
+that reads a downloaded file saves it with `saveAs()`, since `path()` names a file on
+the browser's side.
 
 The preview serves the app through the Vite dev server, where React's development
 build alone can take more than 100 ms to answer an input. `playback-waiting.spec.ts`

@@ -126,7 +126,8 @@ for (const delivery of ['original', 'encoded'] as const) {
           await expect(dialog).toBeVisible()
           if (!automatic) {
             const skip = dialog.getByRole('button', { name: 'Skip Intro', exact: true })
-            await expect(skip).toBeVisible()
+            // Disabled until the session has taken the episode; a key press waits for nothing.
+            await expect(skip).toBeEnabled()
             await skip.focus()
             await member.keyboard.press('Enter')
           }

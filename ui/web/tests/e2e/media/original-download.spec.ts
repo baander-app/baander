@@ -66,7 +66,9 @@ test.describe('Original media', () => {
     const file = await download
     expect(file.url()).toBe(signed.href)
     expect(await file.failure()).toBeNull()
-    expect(statSync(await file.path()).size).toBe(Number(headers['content-length']))
+    const saved = test.info().outputPath('original')
+    await file.saveAs(saved)
+    expect(statSync(saved).size).toBe(Number(headers['content-length']))
     expect(opened.url()).toBe('about:blank')
     expect(scriptEvidence).toEqual([])
   })

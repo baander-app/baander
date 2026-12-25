@@ -15,6 +15,8 @@ console.warn('WARNING: Playback tests can produce audible tones or media through
 
 export default defineConfig({
   testDir: '.',
+  // Each of these has a configuration and a server of its own, and a script in package.json.
+  testIgnore: ['audio-graph', 'browser-auth', 'store-debug', 'typography'].map((suite) => `**/tests/e2e/${suite}/**`),
   globalSetup: './browser-device-setup.ts',
   globalTeardown: './browser-device-teardown.ts',
   timeout: 45_000,

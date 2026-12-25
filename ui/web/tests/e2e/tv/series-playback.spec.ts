@@ -9,12 +9,12 @@ function episodeRow(page: Page, name: string): Locator {
   })
 }
 
-function progressResponse(page: Page, videoId: string, action: string): Promise<Response> {
+function progressResponse(page: Page, videoId: string, action: string, timeout?: number): Promise<Response> {
   return page.waitForResponse(response => {
     if (new URL(response.url()).pathname !== `/api/activity/videos/${videoId}/progress`
       || response.request().method() !== 'POST') return false
     return response.request().postDataJSON()?.action === action
-  })
+  }, { timeout })
 }
 
 async function recorded(response: Promise<Response>): Promise<void> {
@@ -237,7 +237,8 @@ for (const delivery of ['original', 'encoded'] as const) {
       await seekNearEnd(dialog, member, manifest.span.videoPublicId, manifest.durationSeconds)
       expect((await scope.inspect()).member.watchedEpisodePublicIds).toEqual([])
       await Promise.all([
-        recorded(progressResponse(member, manifest.span.videoPublicId, 'end')),
+        // Five seconds are left, and an encoded stream is first produced at the new position.
+        recorded(progressResponse(member, manifest.span.videoPublicId, 'end', 30_000)),
         dialog.getByRole('button', { name: 'Play', exact: true }).click()
       ])
       const spanIds = [manifest.episodes.first.publicId, manifest.episodes.second.publicId].sort()

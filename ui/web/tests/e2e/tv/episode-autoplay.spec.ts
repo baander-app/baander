@@ -18,6 +18,8 @@ async function openEpisode(page: Page, episode: { publicId: string; name: string
 }
 
 async function activate(button: Locator) {
+  // The controls are disabled until the session has taken the film; a key press waits for nothing.
+  await expect(button).toBeEnabled()
   await button.focus()
   await button.press('Enter')
 }

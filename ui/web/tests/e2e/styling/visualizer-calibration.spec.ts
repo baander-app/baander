@@ -1,19 +1,10 @@
-import type { Locator } from '@playwright/test'
-import { test, expect, catalogAlbum } from './fixtures'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { test, expect } from './footer-playback'
 import { spaNavigate } from '../fixtures'
 import { MOODS, setTheme } from '../helpers/theme-utils'
 import { expectNoPageOverflow, expectReadable } from './helpers'
 
 test.use({ serviceWorkers: 'block', launchOptions: { args: ['--mute-audio'] } })
-
-test.beforeEach(async ({ page }) => {
-  // Mode and theme sweeps stay local; preference synchronization has its own tests.
-  await page.route('**/api/user/*-preferences/', async route => {
-    if (route.request().method() !== 'PUT') return route.fallback()
-    const { version } = route.request().postDataJSON() as { version: number }
-    return route.fulfill({ json: { data: { version: version + 1 } } })
-  })
-})
 
 function stereoSignal(quietToneHz?: number): Buffer {
   const rate = 48000
@@ -41,6 +32,19 @@ function stereoSignal(quietToneHz?: number): Buffer {
   return wav
 }
 
+/** Plays `signal` in the place of the fixture song that the footer shows. */
+const servedSignal = (signal: Buffer) => ({
+  prepare: (context: BrowserContext) =>
+    context.route('**/api/stream/original/track?*', route => route.fulfill({ contentType: 'audio/wav', body: signal })),
+})
+
+async function playIntoEqualizer(page: Page): Promise<Locator> {
+  await page.getByRole('region', { name: 'Playback', exact: true }).getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await spaNavigate(page)('/equalizer')
+  return page.getByRole('region', { name: 'Input analyzer' })
+}
+
 /** Count marks in the actual screenshot, including WebGL's composited output. */
 async function visibleMarks(canvas: Locator): Promise<number> {
   const png = await canvas.screenshot()
@@ -64,95 +68,92 @@ async function visibleMarks(canvas: Locator): Promise<number> {
   }, png.toString('base64'))
 }
 
-test('all Equalizer modes render measured input and clear paused readings', async ({ populatedCatalog: page }, testInfo) => {
-  test.setTimeout(180_000)
-  await page.setViewportSize({ width: 1600, height: 1000 })
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-  const signal = stereoSignal()
-  await page.route('**/api/stream/track?*', route => route.fulfill({ contentType: 'audio/wav', body: signal }))
-  await spaNavigate(page)(`/music/albums/${catalogAlbum.publicId}`)
-  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
-  await spaNavigate(page)('/equalizer')
-  const analyzer = page.getByRole('region', { name: 'Input analyzer' })
-  const select = async (mode: string) => {
-    await analyzer.getByRole('button', { name: mode, exact: true }).click()
-  }
-  for (const mood of MOODS) {
-    await setTheme(page, mood, 'white')
-    for (const mode of ['Spectrum', 'Meters', 'Phase', 'Enhanced', 'Circular', 'Spectrogram', 'Particles']) {
-      await select(mode)
-      if (mode === 'Spectrum') {
-        const spectrum = analyzer.getByRole('img', { name: 'Input spectrum with configured EQ response' })
-        const bars = spectrum.locator(':scope > div')
-        await expect.poll(() => bars.evaluateAll(elements => Math.max(...elements.map(el => el.getBoundingClientRect().height)))).toBeGreaterThan(50)
-        await expect(spectrum.locator('svg path')).toHaveAttribute('d', /^M .+ C /)
-        const overlay = await spectrum.locator('svg').boundingBox()
-        const area = await spectrum.boundingBox()
-        expect(overlay?.width).toBeCloseTo(area!.width, 0)
-        expect(overlay?.height).toBeCloseTo(area!.height, 0)
-      } else if (mode === 'Meters') {
-        // sqrt(sum(amplitude²)/2): left −16.12 dBFS, right −20.25 dBFS.
-        for (const [channel, expected] of [['Left', -16.12], ['Right', -20.25]] as const) {
-          const meter = analyzer.getByRole('meter', { name: `${channel} input RMS` })
-          await expect.poll(async () => Math.abs(Number(await meter.getAttribute('aria-valuenow')) - expected)).toBeLessThan(0.6)
-        }
-        await expect(analyzer.getByText('445 Hz', { exact: true })).toBeVisible()
-      } else if (mode === 'Phase') {
-        await expect(analyzer.getByLabel('Captured stereo samples')).toHaveAttribute('points', /\S+ \S+/)
-      } else {
-        if (mode === 'Particles') await expect(analyzer.locator('canvas[data-engine]')).toBeVisible()
-        const canvas = analyzer.locator('canvas:visible')
-        await expect(canvas).toHaveCount(1)
-        await expect(canvas).toHaveCSS('opacity', '1')
-        await expect.poll(() => visibleMarks(canvas)).toBeGreaterThan(100)
-        await expect(analyzer.getByRole('status')).toHaveCount(0)
-      }
-      await expectReadable(analyzer.getByRole('button', { name: mode, exact: true }))
-      await analyzer.screenshot({ path: testInfo.outputPath(`${mood}-${mode}.png`) })
+test.describe('a stereo signal', () => {
+  test.use({ contextSetup: servedSignal(stereoSignal()) })
+
+  test('all Equalizer modes render measured input and clear paused readings', async ({ pausedFooter: page }, testInfo) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize({ width: 1600, height: 1000 })
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    const analyzer = await playIntoEqualizer(page)
+    const select = async (mode: string) => {
+      await analyzer.getByRole('button', { name: mode, exact: true }).click()
     }
-  }
-  for (const width of [390, 1200]) {
-    await page.setViewportSize({ width, height: 900 })
-    for (const mode of ['Particles', 'Enhanced', 'Spectrogram', 'Circular']) await select(mode)
-    await expect(analyzer.locator('canvas:visible')).toHaveCount(1)
-    await expectNoPageOverflow(page)
-  }
-  await select('Meters')
-  await page.getByRole('button', { name: 'Pause', exact: true }).click()
-  await expect(analyzer.getByRole('meter', { name: 'Left input RMS' })).toHaveAttribute('aria-valuetext', '−∞ dBFS RMS')
-  await expect(analyzer.getByText('Unavailable', { exact: true })).toBeVisible()
-  await select('Phase')
-  await expect(analyzer.getByLabel('Captured stereo samples')).toHaveCount(0)
-  await select('Enhanced')
-  await expect.poll(() => visibleMarks(analyzer.locator('canvas:visible'))).toBe(0)
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect.poll(() => visibleMarks(analyzer.locator('canvas:visible'))).toBeGreaterThan(100)
-  expect(errors).toEqual([])
+    for (const mood of MOODS) {
+      await setTheme(page, mood, 'white')
+      for (const mode of ['Spectrum', 'Meters', 'Phase', 'Enhanced', 'Circular', 'Spectrogram', 'Particles']) {
+        await select(mode)
+        if (mode === 'Spectrum') {
+          const spectrum = analyzer.getByRole('img', { name: 'Input spectrum with configured EQ response' })
+          const bars = spectrum.locator(':scope > div')
+          await expect.poll(() => bars.evaluateAll(elements => Math.max(...elements.map(el => el.getBoundingClientRect().height)))).toBeGreaterThan(50)
+          await expect(spectrum.locator('svg path')).toHaveAttribute('d', /^M .+ C /)
+          const overlay = await spectrum.locator('svg').boundingBox()
+          const area = await spectrum.boundingBox()
+          expect(overlay?.width).toBeCloseTo(area!.width, 0)
+          expect(overlay?.height).toBeCloseTo(area!.height, 0)
+        } else if (mode === 'Meters') {
+          // sqrt(sum(amplitude²)/2): left −16.12 dBFS, right −20.25 dBFS.
+          for (const [channel, expected] of [['Left', -16.12], ['Right', -20.25]] as const) {
+            const meter = analyzer.getByRole('meter', { name: `${channel} input RMS` })
+            await expect.poll(async () => Math.abs(Number(await meter.getAttribute('aria-valuenow')) - expected)).toBeLessThan(0.6)
+          }
+          // The spectrum's bin nearest to 440 Hz, at an output rate of 44.1 or 48 kHz.
+          await expect(analyzer.getByText(/^(431|445) Hz$/)).toBeVisible()
+        } else if (mode === 'Phase') {
+          await expect(analyzer.getByLabel('Captured stereo samples')).toHaveAttribute('points', /\S+ \S+/)
+        } else {
+          if (mode === 'Particles') await expect(analyzer.locator('canvas[data-engine]')).toBeVisible()
+          const canvas = analyzer.locator('canvas:visible')
+          await expect(canvas).toHaveCount(1)
+          await expect(canvas).toHaveCSS('opacity', '1')
+          await expect.poll(() => visibleMarks(canvas)).toBeGreaterThan(100)
+          await expect(analyzer.getByRole('status')).toHaveCount(0)
+        }
+        await expectReadable(analyzer.getByRole('button', { name: mode, exact: true }))
+        await analyzer.screenshot({ path: testInfo.outputPath(`${mood}-${mode}.png`) })
+      }
+    }
+    for (const width of [390, 1200]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const mode of ['Particles', 'Enhanced', 'Spectrogram', 'Circular']) await select(mode)
+      await expect(analyzer.locator('canvas:visible')).toHaveCount(1)
+      await expectNoPageOverflow(page)
+    }
+    await select('Meters')
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
+    await expect(analyzer.getByRole('meter', { name: 'Left input RMS' })).toHaveAttribute('aria-valuetext', '−∞ dBFS RMS')
+    await expect(analyzer.getByText('Unavailable', { exact: true })).toBeVisible()
+    await select('Phase')
+    await expect(analyzer.getByLabel('Captured stereo samples')).toHaveCount(0)
+    await select('Enhanced')
+    await expect.poll(() => visibleMarks(analyzer.locator('canvas:visible'))).toBe(0)
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect.poll(() => visibleMarks(analyzer.locator('canvas:visible'))).toBeGreaterThan(100)
+    expect(errors).toEqual([])
+  })
 })
 
-test('a quiet single tone remains visible between the old sampled bins', async ({ populatedCatalog: page }, testInfo) => {
-  test.setTimeout(60_000)
-  await page.setViewportSize({ width: 1200, height: 900 })
-  const signal = stereoSignal(1008)
-  await page.route('**/api/stream/track?*', route => route.fulfill({ contentType: 'audio/wav', body: signal }))
-  await spaNavigate(page)(`/music/albums/${catalogAlbum.publicId}`)
-  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
-  await spaNavigate(page)('/equalizer')
-  const analyzer = page.getByRole('region', { name: 'Input analyzer' })
-  await analyzer.getByRole('button', { name: 'Meters', exact: true }).click()
-  await expect.poll(async () => {
-    const reading = await analyzer.getByRole('meter', { name: 'Left input RMS' }).getAttribute('aria-valuetext')
-    return Number(reading?.split(' ')[0])
-  }).toBeCloseTo(-63, 0)
-  for (const mode of ['Enhanced', 'Circular', 'Spectrogram', 'Particles']) {
-    await analyzer.getByRole('button', { name: mode, exact: true }).click()
-    if (mode === 'Particles') await expect(analyzer.locator('canvas[data-engine]')).toBeVisible()
-    // At this level the radial peak is about 14 CSS pixels long and 2.3 pixels wide.
-    const minimumMarks = mode === 'Circular' ? 30 : 100
-    await expect.poll(() => visibleMarks(analyzer.locator('canvas:visible'))).toBeGreaterThan(minimumMarks)
-    await analyzer.screenshot({ path: testInfo.outputPath(`quiet-${mode}.png`) })
-  }
+test.describe('a quiet single tone', () => {
+  test.use({ contextSetup: servedSignal(stereoSignal(1008)) })
+
+  test('remains visible between the old sampled bins', async ({ pausedFooter: page }, testInfo) => {
+    test.setTimeout(60_000)
+    await page.setViewportSize({ width: 1200, height: 900 })
+    const analyzer = await playIntoEqualizer(page)
+    await analyzer.getByRole('button', { name: 'Meters', exact: true }).click()
+    await expect.poll(async () => {
+      const reading = await analyzer.getByRole('meter', { name: 'Left input RMS' }).getAttribute('aria-valuetext')
+      return Number(reading?.split(' ')[0])
+    }).toBeCloseTo(-63, 0)
+    for (const mode of ['Enhanced', 'Circular', 'Spectrogram', 'Particles']) {
+      await analyzer.getByRole('button', { name: mode, exact: true }).click()
+      if (mode === 'Particles') await expect(analyzer.locator('canvas[data-engine]')).toBeVisible()
+      // At this level the radial peak is about 14 CSS pixels long and 2.3 pixels wide.
+      const minimumMarks = mode === 'Circular' ? 30 : 100
+      await expect.poll(() => visibleMarks(analyzer.locator('canvas:visible'))).toBeGreaterThan(minimumMarks)
+      await analyzer.screenshot({ path: testInfo.outputPath(`quiet-${mode}.png`) })
+    }
+  })
 })

@@ -1,117 +1,59 @@
-import { test, expect, spaNavigate } from '../fixtures'
-import { main, nowPlayingBar, untilLoaded } from '../selectors'
+import type { Page } from '@playwright/test'
+import { test as base, expect } from '../fixtures'
+import { withFixtureRun } from '../live-updates/capacity-fixtures'
+import { openSessionTab } from '../playback-destinations/session-tabs'
+import { main } from '../selectors'
 
-test.describe('Now Playing Bar', () => {
-  test('now playing bar is present when a track is playing', async ({ asAdmin: page }) => {
-    // Navigate to a page with playable content
-    await spaNavigate(page)('/albums')
-    await untilLoaded(main(page))
+const playback = (page: Page) => page.getByRole('region', { name: 'Playback', exact: true })
+const nowPlaying = (page: Page) => playback(page).getByRole('group', { name: 'Now playing' })
+const button = (page: Page, name: string) => playback(page).getByRole('button', { name, exact: true })
 
-    // Try to find and click a play button
-    const playButtons = main(page).getByRole('button', { name: /^play$/i })
-    if ((await playButtons.count()) > 0) {
-      await playButtons.first().click()
-      await page.waitForTimeout(1000)
-
-      // Now playing bar should be visible
-      if (await nowPlayingBar(page).isVisible().catch(() => false)) {
-        await expect(nowPlayingBar(page)).toBeVisible()
+/**
+ * The album page of two fixture songs. The listening session belongs to the account, and a page
+ * that goes away while it plays keeps it, so each test plays as a user of its own.
+ */
+const test = base.extend<{ album: Page }>({
+  album: async ({ browser, baseURL }, provide) => {
+    await withFixtureRun(async (manifest, fixture) => {
+      await fixture.request({ op: 'catalog', albums: 1, songs: 2 })
+      const tab = await openSessionTab(browser, baseURL, manifest.users[0], 'Player browser')
+      try {
+        await tab.page.goto(`/music/albums/${manifest.album.publicId}`)
+        await expect(main(tab.page).getByRole('button', { name: /^Play Live song/ })).toHaveCount(2)
+        await provide(tab.page)
+      } finally {
+        await tab.context.close()
       }
-    }
-  })
-
-  test('queue modal opens and closes', async ({ asAdmin: page }) => {
-    // Navigate to albums and play something
-    await spaNavigate(page)('/albums')
-    await untilLoaded(main(page))
-
-    const playButtons = main(page).getByRole('button', { name: /^play$/i })
-    if ((await playButtons.count()) > 0) {
-      await playButtons.first().click()
-      await page.waitForTimeout(1000)
-
-      // Find queue button
-      const queueBtn = page.getByRole('button', { name: /queue/i })
-      if (await queueBtn.isVisible().catch(() => false)) {
-        await queueBtn.click()
-        await page.waitForTimeout(300)
-
-        // Queue modal should appear
-        const queueModal = page.locator('text=Queue').last()
-        if (await queueModal.isVisible().catch(() => false)) {
-          // Close it
-          const closeBtn = page.getByRole('button', { name: /close/i })
-          if (await closeBtn.isVisible().catch(() => false)) {
-            await closeBtn.click()
-          }
-        }
-      }
-    }
-  })
+    })
+  },
 })
 
-test.describe('Playback controls', () => {
-  test('play/pause toggle button exists when track is loaded', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/albums')
-    await untilLoaded(main(page))
+test.describe('Player bar', () => {
+  test('shows the song that plays, pauses and resumes it, and goes to the next and back', async ({ album: page }) => {
+    const songs = main(page).getByRole('button', { name: /^Play Live song/ })
+    const [first, second] = (await songs.evaluateAll(all => all.map(one => one.getAttribute('aria-label')!.slice('Play '.length))))
 
-    const playButtons = main(page).getByRole('button', { name: /^play$/i })
-    if ((await playButtons.count()) > 0) {
-      await playButtons.first().click()
-      await page.waitForTimeout(1000)
+    await songs.first().click()
+    await expect(nowPlaying(page)).toContainText(first)
+    await button(page, 'Pause').click()
+    await button(page, 'Play').click()
+    await expect(button(page, 'Pause')).toBeVisible()
 
-      // Should have pause button now (play/pause toggles)
-      const pauseBtn = page.getByRole('button', { name: /pause/i })
-      const playPauseBtn = page.locator('button').filter({ has: page.locator('[class*="pause"], [class*="play"]') })
-      expect(
-        (await pauseBtn.isVisible().catch(() => false)) ||
-        (await playPauseBtn.count()) > 0
-      ).toBeTruthy()
-    }
+    await button(page, 'Next').click()
+    await expect(nowPlaying(page)).toContainText(second)
+
+    await button(page, 'Previous').click()
+    await expect(nowPlaying(page)).toContainText(first)
   })
 
-  test('skip forward/back buttons exist in player', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/albums')
-    await untilLoaded(main(page))
+  test('mutes and restores the sound', async ({ album: page }) => {
+    await main(page).getByRole('button', { name: /^Play Live song/ }).first().click()
 
-    const playButtons = main(page).getByRole('button', { name: /^play$/i })
-    if ((await playButtons.count()) > 0) {
-      await playButtons.first().click()
-      await page.waitForTimeout(1000)
+    await button(page, 'Mute').click()
+    await expect(button(page, 'Unmute')).toBeVisible()
 
-      const skipForward = page.getByRole('button', { name: /skip forward|next/i })
-      const skipBack = page.getByRole('button', { name: /skip back|previous/i })
+    await button(page, 'Unmute').click()
 
-      // These may or may not be visible depending on playback state
-      if (await skipForward.isVisible().catch(() => false)) {
-        await skipForward.click()
-        await page.waitForTimeout(300)
-      }
-      if (await skipBack.isVisible().catch(() => false)) {
-        await skipBack.click()
-        await page.waitForTimeout(300)
-      }
-
-      await expect(main(page)).toBeVisible()
-    }
-  })
-
-  test('volume control is present', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/albums')
-    await untilLoaded(main(page))
-
-    const playButtons = main(page).getByRole('button', { name: /^play$/i })
-    if ((await playButtons.count()) > 0) {
-      await playButtons.first().click()
-      await page.waitForTimeout(1000)
-
-      // Volume slider or mute button
-      const volumeBtn = page.getByRole('button', { name: /mute|volume/i })
-      const volumeSlider = page.locator('input[type="range"]').filter({ has: page.locator('..') }).last()
-
-      const hasVolume = (await volumeBtn.isVisible().catch(() => false)) || (await volumeSlider.isVisible().catch(() => false))
-      // Volume control may or may not exist depending on player state
-      expect(typeof hasVolume).toBe('boolean')
-    }
+    await expect(button(page, 'Mute')).toBeVisible()
   })
 })

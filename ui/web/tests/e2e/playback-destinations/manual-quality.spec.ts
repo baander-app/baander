@@ -188,13 +188,18 @@ for (const delivery of ['original', 'copy'] as const) {
           const host = video.parentElement
           const area = host?.parentElement
           const dialog = video.closest('[role="dialog"]')
-          if (!host || !area || !dialog) {
+          const [header, controls] = dialog?.querySelectorAll('[data-cinema-chrome]') ?? []
+          if (!host || !area || !dialog || !header || !controls) {
             throw new Error('The video must remain mounted inside the cinema area.')
           }
           const videoBox = video.getBoundingClientRect()
           const hostBox = host.getBoundingClientRect()
           const areaBox = area.getBoundingClientRect()
           const dialogBox = dialog.getBoundingClientRect()
+          // The controls are shown while the movie is paused, and take their space from the picture.
+          const freeTop = header.getBoundingClientRect().bottom
+          const freeBottom = controls.getBoundingClientRect().top
+          const freeBox = new DOMRect(dialogBox.left, freeTop, dialogBox.width, freeBottom - freeTop)
           const edgeDifference = (first: DOMRect, second: DOMRect) => Math.max(
             Math.abs(first.left - second.left),
             Math.abs(first.top - second.top),
@@ -215,7 +220,7 @@ for (const delivery of ['original', 'copy'] as const) {
             objectFit: getComputedStyle(video).objectFit,
             hostDifference: edgeDifference(hostBox, areaBox),
             videoDifference: edgeDifference(videoBox, areaBox),
-            areaDifference: edgeDifference(areaBox, dialogBox),
+            areaDifference: edgeDifference(areaBox, freeBox),
             viewportOverflow: Math.max(
               0,
               -areaBox.left,

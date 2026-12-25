@@ -102,7 +102,12 @@ for (const width of [390, 768, 1280]) {
     for (const [path, heading] of [['/admin', /overview|dashboard/i], ['/admin/library', 'Library'], ['/admin/security', 'Security'], ['/admin/settings', 'Settings']] as const) {
       await spaNavigate(page)(path)
       await expect(page.locator('main').getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible()
-      await expectContained(page.locator('aside').getByRole('link', { name: 'Security', exact: true }))
+      const navigation = page.locator('aside')
+      await expectContained(navigation.locator('[aria-current="page"]'))
+      // The navigation is one row that scrolls on a narrow screen.
+      const security = navigation.getByRole('link', { name: 'Security', exact: true })
+      await security.scrollIntoViewIfNeeded()
+      await expectContained(security)
       await expectNoPageOverflow(page)
     }
   })

@@ -297,8 +297,6 @@ Sync and browser checks:
   reported output latency the music target adds.
 - In one Firefox attempt a member drifted to −8.4 s after another member was refused a
   stream, while its page signed a stream about once a second; not diagnosed.
-- 22 browser specs (live updates, playback destinations, styling and TV) failed on the
-  browser-test worker's preview with and without the party changes; not investigated.
 - Not run: the 10-minute end of a party whose members are all away, in a browser;
   Safari and WebKit; the manual iOS background check. The browser specs, fixture
   changes and docs were not in the party code review.
@@ -502,6 +500,11 @@ ends the stream (owner decision, 2026-12-13).
   without a browser session ID. Reconcile by the Playback client-session identity;
   cancellation must target the former admission and keep a successor
   ([playback controls](docs-book/part-2-developer-guide/development/video-playback-controls.md#audio-tracks-and-timing)).
+- **A lost skip.** A skip names the generation the player last saw, and a worker that
+  claims the job raises the generation too. A skip sent right after another one, or right
+  after a start, can therefore be refused as outdated although nothing newer was asked
+  for; the player takes the answer for an acceptance and stays at the earlier target.
+  `tv/series-playback.spec.ts` fails on the encoded stream for it.
 - **Rescans.** A same-size, in-place video rewrite that keeps file identity and
   timestamps within one second still needs a rescan.
 - `TranscodeProcessPool::extractSubtitles()` has no production caller since the
@@ -710,6 +713,14 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   that answers no connection, but no general bound covers a query that waits on a lock
   or a stalled disk while PostgreSQL still accepts connections; only some callers set a
   `lock_timeout` or `statement_timeout`.
+- **Log agent behind a backlog.** Whatever log files a boot leaves are indexed from the
+  oldest on, also when the store cannot hold them and drops each record again. On a
+  preview with 3.2 GB of debug logs and a full 1 GB store, the agent took half a core,
+  read about 100 records a second and wrote 4.8 MB a second, so it would have needed more
+  than a day (2026-12-25). A raw byte takes 8.6 bytes of the memory tier, one transaction
+  for each record limits the tier to about 2,000 records a second on a full core, and one
+  block of 2 MB for each cycle moves to disk. Skipping history that cannot fit would bound
+  the work, but the log viewer has to say what was skipped.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
 - **Remote log viewing.** Physical remote-host TLS deployment of the
@@ -896,17 +907,14 @@ stays open for its hardware checks. Open:
   measures no image fanout. The watcher without freshness tracking has helper coverage
   only. Warm memory exceeded cold baselines. The suite needs a preview, so CI does not
   run it.
-- **Browser checks.** The quiet rerun of `tests/e2e/settings/sign-in-conflict.spec.ts`
-  is unrecorded. No CI job runs the preview-dependent `tests/e2e/styling` specs; 11
-  pixels of the notification pane differ at rest without a mood switch, cause unknown.
-  The subtitle sidecars spec failed twice in Chromium at line 93 on a branch preview
-  whose `node_modules` held an older `@radix-ui/react-slider`; not run on `master`. Why
-  the signed subtitle asset request reached the router only after the first delivery
-  answered, in the runs `7bad4499a` fixed, is not established. WebKit lacked
-  `libicu74`, `libxml2` and `libflite1`. The lyrics pane fix needs a layout-capable
-  browser test. Visualizer calibration, admin tab and appearance-matrix failures
-  predate the styling work and have no attribution. The quiet live-update label's
-  absence was checked only while connecting.
+- **Browser checks.** No CI job runs the specs that need a preview, about 290 tests, so
+  they fell behind the app until a complete Chromium run on 2026-12-25; their Firefox
+  cases were not part of it. The 250 ms bound of `playback-waiting.spec.ts` for ending a
+  wait held only in the second attempt on the encoded stream. 11 pixels of the
+  notification pane differ at rest without a mood switch, cause unknown. Why the signed
+  subtitle asset request reached the router only after the first delivery answered, in
+  the runs `7bad4499a` fixed, is not established. The lyrics pane fix needs a
+  layout-capable browser test.
 - **Context panel focus, open edges.** Automatic opens leave focus alone
   (`9101eaee4`), but an overlay opened without focus covers the main content while
   focus stays behind it (WCAG 2.2 SC 2.4.11), the risk the owner accepted. The

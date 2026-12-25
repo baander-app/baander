@@ -17,6 +17,7 @@ test.describe('Admin - API path encoding', () => {
 
     await expect.poll(() => apiPaths).toContain(`/api/libraries/${parameter}`)
     expect(apiPaths).not.toContain(`/api/artists/${ARTIST_ID}`)
-    expect(apiPaths.filter((path) => path.startsWith('/api/artists/'))).toEqual([])
+    // The artist list itself may be read again at any time, after a live update.
+    expect(apiPaths.filter((path) => path.startsWith('/api/artists/') && path !== '/api/artists/')).toEqual([])
   })
 })

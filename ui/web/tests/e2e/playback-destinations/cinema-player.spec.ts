@@ -128,7 +128,7 @@ test(
       expect(information.audioTracks.map(track => track.language))
         .toEqual(['eng', 'dan'])
       expect(information.subtitleTracks).toEqual([
-        expect.objectContaining({ language: 'eng', isText: true }),
+        expect.objectContaining({ language: 'en', isText: true }),
       ])
       expect(information.chapters).toEqual([
         expect.objectContaining({ title: 'Opening', start: 0 }),

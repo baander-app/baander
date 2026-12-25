@@ -162,7 +162,8 @@ for (const width of [390, 768, 1280]) {
         }, screenshot.toString('base64'))
         expect(Math.abs(paintedGaps.top - paintedGaps.bottom)).toBeLessThanOrEqual(1)
       }
-      await footer.getByRole('button', { name: 'Next', exact: true }).focus()
+      // The seek slider follows the last of the playback controls.
+      await footer.getByRole('group', { name: 'Playback controls', exact: true }).getByRole('button').last().focus()
       await page.keyboard.press('Tab')
       await page.keyboard.press('ArrowRight')
       await expect(seek).toBeFocused()

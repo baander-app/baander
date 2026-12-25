@@ -58,9 +58,9 @@ test('imports a real AutoEq correction, exports the complete profile and rejects
       graph!.responseDb.forEach((gain, index) => expect(Math.abs(gain - reference[index])).toBeLessThan(0.05))
       const downloaded = tab.page.waitForEvent('download')
       await tab.page.getByRole('button', { name: 'Export Bånder', exact: true }).click()
-      const path = await (await downloaded).path()
-      expect(path).not.toBeNull()
-      const document = JSON.parse(await readFile(path!, 'utf8')) as Record<string, unknown>
+      const path = test.info().outputPath('profile.json')
+      await (await downloaded).saveAs(path)
+      const document = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>
       expect(Object.keys(document).sort()).toEqual(['format', 'icon', 'name', 'schemaVersion', 'settings'])
       expect(document.settings).toEqual(settings)
       document.name = 'Focal Clear copy'

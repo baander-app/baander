@@ -3,6 +3,8 @@ import type { PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints
 import { authenticatedGet, FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
 
 async function snapshot(page: Page) {
+  // A request sent while a new page still restores the sign-in is refused.
+  await expect(page.getByRole('region', { name: 'Playback', exact: true })).toBeVisible()
   return (await authenticatedGet<{ data: PlaybackSnapshotResource }>(page, '/api/session/snapshot')).data
 }
 

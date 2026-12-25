@@ -1,5 +1,5 @@
 import { test, expect, spaNavigate } from '../fixtures'
-import { main, untilLoaded } from '../selectors'
+import { contextPanel, main, untilLoaded } from '../selectors'
 
 test.describe('Songs page', () => {
   test('names the page and lists songs under the genre, artist and album columns', async ({ asAdmin: page }) => {
@@ -78,30 +78,16 @@ test.describe('Search', () => {
 })
 
 test.describe('Home page', () => {
-  test('renders home heading after login', async ({ asAdmin: page }) => {
-    // Already on home after login
-    await expect(main(page).getByRole('heading', { name: /home/i })).toBeVisible()
-  })
+  test('opens after sign-in and shows the newest albums, whose details open on a click', async ({ asAdmin: page }) => {
+    await expect(main(page).getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
+    const added = main(page).locator('section').filter({ has: page.getByRole('heading', { name: 'Recently Added', level: 2 }) })
+    await expect(added.or(main(page).getByText('Your library is empty', { exact: true }))).toBeVisible()
+    test.skip((await added.count()) === 0, 'No albums in database')
+    const album = added.getByRole('button').first()
+    const title = (await album.locator('span').first().textContent())!
 
-  test('shows dashboard sections', async ({ asAdmin: page }) => {
-    await untilLoaded(main(page)).catch(() => {})
+    await album.click()
 
-    // Sections use DashboardSection with titles
-    const sections = main(page).locator('h2, [class*="font-semibold"]')
-    const hasSections = (await sections.count()) > 0
-    const hasEmpty = await page.locator('text=Your library is empty').isVisible().catch(() => false)
-    expect(hasSections || hasEmpty).toBeTruthy()
-  })
-
-  test('album cards on home are clickable', async ({ asAdmin: page }) => {
-    await untilLoaded(main(page)).catch(() => {})
-
-    const homeAlbumCards = main(page).locator('button[class*="rounded-lg"]').filter({ hasText: /.+/ })
-    if ((await homeAlbumCards.count()) > 0) {
-      await homeAlbumCards.first().click()
-      // Click sets context panel selection — no navigation, just state change
-      await page.waitForTimeout(300)
-      await expect(main(page)).toBeVisible()
-    }
+    await expect(contextPanel(page).getByRole('heading', { name: title, exact: true })).toBeVisible()
   })
 })

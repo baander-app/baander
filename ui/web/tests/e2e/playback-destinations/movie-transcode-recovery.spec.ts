@@ -56,7 +56,15 @@ async function seekWithTimeline(
   await page.mouse.up()
 }
 
+/** Shows the controls, which hide while the movie plays and take no click until the pointer moves. */
+async function showControls(page: Page, player: Locator) {
+  await page.mouse.move(600, 300)
+  await page.mouse.move(640, 320)
+  await expect(player).toHaveAttribute('data-idle', 'false')
+}
+
 async function selectQuality(page: Page, player: Locator, label: string, beforeCommit?: BeforeCommit) {
+  await showControls(page, player)
   await player.getByRole('button', { name: 'Settings', exact: true }).click()
   await player.getByRole('combobox', { name: 'Quality', exact: true }).click()
   await beforeCommit?.('pointerup')
@@ -65,6 +73,7 @@ async function selectQuality(page: Page, player: Locator, label: string, beforeC
 }
 
 async function selectSubtitle(page: Page, player: Locator, label: string, beforeCommit: BeforeCommit) {
+  await showControls(page, player)
   await player.getByRole('button', { name: 'Settings', exact: true }).click()
   await player.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
   await beforeCommit('pointerup')

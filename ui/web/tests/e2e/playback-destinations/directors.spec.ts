@@ -34,8 +34,11 @@ test('directors paginate and open a shared profile with movie, TV and music cred
     await expect(page.getByRole('heading', { level: 1, name: 'Directors', exact: true }))
       .toBeVisible()
     await page.getByRole('textbox', { name: 'Search directors' }).fill(run)
+    const found = page.waitForResponse(answer => new URL(answer.url()).searchParams.get('q') === run && answer.ok())
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`q=${run}$`))
+    // The list before the search can show the same directors.
+    await found
     await expect(page.getByRole('link', { name: /Owned director.*1 movie/ })).toHaveCount(50)
     await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`q=${run}.*page=2`))
@@ -54,8 +57,8 @@ test('directors paginate and open a shared profile with movie, TV and music cred
     await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.goBack()
-    await page.getByRole('button', { name: new RegExp(title) }).click()
-    await expect(page).toHaveURL(new RegExp(`/movies/${manifest.movie.publicId}$`))
+    await page.getByRole('main').getByRole('link', { name: title, exact: true }).click()
+    await expect(page).toHaveURL(url => url.pathname.endsWith(`/movies/${manifest.movie.publicId}`))
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 
