@@ -219,6 +219,26 @@ TestCase {
     Component { id: sliderComponent; DesktopSlider { width: 200 } }
     Component { id: comboComponent; DesktopComboBox { width: 180 } }
 
+    function test_slider_steps_by_key_from_the_value_it_shows() {
+        const slider = create(sliderComponent, { value: 40 })
+        const committed = []
+        slider.committed.connect(value => {
+            committed.push(value)
+            slider.value = value
+        })
+        slider.control.forceActiveFocus()
+
+        pressKey(Qt.Key_Right)
+        pressKey(Qt.Key_Right)
+        pressKey(Qt.Key_Left)
+
+        compare(committed, [41, 42, 41])
+        compare(slider.control.value, 41)
+
+        slider.value = 70
+        compare(slider.control.value, 70)
+    }
+
     function test_tabs_select_and_emit() {
         const tabs = create(tabsComponent, {
             model: [

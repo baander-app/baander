@@ -34,8 +34,9 @@ Item {
         target: control
         property: "value"
         value: root.value
+        // A key press counts as pressed too, and its step starts from the value that is shown.
         when: !control.pressed
-        restoreMode: Binding.RestoreBindingOrValue
+        restoreMode: Binding.RestoreNone
     }
 
     Slider {
