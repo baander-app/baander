@@ -12,10 +12,12 @@ Item {
     property var columns: []
     property var rows: []
     property var shares: []
-    property real rowHeight: 36
+    property real rowHeight: DesktopTheme.scaled(36)
     property string emptyText: "No rows"
 
     readonly property alias rowsView: rowsView
+    /** The height that shows every row. */
+    readonly property real fittedHeight: root.rows.length * root.rowHeight + DesktopTheme.scaled(40)
     signal rowClicked(int index)
 
     function columnWidth(index) {
@@ -31,7 +33,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 34
+        height: DesktopTheme.scaled(34)
         color: DesktopTheme.color.secondary
         radius: DesktopTheme.radius.md
 

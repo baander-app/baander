@@ -191,7 +191,7 @@ FocusScope {
 
         Item {
             width: parent.width
-            height: Math.max(120, parent.height - 100)
+            height: Math.max(120, parent.height - y)
 
             MusicStatePanel {
                 id: stateView

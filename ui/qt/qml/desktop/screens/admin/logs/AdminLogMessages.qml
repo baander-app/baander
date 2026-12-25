@@ -48,11 +48,11 @@ Rectangle {
         x: 10
         y: 6
         width: parent.width - 20
-        height: 22
-        Cell { width: 105; text: "Time" }
-        Cell { width: 80; text: "Level" }
-        Cell { width: 120; text: "Source" }
-        Cell { width: Math.max(80, parent.width - 305); text: "Message" }
+        height: DesktopTheme.scaled(22)
+        Cell { width: DesktopTheme.scaled(105); text: "Time" }
+        Cell { width: DesktopTheme.scaled(80); text: "Level" }
+        Cell { width: DesktopTheme.scaled(120); text: "Source" }
+        Cell { width: Math.max(80, parent.width - DesktopTheme.scaled(305)); text: "Message" }
     }
 
     Rectangle {
@@ -116,7 +116,7 @@ Rectangle {
                 ? row.message.toLowerCase().indexOf(root.search.toLowerCase()) : -1
 
             width: list.width
-            height: 30
+            height: DesktopTheme.scaled(30)
 
             Accessible.role: Accessible.ListItem
             Accessible.name: [row.record.level, row.record.service || row.record.node, row.message, row.record.timestamp]
@@ -143,21 +143,21 @@ Rectangle {
                 anchors.rightMargin: 8
 
                 Cell {
-                    width: 105
+                    width: DesktopTheme.scaled(105)
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.record.timestamp ? row.record.timestamp.slice(11, 23) : "Unknown"
                     mono: true
                     color: row.faintInk
                 }
                 Cell {
-                    width: 80
+                    width: DesktopTheme.scaled(80)
                     anchors.verticalCenter: parent.verticalCenter
                     text: String(row.record.level || "")
                     mono: true
                     color: row.isSelected ? row.ink : root.levelColor(text)
                 }
                 Cell {
-                    width: 120
+                    width: DesktopTheme.scaled(120)
                     anchors.verticalCenter: parent.verticalCenter
                     text: String(row.record.service || row.record.node || "")
                     mono: true
@@ -165,7 +165,7 @@ Rectangle {
                 }
                 Row {
                     id: messageRow
-                    width: Math.max(80, parent.width - 305)
+                    width: Math.max(80, parent.width - DesktopTheme.scaled(305))
                     height: parent.height
                     clip: true
 

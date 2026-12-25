@@ -24,7 +24,7 @@ FocusScope {
     readonly property alias selected: pointerArea.selected
 
     implicitWidth: 240
-    implicitHeight: 48
+    implicitHeight: DesktopTheme.scaled(48)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem

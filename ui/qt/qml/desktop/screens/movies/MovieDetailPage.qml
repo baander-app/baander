@@ -498,7 +498,7 @@ FocusScope {
         showsFavorite: true
         extraEntries: root.pageEntries
         // Disc names are file names, often long.
-        submenuWidth: 360
+        submenuWidth: DesktopTheme.scaled(360)
         onChanged: movieRead.refresh()
         onExtraTriggered: id => root.runPageEntry(id)
         onAddToCollectionRequested: root.openAddDialog()

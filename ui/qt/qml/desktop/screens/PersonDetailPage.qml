@@ -341,7 +341,7 @@ FocusScope {
                             id: workRow
                             readonly property var work: JSON.parse(model.json)
                             width: parent.width
-                            height: 64
+                            height: DesktopTheme.scaled(64)
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.card
                             border.color: DesktopTheme.color.border

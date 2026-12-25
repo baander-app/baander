@@ -1,11 +1,16 @@
 #include "desktop/desktop_settings.h"
 
+#include <algorithm>
+
 namespace baander::desktop {
 
 namespace {
 
 const QString kHardwareDecoding = QStringLiteral("hardwareDecoding");
 const QString kContextPanelWidth = QStringLiteral("contextPanelWidth");
+const QString kTextSize = QStringLiteral("textSize");
+constexpr int kSmallestTextSize = 100;
+constexpr int kLargestTextSize = 130;
 
 QString viewKey(const QString &account, const QString &name)
 {
@@ -22,6 +27,7 @@ DesktopSettings::DesktopSettings(const QString &settingsFile, QObject *parent)
           : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
     , hardwareDecoding_(settings_->value(kHardwareDecoding, true).toBool())
     , contextPanelWidth_(settings_->value(kContextPanelWidth, 0).toInt())
+    , textSize_(std::clamp(settings_->value(kTextSize, kSmallestTextSize).toInt(), kSmallestTextSize, kLargestTextSize))
 {
 }
 
@@ -42,6 +48,16 @@ bool DesktopSettings::setContextPanelWidth(int width)
     if (!save(kContextPanelWidth, width)) return false;
     contextPanelWidth_ = width;
     emit contextPanelWidthChanged();
+    return true;
+}
+
+bool DesktopSettings::setTextSize(int percent)
+{
+    const int size = std::clamp(percent, kSmallestTextSize, kLargestTextSize);
+    if (textSize_ == size) return true;
+    if (!save(kTextSize, size)) return false;
+    textSize_ = size;
+    emit textSizeChanged();
     return true;
 }
 

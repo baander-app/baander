@@ -122,7 +122,7 @@ DesktopCard {
                         }
 
                         DesktopText {
-                            Layout.preferredHeight: 28
+                            Layout.preferredHeight: DesktopTheme.scaled(28)
                             verticalAlignment: Text.AlignVCenter
                             visible: modelData.inParty
                             text: "In the party"

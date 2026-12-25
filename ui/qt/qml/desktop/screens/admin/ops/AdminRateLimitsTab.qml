@@ -77,7 +77,7 @@ FocusScope {
                 Item {
                     visible: root.superAuthorized
                     width: parent.width
-                    height: 34
+                    height: DesktopTheme.scaled(34)
                     DesktopButton {
                         objectName: "rateLimitsClearButton"
                         visible: root.superAuthorized
@@ -118,7 +118,7 @@ FocusScope {
             DesktopTable {
                 objectName: "rateLimitsTable"
                 width: parent.width
-                height: Math.max(160, root.limiterRows.length * 36 + 40)
+                height: Math.max(160, fittedHeight)
                 visible: !root.loading && root.loadError.length === 0
                 columns: ["Name", "Policy", "Limit", "Interval", "Description"]
                 rows: root.limiterRows

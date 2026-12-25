@@ -15,6 +15,7 @@ FocusScope {
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
+    property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
     property Component authComponent: null
     /** Signed out, the files on this computer take the place of the sign-in. */
     property bool downloadsOpen: false
@@ -40,6 +41,12 @@ FocusScope {
             if (root.authenticated) desktopShell.replace("/downloads");
             else root.downloadsOpen = true;
         });
+    }
+
+    Binding {
+        target: DesktopTheme
+        property: "textScale"
+        value: root.localSettings ? root.localSettings.textSize / 100 : 1
     }
 
     function switchToTv() { desktopShell.switchToTv(); }

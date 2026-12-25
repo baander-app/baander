@@ -117,7 +117,7 @@ FocusScope {
 
         Item {
             width: parent.width
-            height: Math.max(120, parent.height - 48)
+            height: Math.max(120, parent.height - y)
 
             MusicReadState {
                 id: stateView
@@ -151,7 +151,7 @@ FocusScope {
                             readonly property string positionKey: String(genre.slug || genre.publicId)
                             objectName: "musicGenreCard-" + index
                             width: 200
-                            height: 84
+                            height: DesktopTheme.scaled(84)
                             activeFocusOnTab: true
 
                             Accessible.role: Accessible.ListItem

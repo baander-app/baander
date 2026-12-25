@@ -100,7 +100,7 @@ Column {
             DesktopText {
                 id: valueLabel
                 anchors.verticalCenter: parent.verticalCenter
-                width: 96
+                width: DesktopTheme.scaled(96)
                 text: (timing.offset > 0 ? "+" : "") + timing.offset + " ms"
                 typeRole: DesktopTheme.text.timecode
                 color: DesktopTheme.color.popoverForeground

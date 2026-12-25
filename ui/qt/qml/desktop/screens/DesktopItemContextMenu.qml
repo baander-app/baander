@@ -304,7 +304,6 @@ Item {
         id: menuPopup
         objectName: "itemContextMenu"
         accessibleName: root.itemName
-        width: 220
         model: root.menuModel
         onTriggered: function(id) { root.trigger(id); }
     }

@@ -22,7 +22,7 @@ FocusScope {
     readonly property int currentIndex: indexOfValue(value)
     readonly property string currentLabel: currentIndex >= 0 ? optionLabel(options[currentIndex]) : ""
     readonly property bool opensUpward: popupPlacement.opensUpward
-    readonly property int optionHeight: 32
+    readonly property int optionHeight: DesktopTheme.scaled(32)
     readonly property int popupGap: 4
     readonly property int windowMargin: 8
     readonly property int popupMaxHeight: 320
@@ -30,7 +30,7 @@ FocusScope {
     signal optionSelected(string value)
 
     implicitWidth: 200
-    implicitHeight: (label.length > 0 ? labelText.implicitHeight + 4 : 0) + 32
+    implicitHeight: (label.length > 0 ? labelText.implicitHeight + 4 : 0) + DesktopTheme.scaled(32)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ComboBox
@@ -133,7 +133,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 32
+        height: DesktopTheme.scaled(32)
         radius: DesktopTheme.radius.md
         color: "transparent"
         border.width: 1

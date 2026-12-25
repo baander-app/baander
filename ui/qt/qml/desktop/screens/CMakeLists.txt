@@ -130,6 +130,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsKeyToggle.qml
         settings/SettingsAudioSection.qml
         settings/SettingsSubtitleDefaults.qml
+        settings/SettingsTextSize.qml
         settings/SettingsAppearanceSection.qml
         settings/SettingsEmailDialog.qml
         settings/SettingsPasswordDialog.qml

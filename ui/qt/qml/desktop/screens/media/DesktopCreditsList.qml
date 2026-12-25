@@ -65,7 +65,7 @@ Item {
                     id: creditCard
                     readonly property var credit: JSON.parse(model.json)
                     width: 240
-                    height: 64
+                    height: DesktopTheme.scaled(64)
                     positionKey: String(credit.publicId)
                     accessibleName: [root.creditName(credit), credit.roleLine].filter(part => part).join(", ")
                     radius: DesktopTheme.radius.md

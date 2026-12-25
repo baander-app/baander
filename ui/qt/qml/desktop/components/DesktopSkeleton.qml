@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.DesktopTheme
 
-/** Placeholder block with a subtle pulse while content loads. */
+/** Placeholder block with a subtle pulse while content loads; it holds still with reduced motion. */
 Rectangle {
     id: root
     property bool animated: true
@@ -13,7 +13,7 @@ Rectangle {
     opacity: 0.65
 
     SequentialAnimation on opacity {
-        running: root.animated && root.visible
+        running: root.animated && root.visible && !DesktopTheme.reducedMotion
         loops: Animation.Infinite
         NumberAnimation { to: 0.35; duration: DesktopTheme.duration.slow * 3; easing.type: Easing.InOutQuad }
         NumberAnimation { to: 0.75; duration: DesktopTheme.duration.slow * 3; easing.type: Easing.InOutQuad }

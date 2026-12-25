@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.DesktopTheme
 
-/** Small rotating loading indicator. */
+/** Small rotating loading indicator; with reduced motion it fades instead. */
 Item {
     id: root
     property bool running: true
@@ -16,6 +16,7 @@ Item {
     implicitHeight: 20
 
     Rectangle {
+        objectName: "spinnerGlyph"
         anchors.centerIn: parent
         width: root.width
         height: root.height
@@ -34,11 +35,19 @@ Item {
         }
 
         RotationAnimator on rotation {
-            running: root.running && root.visible
+            objectName: "spinnerTurn"
+            running: root.running && root.visible && !DesktopTheme.reducedMotion
             loops: Animation.Infinite
             from: 0
             to: 360
             duration: 900
+        }
+
+        SequentialAnimation on opacity {
+            running: root.running && root.visible && DesktopTheme.reducedMotion
+            loops: Animation.Infinite
+            NumberAnimation { to: 0.4; duration: 900 }
+            NumberAnimation { to: 1; duration: 900 }
         }
     }
 }

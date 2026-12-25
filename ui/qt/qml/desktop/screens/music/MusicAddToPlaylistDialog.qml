@@ -191,7 +191,7 @@ DesktopPopup {
                     readonly property string playlistId: String(modelData.publicId || "")
                     readonly property string playlistName: String(modelData.name || "")
                     width: playlistList.width
-                    height: 38
+                    height: DesktopTheme.scaled(38)
                     activeFocusOnTab: true
 
                     function choose() {

@@ -28,7 +28,7 @@ FocusScope {
     Accessible.onPressAction: root.activate()
 
     implicitWidth: 240
-    implicitHeight: (subtitle.length > 0 ? 52 : 40) + (detail.length > 0 ? 18 : 0)
+    implicitHeight: DesktopTheme.scaled((subtitle.length > 0 ? 52 : 40) + (detail.length > 0 ? 18 : 0))
     activeFocusOnTab: true
 
     function activate() {

@@ -23,7 +23,7 @@ FocusScope {
 
     signal playRequested()
 
-    implicitHeight: 32
+    implicitHeight: DesktopTheme.scaled(32)
 
     Accessible.role: Accessible.ListItem
     Accessible.name: [root.title, root.playing ? "Playing" : "", root.available ? "" : "Unavailable", root.song.artistName,
@@ -119,7 +119,7 @@ FocusScope {
         }
 
         DesktopText {
-            width: 64
+            width: DesktopTheme.scaled(64)
             height: row.height
             text: root.song && root.song.lengthText ? root.song.lengthText : "\u2014"
             typeRole: DesktopTheme.text.monoSm
@@ -130,8 +130,8 @@ FocusScope {
     }
 
     readonly property real quarterWidth: Math.max(0,
-        Math.min(Math.round(row.width * 0.25), Math.floor(Math.max(0, row.width - 104) / 2)))
-    readonly property real titleWidth: Math.max(0, row.width - 40 - 64 - quarterWidth * 2)
+        Math.min(Math.round(row.width * 0.25), Math.floor(Math.max(0, row.width - 40 - DesktopTheme.scaled(64)) / 2)))
+    readonly property real titleWidth: Math.max(0, row.width - 40 - DesktopTheme.scaled(64) - quarterWidth * 2)
 
     DesktopItemContextMenu {
         id: itemContextMenu

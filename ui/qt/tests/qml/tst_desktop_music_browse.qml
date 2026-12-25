@@ -564,7 +564,17 @@ TestCase {
         compare(after.viewMode, "list");
         compare(after.view.columns.shown.map(column => column.id), order);
         waitForItemPolished(after.view.header);
-        for (const id of order) compare(Math.round(after.view.columns.fitted[id]), Math.round(widths[id]), id);
+        const columns = after.view.columns;
+        for (const id of order) compare(Math.round(columns.fitted[id]), Math.round(widths[id]), id);
+        // The kept widths follow the text size.
+        const bitrate = columns.all.find(column => column.id === "bitrate");
+        const kept = columns.widthOf(bitrate);
+        DesktopTheme.textScale = 1.3;
+        fuzzyCompare(columns.widthOf(bitrate), kept * 1.3, 0.01);
+        const larger = columns.fitted.bitrate;
+        columns.resize("bitrate", columns.fitted, 0);
+        DesktopTheme.textScale = 1;
+        fuzzyCompare(columns.widthOf(bitrate), larger / 1.3, 0.01);
     }
 
     function test_timeline_groups_albums_by_decade_and_collapses_one() {

@@ -214,6 +214,12 @@ FocusScope {
                     width: parent.width
                     store: settingsController
                 }
+
+                SettingsTextSize {
+                    width: parent.width
+                    visible: root.localSettings !== null
+                    settings: root.localSettings
+                }
             }
 
             // Account

@@ -21,6 +21,8 @@ Rectangle {
     property var partyPresence: null
     /** The tab the context panel shows, or empty while the panel is closed. */
     property string openTab: ""
+    /** Too narrow for every button: the panel button stands for those that open one of the panel's tabs. */
+    readonly property bool compact: root.width > 0 && root.width < DesktopTheme.scaled(960)
 
     readonly property alias playbackState: playback
     property alias playPauseButton: playPauseButton
@@ -50,7 +52,7 @@ Rectangle {
     signal contextToggleRequested()
     signal partyRequested(string partyId)
 
-    implicitHeight: DesktopTheme.layout.nowPlayingBarHeight
+    implicitHeight: DesktopTheme.scaled(DesktopTheme.layout.nowPlayingBarHeight)
     height: implicitHeight
     color: DesktopTheme.color.card
     border.width: 0
@@ -107,9 +109,9 @@ Rectangle {
             anchors.fill: parent
             anchors.topMargin: 6
             anchors.bottomMargin: 8
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            spacing: 24
+            anchors.leftMargin: root.compact ? 12 : 24
+            anchors.rightMargin: root.compact ? 12 : 24
+            spacing: root.compact ? 12 : 24
 
             Row {
                 Layout.alignment: Qt.AlignVCenter
@@ -191,7 +193,7 @@ Rectangle {
             Rectangle {
                 id: well
                 Layout.fillWidth: true
-                Layout.minimumWidth: 260
+                Layout.minimumWidth: root.compact ? 180 : 260
                 Layout.maximumWidth: 640
                 Layout.fillHeight: true
                 radius: DesktopTheme.radius.lg
@@ -216,6 +218,7 @@ Rectangle {
                     DesktopArtwork {
                         id: artwork
                         objectName: "nowPlayingArtwork"
+                        visible: well.width >= 260
                         Layout.preferredWidth: 48
                         Layout.preferredHeight: 48
                         Layout.alignment: Qt.AlignVCenter
@@ -265,7 +268,7 @@ Rectangle {
                             DesktopText {
                                 id: positionLabelItem
                                 objectName: "nowPlayingPosition"
-                                Layout.preferredWidth: playback.recovering ? implicitWidth : 42
+                                Layout.preferredWidth: playback.recovering ? implicitWidth : DesktopTheme.scaled(42)
                                 text: playback.recovering ? "Reconnecting…" : playback.formatTime(playback.position)
                                 typeRole: DesktopTheme.text.timecode
                                 color: DesktopTheme.color.mutedForeground
@@ -290,7 +293,7 @@ Rectangle {
                             DesktopText {
                                 id: durationLabelItem
                                 objectName: "nowPlayingDuration"
-                                Layout.preferredWidth: 42
+                                Layout.preferredWidth: DesktopTheme.scaled(42)
                                 text: playback.formatTime(playback.duration)
                                 typeRole: DesktopTheme.text.timecode
                                 color: DesktopTheme.color.mutedForeground
@@ -347,7 +350,7 @@ Rectangle {
                     accessibleName: "Volume"
                     valueText: Math.round(playback.volume * 100) + " percent"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 80
+                    width: root.compact ? 56 : 80
                     height: 20
                     from: 0
                     to: 1
@@ -392,6 +395,7 @@ Rectangle {
                 DesktopIconButton {
                     id: queueButton
                     objectName: "desktopQueueButton"
+                    visible: !root.compact
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "queue"
                     tooltip: "Queue"
@@ -405,6 +409,7 @@ Rectangle {
                 DesktopIconButton {
                     id: lyricsButton
                     objectName: "desktopLyricsButton"
+                    visible: !root.compact
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "lyrics"
                     tooltip: "Lyrics"
@@ -425,6 +430,7 @@ Rectangle {
                     variant: "ghost"
                     twoState: true
                     checked: root.openTab === "nowPlaying" || root.openTab === "details"
+                        || (root.compact && root.openTab.length > 0)
                     onClicked: root.contextToggleRequested()
                 }
 

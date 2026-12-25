@@ -267,6 +267,41 @@ TestCase {
         verify(!error.visible)
     }
 
+    function test_the_text_size_is_a_setting_of_this_computer() {
+        const f = createPage()
+        const sizes = () => findChild(f.page, "settingsTextSize")
+        const local = createTemporaryObject(textSettingsComponent, testCase.Window.window.contentItem)
+        f.page.localSettings = local
+        wait(0)
+        verify(sizes().visible)
+        compare(sizes().currentLabel, "Default")
+        sizes().selectIndex(2)
+        compare(local.textSize, 130)
+        compare(sizes().currentLabel, "Larger")
+
+        const note = findChild(f.page, "settingsTextSizeNote")
+        compare(note.text, "Choose how large text is on this computer")
+        local.writable = false
+        sizes().selectIndex(0)
+        compare(local.textSize, 130)
+        compare(sizes().currentLabel, "Larger")
+        compare(note.text, "Unable to save the text size. Try again.")
+    }
+
+    Component {
+        id: textSettingsComponent
+        QtObject {
+            property bool hardwareDecoding: true
+            property int textSize: 100
+            property bool writable: true
+            function setTextSize(percent) {
+                if (!writable) return false
+                textSize = Number(percent)
+                return true
+            }
+        }
+    }
+
     ScreenReader { id: reader }
 
     function test_a_theme_and_an_accent_are_chosen_from_the_keyboard() {

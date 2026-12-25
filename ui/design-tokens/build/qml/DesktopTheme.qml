@@ -243,6 +243,9 @@ QtObject {
     }
     property string mood: "dark"
     property string accentName: "violet"
+    property bool reducedMotion: Application.styleHints.accessibility.motionPreference === Qt.MotionPreference.ReducedMotion
+    property bool highContrast: Application.styleHints.accessibility.contrastPreference === Qt.ContrastPreference.HighContrast
+    property real textScale: 1
     readonly property var moodNames: ["dark","warm","cool","balanced"]
     readonly property var accentNames: ["white","blue","violet","rose","amber","emerald","cyan","pink"]
     readonly property var moodOptions: [{"value":"dark","label":"Dark","background":"#000000","card":"#0a0a0b","cardForeground":"#f3f4f6","popover":"#0a0a0b","popoverForeground":"#f3f4f6","foreground":"#f0f0f2","mutedForeground":"#8b8d97","primary":"#a78bfa","primaryForeground":"#000000","ring":"#a78bfa","secondary":"#141514","secondaryForeground":"#f0f0f2","muted":"#141514","highlight":"#141514","highlightForeground":"#f0f0f2","destructive":"#ef4444","destructiveForeground":"#000000","sidebar":"#080809","sidebarForeground":"#f0f0f2","sidebarBorder":"transparent","border":"#1a1a1f","input":"#626265","chart1":"#e4e4e7","chart2":"#8b8d97","chart3":"#60a5fa","chart4":"#a78bfa","chart5":"#fb7185","primaryHover":"#ae94fa","primaryPressed":"#b59efb","accentText":"#a78bfa","inputBoundary":"#626265","success":"#34d399","successForeground":"#000000","warning":"#fbbf24","warningForeground":"#000000","info":"#60a5fa","infoForeground":"#000000","destructiveHover":"#f05353","destructivePressed":"#f26262","hover":"#1f2020","pressed":"#282928","selected":"#332e44","stateAccentText":"#a78bfa","stateMutedForeground":"#9698a1","stateDestructive":"#f36f6f"},{"value":"warm","label":"Warm","background":"#faf5ee","card":"#f5ede0","cardForeground":"#3d3225","popover":"#f5ede0","popoverForeground":"#3d3225","foreground":"#3d3225","mutedForeground":"#70665b","primary":"#6b59a1","primaryForeground":"#ffffff","ring":"#8c75d2","secondary":"#efe5d5","secondaryForeground":"#3d3225","muted":"#efe5d5","highlight":"#efe5d5","highlightForeground":"#3d3225","destructive":"#b83434","destructiveForeground":"#ffffff","sidebar":"#f2e8d8","sidebarForeground":"#3d3225","sidebarBorder":"transparent","border":"#e0d5c5","input":"#8a837a","chart1":"#e4e4e7","chart2":"#8b8d97","chart3":"#60a5fa","chart4":"#a78bfa","chart5":"#fb7185","primaryHover":"#625294","primaryPressed":"#5a4b87","accentText":"#6e5ca5","inputBoundary":"#8a837a","success":"#1c7253","successForeground":"#ffffff","warning":"#7e6012","warningForeground":"#ffffff","info":"#3c669b","infoForeground":"#ffffff","destructiveHover":"#a93030","destructivePressed":"#9b2c2c","hover":"#e3d8c9","pressed":"#d8cdbe","selected":"#cdc0c7","stateAccentText":"#574882","stateMutedForeground":"#585048","stateDestructive":"#952a2a"},{"value":"cool","label":"Cool","background":"#f0f4f8","card":"#e8edf3","cardForeground":"#2d3748","popover":"#e8edf3","popoverForeground":"#2d3748","foreground":"#2d3748","mutedForeground":"#5a6678","primary":"#69579d","primaryForeground":"#ffffff","ring":"#8a73cf","secondary":"#dce4ed","secondaryForeground":"#2d3748","muted":"#dce4ed","highlight":"#dce4ed","highlightForeground":"#2d3748","destructive":"#b43333","destructiveForeground":"#ffffff","sidebar":"#e2e9f1","sidebarForeground":"#2d3748","sidebarBorder":"transparent","border":"#cdd7e3","input":"#7c828a","chart1":"#e4e4e7","chart2":"#8b8d97","chart3":"#60a5fa","chart4":"#a78bfa","chart5":"#fb7185","primaryHover":"#615090","primaryPressed":"#584984","accentText":"#6c5aa2","inputBoundary":"#7c828a","success":"#1b6f51","successForeground":"#ffffff","warning":"#7c5e12","warningForeground":"#ffffff","info":"#3a6498","infoForeground":"#ffffff","destructiveHover":"#a62f2f","destructivePressed":"#972b2b","hover":"#d0d8e2","pressed":"#c5cdd7","selected":"#bebfd8","stateAccentText":"#55467f","stateMutedForeground":"#47505f","stateDestructive":"#922929"},{"value":"balanced","label":"Balanced","background":"#f5f5f5","card":"#ebebeb","cardForeground":"#2d2d2d","popover":"#ebebeb","popoverForeground":"#2d2d2d","foreground":"#2d2d2d","mutedForeground":"#636363","primary":"#67569b","primaryForeground":"#ffffff","ring":"#8871cc","secondary":"#e0e0e0","secondaryForeground":"#2d2d2d","muted":"#e0e0e0","highlight":"#e0e0e0","highlightForeground":"#2d2d2d","destructive":"#b13232","destructiveForeground":"#ffffff","sidebar":"#e5e5e5","sidebarForeground":"#2d2d2d","sidebarBorder":"transparent","border":"#d4d4d4","input":"#7f7f7f","chart1":"#e4e4e7","chart2":"#8b8d97","chart3":"#60a5fa","chart4":"#a78bfa","chart5":"#fb7185","primaryHover":"#5f4f8f","primaryPressed":"#574882","accentText":"#6a589f","inputBoundary":"#7f7f7f","success":"#1b6d4f","successForeground":"#ffffff","warning":"#795c11","warningForeground":"#ffffff","info":"#396295","infoForeground":"#ffffff","destructiveHover":"#a32e2e","destructivePressed":"#952a2a","hover":"#d4d4d4","pressed":"#c9c9c9","selected":"#c1bcce","stateAccentText":"#53457d","stateMutedForeground":"#4d4d4d","stateDestructive":"#8f2929"}]
@@ -252,13 +255,29 @@ QtObject {
     function applyTheme(nextMood, nextAccent) {
         const moodKey = typeof nextMood === "string" && moodNames.indexOf(nextMood) >= 0 ? nextMood : mood;
         const accentKey = typeof nextAccent === "string" && accentNames.indexOf(nextAccent) >= 0 ? nextAccent : accentName;
-        const palette = palettes[moodKey][accentKey];
+        const palette = contrasted(palettes[moodKey][accentKey]);
         for (const key in palette) color[key] = palette[key];
         mood = moodKey;
         accentName = accentKey;
     }
     function applyMood(nextMood) { applyTheme(nextMood, accentName); }
     function applyAccent(nextAccent) { applyTheme(mood, nextAccent); }
+    /** The size of a box around text, from its size at the normal text size. */
+    function scaled(size) { return Math.round(size * textScale); }
+    function contrasted(palette) {
+        if (!highContrast) return palette;
+        const towardText = color => Qt.tint(color, Qt.alpha(palette.foreground, 0.6));
+        return Object.assign({}, palette, {
+            mutedForeground: towardText(palette.mutedForeground),
+            stateMutedForeground: towardText(palette.stateMutedForeground),
+            inputBoundary: palette.mutedForeground,
+            border: palette.inputBoundary
+        });
+    }
+    Component.onCompleted: {
+        applyTheme(mood, accentName);
+        highContrastChanged.connect(() => applyTheme(mood, accentName));
+    }
 
     readonly property QtObject font: QtObject {
         readonly property string ui: "Geist"
@@ -287,10 +306,10 @@ QtObject {
         readonly property int xl4: 26
     }
     readonly property QtObject duration: QtObject {
-        readonly property int hover: 60
-        readonly property int fast: 150
-        readonly property int normal: 200
-        readonly property int slow: 350
+        readonly property int hover: desktopTheme.reducedMotion ? 0 : 60
+        readonly property int fast: desktopTheme.reducedMotion ? 0 : 150
+        readonly property int normal: desktopTheme.reducedMotion ? 0 : 200
+        readonly property int slow: desktopTheme.reducedMotion ? 0 : 350
     }
     readonly property QtObject accent: QtObject {
         readonly property color white: "#e4e4e7"
@@ -318,10 +337,11 @@ QtObject {
         readonly property int sectionGap: 32
         readonly property int windowDefaultWidth: 1440
         readonly property int windowDefaultHeight: 900
-        readonly property int windowMinWidth: 1024
+        readonly property int windowMinWidth: 800
+        readonly property int narrowWidth: 1100
         readonly property int windowMinHeight: 680
     }
-    readonly property QtObject text: TextRoles {}
+    readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }
 
     component ColorPalette: QtObject {
         property color background
@@ -372,18 +392,20 @@ QtObject {
     }
 
     component TextRoles: QtObject {
+        id: roles
+        property real scale: 1
         readonly property int minimumSize: 11
         readonly property int denseSize: 11
-        readonly property TextRole hero: TextRole { size: 40; weight: 700; letterSpacing: -0.8; lineHeight: 1.1; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole titleLg: TextRole { size: 30; weight: 700; letterSpacing: -0.45; lineHeight: 1.2; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole title: TextRole { size: 24; weight: 600; letterSpacing: -0.24; lineHeight: 1.25; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole subtitle: TextRole { size: 18; weight: 500; letterSpacing: 0; lineHeight: 1.35; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole body: TextRole { size: 15; weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole bodySm: TextRole { size: 13; weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole caption: TextRole { size: 12; weight: 400; letterSpacing: 0; lineHeight: 1.4; capitalization: Font.MixedCase; mono: false }
-        readonly property TextRole label: TextRole { size: 12; weight: 600; letterSpacing: 1.44; lineHeight: 1.3; capitalization: Font.AllUppercase; mono: false }
-        readonly property TextRole timecode: TextRole { size: 15; weight: 500; letterSpacing: 0; lineHeight: 1.2; capitalization: Font.MixedCase; mono: true }
-        readonly property TextRole monoSm: TextRole { size: 13; weight: 400; letterSpacing: 0; lineHeight: 1.3; capitalization: Font.MixedCase; mono: true }
+        readonly property TextRole hero: TextRole { size: Math.round(40 * roles.scale); weight: 700; letterSpacing: -0.8 * roles.scale; lineHeight: 1.1; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole titleLg: TextRole { size: Math.round(30 * roles.scale); weight: 700; letterSpacing: -0.45 * roles.scale; lineHeight: 1.2; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole title: TextRole { size: Math.round(24 * roles.scale); weight: 600; letterSpacing: -0.24 * roles.scale; lineHeight: 1.25; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole subtitle: TextRole { size: Math.round(18 * roles.scale); weight: 500; letterSpacing: 0; lineHeight: 1.35; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole body: TextRole { size: Math.round(15 * roles.scale); weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole bodySm: TextRole { size: Math.round(13 * roles.scale); weight: 400; letterSpacing: 0; lineHeight: 1.5; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole caption: TextRole { size: Math.round(12 * roles.scale); weight: 400; letterSpacing: 0; lineHeight: 1.4; capitalization: Font.MixedCase; mono: false }
+        readonly property TextRole label: TextRole { size: Math.round(12 * roles.scale); weight: 600; letterSpacing: 1.44 * roles.scale; lineHeight: 1.3; capitalization: Font.AllUppercase; mono: false }
+        readonly property TextRole timecode: TextRole { size: Math.round(15 * roles.scale); weight: 500; letterSpacing: 0; lineHeight: 1.2; capitalization: Font.MixedCase; mono: true }
+        readonly property TextRole monoSm: TextRole { size: Math.round(13 * roles.scale); weight: 400; letterSpacing: 0; lineHeight: 1.3; capitalization: Font.MixedCase; mono: true }
     }
 
     component TextRole: QtObject {

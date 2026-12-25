@@ -39,7 +39,7 @@ FocusScope {
             model: caps.combination.split("+")
             delegate: Rectangle {
                 width: Math.max(height, cap.implicitWidth + 10)
-                height: 20
+                height: DesktopTheme.scaled(20)
                 radius: DesktopTheme.radius.sm
                 color: DesktopTheme.color.secondary
                 border.width: 1
@@ -144,7 +144,7 @@ FocusScope {
             x: 24
             y: 20
             width: parent.width - 48
-            height: 32
+            height: DesktopTheme.scaled(32)
 
             DesktopText {
                 anchors.verticalCenter: parent.verticalCenter

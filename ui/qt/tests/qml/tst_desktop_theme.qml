@@ -4,7 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 TestCase {
+    id: testCase
     name: "DesktopTheme"
+    when: windowShown
 
     Component {
         id: label
@@ -93,5 +95,72 @@ TestCase {
         compare(DesktopTheme.layout.sidebarCollapsedWidth, 56);
         verify(DesktopTheme.layout.contextPanelWidth >= DesktopTheme.layout.contextPanelMinWidth);
         verify(DesktopTheme.layout.windowMinWidth < DesktopTheme.layout.windowDefaultWidth);
+    }
+
+    function cleanup() {
+        DesktopTheme.textScale = 1;
+        DesktopTheme.reducedMotion = false;
+        DesktopTheme.highContrast = false;
+        DesktopTheme.applyTheme("dark", "violet");
+    }
+
+    function test_the_text_scale_enlarges_every_role_and_the_controls() {
+        const item = createTemporaryObject(label, this);
+        const button = createTemporaryObject(buttonComponent, this);
+        compare([button.implicitHeight, DesktopTheme.scaled(34)], [32, 34]);
+        DesktopTheme.textScale = 1.3;
+        compare(item.font.pixelSize, 20);
+        compare(item.lineHeight, 30);
+        compare([DesktopTheme.text.caption.size, DesktopTheme.text.title.size], [16, 31]);
+        compare([button.implicitHeight, DesktopTheme.scaled(34)], [42, 44]);
+    }
+
+    Component { id: buttonComponent; DesktopButton { text: "Play" } }
+    Component { id: spinnerComponent; DesktopSpinner { width: 20; height: 20 } }
+    Component { id: skeletonComponent; DesktopSkeleton { width: 40; height: 20 } }
+
+    function test_reduced_motion_ends_transitions_and_keeps_placeholders_still() {
+        const turning = createTemporaryObject(spinnerComponent, testCase.Window.window.contentItem);
+        verify(findChild(findChild(turning, "spinnerGlyph"), "spinnerTurn").running);
+        DesktopTheme.reducedMotion = true;
+        const durations = DesktopTheme.duration;
+        compare([durations.hover, durations.fast, durations.normal, durations.slow], [0, 0, 0, 0]);
+        const skeleton = createTemporaryObject(skeletonComponent, testCase.Window.window.contentItem);
+        const spinner = createTemporaryObject(spinnerComponent, testCase.Window.window.contentItem);
+        const glyph = findChild(spinner, "spinnerGlyph");
+        const shade = skeleton.opacity;
+        tryVerify(() => glyph.opacity < 0.9);
+        verify(!findChild(glyph, "spinnerTurn").running);
+        compare(skeleton.opacity, shade);
+    }
+
+    function luminance(color) {
+        const linear = part => part <= 0.04045 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4);
+        return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    }
+
+    function contrast(first, second) {
+        const lights = [luminance(first), luminance(second)].sort((a, b) => b - a);
+        return (lights[0] + 0.05) / (lights[1] + 0.05);
+    }
+
+    function test_high_contrast_strengthens_muted_text_and_borders_in_every_mood() {
+        for (const mood of DesktopTheme.moodNames) {
+            DesktopTheme.highContrast = false;
+            DesktopTheme.applyMood(mood);
+            const usual = Qt.color(DesktopTheme.color.mutedForeground);
+            const fills = () => [contrast(DesktopTheme.color.accentText, DesktopTheme.color.input), contrast(DesktopTheme.color.primary, DesktopTheme.color.input)];
+            const usualFills = fills();
+            DesktopTheme.highContrast = true;
+            const colors = DesktopTheme.color;
+            verify(contrast(colors.mutedForeground, colors.background) > contrast(usual, colors.background), mood);
+            verify(contrast(colors.mutedForeground, colors.card) >= 7, mood);
+            verify(contrast(colors.border, colors.card) >= 3, mood);
+            verify(contrast(colors.inputBoundary, colors.card) >= 4.5, mood);
+            // What a slider or a switch has filled stays as easy to see.
+            fills().forEach((fill, index) => verify(fill >= usualFills[index], mood));
+        }
+        DesktopTheme.highContrast = false;
+        verify(Qt.colorEqual(DesktopTheme.color.mutedForeground, DesktopTheme.moodPalettes[DesktopTheme.mood].mutedForeground));
     }
 }

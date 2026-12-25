@@ -65,7 +65,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 72
+        height: DesktopTheme.scaled(72)
 
         DesktopIcon {
             anchors.left: parent.left

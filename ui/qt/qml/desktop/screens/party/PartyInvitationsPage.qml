@@ -157,7 +157,7 @@ FocusScope {
                         readonly property string partyId: invitationData && invitationData.partyId
                             ? String(invitationData.partyId) : ""
                         width: parent.width
-                        height: 72
+                        height: DesktopTheme.scaled(72)
                         radius: DesktopTheme.radius.lg
                         color: DesktopTheme.color.card
                         border.width: 1

@@ -927,7 +927,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: 34
+            height: DesktopTheme.scaled(34)
             spacing: 8
 
             DesktopText {

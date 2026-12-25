@@ -27,7 +27,7 @@ Column {
         model: root.members
         delegate: Rectangle {
             width: root.width
-            height: 38
+            height: DesktopTheme.scaled(38)
             radius: DesktopTheme.radius.md
             color: DesktopTheme.color.secondary
 
@@ -46,7 +46,7 @@ Column {
                     elide: Text.ElideRight
                 }
                 DesktopText {
-                    Layout.preferredWidth: 140
+                    Layout.preferredWidth: DesktopTheme.scaled(140)
                     Layout.alignment: Qt.AlignVCenter
                     text: modelData.text
                     typeRole: DesktopTheme.text.caption

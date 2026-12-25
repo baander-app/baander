@@ -204,7 +204,7 @@ FocusScope {
                         DesktopTable {
                             visible: root.topTracks.length > 0 || tracksRead.empty
                             width: parent.width
-                            height: Math.max(120, Math.min(360, root.topTrackRows.length * 36 + 40))
+                            height: Math.max(120, Math.min(360, fittedHeight))
                             columns: ["#", "Track", "Artist", "Plays"]
                             shares: [1, 5, 4, 1.5]
                             rows: root.topTrackRows
@@ -226,7 +226,7 @@ FocusScope {
                         DesktopTable {
                             visible: root.topArtists.length > 0 || artistsRead.empty
                             width: parent.width
-                            height: Math.max(120, Math.min(360, root.topArtistRows.length * 36 + 40))
+                            height: Math.max(120, Math.min(360, fittedHeight))
                             columns: ["#", "Artist", "Plays"]
                             shares: [1, 8, 2]
                             rows: root.topArtistRows

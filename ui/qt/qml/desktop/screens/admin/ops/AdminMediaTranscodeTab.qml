@@ -132,7 +132,7 @@ FocusScope {
                                 }
                             }
                             DesktopText {
-                                Layout.preferredWidth: 120
+                                Layout.preferredWidth: DesktopTheme.scaled(120)
                                 Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: modelData.elapsedText
@@ -181,7 +181,7 @@ FocusScope {
                                 }
                             }
                             DesktopText {
-                                Layout.preferredWidth: 120
+                                Layout.preferredWidth: DesktopTheme.scaled(120)
                                 Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: fmt.time(modelData.updatedAt)

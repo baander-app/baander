@@ -67,7 +67,7 @@ FocusScope {
             id: input
             readonly property string accessibleLabel: root.accessibleName || root.label || input.placeholderText
             width: parent.width
-            height: Math.max(32, Math.ceil(DesktopTheme.text.body.size * Typography.inputLineHeight))
+            height: Math.max(DesktopTheme.scaled(32), Math.ceil(DesktopTheme.text.body.size * Typography.inputLineHeight))
             activeFocusOnTab: false
             color: DesktopTheme.color.foreground
             placeholderTextColor: DesktopTheme.color.mutedForeground

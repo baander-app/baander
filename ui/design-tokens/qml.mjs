@@ -36,15 +36,19 @@ const FONT_WEIGHTS = [
   ['weightBold', 700],
 ];
 
-/** Text roles are the keys with a weight; the dense size is a size override, and the TV floor lifts it to the caption size. */
-function textRoles(text, scale) {
+/**
+ * Text roles are the keys with a weight; the dense size is a size override, and the TV floor lifts it to the caption
+ * size. `factor` is the QML expression of a scale that the client sets while it runs.
+ */
+function textRoles(text, scale, factor = '') {
   const roles = Object.keys(text).filter(key => key.endsWith('Weight')).map(key => key.slice(0, -'Weight'.length));
   return roles.map(role => {
     const size = pixels(text[`${role}Size`].value) * scale;
+    const tracking = round(parseFloat(text[`${role}Tracking`].value) * size);
     const values = {
-      size,
+      size: factor ? `Math.round(${size} * ${factor})` : size,
       weight: Number(text[`${role}Weight`].value),
-      letterSpacing: round(parseFloat(text[`${role}Tracking`].value) * size),
+      letterSpacing: factor && tracking !== 0 ? `${tracking} * ${factor}` : tracking,
       lineHeight: Number(text[`${role}LineHeight`].value),
       capitalization: text[`${role}Transform`]?.value === 'uppercase' ? 'Font.AllUppercase' : 'Font.MixedCase',
       mono: MONO_TEXT_ROLES.has(role),
@@ -126,6 +130,9 @@ export function generateQml(base, colors, tv) {
  * The desktop client's theme: the web app's scale in a normal resizable window. Spacing, radii
  * and text sizes are the web's CSS pixels, and the default colors are the web's dark mood with
  * the violet accent; the other moods (violet accent) are kept for the appearance settings.
+ *
+ * It follows two choices of the desktop: `reducedMotion` ends every transition at once, and `highContrast` draws muted
+ * text and borders nearer to the foreground. `textScale`, which the client sets, scales the text roles and what `scaled` returns.
  */
 export function generateDesktopQml(base, themes, accent) {
   const defaultColors = themes.dark.violet.colors;
@@ -137,7 +144,7 @@ export function generateDesktopQml(base, themes, accent) {
     `${indent}}`,
   ];
   const scaleOf = tokens => Object.entries(tokens).map(([key, token]) => [qmlKey(key), pixels(token.value)]);
-  const roles = textRoles(base.text, 1);
+  const roles = textRoles(base.text, 1, 'roles.scale');
   const font = {
     ui: nativeFamily(base.font.ui.value),
     mono: nativeFamily(base.font.mono.value),
@@ -156,7 +163,8 @@ export function generateDesktopQml(base, themes, accent) {
     ['sectionGap', 32],
     ['windowDefaultWidth', 1440],
     ['windowDefaultHeight', 900],
-    ['windowMinWidth', 1024],
+    ['windowMinWidth', 800],
+    ['narrowWidth', 1100],
     ['windowMinHeight', 680],
   ];
   const moods = Object.keys(themes);
@@ -186,6 +194,9 @@ export function generateDesktopQml(base, themes, accent) {
     '    }',
     '    property string mood: "dark"',
     '    property string accentName: "violet"',
+    '    property bool reducedMotion: Application.styleHints.accessibility.motionPreference === Qt.MotionPreference.ReducedMotion',
+    '    property bool highContrast: Application.styleHints.accessibility.contrastPreference === Qt.ContrastPreference.HighContrast',
+    '    property real textScale: 1',
     `    readonly property var moodNames: ${JSON.stringify(moods)}`,
     `    readonly property var accentNames: ${JSON.stringify(accents)}`,
     `    readonly property var moodOptions: ${JSON.stringify(moodOptions)}`,
@@ -195,13 +206,29 @@ export function generateDesktopQml(base, themes, accent) {
     '    function applyTheme(nextMood, nextAccent) {',
     '        const moodKey = typeof nextMood === "string" && moodNames.indexOf(nextMood) >= 0 ? nextMood : mood;',
     '        const accentKey = typeof nextAccent === "string" && accentNames.indexOf(nextAccent) >= 0 ? nextAccent : accentName;',
-    '        const palette = palettes[moodKey][accentKey];',
+    '        const palette = contrasted(palettes[moodKey][accentKey]);',
     '        for (const key in palette) color[key] = palette[key];',
     '        mood = moodKey;',
     '        accentName = accentKey;',
     '    }',
     '    function applyMood(nextMood) { applyTheme(nextMood, accentName); }',
     '    function applyAccent(nextAccent) { applyTheme(mood, nextAccent); }',
+    '    /** The size of a box around text, from its size at the normal text size. */',
+    '    function scaled(size) { return Math.round(size * textScale); }',
+    '    function contrasted(palette) {',
+    '        if (!highContrast) return palette;',
+    '        const towardText = color => Qt.tint(color, Qt.alpha(palette.foreground, 0.6));',
+    '        return Object.assign({}, palette, {',
+    '            mutedForeground: towardText(palette.mutedForeground),',
+    '            stateMutedForeground: towardText(palette.stateMutedForeground),',
+    '            inputBoundary: palette.mutedForeground,',
+    '            border: palette.inputBoundary',
+    '        });',
+    '    }',
+    '    Component.onCompleted: {',
+    '        applyTheme(mood, accentName);',
+    '        highContrastChanged.connect(() => applyTheme(mood, accentName));',
+    '    }',
     '',
     '    readonly property QtObject font: QtObject {',
     `        readonly property string ui: ${JSON.stringify(font.ui)}`,
@@ -215,7 +242,7 @@ export function generateDesktopQml(base, themes, accent) {
     ...radius.map(([key, value]) => `        readonly property int ${key}: ${value}`),
     '    }',
     '    readonly property QtObject duration: QtObject {',
-    ...duration.map(([key, value]) => `        readonly property int ${key}: ${value}`),
+    ...duration.map(([key, value]) => `        readonly property int ${key}: desktopTheme.reducedMotion ? 0 : ${value}`),
     '    }',
     '    readonly property QtObject accent: QtObject {',
     ...Object.entries(accent).map(([key, token]) => `        readonly property color ${key}: ${JSON.stringify(token.value)}`),
@@ -228,13 +255,15 @@ export function generateDesktopQml(base, themes, accent) {
     '    readonly property QtObject layout: QtObject {',
     ...layout.map(([key, value]) => `        readonly property int ${key}: ${value}`),
     '    }',
-    '    readonly property QtObject text: TextRoles {}',
+    '    readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }',
     '',
     '    component ColorPalette: QtObject {',
     ...colorProperties.map(key => `        property color ${key}`),
     '    }',
     '',
     '    component TextRoles: QtObject {',
+    '        id: roles',
+    '        property real scale: 1',
     `        readonly property int minimumSize: ${pixels(base.text.denseSize.value)}`,
     `        readonly property int denseSize: ${pixels(base.text.denseSize.value)}`,
     ...roles,

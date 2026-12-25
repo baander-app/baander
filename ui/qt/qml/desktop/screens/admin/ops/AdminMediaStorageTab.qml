@@ -100,7 +100,7 @@ FocusScope {
                 Item {
                     visible: root.superAuthorized
                     width: parent.width
-                    height: 34
+                    height: DesktopTheme.scaled(34)
                     Row {
                         anchors.right: parent.right
                         spacing: 8
@@ -198,7 +198,7 @@ FocusScope {
                                 elide: Text.ElideRight
                             }
                             DesktopText {
-                                Layout.preferredWidth: 110
+                                Layout.preferredWidth: DesktopTheme.scaled(110)
                                 horizontalAlignment: Text.AlignRight
                                 text: modelData.countText
                                 typeRole: DesktopTheme.text.caption
@@ -206,7 +206,7 @@ FocusScope {
                                 elide: Text.ElideRight
                             }
                             DesktopText {
-                                Layout.preferredWidth: 100
+                                Layout.preferredWidth: DesktopTheme.scaled(100)
                                 horizontalAlignment: Text.AlignRight
                                 text: modelData.sizeText
                                 typeRole: DesktopTheme.text.bodySm

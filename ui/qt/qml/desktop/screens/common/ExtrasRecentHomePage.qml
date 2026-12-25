@@ -121,7 +121,7 @@ FocusScope {
                         delegate: Rectangle {
                             readonly property var itemData: modelData
                             width: 160
-                            height: 218
+                            height: 170 + DesktopTheme.scaled(48)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.width: 1

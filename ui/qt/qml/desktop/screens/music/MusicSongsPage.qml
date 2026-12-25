@@ -46,7 +46,7 @@ FocusScope {
         MusicColumnBrowser {
             id: columnBrowser
             width: parent.width
-            height: parent.height - 48
+            height: parent.height - y
             client: page.client
             controller: page.controller
             router: page.router

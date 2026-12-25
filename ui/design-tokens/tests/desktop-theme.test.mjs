@@ -21,7 +21,7 @@ function literal(value) {
 function group(name) {
   const match = qml.match(new RegExp(`readonly property QtObject ${name}: QtObject \\{\\n([\\s\\S]*?)\\n    \\}`));
   assert.ok(match, `group ${name}`);
-  return Object.fromEntries([...match[1].matchAll(/readonly property (?:int|real|string|color) (\w+): ([^\n]+)/g)]
+  return Object.fromEntries([...match[1].matchAll(/readonly property (?:int|real|string|color) (\w+): (?:desktopTheme\.reducedMotion \? 0 : )?([^\n]+)/g)]
     .map(([, key, value]) => [key, literal(value)]));
 }
 
@@ -31,10 +31,15 @@ function palette(name) {
   return Object.fromEntries([...match[1].matchAll(/(\w+): ("[^"]*")/g)].map(([, key, value]) => [key, JSON.parse(value)]));
 }
 
+/** The value of a text role at the normal text size. */
+function unscaled(value) {
+  return value.replace(/^Math\.round\((.+) \* roles\.scale\)$/, '$1').replace(/ \* roles\.scale$/, '');
+}
+
 function roles() {
   return Object.fromEntries([...qml.matchAll(/readonly property TextRole (\w+): TextRole \{([^}]*)\}/g)]
     .map(([, role, body]) => [role, Object.fromEntries([...body.matchAll(/(\w+): ([^;\n]+)/g)]
-      .map(([, key, value]) => [key, literal(value.trim())]))]));
+      .map(([, key, value]) => [key, literal(unscaled(value.trim()))]))]));
 }
 
 test('the desktop QML theme is a singleton generated beside the TV theme', () => {
@@ -131,4 +136,15 @@ test('the desktop theme applies mood and accent palettes at runtime', () => {
     }
   }
   assert.ok(qml.includes('readonly property color ringColor: desktopTheme.color.ring'));
+});
+
+test('every size, tracking and duration follows the text scale and reduced motion', () => {
+  const sizes = [...qml.matchAll(/TextRole \{ size: ([^;]+); weight: \d+; letterSpacing: ([^;]+);/g)].slice(-10);
+  assert.equal(sizes.length, 10);
+  for (const [, size, tracking] of sizes) {
+    assert.match(size, /^Math\.round\(\d+ \* roles\.scale\)$/);
+    assert.match(tracking, /^(0|-?[\d.]+ \* roles\.scale)$/);
+  }
+  const durations = qml.match(/readonly property QtObject duration: QtObject \{\n([\s\S]*?)\n    \}/)[1].split('\n');
+  assert.ok(durations.every(line => line.includes('desktopTheme.reducedMotion ? 0 : ')));
 });

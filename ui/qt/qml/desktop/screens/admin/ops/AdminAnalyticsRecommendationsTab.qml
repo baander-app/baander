@@ -348,7 +348,7 @@ FocusScope {
                             DesktopTable {
                                 visible: root.sourceQualityRows.length > 0
                                 width: parent.width
-                                height: Math.max(100, root.sourceQualityRows.length * 36 + 40)
+                                height: Math.max(100, fittedHeight)
                                 columns: ["Source Type", "Count"]
                                 rows: root.sourceQualityRows
                                 emptyText: "No recommendation sources."

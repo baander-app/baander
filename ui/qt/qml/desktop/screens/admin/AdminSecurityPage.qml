@@ -90,7 +90,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: 58
+                height: DesktopTheme.scaled(58)
 
                 DesktopText {
                     x: 24
@@ -103,7 +103,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: 44
+                height: DesktopTheme.scaled(44)
 
                 DesktopTabs {
                     id: tabsBar
@@ -129,7 +129,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: parent.height - 102
+                height: parent.height - y
 
                 DesktopEmptyState {
                     id: accessDeniedState

@@ -239,7 +239,7 @@ FocusScope {
                                     }
 
                                     DesktopText {
-                                        Layout.preferredWidth: 80
+                                        Layout.preferredWidth: DesktopTheme.scaled(80)
                                         Layout.alignment: Qt.AlignVCenter
                                         text: root.relativeTime(block.createdAt)
                                         typeRole: DesktopTheme.text.caption
@@ -295,7 +295,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: 34
+            height: DesktopTheme.scaled(34)
             spacing: 8
             visible: root.total > root.limit
 

@@ -178,7 +178,7 @@ DesktopPopup {
                 delegate: FocusScope {
                     readonly property var song: modelData || ({})
                     width: songsList.width
-                    height: 46
+                    height: DesktopTheme.scaled(46)
                     activeFocusOnTab: true
 
                     function choose() {

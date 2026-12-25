@@ -166,7 +166,7 @@ FocusScope {
                     DesktopTable {
                         visible: root.stats !== null && !root.statsLoading && root.statsError.length === 0
                         width: parent.width
-                        height: Math.max(120, root.workerRows.length * 36 + 40)
+                        height: Math.max(120, fittedHeight)
                         columns: ["Worker", "PID", "Uptime", "Memory / peak", "Real / peak", "Coroutines / peak"]
                         rows: root.workerRows
                         emptyText: "No worker answered"
@@ -218,7 +218,7 @@ FocusScope {
                     DesktopTable {
                         visible: root.coroutines !== null && !root.coroutinesLoading && root.coroutinesError.length === 0
                         width: parent.width
-                        height: Math.max(120, root.coroutineRows.length * 36 + 40)
+                        height: Math.max(120, fittedHeight)
                         columns: ["Worker", "Coroutines", "Peak", "Active CIDs", "Channels"]
                         rows: root.coroutineRows
                         emptyText: "No worker answered"
@@ -285,7 +285,7 @@ FocusScope {
                     DesktopTable {
                         visible: !root.spansLoading && root.spansError.length === 0
                         width: parent.width
-                        height: Math.max(120, Math.min(10, root.spanRows.length) * 36 + 40)
+                        height: Math.max(120, fittedHeight)
                         columns: ["Service", "Operation", "Duration", "Status", "Started"]
                         rows: root.spanRows.slice(0, 10)
                         emptyText: "No spans recorded"

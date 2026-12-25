@@ -343,7 +343,7 @@ FocusScope {
                                 DesktopButton {
                                     objectName: "collectionMoveUp-" + index
                                     width: Math.round((parent.width - 6) / 2)
-                                    height: 28
+                                    height: DesktopTheme.scaled(28)
                                     text: "Up"
                                     iconName: "chevron-up"
                                     variant: "ghost"
@@ -355,7 +355,7 @@ FocusScope {
                                 DesktopButton {
                                     objectName: "collectionMoveDown-" + index
                                     width: Math.round((parent.width - 6) / 2)
-                                    height: 28
+                                    height: DesktopTheme.scaled(28)
                                     text: "Down"
                                     iconName: "chevron-down"
                                     variant: "ghost"

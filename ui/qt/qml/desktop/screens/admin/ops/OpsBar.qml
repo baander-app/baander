@@ -12,7 +12,7 @@ RowLayout {
     /** Length of the bar, from 0 to 1. */
     property real fraction: 0
     property color barColor: DesktopTheme.color.chart1
-    property real labelWidth: 72
+    property real labelWidth: DesktopTheme.scaled(72)
 
     spacing: 10
 
@@ -39,7 +39,7 @@ RowLayout {
     }
 
     DesktopText {
-        Layout.preferredWidth: 56
+        Layout.preferredWidth: DesktopTheme.scaled(56)
         horizontalAlignment: Text.AlignRight
         text: root.valueText
         typeRole: DesktopTheme.text.caption

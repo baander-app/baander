@@ -23,9 +23,13 @@ FocusScope {
     property bool contextPanelOpen: true
     /** The saved layout, `expanded` or `compact`: whether the panel is open in a wide window. */
     property string layoutMode: "expanded"
-    /** Below this width the page beside the sidebar and the panel gets too small, so the panel covers it. */
-    readonly property int narrowWidth: 1100
-    readonly property bool narrow: root.width > 0 && root.width < root.narrowWidth
+    /** Whether the sidebar is an icon rail in a wide window. */
+    property bool sidebarRail: false
+    /**
+     * The page beside the sidebar and the panel gets too small, so the sidebar starts as an icon rail and the panel
+     * covers the page.
+     */
+    readonly property bool narrow: root.width > 0 && root.width < DesktopTheme.scaled(DesktopTheme.layout.narrowWidth)
     property bool shortcutsOpen: false
     property bool lyricsFullscreenOpen: false
     property bool applyingLayout: false
@@ -140,7 +144,10 @@ FocusScope {
         else toasts.dismiss(root.queueClearedNotice);
     }
 
-    onNarrowChanged: root.contextPanelOpen = !root.narrow && root.layoutMode === "expanded"
+    onNarrowChanged: {
+        root.contextPanelOpen = !root.narrow && root.layoutMode === "expanded";
+        sidebar.collapsed = root.narrow || root.sidebarRail;
+    }
 
     Component.onCompleted: {
         DesktopTooltipLayer.host = tooltipHost
@@ -451,6 +458,7 @@ FocusScope {
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             isSuperAdmin: root.isSuperAdmin
+            onCollapsedChanged: if (!root.narrow) root.sidebarRail = sidebar.collapsed
             onSwitchToTvRequested: root.switchToTv()
             onNotificationsRequested: notificationCenter.togglePanel()
             onPanelActionRequested: function(tab) { root.showContextTab(tab) }

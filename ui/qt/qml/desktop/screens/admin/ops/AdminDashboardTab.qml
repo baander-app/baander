@@ -499,7 +499,7 @@ FocusScope {
                                 elide: Text.ElideRight
                             }
                             DesktopText {
-                                Layout.preferredWidth: 100
+                                Layout.preferredWidth: DesktopTheme.scaled(100)
                                 Layout.alignment: Qt.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: fmt.time(modelData.updatedAt)

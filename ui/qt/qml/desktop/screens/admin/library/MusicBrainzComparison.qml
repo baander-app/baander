@@ -53,10 +53,10 @@ ListView {
         id: side
         property var track: null
         property string missing: ""
-        height: 20
+        height: DesktopTheme.scaled(20)
         DesktopText {
             id: position
-            width: 34
+            width: DesktopTheme.scaled(34)
             visible: side.track !== null
             text: side.track ? side.track.position : ""
             typeRole: DesktopTheme.text.caption
@@ -104,7 +104,7 @@ ListView {
     Component {
         id: sectionRow
         Item {
-            implicitHeight: 34
+            implicitHeight: DesktopTheme.scaled(34)
             DesktopText {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 6
@@ -135,7 +135,7 @@ ListView {
         Item {
             id: heads
             readonly property var row: parent
-            implicitHeight: 24
+            implicitHeight: DesktopTheme.scaled(24)
             DesktopText {
                 x: heads.row.start
                 text: heads.row.entry.left
@@ -156,7 +156,7 @@ ListView {
         Item {
             id: track
             readonly property var row: parent
-            implicitHeight: 34
+            implicitHeight: DesktopTheme.scaled(34)
             Rectangle { width: parent.width; height: 1; color: DesktopTheme.color.border }
             TrackSide {
                 y: 8

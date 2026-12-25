@@ -346,7 +346,7 @@ private slots:
         auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
         QVERIFY(tvWindow != nullptr);
         QVERIFY(desktopWindow != nullptr);
-        QCOMPARE(desktopWindow->minimumWidth(), 1024);
+        QCOMPARE(desktopWindow->minimumWidth(), 800);
         QCOMPARE(desktopWindow->minimumHeight(), 680);
         QVERIFY(desktopWindow->flags().testFlag(Qt::FramelessWindowHint));
         QVERIFY(!desktopWindow->flags().testFlag(Qt::WindowTitleHint));

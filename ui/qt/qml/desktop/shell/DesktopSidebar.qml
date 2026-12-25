@@ -314,7 +314,7 @@ Rectangle {
                 id: searchArea
                 visible: !root.adminMode
                 width: parent.width
-                height: root.collapsed ? 38 : 50
+                height: root.collapsed ? 38 : 18 + DesktopTheme.scaled(32)
 
                 DesktopTextField {
                     id: searchInput
@@ -323,7 +323,7 @@ Rectangle {
                     x: 10
                     y: 6
                     width: parent.width - 20
-                    height: 32
+                    height: DesktopTheme.scaled(32)
                     leadingIconName: "search"
                     placeholderText: "Search..."
                     onAccepted: {
@@ -484,7 +484,7 @@ Rectangle {
                     Item {
                         visible: !root.collapsed && String(section.label || "").length > 0
                         width: parent.width
-                        height: 24
+                        height: DesktopTheme.scaled(24)
 
                         DesktopText {
                             x: 12
@@ -512,7 +512,7 @@ Rectangle {
                             objectName: "desktopNavItem-" + (entryRoute.length > 0 ? entryRoute : entryId)
                             x: root.collapsed ? 4 : 8
                             width: parent.width - (root.collapsed ? 8 : 16)
-                            height: root.collapsed ? 32 : 34
+                            height: root.collapsed ? 32 : DesktopTheme.scaled(34)
                             size: "sm"
                             typeRoleOverride: DesktopTheme.text.body
                             fontWeightOverride: active ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
@@ -595,7 +595,7 @@ Rectangle {
                         && root.routeMatches(entry.route, root.router.path)
                     objectName: "desktopFooter-" + entry.key
                     width: root.collapsed ? footerFlow.width : implicitWidth
-                    height: root.collapsed ? 28 : 24
+                    height: root.collapsed ? 28 : DesktopTheme.scaled(24)
                     size: "sm"
                     variant: "ghost"
                     twoState: entry.route !== undefined

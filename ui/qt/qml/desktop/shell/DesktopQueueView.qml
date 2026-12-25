@@ -58,7 +58,7 @@ Item {
         Item {
             id: header
             width: parent.width
-            height: 28
+            height: DesktopTheme.scaled(28)
 
             DesktopText {
                 x: 4

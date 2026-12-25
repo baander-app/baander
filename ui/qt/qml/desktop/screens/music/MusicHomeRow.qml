@@ -28,7 +28,7 @@ Column {
 
     RowLayout {
         width: parent.width
-        height: 28
+        height: DesktopTheme.scaled(28)
 
         DesktopText {
             Layout.fillWidth: true

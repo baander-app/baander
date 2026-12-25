@@ -120,7 +120,7 @@ FocusScope {
                         id: genreTile
                         readonly property var genre: JSON.parse(model.json)
                         width: 210
-                        height: 108
+                        height: DesktopTheme.scaled(108)
                         positionKey: genre.slug
                         accessibleName: String(genre.name || genre.slug) + ", " + genre.countText
                         onActivated: root.openGenre(genre)

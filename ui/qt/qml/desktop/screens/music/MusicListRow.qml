@@ -24,7 +24,7 @@ FocusScope {
 
     signal activated()
 
-    implicitHeight: 32
+    implicitHeight: DesktopTheme.scaled(32)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem

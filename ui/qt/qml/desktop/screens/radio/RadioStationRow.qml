@@ -16,7 +16,7 @@ Rectangle {
     readonly property bool stoppable: root.active && DesktopRadio.state !== "failed"
 
     implicitWidth: 600
-    implicitHeight: 78
+    implicitHeight: DesktopTheme.scaled(78)
     radius: DesktopTheme.radius.lg
     color: root.active ? DesktopTheme.color.highlight : DesktopTheme.color.card
     border.width: 1

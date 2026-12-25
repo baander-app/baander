@@ -114,7 +114,7 @@ Rectangle {
             DesktopText {
                 id: lengthLabel
                 objectName: "settingsCrossfadeLengthValue"
-                width: 48
+                width: DesktopTheme.scaled(48)
                 anchors.verticalCenter: parent.verticalCenter
                 horizontalAlignment: Text.AlignRight
                 text: lengthSlider.control.value + " s"

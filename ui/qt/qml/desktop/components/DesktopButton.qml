@@ -39,12 +39,13 @@ FocusScope {
     readonly property Item onMark: onMark
 
     readonly property int controlHeight: {
-        if (size === "sm" || size === "iconSm") return 28
-        if (size === "lg") return 36
         if (size === "iconLg") return 40
-        if (size === "iconXs") return 24
         if (size === "icon") return 32
-        return 32
+        if (size === "iconSm") return 28
+        if (size === "iconXs") return 24
+        if (size === "sm") return DesktopTheme.scaled(28)
+        if (size === "lg") return DesktopTheme.scaled(36)
+        return DesktopTheme.scaled(32)
     }
     readonly property int horizontalPadding: horizontalPaddingOverride >= 0 ? horizontalPaddingOverride
         : (iconButton ? Math.max(0, (controlHeight - iconSize) / 2) : 10)

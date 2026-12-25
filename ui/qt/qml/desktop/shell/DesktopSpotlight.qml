@@ -205,7 +205,7 @@ DesktopPopup {
                     Accessible.selected: chosen
                     Accessible.onPressAction: root.choose(index)
                     width: ListView.view ? ListView.view.width : 200
-                    height: heading ? 28 : 34
+                    height: DesktopTheme.scaled(heading ? 28 : 34)
                     radius: DesktopTheme.radius.md
                     color: chosen ? DesktopTheme.color.selected : "transparent"
 

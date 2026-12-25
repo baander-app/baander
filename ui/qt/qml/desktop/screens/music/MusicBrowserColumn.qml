@@ -59,7 +59,7 @@ FocusScope {
 
             Rectangle {
                 width: parent.width
-                height: 32
+                height: DesktopTheme.scaled(32)
                 color: Qt.rgba(DesktopTheme.color.muted.r, DesktopTheme.color.muted.g,
                                DesktopTheme.color.muted.b, 0.3)
 
@@ -97,7 +97,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: parent.height - 32
+                height: parent.height - y
 
                 Column {
                     x: 8
@@ -181,7 +181,7 @@ FocusScope {
                         readonly property string secondary: entryData.sublabel !== undefined
                             ? String(entryData.sublabel || "") : ""
                         width: list.width
-                        height: 32
+                        height: DesktopTheme.scaled(32)
 
                         Accessible.role: Accessible.ListItem
                         Accessible.name: [String(entry.entryData.label || ""), entry.secondary]

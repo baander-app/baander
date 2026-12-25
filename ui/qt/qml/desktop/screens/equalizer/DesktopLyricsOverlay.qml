@@ -117,7 +117,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 72
+        height: DesktopTheme.scaled(72)
 
         Column {
             anchors.left: parent.left
@@ -379,7 +379,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 112
+        height: DesktopTheme.scaled(112)
         color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
                        DesktopTheme.color.background.b, 0.35)
 
@@ -403,7 +403,7 @@ FocusScope {
                 DesktopText {
                     id: positionLabel
                     objectName: "lyricsFullscreenPosition"
-                    width: 44
+                    width: DesktopTheme.scaled(44)
                     text: root.effectivePlayback.formatTime(root.effectivePlayback.position)
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
@@ -416,7 +416,7 @@ FocusScope {
                     objectName: "lyricsFullscreenProgress"
                     accessibleName: "Position"
                     valueText: root.effectivePlayback.formatTime(root.effectivePlayback.position) + " of " + root.effectivePlayback.formatTime(root.effectivePlayback.duration)
-                    width: Math.max(80, parent.width - 118)
+                    width: Math.max(80, parent.width - 30 - DesktopTheme.scaled(88))
                     height: 22
                     from: 0
                     to: root.effectivePlayback.duration > 0 ? root.effectivePlayback.duration : 1
@@ -431,7 +431,7 @@ FocusScope {
                 DesktopText {
                     id: durationLabel
                     objectName: "lyricsFullscreenDuration"
-                    width: 44
+                    width: DesktopTheme.scaled(44)
                     text: root.effectivePlayback.formatTime(root.effectivePlayback.duration)
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground

@@ -764,7 +764,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 56
+            height: DesktopTheme.scaled(56)
             color: DesktopTheme.color.card
 
             Rectangle {
@@ -1019,7 +1019,7 @@ FocusScope {
 
                 Item {
                     width: parent.width
-                    height: 40
+                    height: DesktopTheme.scaled(40)
 
                     Row {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -1118,7 +1118,7 @@ FocusScope {
                             id: volumeLabel
                             objectName: "desktopPlayerVolumeText"
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 80
+                            width: DesktopTheme.scaled(80)
                             text: root.volumeText
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground

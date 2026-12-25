@@ -40,7 +40,7 @@ Column {
             readonly property var member: root.members[index] || ({})
             readonly property alias actionsButton: actionsButton
             width: root.width
-            height: 44
+            height: DesktopTheme.scaled(44)
             spacing: 8
 
             Column {
@@ -114,7 +114,7 @@ Column {
         id: menu
         objectName: "partyMemberMenu"
         accessibleName: root.chosen !== null ? String(root.chosen.displayName || "Member") : ""
-        width: 200
+        baseWidth: DesktopTheme.scaled(200)
         model: root.chosen === null ? [] : [
             { id: "host", label: "Make host", enabled: root.chosen.mayBecomeHost },
             { id: "remove", label: "Remove from party", icon: "trash", danger: true }

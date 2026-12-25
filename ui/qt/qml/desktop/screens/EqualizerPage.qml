@@ -1188,7 +1188,7 @@ FocusScope {
                                 objectName: "equalizerPreampSlider"
                                 accessibleName: "Input preamp"
                                 valueText: equalizerModel.preampDb.toFixed(1) + " dB"
-                                width: Math.max(120, parent.width - 190)
+                                width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                 from: -24
                                 to: 24
                                 stepSize: 0.1
@@ -1197,7 +1197,7 @@ FocusScope {
                             }
                             DesktopText {
                                 objectName: "equalizerPreampValue"
-                                width: 64
+                                width: DesktopTheme.scaled(64)
                                 text: (equalizerModel.preampDb >= 0 ? "+" : "") + equalizerModel.preampDb.toFixed(1) + " dB"
                                 typeRole: DesktopTheme.text.bodySm
                                 mono: true
@@ -1395,8 +1395,8 @@ FocusScope {
                                                 DesktopComboBox {
                                                     objectName: "equalizerFilterType-" + index
                                                     accessibleName: "Type of filter " + (index + 1)
-                                                    width: 118
-                                                    height: 34
+                                                    width: DesktopTheme.scaled(118)
+                                                    height: DesktopTheme.scaled(34)
                                                     options: [
                                                         { label: "Peaking", value: "peaking" },
                                                         { label: "Low shelf", value: "lowshelf" },
@@ -1482,7 +1482,7 @@ FocusScope {
                         // EQ stage summary
                         Rectangle {
                             width: parent.width
-                            height: 78
+                            height: DesktopTheme.scaled(78)
                             radius: DesktopTheme.radius.md
                             color: DesktopTheme.color.background
                             border.color: DesktopTheme.color.border
@@ -1536,7 +1536,7 @@ FocusScope {
                                     spacing: 8
                                     DesktopText {
                                         text: "Master gain"
-                                        width: 100
+                                        width: DesktopTheme.scaled(100)
                                         typeRole: DesktopTheme.text.label
                                         color: DesktopTheme.color.mutedForeground
                                         anchors.verticalCenter: parent.verticalCenter
@@ -1545,7 +1545,7 @@ FocusScope {
                                         objectName: "equalizerMasterGainSlider"
                                         accessibleName: "Master gain"
                                         valueText: equalizerModel.masterGain.toFixed(1) + " dB"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: -12
                                         to: 12
                                         stepSize: 0.5
@@ -1554,7 +1554,7 @@ FocusScope {
                                     }
                                     DesktopText {
                                         objectName: "equalizerMasterGainValue"
-                                        width: 64
+                                        width: DesktopTheme.scaled(64)
                                         text: (equalizerModel.masterGain >= 0 ? "+" : "") + equalizerModel.masterGain.toFixed(1) + " dB"
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -1699,17 +1699,17 @@ FocusScope {
                                         model: equalizerModel.chainOrder
                                         delegate: Row {
                                             width: processingStagesColumn.width
-                                            height: 30
+                                            height: DesktopTheme.scaled(30)
                                             spacing: 6
                                             DesktopText {
-                                                width: 24
+                                                width: DesktopTheme.scaled(24)
                                                 text: String(index + 1) + "."
                                                 typeRole: DesktopTheme.text.caption
                                                 color: DesktopTheme.color.mutedForeground
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
                                             DesktopText {
-                                                width: 190
+                                                width: DesktopTheme.scaled(190)
                                                 text: equalizerModel.chainLabels[String(modelData)] || String(modelData)
                                                 typeRole: DesktopTheme.text.bodySm
                                                 color: DesktopTheme.color.foreground
@@ -1751,12 +1751,12 @@ FocusScope {
                                 Row {
                                     width: parent.width
                                     spacing: 8
-                                    DesktopText { text: "Threshold"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopText { text: "Threshold"; width: DesktopTheme.scaled(100); typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorThresholdSlider"
                                         accessibleName: "Compressor threshold"
                                         valueText: equalizerModel.compressorThreshold.toFixed(0) + " dB"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: -50
                                         to: 0
                                         stepSize: 1
@@ -1764,7 +1764,7 @@ FocusScope {
                                         onMoved: function(value) { equalizerModel.setCompressorThreshold(value) }
                                     }
                                     DesktopText {
-                                        width: 70
+                                        width: DesktopTheme.scaled(70)
                                         text: Number(equalizerModel.compressorThreshold).toFixed(0) + " dB"
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -1775,12 +1775,12 @@ FocusScope {
                                 Row {
                                     width: parent.width
                                     spacing: 8
-                                    DesktopText { text: "Ratio"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopText { text: "Ratio"; width: DesktopTheme.scaled(100); typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorRatioSlider"
                                         accessibleName: "Compressor ratio"
                                         valueText: equalizerModel.compressorRatio.toFixed(1) + " to 1"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: 1
                                         to: 20
                                         stepSize: 0.5
@@ -1788,7 +1788,7 @@ FocusScope {
                                         onMoved: function(value) { equalizerModel.setCompressorRatio(value) }
                                     }
                                     DesktopText {
-                                        width: 70
+                                        width: DesktopTheme.scaled(70)
                                         text: Number(equalizerModel.compressorRatio).toFixed(1) + ":1"
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -1799,12 +1799,12 @@ FocusScope {
                                 Row {
                                     width: parent.width
                                     spacing: 8
-                                    DesktopText { text: "Knee"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopText { text: "Knee"; width: DesktopTheme.scaled(100); typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorKneeSlider"
                                         accessibleName: "Compressor knee"
                                         valueText: equalizerModel.compressorKnee.toFixed(0) + " dB"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: 0
                                         to: 40
                                         stepSize: 1
@@ -1812,7 +1812,7 @@ FocusScope {
                                         onMoved: function(value) { equalizerModel.setCompressorKnee(value) }
                                     }
                                     DesktopText {
-                                        width: 70
+                                        width: DesktopTheme.scaled(70)
                                         text: Number(equalizerModel.compressorKnee).toFixed(0) + " dB"
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -1823,12 +1823,12 @@ FocusScope {
                                 Row {
                                     width: parent.width
                                     spacing: 8
-                                    DesktopText { text: "Attack"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopText { text: "Attack"; width: DesktopTheme.scaled(100); typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorAttackSlider"
                                         accessibleName: "Compressor attack"
                                         valueText: equalizerModel.compressorAttack.toFixed(1) + " milliseconds"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: 0.1
                                         to: 100
                                         stepSize: 0.1
@@ -1836,7 +1836,7 @@ FocusScope {
                                         onMoved: function(value) { equalizerModel.setCompressorAttack(value) }
                                     }
                                     DesktopText {
-                                        width: 70
+                                        width: DesktopTheme.scaled(70)
                                         text: Number(equalizerModel.compressorAttack).toFixed(1) + " ms"
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -1847,12 +1847,12 @@ FocusScope {
                                 Row {
                                     width: parent.width
                                     spacing: 8
-                                    DesktopText { text: "Release"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopText { text: "Release"; width: DesktopTheme.scaled(100); typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerCompressorReleaseSlider"
                                         accessibleName: "Compressor release"
                                         valueText: equalizerModel.compressorRelease.toFixed(0) + " milliseconds"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: 10
                                         to: 1000
                                         stepSize: 10
@@ -1860,7 +1860,7 @@ FocusScope {
                                         onMoved: function(value) { equalizerModel.setCompressorRelease(value) }
                                     }
                                     DesktopText {
-                                        width: 70
+                                        width: DesktopTheme.scaled(70)
                                         text: Number(equalizerModel.compressorRelease).toFixed(0) + " ms"
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -1897,12 +1897,12 @@ FocusScope {
                                 Row {
                                     width: parent.width
                                     spacing: 8
-                                    DesktopText { text: "Width"; width: 100; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    DesktopText { text: "Width"; width: DesktopTheme.scaled(100); typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
                                     DesktopSlider {
                                         objectName: "equalizerStereoWidthSlider"
                                         accessibleName: "Stereo width"
                                         valueText: Math.round(equalizerModel.stereoWidth * 100) + " percent"
-                                        width: Math.max(120, parent.width - 190)
+                                        width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                         from: 0
                                         to: 2
                                         stepSize: 0.05
@@ -1910,7 +1910,7 @@ FocusScope {
                                         onMoved: function(value) { equalizerModel.setStereoWidth(value) }
                                     }
                                     DesktopText {
-                                        width: 70
+                                        width: DesktopTheme.scaled(70)
                                         text: Number(equalizerModel.stereoWidth).toFixed(2)
                                         typeRole: DesktopTheme.text.bodySm
                                         mono: true
@@ -2285,7 +2285,7 @@ FocusScope {
                                             spacing: 8
                                             DesktopText {
                                                 text: String(modelData.icon ? equalizerModel.profileIconLabels[modelData.icon] || modelData.icon : "...")
-                                                width: 42
+                                                width: DesktopTheme.scaled(42)
                                                 typeRole: DesktopTheme.text.caption
                                                 color: DesktopTheme.color.mutedForeground
                                             }
@@ -2782,7 +2782,7 @@ FocusScope {
                                 objectName: "equalizerVolumeSlider"
                                 accessibleName: "Volume"
                                 valueText: Math.round(root.playback.volume * 100) + " percent"
-                                width: Math.max(120, parent.width - 190)
+                                width: Math.max(120, parent.width - DesktopTheme.scaled(190))
                                 from: 0
                                 to: 1
                                 stepSize: 0.01
@@ -2790,7 +2790,7 @@ FocusScope {
                                 onMoved: function(value) { root.playback.setVolume(value) }
                             }
                             DesktopText {
-                                width: 64
+                                width: DesktopTheme.scaled(64)
                                 text: Math.round(root.playback.volume * 100) + "%"
                                 typeRole: DesktopTheme.text.bodySm
                                 mono: true

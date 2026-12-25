@@ -31,7 +31,7 @@ Rectangle {
     readonly property alias list: list
 
     readonly property real nameWidth: Math.max(140, Math.min(320, root.width * 0.35))
-    readonly property real durationWidth: 90
+    readonly property real durationWidth: DesktopTheme.scaled(90)
     readonly property real axisWidth: Math.max(60, root.width - root.nameWidth - root.durationWidth - 40)
 
     signal activated(var span)
@@ -96,7 +96,7 @@ Rectangle {
         objectName: "spanAxis"
         x: 12 + root.nameWidth + 8
         width: root.axisWidth
-        height: 36
+        height: DesktopTheme.scaled(36)
         clip: true
         contentWidth: root.axisWidth * root.zoom
         boundsBehavior: Flickable.StopAtBounds
@@ -114,7 +114,7 @@ Rectangle {
         }
     }
 
-    Rectangle { id: line; y: 36; width: parent.width; height: 1; color: DesktopTheme.color.border }
+    Rectangle { id: line; y: axis.height; width: parent.width; height: 1; color: DesktopTheme.color.border }
 
     ListView {
         id: list
@@ -195,7 +195,7 @@ Rectangle {
             }
 
             width: list.width
-            height: 34
+            height: DesktopTheme.scaled(34)
 
             Accessible.role: Accessible.TreeItem
             Accessible.name: spanName.text + ", " + rowItem.row.span.durationText

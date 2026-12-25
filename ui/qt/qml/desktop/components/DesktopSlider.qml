@@ -83,7 +83,7 @@ Item {
             width: control.orientation === Qt.Horizontal ? control.availableWidth : 4
             height: control.orientation === Qt.Horizontal ? 4 : control.availableHeight
             radius: 2
-            color: DesktopTheme.color.inputBoundary
+            color: DesktopTheme.color.input
 
             Rectangle {
                 width: control.orientation === Qt.Horizontal

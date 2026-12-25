@@ -162,7 +162,7 @@ Item {
             id: selectionHeader
             x: 12
             width: parent.width - 20
-            height: 28
+            height: DesktopTheme.scaled(28)
 
             DesktopText {
                 anchors.verticalCenter: parent.verticalCenter

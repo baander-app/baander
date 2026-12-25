@@ -284,8 +284,8 @@ FocusScope {
                             readonly property var country: JSON.parse(model.json)
                             readonly property string code: country.code
                             readonly property bool subscribed: country.subscribed
-                            width: 280
-                            height: 112
+                            width: DesktopTheme.scaled(280)
+                            height: DesktopTheme.scaled(112)
                             radius: DesktopTheme.radius.lg
                             color: DesktopTheme.color.card
                             border.width: 1

@@ -21,7 +21,7 @@ FocusScope {
     readonly property alias columns: columns
     readonly property alias list: list
 
-    readonly property int rowHeight: 32
+    readonly property int rowHeight: DesktopTheme.scaled(32)
     /** Fewer than ten rows are left below the shown ones. */
     readonly property bool wantsMore: !songsRead.complete && !songsRead.loading && !songsRead.loadingMore
         && songsRead.moreError.length === 0

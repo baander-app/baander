@@ -18,7 +18,7 @@ Item {
     signal accepted()
     signal textEdited()
 
-    implicitHeight: label.length > 0 ? 66 : 44
+    implicitHeight: fieldBox.y + fieldBox.height + 4
     height: implicitHeight
     width: parent ? parent.width : 0
 

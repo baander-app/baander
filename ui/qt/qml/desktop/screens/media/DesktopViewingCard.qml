@@ -153,7 +153,7 @@ FocusScope {
                 text: root.resumeText
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
-                elide: Text.ElideRight
+                fit: "wrap"
             }
         }
     }

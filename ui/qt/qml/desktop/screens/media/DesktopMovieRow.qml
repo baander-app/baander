@@ -26,7 +26,7 @@ FocusScope {
     signal addToCollectionRequested(var movie)
 
     implicitWidth: 240
-    implicitHeight: 72
+    implicitHeight: DesktopTheme.scaled(72)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem

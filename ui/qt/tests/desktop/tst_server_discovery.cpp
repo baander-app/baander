@@ -251,6 +251,23 @@ private slots:
         QCOMPARE(DesktopSettings(file).contextPanelWidth(), 480);
     }
 
+    void keepsTheTextSizeWithinItsRange()
+    {
+        QTemporaryDir directory;
+        const QString file = directory.filePath(u"desktop.ini"_s);
+        {
+            DesktopSettings settings(file);
+            QCOMPARE(settings.textSize(), 100);
+            QSignalSpy changed(&settings, &DesktopSettings::textSizeChanged);
+            QVERIFY(settings.setTextSize(115));
+            QVERIFY(settings.setTextSize(115));
+            QCOMPARE(changed.size(), 1);
+        }
+        QCOMPARE(DesktopSettings(file).textSize(), 115);
+        QSettings(file, QSettings::IniFormat).setValue(u"textSize"_s, 900);
+        QCOMPARE(DesktopSettings(file).textSize(), 130);
+    }
+
     void keepsTheViewsOfEachAccount()
     {
         QTemporaryDir directory;

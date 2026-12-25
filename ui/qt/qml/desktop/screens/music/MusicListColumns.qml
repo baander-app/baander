@@ -1,4 +1,5 @@
 import QtQuick
+import Baander.DesktopTheme
 
 /** The columns of the song list: which are shown, their order and widths, as this device keeps them for the account. */
 QtObject {
@@ -20,12 +21,12 @@ QtObject {
         { id: "format", label: "Format", width: 80 },
         { id: "createdAt", label: "Date Added", width: 120, sortField: "added" }
     ]
-    readonly property int minimumWidth: 40
-    readonly property int maximumWidth: 600
+    readonly property real minimumWidth: DesktopTheme.scaled(40)
+    readonly property real maximumWidth: DesktopTheme.scaled(600)
 
     property var order: root.all.map(column => column.id)
     property var visibleIds: ["#", "title", "artist", "album", "year", "duration"]
-    /** Pixels by column ID, for the columns whose width was changed. */
+    /** Pixels at the normal text size by column ID, for the columns whose width was changed. */
     property var widths: ({})
 
     /** The shown columns in their order. */
@@ -53,13 +54,13 @@ QtObject {
     }
 
     function widthOf(column) {
-        const width = Number(root.widths[column.id]) || column.width;
+        const width = (Number(root.widths[column.id]) || column.width) * DesktopTheme.textScale;
         return Math.max(root.minimumWidth, Math.min(root.maximumWidth, width));
     }
 
     /** The width below which a column does not shrink while others can. */
     function floorOf(column) {
-        return Math.min(root.widthOf(column), column.id === "#" ? 40 : 60);
+        return Math.min(root.widthOf(column), DesktopTheme.scaled(column.id === "#" ? 40 : 60));
     }
 
     function fit(columns, room) {
@@ -108,6 +109,8 @@ QtObject {
             excess -= given;
         }
         next[id] = Math.max(root.minimumWidth, next[id] - Math.max(0, excess));
-        root.widths = Object.assign({}, root.widths, next);
+        const kept = Object.assign({}, root.widths);
+        for (const column in next) kept[column] = next[column] / DesktopTheme.textScale;
+        root.widths = kept;
     }
 }

@@ -21,7 +21,7 @@ FocusScope {
     Accessible.role: Accessible.PageTabList
 
     implicitWidth: tabRow.implicitWidth
-    implicitHeight: 32
+    implicitHeight: DesktopTheme.scaled(32)
 
     function select(key) {
         if (root.currentKey === key) return

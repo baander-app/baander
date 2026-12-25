@@ -24,7 +24,7 @@ Item {
     /** The gap the dragged row would drop into: 0 is above the first row. */
     property int dropGap: -1
 
-    readonly property int rowHeight: 48
+    readonly property int rowHeight: DesktopTheme.scaled(48)
     readonly property int visibleRows: 8
     readonly property alias count: list.count
     readonly property alias listView: list

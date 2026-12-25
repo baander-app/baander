@@ -18,6 +18,7 @@ class DesktopSettings : public QObject
     Q_OBJECT
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding NOTIFY hardwareDecodingChanged)
     Q_PROPERTY(int contextPanelWidth READ contextPanelWidth NOTIFY contextPanelWidthChanged)
+    Q_PROPERTY(int textSize READ textSize NOTIFY textSizeChanged)
 
 public:
     explicit DesktopSettings(const QString &settingsFile = {}, QObject *parent = nullptr);
@@ -31,6 +32,10 @@ public:
     int contextPanelWidth() const { return contextPanelWidth_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
     Q_INVOKABLE bool setContextPanelWidth(int width);
+    /** The size of the text in percent of its normal size, from 100 to 130. */
+    int textSize() const { return textSize_; }
+    /** False, with the value unchanged, when the settings file cannot be written. */
+    Q_INVOKABLE bool setTextSize(int percent);
     /** What a page of `account` saved under `name`, as JSON text; empty when it saved nothing. */
     Q_INVOKABLE QString viewState(const QString &account, const QString &name) const;
     /** False when the settings file cannot be written. */
@@ -39,6 +44,7 @@ public:
 signals:
     void hardwareDecodingChanged();
     void contextPanelWidthChanged();
+    void textSizeChanged();
 
 private:
     bool save(const QString &key, const QVariant &value);
@@ -46,6 +52,7 @@ private:
     std::unique_ptr<QSettings> settings_;
     bool hardwareDecoding_ = true;
     int contextPanelWidth_ = 0;
+    int textSize_ = 100;
 };
 
 } // namespace baander::desktop

@@ -22,7 +22,7 @@ Item {
 
     signal sortRequested(string field)
 
-    implicitHeight: 32
+    implicitHeight: DesktopTheme.scaled(32)
     height: implicitHeight
 
     Rectangle {
@@ -240,7 +240,7 @@ Item {
                     required property var modelData
                     objectName: "musicListColumnToggle-" + modelData.id
                     width: parent ? parent.width : 192
-                    height: 30
+                    height: DesktopTheme.scaled(30)
                     text: modelData.label
                     checked: root.layout.visibleIds.indexOf(modelData.id) >= 0
                     onToggled: root.layout.toggle(modelData.id)

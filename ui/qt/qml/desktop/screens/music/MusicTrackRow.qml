@@ -57,7 +57,7 @@ FocusScope {
     signal moveUpRequested()
     signal moveDownRequested()
 
-    implicitHeight: root.compact ? (root.subtitle.length > 0 ? 48 : 32) : 52
+    implicitHeight: DesktopTheme.scaled(root.compact ? (root.subtitle.length > 0 ? 48 : 32) : 52)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem

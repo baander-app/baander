@@ -796,7 +796,7 @@ FocusScope {
                                             elide: Text.ElideRight
                                         }
                                         DesktopText {
-                                            Layout.preferredWidth: 110
+                                            Layout.preferredWidth: DesktopTheme.scaled(110)
                                             Layout.alignment: Qt.AlignVCenter
                                             text: fmt.dateTime(failure.failedAt)
                                             typeRole: DesktopTheme.text.caption

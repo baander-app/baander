@@ -124,7 +124,7 @@ Column {
                         readonly property bool active: root.selectedMood === String(option.value)
                         objectName: "settingsMood-" + String(option.value)
                         width: 116
-                        height: 80
+                        height: DesktopTheme.scaled(80)
                         radius: DesktopTheme.radius.md
                         color: active ? DesktopTheme.color.muted : "transparent"
                         border.width: 1

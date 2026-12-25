@@ -292,7 +292,7 @@ FocusScope {
                     id: songHeaderBar
                     objectName: "columnBrowserSongHeader"
                     width: parent.width
-                    height: 32
+                    height: DesktopTheme.scaled(32)
                     color: Qt.rgba(DesktopTheme.color.muted.r, DesktopTheme.color.muted.g,
                                    DesktopTheme.color.muted.b, 0.3)
 
@@ -329,7 +329,7 @@ FocusScope {
                     objectName: "columnBrowserSongTableHeader"
                     anchors.top: songHeaderBar.bottom
                     width: parent.width
-                    height: 30
+                    height: DesktopTheme.scaled(30)
                     color: Qt.rgba(DesktopTheme.color.muted.r, DesktopTheme.color.muted.g,
                                    DesktopTheme.color.muted.b, 0.3)
 
@@ -347,8 +347,8 @@ FocusScope {
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         readonly property real quarterWidth: Math.max(0,
-                            Math.min(Math.round(width * 0.25), Math.floor(Math.max(0, width - 104) / 2)))
-                        readonly property real titleWidth: Math.max(0, width - 40 - 64 - quarterWidth * 2)
+                            Math.min(Math.round(width * 0.25), Math.floor(Math.max(0, width - 40 - DesktopTheme.scaled(64)) / 2)))
+                        readonly property real titleWidth: Math.max(0, width - 40 - DesktopTheme.scaled(64) - quarterWidth * 2)
 
                         DesktopText {
                             width: 40
@@ -397,7 +397,7 @@ FocusScope {
                         }
 
                         DesktopText {
-                            width: 64
+                            width: DesktopTheme.scaled(64)
                             height: songTableHeaderRow.height
                             text: "Time"
                             typeRole: DesktopTheme.text.label

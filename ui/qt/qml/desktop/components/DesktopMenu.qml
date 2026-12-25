@@ -13,10 +13,11 @@ DesktopPopup {
     id: root
     accessibleRole: Accessible.PopupMenu
     property var model: []
-    property int itemHeight: 32
+    property int itemHeight: DesktopTheme.scaled(32)
     readonly property int separatorHeight: 9
-    property int submenuWidth: 200
-    property real baseWidth: 220
+    property int submenuWidth: DesktopTheme.scaled(200)
+    /** The width without an open submenu. */
+    property real baseWidth: DesktopTheme.scaled(220)
     property real baseHeight: 0
     property int submenuIndex: -1
     property var submenuModel: []
@@ -38,7 +39,7 @@ DesktopPopup {
 
     signal triggered(string id)
 
-    width: 220
+    width: root.baseWidth
     padding: 4
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -110,7 +111,6 @@ DesktopPopup {
     }
 
     function showAt(parentX, parentY) {
-        root.baseWidth = root.width > 0 ? root.width : 220;
         root.submenuIndex = -1;
         root.submenuModel = [];
         const content = root.activeWindowContent();

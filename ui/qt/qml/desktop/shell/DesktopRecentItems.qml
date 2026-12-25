@@ -42,7 +42,7 @@ Item {
 
         Item {
             width: parent.width
-            height: 24
+            height: DesktopTheme.scaled(24)
 
             DesktopText {
                 x: 12
@@ -74,7 +74,7 @@ Item {
                 objectName: "sidebarRecent-" + index
                 x: 8
                 width: root.width - 16
-                height: 40
+                height: DesktopTheme.scaled(40)
                 enabled: modelData.path.length > 0
                 activeFocusOnTab: true
 

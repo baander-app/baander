@@ -149,7 +149,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: 72
+                height: DesktopTheme.scaled(72)
 
                 RowLayout {
                     x: 24
@@ -248,7 +248,7 @@ FocusScope {
             DesktopErrorState {
                 visible: !root.loading && root.errorText.length > 0
                 width: parent.width
-                height: parent.height - 74
+                height: parent.height - y
                 title: libraryRead.notFound ? "Library not found" : "Could not load this library"
                 message: root.errorText
                 retryText: libraryRead.notFound ? "Back to Libraries" : "Retry"
@@ -261,7 +261,7 @@ FocusScope {
             DesktopScrollArea {
                 visible: !root.loading && root.errorText.length === 0 && root.library !== null
                 width: parent.width
-                height: parent.height - 74
+                height: parent.height - y
 
                 Column {
                     width: parent.width
@@ -402,7 +402,7 @@ FocusScope {
                                 ]
                                 delegate: Rectangle {
                                     width: (parent.width - 16) / 3
-                                    height: 56
+                                    height: DesktopTheme.scaled(56)
                                     radius: DesktopTheme.radius.md
                                     color: DesktopTheme.color.card
                                     border.color: DesktopTheme.color.border
@@ -440,7 +440,7 @@ FocusScope {
                                 ]
                                 delegate: Rectangle {
                                     width: (parent.width - 16) / 3
-                                    height: 56
+                                    height: DesktopTheme.scaled(56)
                                     radius: DesktopTheme.radius.md
                                     color: DesktopTheme.color.card
                                     border.color: DesktopTheme.color.border

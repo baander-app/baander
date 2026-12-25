@@ -163,7 +163,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 120
                 Layout.maximumWidth: 220
-                height: 34
+                height: DesktopTheme.scaled(34)
 
                 DesktopSwitch {
                     id: booleanSwitch

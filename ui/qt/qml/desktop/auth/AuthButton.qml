@@ -10,8 +10,8 @@ Rectangle {
     property alias mouseArea: mouse
     signal clicked()
 
-    implicitHeight: 40
-    height: 40
+    implicitHeight: DesktopTheme.scaled(40)
+    height: DesktopTheme.scaled(40)
     width: parent ? parent.width : 160
     radius: 8
     color: primary ? (mouse.pressed ? DesktopTheme.color.primaryPressed : mouse.containsMouse ? DesktopTheme.color.primaryHover : DesktopTheme.color.primary)

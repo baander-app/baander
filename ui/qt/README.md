@@ -615,8 +615,15 @@ and `accent` holds the accent palette. `text` roles keep the CSS pixel sizes (15
 11 px dense floor), `space` and `radius` are the web pixel values (4–64 px and 6–26 px), `duration` is in
 milliseconds, and `focus` is the 2 px ring with a 2 px offset. `font` keeps Geist and Geist Mono with the 400–700
 weight tokens (`weightRegular`, `weightMedium`, `weightSemiBold`, `weightBold`), every `TextRole` records `mono` for
-the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 1024 × 680 minimum, 224 px
+the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 800 × 680 minimum, 224 px
 sidebar (56 px collapsed), 360 px context panel and 92 px now-playing bar.
+
+`Baander.DesktopTheme` follows the accessibility settings that Qt reads from the desktop. With `reducedMotion` every
+`duration` is 0, `DesktopSkeleton` holds still and `DesktopSpinner` fades instead of turning. With `highContrast` each
+mood draws its muted text, borders and field outlines nearer to the text color. `textScale` is the text size chosen in
+the settings, from 1 to 1.3: the `text` roles scale with it, and `scaled(size)` gives the size of a box around text,
+such as a row's height or the width of a time. A fixed size of such a box goes through `scaled`; pictures, icon buttons and
+panels keep theirs. The font resolution of the desktop needs no code here, since Qt enlarges the whole window by it.
 
 ### Typography
 
@@ -684,7 +691,7 @@ Desktop screens use `DesktopTheme` tokens for every color and `DesktopIcon.tone`
 compositing derives alpha from a token's components (`Qt.rgba(DesktopTheme.color.x.r, ..., alpha)`). `DesktopMenu`,
 `DesktopTooltip` and `DesktopComboBox` clamp their popups to the window content item, and `DesktopTabs` scrolls
 horizontally when tabs exceed the strip width. Filter bars and headers wrap with `Flow` or layouts instead of
-fixed-width rows, and cards size from their text so multiple caption lines stay visible at the 1024 × 680 minimum.
+fixed-width rows, and cards size from their text so multiple caption lines stay visible at the 800 × 680 minimum.
 
 `ui/qt/scripts/check-layout-colors.mjs` fails on raw desktop QML color literals and explicit heights on wrapped
 `DesktopText`; it runs as `tst_layout_color_audit` and its self-test as `tst_layout_color_audit_self`. Run it
@@ -833,8 +840,11 @@ publicId)` leaves the panel as it is, as opening an item's page does.
 mark that item with an accent on their left edge; the title of a movie, album or artist, or Return or Space, opens its
 page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
 Dragging the panel's left edge, or Left and Right with the focus on it, sets its width between 240 and 600 px, which
-`DesktopSettings` keeps. In a window narrower than 1100 px the panel closes, and opening it there lays it over the page
-without changing the saved layout. Escape closes the panel while it has focus or covers the page.
+`DesktopSettings` keeps. A window is narrow below 1100 px (`layout.narrowWidth`), or proportionally more with larger
+text. In it the panel closes, and opening it lays it over the page without changing the saved layout; the sidebar becomes the
+icon rail, and opening it there lasts until the window is wide again. Escape closes the panel while it has focus or
+covers the page. Below 960 px, again more with larger text, the now-playing bar leaves out the queue and lyrics buttons, and the button for the panel
+stands for them.
 The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,
 context-panel and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
 It shows "Reconnecting…" in place of the position while the engine recovers a track, and the engine's error in place
@@ -1078,8 +1088,9 @@ QR code the client core makes), the passkey list with deletion after the same st
 personal OAuth connection management, sidebar configuration editing and application per media type, and a
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
 goes to the page it is about.
-"Desktop app" holds the settings of this installation (`DesktopSettings`, in `desktop.ini`): hardware decoding
-off makes mpv decode on the CPU from the next video on. TV mode always decodes in hardware when it can.
+`DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size under "Appearance", and
+hardware decoding under "Desktop app". With it off, mpv decodes on the CPU from the next video on. TV mode always
+decodes in hardware when it can.
 The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
 the web app, and an account without a password sets up two-factor sign-in there too, since this client cannot ask

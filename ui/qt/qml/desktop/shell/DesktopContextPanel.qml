@@ -94,7 +94,7 @@ Rectangle {
 
         Item {
             width: parent.width
-            height: 40
+            height: DesktopTheme.scaled(40)
 
             DesktopText {
                 anchors.left: parent.left

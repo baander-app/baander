@@ -1,4 +1,5 @@
 import QtQuick
+import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
@@ -28,7 +29,7 @@ Item {
      * They carry no icon: the menu already has the three the design language allows.
      */
     property var extraEntries: []
-    property int submenuWidth: 200
+    property int submenuWidth: DesktopTheme.scaled(200)
 
     /** Reads whether a movie is a favorite from the start, and not only once the menu has been opened. */
     property bool showsFavorite: false
@@ -218,7 +219,6 @@ Item {
         id: menuPopup
         objectName: "videoMenu"
         accessibleName: root.title
-        width: 220
         submenuWidth: root.submenuWidth
         model: root.entries
         onTriggered: function(id) { root.trigger(id); }

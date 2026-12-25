@@ -844,6 +844,56 @@ TestCase {
         compare(shell.contextPanelOpen, true);
     }
 
+    function test_the_player_bar_fits_the_smallest_window_data() {
+        return [{ tag: "normal text", scale: 1 }, { tag: "larger text", scale: 1.3 }];
+    }
+
+    function test_the_player_bar_fits_the_smallest_window(row) {
+        DesktopTheme.textScale = row.scale;
+        const f = createShell({});
+        f.host.width = DesktopTheme.layout.windowMinWidth;
+        const bar = f.shell.nowPlayingBar;
+        verify(!bar.queueButton.visible && !bar.lyricsButton.visible);
+        for (const control of [bar.previousButton, bar.titleText, bar.durationLabel, bar.volumeButton, bar.contextButton, bar.fullscreenButton]) {
+            const place = () => control.mapToItem(bar, 0, 0);
+            tryVerify(() => control.visible && place().x >= 0 && place().x + control.width <= bar.width, 1000, control.objectName);
+        }
+        verify(bar.progressSlider.width >= 60);
+        // The button for the panel stands for the hidden ones.
+        f.shell.contextPanel.activeTab = "queue";
+        bar.contextButton.activate();
+        compare(f.shell.contextPanelOpen, true);
+        verify(bar.contextButton.checked);
+        DesktopTheme.textScale = 1;
+    }
+
+    function test_a_narrow_window_starts_with_the_sidebar_as_an_icon_rail() {
+        const f = createShell({});
+        const sidebar = f.shell.sidebar;
+        compare(sidebar.collapsed, false);
+        f.host.width = 1024;
+        compare(sidebar.collapsed, true);
+        // It still opens, and the choice lasts only as long as the window is narrow.
+        f.shell.toggleSidebar();
+        compare(sidebar.collapsed, false);
+        f.host.width = 1440;
+        compare(sidebar.collapsed, false);
+
+        f.shell.toggleSidebar();
+        f.host.width = 1024;
+        f.shell.toggleSidebar();
+        compare(sidebar.collapsed, false);
+        f.host.width = 1440;
+        compare(sidebar.collapsed, true);
+    }
+
+    function test_a_window_that_opens_narrow_has_the_icon_rail_until_it_is_wide() {
+        const f = createShell({ width: 1024 });
+        compare(f.shell.sidebar.collapsed, true);
+        f.host.width = 1440;
+        compare(f.shell.sidebar.collapsed, false);
+    }
+
     // ---- sidebar ----
 
     function test_the_sidebar_lists_recent_items_per_media_type() {
