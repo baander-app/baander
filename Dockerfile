@@ -851,10 +851,14 @@ USER www-data
 # until runtime configuration is available instead of warming a build-time kernel.
 # A separate dump runs the Runtime plugin's autoload hook without post-install
 # auto-scripts, so bin/console still receives vendor/autoload_runtime.php.
-RUN COMPOSER_MEMORY_LIMIT=-1 composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts && \
-    COMPOSER_MEMORY_LIMIT=-1 composer dump-autoload --no-dev --optimize --no-interaction && \
-    COMPOSER_MEMORY_LIMIT=-1 composer --working-dir=scripts install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts --no-plugins && \
-    rm -rf /home/www-data/.cache/composer packages/baander-dev-* packages/baander-*/tests tests/Support/Tooling tests/Tooling scripts/tests
+# The tree above changes with every revision, so this layer is rarely reused. The packages come
+# from a build cache: GitHub answers 429 to a host that downloads all of them for each build.
+RUN --mount=type=cache,id=baander-composer-production,target=/var/cache/composer,mode=0777 \
+    export COMPOSER_CACHE_DIR=/var/cache/composer COMPOSER_MEMORY_LIMIT=-1 && \
+    composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts && \
+    composer dump-autoload --no-dev --optimize --no-interaction && \
+    composer --working-dir=scripts install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts --no-plugins && \
+    rm -rf packages/baander-dev-* packages/baander-*/tests tests/Support/Tooling tests/Tooling scripts/tests
 
 # The application build identity: a content hash of the application tree, which the worker
 # image inherits unchanged. A deployment compiles its container once per start into a shared
@@ -928,7 +932,9 @@ COPY --chown=www-data:www-data .env.example ${APP_HOME}/.env
 # PHPUnit's isolated child processes read PHP ini rather than the parent's -d flags.
 # Give them the same memory ceiling as the sharded runner, and leave writable
 # cache and coverage directories for the unprivileged test process.
-RUN COMPOSER_MEMORY_LIMIT=-1 composer install --optimize-autoloader --no-interaction --no-progress \
+RUN --mount=type=cache,id=baander-composer-ci,target=/var/cache/composer,mode=0777 \
+    export COMPOSER_CACHE_DIR=/var/cache/composer COMPOSER_MEMORY_LIMIT=-1 \
+    && composer install --optimize-autoloader --no-interaction --no-progress \
     && composer tooling:autoload \
     && mkdir -p ${APP_HOME}/coverage \
     && printf 'memory_limit=512M\n' > /usr/local/etc/php/conf.d/zzzz-baander-ci-memory.ini \
@@ -953,7 +959,9 @@ RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
 COPY --chown=www-data:www-data . ${APP_HOME}/
 COPY --chown=www-data:www-data .env.example ${APP_HOME}/.env
 USER www-data
-RUN COMPOSER_MEMORY_LIMIT=-1 composer install --optimize-autoloader --no-interaction --no-progress --no-scripts && \
+RUN --mount=type=cache,id=baander-composer-dev,target=/var/cache/composer,mode=0777 \
+    export COMPOSER_CACHE_DIR=/var/cache/composer COMPOSER_MEMORY_LIMIT=-1 && \
+    composer install --optimize-autoloader --no-interaction --no-progress --no-scripts && \
     composer dump-autoload --optimize --no-interaction && \
     composer tooling:autoload
 
