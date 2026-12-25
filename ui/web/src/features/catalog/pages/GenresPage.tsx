@@ -84,13 +84,18 @@ const EmptyIcon = styled.svg`
   color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
 `
 
+const ErrorText = styled.p`
+  ${textRole('body')}
+  color: var(--color-destructive);
+`
+
 const EmptyTitle = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
 `
 
 export function GenresPage() {
-  const { data, isPending: isLoading, refetch } = useGetGenreIndex()
+  const { data, isPending: isLoading, isLoadingError, refetch } = useGetGenreIndex()
   const navigate = useNavigate()
   const items = data?.data as Record<string, unknown>[] | undefined
   const isAdmin = useAuthStore((s) => s.user?.roles?.includes('ROLE_ADMIN') ?? false)
@@ -109,7 +114,14 @@ export function GenresPage() {
       </PageHeader>
 
       <ContentArea>
-        {isLoading ? (
+        {isLoadingError ? (
+          <EmptyContainer role="alert">
+            <ErrorText>Failed to load genres</ErrorText>
+            <Button variant="ghost" size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
+          </EmptyContainer>
+        ) : isLoading ? (
           <ResponsiveGrid>
             {Array.from({ length: 8 }).map((_, i) => (
               <LoadingCard key={i}>

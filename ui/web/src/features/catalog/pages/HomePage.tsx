@@ -218,6 +218,11 @@ const EmptyContainer = styled.div`
   padding: 5rem 0;
 `
 
+const ErrorText = styled.p`
+  ${textRole('body')}
+  color: var(--color-destructive);
+`
+
 const EmptyText = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
@@ -412,10 +417,15 @@ function albumsOf(answer: unknown): AlbumSummary[] {
 }
 
 export function HomePage() {
-  const { data: albumData, isPending: albumsLoading } = useGetAlbumIndex({ page: 1, limit: 16 })
-  const { data: addedData, isPending: addedLoading } = useGetAlbumIndex({ page: 1, limit: 8, sort: 'added', order: 'desc' })
-  const { data: activityData, isPending: activityLoading } = useGetActivityHistory({ limit: 10 })
-  const { data: playlistData, isPending: playlistsLoading } = usePlaylistIndex()
+  const albumIndex = useGetAlbumIndex({ page: 1, limit: 16 })
+  const addedIndex = useGetAlbumIndex({ page: 1, limit: 8, sort: 'added', order: 'desc' })
+  const activity = useGetActivityHistory({ limit: 10 })
+  const playlistIndex = usePlaylistIndex()
+  const { data: albumData, isPending: albumsLoading } = albumIndex
+  const { data: addedData, isPending: addedLoading } = addedIndex
+  const { data: activityData, isPending: activityLoading } = activity
+  const { data: playlistData, isPending: playlistsLoading } = playlistIndex
+  const failed = [albumIndex, addedIndex, activity, playlistIndex].filter((query) => query.isLoadingError)
 
   const allAlbums = useMemo(() => albumsOf(albumData), [albumData])
   const recentlyAdded = useMemo(() => albumsOf(addedData), [addedData])
@@ -444,6 +454,13 @@ export function HomePage() {
             <SectionSkeleton />
             <SectionSkeleton />
           </SectionsContainer>
+        ) : !hasContent && failed.length > 0 ? (
+          <EmptyContainer role="alert">
+            <ErrorText>Failed to load your library</ErrorText>
+            <Button variant="ghost" size="sm" onClick={() => failed.forEach((query) => query.refetch())}>
+              Retry
+            </Button>
+          </EmptyContainer>
         ) : !hasContent ? (
           <EmptyHomeState />
         ) : (
