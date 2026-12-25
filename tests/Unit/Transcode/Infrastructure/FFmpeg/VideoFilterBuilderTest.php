@@ -190,7 +190,7 @@ final class VideoFilterBuilderTest extends TestCase
 
         $this->assertSame(
             'hwdownload,format=p010le,'
-            . 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
+            . 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
             . 'hwupload_cuda',
             $builder->build(),
         );
@@ -208,7 +208,7 @@ final class VideoFilterBuilderTest extends TestCase
 
     public function testNonNvencTonemapStringsArePinned(): void
     {
-        $toneMap = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
+        $toneMap = 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
         $expected = [
             'none' => $toneMap . ',format=yuv420p',
             'vaapi' => 'hwdownload,format=p010le,' . $toneMap . ',format=yuv420p,format=nv12,hwupload',
@@ -246,7 +246,7 @@ final class VideoFilterBuilderTest extends TestCase
 
     public function testATonemapThatDeletesHdrMetadataDeletesItAfterTheSoftwareToneMapBeforeAnyUpload(): void
     {
-        $toneMap = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
+        $toneMap = 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
         $deletion = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
         $yuv420p = $toneMap . ',format=yuv420p,' . $deletion;
         $nv12 = 'hwdownload,format=p010le,' . $toneMap . ',format=yuv420p,format=nv12,' . $deletion . ',hwupload';

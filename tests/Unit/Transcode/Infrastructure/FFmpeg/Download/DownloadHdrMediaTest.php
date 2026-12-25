@@ -56,6 +56,17 @@ final class DownloadHdrMediaTest extends TestCase
         self::assertSame([], array_column($stream['side_data_list'] ?? [], 'side_data_type'));
     }
 
+    public function testAnHdrSourceWhoseColoursOnlyItsContainerNamesKeepsThemOrIsToneMapped(): void
+    {
+        $source = self::withoutStreamColours($this->source(640, 360, 'smpte2084'), $this->work . '/container.mp4');
+
+        $hdr = self::probe($this->download($source, bitDepth: 10, hdr: true))['streams'][0];
+        self::assertSame(['bt2020', 'smpte2084', 'bt2020nc'], [$hdr['color_primaries'] ?? null, $hdr['color_transfer'] ?? null, $hdr['color_space'] ?? null]);
+
+        $sdr = self::probe($this->download($source, bitDepth: 8, hdr: false))['streams'][0];
+        self::assertSame(['bt709', 'bt709', 'bt709'], [$sdr['color_primaries'], $sdr['color_transfer'], $sdr['color_space']]);
+    }
+
     private function download(string $source, int $bitDepth, bool $hdr, ?QualityTier $tier = null): string
     {
         $video = $this->video($source, 'libx265', $bitDepth, $hdr, $tier);

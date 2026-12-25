@@ -238,7 +238,7 @@ The FFmpeg classes build commands and read their results. `ProcessExecutor` send
 | `FFmpegArguments`, `FFprobeArguments` | Literal argument lists for encodes, subtitle extraction and probes. `FFmpegArguments::inputClause()` writes every input: a format whitelist and `-protocol_whitelist file` before `-i`, chosen by `FFmpegInputKind` |
 | `FFmpegAdapter` | `FFmpegPortInterface`: probing, loudness analysis, audio-only init and media segment encodes, and subtitle extraction |
 | `FFprobeAdapter` | Audio and video probing (duration, codecs, resolution) |
-| `VideoFilterBuilder`, `AudioFilterBuilder` | Scaling, tone mapping, loudness normalization and downmix filters from a probe result |
+| `VideoFilterBuilder`, `AudioFilterBuilder` | Scaling, tone mapping, loudness normalization and downmix filters from a probe result. A chain that tone-maps an HDR source, or keeps its HDR in a download, first states the source's colours on its frames: a decoded frame lacks those that only the container names, and FFmpeg's `zscale` refuses it then |
 | `HardwareCapabilitiesProber` | Qualifies the configured accelerator's HEVC encoder at worker start, or its H.264 encoder when the HEVC one fails: a test clip encoded with the stream's codec flags, rate control and DASH muxing must decode in software without errors to its source's frames. Without a configured accelerator, the software encoder qualifies by the same round trip, and startup stops with `SoftwareEncoderUnavailable` when it fails |
 | `ProcessExecutor` | Sends each command through the native execution client in admitted workers and runs it locally only in standalone tools |
 

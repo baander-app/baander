@@ -108,6 +108,16 @@ final class VmafScorerMediaTest extends TestCase
         self::assertSame(ScoreBasis::SdrApproximation, VmafScorer::basis($video));
     }
 
+    public function testASourceWhoseColoursOnlyItsContainerNamesScoresLikeOneWhoseStreamNamesThem(): void
+    {
+        $tagged = $this->hdrSource();
+        $score = fn (string $path): float => self::mean(
+            new VmafScorer()->score(self::keptHdr($path), new Chunk(0, 0, self::FRAMES, 2_000_000), $tagged, VmafModel::Desktop, self::lavapipe()) ?? self::fail('The scorer stopped.'),
+        );
+
+        self::assertGreaterThanOrEqual($score($tagged) - 0.1, $score(self::withoutStreamColours($tagged, $this->work . '/container.mp4')));
+    }
+
     /**
      * The clip's eight frames are one still picture, which VMAF's motion feature caps below 99 even
      * for a copy scored against itself; that copy's score is the bar.

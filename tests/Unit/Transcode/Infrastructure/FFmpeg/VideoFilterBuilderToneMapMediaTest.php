@@ -49,6 +49,26 @@ final class VideoFilterBuilderToneMapMediaTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{string, string}> a transfer, and the colours a stream leaves out */
+    public static function missingColours(): iterable
+    {
+        yield 'PQ named by the container only' => ['smpte2084', 'color_primaries=unknown:color_trc=unknown:colorspace=unknown'];
+        yield 'HLG named by the container only' => ['arib-std-b67', 'color_primaries=unknown:color_trc=unknown:colorspace=unknown'];
+        yield 'a stream that names no matrix' => ['smpte2084', 'colorspace=unknown'];
+        yield 'a stream that names no primaries' => ['smpte2084', 'color_primaries=unknown'];
+    }
+
+    #[DataProvider('missingColours')]
+    public function testAnHdrPictureWhoseFramesLackColoursIsMappedLikeOneThatNamesThem(string $transfer, string $missing): void
+    {
+        $stream = ['codec_type' => 'video', 'width' => 256, 'height' => 144, 'pix_fmt' => 'yuv420p10le', 'color_transfer' => $transfer];
+        $toneMap = VideoFilterBuilder::create()
+            ->tonemap(VideoProbeResult::fromProbeOutput(['streams' => [$stream]]), ToneMapMethod::Hable, ColorSpace::bt709())
+            ->build();
+
+        self::assertSame(self::pictureHash($toneMap, $transfer), self::pictureHash('setparams=' . $missing . ',' . $toneMap, $transfer));
+    }
+
     /** The MD5 of every frame of one second of testsrc2, tagged as a 10-bit BT.2020 picture, filtered and repacked as NV12. */
     private static function pictureHash(string $filters, string $transfer): string
     {

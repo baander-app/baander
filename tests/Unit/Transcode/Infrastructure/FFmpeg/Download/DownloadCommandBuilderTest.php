@@ -41,7 +41,7 @@ final class DownloadCommandBuilderTest extends TestCase
 
         self::assertSame([
             ...self::OPENING, ...self::SOURCE,
-            '-vf', 'scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p10le,' . self::TIMING,
+            '-vf', 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p10le,' . self::TIMING,
             '-frames:v', '2880',
             '-c:v', 'libx265', '-profile:v', 'main10', '-tag:v', 'hvc1',
             '-x265-params', 'log-level=error:info=0:open-gop=0:level-idc=4.0:high-tier=0:pools=1', '-dolbyvision', '0',
@@ -66,7 +66,7 @@ final class DownloadCommandBuilderTest extends TestCase
         self::assertSame([
             ...self::OPENING, ...self::SOURCE,
             '-vf', 'scale=1920:1080:flags=lanczos,setsar=1,'
-                . 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
+                . 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
                 . 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL,'
                 . 'format=yuv420p,' . self::TIMING,
             '-frames:v', '2880',

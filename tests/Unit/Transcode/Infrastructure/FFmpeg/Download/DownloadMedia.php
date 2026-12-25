@@ -64,6 +64,17 @@ trait DownloadMedia
         new Filesystem()->remove($this->work);
     }
 
+    /** A copy of a BT.2020 PQ film whose stream names no colours; the container still does. */
+    private static function withoutStreamColours(string $film, string $copy): string
+    {
+        self::ffmpeg([
+            '-i', $film, '-c', 'copy', '-bsf:v', 'hevc_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2',
+            '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-tag:v', 'hvc1', $copy,
+        ]);
+
+        return $copy;
+    }
+
     /** @param list<string> $arguments */
     private static function ffmpeg(array $arguments): void
     {

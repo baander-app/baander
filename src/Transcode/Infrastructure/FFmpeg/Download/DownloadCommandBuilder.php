@@ -170,7 +170,7 @@ final readonly class DownloadCommandBuilder
     {
         $probe = $video->probe;
         $vaapi = $uploads && $video->encoder->accelerator === HardwareAccelerator::Vaapi;
-        $filters = $probe->isInterlaced ? [self::DEINTERLACE] : [];
+        $filters = [...self::hdrColours($video), ...($probe->isInterlaced ? [self::DEINTERLACE] : [])];
         if ($video->libplacebo !== null) {
             return [...$filters, ...self::libplaceboFilters($video, $vaapi)];
         }
@@ -211,6 +211,21 @@ final readonly class DownloadCommandBuilder
             ...($video->hdr ? [] : [VideoFilterBuilder::HDR_METADATA_DELETION]),
             ...($vaapi ? [LibplaceboChain::VAAPI_UPLOAD] : []),
         ];
+    }
+
+    /**
+     * The colours of an HDR source that no software tone map states. libplacebo takes a profile 5
+     * picture's from its RPU.
+     *
+     * @return list<string>
+     */
+    public static function hdrColours(DownloadVideo $video): array
+    {
+        $colours = $video->probe->colorSpace;
+
+        return $colours?->isHdr() !== true || $video->picture->profile5() || ($video->libplacebo === null && !$video->hdr)
+            ? []
+            : [VideoFilterBuilder::hdrColours($colours)];
     }
 
     /**

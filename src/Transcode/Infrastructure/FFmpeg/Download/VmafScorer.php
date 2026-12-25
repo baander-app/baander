@@ -106,6 +106,7 @@ final readonly class VmafScorer
         $frame = self::frame($video, $model);
         $source = [
             $inputs->videoFilters,
+            ...DownloadCommandBuilder::hdrColours($video),
             $video->probe->isInterlaced ? DownloadCommandBuilder::DEINTERLACE : '',
             sprintf('trim=end_frame=%d', $sample->frames),
         ];

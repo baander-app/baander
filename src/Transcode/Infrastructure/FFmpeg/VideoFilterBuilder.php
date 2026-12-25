@@ -97,14 +97,7 @@ final class VideoFilterBuilder
             HardwareAccelerator::Nvenc => [self::surfaceFormat($probe), null, 'hwupload_cuda'],
             HardwareAccelerator::Vaapi, HardwareAccelerator::Qsv, HardwareAccelerator::Amf => [self::surfaceFormat($probe), 'nv12', 'hwupload'],
         };
-        $target = $targetSpace ?? ColorSpace::bt709();
-        $chain = sprintf(
-            'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
-            $target->primaries,
-            $method->ffmpegParam(),
-            $target->transfer,
-            $target->matrix,
-        );
+        $chain = self::softwareToneMap($method, $probe->colorSpace, $targetSpace ?? ColorSpace::bt709());
         if ($repack !== null) {
             $chain .= ',format=' . $repack;
         }
@@ -121,6 +114,33 @@ final class VideoFilterBuilder
         }
 
         return $this;
+    }
+
+    /** The filters that map an HDR picture in memory to a planar 4:2:0 one of the target colours. */
+    public static function softwareToneMap(ToneMapMethod $method, ColorSpace $source, ColorSpace $target): string
+    {
+        return self::hdrColours($source) . sprintf(
+            ',zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=%s,%s,zscale=t=%s:m=%s:r=tv,format=yuv420p',
+            $target->primaries,
+            $method->ffmpegParam(),
+            $target->transfer,
+            $target->matrix,
+        );
+    }
+
+    /**
+     * The filter that states an HDR source's colours on its frames. A frame carries the colours its
+     * stream names, not those only the container does, and zscale refuses one that lacks any of the three,
+     * while libplacebo and an encoder take it for SDR. Without a name an HDR picture is BT.2020.
+     */
+    public static function hdrColours(ColorSpace $source): string
+    {
+        return sprintf(
+            'setparams=color_primaries=%s:color_trc=%s:colorspace=%s',
+            in_array($source->primaries, ['smpte431', 'smpte432'], true) ? $source->primaries : 'bt2020',
+            in_array($source->transfer, ['arib-std-b67', 'hlg'], true) ? 'arib-std-b67' : 'smpte2084',
+            in_array($source->matrix, ['bt2020c', 'ictcp', 'gbr'], true) ? $source->matrix : 'bt2020nc',
+        );
     }
 
     /**
