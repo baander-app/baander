@@ -330,12 +330,13 @@ TestCase {
     function test_the_column_browser_is_used_from_the_keyboard_and_left_again() {
         const rows = (key, names) => names.map((name, index) => ({ publicId: key + index, name: name, title: name, slug: key + index, available: true }));
         const pages = { current_page: 1, last_page: 1 };
-        const page = openSongs(createApi({
+        const api = createApi({
             "GET /api/genres/": ok(envelope(rows("g", ["Jazz", "Rock"]))),
             "GET /api/artists/": ok(envelope(rows("r", ["Ada", "Bo"]), pages)),
             "GET /api/albums/": ok(envelope(rows("a", ["Early", "Late"]), pages)),
             "GET /api/songs/": ok(envelope(rows("s", ["One", "Two", "Three"]), { next_cursor: null, has_next_page: false, total: 3 }))
-        }));
+        });
+        const page = openSongs(api);
         const browser = page.columnBrowser;
         const heard = () => reader.read(testCase.Window.window.activeFocusItem);
         page.focusInitial();
@@ -346,9 +347,15 @@ TestCase {
         compare(heard().name, "Jazz");
         compare(heard().role, "ListItem");
         verify(heard().states.indexOf("selected") >= 0);
+        // A list takes focus once it has laid out its rows, a frame after their answer arrived.
+        const filled = () => [browser.artistColumn.listView, browser.albumColumn.listView, browser.songsList]
+            .every(list => list.visible && list.itemAtIndex(0) !== null) && browser.songsList.activeFocusOnTab;
+        asked(api, "/api/songs/", query => query.genres === "g0");
+        tryVerify(filled);
         keyClick(Qt.Key_Home);
         compare(browser.selectedGenreId, "");
-        tryVerify(() => browser.artistColumn.listView.visible && browser.albumColumn.listView.visible && browser.songsList.visible);
+        asked(api, "/api/songs/", query => query.genres === undefined);
+        tryVerify(filled);
 
         const stops = [browser.artistColumn, browser.albumColumn, browser.handle, browser.songsList];
         for (const stop of stops) {
