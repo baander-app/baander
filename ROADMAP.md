@@ -110,9 +110,10 @@ Seen before and not reproduced:
 - `backend-shard (1, ordinary)` ran into its 90-minute limit (exit 124) in runs
   51514609929 and 51647763155. Both logs stop 43 tests short of the end, and of the four
   files with 43 tests only `DownloadSubtitleMediaTest` starts FFmpeg, whose encodes may
-  take four hours. The file did not hang in 28 local runs with four CPUs per container.
-  A lane that times out keeps each process's current test and the container's processes
-  since.
+  take four hours. A likely cause, not proven: FFmpeg 8.1 waits forever when a subtitle
+  stream ends before its filter graph is configured. A command of that kind hung in 10 of
+  40 runs on 8.1 and in 0 of 40 on 8.1.4, which the images use now. A lane that times out
+  keeps each process's current test and the container's processes.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
 - The media ownership drill's "Timed out waiting for native pause to commit" in
@@ -771,10 +772,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **Turnkey Compose.** The Compose file and the one-command installer have run with
   local images only
   ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).
-  Open: pull the published images (the catalog FFmpeg digest and the Forgejo FFmpeg tag
-  still lack `libvvenc`); fetch `install.sh` and the Compose file over the network;
-  build and run the ARM64 images; exercise the hardware options through the turnkey
-  environment; sign in with a browser; run an upgrade, a backup and a restore.
+  Open: pull the published images (the Forgejo FFmpeg tag still lacks `libvvenc`); fetch
+  `install.sh` and the Compose file over the network; build and run the ARM64 images;
+  exercise the hardware options through the turnkey environment; sign in with a browser;
+  run an upgrade, a backup and a restore.
 
 ## Native Qt client
 
@@ -986,10 +987,10 @@ stays open for its hardware checks. Open:
 
 ## Dependencies
 
-- The published FFmpeg and Forgejo runner images still have the Debian base of before
-  2026-12-24. Their workflows build them again after a change to their Dockerfiles; the
-  digest in `tooling-defaults.json` and the runner's tag in the workflows then need an
-  update. The online full dependency check has not run since the update of 2026-12-24.
+- The published Forgejo runner image still has the Debian base of before 2026-12-24. Its
+  workflow builds it again after a change to its Dockerfile; the runner's tag in the
+  workflows then needs an update. The online full dependency check has not run since the
+  update of 2026-12-24.
 - The upgrade checker reports seven Swoole fork findings and one Redis limiter
   evidence gap; review the fork and the Composer reading in
   [the inventory](packages/swoole-bundle/upstream-review.json). Unconfigured-session

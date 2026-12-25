@@ -895,7 +895,7 @@ $runner = new ProcessRunner();',
             'path' => 'packages/baander-configuration/tests/ImageCatalogTest.php',
             'rule' => 'default-image',
             'anchor' => '        self::assertSame(\'mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f\', $images->role(\'browser\')->reference);
-        self::assertSame(\'ghcr.io/baander-app/ffmpeg-baander-static@sha256:08d98e4ff7a1dd249b7280946091edcb8907051b8ae30c0555704b07395101e3\', $images->role(\'ffmpeg\')->reference);',
+        self::assertSame(\'ghcr.io/baander-app/ffmpeg-baander-static@sha256:7fec8949223edf86d46fea6cac883fe7a4a4359717d601f269889b4da6d7a91e\', $images->role(\'ffmpeg\')->reference);',
             'count' => 1,
             'reason' => 'Independent catalog or image-selection assertion checks the documented default.',
         ],

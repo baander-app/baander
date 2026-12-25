@@ -48,8 +48,8 @@ final class StreamBurnInFilters
      * covers the picture; another one, such as a Blu-ray canvas over a film cropped to its picture, is
      * fitted whole into it at its own shape and centred.
      *
-     * The picture is the first input the graph names: FFmpeg 8.1 now and then waits forever on a graph
-     * that names a subtitle stream first.
+     * The picture is the first input the graph names: FFmpeg before 8.1.4 now and then waits forever on
+     * a graph that names a subtitle stream first.
      *
      * @param string $video the video stream's label
      * @param string $image the image stream's label
