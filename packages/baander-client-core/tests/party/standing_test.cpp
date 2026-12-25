@@ -150,6 +150,7 @@ TEST_CASE("the preview of a party tells a person where they stand")
         return preview["message"].string();
     };
     CHECK(told(R"({"status": "invited"})") == "You are invited. Join to play along from where the party is now.");
+    CHECK(told(R"({"status": "invited", "invitation": "declined"})") == "You declined this invitation. You can still join while the party runs.");
     CHECK(told(R"({"status": "can_ask"})") == "Ask the host to let you in.");
     CHECK(told(R"({"status": "requested", "hostDisplayName": "Anna"})") == "Waiting for Anna…");
     CHECK(told(R"({"status": "requested", "hostDisplayName": null})") == "Waiting for the host…");
@@ -172,6 +173,38 @@ TEST_CASE("the preview of a party tells a person where they stand")
     Json invitation = json(R"({"kind": "jam", "hostDisplayName": null})");
     describePartyInvitation(invitation);
     CHECK(invitation["hostLine"] == Json("Nobody hosts it right now"));
+}
+
+TEST_CASE("only an invitation without an answer can be declined")
+{
+    const auto mayDecline = [](const char *text) {
+        Json preview = json(text);
+        describePartyPreview(preview);
+        return preview["mayDecline"];
+    };
+    CHECK(mayDecline(R"({"status": "invited", "invitation": "open"})") == Json(true));
+    CHECK(mayDecline(R"({"status": "invited", "invitation": "declined"})") == Json(false));
+    // The party's room remembers this person, who has no invitation.
+    CHECK(mayDecline(R"({"status": "invited", "invitation": null})") == Json(false));
+    CHECK(mayDecline(R"({"status": "member", "invitation": "open"})") == Json(false));
+}
+
+TEST_CASE("a host sees who declined an invitation")
+{
+    Json declined = json(R"({"userId": "dee", "declinedAt": "2026-12-25T18:00:00+00:00"})");
+    describeSentInvitation(declined);
+    CHECK(declined["declined"] == Json(true));
+    CHECK(declined["mark"] == Json("Declined"));
+    Json open = json(R"({"userId": "eve", "declinedAt": null})");
+    describeSentInvitation(open);
+    CHECK(open["declined"] == Json(false));
+    CHECK(open["mark"] == Json(""));
+
+    const Json both = Json::array({declined, open});
+    CHECK(holdsOpenInvitation(both, "eve"));
+    CHECK_FALSE(holdsOpenInvitation(both, "dee"));
+    CHECK_FALSE(holdsOpenInvitation(both, "fay"));
+    CHECK_FALSE(holdsOpenInvitation({}, "eve"));
 }
 
 TEST_CASE("a room says whether its party runs")

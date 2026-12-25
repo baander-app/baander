@@ -118,7 +118,26 @@ void addReads(Services &services, SignedInAccount &session)
         .sampleEvery = kPartyRefresh,
     }, "This party link does not work. Ask the host to send it again.");
     services.read("party.joinRequests", {.path = "/api/party/sessions/{publicId}/requests/", .sampleEvery = kPartyRefresh});
-    services.read("party.sentInvitations", {.path = "/api/party/sessions/{publicId}/invitations/", .sampleEvery = kPartyRefresh});
+    services.read("party.sentInvitations", {
+        .path = "/api/party/sessions/{publicId}/invitations/",
+        .describeRow = describeSentInvitation,
+        .sampleEvery = kPartyRefresh,
+    }, {}, {
+        .follow = [parties = services.parties](const Json &parameters, Resource &resource, Scope &scope) {
+            scope.connect(resource.changed, [parties, &resource, party = partyOf(parameters)] {
+                const ResourceState &state = resource.state();
+                if (!state.loading && !state.failure) parties->takeInvitations(party, Json(state.rows));
+            });
+        },
+        // The people the host waits for. The party tells of somebody who joins before the list is read again.
+        .complete = [parties = services.parties](Json &state, const Json &parameters) {
+            const Json &party = parties->state(partyOf(parameters));
+            std::erase_if(state.member("rows").mutableItems(), [&party](const Json &invitation) {
+                return invitation["inParty"].boolean() || partyMember(party, invitation["userId"].string()) != nullptr;
+            });
+        },
+        .dependsOn = {&services.parties->changed},
+    });
     services.read("party.recap", {
         .path = "/api/party/sessions/{publicId}/recap",
         .rowsIn = "items",
@@ -358,7 +377,10 @@ void addMemberOperations(Services &services)
     services.write("party.admit", "POST", party + "/requests/{userId}/admit", "Join request admitted.", hostOnly("admit join requests"));
     services.write("party.decline", "POST", party + "/requests/{userId}/decline", "Join request declined.", hostOnly("decline join requests"));
     services.write("party.invite", "PUT", party + "/invitations/{userId}", "Invitation sent.", hostOnly("invite people"));
-    services.write("party.withdrawInvitation", "DELETE", party + "/invitations/{userId}", "Invitation withdrawn.", hostOnly("withdraw invitations"));
+    // Without the condition the server also removes a person who has joined meanwhile.
+    services.write("party.withdrawInvitation", "DELETE", party + "/invitations/{userId}?unlessJoined=true", "Invitation withdrawn.",
+                   hostOnly("withdraw invitations"));
+    services.write("party.declineInvitation", "DELETE", "/api/party/sessions/invitations/{publicId}", "Invitation declined.");
     services.write("party.removeMember", "DELETE", party + "/members/{userId}", "Member removed.", [parties](Json &parameters) {
         return parties->mayRemove(partyOf(parameters), parameters["userId"].string());
     });
@@ -375,10 +397,10 @@ void addMemberOperations(Services &services)
     });
     services.routes.read("party.people", {.path = "/api/party/people", .failure = "The search did not work. Try again."}, {
         .complete = [parties](Json &state, const Json &parameters) {
-            const Json &members = parties->state(partyOf(parameters))["members"];
+            const std::string party = partyOf(parameters);
             for (Json &person : state.member("rows").mutableItems()) {
-                const bool inParty = std::ranges::any_of(members.items(), [&](const Json &member) { return member["userId"] == person["userId"]; });
-                person.set("inParty", inParty);
+                person.set("inParty", partyMember(parties->state(party), person["userId"].string()) != nullptr);
+                person.set("invited", holdsOpenInvitation(parties->invitations(party), person["userId"]));
             }
         },
         .dependsOn = {&parties->changed},

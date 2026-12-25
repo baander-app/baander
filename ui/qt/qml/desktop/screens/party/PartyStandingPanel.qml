@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Renders where the signed-in user stands with a party link: join with an invitation, ask to
+ * Renders where the signed-in user stands with a party link: join with an invitation or decline it, ask to
  * join, wait or cancel a request, see why they are barred or that it ended, or take part in the
  * session. `preview` is what `party.preview` says of the party.
  */
@@ -26,6 +26,7 @@ FocusScope {
     readonly property bool takesPart: root.status === "member" && root.preview !== null
 
     readonly property alias joinButton: joinButton
+    readonly property alias declineButton: declineButton
     readonly property alias askButton: askButton
     readonly property alias cancelRequestButton: cancelRequestButton
     readonly property alias showRecapButton: showRecapButton
@@ -70,6 +71,10 @@ FocusScope {
         entry.join(root.partyId());
     }
 
+    function declineInvitation() {
+        // The button goes with the invitation, and what follows it is Join.
+        root.act("decline", "party.declineInvitation", "Could not decline the invitation", () => joinButton.forceActiveFocus());
+    }
     function askToJoin() { root.act("ask", "party.askToJoin", "Could not ask to join"); }
     function cancelRequest() { root.act("cancel", "party.cancelRequest", "Could not cancel the request"); }
 
@@ -217,15 +222,30 @@ FocusScope {
                         elide: Text.ElideNone
                     }
 
-                    DesktopButton {
-                        id: joinButton
-                        objectName: "partyJoinButton"
-                        visible: root.status === "invited"
-                        text: root.pendingAction === "join" ? "Joining…" : "Join"
-                        variant: "primary"
-                        size: "sm"
-                        enabled: root.pendingAction.length === 0
-                        onClicked: root.joinParty()
+                    Row {
+                        spacing: 8
+
+                        DesktopButton {
+                            id: joinButton
+                            objectName: "partyJoinButton"
+                            visible: root.status === "invited"
+                            text: root.pendingAction === "join" ? "Joining…" : "Join"
+                            variant: "primary"
+                            size: "sm"
+                            enabled: root.pendingAction.length === 0
+                            onClicked: root.joinParty()
+                        }
+
+                        DesktopButton {
+                            id: declineButton
+                            objectName: "partyDeclineButton"
+                            visible: root.preview !== null && root.preview.mayDecline === true
+                            text: root.pendingAction === "decline" ? "Declining…" : "Decline"
+                            variant: "ghost"
+                            size: "sm"
+                            enabled: root.pendingAction.length === 0
+                            onClicked: root.declineInvitation()
+                        }
                     }
                 }
             }

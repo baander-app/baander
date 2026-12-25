@@ -61,6 +61,7 @@ std::string hostedBy(const Json &name, const char *nobody)
 std::string previewMessage(const Json &preview)
 {
     const std::string status = preview["status"].string();
+    if (status == "invited" && preview["invitation"].string() == "declined") return "You declined this invitation. You can still join while the party runs.";
     if (status == "invited") return "You are invited. Join to play along from where the party is now.";
     if (status == "can_ask") return "Ask the host to let you in.";
     if (status == "requested") return "Waiting for " + preview["hostDisplayName"].maybeString().value_or("the host") + "…";
@@ -168,6 +169,7 @@ void describePartyPreview(Json &preview)
     preview.set("kindLabel", partyKindLabel(preview["kind"].string()));
     preview.set("hostLine", hostedBy(preview["hostDisplayName"], "Nobody hosts this party right now."));
     preview.set("message", previewMessage(preview));
+    preview.set("mayDecline", preview["status"].string() == "invited" && preview["invitation"].string() == "open");
     const bool requested = preview["status"].string() == "requested";
     preview.set("hint", requested ? "The host sees your request and can let you in. Keep this page open to join as soon as they do." : "");
 }
@@ -176,6 +178,19 @@ void describePartyInvitation(Json &invitation)
 {
     invitation.set("kindLabel", partyKindLabel(invitation["kind"].string()));
     invitation.set("hostLine", hostedBy(invitation["hostDisplayName"], "Nobody hosts it right now"));
+}
+
+void describeSentInvitation(Json &invitation)
+{
+    const bool declined = invitation["declinedAt"].isString();
+    invitation.set("declined", declined).set("mark", declined ? "Declined" : "");
+}
+
+bool holdsOpenInvitation(const Json &invitations, const Json &user)
+{
+    return std::ranges::any_of(invitations.items(), [&user](const Json &invitation) {
+        return invitation["userId"] == user && !invitation["declinedAt"].isString();
+    });
 }
 
 void describePartyRoom(Json &room)

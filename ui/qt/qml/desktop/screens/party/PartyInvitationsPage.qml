@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Pending party invitations the signed-in user can join from their party link. */
+/** The party invitations that the signed-in user has not answered, each to join or to decline. */
 FocusScope {
     id: root
     property var controller: null
@@ -18,7 +18,11 @@ FocusScope {
     readonly property alias invitations: invitationsRead.rows
     property string actionError: ""
     property string lastErrorReason: ""
+    /** The party of the invitation that is being answered, and whether the answer is no. */
     property string pendingPartyId: ""
+    property bool declining: false
+    /** An invitation is being answered, or the list still shows one that was. */
+    readonly property bool busy: root.pendingPartyId.length > 0 || invitationsRead.refreshing
 
     readonly property alias header: header
     readonly property alias invitationsRepeater: invitationsRepeater
@@ -31,13 +35,29 @@ FocusScope {
 
     function load() { invitationsRead.retry(); }
 
-    function joinInvitation(invitation) {
-        const partyId = invitation && invitation.partyId ? String(invitation.partyId) : "";
-        if (partyId.length === 0 || root.pendingPartyId.length > 0) return;
+    /** Marks the invitation as being answered. False while another one is, which then goes first. */
+    function beginAnswer(partyId, declining) {
+        if (partyId.length === 0 || root.busy) return false;
         root.actionError = "";
         root.lastErrorReason = "";
+        root.declining = declining;
         root.pendingPartyId = partyId;
-        entry.join(partyId);
+        return true;
+    }
+
+    function joinInvitation(invitation) {
+        const partyId = invitation && invitation.partyId ? String(invitation.partyId) : "";
+        if (root.beginAnswer(partyId, false)) entry.join(partyId);
+    }
+
+    function declineInvitation(partyId) {
+        if (!root.beginAnswer(partyId, true)) return;
+        actions.call("party.declineInvitation", { publicId: partyId }, function(reply) {
+            if (!reply.ok) return root.showRefusal("Could not decline the invitation: ", reply);
+            invitationsRead.refresh();
+            root.pendingPartyId = "";
+            root.focusInitial();
+        });
     }
 
     function openParty(partyId) {
@@ -47,10 +67,10 @@ FocusScope {
         }
     }
 
-    function showRefusal(answer) {
+    function showRefusal(what, answer) {
         root.pendingPartyId = "";
         root.lastErrorReason = answer.reason;
-        root.actionError = "Could not join the party: " + answer.error;
+        root.actionError = what + answer.error;
         invitationsRead.refresh();
     }
 
@@ -61,12 +81,17 @@ FocusScope {
         held: entry.busy
     }
 
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
     PartyEntry {
         id: entry
         client: root.client
         controller: root.controller
         onEntered: partyId => root.openParty(partyId)
-        onRefused: answer => root.showRefusal(answer)
+        onRefused: answer => root.showRefusal("Could not join the party: ", answer)
         onCancelled: root.pendingPartyId = ""
     }
 
@@ -197,12 +222,23 @@ FocusScope {
                                 id: joinButton
                                 objectName: "partyInvitationJoin-" + partyId
                                 Layout.alignment: Qt.AlignVCenter
-                                text: root.pendingPartyId === partyId ? "Joining…" : "Join"
+                                text: root.pendingPartyId === partyId && !root.declining ? "Joining…" : "Join"
                                 Accessible.name: text + ": " + invitationData.hostLine
                                 size: "sm"
                                 variant: "primary"
-                                enabled: root.pendingPartyId.length === 0
+                                enabled: !root.busy
                                 onClicked: root.joinInvitation(invitationData)
+                            }
+
+                            DesktopButton {
+                                objectName: "partyInvitationDecline-" + partyId
+                                Layout.alignment: Qt.AlignVCenter
+                                text: root.pendingPartyId === partyId && root.declining ? "Declining…" : "Decline"
+                                Accessible.name: text + ": " + invitationData.hostLine
+                                size: "sm"
+                                variant: "ghost"
+                                enabled: !root.busy
+                                onClicked: root.declineInvitation(partyId)
                             }
                         }
                     }

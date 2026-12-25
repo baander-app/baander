@@ -274,7 +274,7 @@ TEST_CASE("each state about parties is read from its place")
         {"party.invitations", "{}", "/api/party/sessions/invitations", R"([{"publicId": "friday", "kind": "jam", "hostDisplayName": "Anna"}])", "Hosted by Anna"},
         {"party.preview", R"({"publicId": "friday"})", "/api/party/sessions/friday/preview", R"({"publicId": "friday", "status": "invited"})", "You are invited. Join to play along from where the party is now."},
         {"party.joinRequests", R"({"publicId": "friday"})", "/api/party/sessions/friday/requests/", R"([{"userId": "dee"}])", "dee"},
-        {"party.sentInvitations", R"({"publicId": "friday"})", "/api/party/sessions/friday/invitations/", R"([{"userId": "dee"}])", "dee"},
+        {"party.sentInvitations", R"({"publicId": "friday"})", "/api/party/sessions/friday/invitations/", R"([{"userId": "dee", "declinedAt": "2026-12-25T18:00:00+00:00"}])", "Declined"},
         {"party.recap", R"({"publicId": "friday"})", "/api/party/sessions/friday/recap", R"({"kind": "jam", "items": [{"mediaId": null, "state": "played"}]})", "Unavailable"},
         {"party.rooms", "{}", "/api/party/rooms", R"([{"publicId": "den", "runningPartyId": null}])", "Waiting for a party"},
         {"party.room", R"({"publicId": "den"})", "/api/party/rooms/den/preview", R"({"status": "running", "party": {"kind": "jam"}})", "A party is on"},
@@ -290,6 +290,63 @@ TEST_CASE("each state about parties is read from its place")
         CHECK(seen->value().dump().find(place.found) != std::string::npos);
         CHECK(seen->value()["loading"] == Json(false));
     }
+}
+
+TEST_CASE("a host sees the invited people who are not in the party, and may invite the others")
+{
+    Client client;
+    const auto seen = client.see(jam());
+    const auto sent = client.watch("party.sentInvitations", Client::id());
+    const auto people = client.watch("party.people", Client::with(R"({"q": "ee"})"));
+    client.asked("GET", "/api/party/people").answer(200, data(json(R"([{"userId": "dee"}, {"userId": "eve"}, {"userId": "bo"}])")));
+    const auto invited = [&people] {
+        std::string names;
+        for (const Json &person : people->value()["rows"].items()) names += person["invited"].boolean() ? person["userId"].string() + " " : "";
+        return names;
+    };
+    CHECK(invited().empty());
+
+    // The list was read before bo's invitation was used; the party already counts bo.
+    client.askedOfParty("GET", "/invitations/").answer(200, data(json(R"([
+        {"userId": "anna", "declinedAt": null, "inParty": true},
+        {"userId": "bo", "declinedAt": null, "inParty": false},
+        {"userId": "dee", "declinedAt": null, "inParty": false},
+        {"userId": "eve", "declinedAt": "2026-12-25T18:00:00+00:00", "inParty": false}
+    ])")));
+    REQUIRE(sent->value()["rows"].size() == 2);
+    CHECK(sent->value()["rows"].at(0)["userId"] == Json("dee"));
+    CHECK(sent->value()["rows"].at(1)["mark"] == Json("Declined"));
+    CHECK(invited() == "dee bo ");
+
+    // dee joins, which the party tells before the list is read again.
+    Json grown = jam(5);
+    grown.member("members").append(json(R"({"userId": "dee", "displayName": "Dee", "role": "member", "state": "following"})"));
+    client.clock.advance(5s + 100ms);
+    client.askedOfParty("GET").answer(200, data(grown));
+    REQUIRE(sent->value()["rows"].size() == 1);
+    CHECK(sent->value()["rows"].at(0)["userId"] == Json("eve"));
+
+    client.askedOfParty("GET", "/invitations/").answer(200, data(Json::array()));
+    CHECK(sent->value()["rows"].empty());
+    CHECK(invited().empty());
+}
+
+TEST_CASE("an invitation is withdrawn only from somebody who has not joined")
+{
+    Client client;
+    const auto sent = client.watch("party.sentInvitations", Client::id());
+    client.askedOfParty("GET", "/invitations/").answer(200, data(json(R"([{"userId": "dee", "declinedAt": null, "inParty": false}])")));
+    const auto refused = client.call("party.withdrawInvitation", Client::with(R"({"userId": "dee"})"));
+    auto &request = client.askedOfParty("DELETE", "/invitations/dee");
+    CHECK(request.request.url.text().ends_with("/invitations/dee?unlessJoined=true"));
+    request.answer(409, refusal("party_invitee_joined"));
+    CHECK(refused->failure() == "They have just joined the party. To take them out, remove them under People.");
+
+    client.call("party.withdrawInvitation", Client::with(R"({"userId": "dee"})"));
+    client.askedOfParty("DELETE", "/invitations/dee").answer(204);
+    client.clock.advance(500ms);
+    client.askedOfParty("GET", "/invitations/").answer(200, data(Json::array()));
+    CHECK(sent->value()["rows"].empty());
 }
 
 TEST_CASE("only the recap of a jam with songs can be saved")
@@ -587,6 +644,7 @@ TEST_CASE("each operation asks the server at its place and has a message")
         {"party.decline", R"({"publicId": "friday", "userId": "dee"})", "POST", "/api/party/sessions/friday/requests/dee/decline", "{}", "Join request declined."},
         {"party.invite", R"({"publicId": "friday", "userId": "dee"})", "PUT", "/api/party/sessions/friday/invitations/dee", "{}", "Invitation sent."},
         {"party.withdrawInvitation", R"({"publicId": "friday", "userId": "dee"})", "DELETE", "/api/party/sessions/friday/invitations/dee", "", "Invitation withdrawn."},
+        {"party.declineInvitation", R"({"publicId": "friday"})", "DELETE", "/api/party/sessions/invitations/friday", "", "Invitation declined."},
         {"party.removeMember", R"({"publicId": "friday", "userId": "bo"})", "DELETE", "/api/party/sessions/friday/members/bo", "", "Member removed."},
         {"party.transferHost", R"({"publicId": "friday", "userId": "bo"})", "POST", "/api/party/sessions/friday/members/transfer-host", R"({"newHostUserId": "bo"})", "Host role transferred."},
         {"party.startItem", R"({"publicId": "friday"})", "POST", "/api/party/sessions/friday/commands", R"({"action": "start"})", ""},

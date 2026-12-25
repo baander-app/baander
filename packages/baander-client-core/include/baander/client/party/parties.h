@@ -34,6 +34,9 @@ public:
     const Json &state(std::string_view party) const;
     /** Changes nothing when a newer state is known. */
     void take(const Json &state);
+    /** The invitations to the party as the server lists them for its host; null before they have been read. */
+    const Json &invitations(std::string_view party) const;
+    void takeInvitations(const std::string &party, Json invitations);
     /** The account has no part in it any more, or it is gone. */
     void forget(const std::string &party);
     /** The live connection keeps the state of this party current. */
@@ -52,7 +55,7 @@ public:
     std::optional<Failure> mayStepOut(std::string_view party) const;
     std::optional<Failure> mayReturn(std::string_view party) const;
 
-    /** There is another state, or another source of it. */
+    /** There is another state or other invitations, or another source of the state. */
     Signal<> changed;
     /** The account or somebody it takes part with did something, so data about parties may be old. */
     Signal<> touched;
@@ -63,6 +66,7 @@ private:
     SignedInAccount &session_;
     PartyClient *followed_;
     std::map<std::string, Json, std::less<>> states_;
+    std::map<std::string, Json, std::less<>> invitations_;
     Scope scope_;
 };
 

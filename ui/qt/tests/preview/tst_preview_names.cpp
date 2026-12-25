@@ -666,6 +666,55 @@ private slots:
         VERIFY_CALL(deleted);
     }
 
+    void anInvitationIsDeclinedAndWithdrawn()
+    {
+        if (!ids_.contains(u"song"_s)) QSKIP("The preview has no songs.");
+        const auto started = administrator_->call("party.start", Json::object({{"type", "song"}, {"id", ids_[u"song"_s].toStdString()}, {"leaveOther", true}}));
+        VERIFY_CALL(started);
+        const Json id = started->value["publicId"];
+        const Json party = Json::object({{"publicId", id}});
+
+        // The request to join tells the host who the member is.
+        const auto asked = member_->call("party.askToJoin", party);
+        VERIFY_CALL(asked);
+        const auto requests = administrator_->call("party.joinRequests", party);
+        VERIFY_CALL(requests);
+        QCOMPARE(requests->value["rows"].size(), std::size_t(1));
+        const Json guest = Json::object({{"publicId", id}, {"userId", requests->value["rows"].at(0)["userId"]}});
+
+        const auto invited = administrator_->call("party.invite", guest);
+        VERIFY_CALL(invited);
+        const auto sent = administrator_->call("party.sentInvitations", party);
+        VERIFY_CALL(sent);
+        QCOMPARE(sent->value["rows"].size(), std::size_t(1));
+        QVERIFY2(!sent->value["rows"].at(0)["declined"].boolean(), sent->value.dump().c_str());
+        const auto open = member_->call("party.preview", party);
+        VERIFY_CALL(open);
+        QVERIFY2(open->value["value"]["mayDecline"].boolean(), open->value.dump().c_str());
+
+        const auto declined = member_->call("party.declineInvitation", party);
+        VERIFY_CALL(declined);
+        const auto answered = member_->call("party.preview", party);
+        VERIFY_CALL(answered);
+        QVERIFY2(!answered->value["value"]["mayDecline"].boolean(), answered->value.dump().c_str());
+        const auto waiting = member_->call("party.invitations");
+        VERIFY_CALL(waiting);
+        QVERIFY2(!std::ranges::contains(waiting->value["rows"].items(), id, [](const Json &entry) { return entry["partyId"]; }), waiting->value.dump().c_str());
+        const auto marked = administrator_->call("party.sentInvitations", party);
+        VERIFY_CALL(marked);
+        QCOMPARE(marked->value["rows"].size(), std::size_t(1));
+        QCOMPARE(marked->value["rows"].at(0)["mark"].string(), std::string("Declined"));
+
+        const auto withdrawn = administrator_->call("party.withdrawInvitation", guest);
+        VERIFY_CALL(withdrawn);
+        const auto left = administrator_->call("party.sentInvitations", party);
+        VERIFY_CALL(left);
+        QCOMPARE(left->value["rows"].size(), std::size_t(0));
+
+        const auto ended = administrator_->call("party.end", party);
+        VERIFY_CALL(ended);
+    }
+
     void aCollectionOfMovies()
     {
         const auto movies = administrator_->call("movies.list", json(text(R"({"watched": "all"})")));

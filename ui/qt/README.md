@@ -1330,7 +1330,8 @@ README lists them. The screens are in `qml/desktop/screens/party`:
 - `PartyQueueList` lets the host drag an item or move it with the arrow keys on its handle. The list shows the new
   order at once and goes back to the party's when the server refuses it.
 - `PartyInviteCard` holds the link of the party, which every member can copy, and for the host the search that
-  invites a person by name. `PartyLinkField` also shows the link of a room on the rooms page.
+  invites a person by name and the list of the invited people who are not in the party, with a mark on those who
+  declined and "Withdraw". `PartyLinkField` also shows the link of a room on the rooms page.
 - Every page and menu joins or starts a party through `PartyEntry`, which then plays it here. When the account is in
   another party, it asks, and then leaves that party and enters this one in one operation of the client core.
 - `PartyInviteButton` ("Invite people") starts a party from what plays: in the player bar with the song, its position

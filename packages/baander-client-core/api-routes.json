@@ -6037,13 +6037,25 @@
       }
     },
     {
+      "method": "delete",
+      "path": "/api/party/sessions/invitations/{publicId}",
+      "request": [],
+      "responses": {
+        "204": [],
+        "404": []
+      }
+    },
+    {
       "method": "get",
       "path": "/api/party/sessions/{publicId}/invitations/",
       "request": [],
       "responses": {
         "200": [
           "data.userId",
-          "data.invitedAt"
+          "data.displayName",
+          "data.invitedAt",
+          "data.declinedAt",
+          "data.inParty"
         ]
       }
     },
@@ -6138,7 +6150,8 @@
           "data.status",
           "data.recap",
           "data.endedByAdministrator",
-          "data.barSource"
+          "data.barSource",
+          "data.invitation"
         ]
       }
     },

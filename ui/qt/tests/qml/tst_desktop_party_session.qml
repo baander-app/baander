@@ -51,6 +51,7 @@ TestCase {
     }
 
     readonly property string home: "/api/party/sessions/friday"
+    readonly property string invitationsPath: home + "/invitations/"
     property var server: null
     property var client: null
     property var router: null
@@ -64,6 +65,10 @@ TestCase {
     function member(id, name, more) {
         return Object.assign({ publicId: "m-" + id, userId: id, displayName: name, role: "member", state: "following",
             syncHealth: "in_sync", loaded: true }, more);
+    }
+
+    function invited(id, name, more) {
+        return Object.assign({ userId: id, displayName: name, invitedAt: "2026-12-25T17:00:00+00:00", declinedAt: null, inParty: false }, more);
     }
 
     /** Anna's jam, which is the party of the account that is signed in. */
@@ -91,17 +96,22 @@ TestCase {
             Object.assign({ client: testCase.client, router: testCase.router }, properties));
     }
 
-    function openParty(party, properties) {
-        testCase.server.data = { [home]: party, [home + "/requests/"]: [] };
+    function openParty(party, properties, invitations) {
+        testCase.server.data = { [home]: party, [home + "/requests/"]: [], [invitationsPath]: invitations || [] };
         const panel = show(panelComponent, Object.assign({ sessionId: "friday" }, properties));
         tryCompare(panel, "state", "ready");
         verify(waitForPolish(testCase.Window.window));
         return panel;
     }
 
+    /** The server has these answers now, by the route. */
+    function have(data) {
+        testCase.server.data = Object.assign({}, testCase.server.data, data);
+    }
+
     /** The server has this now and tells of nothing, so the panel asks. */
     function change(panel, party) {
-        testCase.server.data = Object.assign({}, testCase.server.data, { [home]: party });
+        testCase.have({ [home]: party });
         panel.refresh();
         tryVerify(() => panel.party.revision === party.revision);
     }
@@ -151,7 +161,7 @@ TestCase {
         tryCompare(state, "text", "Type at least 2 characters of a name.");
         compare(testCase.server.sent("GET", "/api/party/people").length, 0);
 
-        testCase.server.data = Object.assign({}, testCase.server.data, { "/api/party/people": [
+        testCase.have({ "/api/party/people": [
             { userId: "bo", displayName: "Bo" }, { userId: "dee", displayName: "Dee" }
         ] });
         // Every key is not a search.
@@ -162,27 +172,123 @@ TestCase {
         verify(!findChild(card, "partyInvite-bo").visible);
 
         let refuse = true;
-        testCase.server.answer = (method, path) => method === "PUT" && refuse
-            ? { ok: false, status: 500, error: "Broken" } : { ok: true, status: 204, data: null };
-        const invite = findChild(card, "partyInvite-dee");
-        click(invite);
-        tryCompare(invite, "enabled", true);
-        compare(invite.text, "Invite");
+        testCase.server.answer = (method, path) => {
+            if (method !== "PUT") return null;
+            if (refuse) return { ok: false, status: 409, error: "Full", errorReason: "party_invitations_full" };
+            testCase.have({ [invitationsPath]: [invited("dee", "Dee")] });
+            return { ok: true, status: 204, data: null };
+        };
+        const invite = () => findChild(card, "partyInvite-dee");
+        click(invite());
+        tryVerify(() => card.inviteError.startsWith("The party holds as many invitations as it can."));
+        compare(card.refusedUserId, "dee");
+        verify(invite().enabled);
+        compare(invite().text, "Invite");
         refuse = false;
-        click(invite);
-        click(invite);
-        tryCompare(invite, "text", "Invited");
-        verify(!invite.enabled);
+        click(invite());
+        verify(!invite().enabled);
+        tryVerify(() => invite().text === "Invited");
+        verify(!invite().enabled);
+        compare(card.inviteError, "");
         compare(testCase.server.sent("PUT", "/api/party/sessions/friday/invitations/dee").length, 2);
+        compare(card.sent.map(person => person.displayName), ["Dee"]);
 
-        testCase.server.data = Object.assign({}, testCase.server.data, { "/api/party/people": [] });
+        testCase.have({ "/api/party/people": [] });
         card.searchField.text = "nobody";
         tryCompare(state, "text", "Nobody has a name like that.");
     }
 
+    function test_the_host_sees_who_declined_and_withdraws_an_invitation() {
+        const panel = openParty(jam(), {}, [
+            invited("bo", "Bo", { inParty: true }),
+            invited("dee", "Dee", { declinedAt: "2026-12-25T18:00:00+00:00" }),
+            invited("eve", "Eve"),
+        ]);
+        const card = panel.inviteCard;
+        tryCompare(card.sentList, "count", 2);
+        verify(findChild(card, "partySentInvitationsLabel").visible);
+        compare(findChild(card, "partyInvitationMark-dee").text, "Declined");
+        verify(!findChild(card, "partyInvitationMark-eve").visible);
+        const withdraw = () => findChild(card, "partyWithdraw-eve");
+        compare(withdraw().Accessible.name, "Withdraw: Eve");
+
+        let joined = true;
+        testCase.server.answer = (method, path) => {
+            if (method !== "DELETE") return null;
+            if (joined) return { ok: false, status: 409, error: "Joined", errorReason: "party_invitee_joined" };
+            testCase.have({ [invitationsPath]: [] });
+            return { ok: true, status: 204, data: null };
+        };
+        click(withdraw());
+        const error = findChild(card, "partyWithdrawError");
+        tryCompare(error, "visible", true);
+        verify(error.text.indexOf("They have just joined the party.") > 0);
+        const asked = testCase.server.sent("DELETE", "/invitations/eve")[0];
+        compare(asked.query.unlessJoined, true);
+
+        joined = false;
+        click(withdraw());
+        tryCompare(card.sentList, "count", 0);
+        verify(!error.visible);
+        verify(!findChild(card, "partySentInvitationsLabel").visible);
+    }
+
+    function test_the_keyboard_stays_with_the_invitations() {
+        const dee = invited("dee", "Dee");
+        const eve = invited("eve", "Eve");
+        const fay = invited("fay", "Fay");
+        const panel = openParty(jam(), {}, [dee, eve, fay]);
+        const card = panel.inviteCard;
+        const focused = () => ["dee", "eve", "fay"].filter(id => {
+            const button = findChild(card, "partyWithdraw-" + id);
+            return button !== null && button.activeFocus;
+        }).join();
+        tryCompare(card.sentList, "count", 3);
+        findChild(card, "partyWithdraw-eve").forceActiveFocus();
+        compare(focused(), "eve");
+
+        // Dee leaves the list, and the host's place in it moves up with Eve.
+        testCase.have({ [invitationsPath]: [eve, fay] });
+        card.refresh();
+        tryCompare(card.sentList, "count", 2);
+        tryVerify(() => focused() === "eve");
+
+        testCase.server.answer = (method, path) => {
+            if (method !== "DELETE") return null;
+            const left = testCase.server.data[invitationsPath].filter(person => !path.endsWith("/" + person.userId));
+            testCase.have({ [invitationsPath]: left });
+            return { ok: true, status: 204, data: null };
+        };
+        keyClick(Qt.Key_Return);
+        tryCompare(card.sentList, "count", 1);
+        tryVerify(() => focused() === "fay");
+        keyClick(Qt.Key_Return);
+        tryCompare(card.sentList, "count", 0);
+        tryCompare(card.searchField, "activeFocus", true);
+    }
+
+    function test_the_host_hears_that_the_invitations_could_not_be_read() {
+        const panel = openParty(jam(), {}, [invited("dee", "Dee")]);
+        const card = panel.inviteCard;
+        const error = findChild(card, "partySentInvitationsError");
+        tryCompare(card.sentList, "count", 1);
+        verify(!error.visible);
+
+        testCase.have({ [invitationsPath]: undefined });
+        panel.refresh();
+        tryCompare(error, "visible", true);
+        compare(error.text, "Could not read whom you invited: Not found");
+
+        testCase.have({ [invitationsPath]: [] });
+        panel.refresh();
+        tryCompare(error, "visible", false);
+    }
+
     function test_a_member_has_the_link_and_nothing_of_the_host() {
-        const panel = openParty(jam({ hostUserId: "bo", controlShared: true }));
+        const panel = openParty(jam({ hostUserId: "bo", controlShared: true }), {}, [invited("dee", "Dee")]);
         tryVerify(() => panel.inviteCard.link.address.length > 0);
+        compare(testCase.server.sent("GET", invitationsPath).length, 0);
+        compare(panel.inviteCard.sentList.count, 0);
         verify(panel.inviteCard.link.copyButton.visible);
         verify(!panel.inviteCard.searchField.visible);
         verify(!panel.endPartyButton.visible);

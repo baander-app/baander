@@ -42,10 +42,14 @@ std::optional<WallTime> partyCountdownEnd(const Json &party);
  */
 void describeParty(Json &party, const Account &account);
 
-/** Adds `kindLabel`, `hostLine` and, for every status that has one, a `message` and a `hint` to a party's preview. */
+/** Adds `kindLabel`, `hostLine` and, for every status that has one, a `message` and a `hint` to a party's preview, and `mayDecline` for an invitation without an answer. */
 void describePartyPreview(Json &preview);
 /** Adds `kindLabel` and `hostLine` to an invitation to a party. */
 void describePartyInvitation(Json &invitation);
+/** Adds `declined` and, as its text, a `mark` to an invitation that the party's host sent. */
+void describeSentInvitation(Json &invitation);
+/** Whether the user holds one of these invitations and has not declined it. */
+bool holdsOpenInvitation(const Json &invitations, const Json &user);
 /** Adds `running` and a `statusLabel` to one of the account's rooms or a room's preview, whose party it describes. */
 void describePartyRoom(Json &room);
 

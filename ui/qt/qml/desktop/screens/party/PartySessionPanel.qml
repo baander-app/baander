@@ -84,6 +84,7 @@ FocusScope {
     function refresh() {
         sessionRead.refresh();
         requestsRead.refresh();
+        inviteCard.refresh();
     }
 
     /** `pending` names the control that waits for the answer. `answered` runs after a refusal too, `done` does not. */

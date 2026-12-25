@@ -31,12 +31,15 @@ TestCase {
         QtObject {
             property var calls: []
             property var handler: null
+            /** The answers to reads that the test gives out itself, or null while they come at once. */
+            property var heldReads: null
             function dispatch(method, path, body, query, callback) {
                 const record = { method: method, path: path, body: body || {}, query: query || {} };
                 calls = calls.concat([record]);
                 let answer = errorResponse(404, "Unexpected " + method + " " + path, "");
                 if (handler) answer = handler(method, path, body || {}, query || {}) || answer;
-                if (callback && typeof callback === "function") callback(answer);
+                if (heldReads !== null && method === "GET") heldReads.push(() => callback(answer));
+                else if (callback && typeof callback === "function") callback(answer);
             }
             function get(path, callback) { dispatch("GET", path, {}, {}, callback); }
             function getWithQuery(path, query, callback) { dispatch("GET", path, {}, query || {}, callback); }
@@ -182,6 +185,73 @@ TestCase {
         tryVerify(() => page.state === "ready" && page.invitations.length === 0);
         compare(page.emptyState.visible, true);
         compare(page.invitationsRepeater.count, 0);
+    }
+
+    function test_an_invitation_is_declined_or_stays_with_the_reason() {
+        const api = create(fakeApiComponent);
+        let invitations = [
+            { partyId: "party-1", kind: "watch_party", hostDisplayName: "Alice", invitedAt: "2026-01-01T00:00:00Z" },
+            { partyId: "party-2", kind: "jam", hostDisplayName: "Bob", invitedAt: "2026-01-01T00:00:00Z" }
+        ];
+        let failing = true;
+        api.handler = function(method, path) {
+            if (method === "GET" && path === "/api/party/sessions/invitations") return response(true, 200, { data: invitations });
+            if (method !== "DELETE" || path !== "/api/party/sessions/invitations/party-1") return errorResponse(404, "unexpected");
+            if (failing) return errorResponse(503, "The server is busy.", "");
+            invitations = invitations.slice(1);
+            return response(true, 204, null);
+        };
+        const page = create(invitationsComponent, { client: createClient(api), router: create(fakeRouterComponent) });
+        tryCompare(page.invitationsRepeater, "count", 2);
+        const decline = findChild(page, "partyInvitationDecline-party-1");
+        compare(decline.text, "Decline");
+        compare(decline.Accessible.name, "Decline: Hosted by Alice");
+
+        decline.clicked();
+        tryVerify(() => page.actionError.startsWith("Could not decline the invitation: "));
+        compare(page.invitationsRepeater.count, 2);
+        verify(findChild(page, "partyInvitationDecline-party-1").enabled);
+
+        failing = false;
+        api.heldReads = [];
+        findChild(page, "partyInvitationDecline-party-1").clicked();
+        tryVerify(() => api.heldReads.length > 0);
+        // The list still shows the answered row, which takes no second answer.
+        compare(page.invitationsRepeater.count, 2);
+        verify(!findChild(page, "partyInvitationDecline-party-1").enabled);
+        verify(!findChild(page, "partyInvitationJoin-party-1").enabled);
+        const reads = api.heldReads;
+        api.heldReads = null;
+        for (const answer of reads) answer();
+        tryCompare(page.invitationsRepeater, "count", 1);
+        verify(findChild(page, "partyInvitationDecline-party-2").enabled);
+        compare(page.actionError, "");
+        compare(page.invitations[0].partyId, "party-2");
+        compare(asked(api, "DELETE", "/api/party/sessions/invitations/party-1").length, 2);
+    }
+
+    function test_a_declined_party_link_still_offers_to_join() {
+        const api = create(fakeApiComponent);
+        let preview = {
+            publicId: "party-1", kind: "jam", hostDisplayName: "Alice", status: "invited", invitation: "open",
+            barSource: null, recap: false, endedByAdministrator: false, requestExpiresAt: null
+        };
+        api.handler = function(method, path) {
+            if (method === "GET" && path === "/api/party/sessions/party-1/preview") return response(true, 200, { data: preview });
+            if (method !== "DELETE" || path !== "/api/party/sessions/invitations/party-1") return errorResponse(404, "unexpected");
+            preview = Object.assign({}, preview, { invitation: "declined" });
+            return response(true, 204, null);
+        };
+        const page = create(linkComponent, { client: createClient(api), router: create(fakeRouterComponent), params: { publicId: "party-1" } });
+        tryCompare(page, "state", "ready");
+        const panel = page.standingPanel;
+        verify(panel.declineButton.visible);
+        panel.declineButton.clicked();
+        tryCompare(panel, "message", "You declined this invitation. You can still join while the party runs.");
+        verify(!panel.declineButton.visible);
+        verify(panel.joinButton.visible);
+        verify(panel.joinButton.enabled);
+        verify(panel.joinButton.activeFocus);
     }
 
     function test_rooms_create_rename_delete_members_and_permissions() {

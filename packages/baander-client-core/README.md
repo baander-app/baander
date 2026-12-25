@@ -176,14 +176,15 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `party.current` | The party the account takes part in, or null: `publicId`, `kind`, `roomId`, the number of `members` and of `requests` to join it, and both as a `label` |
 | `party.news` | What happens in that party: `kind`, `publicId` and `text`. An `event` is a small change, for a screen reader for example, a `request` waits for the host, a `notice` concerns everybody, after a `farewell` the account has no part in the party any more, and a party that has `ended`, which can be `byAdministrator`, has a recap. It reports nothing before the first one |
 | `party.messages` | `text` to show once, and whether it is an `error`. It reports nothing before the first one |
-| `party.preview` | The party `publicId` as its link shows it, with `status`, `kindLabel`, `hostLine`, `message` and `hint` |
+| `party.preview` | The party `publicId` as its link shows it, with `status`, `kindLabel`, `hostLine`, `message`, `hint`, and `mayDecline` for an invitation without an answer |
 | `party.invitations` | A list of the account's invitations, with `kindLabel` and `hostLine` |
-| `party.joinRequests`, `party.sentInvitations` | Lists of who asked to join the party `publicId`, and of who was invited to it |
+| `party.joinRequests` | A list of who asked to join the party `publicId` |
+| `party.sentInvitations` | A list of who was invited to the party `publicId` and is not in it, for its host, with `declined` and a `mark` |
 | `party.recap` | What the party `publicId` played, with `mark` and `addedByLine`; `value` has `kindLabel` and `canSave` |
 | `party.rooms`, `party.room` | A list of the account's rooms, and the room `publicId`, with `running` and `statusLabel` |
 | `party.roomMembers`, `party.roomRecaps` | Lists of the people the room `publicId` remembers, and of its past parties |
 | `party.hosting` | `mayHost`, `guest`, and `refusal`, the sentence for an account that may not host |
-| `party.people` | A list of the accounts whose name has `q`, at least 2 characters; with the party `publicId`, `inParty` says who is a member of it |
+| `party.people` | A list of the accounts whose name has `q`, at least 2 characters; with the party `publicId`, `inParty` says who is a member of it, and `invited` who holds an invitation without having declined it, as the last `party.sentInvitations` had it |
 | `metadata.forms` | The form for each kind of item that can be edited (`album`, `artist`, `song`): `label`, and `sections` whose `fields` have `name`, `label`, `type` (`text`, `textarea`, `number`, `select` or `toggle`), `options` and `readOnly` |
 | `metadata.draft` | The edits of the item that `metadata.receive` named, or an empty `kind`: `publicId`, `title`, `fields`, `lockedFields`, `locks`, `conflicts`, `saving`, `saveError` |
 | `metadata.news` | What became of a save: `kind`, `item` with the saved values or null, `message` and `tone` (`success`, `warning` or `error`). It reports nothing before the first one |
@@ -448,7 +449,7 @@ again after a failure.
 | `party.start` | `type`, `id`, `videoId`, or `playback` with `current`, `position` and `queue`, of which the first 500 items count; `roomId`, `maxMembers`, `leaveOther` | `publicId`, `message` |
 | `party.join` | `publicId`, `deviceId`, `leaveOther` | `publicId`, `message` |
 | `party.link` | `publicId` of a party, or `roomId` | `address` |
-| `party.end`, `party.leave`, `party.askToJoin`, `party.cancelRequest`, `party.stepOut`, `party.return` | `publicId` | `message` |
+| `party.end`, `party.leave`, `party.askToJoin`, `party.cancelRequest`, `party.declineInvitation`, `party.stepOut`, `party.return` | `publicId` | `message` |
 | `party.admit`, `party.decline`, `party.invite`, `party.withdrawInvitation`, `party.removeMember`, `party.transferHost` | `publicId`, `userId` | `message` |
 | `party.startItem`, `party.skipItem`, `party.cancelCountdown` | `publicId` | `message` |
 | `party.shareControl`, `party.waitForEveryone` | `publicId`, `enabled` | `message` |

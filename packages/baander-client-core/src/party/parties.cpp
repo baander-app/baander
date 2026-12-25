@@ -7,12 +7,24 @@
 
 namespace baander::client {
 
+namespace {
+
+const Json &knownIn(const std::map<std::string, Json, std::less<>> &parties, std::string_view party)
+{
+    static const Json kUnknown;
+    const auto known = parties.find(party);
+    return known == parties.end() ? kUnknown : known->second;
+}
+
+} // namespace
+
 Parties::Parties(SignedInAccount &session, PartyClient *followed)
     : session_(session)
     , followed_(followed)
 {
     scope_.connect(session_.authenticatedChanged, [this] {
         states_.clear();
+        invitations_.clear();
         changed();
     });
     scope_.connect(session_.profileChanged, [this] { changed(); });
@@ -28,9 +40,20 @@ Parties::Parties(SignedInAccount &session, PartyClient *followed)
 
 const Json &Parties::state(std::string_view party) const
 {
-    static const Json kUnknown;
-    const auto known = states_.find(party);
-    return known == states_.end() ? kUnknown : known->second;
+    return knownIn(states_, party);
+}
+
+const Json &Parties::invitations(std::string_view party) const
+{
+    return knownIn(invitations_, party);
+}
+
+void Parties::takeInvitations(const std::string &party, Json invitations)
+{
+    Json &known = invitations_[party];
+    if (known == invitations) return;
+    known = std::move(invitations);
+    changed();
 }
 
 void Parties::take(const Json &state)
@@ -47,7 +70,8 @@ void Parties::take(const Json &state)
 
 void Parties::forget(const std::string &party)
 {
-    if (states_.erase(party) > 0) changed();
+    const auto forgotten = states_.erase(party) + invitations_.erase(party);
+    if (forgotten > 0) changed();
 }
 
 bool Parties::isFollowed(std::string_view party) const

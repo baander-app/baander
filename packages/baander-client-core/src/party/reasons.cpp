@@ -23,6 +23,8 @@ constexpr auto kSentences = std::to_array<std::pair<std::string_view, std::strin
     {"party_not_invited", "You are not invited to this party. Ask to join, and the host can let you in."},
     {"party_invitee_removed_by_administrator", "An administrator removed this person from the party, so they cannot be invited back. Ask an administrator."},
     {"party_room_busy", "A party is already running in this room. End it before you start another."},
+    {"party_invitations_full", "The party holds as many invitations as it can. Withdraw one, then invite again."},
+    {"party_invitee_joined", "They have just joined the party. To take them out, remove them under People."},
 });
 
 } // namespace
