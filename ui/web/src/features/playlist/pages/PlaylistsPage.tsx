@@ -11,7 +11,9 @@ import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { Input } from '@/shared/components/ui/input'
+import { ConfirmDialog } from '@/shared/components/confirm-dialog'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
@@ -161,21 +163,21 @@ const PlaylistMeta = styled.p`
   color: var(--color-muted-foreground);
 `
 
-const DeleteButton = styled.button`
-  display: none;
-  flex-shrink: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
+const DeleteButton = styled(Button).attrs({ variant: 'ghost', size: 'icon-xs' })`
   color: var(--color-muted-foreground);
-  padding: 0;
 
   &:hover {
     color: var(--color-destructive);
   }
 
-  ${PlaylistItem}:hover & {
-    display: block;
+  /* A pointer finds it on the row under it. The keyboard and touch have no such row. */
+  @media (hover: hover) {
+    opacity: 0;
+
+    ${PlaylistItem}:hover &,
+    ${PlaylistItem}:focus-within & {
+      opacity: 1;
+    }
   }
 `
 
@@ -197,7 +199,10 @@ export function PlaylistsPage() {
   const [isSmart, setIsSmart] = useState(false)
   const [smartRules, setSmartRules] = useState<SmartRule[]>([])
   const draftRevision = useRef(0)
-  const { data, isPending: isLoading } = usePlaylistIndex()
+  // The playlist stays named while the closed dialog fades out.
+  const [deleting, setDeleting] = useState<{ publicId: string; name: string } | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const { data, isPending: isLoading, isLoadingError, refetch } = usePlaylistIndex()
   const createPlaylist = usePostPlaylistStore()
   const deletePlaylist = useDeletePlaylistDestroy()
 
@@ -330,7 +335,9 @@ export function PlaylistsPage() {
         )}
 
         <ItemsArea>
-          {isLoading ? (
+          {isLoadingError ? (
+            <LoadFailure message="Failed to load playlists" onRetry={() => refetch()} />
+          ) : isLoading ? (
             <SkeletonList>
               {Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={i} style={{ height: '2.25rem', width: '100%', borderRadius: 'var(--radius-md)' }} />
@@ -365,12 +372,11 @@ export function PlaylistsPage() {
                   </PlaylistLink>
                   {isOwner && (
                     <DeleteButton
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleDelete(item.publicId)
+                      onClick={() => {
+                        setDeleting({ publicId: item.publicId, name: item.name })
+                        setConfirmingDelete(true)
                       }}
-                      aria-label="Delete playlist"
+                      aria-label={`Delete ${item.name}`}
                     >
                       <Trash2 size={12} />
                     </DeleteButton>
@@ -382,6 +388,18 @@ export function PlaylistsPage() {
           )}
         </ItemsArea>
       </ContentArea>
+      <ConfirmDialog
+        open={confirmingDelete}
+        variant="destructive"
+        title="Delete playlist?"
+        description={`“${deleting?.name ?? ''}” will be deleted. Its songs stay in the library.`}
+        confirmLabel="Delete"
+        onConfirm={() => {
+          setConfirmingDelete(false)
+          if (deleting) handleDelete(deleting.publicId)
+        }}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </PageContainer>
   )
 }

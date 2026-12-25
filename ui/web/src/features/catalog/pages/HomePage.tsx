@@ -1,4 +1,5 @@
 import { Button } from '@/shared/components/ui/button'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { useMemo } from 'react'
 import styled from 'styled-components'
 import { useGetAlbumIndex, useGetActivityHistory } from '@/shared/api-client/gen/endpoints'
@@ -216,11 +217,6 @@ const EmptyContainer = styled.div`
   justify-content: center;
   gap: 0.75rem;
   padding: 5rem 0;
-`
-
-const ErrorText = styled.p`
-  ${textRole('body')}
-  color: var(--color-destructive);
 `
 
 const EmptyText = styled.p`
@@ -455,12 +451,10 @@ export function HomePage() {
             <SectionSkeleton />
           </SectionsContainer>
         ) : !hasContent && failed.length > 0 ? (
-          <EmptyContainer role="alert">
-            <ErrorText>Failed to load your library</ErrorText>
-            <Button variant="ghost" size="sm" onClick={() => failed.forEach((query) => query.refetch())}>
-              Retry
-            </Button>
-          </EmptyContainer>
+          <LoadFailure
+            message="Failed to load your library"
+            onRetry={() => failed.forEach((query) => query.refetch())}
+          />
         ) : !hasContent ? (
           <EmptyHomeState />
         ) : (

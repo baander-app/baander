@@ -7,6 +7,7 @@ import { useGetAlbumIndex, useGetGenreIndex } from '@/shared/api-client/gen/endp
 import { AlbumGridItem } from '../components/AlbumGridItem'
 import { AlbumListItem } from '../components/AlbumListItem'
 import { Button } from '@/shared/components/ui/button'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { SortSelect, type SortOption } from '@/shared/components/ui/sort-select'
 import { FilterBar, type FilterOption } from '@/shared/components/ui/filter-bar'
@@ -56,20 +57,6 @@ const ResponsiveGrid = styled.div`
   @media (min-width: 1024px) { grid-template-columns: repeat(5, 1fr); }
   @media (min-width: 1280px) { grid-template-columns: repeat(6, 1fr); }
   @media (min-width: 1536px) { grid-template-columns: repeat(7, 1fr); }
-`
-
-const ErrorContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 5rem 0;
-`
-
-const ErrorText = styled.p`
-  ${textRole('body')}
-  color: var(--color-destructive);
 `
 
 const Table = styled.table`
@@ -251,12 +238,7 @@ export function AlbumsPage() {
       {/* Content */}
       <ContentArea>
         {isLoadingError ? (
-          <ErrorContainer>
-            <ErrorText>Failed to load albums</ErrorText>
-            <Button variant="ghost" size="sm" onClick={() => refetch()}>
-              Retry
-            </Button>
-          </ErrorContainer>
+          <LoadFailure message="Failed to load albums" onRetry={() => refetch()} />
         ) : isLoading ? (
           viewMode === 'grid' ? <AlbumGridSkeleton /> : <AlbumListSkeleton />
         ) : !items?.length ? (

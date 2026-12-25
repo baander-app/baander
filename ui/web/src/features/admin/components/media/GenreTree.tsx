@@ -2,7 +2,6 @@ import { useState } from 'react'
 import styled, { css } from 'styled-components'
 import { type Genre } from '../../api/genre-admin-api'
 import { ChevronRight, Pencil, Trash2 } from 'lucide-react'
-import { useDeleteGenre } from '../../hooks/use-genre-admin'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
@@ -104,7 +103,8 @@ const Actions = styled.div`
   gap: 0.25rem;
   opacity: 0;
 
-  ${NodeRow}:hover & { opacity: 1; }
+  ${NodeRow}:hover &, ${NodeRow}:focus-within & { opacity: 1; }
+  @media (hover: none) { opacity: 1; }
 `
 
 const ActionButton = styled.button`
@@ -135,16 +135,15 @@ function TreeNode({
   node,
   depth,
   onEdit,
-  allGenres,
+  onDelete,
 }: {
   node: GenreTreeNode
   depth: number
   onEdit: (genre: Genre) => void
-  allGenres: Genre[]
+  onDelete: (genre: Genre) => void
 }) {
   const [expanded, setExpanded] = useState(depth < 1)
   const hasChildren = node.children.length > 0
-  const deleteGenre = useDeleteGenre()
 
   return (
     <div>
@@ -153,16 +152,19 @@ function TreeNode({
           type="button"
           $hasChildren={hasChildren}
           onClick={() => hasChildren && setExpanded(!expanded)}
+          disabled={!hasChildren}
+          aria-label={`Genres under ${node.name}`}
+          aria-expanded={hasChildren ? expanded : undefined}
         >
           <ChevronIcon size={12} strokeWidth={1.5} $expanded={expanded} />
         </ExpandButton>
         <NodeName textRole="body-sm" text={node.name} />
         {node.mbid && <MbidLabel>MBID</MbidLabel>}
         <Actions>
-          <ActionButton type="button" onClick={() => onEdit(node)}>
+          <ActionButton type="button" onClick={() => onEdit(node)} aria-label={`Edit ${node.name}`}>
             <Pencil size={12} strokeWidth={1.5} />
           </ActionButton>
-          <DeleteActionButton type="button" onClick={() => deleteGenre.mutate(node.slug)}>
+          <DeleteActionButton type="button" onClick={() => onDelete(node)} aria-label={`Delete ${node.name}`}>
             <Trash2 size={12} strokeWidth={1.5} />
           </DeleteActionButton>
         </Actions>
@@ -174,7 +176,7 @@ function TreeNode({
             node={child}
             depth={depth + 1}
             onEdit={onEdit}
-            allGenres={allGenres}
+            onDelete={onDelete}
           />
         ))}
     </div>
@@ -184,9 +186,11 @@ function TreeNode({
 export function GenreTree({
   genres,
   onEdit,
+  onDelete,
 }: {
   genres: Genre[]
-  onEdit?: (genre: Genre) => void
+  onEdit: (genre: Genre) => void
+  onDelete: (genre: Genre) => void
 }) {
   const tree = buildGenreTree(genres)
 
@@ -205,8 +209,8 @@ export function GenreTree({
           key={node.publicId}
           node={node}
           depth={0}
-          onEdit={onEdit ?? (() => {})}
-          allGenres={genres}
+          onEdit={onEdit}
+          onDelete={onDelete}
         />
       ))}
     </TreeContainer>

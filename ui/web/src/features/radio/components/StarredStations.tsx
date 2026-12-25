@@ -2,6 +2,7 @@ import { useStarredStations, useStationsByIds, useUnstarStation } from '../hooks
 import styled from 'styled-components'
 import { StationCard } from './StationCard'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { textRole } from '@/shared/theme'
 
 const Container = styled.div`
@@ -40,6 +41,15 @@ export function StarredStations() {
           <Skeleton key={i} style={{ height: '3.5rem', borderRadius: 'var(--radius-md)' }} />
         ))}
       </SkeletonContainer>
+    )
+  }
+
+  if (starredQuery.isLoadingError || stationsQuery.isLoadingError) {
+    return (
+      <LoadFailure
+        message="Failed to load your starred stations"
+        onRetry={() => (starredQuery.isLoadingError ? starredQuery : stationsQuery).refetch()}
+      />
     )
   }
 

@@ -4,6 +4,7 @@ import { useGetGenreIndex } from '@/shared/api-client/gen/endpoints'
 import { useNavigate } from 'react-router-dom'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { Plus } from 'lucide-react'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { CreateGenreDialog } from '../components/CreateGenreDialog'
@@ -84,11 +85,6 @@ const EmptyIcon = styled.svg`
   color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
 `
 
-const ErrorText = styled.p`
-  ${textRole('body')}
-  color: var(--color-destructive);
-`
-
 const EmptyTitle = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
@@ -115,12 +111,7 @@ export function GenresPage() {
 
       <ContentArea>
         {isLoadingError ? (
-          <EmptyContainer role="alert">
-            <ErrorText>Failed to load genres</ErrorText>
-            <Button variant="ghost" size="sm" onClick={() => refetch()}>
-              Retry
-            </Button>
-          </EmptyContainer>
+          <LoadFailure message="Failed to load genres" onRetry={() => refetch()} />
         ) : isLoading ? (
           <ResponsiveGrid>
             {Array.from({ length: 8 }).map((_, i) => (

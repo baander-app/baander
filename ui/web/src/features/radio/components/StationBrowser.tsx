@@ -12,6 +12,7 @@ import {
 import { StationCard } from './StationCard'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { textRole } from '@/shared/theme'
 
 const Container = styled.div`
@@ -143,6 +144,7 @@ export function StationBrowser() {
         <SearchWrapper>
           <SearchIcon size={14} />
           <SearchInput
+            aria-label="Search stations"
             placeholder="Search stations..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -175,6 +177,8 @@ export function StationBrowser() {
             <Skeleton key={i} style={{ height: '3.5rem', borderRadius: 'var(--radius-md)' }} />
           ))}
         </SkeletonList>
+      ) : stationsQuery.isLoadingError ? (
+        <LoadFailure message="Failed to load the stations" onRetry={() => stationsQuery.refetch()} />
       ) : stations.length > 0 ? (
         <ResultsList>
           {stations.map((station) => (

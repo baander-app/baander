@@ -161,7 +161,7 @@ export function StationCard({ station, isStarred, onStar, onUnstar }: StationCar
           size="icon"
           style={{ height: '2rem', width: '2rem' }}
           onClick={handleStar}
-          aria-label={isStarred ? 'Unstar station' : 'Star station'}
+          aria-label={`${isStarred ? 'Unstar' : 'Star'} ${station.name}`}
         >
           <Star size={16} style={isStarred ? { fill: 'var(--color-accent-text)', color: 'var(--color-accent-text)' } : undefined} />
         </Button>
@@ -170,7 +170,7 @@ export function StationCard({ station, isStarred, onStar, onUnstar }: StationCar
           size="icon"
           style={{ height: '2rem', width: '2rem' }}
           onClick={handlePlay}
-          aria-label="Play station"
+          aria-label={`Play ${station.name}`}
         >
           <Play size={16} fill={isActive && isPlaying ? 'currentColor' : 'none'} />
         </Button>

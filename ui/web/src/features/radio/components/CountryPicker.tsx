@@ -6,6 +6,7 @@ import { Globe, Check } from 'lucide-react'
 import { getAvailableCountries, subscribeCountry, unsubscribeCountry } from '@/features/radio/api/radio-api'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { toast } from 'sonner'
 import { textRole } from '@/shared/theme'
 
@@ -143,9 +144,22 @@ export function CountryPicker() {
     )
   }
 
+  if (countriesQuery.isLoadingError || subscriptionsQuery.isLoadingError) {
+    return (
+      <LoadFailure
+        message="Failed to load the countries"
+        onRetry={() => {
+          countriesQuery.refetch()
+          subscriptionsQuery.refetch()
+        }}
+      />
+    )
+  }
+
   return (
     <Container>
       <FilterInput
+        aria-label="Filter countries"
         placeholder="Filter countries..."
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
@@ -161,6 +175,7 @@ export function CountryPicker() {
               key={country.code}
               onClick={() => toggle.mutate(country.code)}
               disabled={isToggling}
+              aria-pressed={isSubscribed}
               $subscribed={isSubscribed}
             >
               <Globe size={16} style={{ color: isSubscribed ? 'var(--color-accent-text)' : 'var(--color-muted-foreground)' }} />

@@ -105,6 +105,55 @@ describe('PlaylistsPage shared badge', () => {
   })
 })
 
+describe('PlaylistsPage delete', () => {
+  beforeEach(() => {
+    mockRequest.mockReset()
+    mockRequest.mockResolvedValue(undefined)
+    servePlaylists([MINE, THEIRS])
+    useAuthStore.setState({
+      user: { publicId: VIEWER, email: 'viewer@baander.app', name: 'Viewer', roles: ['ROLE_USER'] },
+      isAuthenticated: true,
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    useAuthStore.setState(initialAuthState, true)
+  })
+
+  it('asks before it deletes, and only offers it for the viewer\'s own playlists', async () => {
+    renderPage()
+    const remove = await screen.findByRole('button', { name: 'Delete Mine' })
+    expect(screen.queryByRole('button', { name: 'Delete Theirs' })).toBeNull()
+
+    await userEvent.click(remove)
+    const question = screen.getByRole('dialog', { name: 'Delete playlist?' })
+    expect(question).toHaveTextContent('“Mine” will be deleted.')
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mockRequest).not.toHaveBeenCalled()
+
+    await userEvent.click(remove)
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mockRequest).toHaveBeenCalledExactlyOnceWith(`/api/playlists/${MINE.publicId}`, expect.objectContaining({ method: 'DELETE' }))
+  })
+
+  it('says that loading failed instead of showing no playlists, and loads again on request', async () => {
+    mockGet.mockReset()
+    mockGet.mockRejectedValue(new Error('Network Error'))
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load playlists')
+    expect(screen.queryByText('No playlists yet')).toBeNull()
+
+    servePlaylists([MINE])
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('link', { name: /Mine/ })).toBeInTheDocument()
+  })
+})
+
 describe('PlaylistsPage list', () => {
   afterEach(() => {
     cleanup()

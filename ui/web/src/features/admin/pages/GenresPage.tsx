@@ -123,9 +123,16 @@ const TdAction = styled.td`
 `
 
 const StyledTrigger = styled(DropdownMenuTrigger)`
+  ${focusVisibleRing}
   opacity: 0;
 
-  ${BodyRow}:hover & {
+  ${BodyRow}:hover &,
+  &:focus-visible,
+  &[data-state='open'] {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
     opacity: 1;
   }
 `
@@ -197,7 +204,14 @@ export function GenresPage() {
       {genreList.length === 0 ? (
         <EmptyState message="No genres yet. Create one or run a genre sync." icon={<Tags size={32} strokeWidth={1} />} />
       ) : view === 'tree' ? (
-        <GenreTree genres={genreList} />
+        <GenreTree
+          genres={genreList}
+          onEdit={(genre) => {
+            setEditingGenre(genre)
+            setDialogOpen(true)
+          }}
+          onDelete={setDeletingGenre}
+        />
       ) : (
         <Card>
           <StyledTable>
@@ -228,7 +242,7 @@ export function GenresPage() {
                     <TdMuted>{parent ? <ContentText textRole="body-sm" text={parent.name} /> : '-'}</TdMuted>
                     <TdAction>
                       <DropdownMenu>
-                        <StyledTrigger>
+                        <StyledTrigger aria-label={`Actions for ${genre.name}`}>
                           <MoreHorizontal size={14} strokeWidth={1.5} />
                         </StyledTrigger>
                         <DropdownMenuContent align="end">

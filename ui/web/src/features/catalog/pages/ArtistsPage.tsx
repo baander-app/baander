@@ -5,6 +5,7 @@ import { useGetArtistIndex, useGetGenreIndex } from '@/shared/api-client/gen/end
 import type { PaginatedResponse, GetArtistIndexOrder } from '@/shared/api-client/gen/endpoints'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
+import { LoadFailure } from '@/shared/components/LoadFailure'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ArtistGridItem } from '../components/ArtistGridItem'
 import { SortSelect, type SortOption } from '@/shared/components/ui/sort-select'
@@ -55,20 +56,6 @@ const ResponsiveGrid = styled.div`
   @media (min-width: 1024px) { grid-template-columns: repeat(5, 1fr); }
   @media (min-width: 1280px) { grid-template-columns: repeat(6, 1fr); }
   @media (min-width: 1536px) { grid-template-columns: repeat(7, 1fr); }
-`
-
-const ErrorContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 5rem 0;
-`
-
-const ErrorText = styled.p`
-  ${textRole('body')}
-  color: var(--color-destructive);
 `
 
 const PaginationRow = styled.div`
@@ -189,12 +176,7 @@ export function ArtistsPage() {
 
       <ContentArea>
         {isLoadingError ? (
-          <ErrorContainer>
-            <ErrorText>Failed to load artists</ErrorText>
-            <Button variant="ghost" size="sm" onClick={() => refetch()}>
-              Retry
-            </Button>
-          </ErrorContainer>
+          <LoadFailure message="Failed to load artists" onRetry={() => refetch()} />
         ) : isLoading ? (
           <ResponsiveGrid>
             {Array.from({ length: 12 }).map((_, i) => (
