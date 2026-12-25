@@ -7,7 +7,7 @@ problem_type: architecture_pattern
 component: authentication
 related_components: [database]
 severity: high
-last_updated: 2026-11-25
+last_updated: 2026-12-25
 applies_when:
   - Adding an operation that ends or replaces a user's credential (password, TOTP, passkeys, a reset)
   - Adding a grant or flow that verifies a credential in one request and issues tokens in a later one
@@ -34,7 +34,7 @@ Give each user a credential epoch, an integer that every credential change advan
 
 1. **Capture the epoch where the credential is verified, and carry it.** The login carries it on `IssueTokenCommand` (`src/Auth/Application/Command/OAuth/IssueTokenCommand.php:20`). Passkey login takes it from the owner it authenticated (`src/Auth/Application/CommandHandler/Passkey/AuthenticatePasskeyHandler.php:102`). A consent decision and a device approval take it from the access token they were sent with and store it on the code (`CreateAuthorizationCodeCommand.php:20`, `ApproveDeviceCodeHandler.php:47`). Refresh tokens carry the epoch of their chain.
 2. **Compare it inside the issuing transaction, under a row lock.** `TokenPairIssuer::issue` locks the user row and refuses a stale epoch before writing anything (`src/Auth/Application/Service/TokenPairIssuer.php:131`). `RefreshTokenHandler` does the same before it rotates (`RefreshTokenHandler.php:200`, `:402`). The lock is `SELECT credential_epoch ... FOR NO KEY UPDATE` (`src/Auth/Infrastructure/Doctrine/UserRepository.php:209`), and it throws outside a transaction, where it would fence nothing (`:197`).
-3. **Advance the epoch in the same transaction as the credential change.** `PasswordChanger::change` and `ResetUserTotpHandler` call `UserRepository::advanceCredentialEpoch` (`PasswordChanger.php:73`, `ResetUserTotpHandler.php:55`). Disabling an account does the same through `CredentialChangeRevoker`, which saves the disable, advances the epoch and revokes every token under the user row lock (`DisableUserHandler.php`). A password change that keeps the requesting session moves that session's access token and refresh chain to the new epoch (`PasswordChanger.php:79-80`); every other session is revoked and could not be refreshed anyway.
+3. **Advance the epoch in the same transaction as the credential change.** Every such change goes through `CredentialChangeRevoker::revokeSessions`, the only caller of `UserRepository::advanceCredentialEpoch`: passwords, two-factor sign-in, passkeys, the email address and disabling an account. Under the user row lock it saves the change, advances the epoch, deletes the member's app keys and revokes every token. A change that keeps the requesting session moves that session's access token and refresh chain to the new epoch; every other session is revoked and could not be refreshed anyway.
 4. **Spend single-use checks inside the same transaction, after the fence.** Password login with TOTP spends its step through `TokenPairIssuer`'s `persistWithTokens` callback (`IssueTokenHandler.php:62`, `:72`). The callback runs after the epoch check (`TokenPairIssuer.php:131-135`), so a login refused for a stale epoch does not burn the code, and a step another request spent first rolls the tokens back.
 
 Why this lock mode: `FOR SHARE` deadlocks, because two logins each holding a share lock both try to upgrade it to spend the TOTP step with an UPDATE of the same row. `FOR UPDATE` would block every insert whose foreign key references the user. `FOR NO KEY UPDATE` serializes issuance against credential changes and leaves those inserts alone. A row lock that waited for a committed update returns the updated row, so the epoch it reads is the one the change wrote (comment at `UserRepository.php:202-207`).
@@ -49,7 +49,8 @@ Updated 2026-11-25: this page used to say that disabling an account needs no epo
 
 ## When to Apply
 
-- A new way to change, reset or remove a credential must call `advanceCredentialEpoch` in its transaction. So must a new way to block an account that can later be lifted, as disabling does.
+- A new way to change, reset or remove a credential must run through `CredentialChangeRevoker::revokeSessions` in its transaction. So must a new way to block an account that can later be lifted, as disabling does.
+- A new credential that a member makes for something other than a session, as an app key for a music app, must compare the epoch read before the step-up under the same lock before it is stored (`CreateAppKeyHandler`), and the revoker must end it.
 - A new grant or two-step flow must capture the epoch where it verifies the credential, store it with any pending state, and pass it to `TokenPairIssuer`.
 - A new single-use check on a token-issuing path belongs in `persistWithTokens`, not before the call to `issue`.
 
