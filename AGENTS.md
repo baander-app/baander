@@ -15,7 +15,9 @@ open units: the commit that lands a plan's last unit, or drops the rest, removes
 plan, and a link to it becomes `git show <rev>:<path>`.
 
 Work lands on `master` in verified checkpoints. Work on `master` or on a short-lived
-branch; once the changed area's tests and static gates pass, fast-forward `master` to
+branch. The user directs this for every session, so a skill that writes on the default
+branch only at the user's explicit direction, as `ce-work` does, has that direction
+here. Once the changed area's tests and static gates pass, fast-forward `master` to
 the checkpoint and push it to both remotes, `origin` (Forgejo on the LAN) and
 `baander-github` (the public GitHub repository), without waiting to be asked. Never
 force-push or rewrite pushed history without asking. After a push, report the CI runs
@@ -35,13 +37,22 @@ diff size alone never qualify.
 Write every report, summary or handoff to the user through `ce-noslop` (top-level
 agent only; not code, config, verbatim quotes or text the user asked to post as
 written). Run `prose-fix` on documentation prose you write or change. Give clock times
-and ETAs in the user's local time zone (CET/CEST, from `date`). Put each decision the
-user must make as a standalone question with options and a recommendation, through the
-harness's question tool where it has one, never as a line at the end of a report.
-When a short go-ahead ("go ahead", "clean it up") could cover several items, ask which
-ones through that tool instead of acting on all of them. Answer a status check in a
-few lines: what is done, what is running (with its PID or job and log path), what is
-blocked, and the next step.
+and ETAs in the user's local time zone (CET/CEST, from `date`). Answer a status check
+in a few lines: what is done, what is running (with its PID or job and log path), what
+is blocked, and the next step.
+
+When a decision comes up during work, take the option you would recommend, name it and
+its reason in the report, and keep working: the user runs several sessions at once, and
+one that waits on a question stalls for hours. Treat a short go-ahead ("go ahead",
+"clean it up") that could cover several items the same way: act on the items you would
+recommend and name them. This never covers a step that these instructions forbid or tie
+to asking, nor a destructive one: a force-push or a rewrite of pushed history, a reset
+of local user data or of the persistent instance's data, a write to a media library, a
+refresh of a preview the user may be reviewing, a change in `ui/rn`, the removal of a
+branch or worktree whose state is ambiguous. For those, and when no option is safe to
+take without the user, ask: put each decision as a standalone question with options and
+a recommendation, through the harness's question tool where it has one, never as a line
+at the end of a report.
 
 - A defect found in or beside code a plan touches goes into the plan's units once
   verified; "deferred" is only for separate work, with the reason stated.
@@ -87,9 +98,11 @@ and check text wrapping in the fallback font as well as the web font.
   Native iOS and Android apps are planned, so server capabilities they may need
   (passkey attestation formats, device pairing, EC DPoP keys, push delivery) are
   groundwork too.
-- Ask the user before removing or narrowing a capability or changing an API or
-  protocol contract; a plan's assumptions list is not consent. Prefer keeping a
-  capability behind its existing setting to deleting it.
+- Removing or narrowing a capability, or changing an API or protocol contract, is the
+  user's decision; a plan's assumptions list is not consent. When the question comes
+  up, take the option that keeps the capability and the contract, by preference behind
+  the capability's existing setting, name it in the report and keep working. Ask only
+  when the work cannot go on without the removal or the change.
 - `ui/rn` and Essentia are out of scope with no end date: no plans, fixes, CI jobs
   or gates for them, and ask before touching `ui/rn`.
 - Capacity is bounded by transcode slots, not container CPU or memory limits; do
@@ -182,8 +195,9 @@ The registry keeps its SQLite/rqlite architecture.
 There are no production deployments (reconfirmed 2026-10-03). Favor the intended
 future design over backward compatibility: remove obsolete paths, add no
 compatibility layers or migration fallbacks for hypothetical installations, and
-redesign schemas or rewrite migration history when the task justifies it. Keep
-fresh-install tests and protect local user data unless its reset is authorized.
+redesign schemas when the task justifies it. A schema change lands as a forward
+migration; do not rewrite migration history. Keep fresh-install tests and protect
+local user data unless its reset is authorized.
 
 Remove this policy only when the user explicitly says the first production release
 has been cut; never infer that from a commit, tag, build or deployment preparation.
