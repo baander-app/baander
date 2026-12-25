@@ -77,7 +77,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51682073617 on `0ce938ac8` (2026-12-25). Open:
+The last run that passed every job is 51703140725 on `3524ba4f3` (2026-12-25). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -853,15 +853,15 @@ stays open for its hardware checks. Open:
 - **Coverage budget.** No passing `make ci` run with full coverage exists: the
   integrated run hit its 60-minute limit with two PostgreSQL workers unfinished
   ([investigation](docs/solutions/developer-experience/coverage-runs-push-the-stack-lanes-past-the-backend-budget.md)).
-- **Running time.** No CI run has yet used ParaTest for the tooling suite (its steps took
-  969 s in `tooling-regressions` and 1,039 s in `tooling-runner-image` of run
-  51682073617) or the compiler cache and the parallel tests of `qt-client-quality` (24.6
-  min of building and 9.6 min of tests in run 51595540792). Every GitHub check job builds
+- **Running time.** No run has yet built the Qt client from a filled compiler cache: run
+  51703140725 filled it and took 43 min to build, against 24.6 min in run 51595540792,
+  which had none. `production-image` takes 30 min because it builds without a cache, so
+  that no check job can reach the published image; 1,469 s of its 1,601 s build go to
+  compiling TSDuck. Every GitHub check job builds
   the movie player again, about 28 s each. `registry-container-quality` builds the same
   API and voter images as `registry-backup-quality` and could restore its BuildKit cache
   entry (the backup job took 13.4 min with an exact hit in run 49857952674, against 25.3
-  min before the cache). The stage times of `production-image` are unread; its build logs
-  are an artifact of every later run. Outside the lanes a backend run spends about 25 s
+  min before the cache). Outside the lanes a backend run spends about 25 s
   in discovery, 55 s in finalize (each lane's `.cov` is loaded three times) and 60 s
   tearing down stacks.
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
@@ -984,9 +984,10 @@ stays open for its hardware checks. Open:
 
 ## Dependencies
 
-- The published Forgejo runner image still has the Debian base of before 2026-12-24. Its
-  workflow builds it again after a change to its Dockerfile; the runner's tag in the
-  workflows then needs an update. The online full dependency check has not run since the
+- The workflows still run in the runner image `f46c6148a…`, which has the Debian base of
+  before 2026-12-24. GitHub's registry holds a rebuilt one tagged `3524ba4f3…`. Both
+  forges use one tag, so confirm that Forgejo's registry holds it too, which needs a
+  login, and then change the tag in the workflows. The online full dependency check has not run since the
   update of 2026-12-24.
 - The upgrade checker reports seven Swoole fork findings and one Redis limiter
   evidence gap; review the fork and the Composer reading in
