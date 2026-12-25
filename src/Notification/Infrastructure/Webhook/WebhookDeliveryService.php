@@ -212,7 +212,7 @@ final class WebhookDeliveryService
 
             if ($attempt < self::MAX_RETRIES) {
                 $delay = self::BACKOFF_DELAYS[$attempt - 1];
-                Async::sleep($delay);
+                Async::sleepThroughSignals($delay);
             }
         }
 

@@ -529,17 +529,16 @@ final class LrclibClientTest extends TestCase
         $this->assertArrayNotHasKey('retry_after_seconds', $this->pauseWarnings()[0]);
     }
 
-    /** Only whole seconds name a wait: a Retry-After that gives a date pauses as one that names none. */
-    public function testARetryAfterGivingADateTakesTheFallbackPause(): void
+    public function testARetryAfterGivingADatePausesUntilThen(): void
     {
-        // Ten minutes after the call starts.
-        $client = $this->clientAnswering(self::rateLimited('Sun, 15 Nov 2026 12:10:00 GMT'), self::lyrics());
+        // Seven seconds after the call starts.
+        $client = $this->clientAnswering(self::rateLimited('Sun, 15 Nov 2026 12:00:07 GMT'), self::lyrics());
 
         $result = $client->getById(123);
 
         $this->assertInstanceOf(LrclibResult::class, $result);
-        $this->assertSame([5], $this->pauses);
-        $this->assertSame([0.0, 5.0], array_column($this->requests, 'at'));
+        $this->assertSame([7], $this->pauses);
+        $this->assertSame([0.0, 7.0], array_column($this->requests, 'at'));
     }
 
     public function testANamedWaitOfZeroSecondsLeavesNoPauseInEffectAndTheRequestIsSentAgainAtOnce(): void

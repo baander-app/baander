@@ -15,6 +15,7 @@ use App\Metadata\Infrastructure\Api\Tmdb\DTO\TmdbCollectionDto;
 use App\Metadata\Infrastructure\Api\Tmdb\DTO\TmdbGenreDto;
 use App\Metadata\Infrastructure\Api\Tmdb\DTO\TmdbMovieDto;
 use App\Metadata\Infrastructure\Api\Tmdb\DTO\TmdbSearchResultDto;
+use App\Shared\Infrastructure\Http\RetryAfter;
 use App\Shared\Infrastructure\Swoole\Async;
 use Baander\HttpClient\PublicHttpClient;
 use Psr\Log\LoggerInterface;
@@ -277,12 +278,12 @@ final class TmdbAdapter implements ImdbPersonLookupInterface, TmdbPersonLookupIn
                 $response?->cancel();
             }
             if ($status === 429 && !$retried) {
-                $wait = max(0.0, (float) ($headers['retry-after'][0] ?? 1));
-                if (!is_finite($wait) || $wait > 30) {
+                $wait = RetryAfter::seconds($headers['retry-after'][0] ?? null, new \DateTimeImmutable()) ?? 1;
+                if ($wait > 30) {
                     throw new \RuntimeException('TMDB requested a retry beyond the bounded request window.');
                 }
                 $this->logger->info('TMDB rate limit hit, retrying', ['service' => 'tmdb', 'retry_after' => $wait]);
-                Async::sleep($wait);
+                Async::sleepThroughSignals($wait);
                 $retried = true;
                 continue;
             }

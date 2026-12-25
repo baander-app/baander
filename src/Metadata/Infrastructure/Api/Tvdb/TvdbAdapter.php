@@ -6,6 +6,7 @@ namespace App\Metadata\Infrastructure\Api\Tvdb;
 
 use App\Metadata\Application\Settings\MetadataProvider;
 use App\Metadata\Application\Settings\MetadataProviderSwitches;
+use App\Shared\Infrastructure\Http\RetryAfter;
 use App\Shared\Infrastructure\Swoole\Async;
 use Baander\HttpClient\PublicHttpClient;
 use Psr\Cache\CacheItemInterface;
@@ -241,9 +242,10 @@ final readonly class TvdbAdapter
             } finally {
                 $response?->cancel();
             }
-            if ($status === 429 && !$retried && is_string($retryAfter) && ctype_digit($retryAfter) && (int) $retryAfter <= self::MAX_RETRY_AFTER) {
+            $wait = RetryAfter::seconds($retryAfter, new \DateTimeImmutable());
+            if ($status === 429 && !$retried && $wait !== null && $wait <= self::MAX_RETRY_AFTER) {
                 $retried = true;
-                Async::sleep((int) $retryAfter);
+                Async::sleepThroughSignals($wait);
                 continue;
             }
             if ($status >= 300) {

@@ -11,10 +11,12 @@ use App\Metadata\Infrastructure\Api\Discogs\DTO\DiscogsArtistDto;
 use App\Metadata\Infrastructure\Api\Discogs\DTO\DiscogsMasterDto;
 use App\Metadata\Infrastructure\Api\Discogs\DTO\DiscogsReleaseDto;
 use App\Metadata\Infrastructure\Api\Discogs\DTO\DiscogsSearchResultDto;
+use App\Shared\Infrastructure\Http\RetryAfter;
 use App\Shared\Infrastructure\Swoole\Async;
 use Baander\HttpClient\PublicHttpClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
+use Symfony\Component\Serializer\Exception\NotEncodableValueException;
 
 /**
  * Anti-corruption adapter for the Discogs public API.
@@ -217,15 +219,14 @@ final class DiscogsAdapter
                 $response?->cancel();
             }
             if ($status === 429) {
-                $retryAfter = $headers['retry-after'][0] ?? null;
-                $wait = max(0, (int) $retryAfter);
-                if ($retryAfter !== null && !$retried && $wait <= self::MAX_RETRY_AFTER_SECONDS) {
+                $wait = RetryAfter::seconds($headers['retry-after'][0] ?? null, new \DateTimeImmutable());
+                if ($wait !== null && !$retried && $wait <= self::MAX_RETRY_AFTER_SECONDS) {
                     $this->logger->info('Discogs rate limit hit, retrying', ['service' => 'discogs', 'retry_after' => $wait]);
-                    Async::sleep($wait);
+                    Async::sleepThroughSignals($wait);
                     $retried = true;
                     continue;
                 }
-                $this->logger->warning('Discogs API rate limit exceeded', ['service' => 'discogs', 'retry_after' => $retryAfter]);
+                $this->logger->warning('Discogs API rate limit exceeded', ['service' => 'discogs', 'retry_after' => $wait]);
 
                 return [];
             }
@@ -234,7 +235,13 @@ final class DiscogsAdapter
 
                 return [];
             }
-            $data = $this->jsonEncoder->decode($body, 'json');
+            try {
+                $data = $this->jsonEncoder->decode($body, 'json');
+            } catch (NotEncodableValueException) {
+                $this->logger->warning('Discogs API returned invalid JSON', ['service' => 'discogs']);
+
+                return [];
+            }
 
             return is_array($data) ? $data : [];
         }

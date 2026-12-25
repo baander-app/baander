@@ -7,6 +7,7 @@ namespace App\Metadata\Infrastructure\Api\Spotify;
 use App\Metadata\Application\Settings\MetadataProvider;
 use App\Metadata\Application\Settings\MetadataProviderSwitches;
 
+use App\Shared\Infrastructure\Http\RetryAfter;
 use App\Shared\Infrastructure\Swoole\Async;
 use Baander\HttpClient\PublicHttpClient;
 use Psr\Log\LoggerInterface;
@@ -17,6 +18,8 @@ final class SpotifyAdapter
     private const BASE_URL = 'https://api.spotify.com/v1';
     private const TOKEN_URL = 'https://accounts.spotify.com/api/token';
     private const TOKEN_TTL = 3600;
+    /** Spotify can ask for hours; a longer pause fails the call instead of holding its process. */
+    private const int MAX_RETRY_AFTER_SECONDS = 5;
 
     private ?string $accessToken = null;
     private int $tokenExpiresAt = 0;
@@ -192,17 +195,20 @@ final class SpotifyAdapter
             } finally {
                 $response?->cancel();
             }
-            $data = $this->jsonEncoder->decode($body, 'json');
-            if (!is_array($data)) {
+            // An error answer can have an empty or plain-text body.
+            $data = json_decode($body, true);
+            $data = is_array($data) ? $data : [];
+            if ($status === 429 || ($data['error']['status'] ?? null) === 429) {
+                $wait = RetryAfter::seconds($headers['retry-after'][0] ?? null, new \DateTimeImmutable()) ?? 1;
+                if (!$retried && $wait <= self::MAX_RETRY_AFTER_SECONDS) {
+                    $this->logger->info('Spotify rate limit hit, retrying', ['service' => 'spotify', 'retry_after' => $wait]);
+                    Async::sleepThroughSignals($wait);
+                    $retried = true;
+                    continue;
+                }
+                $this->logger->warning('Spotify API rate limit exceeded', ['service' => 'spotify', 'retry_after' => $wait]);
+
                 return [];
-            }
-            $errorStatus = $data['error']['status'] ?? null;
-            if (($status === 429 || $errorStatus === 429) && !$retried) {
-                $wait = max(0, (int) ($headers['retry-after'][0] ?? $data['error']['retry-after']['value'] ?? 1));
-                $this->logger->info('Spotify rate limit hit, retrying', ['service' => 'spotify', 'retry_after' => $wait]);
-                Async::sleep($wait);
-                $retried = true;
-                continue;
             }
             if ($status >= 300 || isset($data['error'])) {
                 $this->logger->error('Spotify API returned error', ['service' => 'spotify', 'status' => $status]);

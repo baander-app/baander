@@ -11,6 +11,7 @@ use App\Lyrics\Application\DTO\LrclibUnavailable;
 use App\Lyrics\Application\DTO\LrclibWait;
 use App\Lyrics\Application\Port\LrclibClientInterface;
 use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
+use App\Shared\Infrastructure\Http\RetryAfter;
 use App\Shared\Infrastructure\Swoole\Async;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -180,7 +181,7 @@ final readonly class LrclibClient implements LrclibClientInterface
             return $status < 300 ? $body : $this->errorAnswer($endpoint, $status);
         }
 
-        $named = self::namedSeconds($retryAfter);
+        $named = RetryAfter::seconds($retryAfter, $this->clock->now());
         $notStored = $this->pauseEveryProcess($endpoint, $status, self::pauseSeconds($named, $send), $named);
         if ($notStored !== null) {
             return $notStored;
@@ -278,15 +279,6 @@ final readonly class LrclibClient implements LrclibClientInterface
     private static function isRateLimit(int $status, ?string $retryAfter): bool
     {
         return $status === 429 || ($status === 503 && $retryAfter !== null);
-    }
-
-    /**
-     * The whole seconds a Retry-After header names, or null when it is missing or gives
-     * anything else, such as a date. A number too large for an integer is the largest one.
-     */
-    private static function namedSeconds(?string $retryAfter): ?int
-    {
-        return $retryAfter !== null && ctype_digit($retryAfter) ? (int) $retryAfter : null;
     }
 
     /**

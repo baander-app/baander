@@ -679,14 +679,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **Matching.** Old queued lyrics jobs without the queued flag fail decoding on upgrade
   and hold songs a day; running bulk fetches are lost until later. Unchanged-count
   review albums are not resubmitted ("Ten Thousand Fists" needs a manual choice among
-  tied 14-track editions). The LRCLIB pause has seen no real 429, and an HTTP-date
-  `Retry-After` falls back to 5/15 s and may retry early; clearing
-  `lyrics:lrclib:pause` is the only early release. Match
-  leases are not renewed, so after 15 minutes a second worker repeats provider
-  requests. Worker keepalive can interrupt webhook backoff and Discogs, Spotify and TMDB
-  waits; a regression test against MusicBrainz's former interruptible sleep is missing.
-  Review-bound albums can keep matches below 100 at the two-hour deadline without naming
-  the album.
+  tied 14-track editions). The LRCLIB pause has seen no real 429; clearing
+  `lyrics:lrclib:pause` is the only early release. Match leases are not renewed, so
+  after 15 minutes a second worker repeats provider requests. Review-bound albums can
+  keep matches below 100 at the two-hour deadline without naming the album.
 - **Artist sync.** It requeues fully locked empty fields; six fields are repeated in
   handler, helper and query. Import-only credited artists fill on the next admin sync.
   An outage postpones all later fills by 5/15/60 minutes; non-lookup redirects count as
