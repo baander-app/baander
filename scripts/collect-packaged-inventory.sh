@@ -5,8 +5,11 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 php "$script_dir/packaged_inventory.php" baseline
 session=$(mktemp -d "${TMPDIR:-/tmp}/baander-application-inventory-session.XXXXXXXX")
 collector_pid=
+# The collector's child holds these traps until it runs php: a signal in that moment reaches it
+# too, and it must not clean up beside this shell.
 cleanup() {
     local status=$?
+    if [[ "$BASHPID" != "$$" ]]; then return; fi
     trap - EXIT INT TERM
     if [[ -n "$collector_pid" ]]; then
         kill -TERM "$collector_pid" 2>/dev/null || true

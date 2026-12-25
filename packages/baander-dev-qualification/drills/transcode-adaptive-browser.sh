@@ -47,8 +47,11 @@ bounded() {
     step=
     return "$status"
 }
+# The child that a bounded step forks holds these traps until it runs `timeout`: a signal in that
+# moment reaches it too, and it must not clean up beside the drill's own shell.
 cleanup() {
     local status=$? cleanup_status=0
+    if [ "$BASHPID" != "$$" ]; then return; fi
     trap - EXIT INT TERM
     if [ -n "$step" ]; then kill "$step" 2>/dev/null || true; fi
     if [ "$browser_created" = 1 ]; then

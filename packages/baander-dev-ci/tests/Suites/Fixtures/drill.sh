@@ -26,7 +26,14 @@ case "${1:-}" in
             step=
             return "$status"
         }
-        trap 'printf trapped > "$DRILL_RECORD.trap"; if [ -n "$step" ]; then kill "$step" 2>/dev/null || true; fi; sleep 1; printf " cleaned" >> "$DRILL_RECORD.trap"' EXIT
+        cleanup() {
+            if [ "$BASHPID" != "$$" ]; then return; fi
+            printf trapped > "$DRILL_RECORD.trap"
+            if [ -n "$step" ]; then kill "$step" 2>/dev/null || true; fi
+            sleep 1
+            printf ' cleaned' >> "$DRILL_RECORD.trap"
+        }
+        trap cleanup EXIT
         trap 'exit 130' INT
         trap 'exit 143' TERM
         : > "$DRILL_RECORD.ready"
