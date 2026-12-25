@@ -272,7 +272,7 @@ larger value and name the bound it exceeds.
 
 ### Connection pooler
 
-Every deployment reaches PostgreSQL through PgBouncer 1.26.1, run from the database
+Every deployment reaches PostgreSQL through PgBouncer 1.26.2, run from the database
 image as its own `pooler` service on port 6432. It runs in transaction mode: a
 client holds a server connection only for the length of a transaction, so
 PostgreSQL's backend count follows the pooler's server pools instead of the number
