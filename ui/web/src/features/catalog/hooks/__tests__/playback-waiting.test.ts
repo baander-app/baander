@@ -190,6 +190,15 @@ describe('playback waiting', () => {
     expect(beginChangeWait(skip, 'subtitles', 455, 2100)).toMatchObject({ cause: 'change', startedAt: 2000 })
   })
 
+  it('keeps the target of a skip on its way to the player when a change begins', () => {
+    const skip = requestWait(null, 'skip', 0, 1000)
+    const changing = beginChangeWait(skip, 'subtitles', 2, 1010)
+
+    expect(changing).toMatchObject({ target: 0, joined: false, startedAt: 1000 })
+    expect(requestWait(changing, 'skip', changing.target! + 1, 1020).target).toBe(1)
+    expect(joinWait(changing, 'skip', 0, 1100)).toMatchObject({ cause: 'skip', target: 0, joined: true })
+  })
+
   it('holds the captured frame only for the change it was captured for', () => {
     const change = beginChangeWait(null, 'quality', 455, 1000)
     const skipped = requestWait(change, 'skip', 610, 1050)

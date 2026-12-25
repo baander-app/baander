@@ -123,7 +123,8 @@ export function joinWait(
 /**
  * A quality, subtitle or audio change, which keeps the position as its target. A wait in progress
  * keeps its start time. The old picture plays on until the player replaces it, so no generation
- * counts before the player accepts the replacement's.
+ * counts before the player accepts the replacement's. The player's position is older than a skip
+ * still on its way to it, so that skip's wait stands.
  */
 export function beginChangeWait(
   current: PlaybackWaiting | null,
@@ -131,6 +132,7 @@ export function beginChangeWait(
   position: number,
   at: number
 ): PlaybackWaiting {
+  if (current !== null && !current.joined && current.skipped) return current
   return {
     ...freshWait('change', position, current?.startedAt ?? at, true),
     generation: null,
