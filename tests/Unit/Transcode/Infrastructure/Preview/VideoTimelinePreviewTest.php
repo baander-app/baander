@@ -148,6 +148,7 @@ final class VideoTimelinePreviewTest extends TestCase
         $previews = new VideoTimelinePreview($bus, $this->directory);
         self::assertSame('unavailable', $previews->describe($this->source(duration: null))['state']);
         self::assertSame('failed', $previews->describe($this->source())['state']);
+        self::assertSame([], glob($this->directory . '/*.pending'), 'The next request may queue it again.');
         self::assertNull($previews->image($this->source()));
     }
     public function testActualFramesPublishOneBoundedContactSheet(): void
@@ -186,14 +187,7 @@ final class VideoTimelinePreviewTest extends TestCase
         });
         $previews = new VideoTimelinePreview($bus, $this->directory);
         self::assertSame('pending', $previews->describe($source)['state']);
-        $previews->prepare(
-            $command->path,
-            $command->identity,
-            $command->duration,
-            $command->origin,
-            $command->sourceHash,
-            $command->videoStreamIndex,
-        );
+        $previews->prepare($command);
         $image = $previews->image($source);
         self::assertNotNull($image);
         self::assertSame('ready', $previews->describe($source)['state']);
@@ -213,16 +207,55 @@ final class VideoTimelinePreviewTest extends TestCase
         self::assertEquals($command, $restored);
         VideoTimelinePreview::removeCachedSource($this->directory, VideoTimelinePreview::cacheIdentity($source));
         self::assertNull($previews->image($source));
-        $previews->prepare(
-            $restored->path,
-            $restored->identity,
-            $restored->duration,
-            $restored->origin,
-            $restored->sourceHash,
-            $restored->videoStreamIndex,
-        );
+        $previews->prepare($restored);
         self::assertNull($previews->image($source));
         self::assertSame('unavailable', $previews->describe($source)['state']);
+    }
+
+    public function testASheetThatOutlastsItsTurnIsQueuedAgainUntilItIsFinished(): void
+    {
+        $path = $this->directory . '/movie.mp4';
+        $result = ProcessExecutor::exec([
+            '/usr/bin/ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=2:d=25', '-c:v', 'mpeg4', $path,
+        ], 10);
+        self::assertSame(0, $result['code'], $result['error']);
+        $source = new VideoSourceMetadata(new Uuid(), '123456789012345678901', $path, 'movie.mp4', 1, 'video/mp4', 'hash', 'mp4', 'mpeg4', 0, [], 320, 180, 2.0, 25.0);
+        $queued = [];
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message) use (&$queued): Envelope {
+            $lock = fopen($this->directory . '/' . $message->identity . '.lock', 'c');
+            self::assertTrue(flock($lock, LOCK_EX | LOCK_NB), 'A consumer that takes the message at once finds the lock free.');
+            $queued[] = $message;
+
+            return new Envelope($message);
+        });
+        $previews = new VideoTimelinePreview($bus, $this->directory, turnSeconds: 0);
+
+        $states = [$previews->describe($source)['state']];
+        touch($this->directory . '/' . $queued[0]->identity . '.failed');
+        for ($turn = 0; isset($queued[$turn]) && $turn < 5; $turn++) {
+            $previews->prepare($queued[$turn]);
+            $states[] = $previews->describe($source)['state'];
+        }
+
+        self::assertSame(['pending', 'pending', 'pending', 'ready'], $states);
+        self::assertEquals([$queued[0], $queued[0], $queued[0]], $queued);
+        self::assertSame([], glob($this->directory . '/*.{jpeg,part,pending,failed}', GLOB_BRACE));
+    }
+
+    public function testThePicturesOfAnUnfinishedSheetGoTogetherADayAfterTheLastWorkOnIt(): void
+    {
+        $old = time() - 86401;
+        foreach (['recent' => time(), 'left' => $old] as $sheet => $worked) {
+            touch($this->directory . "/{$sheet}.000.jpeg", $old);
+            touch($this->directory . "/{$sheet}.001.jpeg", $worked);
+            touch($this->directory . "/{$sheet}.lock", $worked);
+        }
+
+        new VideoTimelinePreview($this->createStub(MessageBusInterface::class), $this->directory)->describe($this->source());
+
+        self::assertCount(2, glob($this->directory . '/recent.*.jpeg'));
+        self::assertSame([], glob($this->directory . '/left.*'));
     }
 
     public function testAManifestNamedLikeAFilmGetsNoContactSheetOfTheFilmItNames(): void
@@ -250,8 +283,7 @@ final class VideoTimelinePreviewTest extends TestCase
         $previews->describe($source);
 
         try {
-            $previews->prepare($command->path, $command->identity, $command->duration, $command->origin,
-                $command->sourceHash, $command->videoStreamIndex);
+            $previews->prepare($command);
             self::fail('A manifest must not yield a contact sheet.');
         } catch (\RuntimeException) {
             self::assertNull($previews->image($source));
@@ -269,14 +301,7 @@ final class VideoTimelinePreviewTest extends TestCase
         $previews = new VideoTimelinePreview($bus, $this->directory);
         $previews->describe($this->source());
         try {
-            $previews->prepare(
-                $command->path,
-                $command->identity,
-                $command->duration,
-                $command->origin,
-                $command->sourceHash,
-                $command->videoStreamIndex,
-            );
+            $previews->prepare($command);
             self::fail('Invalid media must fail generation.');
         } catch (\RuntimeException) {
             self::assertSame('failed', $previews->describe($this->source())['state']);

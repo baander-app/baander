@@ -7,17 +7,17 @@ namespace App\Transcode\Infrastructure\Preview;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Transcode\Application\Port\VideoTimelinePreviewPort;
-use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
-use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
-use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use App\Transcode\Domain\ValueObject\ColorSpace;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
 {
+    /** @param int $turnSeconds how long one message may work on a sheet: other messages wait for the same consumer */
     public function __construct(
         private MessageBusInterface $bus,
         private string $cacheDirectory,
+        private int $turnSeconds = 5,
     ) {
     }
 
@@ -41,9 +41,9 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
             'state' => 'unavailable',
             'url' => null,
             'interval' => 0.0,
-            'width' => 160,
-            'height' => 90,
-            'columns' => 10,
+            'width' => TimelinePreviewSheet::WIDTH,
+            'height' => TimelinePreviewSheet::HEIGHT,
+            'columns' => TimelinePreviewSheet::COLUMNS,
             'count' => 0,
         ];
     }
@@ -53,7 +53,7 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
     {
         $duration = $source->duration ?? 0.0;
         $origin = $source->sourceTimestampOrigin ?? $source->containerStartTime ?? 0.0;
-        $count = is_finite($duration) && $duration > 0.0 ? min(100, max(1, (int) ceil($duration / 10))) : 0;
+        $count = is_finite($duration) && $duration > 0.0 ? TimelinePreviewSheet::cells($duration) : 0;
         $identity = self::cacheIdentity($source);
         if (is_file($this->path($identity, 'cancelled'))) {
             throw new \RuntimeException('Timeline preview was cancelled.');
@@ -71,18 +71,19 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
                 throw new \RuntimeException('Timeline preview queue is full.');
             } elseif (($claim = @fopen($marker, 'x')) !== false) {
                 fclose($claim);
+                $colours = ColorSpace::fromArray($source->colorSpace ?? []);
+                $command = new PrepareTimelinePreview(
+                    $source->filePath,
+                    $identity,
+                    $duration,
+                    $origin,
+                    $source->hash,
+                    $source->videoStreamIndex ?? 0,
+                    $colours->isHdr() ? $colours->jsonSerialize() : null,
+                );
                 try {
-                    $command = new PrepareTimelinePreview(
-                        $source->filePath,
-                        $identity,
-                        $duration,
-                        $origin,
-                        $source->hash,
-                        $source->videoStreamIndex ?? 0,
-                    );
-                    $this->bus->dispatch($command, [new TransportNamesStamp(['async'])]);
+                    $this->queue($command);
                 } catch (\Throwable) {
-                    @unlink($marker);
                     $state = 'failed';
                 }
             }
@@ -92,9 +93,9 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
             'state' => $state,
             'url' => $state === 'ready' ? '/api/videos/' . $source->publicId . '/timeline-preview' : null,
             'interval' => $count > 0 ? $duration / $count : 0.0,
-            'width' => 160,
-            'height' => 90,
-            'columns' => 10,
+            'width' => TimelinePreviewSheet::WIDTH,
+            'height' => TimelinePreviewSheet::HEIGHT,
+            'columns' => TimelinePreviewSheet::COLUMNS,
             'count' => $count,
         ];
     }
@@ -109,22 +110,16 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
         return is_file($path) && !is_file($this->path(self::cacheIdentity($source), 'cancelled')) ? $path : null;
     }
 
-    public function prepare(
-        string $path,
-        string $identity,
-        float $duration,
-        float $origin,
-        string $sourceHash,
-        int $videoStreamIndex,
-    ): void {
+    public function prepare(PrepareTimelinePreview $command): void
+    {
         if (
-            !is_finite($duration) || $duration <= 0.0 || !is_finite($origin)
-            || $videoStreamIndex < 0
-            || !hash_equals(self::identity($path, $duration, $origin, $sourceHash, $videoStreamIndex), $identity)
+            !is_finite($command->duration) || $command->duration <= 0.0 || !is_finite($command->origin)
+            || $command->videoStreamIndex < 0 || !self::describesCurrentFile($command)
         ) {
             return;
         }
         $this->directory();
+        $identity = $command->identity;
         $lock = fopen($this->path($identity, 'lock'), 'c');
         if ($lock === false) {
             throw new \RuntimeException('Cannot lock timeline preview.');
@@ -134,55 +129,43 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
             return;
         }
         touch($this->path($identity, 'lock'));
-        $temporary = $this->path($identity, (random_bytes(8) |> bin2hex(...)) . '.part');
+        $cancelled = $this->path($identity, 'cancelled');
+        $finished = true;
         try {
-            if (is_file($this->path($identity, 'cancelled')) || is_file($this->path($identity, 'jpg'))) {
+            if (is_file($cancelled) || is_file($this->path($identity, 'jpg'))) {
                 return;
             }
-            $count = min(100, max(1, (int) ceil($duration / 10)));
-            $interval = $duration / $count;
-            $filter = sprintf(
-                'setpts=PTS-%.9F/TB,fps=1/%.9F:start_time=0,'
-                    . 'scale=160:90:force_original_aspect_ratio=decrease,'
-                    . 'pad=160:90:(ow-iw)/2:(oh-ih)/2,tile=10x%d:nb_frames=%d',
-                $origin,
-                $interval,
-                (int) ceil($count / 10),
-                $count,
+            $finished = new TimelinePreviewSheet($command, $this->cacheDirectory . '/' . $identity)->draw(
+                $this->turnSeconds,
+                static fn (): bool => !is_file($cancelled) && self::describesCurrentFile($command),
             );
-            $arguments = [
-                '/usr/bin/ffmpeg', '-nostdin', '-v', 'fatal', '-y', '-threads', '2',
-                '-copyts', ...FFmpegArguments::inputClause($path, FFmpegInputKind::LibraryVideo),
-                '-map', '0:' . $videoStreamIndex, '-an', '-sn', '-vf', $filter, '-frames:v', '1', '-q:v', '5',
-                '-fs', '4000000', '-f', 'image2', '-c:v', 'mjpeg', $temporary,
-            ];
-            $cancelled = $this->path($identity, 'cancelled');
-            $sourceUnchanged = static fn(): bool => !is_file($cancelled) && hash_equals(
-                self::identity($path, $duration, $origin, $sourceHash, $videoStreamIndex),
-                $identity,
-            );
-            $result = ProcessExecutor::exec($arguments, 120, $sourceUnchanged);
-            clearstatcache(true, $temporary);
-            $size = is_file($temporary) ? filesize($temporary) : false;
-            if (
-                $result['code'] !== 0 || $size === false || $size < 1 || $size > 4_000_000
-                || !$sourceUnchanged()
-            ) {
-                throw new \RuntimeException('Timeline preview generation failed.');
-            }
-            if (!rename($temporary, $this->path($identity, 'jpg'))) {
-                throw new \RuntimeException('Cannot publish timeline preview.');
-            }
             @unlink($this->path($identity, 'failed'));
             $this->prune();
         } catch (\Throwable $error) {
             touch($this->path($identity, 'failed'));
             throw $error;
         } finally {
-            @unlink($temporary);
-            @unlink($this->path($identity, 'pending'));
+            if ($finished) {
+                @unlink($this->path($identity, 'pending'));
+            } else {
+                touch($this->path($identity, 'pending'));
+            }
             flock($lock, LOCK_UN);
             fclose($lock);
+        }
+        if (!$finished) {
+            // Queued after the lock is free: another consumer can take the message at once.
+            $this->queue($command);
+        }
+    }
+
+    private function queue(PrepareTimelinePreview $command): void
+    {
+        try {
+            $this->bus->dispatch($command, [new TransportNamesStamp(['async'])]);
+        } catch (\Throwable $error) {
+            @unlink($this->path($command->identity, 'pending'));
+            throw $error;
         }
     }
 
@@ -220,6 +203,12 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
             flock($lock, LOCK_UN);
             fclose($lock);
         }
+    }
+
+    private static function describesCurrentFile(PrepareTimelinePreview $command): bool
+    {
+        return self::identity($command->path, $command->duration, $command->origin, $command->sourceHash, $command->videoStreamIndex)
+            |> (static fn (string $identity): bool => hash_equals($identity, $command->identity));
     }
 
     private static function identity(
@@ -280,7 +269,9 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
         }
         foreach (glob($this->cacheDirectory . '/*') ?: [] as $file) {
             $lifetime = str_ends_with($file, '.pending') ? 600 : 86400;
-            if (!str_ends_with($file, '.jpg') && (int) filemtime($file) < time() - $lifetime) {
+            // The pictures of an unfinished sheet go together: they are as old as the last work on it.
+            $dated = str_ends_with($file, '.jpeg') ? substr($file, 0, -strlen('.000.jpeg')) . '.lock' : $file;
+            if (!str_ends_with($file, '.jpg') && (int) @filemtime($dated) < time() - $lifetime) {
                 @unlink($file);
             }
         }

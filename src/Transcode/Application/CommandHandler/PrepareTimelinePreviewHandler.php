@@ -18,13 +18,6 @@ final readonly class PrepareTimelinePreviewHandler
     #[AsMessageHandler(fromTransport: 'async', sign: true)]
     public function __invoke(PrepareTimelinePreview $command): void
     {
-        $this->previews->prepare(
-            $command->path,
-            $command->identity,
-            $command->duration,
-            $command->origin,
-            $command->sourceHash,
-            $command->videoStreamIndex,
-        );
+        $this->previews->prepare($command);
     }
 }

@@ -36,6 +36,8 @@ enum FFmpegInputKind
     case DownloadMetadata;
     /** The poster a download carries as its cover art, one JPEG, PNG or WebP file. */
     case DownloadCover;
+    /** The pictures of a timeline preview, which lie on one sheet: JPEG files numbered from 000. */
+    case TimelinePreviewPictures;
 
     /** The comma-separated demuxers FFmpeg may pick, or null for a forced `lavfi` input. */
     public function formatWhitelist(): ?string
@@ -54,7 +56,7 @@ enum FFmpegInputKind
             self::DownloadSubtitle => 'webvtt',
             self::DownloadSubtitleImages => 'matroska',
             self::DownloadMetadata => 'ffmetadata',
-            self::DownloadCover => 'image2',
+            self::DownloadCover, self::TimelinePreviewPictures => 'image2',
         };
     }
 

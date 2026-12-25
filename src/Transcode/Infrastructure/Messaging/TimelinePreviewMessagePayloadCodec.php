@@ -20,7 +20,7 @@ final readonly class TimelinePreviewMessagePayloadCodec implements MessagePayloa
             throw new \InvalidArgumentException('Unsupported message type.');
         }
 
-        return ['path', 'identity', 'duration', 'origin', 'source_hash', 'video_stream_index'];
+        return ['path', 'identity', 'duration', 'origin', 'source_hash', 'video_stream_index', 'hdr'];
     }
 
     public function encode(object $message): array
@@ -36,6 +36,7 @@ final readonly class TimelinePreviewMessagePayloadCodec implements MessagePayloa
             $message->origin,
             $message->sourceHash,
             $message->videoStreamIndex,
+            $message->hdr,
         ];
     }
 
@@ -50,6 +51,7 @@ final readonly class TimelinePreviewMessagePayloadCodec implements MessagePayloa
             $p['origin'],
             $p['source_hash'],
             $p['video_stream_index'],
+            $p['hdr'],
         );
     }
 }

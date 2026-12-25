@@ -44,6 +44,7 @@ use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
+use App\Transcode\Domain\ValueObject\ColorSpace;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class MessagingCodecWiringTest extends KernelTestCase
@@ -85,7 +86,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new SendEmailCommand($id, 'listener@baander.app', NotificationCategory::Security, 'title', [], 'body', [], new \DateTimeImmutable('2026-10-18T04:00:00Z')),
             new UpdateTranscodePositionCommand($id, 12.5, 'seek'),
             new PrepareSubtitleAsset('signed-subtitle-request'),
-            new PrepareTimelinePreview('/media/movies/film.mkv', 'film-preview', 5400.5, 12.5, str_repeat('a', 64), 0),
+            new PrepareTimelinePreview('/media/movies/film.mkv', 'film-preview', 5400.5, 12.5, str_repeat('a', 64), 0, ColorSpace::bt2020Hlg()->jsonSerialize()),
             new ComputeOriginalChecksum($id),
         ];
 

@@ -186,8 +186,20 @@ admitted media consumer. `VideoTimelinePreview` publishes a contact sheet only
 after successful generation and source-identity verification; the HTTP image route
 checks library scope again. A missing or failed preview leaves the seek slider
 usable. The cache lives beneath `CONVERT_STORAGE_PATH`, shared by HTTP and workers.
-`VideoTimelinePreview` limits each sheet to 100 frames of 160×90 pixels, ten
-columns and 4 MB; generation has a 120-second timeout. It retains at most 64
+`TimelinePreviewSheet` limits each sheet to 100 frames of 160×90 pixels, ten
+columns and 4 MB. FFmpeg seeks to each frame, because decoding a film whole takes
+minutes: a frame shows the middle of its part of the film, or, where a part is longer
+than ten seconds or decoding up to its middle takes longer than three, the last keyframe
+before that. HDR pictures are tone-mapped. A Dolby Vision film without an HDR10 base
+layer (profile 5) keeps its false colours: libplacebo, which could correct them, took 4.5
+seconds a frame on the CPU. One message works on a sheet for about five
+seconds and then queues the rest behind the messages that wait for the same consumer,
+such as a subtitle the viewer has just selected. A keyframe has 30 seconds and so has the
+finished sheet, so the longest message can take about 70. A keyframe that runs out of time
+ends the sheet without a retry. So does a film in which every seek ends at the first
+picture, such as a cut-off AVI, whose index is missing. A viewer who opens the film five
+minutes later asks for its sheet again.
+`VideoTimelinePreview` retains at most 64
 sheets and removes cached files older than one day. Preparation claims expire
 after ten minutes, failed generation can retry after five minutes, and the queue
 accepts at most 256 outstanding claims. Existing claims remain visible as pending
