@@ -53,7 +53,8 @@ plays.
 Start with an equalizer preset, then shape the sound with graphic or parametric
 controls. Adjust compression, stereo width or crossfeed, and save profiles for your
 headphones and speakers. Capture two sets of settings as A and B to compare them.
-The player also stores a crossfade preference; a web control for it is still missing.
+Turn on crossfade in Settings to fade the end of each song into the start of the
+next one, over 1 to 12 seconds.
 
 The lyrics panel beside the queue displays a song's `.lrc` lyrics or those fetched
 from LRCLIB. When they are synced, it follows the current line and lets you jump to a

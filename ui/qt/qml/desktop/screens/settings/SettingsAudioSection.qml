@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Audio settings: volume normalisation and loudness target, plus the link to the equalizer page.
+ * Audio settings: volume normalisation, loudness target and crossfade, plus the link to the equalizer page.
  */
 Column {
     id: root
@@ -39,6 +39,7 @@ Column {
     readonly property alias loudnessCombo: loudnessCombo
     readonly property alias customField: customField
     readonly property alias saveCustomButton: saveCustomButton
+    readonly property alias crossfade: crossfade
     readonly property alias equalizerButton: equalizerButton
     readonly property alias retryButton: retryButton
     readonly property alias errorLabel: errorLabel
@@ -272,6 +273,13 @@ Column {
                 elide: Text.ElideNone
             }
         }
+    }
+
+    SettingsCrossfade {
+        id: crossfade
+        objectName: "settingsCrossfade"
+        width: parent.width
+        store: root.store
     }
 
     // Equalizer link

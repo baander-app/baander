@@ -145,6 +145,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsAppKeys.qml
         settings/SettingsCompanions.qml
         settings/SettingsConflictDialog.qml
+        settings/SettingsCrossfade.qml
         settings/SettingsDates.qml
         settings/SettingsDocument.qml
         settings/SettingsPasskeyDialog.qml

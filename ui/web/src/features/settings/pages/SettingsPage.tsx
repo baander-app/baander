@@ -13,6 +13,7 @@ import { AppKeyManagement } from '../components/AppKeyManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
 import { DesktopAppSection } from '../components/DesktopAppSection';
 import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
+import { CrossfadeSetting } from '../components/CrossfadeSetting';
 import { SubtitleDefaults } from '../components/SubtitleDefaults';
 import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
@@ -139,6 +140,8 @@ export function SettingsPage() {
                 />
               </CardStack>
             </Card>
+
+            <CrossfadeSetting />
 
             <Card size="sm">
               <CardRow>

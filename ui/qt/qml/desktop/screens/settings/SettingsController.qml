@@ -151,6 +151,10 @@ Item {
         audioDocument.change(changes, done)
     }
 
+    function loadPlayerPreferences() {
+        playerDocument.refresh()
+    }
+
     function savePlayerPreferences(changes, done) {
         playerDocument.change(changes, done)
     }

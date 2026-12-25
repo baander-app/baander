@@ -933,8 +933,8 @@ stays open for its hardware checks. Open:
   `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
-- **Gaps the feature pages found.** The player has no crossfade control. Podcast and
-  audiobook libraries have no scanner; both clients label the types as not scanned yet.
+- **Gaps the feature pages found.** Podcast and audiobook libraries have no scanner;
+  both clients label the types as not scanned yet.
 - **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description

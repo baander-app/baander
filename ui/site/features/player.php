@@ -48,6 +48,7 @@ return [
             'text' => [
                 "Start an album shuffled with <strong>Shuffle All</strong> in its menu, or an artist with the <strong>Shuffle</strong> button on the artist's page.",
                 'The player bar has a shuffle and a repeat button. The <kbd>S</kbd> and <kbd>R</kbd> keys do the same, and repeat steps through the whole queue, one song and off.',
+                'Turn on <strong>Crossfade</strong> in Settings and the end of each song fades into the start of the next one, over 1 to 12 seconds.',
             ],
             'figure' => [
                 'picture' => 'player-shuffle',

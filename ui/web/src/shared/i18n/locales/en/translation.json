@@ -804,6 +804,14 @@
     }
   },
   "settings": {
+    "crossfade": {
+      "label": "Crossfade",
+      "description": "Fade the end of each song into the start of the next one.",
+      "length": "Length",
+      "seconds_one": "{{count}} second",
+      "seconds_other": "{{count}} seconds",
+      "shortSeconds": "{{seconds}} s"
+    },
     "appKeys": {
       "section": "Music apps",
       "title": "App keys",

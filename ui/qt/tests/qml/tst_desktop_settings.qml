@@ -557,6 +557,84 @@ TestCase {
         tryVerify(() => server.version === 9)
     }
 
+    function test_crossfade_is_saved_and_reaches_the_music_engine() {
+        const path = "/api/user/player-preferences/"
+        const server = { payload: { volume: 0.8 }, version: 1 }
+        const f = createPage(baseRoutes(documentRoutes(path, server)))
+        const crossfade = f.page.audioSection.crossfade
+        const slider = crossfade.lengthSlider
+        compare(crossfade.switchItem.checked, false)
+        compare(crossfade.lengthLabel.text, "5 s")
+        verify(!slider.enabled)
+
+        crossfade.switchItem.toggle()
+        verify(slider.enabled)
+        tryVerify(() => server.payload.crossfadeEnabled === true)
+        compare(server.payload.crossfadeDuration, 5)
+        compare(server.payload.volume, 0.8)
+        tryVerify(() => f.controller.musicEngine.refreshPreferencesCalls === 1)
+
+        slider.control.forceActiveFocus()
+        keyClick(Qt.Key_Right)
+        keyClick(Qt.Key_Right)
+        compare(crossfade.lengthLabel.text, "7 s")
+        tryVerify(() => server.payload.crossfadeDuration === 7)
+        verify(slider.control.activeFocus)
+        settle(f)
+        compare(crossfade.crossfadeDuration, 7)
+
+        // A drag is saved once, where it ends.
+        const saves = callsFor(f.api, "PUT", path).length
+        const handle = slider.control.handle
+        const y = slider.control.height / 2
+        const from = handle.x + handle.width / 2
+        mousePress(slider.control, from, y)
+        for (let x = from; x < slider.control.width; x += 10) mouseMove(slider.control, x, y)
+        mouseMove(slider.control, slider.control.width, y)
+        compare(crossfade.lengthLabel.text, "12 s")
+        compare(callsFor(f.api, "PUT", path).length, saves)
+        mouseRelease(slider.control, slider.control.width, y)
+        tryVerify(() => server.payload.crossfadeDuration === 12)
+        settle(f)
+        compare(callsFor(f.api, "PUT", path).length, saves + 1)
+        compare(crossfade.lengthLabel.text, "12 s")
+        verify(!crossfade.errorLabel.visible)
+    }
+
+    function test_crossfade_shows_what_the_server_has_after_a_refused_save() {
+        const path = "/api/user/player-preferences/"
+        const f = createPage(baseRoutes({
+            ["GET " + path]: ok({ data: { payload: { crossfadeEnabled: true, crossfadeDuration: 8 }, version: 1 } }),
+            ["PUT " + path]: fail(503, "Not now.")
+        }))
+        const crossfade = f.page.audioSection.crossfade
+        compare(crossfade.switchItem.checked, true)
+        compare(crossfade.lengthLabel.text, "8 s")
+
+        crossfade.switchItem.toggle()
+        tryCompare(crossfade.errorLabel, "visible", true)
+        compare(crossfade.switchItem.checked, true)
+        verify(!crossfade.retryButton.visible)
+        compare(f.controller.musicEngine.refreshPreferencesCalls, 0)
+    }
+
+    function test_crossfade_is_read_again_after_a_failed_first_read() {
+        const path = "/api/user/player-preferences/"
+        const f = createPage(baseRoutes({ ["GET " + path]: fail(503, "Not now.") }))
+        const crossfade = f.page.audioSection.crossfade
+        compare(crossfade.errorLabel.visible, true)
+        verify(!crossfade.switchItem.enabled)
+
+        f.api.routes = baseRoutes({
+            ["GET " + path]: ok({ data: { payload: { crossfadeEnabled: true, crossfadeDuration: 3 }, version: 1 } })
+        })
+        crossfade.retryButton.activate()
+        tryCompare(crossfade.switchItem, "checked", true)
+        verify(crossfade.switchItem.enabled)
+        compare(crossfade.lengthLabel.text, "3 s")
+        verify(!crossfade.errorLabel.visible)
+    }
+
     function passkey(id, name, lastUsedAt) {
         return { publicId: id, name: name, createdAt: "2026-10-01T09:00:00+00:00", lastUsedAt: lastUsedAt }
     }
