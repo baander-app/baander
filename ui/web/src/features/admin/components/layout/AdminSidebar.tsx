@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import styled, { css } from 'styled-components'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
@@ -64,11 +65,6 @@ const BrandText = styled.span`
 `
 
 const Nav = styled.nav`
-  @media (max-width: 640px) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
   flex: 1;
   padding: 0.5rem 0.25rem;
   overflow-y: auto;
@@ -76,6 +72,22 @@ const Nav = styled.nav`
   & > a {
     display: block;
     margin-bottom: 0.125rem;
+  }
+
+  /* One row that scrolls sideways: wrapped, the entries take a third of a phone's height. */
+  @media (max-width: 640px) {
+    display: flex;
+    flex: none;
+    gap: 0.25rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+
+    & > a {
+      flex: none;
+      margin-bottom: 0;
+      white-space: nowrap;
+    }
   }
 `
 
@@ -131,6 +143,11 @@ export function AdminSidebar() {
   const { t } = useTranslation()
   const location = useLocation()
   const { isSuperAdmin } = useAdminCheck()
+  const nav = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [location.pathname])
 
   return (
     <Sidebar>
@@ -139,7 +156,7 @@ export function AdminSidebar() {
         <BrandText>{t('admin.nav.title')}</BrandText>
       </BrandBar>
 
-      <Nav>
+      <Nav ref={nav}>
         {navItems.map(({ to, label, end, superAdminOnly }) => {
           if (superAdminOnly && !isSuperAdmin) return null
 
