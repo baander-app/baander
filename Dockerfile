@@ -458,7 +458,10 @@ ARG DEKTEC_SDK_VERSION=2026.12.0
 ARG DEKTEC_SDK_SHA256=1902287a0c4214801b0256c0ccbea3ac349b63eb00842c21369418c32e4a6681
 ARG TSDUCK_HARDWARE_SDKS=true
 
-# Build TSDuck from source (shared library + CLI tools for PHP FFI bindings)
+# Build TSDuck from source (shared library + CLI tools for PHP FFI bindings).
+# DONT_BUILD_DEPS skips the header dependency files, which only a rebuild in the same
+# tree reads. Both calls take the same variables: a library relinked by the second would
+# compile every plugin and tool again.
 RUN set -xe && \
     git clone --depth 1 --branch ${TSDUCK_VERSION} https://github.com/tsduck/tsduck.git /tmp/tsduck-src && \
     test "$(git -C /tmp/tsduck-src rev-parse HEAD)" = "${TSDUCK_COMMIT}" && \
@@ -482,8 +485,9 @@ RUN set -xe && \
         *) echo "TSDUCK_HARDWARE_SDKS must be true or false" >&2 && exit 1 ;; \
     esac && \
     cd /tmp/tsduck-src && \
-    make -j$(nproc) NOSTATIC=true NOJAVA=true NOPYTHON=true NOPHP=true $sdks CXXFLAGS_EXTRA="-Wno-restrict -Wno-deprecated-copy" && \
-    make -j$(nproc) NOTEST=true $sdks -C src install-tools && \
+    set -- NOTEST=true NOSTATIC=true DONT_BUILD_DEPS=true $sdks CXXFLAGS_EXTRA="-Wno-restrict -Wno-deprecated-copy" && \
+    make -j$(nproc) "$@" && \
+    make -j$(nproc) "$@" -C src install-tools && \
     ldconfig
 
 COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
