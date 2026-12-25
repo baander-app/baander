@@ -23,7 +23,7 @@ function wait(values: Partial<PlaybackWaiting> = {}): PlaybackWaiting {
     stage: null,
     startedAt: performance.now(),
     request: 1,
-    joined: true,
+    joined: true, skipped: false,
     generation: 0,
     picture: null,
     ...values,

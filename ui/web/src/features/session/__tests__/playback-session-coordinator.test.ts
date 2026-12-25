@@ -465,6 +465,27 @@ describe('browser playback coordination', () => {
     await expect(skip).rejects.toBeInstanceOf(PlaybackIntentRefused)
   })
 
+  it('applies an intro seek pressed before a start had a destination, once the start has one', async () => {
+    const media = { kind: 'video' as const, publicId: 'started-video' }
+    const h = controlledServer({ media, activeDestinationId: null, activeIncarnationId: null })
+    const pause = requestPlayback({ action: 'pause' })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    const skip = requestPlayback({
+      action: 'seek-intro',
+      position: 580,
+      expected: { videoId: media.publicId, viewing: null, destinationId: null, incarnationId: null }
+    })
+    h.replace({ activeDestinationId: endpoint.destinationId, activeIncarnationId: endpoint.incarnationId })
+    h.settle(0)
+    h.publish()
+    await pause
+    await vi.waitFor(() => expect(h.requests).toHaveLength(2))
+    expect(h.requests[1].payload).toMatchObject({ action: 'seek', position: 580 })
+    h.settle(1)
+    h.publish()
+    await skip
+  })
+
   it('does not apply an intro seek after its active destination changes while queued', async () => {
     const media = { kind: 'video' as const, publicId: 'old-video' }
     const h = controlledServer({ media })

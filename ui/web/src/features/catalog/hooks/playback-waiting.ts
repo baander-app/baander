@@ -20,6 +20,8 @@ export interface PlaybackWaiting extends WaitingLineInput {
   request: number
   /** Whether the player holds the request. An input's request is on its way to it until then. */
   joined: boolean
+  /** Whether a skip chose the target, which a start on its way to the player then leaves alone. */
+  skipped: boolean
   /**
    * The oldest generation whose answers belong to the request: the one the server accepted for
    * its latest seek. Null while that seek awaits acceptance, when no answer counts.
@@ -63,6 +65,7 @@ function freshWait(
     startedAt,
     request: ++lastRequest,
     joined,
+    skipped: false,
     generation: joined ? 0 : null,
     picture: null
   }
@@ -87,14 +90,15 @@ export function requestWait(
   target: number | null,
   at: number
 ): PlaybackWaiting {
-  if (cause === 'start' || current === null) return freshWait(cause, target, at, false)
-  return freshWait(targetCause(current, cause), target, current.startedAt, false)
+  if (cause === 'start') return freshWait(cause, target, at, false)
+  return { ...freshWait(targetCause(current, cause), target, current?.startedAt ?? at, false), skipped: true }
 }
 
 /**
  * The player takes over the wait for a command that reached it. A command for another target
  * than an input the player has not yet taken over is older than that input, so the input's
- * target stands; a start takes over the Play that asked for it wherever the player resumes.
+ * target stands; a start takes over the Play that asked for it wherever the player resumes, unless
+ * a skip has moved that Play to a target of its own.
  * Without a wait, the command begins one. A start attaches new media, so its wait accepts
  * whichever generation the session reports.
  */
@@ -107,7 +111,7 @@ export function joinWait(
   if (current === null) return freshWait(cause, target, at, true)
   const starts = cause === 'start'
   if (!current.joined) {
-    const resumes = starts && current.cause === 'start' && !sameTarget(current.target, target)
+    const resumes = starts && current.cause === 'start' && !current.skipped && !sameTarget(current.target, target)
     if (!resumes && !sameTarget(current.target, target)) return current
     return { ...current, target: resumes ? target : current.target, joined: true, generation: 0 }
   }

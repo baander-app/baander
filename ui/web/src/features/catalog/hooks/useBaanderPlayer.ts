@@ -295,6 +295,13 @@ export function useBaanderPlayer({
   useEffect(() => {
     informationRef.current = information.data
   }, [information.data])
+  // Subtitle choices are kept per series, and the episodes of one file are of one series, so the
+  // player goes on from one to the next and only names the episode that plays now.
+  const episode = useRef(episodeId)
+  useEffect(() => {
+    episode.current = episodeId
+  }, [episodeId])
+  const hasEpisode = episodeId !== undefined
   const recoveryFenced = useRef(false)
   const [recoverySupported] = useState(supportsLocalVideoRecovery)
   const executionRef = useRef<VideoExecution | null>(null)
@@ -442,7 +449,7 @@ export function useBaanderPlayer({
     // A party member may watch a video outside their own libraries, where they keep no subtitle
     // preference for it: the server refuses the read, and the video starts with subtitles off.
     const readPreferences = (signal: AbortSignal) => {
-      const read = readSubtitlePreferences({ videoId, episodeId }, signal)
+      const read = readSubtitlePreferences({ videoId, episodeId: episode.current }, signal)
       return party === undefined
         ? read
         : read.catch((error: unknown) => {
@@ -743,7 +750,7 @@ export function useBaanderPlayer({
         attachmentReady && attachmentRestored && !completed() && video.readyState >= 3
       callbacks.current.onViewingTick?.(playbackPosition(), playing, videoId)
     }
-    const viewingAction = (action: ViewingAction, position = playbackPosition()) => {
+    const viewingAction = (action: ViewingAction, position = cursor()) => {
       if (active() && preparingPlayback === 0) {
         callbacks.current.onViewingAction?.(action, position, videoId)
       }
@@ -2294,6 +2301,8 @@ export function useBaanderPlayer({
       setPendingSeekPosition(position)
       enqueueSeek(position)
     }
+    // A session that accepted a skip takes a pause or a play while the media at its target is produced.
+    const skipping = () => Boolean(snapshot?.sessionId) && sourceSeekPosition !== null
     const requestPlay = () => {
       if (!active() || terminal || recoveryFenced.current) return
       executionPermitted = true
@@ -2307,7 +2316,8 @@ export function useBaanderPlayer({
       playbackStarted = true
       if (presentationRestore) presentationRestore.paused = false
       if (restart) restart.paused = false
-      if (canControlStatus() && desiredStatus() === 'paused') control('resume')
+      if ((canControlStatus() || skipping()) && desiredStatus() === 'paused')
+        control('resume')
       if (attachmentReady) playVideo()
     }
     const requestPause = () => {
@@ -2316,9 +2326,7 @@ export function useBaanderPlayer({
       playbackStarted = false
       if (presentationRestore) presentationRestore.paused = true
       if (restart) restart.paused = true
-      // A session that accepted a skip takes the pause while the media at its target is produced.
-      const skipping = Boolean(snapshot?.sessionId) && sourceSeekPosition !== null
-      if ((canControlStatus() || skipping) && desiredStatus() === 'running')
+      if ((canControlStatus() || skipping()) && desiredStatus() === 'running')
         control('pause')
       pauseVideo()
     }
@@ -2998,13 +3006,14 @@ export function useBaanderPlayer({
         requestSignal.throwIfAborted()
         if (selectionRevision !== subtitleSelectionRevision) return
         rememberSubtitle()
-        if (persist && episodeId) {
+        const persistFor = persist ? episode.current : undefined
+        if (persistFor) {
           await prepareSubtitles(requestSignal)
           subtitleSaves = subtitleSaves.then(async () => {
             requestSignal.throwIfAborted()
             if (selectionRevision !== subtitleSelectionRevision || abort.signal.aborted) return
             const saved = await saveSeriesSubtitlePreference(
-              { videoId, episodeId }, id === 'off' ? null : id, subtitleVersion, requestSignal
+              { videoId, episodeId: persistFor }, id === 'off' ? null : id, subtitleVersion, requestSignal
             )
             subtitleVersion = saved.version
           }).catch((error: unknown) => {
@@ -3187,7 +3196,7 @@ export function useBaanderPlayer({
     }
     cleanupRef.current = cleanup
     return cleanup
-  }, [videoId, episodeId, containerRef, autoPlay, coordinated, recoverySupported, party])
+  }, [videoId, hasEpisode, containerRef, autoPlay, coordinated, recoverySupported, party])
 
   useEffect(() => {
     if (!information.data) return

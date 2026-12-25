@@ -392,11 +392,11 @@ export function MoviePlayerOverlay({
     ? snapshot.media.viewing.titleId
     : undefined
   const intros = useVideoIntroSegments(videoId, episodeId)
-  const duration = local && localVideoId === videoId
-    ? localDuration
-    : videoId === initialVideoId
-      ? initialSourceDuration
-      : advancedEpisode?.videos.find(video => video.publicId === videoId)?.duration ?? 0
+  const catalogDuration = videoId === initialVideoId
+    ? initialSourceDuration
+    : advancedEpisode?.videos.find(video => video.publicId === videoId)?.duration ?? 0
+  // The player reports no duration until its stream has loaded.
+  const duration = (local && localVideoId === videoId ? localDuration : 0) || catalogDuration
   const intro = activeIntroSegment(intros.data, currentTime, duration)
   const displayedTime = shownWait?.target ?? (local ? pendingSeekPosition : null) ?? currentTime
   useEffect(() => {
@@ -452,8 +452,9 @@ export function MoviePlayerOverlay({
   // The skip shows at once; its control reaches the player only after the session's answer. An
   // intent refused before it was sent reaches no player, so its wait ends here.
   const skipTo = async (target: number, intent: PlaybackIntent = { action: 'seek', position: target }) => {
-    if (playsHere) useVideoPresentation.getState().beginWaiting('skip', target)
-    const wait = playsHere ? useVideoPresentation.getState().waiting?.startedAt : undefined
+    const waitsHere = playsHere || startsHere
+    if (waitsHere) useVideoPresentation.getState().beginWaiting('skip', target)
+    const wait = waitsHere ? useVideoPresentation.getState().waiting?.startedAt : undefined
     try {
       await requestPlayback(intent)
     } catch (reason) {
@@ -462,7 +463,7 @@ export function MoviePlayerOverlay({
     }
   }
   const seekTo = (position: number) =>
-    skipTo(Math.max(0, Math.min(duration, position))).catch(useVideoPresentation.getState().reportError)
+    skipTo(Math.max(0, duration > 0 ? Math.min(duration, position) : position)).catch(useVideoPresentation.getState().reportError)
   const wake = () => {
     setIdle(false)
     setActivity((value) => value + 1)

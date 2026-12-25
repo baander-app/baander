@@ -3788,6 +3788,23 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.settings.subtitle).toBe('s3')
   })
 
+  it('goes on into the next episode of its file, and saves a choice for the episode that plays', async () => {
+    const element = { episodeId: 'episode-1' }
+    const { rendered, video } = await mount(element)
+    subtitleInformation = subtitleInformationFor('ass')
+    const starts = signs.length
+
+    element.episodeId = 'episode-2'
+    await act(async () => { rendered.rerender() })
+
+    expect(container.querySelector('video')).toBe(video)
+    expect(signs).toHaveLength(starts)
+    await act(async () => { await rendered.result.current.selectSubtitle('s3', true) })
+    expect(saveSeriesSubtitlePreference).toHaveBeenCalledWith(
+      { videoId: 'video-1', episodeId: 'episode-2' }, 's3', 0, expect.any(AbortSignal)
+    )
+  })
+
   it('starts a fresh preference read when the previous caller was aborted', async () => {
     const { rendered } = await mount({ episodeId: 'episode-1' })
     let rejectFirst!: (error: unknown) => void
@@ -4313,9 +4330,10 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(presentation().waiting).toBeNull()
     })
 
-    it('answers a pause during a skip before the target plays, and shows the target paused', async () => {
+    it('answers a pause during a skip before the target plays, and shows and reports the target paused', async () => {
       producing = true
-      const { execution, state } = await mount({ seekable: 60, waiting: waitingPort })
+      const onViewingAction = vi.fn()
+      const { execution, state } = await mount({ seekable: 60, waiting: waitingPort, onViewingAction })
       await act(async () => {
         await execution.execute('play', undefined, signal())
       })
@@ -4328,6 +4346,7 @@ describe('useBaanderPlayer sessions and source end', () => {
         await execution.execute('pause', undefined, signal())
       })
       expect(attachments()).toBe(1)
+      expect(onViewingAction).toHaveBeenLastCalledWith('pause', 150, 'video-1')
       expect(presentation().waiting).toMatchObject({ target: 150 })
       state.log.length = 0
 
@@ -4339,6 +4358,30 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(execution.observe()).toMatchObject({ observedState: 'paused', position: 150 })
       // The session holds the pause at the target, as every other device sees it.
       expect(server).toMatchObject({ status: 'paused', position: 150 })
+    })
+
+    it('plays at the target of a skip when Play is asked of a paused player before the target is there', async () => {
+      producing = true
+      const { execution, state } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        await execution.execute('play', undefined, signal())
+        await execution.execute('seek', 150, signal())
+        await execution.execute('pause', undefined, signal())
+      })
+      producing = false
+      await waitFor(() => expect(attachments()).toBe(2), { timeout: 3000 })
+      await waitFor(() => expect(execution.observe()).toMatchObject({ observedState: 'paused', position: 150 }))
+
+      producing = true
+      await act(async () => { await execution.execute('seek', 200, signal()) })
+      let played: Promise<unknown> | undefined
+      act(() => { played = execution.execute('play', undefined, signal()) })
+      await waitFor(() => expect(server).toMatchObject({ status: 'running', position: 200 }))
+      producing = false
+
+      await act(async () => { await played })
+      expect(state.paused).toBe(false)
+      expect(execution.observe()).toMatchObject({ observedState: 'playing', position: 200 })
     })
 
     it('takes a second seek during a skip, and names no stage for it until the session accepted it', async () => {

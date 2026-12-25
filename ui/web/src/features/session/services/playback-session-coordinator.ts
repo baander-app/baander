@@ -839,16 +839,18 @@ export class PlaybackSessionCoordinator {
       if (intent.action === 'seek-intro') {
         const expected = intent.expected
         const media = this.snapshot.media
+        // A press during a start names no destination; it holds for the one the start brought.
+        const duringStart = expected.destinationId === null && expected.incarnationId === null
         if (
           this.snapshot.transfer ||
-          !expected.destinationId ||
-          !expected.incarnationId ||
+          !this.snapshot.activeDestinationId ||
+          !this.snapshot.activeIncarnationId ||
           media?.kind !== 'video' ||
           media.publicId !== expected.videoId ||
           (media.viewing?.titleKind ?? null) !== (expected.viewing?.titleKind ?? null) ||
           (media.viewing?.titleId ?? null) !== (expected.viewing?.titleId ?? null) ||
-          this.snapshot.activeDestinationId !== expected.destinationId ||
-          this.snapshot.activeIncarnationId !== expected.incarnationId
+          !duringStart && (this.snapshot.activeDestinationId !== expected.destinationId ||
+            this.snapshot.activeIncarnationId !== expected.incarnationId)
         ) {
           performance.mark('baander:intent-refused', { detail: { action: intent.action, reason: 'intro source or destination changed' } })
           throw new PlaybackIntentRefused('The intro source or destination has changed.')

@@ -578,7 +578,7 @@ describe('waiting screen', () => {
   }
 
   function skipTo(target: number, startedAt = performance.now()): PlaybackWaiting {
-    return { cause: 'skip', target, stage: null, startedAt, request: 1, joined: true, generation: 0, picture: null }
+    return { cause: 'skip', target, stage: null, startedAt, request: 1, joined: true, skipped: false, generation: 0, picture: null }
   }
 
   it('moves the time and the preview frame at an arrow press, before the session control answers', () => {
@@ -625,7 +625,7 @@ describe('waiting screen', () => {
     playback.currentTime = 24
     playback.waiting = {
       cause: 'change', change: 'quality', target: 39, stage: null, startedAt: performance.now(),
-      request: 1, joined: true, generation: null, picture: null
+      request: 1, joined: true, skipped: false, generation: null, picture: null
     }
     renderOverlay()
 
@@ -672,6 +672,32 @@ describe('waiting screen', () => {
     expect(frame).toHaveAttribute('x', '0')
     expect(frame).toHaveAttribute('y', '-90')
     expect(screen.queryByText(/selected destination|Preparing video playback/)).not.toBeInTheDocument()
+  })
+
+  it('skips from the resume position, and adds up skips, while the film still starts', () => {
+    session.snapshot.activeIncarnationId = null
+    session.snapshot.position = 10
+    playback.duration = 0
+    playback.waiting = requestWait(null, 'start', 10, 0)
+    const overlay = () => <MoviePlayerOverlay title="Fixture movie" videoId="video" sourceDuration={180} onClose={vi.fn()} />
+    const view = render(overlay())
+    const forward = () => fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds (→)' }))
+
+    forward()
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 20 })
+    view.rerender(overlay())
+    forward()
+
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 30 })
+  })
+
+  it('never takes a duration that is not known yet for the end of the film', () => {
+    playback.duration = 0
+    render(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds (→)' }))
+
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 13 })
   })
 
   it('opens a Play on the title artwork before the session names a destination', () => {

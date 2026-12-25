@@ -102,6 +102,15 @@ describe('playback waiting', () => {
     expect(resumed).toMatchObject({ joined: true, target: 1234, startedAt: 1000, request: play.request })
   })
 
+  it('keeps the target of a skip made during a start when the start reaches the player', () => {
+    const skipped = requestWait(requestWait(null, 'start', 1234, 1000), 'skip', 1244, 1040)
+    const starting = joinWait(skipped, 'start', 1234, 1050)
+
+    expect(starting).toMatchObject({ target: 1244, joined: false })
+    expect(requestWait(starting, 'skip', starting.target! + 10, 1060)).toMatchObject({ cause: 'start', target: 1254 })
+    expect(joinWait(starting, 'skip', 1244, 1100)).toMatchObject({ target: 1244, joined: true, startedAt: 1000 })
+  })
+
   it('lets a start accept any generation for the wait it already holds', () => {
     const held = joinWait(null, 'skip', 610, 1000)
     const seeking = awaitSeekAcceptance(held, held.request)
