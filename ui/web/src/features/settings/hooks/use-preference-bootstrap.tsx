@@ -15,6 +15,7 @@ import { useLayoutPreferences } from './use-layout-preferences'
 import { PreferenceConflictDialog } from '../components/PreferenceConflictDialog'
 import { useThemeMood, VALID_MOODS } from './use-theme-mood'
 import { useAccentColor, VALID_COLORS } from './use-accent-color'
+import { accentChoice, moodChoice } from '../appearance-choices'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 
 /** An account that has yet to verify its address is refused the preference routes, so it syncs nothing. */
@@ -109,12 +110,13 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
         AXIOS_INSTANCE.get('/api/user/accent-color/', { signal }),
       ])
       if (signal.aborted || !canApply() || !isCurrentOwnership(owner)) return
-      const mood = moodResult.status === 'fulfilled'
+      let mood = moodResult.status === 'fulfilled'
         ? moodResult.value.data?.data?.mood : undefined
-      const color = colorResult.status === 'fulfilled'
+      let color = colorResult.status === 'fulfilled'
         ? colorResult.value.data?.data?.color : undefined
       let storedSnapshotChanged = false
       if ((VALID_MOODS as readonly unknown[]).includes(mood)) {
+        mood = moodChoice.read(mood)
         if (localStorage.getItem('baander-theme-mood') !== mood) {
           localStorage.setItem('baander-theme-mood', mood)
           storedSnapshotChanged = true
@@ -124,6 +126,7 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
         }
       }
       if ((VALID_COLORS as readonly unknown[]).includes(color)) {
+        color = accentChoice.read(color)
         if (localStorage.getItem('baander-accent-color') !== color) {
           localStorage.setItem('baander-accent-color', color)
           storedSnapshotChanged = true
@@ -139,7 +142,12 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
       id: 'preference:theme', family: 'preferences', isActive, read: readTheme,
     })
     if (!coordinator) readTheme(controller.signal).catch(() => undefined)
-    return () => { controller.abort(); unregister?.() }
+    return () => {
+      controller.abort()
+      unregister?.()
+      moodChoice.forget()
+      accentChoice.forget()
+    }
   }, [isActive, coordinator])
 
   // Subscribe to store changes and push to server

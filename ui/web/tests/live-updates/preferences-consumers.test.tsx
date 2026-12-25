@@ -369,6 +369,60 @@ it('refreshes theme and accent mirrors without feedback writes and holds remote 
   expect(puts).toBe(1)
 })
 
+it('keeps a theme whose save failed, saves it again, and yields to a theme chosen elsewhere', async () => {
+  const { PreferenceSyncProvider } = await import('@/features/settings/hooks/use-preference-bootstrap')
+  const { useThemeMood } = await import('@/features/settings/hooks/use-theme-mood')
+  const { useAuthStore } = await import('@/features/auth/stores/auth-store')
+  const oldAuth = useAuthStore.getState()
+  const theme = () => document.documentElement.getAttribute('data-theme')
+  let mood = 'dark'
+  let failing = true
+  let reads = 0
+  const sent: string[] = []
+  AXIOS_INSTANCE.defaults.adapter = async config => {
+    if (config.method === 'put') {
+      const chosen = JSON.parse(String(config.data)).mood
+      sent.push(chosen)
+      if (failing) throw new Error('Network Error')
+      mood = chosen
+      return response(config, {})
+    }
+    if (config.url?.includes('theme-mood')) { reads++; return response(config, { data: { mood } }) }
+    if (config.url?.includes('accent-color')) return response(config, { data: { color: 'blue' } })
+    return response(config, { data: { version: 1, payload: {} } })
+  }
+  const { coordinator, wrapper } = setup()
+  useAuthStore.setState({ isAuthenticated: true, user: { publicId: 'account', email: 'listener@baander.app', name: null, roles: [] } })
+  disposals.push(() => useAuthStore.setState(oldAuth, true))
+  render(<PreferenceSyncProvider><span>Content</span></PreferenceSyncProvider>, { wrapper })
+  const setting = renderHook(() => useThemeMood(), { wrapper })
+  await waitFor(() => expect(theme()).toBe('dark'))
+  const readAgain = async () => {
+    const before = reads
+    act(() => coordinator.hint(['preferences']))
+    await waitFor(() => expect(reads).toBeGreaterThan(before))
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  }
+
+  const readsBefore = reads
+  await act(async () => { await setting.result.current.setMood('warm') })
+  await waitFor(() => expect(reads).toBeGreaterThan(readsBefore))
+  await waitFor(() => expect(sent).toEqual(['warm', 'warm']))
+  expect(theme()).toBe('warm')
+  expect(localStorage.getItem('baander-theme-mood')).toBe('warm')
+
+  failing = false
+  await readAgain()
+  expect(mood).toBe('warm')
+  expect(theme()).toBe('warm')
+
+  failing = true
+  await act(async () => { await setting.result.current.setMood('cool') })
+  mood = 'balanced'
+  await readAgain()
+  expect(theme()).toBe('balanced')
+})
+
 it('keeps opened preference history live while leaving rollback an explicit user command', async () => {
   const { PreferenceHistory } = await import('@/features/settings/components/PreferenceHistory')
   let historyVersion = 1

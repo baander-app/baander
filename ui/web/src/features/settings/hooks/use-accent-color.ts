@@ -1,7 +1,6 @@
 import { useLiveCoordinator } from '@/shared/live/context'
-import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { useCallback, useSyncExternalStore } from 'react'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { accentChoice } from '../appearance-choices'
 
 import { VALID_ACCENTS, type AccentColor } from '@/shared/theme/theme.types'
 
@@ -38,16 +37,9 @@ export function useAccentColor() {
 
     window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }))
 
-    const owner = captureOwnership()
     const release = coordinator?.beginMutation(['preferences'])
-    try {
-      await AXIOS_INSTANCE.put('/api/user/accent-color/', { color: newColor })
-    } catch {
-      return
-    } finally {
-      release?.()
-    }
-    if (!isCurrentOwnership(owner)) return
+    await accentChoice.save(newColor)
+    release?.()
   }, [coordinator])
 
   const applyOnMount = useCallback(() => {
