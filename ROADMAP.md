@@ -362,8 +362,9 @@ preview before release
    time; the owner chose on 2026-12-16 to keep the A/53 caption SEI, so revisit this
    only when a host's HEVC hardware encoder passes qualification.
 4. **Play-to-picture.** A DVD resume took 8.4 s and a copy resume 7.4 s on the
-   preview. A copy start spends about 2.2 s hashing the source before any media
-   command, which the copy rule requires.
+   preview. A copy waits until the whole source is read, for its hash, which the copy
+   rule requires, and for its keyframe listing beside it: about 3.2 s for a 12 GB film
+   on an NVMe disk, and 39 s at 300 MB/s.
 5. **Worker resilience.** An execution unit whose observes go unanswered can admit for
    up to 7.9 s after its last confirmed observe, and a dead peer is detected after 6 s.
    The updater does not recover a blocked attempt across ticks, by the documented rule.

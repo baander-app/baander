@@ -188,6 +188,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 // of the disc's confirmed title table, which resolving the source matched against the
                 // latest scan above. Its copy, like its encode, starts without reading the disc first.
                 if (!$source->isDisc()) {
+                    // The listing reads the whole file as the digest does. Beside it, both take the file's
+                    // pages from one reading of the disk; nothing uses the listing before the digest matched.
+                    $listing = $this->processPool->probeCopyKeyframes($job, $source, $selection->videoStreamIndex, $active->runtime->generation);
                     $verifyStartedAt = hrtime(true);
                     $active = $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
                     if ($active->runtime->desired->status === 'cancelled') {
@@ -195,6 +198,10 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         return;
                     }
                     $verifyMs = self::elapsedMilliseconds($verifyStartedAt, hrtime(true));
+                    // Read before the probe is submitted: the deployment runs one helper at a time.
+                    $keyframeListingStartedAt = hrtime(true);
+                    $copyFrames = $this->awaitKeyframes($listing, $active, $local, $stopRequested);
+                    $keyframeListingMs = self::elapsedMilliseconds($keyframeListingStartedAt, hrtime(true));
                 }
             }
             $probeStartedAt = hrtime(true);
@@ -239,18 +246,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 // place a seek; the title is not read through to list them.
                 $targetDuration = $copyTiming->targetDurationForGap($source->keyframeGap);
             } elseif ($copyTiming !== null) {
-                $keyframeListingStartedAt = hrtime(true);
-                $keyframes = $this->processPool->probeCopyKeyframes(
-                    $job,
-                    $source,
-                    $selection->videoStreamIndex,
-                    $active->runtime->generation,
-                );
-                $copyFrames = CopySourceTiming::keyframes(
-                    $this->awaitHelper($keyframes, 'The source keyframe listing', $active, $local, $stopRequested),
-                );
+                if ($source->isDisc()) {
+                    $keyframeListingStartedAt = hrtime(true);
+                    $listing = $this->processPool->probeCopyKeyframes($job, $source, $selection->videoStreamIndex, $active->runtime->generation);
+                    $copyFrames = $this->awaitKeyframes($listing, $active, $local, $stopRequested);
+                    $keyframeListingMs = self::elapsedMilliseconds($keyframeListingStartedAt, hrtime(true));
+                }
                 $targetDuration = $copyTiming->targetDuration($copyFrames);
-                $keyframeListingMs = self::elapsedMilliseconds($keyframeListingStartedAt, hrtime(true));
             }
             $total = (int) ceil($duration / SegmentEncoder::getSegmentDuration());
             $generation = null;
@@ -976,6 +978,20 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             Async::sleep(0.1);
         } while (true);
+    }
+
+    /**
+     * @param callable(): bool $stopRequested
+     *
+     * @return list<array{key_frame: int, best_effort_timestamp_time: float}>
+     */
+    private function awaitKeyframes(
+        string $key,
+        TranscodeExecutionClaim $claim,
+        TranscodeLoopOwnership $local,
+        callable $stopRequested,
+    ): array {
+        return CopySourceTiming::keyframes($this->awaitHelper($key, 'The source keyframe listing', $claim, $local, $stopRequested));
     }
 
     /**

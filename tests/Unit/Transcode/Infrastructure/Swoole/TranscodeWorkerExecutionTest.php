@@ -138,6 +138,8 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private array $subtitleCommands = [];
     /** @var list<int> */
     private array $subtitleStopped = [];
+    /** @var list<list<string>> the source probes and listings stopped before their result was read */
+    private array $probesStopped = [];
     private int $subtitlePolls = 0;
     private int $subtitleDelay = 0;
     private bool $subtitleFails = false;
@@ -201,15 +203,20 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $pool = $this->createStub(NativeExecutionClientInterface::class);
         $pool->method('handshake')->willReturn(['ready' => true]);
         $pool->method('signal')->willReturnCallback(function (NativeExecutionHandle $handle): array {
-            $this->subtitleStopped[] = $handle->attempt;
+            if ($handle->token === str_repeat('a', 64)) {
+                $this->probesStopped[] = $this->probeCommands[$handle->attempt - 1];
+            } else {
+                $this->subtitleStopped[] = $handle->attempt;
+            }
             return ['state' => 'exited'];
         });
         $pool->method('release')->willReturn(true);
         $pool->method('submit')->willReturnCallback(function (array $arguments): NativeExecutionHandle {
             if (self::confinedProgram($arguments) === '/usr/bin/ffprobe' || in_array('framecrc', $arguments, true)) {
                 $this->probeCommands[] = $arguments;
+                $attempt = count($this->probeCommands);
                 ($this->onDispatch)?->__invoke();
-                return new NativeExecutionHandle(str_repeat('a', 64), 1);
+                return new NativeExecutionHandle(str_repeat('a', 64), $attempt);
             }
             $index = count($this->subtitleCommands) + 1;
             $this->subtitleCommands[$index] = $arguments;
@@ -228,10 +235,11 @@ final class TranscodeWorkerExecutionTest extends TestCase
                 file_put_contents(array_last($arguments), "WEBVTT\n\n00:01.000 --> 00:02.000\nCue\n");
                 return ['state' => 'exited', 'exitCode' => $this->subtitleFails ? 1 : 0, 'stderr' => $this->subtitleFails ? 'Failed subtitle conversion' : '', 'error' => null, 'stdout' => '', 'cpuSeconds' => 0.0];
             }
-            if (in_array('framecrc', array_last($this->probeCommands) ?? [], true)) {
+            $probe = $this->probeCommands[$handle->attempt - 1];
+            if (in_array('framecrc', $probe, true)) {
                 return $this->keyframeListing();
             }
-            if (in_array('packet=pts_time', array_last($this->probeCommands) ?? [], true)) {
+            if (in_array('packet=pts_time', $probe, true)) {
                 return ['state' => 'exited', 'exitCode' => $this->localVideoProbeTimesOut ? 1 : 0,
                     'stderr' => $this->localVideoProbeTimesOut ? 'Process timed out' : '', 'error' => null,
                     'cpuSeconds' => 0.0, 'stdout' => json_encode(['packets' => $this->localVideoPackets], JSON_THROW_ON_ERROR)];
@@ -493,7 +501,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(0, $this->allocations);
     }
 
-    public function testACopySourceChangedSinceItsAdmissionFailsBeforeAnyMediaCommand(): void
+    public function testACopySourceChangedSinceItsAdmissionFailsBeforeItIsProbedOrCopied(): void
     {
         $worker = $this->copyWorker();
         file_put_contents($this->root . '/source', ' and more', FILE_APPEND);
@@ -502,9 +510,33 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
         self::assertSame(['accepted', 'failed'], $this->observed);
         self::assertSame('The admitted source changed before copy execution.', $this->observedErrors[1]);
-        self::assertSame([], $this->probeCommands);
+        $this->assertOnlyTheListingRanAndWasStopped();
         self::assertSame([], $this->spawner->commands);
         self::assertSame(1, $this->releases);
+    }
+
+    /** Both read the whole file, so the listing starts before the digest; the probe waits until both are done. */
+    public function testACopyListsItsKeyframesWhileItsSourceIsVerifiedAndProbesItAfterwards(): void
+    {
+        $steps = [];
+        $now = 0;
+        $this->sourceDigest = new SourceFileDigest(1, static function () use (&$steps, &$now): int {
+            $steps[] = 'digest';
+
+            return ++$now;
+        });
+        $worker = $this->copyWorker();
+        $this->onDispatch = function () use (&$steps): void {
+            $steps[] = in_array('framecrc', array_last($this->probeCommands) ?? [], true) ? 'listing' : 'probe';
+        };
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        $order = array_values(array_filter($steps, static fn(string $step, int $at): bool => $at === 0 || $steps[$at - 1] !== $step, ARRAY_FILTER_USE_BOTH));
+        self::assertSame(['listing', 'digest', 'probe'], array_slice($order, 0, 3));
+        self::assertCount(1, array_keys($steps, 'listing', true));
+        self::assertSame([], $this->probesStopped);
     }
 
     /**
@@ -547,7 +579,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(1, $this->releases);
     }
 
-    public function testAStopDuringTheCopySourceVerificationReleasesWithoutFailureOrMediaCommand(): void
+    public function testAStopDuringTheCopySourceVerificationReleasesWithoutFailureAndStopsTheListing(): void
     {
         $worker = $this->copyWorker();
         // The source is resolved right before its verification, whose first check sees the stop.
@@ -564,7 +596,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
         self::assertTrue($verifying);
         self::assertSame(['accepted'], $this->observed);
-        self::assertSame([], $this->probeCommands);
+        $this->assertOnlyTheListingRanAndWasStopped();
         self::assertSame([], $this->spawner->commands);
         self::assertSame(1, $this->releases);
     }
@@ -594,7 +626,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
         self::assertSame(2, $checks);
         self::assertSame(['accepted'], $this->observed);
-        self::assertSame([], $this->probeCommands);
+        $this->assertOnlyTheListingRanAndWasStopped();
         self::assertSame([], $this->spawner->commands);
         self::assertSame(1, $this->releases);
     }
@@ -623,7 +655,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         } else {
             $dispatches = 0;
             $this->onDispatch = static function () use (&$dispatches, $seek, $step): void {
-                if (++$dispatches === ($step === 'probe' ? 1 : 2)) {
+                if (++$dispatches === ($step === 'keyframes' ? 1 : 2)) {
                     $seek();
                 }
             };
@@ -644,8 +676,8 @@ final class TranscodeWorkerExecutionTest extends TestCase
     public static function copyStartupSteps(): iterable
     {
         yield 'source verification' => ['verification'];
-        yield 'source probe' => ['probe'];
         yield 'keyframe listing' => ['keyframes'];
+        yield 'source probe' => ['probe'];
     }
 
     /**
@@ -684,7 +716,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(24.0, (float) $metadata['startTime']);
     }
 
-    public function testACancellationDuringTheCopySourceVerificationEndsItCancelledWithoutFailureOrMediaCommand(): void
+    public function testACancellationDuringTheCopySourceVerificationEndsItCancelledWithoutFailureAndStopsTheListing(): void
     {
         $worker = $this->copyWorker();
         $this->sourceOverride = function (VideoSourceMetadata $file): VideoSourceMetadata {
@@ -697,7 +729,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
         self::assertSame(['accepted', 'cancelled'], $this->observed);
         self::assertNotSame(TranscodeStatus::Failed, $this->job->getStatus());
-        self::assertSame([], $this->probeCommands);
+        $this->assertOnlyTheListingRanAndWasStopped();
         self::assertSame([], $this->spawner->commands);
         self::assertSame(1, $this->releases);
     }
@@ -758,6 +790,13 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame([], $this->spawner->commands);
         self::assertSame(TranscodeStatus::Failed, $this->job->getStatus());
         self::assertSame(1, $this->releases);
+    }
+
+    private function assertOnlyTheListingRanAndWasStopped(): void
+    {
+        self::assertCount(1, $this->probeCommands);
+        self::assertContains('framecrc', $this->probeCommands[0]);
+        self::assertSame($this->probeCommands, $this->probesStopped);
     }
 
     /** @return array<string, mixed> the native status of the framecrc keyframe listing */
