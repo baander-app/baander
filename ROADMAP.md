@@ -577,8 +577,10 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- GitHub reported 171 Dependabot alerts on the default branch on 2026-12-22 (2 critical,
-  107 high, 52 moderate, 10 low); they need an inventory by package and reachability.
+- GitHub lists 130 open Dependabot alerts on the default branch (2026-12-25). 95 are in
+  `ui/rn`, which is out of scope. The other 35 come from the `vercel` 65.9.0 CLI that
+  deploys the website; `javascript-dependencies.json` records why each stays. `vercel`
+  69.7.0 drops some of them, and trying it needs a website deployment.
 
 ### Offline downloads
 

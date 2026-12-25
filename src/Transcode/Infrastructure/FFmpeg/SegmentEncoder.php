@@ -20,6 +20,15 @@ use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 final class SegmentEncoder
 {
     private const float SEGMENT_DURATION = 6.0; // seconds per CMAF segment
+    private const float MAXIMUM_FRAME_RATE = 30.0;
+    /**
+     * A forced keyframe is the first frame at or after a multiple of six seconds, so a segment that
+     * starts late in that interval ends up to one frame short of six seconds, and more where a
+     * variable rate's frames lie further apart. FFmpeg's DASH muxer ends a video segment only at a
+     * keyframe that comes at least seg_duration after the segment's start: one that comes a frame
+     * early would leave a segment of twelve seconds.
+     */
+    private const float EARLY_KEYFRAME_FRAMES = 2.0;
     /**
      * The encoder threads a software encoder needs for a 1080p encode of film content to stay
      * ahead of real time. libx264 reached 0.72x with two threads and 1.22x with four, while
@@ -106,8 +115,8 @@ final class SegmentEncoder
             $builder->scale($tier);
         }
 
-        if ($probe->framerate > 0 && $probe->framerate > 30.0) {
-            $builder->framerate(30.0);
+        if ($probe->framerate > self::MAXIMUM_FRAME_RATE) {
+            $builder->framerate(self::MAXIMUM_FRAME_RATE);
         }
         $filters = $builder->build();
         if ($this->encoderProfile->accelerator !== HardwareAccelerator::Vaapi) {
@@ -242,6 +251,12 @@ final class SegmentEncoder
                 . ($audioEnd === null ? '' : sprintf(':whole_dur=%1$.6f,atrim=end=%1$.6f', $audioEnd));
         }
         $encoderFlags = self::streamEncoderFlags($this->encoderProfile->encoder, $sparse, $sourceFrameRate);
+        $shortestVideoSegment = self::SEGMENT_DURATION
+            - self::EARLY_KEYFRAME_FRAMES / self::encodedFrameRate($sparse, $sourceFrameRate);
+        $adaptationSets = [
+            sprintf('id=0,seg_duration=%.3F,streams=v', $shortestVideoSegment),
+            ...($hasAudio ? ['id=1,streams=a'] : []),
+        ];
         // libx264, libx265 and libvvenc each run their own encoder pool.
         $videoThreads = in_array($this->encoderProfile->encoder, ['libx264', 'libx265', 'libvvenc'], true) ? self::SOFTWARE_VIDEO_THREADS : 2;
         $segmentDuration = (int) ceil(self::SEGMENT_DURATION);
@@ -374,7 +389,7 @@ final class SegmentEncoder
             '-hls_master_name',
             'master.m3u8',
             '-adaptation_sets',
-            $hasAudio ? 'id=0,streams=v id=1,streams=a' : 'id=0,streams=v',
+            implode(' ', $adaptationSets),
             '-init_seg_name',
             'init-$RepresentationID$.mp4',
             '-media_seg_name',
@@ -397,12 +412,8 @@ final class SegmentEncoder
             $x265Limits .= ':rc-lookahead=0';
         }
         if ($encoder === 'libvvenc') {
-            $fps = match (true) {
-                $sparse => 1.0,
-                $sourceFrameRate > 0.0 && $sourceFrameRate <= 30.0 => $sourceFrameRate,
-                default => 30.0,
-            };
-            $intraPeriod = max(1, (int) round(self::SEGMENT_DURATION * $fps));
+            $framesPerSegment = self::SEGMENT_DURATION * self::encodedFrameRate($sparse, $sourceFrameRate);
+            $intraPeriod = max(1, (int) round($framesPerSegment));
 
             return str_replace('IntraPeriod=180', 'IntraPeriod=' . $intraPeriod, VideoProcessingRules::codecFlags($encoder));
         }
@@ -412,6 +423,16 @@ final class SegmentEncoder
             [$x265Limits, 'lp=2:fast-decode=1'],
             VideoProcessingRules::codecFlags($encoder),
         );
+    }
+
+    /** The frame rate a stream encode writes: a sparse source runs at one frame per second, an unknown rate counts as the maximum. */
+    private static function encodedFrameRate(bool $sparse, float $sourceFrameRate): float
+    {
+        return match (true) {
+            $sparse => 1.0,
+            $sourceFrameRate > 0.0 && $sourceFrameRate <= self::MAXIMUM_FRAME_RATE => $sourceFrameRate,
+            default => self::MAXIMUM_FRAME_RATE,
+        };
     }
 
     /** A path as the value of a filter option inside a filter graph. */

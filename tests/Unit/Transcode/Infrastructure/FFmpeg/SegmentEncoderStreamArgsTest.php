@@ -213,7 +213,10 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         self::assertSame('mp4', $args[array_search('-dash_segment_type', $args, true) + 1]);
         self::assertSame('6', $args[array_search('-seg_duration', $args, true) + 1]);
         self::assertSame('1', $args[array_search('-hls_playlist', $args, true) + 1]);
-        self::assertSame('id=0,streams=v id=1,streams=a', $args[array_search('-adaptation_sets', $args, true) + 1]);
+        self::assertSame(
+            'id=0,seg_duration=5.933,streams=v id=1,streams=a',
+            $args[array_search('-adaptation_sets', $args, true) + 1],
+        );
         self::assertSame('init-$RepresentationID$.mp4', $args[array_search('-init_seg_name', $args, true) + 1]);
         self::assertSame('track-$RepresentationID$-seg-$Number%05d$.m4s', $args[array_search('-media_seg_name', $args, true) + 1]);
         self::assertSame('/out/p720/manifest.mpd', array_last($args));
@@ -239,7 +242,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
             '-af' => 'volume=0.5,aresample=first_pts=0,apad=packet_size=1024',
             '-dash_segment_type' => 'mp4',
             '-format_options' => 'movflags=+negative_cts_offsets',
-            '-adaptation_sets' => 'id=0,streams=v id=1,streams=a',
+            '-adaptation_sets' => 'id=0,seg_duration=5.920,streams=v id=1,streams=a',
         ] as $option => $expected) {
             $index = array_search($option, $args, true);
             self::assertNotFalse($index, $option);
@@ -519,7 +522,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         self::assertNotContains('-b:a', $args);
         self::assertNotContains('-af', $args);
         self::assertSame('mp4', $args[array_search('-dash_segment_type', $args, true) + 1]);
-        self::assertSame('id=0,streams=v', $args[array_search('-adaptation_sets', $args, true) + 1]);
+        self::assertSame('id=0,seg_duration=5.933,streams=v', $args[array_search('-adaptation_sets', $args, true) + 1]);
         self::assertNotContains('-shortest', $args);
         self::assertNotContains('-max_interleave_delta', $args);
         self::assertCount(1, array_keys($args, '-i', true));
@@ -546,27 +549,38 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         }
     }
 
-    #[DataProvider('unchangedFrameRates')]
-    public function testOrdinaryAndUnknownFrameRatesPreserveArguments(float $rate): void
+    /** @param string $shortest six seconds less two frames, at most 30 of them a second */
+    #[DataProvider('ordinaryFrameRates')]
+    public function testAnOrdinaryFrameRateChangesOnlyTheShortestVideoSegment(float $rate, string $shortest): void
     {
-        $encoder = $this->encoder();
-        $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), 'scale=-2:720,fps=30', '/output',
-            startSegment: 1, audioFilters: 'aformat=channel_layouts=stereo', sourceFrameRate: $rate);
-        self::assertSame($encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), 'scale=-2:720,fps=30', '/output',
-            startSegment: 1, audioFilters: 'aformat=channel_layouts=stereo'), $args);
+        $arguments = fn(float $sourceFrameRate): array => $this->encoder()->buildStreamArgs(
+            VideoSourceInput::file('/source.mkv'),
+            QualityTier::p720(),
+            'scale=-2:720,fps=30',
+            '/output',
+            startSegment: 1,
+            audioFilters: 'aformat=channel_layouts=stereo',
+            sourceFrameRate: $sourceFrameRate,
+        );
+        $expected = $arguments(0.0);
+        $adaptationSets = array_search('-adaptation_sets', $expected, true) + 1;
+        $expected[$adaptationSets] = 'id=0,seg_duration=' . $shortest . ',streams=v id=1,streams=a';
+
+        self::assertSame($expected, $arguments($rate));
     }
 
-    /** @return iterable<string, array{float}> */
-    public static function unchangedFrameRates(): iterable
+    /** @return iterable<string, array{float, string}> */
+    public static function ordinaryFrameRates(): iterable
     {
-        yield 'unknown' => [0.0];
-        yield 'negative' => [-0.1];
-        yield 'one fps boundary' => [1.0];
-        yield 'fractional ordinary' => [24000 / 1001];
-        yield 'above upper cap' => [60.0];
-        yield 'positive infinity' => [INF];
-        yield 'negative infinity' => [-INF];
-        yield 'not a number' => [NAN];
+        yield 'unknown' => [0.0, '5.933'];
+        yield 'negative' => [-0.1, '5.933'];
+        yield 'one fps boundary' => [1.0, '4.000'];
+        yield 'fractional ordinary' => [24000 / 1001, '5.917'];
+        yield 'at the upper cap' => [30.0, '5.933'];
+        yield 'above upper cap' => [60.0, '5.933'];
+        yield 'positive infinity' => [INF, '5.933'];
+        yield 'negative infinity' => [-INF, '5.933'];
+        yield 'not a number' => [NAN, '5.933'];
     }
 
     #[DataProvider('sparseArguments')]

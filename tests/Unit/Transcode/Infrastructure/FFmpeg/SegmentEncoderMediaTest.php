@@ -170,6 +170,51 @@ final class SegmentEncoderMediaTest extends TestCase
         self::assertSame([], glob($this->directory . '/*.tmp'));
     }
 
+    /** At 24000/1001 frames per second the keyframe at 42 seconds comes 5.964 seconds after the one at 36. */
+    #[DataProvider('softwareEncoders')]
+    public function testAKeyframeThatComesAFrameEarlyStillEndsItsSegment(string $codec): void
+    {
+        $source = $this->directory . '/source.mp4';
+        $this->runMedia([
+            '/usr/bin/ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
+            '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24000/1001',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+            '-t', '50', '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast',
+            '-pix_fmt', 'yuv420p', '-g', '24', '-c:a', 'aac', $source,
+        ]);
+        $encoder = new SegmentEncoder(
+            new MediaExecutionPolicy(new DeploymentProfile()),
+            EncoderProfile::software($codec),
+        );
+        $this->runMedia($encoder->buildStreamArgs(
+            VideoSourceInput::file($source),
+            new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000, 'hvc1', 'hvc1.1.6.L93.B0'),
+            '',
+            $this->directory,
+            sourceFrameRate: 24000 / 1001,
+            sourceDuration: $this->sourceDuration($source),
+        ));
+
+        $presentation = new PublishedPresentationReader()->read($this->directory);
+        self::assertNotNull($presentation);
+        $video = $presentation->track(MediaTrack::Video);
+        self::assertNotNull($video);
+        self::assertCount(9, $video->segments);
+        foreach (array_slice($video->segments, 0, -1) as $segment) {
+            self::assertEqualsWithDelta(6.0, $segment->duration / $video->timescale, 1001 / 24000);
+        }
+        self::assertCount(9, $presentation->track(MediaTrack::Audio)->segments ?? []);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function softwareEncoders(): iterable
+    {
+        yield 'libx264' => ['libx264'];
+        yield 'libx265' => ['libx265'];
+        yield 'libsvtav1' => ['libsvtav1'];
+        yield 'libvvenc' => ['libvvenc'];
+    }
+
     public function testVideoRawPresentationTimestampsMatchEditedTimelineForOneFrameTail(): void
     {
         $source = $this->directory.'/source.mkv';
