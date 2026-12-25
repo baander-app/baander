@@ -959,9 +959,11 @@ stays open for its hardware checks. Open:
   browser's default easing; the design specifies ease-out for the app shell but has no
   rule for the static site. `describeDiagram` is a test-only unmatched-edge hook; add
   no further hooks.
-- **Bundle size.** The app, HLS and Three bundles warn about size (2322.71, 578.15 and
-  742.80 kB minified at `fc8d9305`). Splitting needs a measured benefit and smoke
-  coverage of the built application.
+- **Bundle size.** The app's start script (2,341 kB minified, 501 kB in Brotli), HLS
+  (578 kB), dash.js (822 kB) and Three (742 kB) still exceed Vite's size warning; all but
+  the start script load on demand. Further splitting needs a measured benefit. The first
+  load was timed only in Chromium with throttled network and CPU, not on a phone or in
+  Safari or Firefox.
 
 ## Documentation
 

@@ -32,7 +32,7 @@ yarn install
 | Sonner | Toast notifications |
 | @dnd-kit | Drag-and-drop (sortable lists, playlists) |
 | @tanstack/react-virtual | Virtualized lists and grids (required for collections > 50 items) |
-| hls.js | Adaptive HLS media playback (dash.js is only a development dependency: the pinned reference player of the transcode publication browser test) |
+| hls.js, dash.js | Adaptive HLS and DASH playback, each loaded with the first stream that needs it |
 | three | WebGL 3D rendering for audio visualizers |
 | @fontsource-variable/* | Self-hosted Geist and Noto variable font families |
 
@@ -136,6 +136,27 @@ cd ui/web && yarn build
 ```
 
 The build runs `yarn typecheck`, then `vite build`. Type checking covers the app and the streaming worker's separate TypeScript configuration. The output goes to `public/`, which the Symfony backend serves in production.
+
+Beside each script, style sheet and WebAssembly module of 1 KB or more, the build stores a
+Brotli and a gzip copy. The web server's static file handler sends the copy that the
+browser's `Accept-Encoding` allows, so a gateway in front of it needs no compression of
+its own.
+
+Every visitor waits for the start files, the script and style sheet named in
+`public/.vite/entrypoints.json`. Two parts of the app therefore load later:
+
+- The admin pages, through the `lazy` routes in `src/features/layout/routes.tsx` and
+  `src/features/admin/admin-area.ts`. An open page can ask for a file that an update has
+  removed; such a route throws a `PageCodeError` and needs a parent with an
+  `errorElement`. The parent must not be `lazy` itself: React Router shows no error
+  element on a route whose own code failed to load.
+- The `@font-face` rules of the Chinese, Japanese and Korean fonts, after the first
+  render.
+
+`node scripts/verify-build.mjs` checks the build in `public/`: every file that the entry
+points name exists, the stored copies of the start files match them, and the start files
+take at most 560 kB in Brotli. Move a page that few people open into a chunk of its own
+before you raise that budget.
 
 ## Scripts
 

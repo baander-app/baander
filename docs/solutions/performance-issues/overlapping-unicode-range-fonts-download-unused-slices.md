@@ -1,7 +1,7 @@
 ---
 title: Overlapping unicode-range fonts download slices a page never renders
 date: "2026-11-04"
-last_updated: "2026-11-04"
+last_updated: "2026-12-25"
 category: performance-issues
 module: Web typography font loading and website page fonts
 problem_type: performance_issue
@@ -39,6 +39,8 @@ The web app's `--font-ui` stack is Geist, then Noto Sans, Thai, Myanmar, SC, TC,
 ## Solution
 
 At runtime, load the primary faces before the first render. `ui/web/src/shared/typography/load-primary-fonts.ts` awaits `document.fonts.load()` for Geist and Geist Mono with sample text covering their Latin, Latin Extended and Vietnamese slices, in parallel with authentication, and stops waiting after three seconds or on failure so a slow font never blocks the app. `ui/web/src/main.tsx` awaits it just before `createRoot().render()`, and the harness fixtures call it the same way.
+
+The `@font-face` rules of the four CJK families arrive after the first render, from `ui/web/src/shared/typography/east-asian-fonts.ts`. `document.fonts.ready` does not wait for rules that are not there yet, so the harness first waits for the `data-east-asian-fonts` attribute that this module sets; without it, the Latin-only test could pass before any CJK face was declared.
 
 When choosing what to ship, select along the stack. `packages/baander-tooling/src/Website/PageFonts.php` walks a rendered page's text nodes, resolves each node's `lang` and whether it uses the mono stack, orders the families as the page CSS does (the Japanese, Korean and Traditional Chinese reorders, Geist or Geist Mono first), and for each character takes only the first family's face that covers it. The typography page ships 36 slices (1,493,344 bytes) this way.
 
