@@ -196,6 +196,12 @@ Playlist entries do the same per playlist: `query_live_capture_statement()` reso
 each distinct value of the columns its routes read, here `playlist_id`, once per
 statement, because one edit can move thousands of entries of the same playlist.
 
+A scan writes song and credit rows one by one, so their row triggers decide much of its
+database time. `query_live_capture()` therefore runs only the queries that can find an
+audience for the changed table and its families, keeps each on one index, and forces
+generic plans, since PostgreSQL otherwise plans each of them again for every row. In a
+database with 827 accounts, the triggers and the insert of 1,000 songs take about 0.5 s.
+
 The inbox stores identifiers rather than source rows or secrets. TOTP capture
 compares only whether the secret is absent, because that changes visible security
 status.
