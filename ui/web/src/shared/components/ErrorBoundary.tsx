@@ -1,5 +1,6 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react'
 import styled from 'styled-components'
+import { useTranslation } from 'react-i18next'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
@@ -42,6 +43,33 @@ const ErrorMessage = styled.p`
   color: var(--color-muted-foreground);
 `
 
+/** What stands in for content that could not be shown, with the way out of it. */
+export function ErrorNotice({ title, message }: { title: string; message: string }) {
+  const { t } = useTranslation()
+
+  return (
+    <ErrorContainer role="alert">
+      <IconCircle>
+        <AlertTriangle size={20} />
+      </IconCircle>
+      <div>
+        <ErrorTitle>{title}</ErrorTitle>
+        <ErrorMessage>{message}</ErrorMessage>
+      </div>
+      <Button size="sm" onClick={() => window.location.reload()}>
+        {t('common.reloadPage')}
+      </Button>
+    </ErrorContainer>
+  )
+}
+
+/** The notice for an error that a component threw while it rendered. */
+export function CrashNotice({ error }: { error: unknown }) {
+  const message = error instanceof Error ? error.message : ''
+
+  return <ErrorNotice title="Something went wrong" message={message || 'An unexpected error occurred.'} />
+}
+
 export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
   constructor(props: { children: ReactNode }) {
     super(props)
@@ -58,22 +86,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
 
   render() {
     if (this.state.hasError) {
-      return (
-        <ErrorContainer>
-          <IconCircle>
-            <AlertTriangle size={20} />
-          </IconCircle>
-          <div>
-            <ErrorTitle>Something went wrong</ErrorTitle>
-            <ErrorMessage>
-              {this.state.error?.message || 'An unexpected error occurred.'}
-            </ErrorMessage>
-          </div>
-          <Button size="sm" onClick={() => window.location.reload()}>
-            Reload page
-          </Button>
-        </ErrorContainer>
-      )
+      return <CrashNotice error={this.state.error} />
     }
 
     return this.props.children

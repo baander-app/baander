@@ -1,3 +1,7 @@
+import { PageLoadError } from './components/PageLoadError'
+import { PageLoading } from './components/PageLoading'
+import { PageCodeError } from './page-code-error'
+import { createLogger } from '@/shared/lib/logger'
 import { ParamRedirect } from './components/route-elements'
 import { type RouteObject, Navigate } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
@@ -47,18 +51,6 @@ import { PlaylistDetailPage } from '../playlist/pages/PlaylistDetailPage'
 import { EqualizerPage } from '../equalizer/pages/EqualizerPage'
 import { SettingsPage } from '../settings/pages/SettingsPage'
 import { RadioPage } from '../radio/pages/RadioPage'
-import { AdminShell } from '../admin/components/layout/AdminShell'
-import { AdminOverviewPage } from '../admin/pages/AdminOverviewPage'
-import { AdminLibraryPage } from '../admin/pages/AdminLibraryPage'
-import { LibraryDetailPage } from '../library/pages/LibraryDetailPage'
-import { AdminSecurityPage } from '../admin/pages/AdminSecurityPage'
-import { AdminMediaPage } from '../admin/pages/AdminMediaPage'
-import { RadioAdminPage } from '../admin/pages/RadioAdminPage'
-import { AdminAnalyticsPage } from '../admin/pages/AdminAnalyticsPage'
-import { LogsPage } from '../admin/pages/LogsPage'
-import { SpansPage } from '../admin/pages/SpansPage'
-import { AdminSettingsPage } from '../admin/pages/AdminSettingsPage'
-import { AdminPartiesPage } from '../admin/pages/AdminPartiesPage'
 import { PartyLinkPage } from '../party/pages/PartyLinkPage'
 import { PartyInvitationsPage } from '../party/pages/PartyInvitationsPage'
 import { PartyRoomPage } from '../party/pages/PartyRoomPage'
@@ -66,6 +58,24 @@ import { PartyRoomsPage } from '../party/pages/PartyRoomsPage'
 import { DownloadsPage } from '../downloads/pages/DownloadsPage'
 import { OfflinePlayerPage } from '../downloads/offline/OfflinePlayerPage'
 import { DesktopStartupRoute } from '../downloads/offline/DesktopStartupRoute'
+
+type AdminArea = typeof import('@/features/admin/admin-area')
+
+const logger = createLogger('Routes')
+
+/** Opens a component of the admin area, whose code loads with the first of its pages. */
+function adminArea(name: keyof AdminArea) {
+  return async () => {
+    try {
+      const area = await import('@/features/admin/admin-area')
+
+      return { Component: area[name] }
+    } catch (cause) {
+      logger.error('Loading the admin area failed:', cause)
+      throw new PageCodeError(cause)
+    }
+  }
+}
 
 export const publicRoutes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
@@ -170,24 +180,26 @@ export const protectedRoutes: RouteObject[] = [
       },
       {
         element: <AdminRoute />,
+        // The router shows an error element only on a route that has no code of its own to load.
+        errorElement: <PageLoadError />,
         children: [
           {
-            element: <AdminShell />,
+            lazy: adminArea('AdminShell'),
             children: [
-              { path: '/admin', element: <AdminOverviewPage /> },
-              { path: '/admin/library', element: <AdminLibraryPage /> },
-              { path: '/admin/library/:id', element: <LibraryDetailPage /> },
-              { path: '/admin/security', element: <AdminSecurityPage /> },
-              { path: '/admin/media', element: <AdminMediaPage /> },
-              { path: '/admin/radio', element: <RadioAdminPage /> },
-              { path: '/admin/analytics', element: <AdminAnalyticsPage /> },
-              { path: '/admin/settings', element: <AdminSettingsPage /> },
-              { path: '/admin/logs', element: <LogsPage /> },
-              { path: '/admin/spans', element: <SpansPage /> },
+              { path: '/admin', lazy: adminArea('AdminOverviewPage') },
+              { path: '/admin/library', lazy: adminArea('AdminLibraryPage') },
+              { path: '/admin/library/:id', lazy: adminArea('LibraryDetailPage') },
+              { path: '/admin/security', lazy: adminArea('AdminSecurityPage') },
+              { path: '/admin/media', lazy: adminArea('AdminMediaPage') },
+              { path: '/admin/radio', lazy: adminArea('RadioAdminPage') },
+              { path: '/admin/analytics', lazy: adminArea('AdminAnalyticsPage') },
+              { path: '/admin/settings', lazy: adminArea('AdminSettingsPage') },
+              { path: '/admin/logs', lazy: adminArea('LogsPage') },
+              { path: '/admin/spans', lazy: adminArea('SpansPage') },
               {
                 element: <SuperAdminRoute />,
                 children: [
-                  { path: '/admin/parties', element: <AdminPartiesPage /> },
+                  { path: '/admin/parties', lazy: adminArea('AdminPartiesPage') },
                 ],
               },
 
@@ -221,6 +233,7 @@ export const routes: RouteObject[] = [...publicRoutes, ...protectedRoutes]
 export const appRoutes: RouteObject[] = [
   {
     element: <DesktopStartupRoute />,
+    hydrateFallbackElement: <PageLoading />,
     children: routes,
   },
 ]

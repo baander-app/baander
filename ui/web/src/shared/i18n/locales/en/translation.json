@@ -3,6 +3,7 @@
     "loading": "Loading…",
     "error": "Something went wrong. Try again, and contact the server’s administrator if it keeps failing.",
     "retry": "Retry",
+    "reloadPage": "Reload page",
     "undo": "Undo",
     "save": "Save",
     "cancel": "Cancel",
@@ -206,6 +207,10 @@
       "signedIn": "You are signed in. Sign out to set up this guest account in this browser.",
       "signOutAndContinue": "Sign out and continue"
     }
+  },
+  "page": {
+    "loadFailed": "This page did not load",
+    "loadFailedHint": "Bånder may have been updated since you opened it. Reload to continue here."
   },
   "player": {
     "play": "Play",

@@ -2532,6 +2532,12 @@ async function proveMovieRecovery(baseUrl, credentials) {
   }
 }
 
+/** The response that brings the named script of the deployed build. */
+function deployedScript(name) {
+  return page.waitForResponse(response => new URL(response.url()).pathname.startsWith(`/assets/${name}-`)
+    && new URL(response.url()).pathname.endsWith('.js'))
+}
+
 async function checkpoint({ phase, baseUrl, credentials }) {
   if (phase === 'authenticated') {
     browserInfo.capabilities = await page.evaluate(() => {
@@ -2545,11 +2551,18 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     })
     assert(browserInfo.capabilities.mseVideo && browserInfo.capabilities.mseAudio,
       'The browser must provide H.264 and AAC Media Source Extensions for the product HLS player')
-    await page.goto(`${baseUrl}/login`)
+    const [startScript, adminScript] = await Promise.all([
+      deployedScript('app'), deployedScript('admin-area'), page.goto(`${baseUrl}/admin`),
+    ])
+    for (const script of [startScript, adminScript]) {
+      assert.equal(script.status(), 200, 'The deployment must hold every script its pages name')
+      assert.match(await script.headerValue('content-encoding') ?? '', /^(?:br|gzip)$/, 'The deployment must send its scripts compressed')
+    }
     await page.locator('#email').fill(credentials.email)
     await page.locator('#password').fill(credentials.password)
     await page.locator('button[type=submit]').click()
     await page.waitForURL(url => url.pathname !== '/login')
+    await page.getByRole('link', { name: 'Library', exact: true }).waitFor()
   } else if (phase === 'movie-recovery') {
     assert.deepEqual(phases, ['authenticated'])
     await proveMovieRecovery(baseUrl, credentials)

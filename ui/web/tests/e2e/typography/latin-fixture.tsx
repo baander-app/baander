@@ -3,10 +3,6 @@ import '@fontsource-variable/geist-mono'
 import '@fontsource-variable/noto-sans'
 import '@fontsource-variable/noto-sans-thai'
 import '@fontsource-variable/noto-sans-myanmar'
-import '@fontsource-variable/noto-sans-sc'
-import '@fontsource-variable/noto-sans-tc'
-import '@fontsource-variable/noto-sans-jp'
-import '@fontsource-variable/noto-sans-kr'
 import '@fontsource-variable/noto-sans-mono'
 import '@/index.css'
 import '@/shared/i18n'
@@ -53,3 +49,4 @@ export function LatinPage() {
 
 await loadPrimaryFonts(document.fonts)
 createRoot(document.getElementById('root')!).render(<ThemeProvider><LatinPage /></ThemeProvider>)
+await import('@/shared/typography/east-asian-fonts')

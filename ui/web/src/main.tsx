@@ -5,10 +5,6 @@ import '@fontsource-variable/geist-mono'
 import '@fontsource-variable/noto-sans'
 import '@fontsource-variable/noto-sans-thai'
 import '@fontsource-variable/noto-sans-myanmar'
-import '@fontsource-variable/noto-sans-sc'
-import '@fontsource-variable/noto-sans-tc'
-import '@fontsource-variable/noto-sans-jp'
-import '@fontsource-variable/noto-sans-kr'
 import '@fontsource-variable/noto-sans-mono'
 import './index.css'
 import './shared/i18n'
@@ -48,6 +44,9 @@ async function bootstrap() {
       <App />
     </StrictMode>,
   )
+  import('@/shared/typography/east-asian-fonts').catch((err) => {
+    logger.warn('Loading the Chinese, Japanese and Korean fonts failed:', err)
+  })
 }
 
 bootstrap()

@@ -3,6 +3,8 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App'
+// Loaded ahead, so that opening an admin page does not wait for its modules to be transformed.
+import '@/features/admin/admin-area'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { synchronizeOwnership } from '@/shared/live/ownership'
@@ -27,6 +29,10 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
     health: { state: 'current', oldestPendingAgeMs: null },
   })),
 }))
+
+// The first test renders the shell and the admin area cold, which takes longer than the default
+// second of `findBy` on a machine that runs the whole suite.
+const FIRST_RENDER_MS = 4_000
 
 const previousAdapter = AXIOS_INSTANCE.defaults.adapter
 
@@ -97,9 +103,11 @@ async function raiseToast(message: string) {
 describe('toast host', () => {
   it('shows a toast raised on an admin page without returning to the app shell', async () => {
     signIn(['ROLE_USER', 'ROLE_ADMIN'])
-    showRoute('/admin')
     render(<App />)
-    expect(await screen.findByRole('link', { name: 'Library' })).toHaveAttribute('href', '/admin/library')
+    expect(await screen.findByRole('tablist', { name: 'Media type' })).toBeInTheDocument()
+    showRoute('/admin')
+    const library = await screen.findByRole('link', { name: 'Library' }, { timeout: FIRST_RENDER_MS })
+    expect(library).toHaveAttribute('href', '/admin/library')
     expect(screen.queryByRole('tablist', { name: 'Media type' })).not.toBeInTheDocument()
     await raiseToast('Library scan started')
     expect(screen.getByText('Library scan started')).toBeVisible()

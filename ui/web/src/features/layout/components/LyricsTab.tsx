@@ -1,7 +1,6 @@
 import type { GetLyricsSongLyrics200 } from '@/shared/api-client/gen/endpoints'
 import styled, { css } from 'styled-components'
-import React, { useCallback } from 'react'
-import { motion } from 'motion/react'
+import { useCallback, type Ref } from 'react'
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { lyricsErrorMessage } from '@/features/catalog/components/lyrics-error-message'
 import { usePlayerStore } from '@/features/player/stores/player-store'
@@ -322,26 +321,20 @@ function SyncedLyricsView({
   )
 }
 
-const LyricLine = motion.create(
-  React.forwardRef<HTMLDivElement, {
-    content: string
-    language?: string
-    active: boolean
-    past: boolean
-    onClick?: () => void
-  }>(
-    function LyricLineInner({ content, language, active, past, onClick }, ref) {
-      return (
-        <LyricLineContainer
-          ref={ref}
-          onClick={onClick}
-        >
-          <LineText textRole="subtitle" text={content || '\u00A0'} language={language} $active={active} $past={past} />
-        </LyricLineContainer>
-      )
-    },
-  ),
-)
+function LyricLine({ content, language, active, past, onClick, ref }: {
+  content: string
+  language?: string
+  active: boolean
+  past: boolean
+  onClick?: () => void
+  ref?: Ref<HTMLDivElement>
+}) {
+  return (
+    <LyricLineContainer ref={ref} onClick={onClick}>
+      <LineText textRole="subtitle" text={content || '\u00A0'} language={language} $active={active} $past={past} />
+    </LyricLineContainer>
+  )
+}
 
 // -- Plain lyrics (no sync) --
 

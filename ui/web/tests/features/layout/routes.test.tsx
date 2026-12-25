@@ -1,9 +1,20 @@
 import { describe, it, expect } from 'vitest'
-import { matchRoutes } from 'react-router-dom'
+import { matchRoutes, type RouteObject } from 'react-router-dom'
 import { AdminRoute } from '@/features/admin/components/layout/AdminRoute'
 import { AdminShell } from '@/features/admin/components/layout/AdminShell'
+import { SuperAdminRoute } from '@/features/admin/components/layout/SuperAdminRoute'
+import { AdminPartiesPage } from '@/features/admin/pages/AdminPartiesPage'
 import { SpansPage } from '@/features/admin/pages/SpansPage'
-import { protectedRoutes } from '@/features/layout/routes'
+import { PageLoading } from '@/features/layout/components/PageLoading'
+import { appRoutes, protectedRoutes } from '@/features/layout/routes'
+
+/** The paths of the routes that load their own code with no parent to show a failure to load it. */
+function unguardedLazyRoutes(routes: RouteObject[], guarded = false): string[] {
+  return routes.flatMap(route => [
+    ...(route.lazy && !guarded ? [route.path ?? '(layout)'] : []),
+    ...unguardedLazyRoutes(route.children ?? [], guarded || (!route.lazy && route.errorElement !== undefined)),
+  ])
+}
 
 describe('route structure', () => {
   it.each([
@@ -50,12 +61,27 @@ describe('route structure', () => {
     expect(match?.params).toEqual(params)
   })
 
-  it('serves the dedicated spans workspace inside the guarded admin shell', () => {
-    const matches = matchRoutes(protectedRoutes, '/admin/spans')
-    const elements = matches?.map(match => match.route.element)
+  it.each([
+    { url: '/admin/spans', guards: [<AdminRoute />], page: SpansPage },
+    { url: '/admin/parties', guards: [<AdminRoute />, <SuperAdminRoute />], page: AdminPartiesPage },
+  ])('loads $url inside the admin shell, behind its guards', async ({ url, guards, page }) => {
+    const matches = matchRoutes(protectedRoutes, url)
+    const loaded = await Promise.all((matches ?? []).map(async ({ route }) => (
+      typeof route.lazy === 'function' ? (await route.lazy()).Component : null
+    )))
 
-    expect(elements).toEqual(expect.arrayContaining([<AdminRoute />, <AdminShell />, <SpansPage />]))
-    expect(matches?.at(-1)?.route.path).toBe('/admin/spans')
+    expect(matches?.map(match => match.route.element)).toEqual(expect.arrayContaining(guards))
+    expect(loaded.filter(Boolean)).toEqual([AdminShell, page])
+    expect(matches?.at(-1)?.route.path).toBe(url)
+  })
+
+  it('shows a failure to load a page above the route that loads it', () => {
+    expect(unguardedLazyRoutes([{ path: '/own', lazy: async () => ({}), errorElement: <p /> }])).toEqual(['/own'])
+    expect(unguardedLazyRoutes(appRoutes)).toEqual([])
+  })
+
+  it('shows something while the page the app starts at loads its code', () => {
+    expect(appRoutes.map(route => route.hydrateFallbackElement)).toEqual([<PageLoading />])
   })
 
   it('/ redirects to /music by default', () => {

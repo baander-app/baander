@@ -22,6 +22,7 @@ test.beforeEach(async ({ context, baseURL }, testInfo) => {
 async function openFixture(page: Page, path = '/') {
   await page.goto(path)
   await expect(page.locator('h1')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-east-asian-fonts', 'declared')
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 }
 

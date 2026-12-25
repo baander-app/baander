@@ -1,0 +1,13 @@
+/** The admin pages and their shell. The routes load this module when one of them is opened. */
+export { AdminShell } from './components/layout/AdminShell'
+export { AdminAnalyticsPage } from './pages/AdminAnalyticsPage'
+export { AdminLibraryPage } from './pages/AdminLibraryPage'
+export { AdminMediaPage } from './pages/AdminMediaPage'
+export { AdminOverviewPage } from './pages/AdminOverviewPage'
+export { AdminPartiesPage } from './pages/AdminPartiesPage'
+export { AdminSecurityPage } from './pages/AdminSecurityPage'
+export { AdminSettingsPage } from './pages/AdminSettingsPage'
+export { LogsPage } from './pages/LogsPage'
+export { RadioAdminPage } from './pages/RadioAdminPage'
+export { SpansPage } from './pages/SpansPage'
+export { LibraryDetailPage } from '@/features/library/pages/LibraryDetailPage'
