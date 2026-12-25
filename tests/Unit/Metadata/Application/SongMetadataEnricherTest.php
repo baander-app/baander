@@ -10,7 +10,6 @@ use App\Metadata\Application\Settings\MetadataProviderSwitches;
 
 use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
-use App\Catalog\Domain\Model\Genre;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\ValueObject\MatchedSongField;
 use App\Metadata\Application\SongMetadataEnricher;
@@ -42,10 +41,8 @@ final class SongMetadataEnricherTest extends TestCase
         $songs = $this->createMock(SongPortInterface::class);
         $songs->expects(self::once())->method('findFreshByUuid')->with($song->getId())->willReturn($song);
         $songs->expects(self::never())->method('save');
-        $country = Genre::create('country', 'country');
         $genres = $this->createMock(GenrePortInterface::class);
-        $genres->expects(self::once())->method('findOrCreateByName')->with('country')->willReturn($country);
-        $genres->expects(self::once())->method('addSongToGenre')->with($country->getId(), $song->getId())->willReturn(true);
+        $genres->expects(self::once())->method('tagSong')->with($song->getId(), ['country'])->willReturn(true);
 
         $result = $this->enricher($songs, $genres)->enrich($song, forceUpdate: true);
 
@@ -64,7 +61,7 @@ final class SongMetadataEnricherTest extends TestCase
         $songs->expects(self::once())->method('findFreshByUuid')->with($song->getId())->willReturn(null);
         $songs->expects(self::never())->method('save');
         $genres = $this->createMock(GenrePortInterface::class);
-        $genres->expects(self::never())->method('addSongToGenre');
+        $genres->expects(self::never())->method('tagSong');
 
         $result = $this->enricher($songs, $genres)->enrich($song, forceUpdate: true);
 
@@ -79,8 +76,7 @@ final class SongMetadataEnricherTest extends TestCase
         $songs->expects(self::never())->method('findFreshByUuid');
         $songs->expects(self::never())->method('save');
         $genres = $this->createMock(GenrePortInterface::class);
-        $genres->expects(self::never())->method('findOrCreateByName');
-        $genres->expects(self::never())->method('addSongToGenre');
+        $genres->expects(self::never())->method('tagSong');
         $http = new MockHttpClient(static fn () => throw new \LogicException('No provider request is expected.'));
 
         $result = $this->enricher($songs, $genres, ProviderSwitches::withDisabled(MetadataProvider::MusicBrainz), $http)->enrich($song, true);

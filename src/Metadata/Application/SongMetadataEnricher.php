@@ -110,28 +110,10 @@ final class SongMetadataEnricher
 
         $song = $current;
 
-        $updatedFields = [];
-
-        // Apply genre tags from external sources
         $genreNames = array_filter($data['tags'] ?? []) |> array_unique(...) |> array_values(...);
 
-        foreach ($genreNames as $genreName) {
-            try {
-                $genre = $this->genreService->findOrCreateByName($genreName);
-                $this->genreService->addSongToGenre($genre->getId(), $song->getId());
-                $updatedFields[] = 'genres';
-            } catch (\Throwable $e) {
-                $this->logger->debug('Failed to assign genre to song', [
-                    'song_id' => $song->getId(),
-                    'genre' => $genreName,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        $updatedFields = array_unique($updatedFields) |> array_values(...);
-
         // The genre links are written on their own; the song row stays as it is.
+        $updatedFields = $genreNames !== [] && $this->genreService->tagSong($song->getId(), $genreNames) ? ['genres'] : [];
         if ($updatedFields !== []) {
             $this->logger->info('Song enriched', [
                 'song_id' => $song->getId(),

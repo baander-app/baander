@@ -302,17 +302,18 @@ final class GenreRepository implements GenreRepositoryInterface
         return false;
     }
 
-    public function findOrCreateByName(string $name): Genre
+    public function tagSong(Uuid $songId, array $names): bool
     {
-        $slug = $this->generateSlug($name);
-        $entity = $this->findTaggedGenre($name, $slug);
-        if ($entity === null) {
-            $entity = self::newTaggedGenre($name, $slug);
-            $this->entityManager->persist($entity);
-            $this->entityManager->flush();
-        }
+        return $this->entityManager->wrapInTransaction(function () use ($songId, $names): bool {
+            if ($this->entityManager->getRepository(SongEntity::class)->find($songId) === null) {
+                return false;
+            }
+            foreach ($this->findOrCreateForImport($names) as $genreId) {
+                $this->addSongToGenre($genreId, $songId);
+            }
 
-        return $this->toDomain($entity);
+            return true;
+        });
     }
 
     public function findOrCreateForImport(array $names): array

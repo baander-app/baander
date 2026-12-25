@@ -90,9 +90,9 @@ final class GenreService implements GenrePortInterface
         return $this->genreRepository->findRootGenres();
     }
 
-    public function findOrCreateByName(string $name): Genre
+    public function tagSong(Uuid $songId, array $names): bool
     {
-        return $this->genreRepository->findOrCreateByName($name);
+        return $this->genreRepository->tagSong($songId, $names);
     }
 
     public function findOrCreateForImport(array $names): array

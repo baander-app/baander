@@ -46,10 +46,15 @@ interface GenrePortInterface
     public function findRootGenres(): array;
 
     /**
-     * Finds the genre a tag names, or creates it, outside any import. It takes no import lock, so
-     * an import creating the same genre at once can fail the call, which closes the entity manager.
+     * Adds the genres these tags name to a song, creating the ones that are missing, in one
+     * transaction that finds or creates them as findOrCreateForImport() does. An import or another
+     * sync tagging the same genres at once waits for its end.
+     *
+     * @param list<string> $names
+     *
+     * @return bool false, changing nothing, when the song does not exist
      */
-    public function findOrCreateByName(string $name): Genre;
+    public function tagSong(Uuid $songId, array $names): bool;
 
     /**
      * Finds or creates the genres an import batch tags, inside the caller's transaction, so

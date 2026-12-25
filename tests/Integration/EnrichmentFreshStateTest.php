@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Catalog\Application\Port\AlbumPortInterface;
+use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
@@ -12,6 +13,9 @@ use App\Kernel;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Metadata\Application\EnrichmentResult;
 use App\Metadata\Application\SongMetadataEnricher;
+use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Catalog\GenreImportRace;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -81,19 +85,8 @@ final class EnrichmentFreshStateTest extends TestCase
 
     public function testASongKeepsAnMbidCommittedDuringTheLookup(): void
     {
-        $albums = $this->container->get(AlbumPortInterface::class);
-        $songs = $this->container->get(SongPortInterface::class);
-        self::assertInstanceOf(AlbumPortInterface::class, $albums);
-        self::assertInstanceOf(SongPortInterface::class, $songs);
-        $album = Album::create($this->library->getId(), 'Abbey Road', 'album');
-        $albums->save($album);
-        $this->created[] = ['albums', $album->getId()->toString()];
-        $created = Song::create($album->getId(), 'Come Together', '/tmp/enrichment-fixture/come-together.flac', 1024, 'audio/flac');
-        $songs->save($created);
-        $id = $created->getId()->toString();
-        $this->created[] = ['songs', $id];
-        $loaded = $songs->findByUuid($created->getId());
-        self::assertNotNull($loaded);
+        $loaded = $this->storedSong();
+        $id = $loaded->getId()->toString();
         $stored = '6b4f1a46-4a2e-4f3a-9d6c-6a3e2b7f1c22';
 
         $this->observer->executeStatement('UPDATE songs SET mbid = ? WHERE id = ?', [$stored, $id]);
@@ -107,6 +100,61 @@ final class EnrichmentFreshStateTest extends TestCase
 
         self::assertSame($stored, $this->observer->fetchOne('SELECT mbid FROM songs WHERE id = ?', [$id]));
         self::assertSame([], $result->getUpdatedFields());
+    }
+
+    /**
+     * The import runs in a second session. It waits for the end of the transaction that tags the
+     * song and then reads the genre that transaction created.
+     */
+    public function testAnImportCreatingAGenreWhileASongIsTaggedWithItUsesTheSameGenre(): void
+    {
+        $genres = $this->container->get(GenrePortInterface::class);
+        self::assertInstanceOf(GenrePortInterface::class, $genres);
+        $songId = $this->storedSong()->getId();
+        $rock = 'Rock ' . bin2hex(random_bytes(4));
+        $connection = $this->entityManager()->getConnection();
+
+        $connection->beginTransaction();
+        self::assertTrue($genres->tagSong($songId, [$rock, strtolower($rock)]));
+        $child = GenreImportRace::start('public', [$rock]);
+        GenreImportRace::awaitLockWait($this->observer, $child);
+        $connection->commit();
+        $imported = ArtistImportIdentityRace::finish($child, $this->observer)['genres'] ?? null;
+
+        $linked = $this->observer->fetchAllAssociative(
+            'SELECT g.id::text AS id, g.name FROM genre_song gs JOIN genres g ON g.id = gs.genre_id WHERE gs.song_id = ?',
+            [$songId->toString()],
+        );
+        array_push($this->created, ...array_map(static fn (array $genre): array => ['genres', (string) $genre['id']], $linked));
+        self::assertSame([$rock], array_column($linked, 'name'));
+        self::assertSame(array_column($linked, 'id'), $imported);
+    }
+
+    public function testTagsOfASongThatDoesNotExistCreateNoGenre(): void
+    {
+        $genres = $this->container->get(GenrePortInterface::class);
+        self::assertInstanceOf(GenrePortInterface::class, $genres);
+        $name = 'Rock ' . bin2hex(random_bytes(4));
+
+        self::assertFalse($genres->tagSong(Uuid::generate(), [$name]));
+
+        self::assertSame(0, $this->observer->fetchOne('SELECT count(*) FROM genres WHERE name = ?', [$name]));
+    }
+
+    private function storedSong(): Song
+    {
+        $albums = $this->container->get(AlbumPortInterface::class);
+        $songs = $this->container->get(SongPortInterface::class);
+        self::assertInstanceOf(AlbumPortInterface::class, $albums);
+        self::assertInstanceOf(SongPortInterface::class, $songs);
+        $album = Album::create($this->library->getId(), 'Abbey Road', 'album');
+        $albums->save($album);
+        $this->created[] = ['albums', $album->getId()->toString()];
+        $created = Song::create($album->getId(), 'Come Together', '/tmp/enrichment-fixture/come-together.flac', 1024, 'audio/flac');
+        $songs->save($created);
+        $this->created[] = ['songs', $created->getId()->toString()];
+
+        return $songs->findByUuid($created->getId()) ?? throw new \LogicException('The stored song is missing.');
     }
 
     /** @param list<mixed> $arguments */

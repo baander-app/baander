@@ -689,9 +689,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   outages and retry three times, and merged release and recording IDs report as
   outages. Cancelled fills wait for their due times; unsent requeues can stay marked a
   day. The in-memory and Redis stores share no contract cases.
-- **Imports.** Enrichers do not share the import's genre locks, so concurrent slug
-  creation can fail, and album enrichment logs and continues; locking needs a scoped
-  transaction around its flush.
 - **Persistence audit.** Eleven `schema_filter` tables and the existing DBAL stores are
   unaudited against the ORM rule; DQL cost with the production `cache.system` is
   unmeasured. Three cascade near-boundaries have no regression test: image pruning
