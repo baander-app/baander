@@ -112,6 +112,8 @@ Rectangle {
             color: DesktopTheme.color.mutedForeground
         }
 
+        ArrowGroup {}
+
         Repeater {
             id: rows
             model: root.passkeys
@@ -161,6 +163,7 @@ Rectangle {
                         id: deleteButton
                         objectName: "settingsDeletePasskey-" + row.modelData.publicId
                         text: "Delete"
+                        Accessible.name: "Delete the passkey " + row.modelData.name
                         size: "sm"
                         variant: "ghost"
                         enabled: !root.keepsLast

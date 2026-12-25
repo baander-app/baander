@@ -283,6 +283,7 @@ FocusScope {
                                     id: reviewButton
                                     objectName: "videoReviewButton-" + String(review.kind || "") + "-" + String(review.publicId || "")
                                     text: "Review"
+                                    Accessible.name: text + ": " + String(review.title || "")
                                     size: "sm"
                                     variant: "outline"
                                     onClicked: root.openReview(review)

@@ -163,6 +163,8 @@ Rectangle {
             color: DesktopTheme.color.mutedForeground
         }
 
+        ArrowGroup {}
+
         Repeater {
             id: rows
             model: root.keys

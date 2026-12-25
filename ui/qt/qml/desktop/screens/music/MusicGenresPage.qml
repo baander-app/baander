@@ -139,6 +139,8 @@ FocusScope {
                     width: parent.width
                     spacing: 14
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: cards
                         model: DesktopRowModel {

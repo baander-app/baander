@@ -44,6 +44,8 @@ Item {
                 width: parent.width
                 spacing: 16
 
+                ArrowGroup {}
+
                 Repeater {
                     id: cards
                     model: DesktopRowModel { items: albumsRead.rows }

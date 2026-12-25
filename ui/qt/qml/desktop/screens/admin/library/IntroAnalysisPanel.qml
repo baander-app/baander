@@ -443,6 +443,7 @@ FocusScope {
                                     id: editIntroButton
                                     objectName: "introEditButton-" + String(placement.episodeId || "") + "-" + String(placement.placementId || "")
                                     text: "Edit intro"
+                                    Accessible.name: text + ": " + placement.title
                                     size: "sm"
                                     variant: "outline"
                                     onClicked: root.openCorrection(placement)

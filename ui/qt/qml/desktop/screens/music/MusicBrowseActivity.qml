@@ -40,6 +40,8 @@ Item {
             width: parent.width
             spacing: 16
 
+            ArrowGroup {}
+
             Repeater {
                 model: DesktopRowModel {
                     items: historyRead.rows

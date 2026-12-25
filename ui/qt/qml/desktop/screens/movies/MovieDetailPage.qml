@@ -438,6 +438,8 @@ FocusScope {
                                     onClicked: root.openFranchise()
                                 }
 
+                                ArrowGroup {}
+
                                 Repeater {
                                     model: DesktopRowModel { items: root.movieGenres; keyField: "slug" }
                                     delegate: DesktopTextLink {

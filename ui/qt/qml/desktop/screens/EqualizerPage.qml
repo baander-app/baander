@@ -1047,6 +1047,8 @@ FocusScope {
                         Flow {
                             width: parent.width
                             spacing: 4
+                            ArrowGroup {}
+
                             Repeater {
                                 model: equalizerModel.visualizerModes
                                 delegate: DesktopButton {
@@ -1210,6 +1212,8 @@ FocusScope {
                         Flow {
                             width: parent.width
                             spacing: 4
+                            ArrowGroup {}
+
                             Repeater {
                                 model: equalizerModel.presetNames
                                 delegate: DesktopButton {
@@ -1235,6 +1239,8 @@ FocusScope {
                                 id: graphicRow
                                 width: parent.width
                                 spacing: 4
+                                ArrowGroup {}
+
                                 Repeater {
                                     id: bandRepeater
                                     objectName: "equalizerBandRepeater"
@@ -1381,6 +1387,7 @@ FocusScope {
                                                     id: removeFilterButton
                                                     objectName: "equalizerRemoveFilter-" + index
                                                     text: "Remove"
+                                                    Accessible.name: "Remove filter " + (index + 1)
                                                     size: "sm"
                                                     variant: "ghost"
                                                     destructive: false
@@ -1594,6 +1601,8 @@ FocusScope {
                                     Flow {
                                         width: parent.width
                                         spacing: 4
+                                        ArrowGroup {}
+
                                         Repeater {
                                             model: equalizerModel.loudnessPresets
                                             delegate: DesktopButton {
@@ -1695,6 +1704,9 @@ FocusScope {
                                 Column {
                                     width: parent.width
                                     spacing: 4
+
+                                    ArrowGroup {}
+
                                     Repeater {
                                         model: equalizerModel.chainOrder
                                         delegate: Row {
@@ -1718,6 +1730,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerChainUp-" + index
                                                 text: "Up"
+                                                Accessible.name: "Move " + (equalizerModel.chainLabels[String(modelData)] || String(modelData)) + " up"
                                                 size: "sm"
                                                 variant: "outline"
                                                 enabled: index > 0
@@ -1726,6 +1739,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerChainDown-" + index
                                                 text: "Down"
+                                                Accessible.name: "Move " + (equalizerModel.chainLabels[String(modelData)] || String(modelData)) + " down"
                                                 size: "sm"
                                                 variant: "outline"
                                                 enabled: index < equalizerModel.chainOrder.length - 1
@@ -1881,6 +1895,8 @@ FocusScope {
                                         onToggled: function(checked) { equalizerModel.setStereoEnabled(checked) }
                                     }
                                     DesktopText { text: "Mode"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    ArrowGroup {}
+
                                     Repeater {
                                         model: ["normal", "mid", "side"]
                                         delegate: DesktopButton {
@@ -1931,6 +1947,8 @@ FocusScope {
                                         onToggled: function(checked) { equalizerModel.setCrossfeedEnabled(checked) }
                                     }
                                     DesktopText { text: "Preset"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground; anchors.verticalCenter: parent.verticalCenter }
+                                    ArrowGroup {}
+
                                     Repeater {
                                         model: ["light", "normal", "heavy"]
                                         delegate: DesktopButton {
@@ -2314,9 +2332,13 @@ FocusScope {
                                         Flow {
                                             width: parent.width
                                             spacing: 4
+
+                                            ArrowGroup {}
+
                                             DesktopButton {
                                                 objectName: "equalizerProfileActivate-" + index
                                                 text: "Use"
+                                                Accessible.name: "Use " + modelData.name
                                                 size: "sm"
                                                 variant: "outline"
                                                 twoState: true
@@ -2327,6 +2349,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerProfileSave-" + index
                                                 text: "Save"
+                                                Accessible.name: "Save to " + modelData.name
                                                 size: "sm"
                                                 variant: "ghost"
                                                 enabled: !equalizerModel.profilesBusy
@@ -2335,6 +2358,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerProfileEdit-" + index
                                                 text: "Edit"
+                                                Accessible.name: "Edit " + modelData.name
                                                 size: "sm"
                                                 variant: "ghost"
                                                 onClicked: root.beginEditProfile(modelData)
@@ -2342,6 +2366,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerProfileExport-" + index
                                                 text: "Export"
+                                                Accessible.name: "Export " + modelData.name
                                                 size: "sm"
                                                 variant: "ghost"
                                                 onClicked: root.openExportDialog(modelData.publicId, "baander")
@@ -2349,6 +2374,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerProfileDelete-" + index
                                                 text: "Delete"
+                                                Accessible.name: "Delete " + modelData.name
                                                 size: "sm"
                                                 variant: "ghost"
                                                 enabled: modelData.isDefault !== true && !equalizerModel.profilesBusy
@@ -2624,6 +2650,9 @@ FocusScope {
                                 id: assignmentListColumn
                                 width: parent.width
                                 spacing: 6
+
+                                ArrowGroup {}
+
                                 Repeater {
                                     id: assignmentRepeater
                                     objectName: "equalizerAssignmentRepeater"
@@ -2669,6 +2698,7 @@ FocusScope {
                                                 id: editAssignmentButton
                                                 objectName: "equalizerAssignmentEdit-" + index
                                                 text: "Use"
+                                                Accessible.name: "Use for " + String(modelData.label || modelData.outputKey || "")
                                                 size: "sm"
                                                 variant: "ghost"
                                                 enabled: !equalizerModel.outputsBusy
@@ -2678,6 +2708,7 @@ FocusScope {
                                                 id: removeAssignmentButton
                                                 objectName: "equalizerAssignmentDelete-" + index
                                                 text: "Remove"
+                                                Accessible.name: "Remove " + String(modelData.label || modelData.outputKey || "")
                                                 size: "sm"
                                                 variant: "ghost"
                                                 enabled: !equalizerModel.outputsBusy

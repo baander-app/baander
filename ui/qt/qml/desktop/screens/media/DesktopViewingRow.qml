@@ -90,6 +90,8 @@ Column {
         spacing: 14
         visible: root.items.length > 0
 
+        ArrowGroup {}
+
         Repeater {
             id: cardRepeater
             model: DesktopRowModel { items: root.items; keyField: "titleId" }

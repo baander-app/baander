@@ -85,6 +85,8 @@ DesktopDialog {
             color: DesktopTheme.color.mutedForeground
         }
 
+        ArrowGroup {}
+
         Repeater {
             model: root.choice.albums
             delegate: Row {

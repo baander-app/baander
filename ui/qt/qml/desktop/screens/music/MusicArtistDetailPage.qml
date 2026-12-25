@@ -216,6 +216,8 @@ FocusScope {
                 spacing: 16
                 visible: albumsRead.rows.length > 0
 
+                ArrowGroup {}
+
                 Repeater {
                     id: albumCards
                     model: DesktopRowModel { items: albumsRead.rows }

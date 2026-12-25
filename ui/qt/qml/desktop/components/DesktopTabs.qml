@@ -65,6 +65,8 @@ FocusScope {
             width: implicitWidth
             spacing: 2
 
+            ArrowGroup {}
+
             Repeater {
                 id: tabRepeater
                 model: root.model

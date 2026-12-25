@@ -548,6 +548,8 @@ FocusScope {
                         visible: !root.episodesLoading && root.episodesError.length === 0
                             && root.selectedOwnedCount > 0
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: episodeRepeaterItem
                             model: DesktopRowModel { items: root.episodes }
@@ -646,6 +648,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "seriesEpisodePlay-" + index
                                                 text: episodeMenu.resumable ? "Resume" : "Play"
+                                                Accessible.name: text + ": " + episodeRow.episode.displayName
                                                 iconName: "play"
                                                 variant: "secondary"
                                                 size: "sm"
@@ -656,6 +659,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "seriesEpisodeDetails-" + index
                                                 text: "Details"
+                                                Accessible.name: text + ": " + episodeRow.episode.displayName
                                                 variant: "ghost"
                                                 size: "sm"
                                                 onClicked: root.openEpisode(episodeRow.episode)

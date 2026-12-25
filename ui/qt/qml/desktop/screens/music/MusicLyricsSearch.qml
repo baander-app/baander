@@ -116,6 +116,8 @@ Item {
             width: Math.max(0, parent.width - 12)
             spacing: 2
 
+            ArrowGroup {}
+
             Repeater {
                 model: root.results
                 delegate: DesktopListRow {

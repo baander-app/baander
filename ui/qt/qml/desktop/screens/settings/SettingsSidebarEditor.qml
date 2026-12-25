@@ -355,6 +355,8 @@ Column {
                 width: parent.width
                 spacing: 8
 
+                ArrowGroup {}
+
                 Repeater {
                     id: sectionsRepeater
                     objectName: "settingsSidebarSections"
@@ -407,6 +409,7 @@ Column {
                                     objectName: "settingsSidebarAddTo-" + String(section.id)
                                     Layout.alignment: Qt.AlignVCenter
                                     text: "Add item"
+                                    Accessible.name: "Add an item to " + root.sectionLabelFor(section.id)
                                     variant: "ghost"
                                     size: "sm"
                                     enabled: root.canEdit
@@ -463,24 +466,28 @@ Column {
                                                 elide: Text.ElideRight
                                             }
 
-                                            DesktopButton {
+                                            DesktopIconButton {
                                                 id: moveUp
                                                 objectName: "settingsSidebarMoveUp-" + String(item.id || index)
                                                 Layout.alignment: Qt.AlignVCenter
-                                                text: "^"
+                                                iconName: "chevron-up"
+                                                tooltip: "Move up"
+                                                accessibleName: "Move " + String(item.label || "") + " up"
                                                 variant: "ghost"
-                                                size: "sm"
+                                                size: "iconSm"
                                                 enabled: root.canEdit && index > 0
                                                 onClicked: root.moveItem(section.id, index, -1)
                                             }
 
-                                            DesktopButton {
+                                            DesktopIconButton {
                                                 id: moveDown
                                                 objectName: "settingsSidebarMoveDown-" + String(item.id || index)
                                                 Layout.alignment: Qt.AlignVCenter
-                                                text: "v"
+                                                iconName: "chevron-down"
+                                                tooltip: "Move down"
+                                                accessibleName: "Move " + String(item.label || "") + " down"
                                                 variant: "ghost"
-                                                size: "sm"
+                                                size: "iconSm"
                                                 enabled: root.canEdit && index < items.length - 1
                                                 onClicked: root.moveItem(section.id, index, 1)
                                             }
@@ -490,6 +497,7 @@ Column {
                                                 objectName: "settingsSidebarRemove-" + String(item.id || index)
                                                 Layout.alignment: Qt.AlignVCenter
                                                 text: "Remove"
+                                                Accessible.name: "Remove " + String(item.label || "")
                                                 variant: "ghost"
                                                 size: "sm"
                                                 enabled: root.canEdit

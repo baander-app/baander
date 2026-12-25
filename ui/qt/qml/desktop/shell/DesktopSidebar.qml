@@ -365,6 +365,8 @@ Rectangle {
                     border.color: DesktopTheme.color.border
                 }
 
+                ArrowGroup {}
+
                 Repeater {
                     id: mediaRepeater
                     model: sidebarModel.mediaTypes
@@ -467,6 +469,8 @@ Rectangle {
                     }
                 }
             }
+
+            ArrowGroup {}
 
             Repeater {
                 id: sectionsRepeater
@@ -583,6 +587,8 @@ Rectangle {
             y: 8
             width: parent.width - 2 * x
             spacing: 1
+
+            ArrowGroup {}
 
             Repeater {
                 id: footerRepeater

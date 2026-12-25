@@ -57,6 +57,7 @@ Column {
                     objectName: "partyRemoveMember-" + String(modelData.userId)
                     Layout.alignment: Qt.AlignVCenter
                     text: "Remove"
+                    Accessible.name: text + ": " + String(modelData.name || "")
                     size: "sm"
                     variant: "ghost"
                     onClicked: root.removeMemberRequested(String(root.party ? root.party.publicId : ""),

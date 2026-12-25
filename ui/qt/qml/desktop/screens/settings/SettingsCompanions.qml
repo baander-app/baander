@@ -201,6 +201,8 @@ Rectangle {
             color: DesktopTheme.color.mutedForeground
         }
 
+        ArrowGroup {}
+
         Repeater {
             id: rows
             model: root.companions
@@ -249,6 +251,7 @@ Rectangle {
                         id: unpairButton
                         objectName: "settingsUnpairCompanion-" + row.modelData.id
                         text: "Unpair"
+                        Accessible.name: "Unpair " + row.modelData.name
                         size: "sm"
                         variant: "ghost"
                         enabled: !root.busy

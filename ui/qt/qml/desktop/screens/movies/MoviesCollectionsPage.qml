@@ -295,6 +295,8 @@ FocusScope {
                 spacing: 12
                 visible: !root.collectionsLoading && root.collectionsError.length === 0
 
+                ArrowGroup {}
+
                 Repeater {
                     id: collectionRepeaterItem
                     model: DesktopRowModel { items: root.collections }
@@ -367,6 +369,8 @@ FocusScope {
                 width: parent.width
                 spacing: 12
                 visible: !root.franchisesLoading && root.franchisesError.length === 0
+
+                ArrowGroup {}
 
                 Repeater {
                     id: franchiseRepeaterItem

@@ -810,6 +810,7 @@ FocusScope {
                                         DesktopButton {
                                             objectName: "failedItemView-" + String(failure.id)
                                             text: "View"
+                                            Accessible.name: text + ": " + failure.title
                                             size: "sm"
                                             variant: "ghost"
                                             onClicked: root.openFailed(failure.id)
@@ -817,6 +818,7 @@ FocusScope {
                                         DesktopButton {
                                             objectName: "failedItemRetry-" + String(failure.id)
                                             text: "Retry"
+                                            Accessible.name: text + ": " + failure.title
                                             size: "sm"
                                             variant: "ghost"
                                             onClicked: root.retryFailedItem(failure.id)
@@ -824,6 +826,7 @@ FocusScope {
                                         DesktopButton {
                                             objectName: "failedItemDelete-" + String(failure.id)
                                             text: "Delete"
+                                            Accessible.name: text + ": " + failure.title
                                             size: "sm"
                                             variant: "destructive"
                                             onClicked: root.askDialog("deleteFailed", String(failure.id), "Delete failed message?",

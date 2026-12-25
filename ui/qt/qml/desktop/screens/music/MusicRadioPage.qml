@@ -275,6 +275,8 @@ FocusScope {
                     width: parent.width
                     spacing: 12
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: countriesRepeater
                         model: DesktopRowModel { items: root.visibleCountries; keyField: "code" }
@@ -330,6 +332,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "radioCountrySubscribe-" + countryCard.code
                                         text: countryCard.subscribed ? "Unsubscribe" : "Subscribe"
+                                        Accessible.name: text + ": " + countryCard.country.name
                                         size: "sm"
                                         variant: countryCard.subscribed ? "secondary" : "primary"
                                         // Without the subscriptions it is not known which of the two applies.
@@ -340,6 +343,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "radioCountryRefresh-" + countryCard.code
                                         text: root.updatingCountry === countryCard.code ? "Updating…" : "Update stations"
+                                        Accessible.name: text + ": " + countryCard.country.name
                                         size: "sm"
                                         variant: "ghost"
                                         visible: countryCard.subscribed
@@ -376,6 +380,8 @@ FocusScope {
                 Flow {
                     width: Math.max(0, parent.width - stationSearchInput.width - 12)
                     spacing: 6
+
+                    ArrowGroup {}
 
                     Repeater {
                         model: [""].concat(root.subscribedCodes)

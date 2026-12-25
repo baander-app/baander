@@ -353,6 +353,7 @@ FocusScope {
                                         objectName: "desktopNotificationOpen-" + String(notification.publicId || index)
                                         visible: opens
                                         text: notification.category === "party" ? "Join" : "Open"
+                                        Accessible.name: text + ": " + titleLabel.text
                                         variant: "ghost"
                                         size: "sm"
                                         onClicked: root.openSubject(notification)
@@ -362,6 +363,7 @@ FocusScope {
                                         objectName: "desktopNotificationMarkRead-" + String(notification.publicId || index)
                                         visible: !notification.isRead
                                         text: "Mark read"
+                                        Accessible.name: text + ": " + titleLabel.text
                                         variant: "ghost"
                                         size: "sm"
                                         onClicked: if (root.center) root.center.markRead(notification.publicId)
@@ -370,6 +372,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "desktopNotificationDelete-" + String(notification.publicId || index)
                                         text: "Delete"
+                                        Accessible.name: text + ": " + titleLabel.text
                                         variant: "ghost"
                                         size: "sm"
                                         onClicked: if (root.center) root.center.deleteNotification(notification.publicId)

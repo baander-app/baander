@@ -314,6 +314,8 @@ FocusScope {
                     width: parent.width
                     spacing: 20
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: movieRepeaterItem
                         model: DesktopRowModel { items: root.movies }
@@ -345,6 +347,7 @@ FocusScope {
                                     width: Math.round((parent.width - 6) / 2)
                                     height: DesktopTheme.scaled(28)
                                     text: "Up"
+                                    Accessible.name: "Move " + movieItem.movieData.title + " up"
                                     iconName: "chevron-up"
                                     variant: "ghost"
                                     size: "sm"
@@ -357,6 +360,7 @@ FocusScope {
                                     width: Math.round((parent.width - 6) / 2)
                                     height: DesktopTheme.scaled(28)
                                     text: "Down"
+                                    Accessible.name: "Move " + movieItem.movieData.title + " down"
                                     iconName: "chevron-down"
                                     variant: "ghost"
                                     size: "sm"

@@ -365,6 +365,8 @@ FocusScope {
                 spacing: 16
                 visible: !root.loading && root.errorMessage.length === 0 && root.viewMode === "grid"
 
+                ArrowGroup {}
+
                 Repeater {
                     id: gridRepeaterItem
                     model: DesktopRowModel { items: root.movies }
@@ -385,6 +387,8 @@ FocusScope {
                 width: parent.width
                 spacing: 2
                 visible: !root.loading && root.errorMessage.length === 0 && root.viewMode === "list"
+
+                ArrowGroup {}
 
                 Repeater {
                     id: listRepeaterItem

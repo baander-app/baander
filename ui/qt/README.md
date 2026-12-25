@@ -718,6 +718,11 @@ reader its name, role and state. The shared controls carry most of that:
   a list.
 - A list whose rows are chosen with the arrow keys is one Tab stop, and its current row holds the focus, so a reader
   hears the row.
+- A grid, a list or a row of controls declares an `ArrowGroup`, which makes it one Tab stop: the arrow keys go to the
+  nearest control in it, Home and End to the first and the last, and Tab leaves it and comes back to the control that
+  had the focus last. A control that uses an arrow key itself, such as a slider, keeps it. A form keeps its Tab stops.
+- A button that every row repeats names its row in `Accessible.name`, such as "Rename Kitchen", because a reader hears
+  the button without the row.
 - `DesktopScrollArea`, `DesktopListView` and `DesktopTabs` scroll to the control that Tab reaches. `FocusReveal` does
   that for another Flickable.
 - A layer over the page that is no popup holds a `TabFence`, which keeps Tab inside it. The fence works only while the
@@ -858,9 +863,11 @@ While the video player is open they appear above it, in `DesktopToasts.layer`.
 
 `DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
 (`?` or `F1`). The shell runs a plain key when nothing with focus has accepted it and no text field has focus, so a
-focused button keeps Space. The chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, `F1`,
-`F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
-`DesktopShortcuts.groups`. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads
+focused button keeps Space. The chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`,
+`Ctrl+,`, `Alt+Left`, `Alt+Right`, `F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new
+shortcut is one entry in `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar
+and the sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
+forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads
 `search.music` 200 ms after the last keystroke. An artist or album opens in the Details
 tab, and a song plays with the other results as the queue.
 
@@ -955,6 +962,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
 | `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`); singleton for the keys that press, open a menu and move in a list |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
+| `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside |
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |

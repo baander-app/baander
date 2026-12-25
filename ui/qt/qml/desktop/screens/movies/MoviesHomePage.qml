@@ -314,6 +314,8 @@ FocusScope {
                     spacing: 16
                     visible: !root.loading && root.errorMessage.length === 0
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: recentlyAddedRepeaterItem
                         model: DesktopRowModel { items: root.recentlyAdded }
@@ -401,6 +403,8 @@ FocusScope {
                     width: parent.width
                     spacing: 16
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: recentRepeaterItem
                         model: DesktopRowModel { items: root.recentlyWatched }
@@ -449,6 +453,8 @@ FocusScope {
                     width: parent.width
                     spacing: 12
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: genreRepeaterItem
                         model: DesktopRowModel { items: root.genres; keyField: "slug" }
@@ -493,6 +499,8 @@ FocusScope {
                 Flow {
                     width: parent.width
                     spacing: 12
+
+                    ArrowGroup {}
 
                     Repeater {
                         id: franchiseRepeaterItem
@@ -577,6 +585,8 @@ FocusScope {
                 Flow {
                     width: parent.width
                     spacing: 12
+
+                    ArrowGroup {}
 
                     Repeater {
                         id: collectionRepeaterItem

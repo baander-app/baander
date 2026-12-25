@@ -16,6 +16,9 @@ ListView {
     model: DesktopRowModel { items: root.source.rows }
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+    highlightFollowsCurrentItem: false
+
+    ArrowGroup {}
     FocusReveal { view: root }
 
     readonly property bool nearEnd: root.contentY + 2 * root.height > root.originY + root.contentHeight

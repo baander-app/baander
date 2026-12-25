@@ -198,6 +198,7 @@ FocusScope {
                                 objectName: "partyInvitationJoin-" + partyId
                                 Layout.alignment: Qt.AlignVCenter
                                 text: root.pendingPartyId === partyId ? "Joining…" : "Join"
+                                Accessible.name: text + ": " + invitationData.hostLine
                                 size: "sm"
                                 variant: "primary"
                                 enabled: root.pendingPartyId.length === 0

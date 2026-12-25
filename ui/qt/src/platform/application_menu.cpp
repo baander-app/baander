@@ -41,7 +41,8 @@ ApplicationMenu::ApplicationMenu(MediaPlayer *player, QObject *parent)
     connect(add(QStringLiteral("seekForward"), QStringLiteral("Seek Forward")), &QAction::triggered, player,
             [player] { player->seekBy(kSeekSeconds); });
 
-    QAction *settings = add(QStringLiteral("settings"), QStringLiteral("Preferences…"));
+    QAction *settings = add(QStringLiteral("settings"), QStringLiteral("Settings…"));
+    settings->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
     settings->setEnabled(false);
     settings->setMenuRole(QAction::PreferencesRole);
     connect(settings, &QAction::triggered, this, &ApplicationMenu::settingsRequested);

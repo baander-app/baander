@@ -100,6 +100,8 @@ FocusScope {
             width: parent.width
             spacing: 6
 
+            ArrowGroup {}
+
             Repeater {
                 model: page.modes
 

@@ -77,6 +77,8 @@ Item {
             width: parent.width
             spacing: 14
 
+            ArrowGroup {}
+
             Repeater {
                 id: extrasRepeater
                 model: DesktopRowModel { items: root.extras || []; keyField: "placementPublicId" }
@@ -143,6 +145,7 @@ Item {
                             DesktopButton {
                                 objectName: "extraPlayButton"
                                 text: extraCard.extra.resumes ? "Resume" : "Play"
+                                Accessible.name: text + ": " + extraCard.extra.label
                                 iconName: "play"
                                 size: "sm"
                                 variant: "secondary"

@@ -401,6 +401,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "libraryScanButton-" + String(library.publicId)
                                         text: library.scanning ? "Scanning..." : "Scan"
+                                        Accessible.name: text + ": " + String(library.name || "")
                                         size: "sm"
                                         variant: "secondary"
                                         enabled: !library.scanning
@@ -410,6 +411,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "libraryDetailButton-" + String(library.publicId)
                                         text: "Detail"
+                                        Accessible.name: text + ": " + String(library.name || "")
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openDetail(library.publicId)
@@ -418,6 +420,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "libraryEditButton-" + String(library.publicId)
                                         text: "Edit"
+                                        Accessible.name: text + ": " + String(library.name || "")
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openEdit(library)
@@ -426,6 +429,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "libraryDeleteButton-" + String(library.publicId)
                                         text: "Delete"
+                                        Accessible.name: text + ": " + String(library.name || "")
                                         size: "sm"
                                         variant: "destructive"
                                         onClicked: root.openDelete(library)

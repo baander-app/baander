@@ -27,8 +27,10 @@ public:
     qreal margin() const { return margin_; }
     void setMargin(qreal margin);
 
-    /** Focuses `item` as Tab does, for an event filter that keeps the key press from the others of the window. */
-    static void focusByTab(QQuickItem *item, Qt::FocusReason reason);
+    /** Focuses `item` as Tab does, for another key or an event filter that keeps the key press from the others. */
+    Q_INVOKABLE static void focusByTab(QQuickItem *item, Qt::FocusReason reason);
+    /** While `focusByTab` runs. */
+    static bool focusing() { return focusing_; }
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 

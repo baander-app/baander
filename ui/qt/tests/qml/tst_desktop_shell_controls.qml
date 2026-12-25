@@ -281,6 +281,60 @@ TestCase {
         tryCompare(f.shell.sidebar.searchInput.input, "activeFocus", true);
     }
 
+    function test_back_and_forward_keys_and_mouse_buttons() {
+        const f = createShell();
+        const router = f.shell.router;
+        f.shell.navigate("/music/albums");
+        f.shell.navigate("/music/artists");
+        keyClick(Qt.Key_Left, Qt.AltModifier);
+        compare(router.path, "/music/albums");
+        keyClick(Qt.Key_Right, Qt.AltModifier);
+        compare(router.path, "/music/artists");
+        // Also over the panel, which takes every other button.
+        mouseClick(f.shell, 1300, 400, Qt.BackButton);
+        compare(router.path, "/music/albums");
+        mouseClick(f.shell, 100, 400, Qt.ForwardButton);
+        compare(router.path, "/music/artists");
+        // The page behind the help stays.
+        f.shell.openShortcutsHelp();
+        keyClick(Qt.Key_Left, Qt.AltModifier);
+        mouseClick(f.shell, 700, 400, Qt.BackButton);
+        compare(router.path, "/music/artists");
+        f.shell.closeShortcutsHelp();
+
+        // It also works while the user types.
+        f.shell.focusSearch();
+        tryVerify(() => f.shell.sidebar.searchInput.input.activeFocus);
+        keyClick(Qt.Key_Comma, Qt.ControlModifier);
+        compare(router.path, "/settings");
+        compare(f.shell.sidebar.searchInput.input.text, "");
+    }
+
+    function test_f6_goes_round_the_parts_of_the_window_and_comes_back() {
+        const f = createShell();
+        const shell = f.shell;
+        const has = area => shell.holds(area, testCase.Window.window.activeFocusItem);
+        shell.focusInitial();
+        for (const area of [shell.contextPanel, shell.nowPlayingBar, shell.sidebar, shell.routeView]) {
+            keyClick(Qt.Key_F6);
+            verify(has(area), area + " has not the focus");
+            verify(testCase.Window.window.activeFocusItem.activeFocusOnTab, area + " has it on " + testCase.Window.window.activeFocusItem);
+        }
+        shell.nowPlayingBar.nextButton.forceActiveFocus();
+        keyClick(Qt.Key_F6);
+        verify(has(shell.sidebar));
+        keyClick(Qt.Key_F6, Qt.ShiftModifier);
+        verify(shell.nowPlayingBar.nextButton.activeFocus);
+        // From none of the parts, back starts at the last one.
+        Qt.createQmlObject("import QtQuick; Item {}", shell.parent).forceActiveFocus();
+        keyClick(Qt.Key_F6, Qt.ShiftModifier);
+        verify(has(shell.nowPlayingBar));
+        // A closed panel is no part of the window.
+        shell.setContextPanelOpen(false);
+        keyClick(Qt.Key_F6, Qt.ShiftModifier);
+        verify(has(shell.routeView));
+    }
+
     function test_a_focused_button_keeps_space_and_the_arrows() {
         const f = createShell();
         const next = f.shell.nowPlayingBar.nextButton;

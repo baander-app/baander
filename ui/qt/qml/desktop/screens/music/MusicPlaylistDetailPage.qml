@@ -349,6 +349,8 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
+                ArrowGroup {}
+
                 Repeater {
                     id: trackRepeater
                     model: DesktopRowModel { items: page.songs }

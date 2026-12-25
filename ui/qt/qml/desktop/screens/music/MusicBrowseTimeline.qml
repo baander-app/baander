@@ -47,6 +47,8 @@ Item {
             width: parent.width
             spacing: 20
 
+            ArrowGroup {}
+
             Repeater {
                 id: decadeRows
                 model: DesktopRowModel {

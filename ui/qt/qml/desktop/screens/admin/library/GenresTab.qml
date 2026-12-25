@@ -317,18 +317,21 @@ FocusScope {
                         spacing: 6
                         DesktopButton {
                             text: "Members"
+                            Accessible.name: text + ": " + String(entry.name || "")
                             size: "sm"
                             variant: "outline"
                             onClicked: root.openManage(entry)
                         }
                         DesktopButton {
                             text: "Edit"
+                            Accessible.name: text + ": " + String(entry.name || "")
                             size: "sm"
                             variant: "outline"
                             onClicked: root.openEdit(entry)
                         }
                         DesktopButton {
                             text: "Delete"
+                            Accessible.name: text + ": " + String(entry.name || "")
                             size: "sm"
                             variant: "destructive"
                             onClicked: root.openDelete(entry)

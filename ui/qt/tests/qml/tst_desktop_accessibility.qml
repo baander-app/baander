@@ -316,4 +316,159 @@ TestCase {
         keyClick(Qt.Key_Tab, Qt.ShiftModifier);
         verify(layer.close.activeFocus);
     }
+
+    // ---- groups of controls ----
+
+    /** A button, four cards in rows of three, of which each holds another button, and a button. */
+    Component {
+        id: grid
+        Column {
+            property alias before: before
+            property alias cards: cards
+            property alias after: after
+            DesktopButton { id: before; text: "Before" }
+            Flow {
+                width: 330
+                spacing: 10
+
+                ArrowGroup {}
+
+                Repeater {
+                    id: cards
+                    model: 4
+                    FocusScope {
+                        readonly property alias more: more
+                        width: 100
+                        height: 80
+                        activeFocusOnTab: true
+                        DesktopButton { id: more; x: 60; y: 50; width: 30; height: 24; text: "More" }
+                    }
+                }
+            }
+            DesktopButton { id: after; text: "After" }
+        }
+    }
+
+    Component {
+        id: longList
+        ListView {
+            width: 200
+            height: 90
+            model: 200
+            cacheBuffer: 0
+            highlightFollowsCurrentItem: false
+
+            ArrowGroup {}
+            FocusReveal { view: parent }
+
+            delegate: DesktopButton { width: 200; height: 30; text: "Row " + index }
+        }
+    }
+
+    /** Rows of an array, which a change replaces, with two controls each. */
+    Component {
+        id: replacedList
+        ListView {
+            property var titles: Array.from({ length: 40 }, (_, index) => "Song " + index)
+            width: 200
+            height: 90
+            model: titles
+            highlightFollowsCurrentItem: false
+
+            ArrowGroup {}
+            FocusReveal { view: parent }
+
+            delegate: Item {
+                width: 200
+                height: 30
+                DesktopButton { width: 80; height: 24; text: "Move " + modelData }
+                DesktopButton { x: 100; width: 80; height: 24; text: "Remove " + modelData }
+            }
+        }
+    }
+
+    function focused() { return testCase.Window.window.activeFocusItem; }
+
+    function test_a_grid_is_one_tab_stop_with_arrow_keys_inside() {
+        const page = create(grid);
+        waitForRendering(page);
+        const card = index => page.cards.itemAt(index);
+        const press = (key, item, modifiers) => {
+            keyClick(key, modifiers || Qt.NoModifier);
+            compare(focused(), item);
+        };
+        page.before.forceActiveFocus();
+        press(Qt.Key_Tab, card(0));
+        // Right passes the button in a card, up and down stay in the column.
+        press(Qt.Key_Right, card(0).more);
+        press(Qt.Key_Right, card(1));
+        press(Qt.Key_Left, card(0).more);
+        press(Qt.Key_Down, card(3).more);
+        press(Qt.Key_Left, card(3));
+        press(Qt.Key_Up, card(0));
+        press(Qt.Key_End, card(3));
+        press(Qt.Key_Right, card(3).more);
+        press(Qt.Key_Right, card(3).more);
+        press(Qt.Key_Home, card(0));
+        press(Qt.Key_Down, card(3));
+        // Tab leaves, and comes back to where it was from either side.
+        press(Qt.Key_Tab, page.after);
+        press(Qt.Key_Tab, card(3), Qt.ShiftModifier);
+        press(Qt.Key_Tab, page.before, Qt.ShiftModifier);
+        press(Qt.Key_Tab, card(3));
+        // A click goes where it is.
+        mouseClick(card(1).more);
+        verify(card(1).more.activeFocus);
+        press(Qt.Key_Tab, page.after);
+        // The control it would come back to can be gone.
+        card(1).visible = false;
+        press(Qt.Key_Tab, card(3).more, Qt.ShiftModifier);
+    }
+
+    function test_arrow_keys_reach_the_rows_a_list_has_not_made_yet() {
+        const list = create(longList);
+        waitForRendering(list);
+        list.itemAtIndex(0).forceActiveFocus(Qt.TabFocusReason);
+        for (let i = 1; i <= 20; ++i) {
+            keyClick(Qt.Key_Down);
+            compare(focused().text, "Row " + i);
+        }
+        verify(list.contentY > 0);
+        keyClick(Qt.Key_End);
+        compare(focused().text, "Row 199");
+        keyClick(Qt.Key_Down);
+        compare(focused().text, "Row 199");
+        // The row keeps the focus out of sight.
+        list.contentY = 0;
+        waitForRendering(list);
+        compare(focused().text, "Row 199");
+        keyClick(Qt.Key_Up);
+        compare(focused().text, "Row 198");
+        list.contentY = 0;
+        waitForRendering(list);
+        keyClick(Qt.Key_Home);
+        compare(focused().text, "Row 0");
+    }
+
+    function test_the_focus_keeps_its_place_when_a_list_is_replaced() {
+        const list = create(replacedList);
+        waitForRendering(list);
+        list.itemAtIndex(0).children[1].forceActiveFocus(Qt.TabFocusReason);
+        for (let i = 0; i < 7; ++i) keyClick(Qt.Key_Down);
+        compare(focused().text, "Remove Song 7");
+        list.titles = list.titles.filter(title => title !== "Song 7");
+        tryVerify(() => focused().text === "Remove Song 8");
+        keyClick(Qt.Key_Down);
+        compare(focused().text, "Remove Song 9");
+        // The last one is gone.
+        keyClick(Qt.Key_End);
+        compare(focused().text, "Remove Song 39");
+        list.titles = list.titles.slice(0, -1);
+        tryVerify(() => focused().text === "Remove Song 38");
+        list.titles = [];
+        keyClick(Qt.Key_Down);
+        list.titles = ["One"];
+        list.itemAtIndex(0).children[0].forceActiveFocus(Qt.TabFocusReason);
+        compare(focused().text, "Move One");
+    }
 }

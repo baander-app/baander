@@ -41,7 +41,7 @@ private slots:
         const ApplicationMenu menu(&player);
         const auto tray = menu.createTrayMenu();
         QCOMPARE(labels(*tray), (QStringList{u"Show/Hide"_s, u"-"_s, u"Play"_s, u"Next"_s, u"Previous"_s, u"-"_s,
-                                             u"Preferences…"_s, u"-"_s, u"Quit"_s}));
+                                             u"Settings…"_s, u"-"_s, u"Quit"_s}));
     }
 
     void titleBarListsEveryCommand()

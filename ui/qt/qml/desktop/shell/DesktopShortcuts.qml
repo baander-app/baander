@@ -42,7 +42,10 @@ QtObject {
               repeats: true, run: () => root.shell.changeVolume(-0.1) }
         ] },
         { title: "Navigation", entries: [
-            { keys: ["Backspace"], label: "Go back", key: Qt.Key_Backspace, run: () => root.shell.back() },
+            { keys: ["Alt+Left", "Backspace"], label: "Go back", key: Qt.Key_Backspace, run: () => root.shell.back() },
+            { keys: ["Alt+Right"], label: "Go forward" },
+            { keys: ["F6", "Shift+F6"], label: "Next or previous part of the window" },
+            { keys: ["Arrow keys"], label: "Move inside a grid or list" },
             { keys: ["G"], label: "Go to the playing track", key: Qt.Key_G, run: () => root.shell.selectPlayingAlbum() }
         ] },
         { title: "Search", entries: [
@@ -70,6 +73,7 @@ QtObject {
             { keys: ["Esc"], label: "Close the dialog or panel", key: Qt.Key_Escape, run: () => root.shell.closeFocusedPanel() },
             { keys: ["F", "Ctrl+Shift+L"], label: "Fullscreen lyrics", key: Qt.Key_F, run: () => root.shell.showLyricsOfTrack() },
             { keys: ["F11"], label: "Full screen" },
+            { keys: ["Ctrl+,"], label: "Settings" },
             { keys: ["Ctrl+B"], label: "Collapse or expand the sidebar" },
             { keys: ["Ctrl+Shift+M"], label: "Switch to TV mode" },
             { keys: ["?", "F1"], label: "Show these shortcuts", text: "?", run: () => root.shell.toggleShortcutsHelp() }

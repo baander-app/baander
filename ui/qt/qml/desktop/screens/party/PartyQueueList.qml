@@ -107,6 +107,9 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+        highlightFollowsCurrentItem: false
+
+        ArrowGroup {}
         FocusReveal { view: list }
 
         delegate: Item {

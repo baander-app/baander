@@ -249,6 +249,8 @@ FocusScope {
                     width: parent.width
                     spacing: 16
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: cards
                         model: DesktopRowModel { items: page.viewMode === "grid" ? itemsRead.rows : [] }
@@ -271,6 +273,8 @@ FocusScope {
                     visible: page.viewMode === "list"
                     width: parent.width
                     spacing: 2
+
+                    ArrowGroup {}
 
                     Repeater {
                         id: list

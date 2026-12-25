@@ -363,6 +363,7 @@ FocusScope {
 
                                     DesktopButton {
                                         text: "Open"
+                                        Accessible.name: "Open " + String(roomData.name || "room")
                                         size: "sm"
                                         variant: "secondary"
                                         onClicked: root.openRoom(roomData)
@@ -370,6 +371,7 @@ FocusScope {
 
                                     DesktopButton {
                                         text: "Rename"
+                                        Accessible.name: "Rename " + String(roomData.name || "room")
                                         size: "sm"
                                         variant: "ghost"
                                         enabled: !busy
@@ -378,6 +380,7 @@ FocusScope {
 
                                     DesktopButton {
                                         text: "Delete"
+                                        Accessible.name: "Delete " + String(roomData.name || "room")
                                         size: "sm"
                                         variant: "destructive"
                                         enabled: !busy
@@ -473,6 +476,7 @@ FocusScope {
                                             id: forgetButton
                                             Layout.alignment: Qt.AlignVCenter
                                             text: "Forget"
+                                            Accessible.name: "Forget " + (personData ? String(personData.displayName || personId) : "")
                                             size: "sm"
                                             variant: "ghost"
                                             onClicked: root.forgetRoomMember(roomId, personId)

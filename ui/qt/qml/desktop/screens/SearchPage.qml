@@ -293,6 +293,8 @@ FocusScope {
                         width: parent.width
                         spacing: 16
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: movieRepeaterItem
                             model: DesktopRowModel { items: root.movieResults.movies }
@@ -341,6 +343,8 @@ FocusScope {
                         width: parent.width
                         spacing: 14
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: peopleRepeaterItem
                             model: DesktopRowModel { items: root.movieResults.people }
@@ -386,6 +390,8 @@ FocusScope {
                         width: parent.width
                         spacing: 10
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: franchiseRepeaterItem
                             model: DesktopRowModel { items: root.movieResults.franchises; keyField: "collectionId" }
@@ -430,6 +436,8 @@ FocusScope {
                     Flow {
                         width: parent.width
                         spacing: 10
+
+                        ArrowGroup {}
 
                         Repeater {
                             id: collectionRepeaterItem
@@ -479,6 +487,8 @@ FocusScope {
                         width: parent.width
                         spacing: 16
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: artistRepeaterItem
                             model: DesktopRowModel { items: root.musicArtists }
@@ -516,6 +526,8 @@ FocusScope {
                     Flow {
                         width: parent.width
                         spacing: 16
+
+                        ArrowGroup {}
 
                         Repeater {
                             id: albumRepeaterItem
@@ -555,6 +567,8 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 2
+
+                        ArrowGroup {}
 
                         Repeater {
                             id: songRepeaterItem

@@ -21,6 +21,8 @@ Column {
 
     spacing: 2
 
+    ArrowGroup {}
+
     Repeater {
         id: chapterButtons
         model: root.chapters

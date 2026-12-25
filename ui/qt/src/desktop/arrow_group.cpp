@@ -1,0 +1,257 @@
+#include "desktop/arrow_group.h"
+
+#include "desktop/focus_reveal.h"
+
+#include <QKeyEvent>
+#include <QQmlInfo>
+#include <QQuickWindow>
+#include <QSet>
+
+#include <algorithm>
+
+namespace baander::desktop {
+
+namespace {
+
+/** `ListView.Contain` and `GridView.Contain`. */
+constexpr int kContain = 4;
+
+/** The Tab stops below `item`, in the order of the chain. */
+void collectStops(const QQuickItem *item, QList<QQuickItem *> &stops)
+{
+    const auto children = item->childItems();
+    for (QQuickItem *child : children) {
+        if (!child->isVisible() || !child->isEnabled()) continue;
+        if (child->activeFocusOnTab()) stops.append(child);
+        collectStops(child, stops);
+    }
+}
+
+QList<QQuickItem *> stopsIn(const QQuickItem *scope)
+{
+    QList<QQuickItem *> stops;
+    collectStops(scope, stops);
+    return stops;
+}
+
+/** The stops of a delegate, which can be one itself. */
+QList<QQuickItem *> stopsOf(QQuickItem *delegate)
+{
+    QList<QQuickItem *> stops;
+    if (!delegate) return stops;
+    if (delegate->activeFocusOnTab()) stops.append(delegate);
+    collectStops(delegate, stops);
+    return stops;
+}
+
+/** The stop that `item` is, or is part of, in `scope`. */
+QQuickItem *stopAround(const QQuickItem *scope, QQuickItem *item)
+{
+    while (item && item != scope && !item->activeFocusOnTab()) item = item->parentItem();
+    return item == scope ? nullptr : item;
+}
+
+/** Focuses `stop` itself. A focus scope would pass the focus on to the stop in it that had it before. */
+void focusStop(QQuickItem *stop)
+{
+    for (QQuickItem *inner = stop->scopedFocusItem(); inner; inner = inner->scopedFocusItem()) {
+        if (!inner->activeFocusOnTab()) continue;
+        inner->setFocus(false);
+        break;
+    }
+    FocusReveal::focusByTab(stop, Qt::TabFocusReason);
+}
+
+/** The first or the last stop of `scope` by its place, leaving out a stop in another, as a button in a row. */
+QQuickItem *edgeOf(const QQuickItem *scope, const QList<QQuickItem *> &stops, bool last)
+{
+    QQuickItem *edge = nullptr;
+    QPointF place;
+    for (QQuickItem *stop : stops) {
+        const QPointF here = stop->mapToItem(scope, QPointF());
+        const bool before = here.y() < place.y() || (here.y() == place.y() && here.x() < place.x());
+        if (edge && (edge->isAncestorOf(stop) || before == last)) continue;
+        edge = stop;
+        place = here;
+    }
+    return edge;
+}
+
+} // namespace
+
+void ArrowGroup::componentComplete()
+{
+    scope_ = qobject_cast<QQuickItem *>(parent());
+    if (!scope_) {
+        qmlWarning(this) << "ArrowGroup needs an Item around it";
+        return;
+    }
+    view_ = scope_->inherits("QQuickItemView");
+    scope_->installEventFilter(this);
+    connect(scope_, &QQuickItem::windowChanged, this, &ArrowGroup::watchWindow);
+    watchWindow(scope_->window());
+}
+
+void ArrowGroup::watchWindow(QQuickWindow *window)
+{
+    if (window_ == window) return;
+    if (window_) {
+        window_->removeEventFilter(this);
+        window_->disconnect(this);
+    }
+    window_ = window;
+    inside_ = tabbed_ = false;
+    if (!window) return;
+    window->installEventFilter(this);
+    connect(window, &QQuickWindow::activeFocusItemChanged, this, &ArrowGroup::follow);
+}
+
+bool ArrowGroup::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == window_) {
+        if (event->type() == QEvent::KeyRelease || event->type() == QEvent::MouseButtonPress || event->type() == QEvent::FocusOut) {
+            tabbed_ = false;
+        }
+        if (event->type() != QEvent::KeyPress) return false;
+        const auto *press = static_cast<QKeyEvent *>(event);
+        tabbed_ = press->key() == Qt::Key_Tab || press->key() == Qt::Key_Backtab;
+        if (!tabbed_ || !inside_ || press->modifiers() & Qt::ControlModifier) return false;
+        return leave(press->key() == Qt::Key_Backtab || press->modifiers() & Qt::ShiftModifier);
+    }
+    // Only a key that the focused control has left comes up to the scope.
+    if (event->type() != QEvent::KeyPress) return false;
+    const auto *press = static_cast<QKeyEvent *>(event);
+    return !(press->modifiers() & ~Qt::KeypadModifier) && press->key() >= Qt::Key_Home && press->key() <= Qt::Key_Down && move(press->key());
+}
+
+void ArrowGroup::follow()
+{
+    QQuickItem *item = window_->activeFocusItem();
+    const bool entered = !inside_;
+    inside_ = item && scope_ && scope_->isAncestorOf(item);
+    if (!inside_) return;
+    if (entered && last_ && last_ != item && last_->isVisible() && last_->isEnabled() && (tabbed_ || FocusReveal::focusing())) {
+        focusStop(last_);
+        return;
+    }
+    QQuickItem *stop = stopAround(scope_, item);
+    if (!stop) {
+        // A view gives the focus to a delegate of its own choice when its model is replaced, before it has made the others.
+        if (view_) QMetaObject::invokeMethod(this, &ArrowGroup::returnToPlace, Qt::QueuedConnection);
+        return;
+    }
+    last_ = item;
+    if (!view_) return;
+    // A view keeps its current delegate when it scrolls away, and with it the focus.
+    const auto *content = scope_->property("contentItem").value<QQuickItem *>();
+    const QPointF place = item->mapToItem(content, item->boundingRect().center());
+    int index = -1;
+    QMetaObject::invokeMethod(scope_, "indexAt", qReturnArg(index), place.x(), place.y());
+    if (index < 0) return;
+    index_ = index;
+    order_ = std::max(0, int(stopsOf(delegateAt(index)).indexOf(stop)));
+    scope_->setProperty("currentIndex", index);
+    // The view has then focused the delegate, not the control in it.
+    if (window_->activeFocusItem() != item) item->forceActiveFocus(Qt::OtherFocusReason);
+}
+
+/** Focuses the control at the place in the view where the last one was. */
+void ArrowGroup::returnToPlace()
+{
+    QQuickItem *item = window_ ? window_->activeFocusItem() : nullptr;
+    if (!item || !scope_ || !scope_->isAncestorOf(item) || stopAround(scope_, item)) return;
+    const int count = scope_->property("count").toInt();
+    const auto stops = stopsOf(delegateAt(std::clamp(index_, 0, std::max(0, count - 1))));
+    if (!stops.isEmpty()) focusStop(stops.at(std::clamp(order_, 0, int(stops.size()) - 1)));
+}
+
+/** The delegate of `index`, which the view makes when it does not show it yet. */
+QQuickItem *ArrowGroup::delegateAt(int index) const
+{
+    QQuickItem *delegate = nullptr;
+    QMetaObject::invokeMethod(scope_, "itemAtIndex", qReturnArg(delegate), index);
+    if (delegate) return delegate;
+    QMetaObject::invokeMethod(scope_, "positionViewAtIndex", index, kContain);
+    QMetaObject::invokeMethod(scope_, "itemAtIndex", qReturnArg(delegate), index);
+    return delegate;
+}
+
+bool ArrowGroup::leave(bool back)
+{
+    QQuickItem *const from = window_->activeFocusItem();
+    // The chain need not come back to `from`, so the search ends at the first item it meets twice.
+    QSet<QQuickItem *> passed{from};
+    QQuickItem *next = from->nextItemInFocusChain(!back);
+    while (next && scope_->isAncestorOf(next)) {
+        if (passed.contains(next)) return false;
+        passed.insert(next);
+        next = next->nextItemInFocusChain(!back);
+    }
+    if (!next || next == from) return false;
+    FocusReveal::focusByTab(next, back ? Qt::BacktabFocusReason : Qt::TabFocusReason);
+    return true;
+}
+
+bool ArrowGroup::move(int key)
+{
+    if (view_) makeWay(key);
+    const auto stops = stopsIn(scope_);
+    QQuickItem *from = window_->activeFocusItem();
+    while (from && !stops.contains(from)) from = from->parentItem();
+    if (!from) return false;
+    QQuickItem *next = key == Qt::Key_Home || key == Qt::Key_End ? edgeOf(scope_, stops, key == Qt::Key_End) : beside(stops, from, key);
+    if (next) focusStop(next);
+    return next != nullptr;
+}
+
+QQuickItem *ArrowGroup::beside(const QList<QQuickItem *> &stops, QQuickItem *from, int key) const
+{
+    const auto areaOf = [this](const QQuickItem *stop) { return stop->mapRectToItem(scope_, QRectF(0, 0, stop->width(), stop->height())); };
+    const auto sameRow = [](const QRectF &a, const QRectF &b) { return a.top() < b.bottom() && b.top() < a.bottom(); };
+    const QRectF here = areaOf(from);
+    QQuickItem *best = nullptr;
+    QRectF bestArea;
+    for (QQuickItem *stop : stops) {
+        if (stop == from) continue;
+        const QRectF area = areaOf(stop);
+        const auto better = [&] {
+            switch (key) {
+            case Qt::Key_Left: return sameRow(area, here) && area.left() < here.left() && (!best || area.left() > bestArea.left());
+            case Qt::Key_Right: return sameRow(area, here) && area.left() > here.left() && (!best || area.left() < bestArea.left());
+            default: break;
+            }
+            const bool down = key == Qt::Key_Down;
+            if (down ? area.top() < here.bottom() : area.bottom() > here.top()) return false;
+            if (!best) return true;
+            // In the nearest row, the one under or over the middle of this one.
+            if (!sameRow(area, bestArea)) return down ? area.top() < bestArea.top() : area.bottom() > bestArea.bottom();
+            return qAbs(area.center().x() - here.center().x()) < qAbs(bestArea.center().x() - here.center().x());
+        };
+        if (!better()) continue;
+        best = stop;
+        bestArea = area;
+    }
+    return best;
+}
+
+/** Has the view make the delegates that `key` leads to from the current one, which can be out of sight. */
+void ArrowGroup::makeWay(int key)
+{
+    if (key == Qt::Key_Home || key == Qt::Key_End) {
+        QMetaObject::invokeMethod(scope_, key == Qt::Key_Home ? "positionViewAtBeginning" : "positionViewAtEnd");
+        return;
+    }
+    const int current = scope_->property("currentIndex").toInt();
+    QMetaObject::invokeMethod(scope_, "positionViewAtIndex", current, kContain);
+    const bool grid = scope_->inherits("QQuickGridView");
+    const bool sideways = key == Qt::Key_Left || key == Qt::Key_Right;
+    const auto along = grid ? Qt::Vertical : scope_->property("orientation").value<Qt::Orientation>();
+    if (sideways != (along == Qt::Horizontal)) return;
+    const int step = grid ? std::max(1, int(scope_->width() / scope_->property("cellWidth").toReal())) : 1;
+    const int count = scope_->property("count").toInt();
+    const int next = current + (key == Qt::Key_Right || key == Qt::Key_Down ? step : -step);
+    // Below the last row of a grid that is not full, its last one.
+    if (next >= 0 && count > 0) delegateAt(std::min(next, count - 1));
+}
+
+} // namespace baander::desktop

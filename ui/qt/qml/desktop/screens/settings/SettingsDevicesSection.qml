@@ -238,6 +238,8 @@ Column {
                 width: parent.width
                 spacing: 6
 
+                ArrowGroup {}
+
                 Repeater {
                     id: devicesRepeater
                     model: root.devices
@@ -286,6 +288,7 @@ Column {
                                 id: renameButton
                                 objectName: "settingsRenameDevice-" + String(device.publicId || "")
                                 text: "Rename"
+                                Accessible.name: "Rename " + String(device.name || "unknown device")
                                 size: "sm"
                                 variant: "ghost"
                                 onClicked: root.requestRename(device)
@@ -295,6 +298,7 @@ Column {
                                 id: forgetButton
                                 objectName: "settingsForgetDevice-" + String(device.publicId || "")
                                 text: "Forget"
+                                Accessible.name: "Forget " + String(device.name || "unknown device")
                                 size: "sm"
                                 variant: "ghost"
                                 enabled: !root.deleting
@@ -385,6 +389,8 @@ Column {
                 width: parent.width
                 spacing: 6
 
+                ArrowGroup {}
+
                 Repeater {
                     id: signedInRepeater
                     model: root.signedInDevices
@@ -439,6 +445,7 @@ Column {
                                 id: revokeButton
                                 objectName: "settingsRevokeDevice-" + String(device.chainId || "")
                                 text: "Revoke"
+                                Accessible.name: "Revoke the sign-in of " + String(device.deviceName || "unknown device")
                                 size: "sm"
                                 variant: "ghost"
                                 enabled: !root.deleting

@@ -449,6 +449,7 @@ FocusScope {
                                         objectName: "recommendationJobView-" + String(job.public_id)
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "View"
+                                        Accessible.name: text + ": " + job.modeText
                                         size: "sm"
                                         variant: "ghost"
                                         onClicked: root.openJob(job.public_id)
@@ -458,6 +459,7 @@ FocusScope {
                                         visible: job.canRequeue
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Retry"
+                                        Accessible.name: text + ": " + job.modeText
                                         size: "sm"
                                         variant: "secondary"
                                         onClicked: root.requeueJob(job.public_id)
@@ -467,6 +469,7 @@ FocusScope {
                                         visible: job.canCancel
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Cancel"
+                                        Accessible.name: text + ": " + job.modeText
                                         size: "sm"
                                         variant: "destructive"
                                         onClicked: root.askCancel(job.public_id)

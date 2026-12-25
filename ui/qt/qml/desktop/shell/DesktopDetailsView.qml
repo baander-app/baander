@@ -327,6 +327,8 @@ Item {
                     width: parent.width
                     visible: root.songs.length > 0
 
+                    ArrowGroup {}
+
                     Repeater {
                         model: root.songs
                         delegate: DesktopListRow {

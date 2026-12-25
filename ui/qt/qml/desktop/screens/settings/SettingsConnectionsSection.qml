@@ -203,6 +203,8 @@ Column {
                 width: parent.width
                 spacing: 6
 
+                ArrowGroup {}
+
                 Repeater {
                     id: clientsRepeater
                     model: root.clients
@@ -250,6 +252,7 @@ Column {
                                 id: revokeButton
                                 objectName: "settingsRevokeConnection-" + String(client.publicId || "")
                                 text: "Revoke"
+                                Accessible.name: "Revoke " + String(client.name || "unnamed client")
                                 size: "sm"
                                 variant: "ghost"
                                 enabled: !root.revoking

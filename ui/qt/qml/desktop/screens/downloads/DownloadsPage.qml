@@ -318,6 +318,8 @@ FocusScope {
                 visible: root.rows.length > 0
                 spacing: 8
 
+                ArrowGroup {}
+
                 Repeater {
                     id: rowRepeater
                     model: root.rowIds

@@ -34,6 +34,10 @@ FocusScope {
     property bool lyricsFullscreenOpen: false
     property bool applyingLayout: false
     property bool ready: false
+    /** Something other than a popup covers the page, and its keys and buttons with it. */
+    readonly property bool covered: root.shortcutsOpen || root.lyricsFullscreenOpen || notificationCenter.panelOpen
+    /** The control that had the focus when F6 left a part of the window. */
+    readonly property var areaFocus: new Map()
     readonly property bool layoutReady: preferencesSync ? (preferencesSync.layoutLoaded || root.client === null) : true
     property alias activeContextTab: contextPanel.activeTab
     property alias router: router
@@ -176,6 +180,26 @@ FocusScope {
     function back() { return router.back(); }
     function forward() { return router.forward(); }
 
+    /** Goes to the next part of the window, or with -1 to the previous: to the control the last visit left, or the first. */
+    function goToArea(step) {
+        const areas = [sidebar, routeView, contextPanel, nowPlayingBar].filter(area => area.visible);
+        const focused = root.Window.activeFocusItem;
+        const from = areas.findIndex(area => root.holds(area, focused));
+        // A page that has just opened holds the focus itself, which shows no ring.
+        if (from >= 0 && focused !== routeView.currentScreen) root.areaFocus.set(areas[from], focused);
+        const area = areas[(Math.max(from, step < 0 ? 0 : -1) + step + areas.length) % areas.length];
+        const last = root.areaFocus.get(area);
+        const next = last && last.visible && last.enabled && root.holds(area, last) ? last : area.nextItemInFocusChain();
+        areaReveal.focusByTab(root.holds(area, next) ? next : area, Qt.TabFocusReason);
+    }
+
+    function holds(area, item) {
+        for (let at = item; at; at = at.parent) {
+            if (at === area) return true;
+        }
+        return false;
+    }
+
     function switchToTv() {
         if (root.uiMode && typeof root.uiMode.switchToTv === "function") root.uiMode.switchToTv();
         else root.switchToTvRequested();
@@ -226,12 +250,7 @@ FocusScope {
         else if (!open && hadFocus) root.focusInitial();
     }
 
-    function panelHasFocus() {
-        for (let item = root.Window.activeFocusItem; item; item = item.parent) {
-            if (item === contextPanel) return true;
-        }
-        return false;
-    }
+    function panelHasFocus() { return root.holds(contextPanel, root.Window.activeFocusItem); }
 
     /** Escape closes the panel while it has focus or covers the page. */
     function closeFocusedPanel() {
@@ -391,6 +410,8 @@ FocusScope {
         else root.forceActiveFocus();
     }
 
+    FocusReveal { id: areaReveal }
+
     // A Shortcut works although its item is disabled. A film disables what is around the shell, the sign-in the shell
     // alone, where the last two still have a use.
     Shortcut {
@@ -414,6 +435,31 @@ FocusScope {
         onActivated: root.toggleContextPanel()
     }
     Shortcut {
+        sequences: [StandardKey.Back]
+        enabled: root.enabled && !root.covered
+        onActivated: root.back()
+    }
+    Shortcut {
+        sequences: [StandardKey.Forward]
+        enabled: root.enabled && !root.covered
+        onActivated: root.forward()
+    }
+    Shortcut {
+        sequence: "F6"
+        enabled: root.enabled && !root.covered
+        onActivated: root.goToArea(1)
+    }
+    Shortcut {
+        sequence: "Shift+F6"
+        enabled: root.enabled && !root.covered
+        onActivated: root.goToArea(-1)
+    }
+    Shortcut {
+        sequence: "Ctrl+,"
+        enabled: root.enabled && !root.covered
+        onActivated: root.navigate("/settings")
+    }
+    Shortcut {
         sequence: "F1"
         enabled: root.enabled
         onActivated: root.openShortcutsHelp()
@@ -432,6 +478,17 @@ FocusScope {
         sequence: "F11"
         enabled: root.parent !== null && root.parent.enabled
         onActivated: root.toggleFullScreen()
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        z: 3000
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        enabled: !root.covered
+        onClicked: mouse => {
+            if (mouse.button === Qt.BackButton) root.back();
+            else root.forward();
+        }
     }
 
     Rectangle {

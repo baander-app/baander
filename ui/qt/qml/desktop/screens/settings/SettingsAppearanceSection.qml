@@ -115,6 +115,8 @@ Column {
                 width: parent.width
                 spacing: 8
 
+                ArrowGroup {}
+
                 Repeater {
                     id: moodRepeater
                     model: DesktopTheme.moodOptions
@@ -231,6 +233,8 @@ Column {
             Flow {
                 width: parent.width
                 spacing: 8
+
+                ArrowGroup {}
 
                 Repeater {
                     id: accentRepeater

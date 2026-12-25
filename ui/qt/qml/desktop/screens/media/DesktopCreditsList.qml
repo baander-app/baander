@@ -58,6 +58,8 @@ Item {
             spacing: 12
             visible: root.ready && !root.read.empty
 
+            ArrowGroup {}
+
             Repeater {
                 id: creditsRepeater
                 model: DesktopRowModel { items: root.read.rows }

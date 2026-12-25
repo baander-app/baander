@@ -251,6 +251,7 @@ FocusScope {
                                         objectName: "loginBlockDeleteButton-" + String(block.publicId)
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Delete"
+                                        Accessible.name: text + ": " + String(block.ipAddress || "")
                                         size: "sm"
                                         variant: "destructive"
                                         onClicked: root.openDelete(block)

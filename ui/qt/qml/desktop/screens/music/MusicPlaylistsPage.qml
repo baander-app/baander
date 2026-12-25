@@ -306,6 +306,8 @@ FocusScope {
                     width: Math.max(0, parent.width)
                     spacing: 4
 
+                    ArrowGroup {}
+
                     Repeater {
                         model: DesktopRowModel { items: page.playlists }
 

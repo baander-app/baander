@@ -203,6 +203,7 @@ Column {
                         objectName: "musicSmartRemove-" + ruleIndex
                         iconName: "trash"
                         tooltip: "Remove rule"
+                        accessibleName: "Remove rule " + (ruleIndex + 1)
                         size: "iconXs"
                         variant: "ghost"
                         enabled: !root.disabled

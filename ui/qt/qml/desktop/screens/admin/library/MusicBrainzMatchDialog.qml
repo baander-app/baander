@@ -191,6 +191,7 @@ DesktopDialog {
                                 DesktopButton {
                                     id: pickButton
                                     text: "Compare"
+                                    Accessible.name: text + ": " + entry.text
                                     size: "sm"
                                     variant: "outline"
                                     enabled: !root.candidatesLoading

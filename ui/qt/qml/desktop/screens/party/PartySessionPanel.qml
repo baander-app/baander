@@ -415,6 +415,7 @@ FocusScope {
                             DesktopButton {
                                 objectName: "partyAdmit-" + requestUserId
                                 text: "Admit"
+                                Accessible.name: text + ": " + String(requestData.displayName || requestUserId)
                                 size: "sm"
                                 variant: "primary"
                                 enabled: root.pendingAction.length === 0
@@ -424,6 +425,7 @@ FocusScope {
                             DesktopButton {
                                 objectName: "partyDecline-" + requestUserId
                                 text: "Decline"
+                                Accessible.name: text + ": " + String(requestData.displayName || requestUserId)
                                 size: "sm"
                                 variant: "ghost"
                                 enabled: root.pendingAction.length === 0

@@ -427,6 +427,7 @@ DesktopDialog {
                                             id: applyButton
                                             objectName: "videoMatchApplyCandidateButton-" + String(modelData.id || "")
                                             text: root.applyBusy ? "Applying…" : "Apply match"
+                                            Accessible.name: text + ": " + modelData.text
                                             size: "sm"
                                             variant: "outline"
                                             enabled: !root.applyBusy && !root.candidatesLoading
@@ -596,6 +597,7 @@ DesktopDialog {
                                         id: fileButton
                                         objectName: "videoMatchAssignFileButton-" + String(fileEntry.publicId || "")
                                         text: fileEntry.publicId === root.shownFileId ? "Edit assignment" : "Assign"
+                                        Accessible.name: text + ": " + String(fileEntry.path || "")
                                         size: "sm"
                                         variant: "outline"
                                         enabled: !root.assignmentBusy

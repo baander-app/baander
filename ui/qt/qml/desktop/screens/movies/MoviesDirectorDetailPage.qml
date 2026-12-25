@@ -197,6 +197,8 @@ FocusScope {
                 visible: !root.loading && !root.moviesLoading && root.errorMessage.length === 0
                     && !root.notFound
 
+                ArrowGroup {}
+
                 Repeater {
                     id: gridRepeaterItem
                     model: DesktopRowModel { items: root.movies }

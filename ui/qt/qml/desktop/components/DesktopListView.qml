@@ -28,7 +28,10 @@ Item {
         model: root.model
         delegate: root.delegate
         boundsBehavior: Flickable.StopAtBounds
+        highlightFollowsCurrentItem: false
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        ArrowGroup {}
     }
 
     FocusReveal {

@@ -360,6 +360,7 @@ FocusScope {
                                         visible: root.isSuperAdmin && client.canRotateSecret
                                         objectName: "oauthRotateButton-" + String(client.clientId)
                                         text: "Rotate secret"
+                                        Accessible.name: text + ": " + String(client.name || "")
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openRotate(client)
@@ -369,6 +370,7 @@ FocusScope {
                                         visible: root.isSuperAdmin && client.canReplaceKeys
                                         objectName: "oauthReplaceKeysButton-" + String(client.clientId)
                                         text: "Replace keys"
+                                        Accessible.name: text + ": " + String(client.name || "")
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openReplace(client)
@@ -378,6 +380,7 @@ FocusScope {
                                         visible: root.isSuperAdmin && client.canRevoke
                                         objectName: "oauthRevokeButton-" + String(client.clientId)
                                         text: "Revoke"
+                                        Accessible.name: text + ": " + String(client.name || "")
                                         size: "sm"
                                         variant: "destructive"
                                         onClicked: root.openRevoke(client)

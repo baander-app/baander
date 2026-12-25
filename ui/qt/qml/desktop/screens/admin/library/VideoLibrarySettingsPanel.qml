@@ -259,6 +259,7 @@ FocusScope {
                                 id: upButton
                                 objectName: "videoProviderUp-" + index
                                 text: "Up"
+                                Accessible.name: text + ": " + root.providerLabel(providerId)
                                 iconName: "chevron-up"
                                 size: "sm"
                                 variant: "outline"
@@ -270,6 +271,7 @@ FocusScope {
                                 id: downButton
                                 objectName: "videoProviderDown-" + index
                                 text: "Down"
+                                Accessible.name: text + ": " + root.providerLabel(providerId)
                                 iconName: "chevron-down"
                                 size: "sm"
                                 variant: "outline"

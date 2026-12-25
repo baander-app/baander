@@ -113,6 +113,8 @@ FocusScope {
                 width: parent.width
                 spacing: 14
 
+                ArrowGroup {}
+
                 Repeater {
                     id: repeaterItem
                     model: DesktopRowModel { items: root.genres; keyField: "slug" }

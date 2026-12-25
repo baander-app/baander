@@ -191,6 +191,7 @@ OpsPage {
                                     objectName: "partyEndButton-" + String(party.publicId)
                                     Layout.alignment: Qt.AlignVCenter
                                     text: "End Party"
+                                    Accessible.name: text + ": " + String(party.currentItem ? party.currentItem.title || "" : "nothing playing")
                                     size: "sm"
                                     variant: "destructive"
                                     onClicked: root.askEndParty(party)
@@ -335,6 +336,7 @@ OpsPage {
                                     objectName: "partyRoomDelete-" + String(room.publicId)
                                     Layout.alignment: Qt.AlignVCenter
                                     text: "Delete Room"
+                                    Accessible.name: text + ": " + String(room.name || "")
                                     size: "sm"
                                     variant: "destructive"
                                     onClicked: root.askDeleteRoom(room)

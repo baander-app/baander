@@ -334,6 +334,8 @@ FocusScope {
                     visible: !root.creditsLoading && root.creditsError.length === 0
                         && root.credits.length > 0
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: creditsRepeaterItem
                         model: DesktopRowModel { items: root.credits }

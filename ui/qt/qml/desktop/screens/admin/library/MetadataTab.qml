@@ -607,6 +607,7 @@ FocusScope {
                                         id: matchButton
                                         objectName: "matchAlbumButton-" + String(review.albumPublicId || "")
                                         text: "Match"
+                                        Accessible.name: text + ": " + String(review.title || "")
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openAlbumMatch(review)

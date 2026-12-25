@@ -228,6 +228,8 @@ FocusScope {
                         width: parent.width
                         spacing: 2
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: songRows
                             model: DesktopRowModel { items: page.tab === "songs" ? page.items : [] }
@@ -262,6 +264,8 @@ FocusScope {
                         width: parent.width
                         spacing: 16
 
+                        ArrowGroup {}
+
                         Repeater {
                             id: cards
                             model: DesktopRowModel { items: page.tab === "songs" ? [] : page.items }
@@ -288,6 +292,7 @@ FocusScope {
                                     objectName: page.tab + "FavoriteUnlove-" + index
                                     width: parent.width
                                     text: "Unfavorite"
+                                    Accessible.name: text + ": " + String(favorite.item.title || favorite.item.name || "")
                                     iconName: "star"
                                     size: "sm"
                                     variant: "ghost"

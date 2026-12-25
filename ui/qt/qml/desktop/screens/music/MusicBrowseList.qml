@@ -147,8 +147,8 @@ FocusScope {
         model: DesktopRowModel { items: songsRead.rows }
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        // The arrow keys move the current row, and the keyboard focus follows it.
-        onCurrentItemChanged: if (list.activeFocus && list.currentItem) list.currentItem.forceActiveFocus()
+        ArrowGroup {}
+        FocusReveal { view: list }
 
         delegate: MusicListRow {
             id: row
@@ -164,7 +164,6 @@ FocusScope {
             controller: root.controller
             router: root.router
             auth: root.auth
-            onActiveFocusChanged: if (activeFocus) ListView.view.currentIndex = row.index
             onActivated: root.playSong(row.index)
         }
 

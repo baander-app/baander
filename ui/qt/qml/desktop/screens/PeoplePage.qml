@@ -152,6 +152,8 @@ FocusScope {
                 width: parent.width
                 spacing: 14
 
+                ArrowGroup {}
+
                 Repeater {
                     id: gridRepeaterItem
                     model: DesktopRowModel { items: root.people }

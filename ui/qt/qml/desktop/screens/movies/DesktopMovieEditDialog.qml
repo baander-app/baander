@@ -339,6 +339,7 @@ DesktopDialog {
                                 id: posterUploadButton
                                 objectName: "movieEditPosterUpload"
                                 text: root.posterBusy ? "Uploading…" : (root.posterUrl.length > 0 ? "Change" : "Upload")
+                                Accessible.name: "Poster: " + text
                                 variant: "secondary"
                                 size: "sm"
                                 enabled: !root.artworkBusy && !root.saving
@@ -350,6 +351,7 @@ DesktopDialog {
                                 objectName: "movieEditPosterRemove"
                                 visible: root.posterUrl.length > 0
                                 text: "Remove"
+                                Accessible.name: "Remove the poster"
                                 variant: "ghost"
                                 size: "sm"
                                 enabled: !root.artworkBusy && !root.saving
@@ -403,6 +405,7 @@ DesktopDialog {
                                 id: backdropUploadButton
                                 objectName: "movieEditBackdropUpload"
                                 text: root.backdropBusy ? "Uploading…" : (root.backdropUrl.length > 0 ? "Change" : "Upload")
+                                Accessible.name: "Backdrop: " + text
                                 variant: "secondary"
                                 size: "sm"
                                 enabled: !root.artworkBusy && !root.saving
@@ -414,6 +417,7 @@ DesktopDialog {
                                 objectName: "movieEditBackdropRemove"
                                 visible: root.backdropUrl.length > 0
                                 text: "Remove"
+                                Accessible.name: "Remove the backdrop"
                                 variant: "ghost"
                                 size: "sm"
                                 enabled: !root.artworkBusy && !root.saving

@@ -242,6 +242,8 @@ FocusScope {
                 width: parent.width
                 spacing: 2
 
+                ArrowGroup {}
+
                 Repeater {
                     id: trackRepeater
                     model: DesktopRowModel { items: page.songs }

@@ -301,6 +301,7 @@ Column {
                     id: changeEmailButton
                     objectName: "settingsChangeEmailButton"
                     text: "Change"
+                    Accessible.name: "Change the email address"
                     size: "sm"
                     variant: "outline"
                     onClicked: emailDialog.openDialog()
@@ -388,6 +389,7 @@ Column {
                     id: changePasswordButton
                     objectName: "settingsChangePasswordButton"
                     text: "Change"
+                    Accessible.name: "Change the password"
                     size: "sm"
                     variant: "outline"
                     onClicked: passwordDialog.openDialog()

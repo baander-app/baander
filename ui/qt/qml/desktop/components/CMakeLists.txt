@@ -12,6 +12,8 @@ qt_add_qml_module(desktop_components
     URI Baander.Desktop.Components
     VERSION 1.0
     SOURCES
+        ../../../src/desktop/arrow_group.cpp
+        ../../../src/desktop/arrow_group.h
         ../../../src/desktop/client_actions.cpp
         ../../../src/desktop/client_actions.h
         ../../../src/desktop/client_read.cpp

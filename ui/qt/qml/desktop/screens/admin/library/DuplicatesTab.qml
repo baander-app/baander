@@ -245,6 +245,7 @@ FocusScope {
                                 DesktopButton {
                                     objectName: "duplicateGroupMerge"
                                     text: "Merge"
+                                    Accessible.name: text + ": " + groupCard.group.albums.map(album => String(album.title || "")).join(", ")
                                     size: "sm"
                                     variant: "outline"
                                     onClicked: mergeDialog.openFor(groupCard.group.albums)
