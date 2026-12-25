@@ -77,7 +77,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51595540792 on `1a80a07ed` (2026-12-24). Open:
+The last run that passed every job is 51682073617 on `0ce938ac8` (2026-12-25). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
@@ -858,15 +858,17 @@ stays open for its hardware checks. Open:
 - **Coverage budget.** No passing `make ci` run with full coverage exists: the
   integrated run hit its 60-minute limit with two PostgreSQL workers unfinished
   ([investigation](docs/solutions/developer-experience/coverage-runs-push-the-stack-lanes-past-the-backend-budget.md)).
-- **Running time.** `composer test:tooling` still runs PHPUnit serially
-  (`tooling-regressions` takes about 21 min). Every GitHub check job builds the movie
-  player again, about 28 s each. `registry-container-quality` builds the same API and
-  voter images as `registry-backup-quality` and could restore its BuildKit cache entry
-  (the backup job took 13.4 min with an exact hit in run 49857952674, against 25.3 min
-  before the cache). `production-image` keeps no build log on success, so its stage
-  times are unknown; a `--log` and an artifact upload would show them. Outside the lanes
-  a backend run spends about 25 s in discovery, 55 s in finalize (each lane's `.cov` is
-  loaded three times) and 60 s tearing down stacks.
+- **Running time.** No CI run has yet used ParaTest for the tooling suite (its steps took
+  969 s in `tooling-regressions` and 1,039 s in `tooling-runner-image` of run
+  51682073617) or the compiler cache and the parallel tests of `qt-client-quality` (24.6
+  min of building and 9.6 min of tests in run 51595540792). Every GitHub check job builds
+  the movie player again, about 28 s each. `registry-container-quality` builds the same
+  API and voter images as `registry-backup-quality` and could restore its BuildKit cache
+  entry (the backup job took 13.4 min with an exact hit in run 49857952674, against 25.3
+  min before the cache). The stage times of `production-image` are unread; its build logs
+  are an artifact of every later run. Outside the lanes a backend run spends about 25 s
+  in discovery, 55 s in finalize (each lane's `.cov` is loaded three times) and 60 s
+  tearing down stacks.
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
   check jobs use the `ghcr.io/baander-app/mirror-*` copies.
 - **Baselines.** `frontend-quality` saves its coverage baseline and Yarn cache without

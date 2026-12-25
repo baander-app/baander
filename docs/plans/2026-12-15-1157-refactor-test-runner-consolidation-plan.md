@@ -591,4 +591,4 @@ U2 to U5 touch disjoint files except the catalog and `scripts/test.php`, which e
 - `docs/solutions/` learnings, as summarised by the learnings research: CI stayed green while a runner image change broke a build, so a scheduled full run must exist before selection; `build-and-push` needs every check and `quality-gate` needs every shard; the release skill's `SITE_PATHS_RE` has drifted from `website.yaml`; the commit-claims hook recognises test runs by name; images resolve through catalog roles so per-run overrides keep working.
 - External research (2026-12-15): GitHub Actions and Forgejo 15.0.13 behaviour for skipped needs, `needs.*.result`, dynamic matrices, output size, concurrency on scheduled runs, and the runs APIs (Forgejo PR 7699, v12; GitHub workflow runs API).
 - ROADMAP.md, "Test runner consolidation" and "Test-suite running time, 2026-12-12".
-- `docs/plans/2026-12-12-1939-perf-test-suite-running-time-plan.md`, which split the backend into six shards and left U7 open.
+- `git show 122be7e48:docs/plans/2026-12-12-1939-perf-test-suite-running-time-plan.md`, which split the backend into six shards and left U7 open.

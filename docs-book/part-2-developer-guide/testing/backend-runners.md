@@ -38,8 +38,10 @@ composer check:tooling-architecture
 ```
 
 The tooling suite uses `phpunit-tooling.xml.dist` and stays separate from the
-four application suites. `composer run-script --timeout=7200 test:tooling` excludes the
-`registry-python-subject` group, and `composer test:registry-subjects` runs that group
+four application suites. `composer run-script --timeout=7200 test:tooling` runs it with
+ParaTest, whose worker processes each take one test file at a time, and starts one
+process per logical CPU; append `-- --processes=4` to choose another number. It excludes
+the `registry-python-subject` group, and `composer test:registry-subjects` runs that group
 against the unchanged registry backup service and enrollment issuer. Those programs
 under test need Python 3; set `REGISTRY_SUBJECT_PYTHON` to select their interpreter.
 Both suites are mandatory CI gates. The test and analysis commands install the
@@ -55,7 +57,9 @@ passing results and live qualification limits belong in the roadmap.
 CI also runs the harness suite in the `tooling` runtime from
 `docker/runner/Dockerfile`, without Python, pcntl or posix. The
 `docker/runner/tooling-test.Dockerfile` copies source and Composer dependencies
-from the application CI image, so this check needs no host bind mount. The CI
+from the application CI image, so this check needs no host bind mount. Its build fails
+if the image has Python, pcntl or posix, and the suite then runs in a container of the
+image without a network. Both CI runs use four ParaTest processes. The CI
 image's build context keeps `.github/workflows` and `.github/actions` and excludes
 the rest of `.github`, so the workflow contract tests read the shared workflow
 tree inside the image.

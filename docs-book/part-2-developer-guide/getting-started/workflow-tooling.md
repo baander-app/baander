@@ -303,8 +303,8 @@ A failed upload fails `save` and `store`. Install the standalone loader with
 
 Package-owned tests live under each package’s `tests/` directory and use the shared root runner.
 Tooling tests use the root Composer dependencies for PHPUnit, without booting the
-application kernel. `composer run-script --timeout=7200 test:tooling` runs the suite excluding
-`registry-python-subject`; `composer test:registry-subjects` runs that group against
+application kernel. `composer run-script --timeout=7200 test:tooling` runs the suite in
+parallel processes, excluding `registry-python-subject`; `composer test:registry-subjects` runs that group against
 the unchanged registry backup service and enrollment issuer. The separate subject
 gate requires Python 3, selected with `REGISTRY_SUBJECT_PYTHON` when needed. Both
 gates are mandatory in CI. Static analysis uses `composer analyse:tooling`. These

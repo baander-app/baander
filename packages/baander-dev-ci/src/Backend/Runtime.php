@@ -602,7 +602,7 @@ class Runtime
             }
             if (is_dir($this->artifacts . '/source')) {
                 try {
-                    $this->run(['rm', '-rf', '--', $this->artifacts . '/source'], timeout: 30, check: false);
+                    $this->run(['rm', '-rf', '--', $this->artifacts . '/source'], timeout: 120, check: false);
                 } catch (Throwable $error) {
                     $this->cleanupErrors[] = 'Cannot remove prepared checkout ' . $this->artifacts . '/source: ' . $error->getMessage();
                 }

@@ -465,7 +465,7 @@
     ],
     "test:tooling": [
       "@tooling:autoload",
-      "@php vendor/bin/phpunit --configuration phpunit-tooling.xml.dist --exclude-group registry-python-subject"
+      "@php vendor/bin/paratest --configuration phpunit-tooling.xml.dist --exclude-group registry-python-subject"
     ],
     "tooling:autoload": [
       "@composer --working-dir=scripts install --optimize-autoloader --no-interaction --no-scripts --no-plugins",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Ci;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
@@ -784,7 +785,7 @@ SH;
                 }
             }
         }
-        self::assertSame(21, $pairs);
+        self::assertSame(22, $pairs);
         self::assertContains('.github/actions/**', $this->workflow('website.yaml')['on']['pull_request']['paths']);
     }
 
@@ -1312,6 +1313,35 @@ SH;
         self::assertSame([], array_diff($patterns[1], $image['on']['push']['paths']) |> array_values(...), 'A change of the key has to start the build that publishes it.');
     }
 
+    public function testTheQtClientJobKeepsItsCompilerCacheOnGitHubAndSavesItBeforeItsTests(): void
+    {
+        $job = $this->workflow('ci.yaml')['jobs']['qt-client-quality'];
+        $restore = $this->step($job, 'Restore compiler cache on GitHub');
+        $build = $this->step($job, 'Build the Qt client');
+        $save = $this->step($job, 'Save compiler cache (master only) on GitHub');
+        $names = array_column($job['steps'], 'name');
+        self::assertSame(
+            [$restore['name'], $build['name'], $save['name'], 'Qt Test and Qt Quick Test'],
+            array_slice($names, (int) array_search($restore['name'], $names, true), 4),
+            'A failing test must not leave later runs on an old cache.',
+        );
+        self::assertSame(str_replace('/restore@', '/save@', $restore['uses']), $save['uses']);
+        self::assertSame($restore['with']['path'], $save['with']['path']);
+        self::assertSame($restore['with']['key'], $save['with']['key']);
+        self::assertStringStartsWith($restore['with']['restore-keys'], $save['with']['key']);
+        self::assertStringContainsString('CCACHE_DIR="$PWD/' . $restore['with']['path'] . '"', $build['run']);
+
+        foreach ([
+            'GitHub master' => [self::context(self::GITHUB), true, true],
+            'GitHub pull request' => [self::context(self::GITHUB, 'pull_request'), true, false],
+            'GitHub fork pull request' => [self::context(self::GITHUB, 'pull_request', self::FORK), true, false],
+            'Forgejo master' => [self::context(self::FORGEJO), false, false],
+        ] as $label => [$context, $restores, $saves]) {
+            self::assertSame($restores, self::runs($restore, $context, $job), $label);
+            self::assertSame($saves, self::runs($save, $context, $job), $label);
+        }
+    }
+
     public function testHostDiskCleanupRunsOnlyOnGitHubBeforeTheDiskHeavyJobs(): void
     {
         $workflow = $this->workflow('ci.yaml');
@@ -1417,6 +1447,7 @@ SH;
             'PHP dependencies' => ['static-checks', 'Dependency checks', 'composer run-script --timeout=720 check:php-dependencies:local'],
             'PHP tooling format' => ['tooling-regressions', 'PHP tooling regressions', 'composer check:tooling-format'],
             'PHP tooling unit' => ['tooling-regressions', 'PHP tooling regressions', '--exclude-group registry-python-subject'],
+            'Python-free tooling' => ['tooling-runner-image', 'Python-free workflow contracts', '--exclude-group registry-python-subject'],
             'PHP tooling subject' => ['tooling-regressions', 'PHP tooling regressions', '--group registry-python-subject'],
             'PHP tooling static' => ['tooling-regressions', 'PHP tooling regressions', 'php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon'],
             'backend isolation' => ['backend-runtime', 'Backend stack isolation', 'php scripts/test.php run backend-stack-isolation'],
@@ -1596,19 +1627,24 @@ SH;
         self::assertSame(['buildx rm baander-ci-101-1'], array_slice($calls, 1));
     }
 
-    public function testImageBuildLogsReachTheBuildEvidenceOnBothForges(): void
+    #[TestWith(['build', 2, 'image-builds-'])]
+    #[TestWith(['production-image', 3, 'production-image-builds-'])]
+    public function testImageBuildLogsReachTheBuildEvidenceOnBothForges(string $jobName, int $images, string $artifact): void
     {
-        $build = $this->workflow('ci.yaml')['jobs']['build'];
-        $builds = array_filter($build['steps'], static fn(array $step): bool => str_contains($step['run'] ?? '', 'build-application.php'));
-        self::assertCount(2, $builds);
+        $job = $this->workflow('ci.yaml')['jobs'][$jobName];
+        $builds = array_filter($job['steps'], static fn(array $step): bool => str_contains($step['run'] ?? '', 'build-application.php'));
+        self::assertCount($images, $builds);
+        $logs = [];
         foreach ($builds as $step) {
-            self::assertMatchesRegularExpression('~--log var/test-runs/image-builds/\S+\.log\s*$~', $step['run'], $step['name']);
+            self::assertSame(1, preg_match('~--log (var/test-runs/image-builds/\S+\.log)\s*$~', $step['run'], $log), $step['name']);
+            $logs[] = $log[1];
         }
+        self::assertSame(array_unique($logs), $logs);
         foreach (['GitHub', 'Forgejo'] as $forge) {
-            $upload = $this->step($build, 'Preserve image build logs on ' . $forge);
+            $upload = $this->step($job, 'Preserve image build logs on ' . $forge);
             self::assertStringStartsWith('always() && ', $upload['if']);
             self::assertSame('var/test-runs/image-builds/', $upload['with']['path']);
-            self::assertSame('image-builds-${{ github.run_id }}-${{ github.run_attempt }}', $upload['with']['name']);
+            self::assertSame($artifact . '${{ github.run_id }}-${{ github.run_attempt }}', $upload['with']['name']);
         }
     }
 

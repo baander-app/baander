@@ -1392,7 +1392,7 @@ jobs:
                     docker run --rm --network none "$CI_IMAGE" \
                       composer check:tooling-format
                     docker run --rm --network none -e XDEBUG_MODE=off "$CI_IMAGE" \
-                      php vendor/bin/phpunit --configuration phpunit-tooling.xml.dist --exclude-group registry-python-subject
+                      php vendor/bin/paratest --configuration phpunit-tooling.xml.dist --processes 4 --exclude-group registry-python-subject
                     docker run --rm --network none -e XDEBUG_MODE=off -e REGISTRY_SUBJECT_PYTHON=/usr/bin/python3 "$CI_IMAGE" \
                       php vendor/bin/phpunit --configuration phpunit-tooling.xml.dist --group registry-python-subject
                     docker run --rm --network none -e XDEBUG_MODE=off "$CI_IMAGE" \
@@ -1573,7 +1573,10 @@ jobs:
                     docker build --file docker/runner/tooling-test.Dockerfile \
                       --build-arg APP_HOME="$(php -r 'require "scripts/bootstrap.php"; echo Baander\Configuration\ApplicationLayout::load()->root;')" \
                       --build-arg CI_IMAGE="$CI_IMAGE" \
-                      --build-arg TOOLING_IMAGE="$TOOLING_IMAGE" .
+                      --build-arg TOOLING_IMAGE="$TOOLING_IMAGE" \
+                      --tag "${TOOLING_IMAGE}-test" .
+                    docker run --rm --network none "${TOOLING_IMAGE}-test" \
+                      php vendor/bin/paratest --configuration phpunit-tooling.xml.dist --processes 4 --exclude-group registry-python-subject
 
             -   name: Preserve tooling-runner-image evidence on GitHub
                 if: always() && github.server_url == 'https://github.com'
@@ -2887,7 +2890,8 @@ jobs:
                     php scripts/build-application.php --buildx \
                       --target production \
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
-                      --tag "${CI_IMAGE}-production"
+                      --tag "${CI_IMAGE}-production" \
+                      --log var/test-runs/image-builds/production.log
 
             -   name: Collect and verify production packaged inventory
                 run: |
@@ -2901,14 +2905,16 @@ jobs:
                     php scripts/build-application.php --buildx \
                       --target worker \
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
-                      --tag "${CI_IMAGE}-worker-production"
+                      --tag "${CI_IMAGE}-worker-production" \
+                      --log var/test-runs/image-builds/worker.log
 
             -   name: Build production operator image
                 run: |
                     php scripts/build-application.php --buildx \
                       --target dev-operator \
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
-                      --tag "${CI_IMAGE}-operator"
+                      --tag "${CI_IMAGE}-operator" \
+                      --log var/test-runs/image-builds/operator.log
 
             # The IDs are read before docker save: an archive of any other image fails
             # build-and-push's comparison instead of being published.
@@ -2967,6 +2973,24 @@ jobs:
                 with:
                     name: application-packaged-inventory-production
                     path: var/test-runs/application-inventory-production/
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+            -   name: Preserve image build logs on GitHub
+                if: always() && github.server_url == 'https://github.com'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: production-image-builds-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: var/test-runs/image-builds/
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+            -   name: Preserve image build logs on Forgejo
+                if: always() && github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-upload-artifact
+                with:
+                    name: production-image-builds-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: var/test-runs/image-builds/
                     if-no-files-found: ignore
                     retention-days: 14
 
@@ -3305,7 +3329,8 @@ jobs:
 
     qt-client-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        # The tests take about 40 minutes, a media prefix that is still being built an hour more.
+        # Without a compiler cache the job takes about 35 minutes, a media prefix that is still
+        # being built up to 100 minutes more.
         timeout-minutes: 150
         # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
         container:
@@ -3328,7 +3353,7 @@ jobs:
                     # The install leaves out a repository whose mirror timed out.
                     for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
                     zypper --non-interactive install --no-recommends \
-                      git-core cmake ninja make gcc-c++ nasm nodejs-default python3 \
+                      git-core cmake ninja make gcc-c++ ccache nasm nodejs-default python3 \
                       libopenssl-devel tpm2-0-tss-devel \
                       qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
                       SDL3-devel dbus-1-daemon \
@@ -3406,14 +3431,35 @@ jobs:
                     node --test packages/baander-client-core/scripts/check-api-routes.test.mjs
                     node ui/qt/scripts/check-domain-routes.mjs
                     node --test ui/qt/scripts/check-domain-routes.test.mjs
+            -   name: Restore compiler cache on GitHub
+                if: github.server_url == 'https://github.com'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/ccache
+                    key: qt-compiler-cache-${{ github.sha }}
+                    restore-keys: qt-compiler-cache-
             -   name: Build the Qt client
+                # The packages come from a rolling distribution, so the cache keys on the
+                # compiler's content, and the eviction keeps only what this build used.
                 run: |
+                    export CCACHE_DIR="$PWD/ui/qt/build/ccache" CCACHE_COMPILERCHECK=content
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
                       -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
                       -DBAANDER_QT_REQUIRE_MPV=ON
+                    started=$(date +%s)
                     cmake --build ui/qt/build
+                    ccache --evict-older-than "$(( $(date +%s) - started + 60 ))s"
+                    ccache --show-stats
+            -   name: Save compiler cache (master only) on GitHub
+                # Its entries are keyed by content, so a re-run of an older commit can save it too.
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ui/qt/build/ccache
+                    key: qt-compiler-cache-${{ github.sha }}
             -   name: Qt Test and Qt Quick Test
-                run: ctest --test-dir ui/qt/build --output-on-failure
+                run: ctest --test-dir ui/qt/build -j 4 --output-on-failure
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}

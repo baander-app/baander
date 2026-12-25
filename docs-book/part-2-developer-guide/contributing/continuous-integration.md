@@ -366,9 +366,15 @@ in the containerd image store, with which the `docker` driver imports and export
 local cache. Forgejo restores no registry cache, because its runners keep their Docker
 daemons between runs.
 
-The CI and worker image builds write their BuildKit logs to `var/test-runs/image-builds/`
-through `build-application.php --log`, and the `build` job uploads that directory
-whether the build passes or fails. When a build fails, `build-application.php`
+`qt-client-quality` compiles the Qt client through ccache. On GitHub it restores the
+newest cache `master` saved under `qt-compiler-cache-`, and a run on `master` saves its
+own under `qt-compiler-cache-<sha>` between the build and the tests, so a failing test
+does not prevent the save. Before that the build drops the entries it did not use.
+Forgejo restores and saves no compiler cache.
+
+The image builds of the `build` and `production-image` jobs write their BuildKit logs to
+`var/test-runs/image-builds/` through `build-application.php --log`, and each job uploads
+that directory whether the build passes or fails. When a build fails, `build-application.php`
 prints the last 100 lines of its log before its error message; those lines hold
 BuildKit's summary of the failed step. Without `--log`, the tool keeps the log only
 after a failure, in a temporary directory that the error message names.
@@ -491,6 +497,7 @@ Both forges keep the same artifacts. Evidence stays for 14 days:
 | --- | --- | --- |
 | `ci-images.tar.zst` (GitHub), `ci-images` (Forgejo) | `ci.yaml` | One day; the CI and worker images for the jobs of the run |
 | `image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the CI and worker image builds |
+| `production-image-builds-<run-id>-<attempt>` | `ci.yaml` | Always; the BuildKit logs of the production, worker and operator image builds |
 | `backend-shard-input-<shard>` | `ci.yaml` | One day; a passing shard's `timing.json` and `run/` files for the merge |
 | `backend-verification` | `ci.yaml` | Always; the shard merge's artifact directory without coverage data, and `coverage/` |
 | `<job>-<run-id>-<attempt>` | `ci.yaml` | Always; each other check job's `var/test-runs/` and `var/test-isolation/` |
