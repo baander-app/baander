@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Baander\Deployment;
 
 use Baander\Configuration\ApplicationLayout;
+use Baander\Configuration\Images\ImageSelection;
 use Baander\Core\EnvironmentVariable;
 use Baander\Configuration\Sources\JsonDocument;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
+use Baander\Containers\Docker\ResolvedImage;
 use Baander\Containers\Docker\Target;
 use Baander\Containers\Docker\TargetResolver;
 use Baander\Filesystem\AtomicFile;
@@ -44,10 +46,13 @@ final readonly class Preset
     /** The application image's health check asks a web server; a one-shot helper from that image runs none, so it starts without the check. */
     private const string NO_HEALTHCHECK = '--no-healthcheck';
 
-    private const string USAGE = 'Use deploy-preset.php render|start|stop|status|pull --state ABSOLUTE_DIRECTORY [--config FILE], start and stop also with --workers-removed, or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].';
+    private const string USAGE = 'Use render|start|stop|status|pull --state ABSOLUTE_DIRECTORY [--config FILE], start and stop also with --workers-removed, or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].';
 
     /** The actions on a saved or first deployment that read the private configuration. */
     private const array ACTIONS = ['render', 'start', 'stop', 'status', 'pull'];
+
+    /** The images built from the application's source. */
+    private const array APPLICATION_ROLES = ['application', 'worker', 'operator'];
 
     /**
      * @param array<string,string> $environment
@@ -150,7 +155,7 @@ final readonly class Preset
             $key = array_shift($arguments);
             $value = array_shift($arguments);
             if (!in_array($key, ['--size', '--capability', '--name', '--origin', '--address', '--port', '--output'], true) || !is_string($value) || $value === '' || isset($options[$key])) {
-                throw new \InvalidArgumentException('Use deploy-preset.php generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
+                throw new \InvalidArgumentException('Use generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
             }
             $options[$key] = $value;
         }
@@ -179,8 +184,11 @@ final readonly class Preset
         return 0;
     }
 
-    /** @return array<string,mixed> */
-    public function render(PresetConfiguration $configuration): array
+    /**
+     * @param array{images: array<string,ResolvedImage>, layout: ApplicationLayout, revision: string}|null $release the configuration's images when the caller has resolved them
+     * @return array<string,mixed>
+     */
+    public function render(PresetConfiguration $configuration, ?array $release = null): array
     {
         $configuration->assertSuppliedSecretsDeployable();
         $previous = $this->store->load();
@@ -194,44 +202,26 @@ final readonly class Preset
         KillOrder::assertApplicable($this->docker->validateIdentity());
         $this->docker->requireCompose();
         $owner = $previous['owner'] ?? random_bytes(16) |> bin2hex(...);
-        $images = [];
-        $layout = null;
+        ['images' => $images, 'layout' => $layout, 'revision' => $revision] = $release ?? $this->release($configuration);
         $profile = null;
-        $revision = null;
-        foreach ($configuration->images as $role => $selection) {
-            $resolved = $this->docker->resolveImage($selection, false);
-            $images[$role] = $resolved->toArray();
-            if (!in_array($role, ['application', 'worker', 'operator'], true)) {
-                continue;
-            }
-            $inspection = json_decode($this->docker->run(['image', 'inspect', $resolved->id])->stdout, true, flags: JSON_THROW_ON_ERROR);
-            $candidateLayout = ApplicationLayout::fromImage($inspection[0]);
-            $candidateRevision = $inspection[0]['Config']['Labels']['org.opencontainers.image.revision'] ?? null;
-            if (!is_string($candidateRevision) || $candidateRevision === '' || ($revision !== null && $revision !== $candidateRevision)) {
-                throw new \RuntimeException('Application, worker and operator images must declare the same source revision.');
-            }
-            $revision = $candidateRevision;
-            $measurement = $this->measurement($configuration->name, $owner, 'profile-' . $role, $resolved->id);
-            $candidateProfile = ImageProfile::resolve(
+        foreach (self::APPLICATION_ROLES as $role) {
+            $measurement = $this->measurement($configuration->name, $owner, 'profile-' . $role, $images[$role]->id);
+            $candidate = ImageProfile::resolve(
                 $this->docker,
-                $resolved->id,
-                $candidateLayout,
+                $images[$role]->id,
+                $layout,
                 $configuration->profileSettings(),
                 $this->store->directory . '/profile-' . $role . '.json',
                 $this->environment,
                 $this->cleanupSeconds,
                 $measurement,
             );
-            if (($layout !== null && $layout->toArray() !== $candidateLayout->toArray())
-                || ($profile !== null && $profile->fingerprint() !== $candidateProfile->fingerprint())) {
-                throw new \RuntimeException('Application, worker and operator images disagree on layout or deployment profile.');
+            if ($profile !== null && $profile->fingerprint() !== $candidate->fingerprint()) {
+                throw new \RuntimeException('Application, worker and operator images disagree on the deployment profile.');
             }
-            $layout = $candidateLayout;
-            $profile = $candidateProfile;
+            $profile = $candidate;
         }
-        if ($layout === null) {
-            throw new \RuntimeException('Missing application release identity.');
-        }
+        $images = array_map(static fn(ResolvedImage $image): array => $image->toArray(), $images);
         $postgres = PostgresConfiguration::render($configuration->size['sharedBuffersMiB'], $configuration->size['workMemMiB'], Pooler::pools($profile->deployment));
         new PostgresSettings($postgres);
         LogCollection::credentials($this->store->directory . '/log-credentials');
@@ -246,6 +236,34 @@ final readonly class Preset
         $this->store->save($state);
         $this->docker->compose($configuration->name, $this->composeFile(), ['config', '--quiet']);
         return $this->report($state);
+    }
+
+    /**
+     * The images the daemon holds for the configuration. The three that carry the application must
+     * come from one source revision.
+     *
+     * @return array{images: array<string,ResolvedImage>, layout: ApplicationLayout, revision: string}
+     */
+    private function release(PresetConfiguration $configuration): array
+    {
+        $images = array_map(fn(ImageSelection $selection): ResolvedImage => $this->docker->resolveImage($selection, false), $configuration->images);
+        $layouts = [];
+        $revisions = [];
+        foreach (self::APPLICATION_ROLES as $role) {
+            $inspection = json_decode($this->docker->run(['image', 'inspect', $images[$role]->id])->stdout, true, flags: JSON_THROW_ON_ERROR);
+            $layouts[$role] = ApplicationLayout::fromImage($inspection[0]);
+            $revisions[$role] = $inspection[0]['Config']['Labels']['org.opencontainers.image.revision'] ?? '';
+        }
+        $revision = $revisions['application'];
+        if (!is_string($revision) || $revision === '' || array_any($revisions, static fn(mixed $other): bool => $other !== $revision)) {
+            throw new \RuntimeException('Application, worker and operator images must declare the same source revision.');
+        }
+        $layout = $layouts['application'];
+        if (array_any($layouts, static fn(ApplicationLayout $other): bool => $other->toArray() !== $layout->toArray())) {
+            throw new \RuntimeException('Application, worker and operator images disagree on the application layout.');
+        }
+
+        return ['images' => $images, 'layout' => $layout, 'revision' => $revision];
     }
 
     /**
@@ -296,13 +314,14 @@ final readonly class Preset
         if ($previous !== null) {
             self::assertSameDeployment($previous, $configuration);
         }
-        // Before the stop, so that a refused secret leaves a running deployment running.
+        // Before the stop, so that a refused secret or image leaves a running deployment running.
         $configuration = $this->resolveSecrets($configuration);
+        $release = $this->release($configuration);
         if ($previous !== null) {
             // The prune that removed the workers can have removed the saved operator image too.
-            $this->stop($workersRemoved, $workersRemoved ? $this->docker->resolveImage($configuration->images['operator'], false)->id : null);
+            $this->stop($workersRemoved, $workersRemoved ? $release['images']['operator']->id : null);
         }
-        $this->render($configuration);
+        $this->render($configuration, $release);
         $state = $this->requiredState();
         $profile = ImageProfile::fromArray($state['profile']);
         $layout = ApplicationLayout::fromArray($state['layout']);

@@ -42,6 +42,9 @@ use Symfony\Component\Yaml\Yaml;
 
 final class PresetDeploymentTest extends TestCase
 {
+    /** An image of another source revision than every other image of these tests. */
+    private const string EARLIER_IMAGE = 'baander/fixture:earlier';
+
     /** The secrets and passwords a configuration may leave out for the preset to generate. */
     private const array GENERATED = ['APP_SECRET', 'STREAM_URL_HMAC_SECRET', 'AUTH_TOTP_ENCRYPTION_KEY', 'DB_PASSWORD', 'REDIS_PASSWORD'];
 
@@ -1866,6 +1869,22 @@ final class PresetDeploymentTest extends TestCase
         });
     }
 
+    public function testStartRefusesImagesOfTwoRevisionsBeforeItStopsAnything(): void
+    {
+        $this->withSavedDeployment(function (Preset $deployment, StateStore $store, array &$commands): void {
+            $configuration = self::configuration();
+            $configuration['images']['worker'] = self::EARLIER_IMAGE;
+            try {
+                $deployment->start(Configuration::fromArray($configuration));
+                self::fail('Started images of two source revisions.');
+            } catch (\RuntimeException $error) {
+                self::assertStringContainsString('must declare the same source revision', $error->getMessage());
+            }
+            self::assertSame(['image'], array_column($commands, 0) |> array_unique(...) |> array_values(...));
+            self::assertSame('starting', $store->load()['phase']);
+        });
+    }
+
     /**
      * The prune that removed the workers can have removed the database their operator writes to,
      * and the saved operator image, which only a start can replace.
@@ -2002,7 +2021,9 @@ final class PresetDeploymentTest extends TestCase
                 'info' => '{"ID":"owned-daemon"}',
                 'inspect' => json_encode([['Config' => ['Labels' => ['org.baander.preset.owner' => 'foreign']]]], JSON_THROW_ON_ERROR),
                 'compose' => in_array('ps', $arguments, true) && $foreign ? 'container-id' : '',
-                'image' => 'sha256:' . hash('sha256', $arguments[array_key_last($arguments)]),
+                'image' => in_array('--format', $arguments, true)
+                    ? 'sha256:' . hash('sha256', $arguments[array_key_last($arguments)])
+                    : json_encode([self::applicationImage($arguments[array_key_last($arguments)])], JSON_THROW_ON_ERROR),
                 'ps' => $workerContainers,
                 default => '',
             };
@@ -2168,6 +2189,21 @@ final class PresetDeploymentTest extends TestCase
             $images[$role] = ['id' => 'sha256:' . str_repeat(dechex($index + 1), 64)];
         }
         return $images;
+    }
+
+    /** @return array<string,mixed> what the daemon reports of an application image */
+    private static function applicationImage(string $id): array
+    {
+        $layout = ApplicationLayout::load(dirname(__DIR__, 2) . '/baander-configuration/resources/application-layout.json');
+
+        return ['Config' => [
+            'Env' => ['APP_HOME=' . $layout->root],
+            'WorkingDir' => $layout->root,
+            'Labels' => [
+                ApplicationLayout::IMAGE_LABEL => json_encode($layout->toArray(), JSON_THROW_ON_ERROR),
+                'org.opencontainers.image.revision' => $id === 'sha256:' . hash('sha256', self::EARLIER_IMAGE) ? 'earlier' : 'current',
+            ],
+        ]];
     }
 
     /** The resolved profile of the remux configuration, or of the transcode configuration with the image's slot defaults. */
