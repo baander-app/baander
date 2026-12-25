@@ -23,7 +23,7 @@ export const downloadsLiveCoverage = [
     ],
     keyVariants: [
       "['/api/downloads']",
-      "['/api/downloads',{device}]",
+      "['/api/downloads',{device,list}]",
       "['/api/downloads/choices',videoPublicId]",
       "['/api/downloads/${download}']",
     ],

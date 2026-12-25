@@ -70,7 +70,7 @@ export function useDownloadsRuntime(bridge: DownloadBridge, userId: string): voi
   const account = useMemo(() => downloadAccount(userId), [userId])
   const { deviceId } = useDownloadDevice()
   const { local } = useLocalDownloads(account)
-  const list = useGetDownloadList(deviceId === null ? undefined : { device: deviceId }, {
+  const list = useGetDownloadList(deviceId === null ? undefined : { device: deviceId, list: 'kept' }, {
     query: { enabled: deviceId !== null, staleTime: 0, retry: false },
   })
   const rows = useMemo(() => (deviceId === null ? [] : list.data?.data ?? []), [deviceId, list.data])

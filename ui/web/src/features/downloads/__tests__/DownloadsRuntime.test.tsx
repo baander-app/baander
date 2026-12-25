@@ -43,7 +43,7 @@ function listReads(): string[] {
   return request.mock.calls.map(([url]) => String(url)).filter(url => /^\/api\/downloads(\?|$)/.test(url))
 }
 
-const DEVICE_LIST = `/api/downloads?device=${DEVICE_ID}`
+const DEVICE_LIST = `/api/downloads?device=${DEVICE_ID}&list=kept`
 const FETCHED = `/api/downloads/${DOWNLOAD_ID}/fetched`
 const PROGRESS = `/api/activity/videos/${VIDEO_ID}/progress`
 
