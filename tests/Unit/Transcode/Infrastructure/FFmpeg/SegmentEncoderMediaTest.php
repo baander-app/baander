@@ -436,7 +436,8 @@ final class SegmentEncoderMediaTest extends TestCase
     private function runMedia(array $arguments): string
     {
         $process = new Process($arguments);
-        $process->setTimeout(30);
+        // libvvenc needs 15 s of two free CPUs for the longest source here, and more beside other tests.
+        $process->setTimeout(120);
         $process->run();
         self::assertTrue($process->isSuccessful(), $process->getOutput() . $process->getErrorOutput());
         return $process->getOutput();
