@@ -2041,6 +2041,7 @@ SH;
         $name = "Check that this run's commit is the head of master";
         $check = $this->step($jobs['build'], $name);
         self::assertSame($check, $this->step($jobs['build-and-push'], $name));
+        self::assertSame($check, $this->step($jobs['frontend-quality'], $name));
         foreach ([self::GITHUB, self::FORGEJO] as $server) {
             self::assertTrue(self::runs($check, self::context($server)), $server);
             self::assertFalse(self::runs($check, self::context($server, 'pull_request')), $server);
@@ -2054,6 +2055,12 @@ SH;
                 'Download the coverage metrics on Forgejo',
                 'Store baseline (master only) on Forgejo',
                 'Store baseline (master only) on GitHub',
+            ],
+            'frontend-quality' => [
+                'Store baseline (master only) on Forgejo',
+                'Store baseline (master only) on GitHub',
+                'Update yarn cache (master only) on Forgejo',
+                'Update yarn cache (master only) on GitHub',
             ],
         ];
         foreach ($writes as $jobName => $guarded) {

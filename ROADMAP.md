@@ -853,21 +853,14 @@ stays open for its hardware checks. Open:
 - **Coverage budget.** No passing `make ci` run with full coverage exists: the
   integrated run hit its 60-minute limit with two PostgreSQL workers unfinished
   ([investigation](docs/solutions/developer-experience/coverage-runs-push-the-stack-lanes-past-the-backend-budget.md)).
-- **Running time.** No run has yet built the Qt client from a filled compiler cache: run
-  51703140725 filled it and took 43 min to build, against 24.6 min in run 51595540792,
-  which had none. `production-image` takes 30 min because it builds without a cache, so
-  that no check job can reach the published image; 1,469 s of its 1,601 s build go to
-  compiling TSDuck. Every GitHub check job builds
-  the movie player again, about 28 s each. `registry-container-quality` builds the same
-  API and voter images as `registry-backup-quality` and could restore its BuildKit cache
-  entry (the backup job took 13.4 min with an exact hit in run 49857952674, against 25.3
-  min before the cache). Outside the lanes a backend run spends about 25 s
-  in discovery, 55 s in finalize (each lane's `.cov` is loaded three times) and 60 s
-  tearing down stacks.
+- **Running time.** `production-image` takes 30 min because it builds without a cache, so
+  that no check job can reach the published image. In run 51703140725 compiling TSDuck
+  took 1,469 s of its 1,601 s build; since then the step leaves out TSDuck's unit tests
+  and dependency files. Every GitHub check job builds the movie player again, about 28 s
+  each. Outside the lanes a backend run spends about 25 s in discovery, 55 s in finalize
+  (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
   check jobs use the `ghcr.io/baander-app/mirror-*` copies.
-- **Baselines.** `frontend-quality` saves its coverage baseline and Yarn cache without
-  the head-of-`master` check.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on
   either forge, which would show whether a re-run can download an earlier attempt's
   artifacts. Forgejo's pull-only check jobs log in with `REGISTRY_TOKEN`, so the push

@@ -3246,18 +3246,39 @@ jobs:
                       console.log('Branches:   ' + m.branches.toFixed(1) + '%');
                       console.log('Functions:  ' + m.functions.toFixed(1) + '%');
                     "
+            -   name: Check that this run's commit is the head of master
+                # A re-run of an older master run must not roll the BuildKit cache,
+                # the coverage baseline or :latest back to its commit.
+                id: head
+                if: github.ref == 'refs/heads/master'
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    head=$(git -c http.extraHeader="Authorization: $auth" ls-remote origin refs/heads/master | cut -f1)
+                    test -n "$head"
+                    if [ "$head" = "${{ github.sha }}" ]; then
+                        echo "current=true" >> "$GITHUB_OUTPUT"
+                    else
+                        echo "::notice::master is at $head, not ${{ github.sha }}; the master-only writes are skipped."
+                        echo "current=false" >> "$GITHUB_OUTPUT"
+                    fi
             -   name: Stage coverage baseline (master only)
                 if: github.ref == 'refs/heads/master'
                 run: |
                     mkdir -p var/coverage-baseline
                     cp ui/web/coverage/metrics.json var/coverage-baseline/metrics.json
             -   name: Store baseline (master only) on Forgejo
-                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 env:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 run: php scripts/ci-package-store.php store "$FRONTEND_COVERAGE_PACKAGE" metrics.json var/coverage-baseline/metrics.json
             -   name: Store baseline (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: var/coverage-baseline
@@ -3316,12 +3337,12 @@ jobs:
                       -d "{\"body\": $ESCAPED}")
                     echo "Posted frontend coverage comment (HTTP $HTTP)"
             -   name: Update yarn cache (master only) on Forgejo
-                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 env:
                     FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 run: php scripts/ci-package-store.php save "$CACHE_PACKAGE_YARN" yarn-cache.tar.zst "$HOME/.yarn/berry/cache"
             -   name: Update yarn cache (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.head.outputs.current == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ~/.yarn/berry/cache

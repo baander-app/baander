@@ -443,11 +443,12 @@ included, it stores the backend coverage baseline from the metrics that `quality
 handed on as `backend-coverage-metrics`. A commit therefore becomes the baseline only
 when every job passed.
 
-Three `master` writes can roll state back when an older run is re-run: the BuildKit
-cache, the backend coverage baseline and `latest`. Before them, the step `Check that
-this run's commit is the head of master` asks the forge for the head of `master`
-with `git ls-remote`. When a newer commit is there, it prints a notice and the three
-writes are skipped. The revision tag names one commit, so it is pushed either way.
+These `master` writes can roll state back when an older run is re-run: the BuildKit
+cache, the two coverage baselines, the web job's Yarn cache and `latest`. Before them,
+the step `Check that this run's commit is the head of master` of their job asks the forge
+for the head of `master` with `git ls-remote`. When a newer commit is there, it prints a
+notice and the job skips them. The revision tag names one commit, so it is pushed either
+way.
 On Forgejo the job then removes the registry tags it gave the image on its daemon;
 the registry keeps them.
 
