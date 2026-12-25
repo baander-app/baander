@@ -9,14 +9,18 @@ test.describe('Artists page', () => {
     await expect(main(page).getByRole('heading', { name: /artists/i })).toBeVisible()
   })
 
-  test('shows artist cards or empty state', async ({ asAdmin: page }) => {
+  test('shows a card for each artist the server lists, or says that there is none', async ({ asAdmin: page }) => {
+    const listed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/artists/' && response.ok())
     await spaNavigate(page)('/artists')
-    await untilLoaded(main(page))
+    const { data } = await (await listed).json() as { data: Array<{ name: string }> }
 
-    const hasArtistCards = (await main(page).locator('a[href^="/artists/"]').count()) > 0
-    const hasArtistGridItems = (await main(page).locator('button[class*="rounded-lg"]').count()) > 0
-    const hasEmpty = await page.locator('text=No artists').isVisible().catch(() => false)
-    expect(hasArtistCards || hasArtistGridItems || hasEmpty).toBeTruthy()
+    if (data.length === 0) {
+      await expect(main(page).getByText('No artists yet', { exact: true })).toBeVisible()
+      return
+    }
+    for (const { name } of data.slice(0, 5)) {
+      await expect(main(page).getByRole('button').filter({ hasText: name }).first()).toBeVisible()
+    }
   })
 })
 

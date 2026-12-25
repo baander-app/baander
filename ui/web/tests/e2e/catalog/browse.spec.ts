@@ -2,48 +2,31 @@ import { test, expect, spaNavigate } from '../fixtures'
 import { main, untilLoaded } from '../selectors'
 
 test.describe('Songs page', () => {
-  test('renders heading and song count', async ({ asAdmin: page }) => {
+  test('names the page and lists songs under the genre, artist and album columns', async ({ asAdmin: page }) => {
     await spaNavigate(page)('/songs')
-    await untilLoaded(main(page))
 
-    await expect(main(page).getByRole('heading', { name: /songs/i })).toBeVisible()
-  })
-
-  test('renders 3-column browser (Genre, Artist, Album)', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/songs')
-    await untilLoaded(main(page)).catch(() => {})
-
-    // Browser columns have titles
-    const genreCol = main(page).locator('text=Genre').first()
-    const artistCol = main(page).locator('text=Artist').first()
-    const albumCol = main(page).locator('text=Album').first()
-
-    await expect(genreCol).toBeVisible({ timeout: 5_000 })
-    await expect(artistCol).toBeVisible()
-    await expect(albumCol).toBeVisible()
-  })
-
-  test('clicking a genre in browser highlights it', async ({ asAdmin: page }) => {
-    await spaNavigate(page)('/songs')
-    await untilLoaded(main(page)).catch(() => {})
-
-    // Browser items are buttons inside columns
-    const firstGenreButton = main(page).locator('[class*="border-r"] button').first()
-    if (await firstGenreButton.isVisible().catch(() => false)) {
-      await firstGenreButton.click()
-      await page.waitForTimeout(300)
-      // Should not crash
-      await expect(main(page)).toBeVisible()
+    await expect(main(page).getByRole('heading', { name: 'Songs', level: 1 })).toBeVisible()
+    for (const column of ['Genre', 'Artist', 'Album']) {
+      await expect(main(page).getByRole('listbox', { name: column, exact: true })).toBeVisible()
     }
+    await expect(
+      main(page).getByRole('button', { name: /^Play / }).or(main(page).getByText('No songs yet', { exact: true })).first(),
+    ).toBeVisible()
   })
 
-  test('song list renders below browser columns', async ({ asAdmin: page }) => {
+  test('selects an artist and lists songs of theirs', async ({ asAdmin: page }) => {
     await spaNavigate(page)('/songs')
-    await untilLoaded(main(page)).catch(() => {})
+    const artists = main(page).getByRole('listbox', { name: 'Artist', exact: true }).getByRole('option')
+    const songs = main(page).getByRole('button', { name: /^Play / })
+    await expect(artists.first()).toBeVisible()
+    test.skip((await artists.count()) < 2, 'No artists in database')
+    await expect(songs.first()).toBeVisible()
+    const artist = artists.last()
 
-    // Virtual song list area
-    const songList = main(page).locator('[class*="flex-1"]').last()
-    await expect(songList).toBeVisible()
+    await artist.click()
+
+    await expect(artist).toHaveAttribute('aria-selected', 'true')
+    await expect(songs.first()).toBeVisible()
   })
 })
 
@@ -55,17 +38,15 @@ test.describe('Genres page', () => {
     await expect(main(page).getByRole('heading', { name: /genres/i })).toBeVisible()
   })
 
-  test('genre cards are clickable and navigate to albums', async ({ asAdmin: page }) => {
+  test('a genre leads to its albums', async ({ asAdmin: page }) => {
+    const listed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/genres/' && response.ok())
     await spaNavigate(page)('/genres')
-    await untilLoaded(main(page))
+    const { data: [genre] } = await (await listed).json() as { data: Array<{ name: string; slug: string }> }
+    test.skip(!genre, 'No genres in database')
 
-    const genreCards = main(page).locator('button').filter({ hasText: /.+/ })
-    if ((await genreCards.count()) > 0) {
-      await genreCards.first().click()
-      // Should navigate to albums with genre filter
-      await page.waitForTimeout(500)
-      await expect(page).toHaveURL(/\/albums/, { timeout: 5_000 })
-    }
+    await main(page).getByRole('button', { name: genre.name, exact: true }).first().click()
+
+    await expect(page).toHaveURL(url => url.pathname === '/music/albums' && url.searchParams.get('genre') === genre.slug)
   })
 })
 
@@ -92,8 +73,7 @@ test.describe('Search', () => {
     await spaNavigate(page)('/search')
     await untilLoaded(main(page)).catch(() => {})
 
-    const emptyMessage = page.locator('text=Search for albums, artists, or songs')
-    await expect(emptyMessage).toBeVisible()
+    await expect(main(page).getByText('Search your library.', { exact: true })).toBeVisible()
   })
 })
 
