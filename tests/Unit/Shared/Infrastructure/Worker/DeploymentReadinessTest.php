@@ -70,6 +70,22 @@ final class DeploymentReadinessTest extends TestCase
         }
     }
 
+    /** `docker container cp` reads size and content apart, so a record may only be replaced by one of its own length. */
+    public function testRecordsOfAnyContentHaveOneLength(): void
+    {
+        $manifest = self::manifest();
+        $records = [
+            $this->recordJson('control', $manifest),
+            $this->recordJson('execution', $manifest, time: 123456.789012345),
+            $this->recordJson('control', $manifest, workers: [], cause: ['reason' => 'awaiting_observation']),
+        ];
+
+        self::assertSame(
+            [WorkerReadinessFile::MAX_BYTES, WorkerReadinessFile::MAX_BYTES, WorkerReadinessFile::MAX_BYTES],
+            array_map(strlen(...), $records),
+        );
+    }
+
     /** @return iterable<string,array{\Closure(DeploymentReadinessTest, DeploymentOperatorManifest): string, string}> */
     public static function rejectedRecords(): iterable
     {
@@ -87,7 +103,7 @@ final class DeploymentReadinessTest extends TestCase
         yield 'oversized record' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('control', str_pad($test->recordJson('control', $manifest), WorkerReadinessFile::MAX_BYTES + 1)), 'oversized'];
         yield 'record open to other users' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('control', $test->recordJson('control', $manifest), mode: 0644), 'open to other users'];
         yield 'another file' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('execution', $test->recordJson('control', $manifest)), 'regular file'];
-        yield 'a second file' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => substr(self::archive('control', $test->recordJson('control', $manifest)), 0, -1024) . self::archive('control', '{}'), 'more than the record'];
+        yield 'a second file' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => substr(self::archive('control', rtrim($test->recordJson('control', $manifest))), 0, -1024) . self::archive('control', '{}'), 'more than the record'];
         yield 'time as a string' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'time' => '100.0']), 'malformed'];
         yield 'ready as 1' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'ready' => 1]), 'malformed'];
         yield 'workers as a string' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'workers' => 'relay']), 'malformed'];

@@ -90,5 +90,8 @@ if ($args === ['context', 'show']) {
         }
     }
 }
-file_put_contents($root . '/state', json_encode($state));
+// A caller's deadline can kill this process at any point, and the next call needs a whole file.
+$next = $root . '/state.' . getmypid();
+file_put_contents($next, json_encode($state));
+rename($next, $root . '/state');
 exit($status);

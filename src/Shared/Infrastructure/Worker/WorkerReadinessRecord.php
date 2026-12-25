@@ -58,6 +58,9 @@ final class WorkerReadinessRecord
         if (strlen($written) > WorkerReadinessFile::MAX_BYTES) {
             throw new RuntimeException('Worker readiness record exceeds its bound.');
         }
+        // `docker container cp` takes the size from one stat and the bytes from a later open, so a
+        // record that replaces one of another length in between would reach the reader cut off.
+        $written = str_pad($written, WorkerReadinessFile::MAX_BYTES);
         $temporary = tempnam(dirname($this->path), '.readiness-');
         if ($temporary === false) {
             throw new RuntimeException('Cannot allocate worker readiness record.');

@@ -228,7 +228,9 @@ Each supervisor publishes its unit's readiness as a record on the IPC volume,
 ([WorkerReadinessRecord](../../../src/Shared/Infrastructure/Worker/WorkerReadinessRecord.php)).
 The record carries the namespace, boot, unit, lease epoch, both profiles, the
 observed workers with their launch generations, and a monotonic timestamp. It is
-written atomically with mode 0600.
+written atomically with mode 0600, and spaces fill it to 4096 bytes. `docker container cp`
+takes a file's size and its content in two steps, so every record needs the same length: a
+shorter one that is replaced by a longer one in between would arrive cut off.
 [WorkerReadinessFile](../../../packages/baander-core/src/WorkerReadinessFile.php)
 in `baander-core` holds the file's path, its 4096-byte bound and the reader that
 takes the record out of the tar stream `docker container cp` writes. The host's
