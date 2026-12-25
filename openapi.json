@@ -2016,13 +2016,16 @@
                                                         "type": "object",
                                                         "properties": {
                                                             "videoBitrate": {
-                                                                "type": "integer"
+                                                                "type": "integer",
+                                                                "description": "Bits per second the video is encoded at, or the source stream's rate for a copy; 0 before a worker starts the job and where the source does not state it"
                                                             },
                                                             "audioBitrate": {
-                                                                "type": "integer"
+                                                                "type": "integer",
+                                                                "description": "Bits per second the audio is encoded at, or the source stream's rate for copied audio; 0 as for `videoBitrate`, and without audio"
                                                             },
                                                             "framerate": {
-                                                                "type": "number"
+                                                                "type": "number",
+                                                                "description": "Frames per second of the video the job writes; 0 as for `videoBitrate`"
                                                             },
                                                             "failReason": {
                                                                 "type": "string",
@@ -43822,12 +43825,12 @@
                     },
                     "videoCodec": {
                         "type": "string",
-                        "description": "Video codec",
+                        "description": "Codec of the video the job writes, such as `h264`; null before a worker starts the job",
                         "nullable": true
                     },
                     "audioCodec": {
                         "type": "string",
-                        "description": "Audio codec",
+                        "description": "Codec of the audio the job writes, such as `aac`; null before a worker starts the job and without audio",
                         "nullable": true
                     },
                     "width": {

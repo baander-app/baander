@@ -23,6 +23,7 @@ use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
+use App\Transcode\Domain\ValueObject\JobOutput;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\SessionState;
@@ -359,10 +360,12 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $selection->selectedSubtitleKey,
                             $selection->subtitleRevision,
                         ));
+                        $jobOutput = $this->jobOutput($active, $probe, $tier, $audioConverted);
                         $this->writeMetadata(
                             $output,
                             $active,
                             $probe,
+                            $jobOutput,
                             $startTime,
                             $duration,
                             $targetDuration,
@@ -371,7 +374,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $audioConverted,
                         );
                         $estimated = (int) ceil(($duration - $startTime) / SegmentEncoder::getSegmentDuration());
-                        $this->persist($active, function (TranscodeJob $fresh) use ($output, $probe, $estimated): void {
+                        $this->persist($active, function (TranscodeJob $fresh) use ($output, $probe, $jobOutput, $estimated): void {
                             $state = $fresh->getState();
                             $state->outputDirectory = $output;
                             $state->segmentMap = [];
@@ -385,6 +388,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                                 $fresh->markInProgress();
                             }
                             $fresh->updateProbeData($probe->jsonSerialize());
+                            $fresh->describeOutput($jobOutput);
                             $fresh->setTotalSegments($estimated);
                         });
                         $filters = $copy ? '' : $this->encoder()->forSource($subtitle !== null, $probe->isTurned())->buildVideoFilters($probe, $tier);
@@ -1115,10 +1119,57 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         }
     }
 
+    private function sourceEncoder(TranscodeExecutionClaim $claim, VideoProbeResult $probe): SegmentEncoder
+    {
+        $burnsIn = $claim->runtime->desired->presentationSelection?->selectedSubtitleKey !== null;
+
+        return $this->encoder()->forSource($burnsIn, $probe->isTurned());
+    }
+
+    private function jobOutput(
+        TranscodeExecutionClaim $claim,
+        VideoProbeResult $probe,
+        QualityTier|string $tier,
+        bool $convertsAudio,
+    ): JobOutput {
+        $audioProfile = $claim->runtime->desired->audioProfile;
+        if ($tier instanceof QualityTier) {
+            $encoder = $this->sourceEncoder($claim, $probe);
+
+            return new JobOutput(
+                videoCodec: self::encodedCodec($encoder->getEncoderProfile()->encoder),
+                videoBitrate: $encoder->encodedTier($tier)->videoBitrate,
+                framerate: $probe->framerate > 0.0 ? SegmentEncoder::encodedFrameRate($probe->framerate) : 0.0,
+                audioCodec: $probe->hasAudio() ? $audioProfile->codec : null,
+                audioBitrate: $probe->hasAudio() ? $audioProfile->bitrate : 0,
+            );
+        }
+        $audio = $probe->selectedAudioStream();
+        [$audioCodec, $audioBitrate] = match (true) {
+            $claim->runtime->desired->presentationSelection?->audioStreamIndex === null => [null, 0],
+            $convertsAudio => ['aac', $audioProfile->bitrate],
+            default => [$audio->codec ?? 'aac', $audio->bitrate ?? 0],
+        };
+
+        return new JobOutput($probe->videoCodec, $probe->videoBitrate, $probe->framerate, $audioCodec, $audioBitrate);
+    }
+
+    private static function encodedCodec(string $encoder): string
+    {
+        return match (true) {
+            str_contains($encoder, '264') => 'h264',
+            str_contains($encoder, '265'), str_contains($encoder, 'hevc') => 'hevc',
+            str_contains($encoder, 'vvc'), str_contains($encoder, 'vvenc') => 'vvc',
+            str_contains($encoder, 'av1') => 'av1',
+            default => throw new RuntimeException('Unknown output video codec.'),
+        };
+    }
+
     private function writeMetadata(
         string $output,
         TranscodeExecutionClaim $claim,
         VideoProbeResult $probe,
+        JobOutput $jobOutput,
         float $startTime,
         float $duration,
         float $targetDuration,
@@ -1128,23 +1179,11 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     ): void {
         $selection = $claim->runtime->desired->presentationSelection;
         $copy = $selection?->mode === 'copy';
-        $encoder = $copy ? 'copy' : $this->encoder()->forSource($selection?->selectedSubtitleKey !== null, $probe->isTurned())->getEncoderProfile()->encoder;
-        $codec = $copy ? $probe->videoCodec : match (true) {
-            str_contains($encoder, '264') => 'h264',
-            str_contains($encoder, '265'), str_contains($encoder, 'hevc') => 'hevc',
-            str_contains($encoder, 'vvc'), str_contains($encoder, 'vvenc') => 'vvc',
-            str_contains($encoder, 'av1') => 'av1',
-            default => throw new RuntimeException('Unknown output video codec.'),
-        };
         $metadata = json_encode([
             'schemaVersion' => 2, 'generation' => $claim->runtime->generation,
-            'videoCodec' => $codec, 'videoEncoder' => $encoder,
-            'audioCodec' => match (true) {
-                !$copy => $probe->hasAudio() ? $claim->runtime->desired->audioProfile->codec : null,
-                $selection->audioStreamIndex === null => null,
-                $convertsAudio => 'aac',
-                default => $probe->selectedAudioStream()->codec ?? 'aac',
-            },
+            'videoCodec' => $jobOutput->videoCodec,
+            'videoEncoder' => $copy ? 'copy' : $this->sourceEncoder($claim, $probe)->getEncoderProfile()->encoder,
+            'audioCodec' => $jobOutput->audioCodec,
             'audioProfile' => $claim->runtime->desired->audioProfile->jsonSerialize(),
             'startTime' => $startTime,
             'presentationSelection' => $actualSelection?->jsonSerialize(),

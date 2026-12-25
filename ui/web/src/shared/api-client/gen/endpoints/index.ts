@@ -3913,12 +3913,12 @@ export interface TranscodeJobResource {
   /** Completed share of the segments in percent, from 0 to 100 */
   progress?: number;
   /**
-     * Video codec
+     * Codec of the video the job writes, such as `h264`; null before a worker starts the job
      * @nullable
      */
   videoCodec?: string | null;
   /**
-     * Audio codec
+     * Codec of the audio the job writes, such as `aac`; null before a worker starts the job and without audio
      * @nullable
      */
   audioCodec?: string | null;
@@ -10276,8 +10276,11 @@ export type GetTranscodeJobMetrics200 = {
 };
 
 export type GetTranscodeJobList200DataItem = TranscodeJobResource & ({
+  /** Bits per second the video is encoded at, or the source stream's rate for a copy; 0 before a worker starts the job and where the source does not state it */
   videoBitrate: number;
+  /** Bits per second the audio is encoded at, or the source stream's rate for copied audio; 0 as for `videoBitrate`, and without audio */
   audioBitrate: number;
+  /** Frames per second of the video the job writes; 0 as for `videoBitrate` */
   framerate: number;
   /** @nullable */
   failReason: string | null;

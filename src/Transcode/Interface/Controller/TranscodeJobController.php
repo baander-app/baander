@@ -237,9 +237,18 @@ final class TranscodeJobController
                                         new OA\Schema(
                                             type: 'object',
                                             properties: [
-                                                'videoBitrate' => new OA\Schema(type: 'integer'),
-                                                'audioBitrate' => new OA\Schema(type: 'integer'),
-                                                'framerate' => new OA\Schema(type: 'number'),
+                                                'videoBitrate' => new OA\Schema(
+                                                    description: 'Bits per second the video is encoded at, or the source stream\'s rate for a copy; 0 before a worker starts the job and where the source does not state it',
+                                                    type: 'integer',
+                                                ),
+                                                'audioBitrate' => new OA\Schema(
+                                                    description: 'Bits per second the audio is encoded at, or the source stream\'s rate for copied audio; 0 as for `videoBitrate`, and without audio',
+                                                    type: 'integer',
+                                                ),
+                                                'framerate' => new OA\Schema(
+                                                    description: 'Frames per second of the video the job writes; 0 as for `videoBitrate`',
+                                                    type: 'number',
+                                                ),
                                                 'failReason' => new OA\Schema(type: 'string', nullable: true),
                                             ],
                                             required: ['videoBitrate', 'audioBitrate', 'framerate', 'failReason'],

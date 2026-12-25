@@ -420,6 +420,36 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame('aac', $metadata['audioCodec']);
     }
 
+    public function testACopyJobStatesTheRatesOfItsSourceStreams(): void
+    {
+        $worker = $this->copyWorker();
+        $this->sourceProbeOutput['streams'][0] += ['r_frame_rate' => '50/1', 'bit_rate' => '8000000'];
+        $this->sourceProbeOutput['streams'][1]['bit_rate'] = '160000';
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['h264', 8_000_000, 50.0, 'aac', 160_000], $this->describedOutput());
+    }
+
+    public function testACopyJobStatesNoRateItsSourceDoesNotState(): void
+    {
+        $this->copyWorker()->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['h264', 0, 0.0, 'aac', 0], $this->describedOutput());
+    }
+
+    /** @return array{?string, int, float, ?string, int} */
+    private function describedOutput(): array
+    {
+        return [
+            $this->job->getVideoCodec(),
+            $this->job->getVideoBitrate(),
+            $this->job->getFramerate(),
+            $this->job->getAudioCodec(),
+            $this->job->getAudioBitrate(),
+        ];
+    }
+
     /**
      * AAC whose first packet comes 0.479 s after the first keyframe would reach MP4 behind an empty edit,
      * which Chromium ignores. The copy converts it, padded with silence from the keyframe, where the
@@ -1071,6 +1101,35 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame([true, true], [$this->admittedHardware, $this->completedHardware]);
         self::assertSame(['4200000'], self::optionValues($this->spawner->commands[0], '-b:v'));
         self::assertSame([4_200_000, 4_200_000], [$this->admittedBitrate, $this->completedBitrate]);
+        self::assertSame(['hevc', 4_200_000], array_slice($this->describedOutput(), 0, 2));
+    }
+
+    /** @return iterable<string, array{string, float}> */
+    public static function encodedFrameRates(): iterable
+    {
+        yield 'film' => ['24000/1001', 24000 / 1001];
+        yield 'halved to the maximum' => ['60/1', 30.0];
+        yield 'raised to one frame per second' => ['1/10', 1.0];
+        yield 'not stated' => ['0/0', 0.0];
+    }
+
+    #[DataProvider('encodedFrameRates')]
+    public function testAnEncodeJobStatesWhatItsEncodersWrite(string $source, float $encoded): void
+    {
+        $this->sourceFrameRate = $source;
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['h264', 3_220_000, $encoded, 'aac', 128_000], $this->describedOutput());
+    }
+
+    public function testAnEncodeJobWithoutAudioStatesNone(): void
+    {
+        $this->sourceHasAudio = false;
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame([null, 0], array_slice($this->describedOutput(), 3));
     }
 
     /**

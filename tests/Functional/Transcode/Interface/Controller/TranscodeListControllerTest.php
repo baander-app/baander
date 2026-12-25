@@ -13,8 +13,10 @@ use App\Library\Infrastructure\Doctrine\Entity\UserLibraryAccessEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Domain\ValueObject\AudioProfile;
+use App\Transcode\Domain\ValueObject\JobOutput;
 use App\Transcode\Infrastructure\Doctrine\Entity\TranscodeJobEntity;
 use App\Transcode\Infrastructure\Doctrine\Entity\TranscodeSessionEntity;
+use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeJobRepository;
 
 /**
  * The transcode list routes are reached ahead of the `show` routes whose path
@@ -81,6 +83,24 @@ final class TranscodeListControllerTest extends TestCase
         self::assertSame('1080p', $body['data'][0]['qualityTier']);
         self::assertSame('2026-10-10T12:00:00+00:00', $body['data'][0]['createdAt']);
         self::assertSame('2026-10-10T12:30:45+00:00', $body['data'][0]['updatedAt']);
+    }
+
+    public function testJobListStatesWhatTheJobWrites(): void
+    {
+        $jobs = self::getContainer()->get(TranscodeJobRepository::class);
+        self::assertInstanceOf(TranscodeJobRepository::class, $jobs);
+        $job = $jobs->findByUuid($this->job->getId());
+        self::assertNotNull($job);
+        $job->describeOutput(new JobOutput('hevc', 4_200_000, 23.976, 'aac', 128_000));
+        $jobs->save($job);
+
+        $body = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/transcode/jobs/list', $this->user), 200, 'data');
+
+        $written = array_intersect_key($body['data'][0], array_flip(['videoCodec', 'videoBitrate', 'framerate', 'audioCodec', 'audioBitrate']));
+        self::assertEquals(
+            ['videoCodec' => 'hevc', 'videoBitrate' => 4_200_000, 'framerate' => 23.976, 'audioCodec' => 'aac', 'audioBitrate' => 128_000],
+            $written,
+        );
     }
 
     public function testSessionListReturnsInstantsInTheApiFormat(): void

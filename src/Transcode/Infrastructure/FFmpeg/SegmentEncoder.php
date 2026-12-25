@@ -252,7 +252,7 @@ final class SegmentEncoder
         }
         $encoderFlags = self::streamEncoderFlags($this->encoderProfile->encoder, $sparse, $sourceFrameRate);
         $shortestVideoSegment = self::SEGMENT_DURATION
-            - self::EARLY_KEYFRAME_FRAMES / self::encodedFrameRate($sparse, $sourceFrameRate);
+            - self::EARLY_KEYFRAME_FRAMES / self::encodedFrameRate($sourceFrameRate);
         $adaptationSets = [
             sprintf('id=0,seg_duration=%.3F,streams=v', $shortestVideoSegment),
             ...($hasAudio ? ['id=1,streams=a'] : []),
@@ -412,7 +412,7 @@ final class SegmentEncoder
             $x265Limits .= ':rc-lookahead=0';
         }
         if ($encoder === 'libvvenc') {
-            $framesPerSegment = self::SEGMENT_DURATION * self::encodedFrameRate($sparse, $sourceFrameRate);
+            $framesPerSegment = self::SEGMENT_DURATION * self::encodedFrameRate($sourceFrameRate);
             $intraPeriod = max(1, (int) round($framesPerSegment));
 
             return str_replace('IntraPeriod=180', 'IntraPeriod=' . $intraPeriod, VideoProcessingRules::codecFlags($encoder));
@@ -425,12 +425,12 @@ final class SegmentEncoder
         );
     }
 
-    /** The frame rate a stream encode writes: a sparse source runs at one frame per second, an unknown rate counts as the maximum. */
-    private static function encodedFrameRate(bool $sparse, float $sourceFrameRate): float
+    /** The frame rate a stream encode writes: at least one frame per second, and an unknown rate counts as the maximum. */
+    public static function encodedFrameRate(float $sourceFrameRate): float
     {
         return match (true) {
-            $sparse => 1.0,
-            $sourceFrameRate > 0.0 && $sourceFrameRate <= self::MAXIMUM_FRAME_RATE => $sourceFrameRate,
+            $sourceFrameRate > 0.0 && $sourceFrameRate < 1.0 => 1.0,
+            $sourceFrameRate >= 1.0 && $sourceFrameRate <= self::MAXIMUM_FRAME_RATE => $sourceFrameRate,
             default => self::MAXIMUM_FRAME_RATE,
         };
     }

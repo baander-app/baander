@@ -544,10 +544,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   ones. The VAAPI scaler costs `h264_vaapi` about two to six VMAF points at 360p; a
   software scaler before the card's encoder wins them back at three to five times the
   encode's time, which is undecided.
-- **Job metrics.** `GET /api/transcode/jobs/list` and the job metrics route describe a
-  job's `videoBitrate`, `audioBitrate` and `framerate`, but no code sets them, so they
-  are always 0. Decide first whether they mean the encoder's target or what the
-  published segments measure.
 - At the owner-selected eight software slots the reference host sustains about two 1080p
   libx264 encodes; operators using software video must lower the slots. The figure
   predates libx264's six threads (`68a240fe9`); rerun the capacity drill.

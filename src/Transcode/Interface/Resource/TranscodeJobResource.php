@@ -36,12 +36,12 @@ use OpenApi\Spec as OA;
         'completedSegments' => new OA\Schema(description: 'Completed segments', type: 'integer'),
         'progress' => new OA\Schema(description: 'Completed share of the segments in percent, from 0 to 100', type: 'number'),
         'videoCodec' => new OA\Schema(
-            description: 'Video codec',
+            description: 'Codec of the video the job writes, such as `h264`; null before a worker starts the job',
             type: 'string',
             nullable: true,
         ),
         'audioCodec' => new OA\Schema(
-            description: 'Audio codec',
+            description: 'Codec of the audio the job writes, such as `aac`; null before a worker starts the job and without audio',
             type: 'string',
             nullable: true,
         ),

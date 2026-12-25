@@ -7,6 +7,7 @@ namespace App\Transcode\Domain\Model;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Domain\ValueObject\JobOutput;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use DateTimeImmutable;
@@ -157,6 +158,16 @@ final class TranscodeJob
     public function updateProbeData(array $probeData): void
     {
         $this->state->probeData = $probeData;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    public function describeOutput(JobOutput $output): void
+    {
+        $this->state->videoCodec = $output->videoCodec;
+        $this->state->videoBitrate = $output->videoBitrate;
+        $this->state->framerate = $output->framerate;
+        $this->state->audioCodec = $output->audioCodec;
+        $this->state->audioBitrate = $output->audioBitrate;
         $this->state->updatedAt = new DateTimeImmutable();
     }
 
