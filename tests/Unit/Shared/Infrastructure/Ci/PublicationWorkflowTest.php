@@ -151,7 +151,7 @@ final class PublicationWorkflowTest extends TestCase
                 self::assertFalse(self::runs($push, self::context($server, 'pull_request', self::FORK)), $server);
             }
         }
-        self::assertStringContainsString('docker push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"', $publication['run']);
+        self::assertStringContainsString('push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"', $publication['run']);
         self::assertStringNotContainsString(':latest', $publication['run']);
         self::assertStringContainsString('docker push "$REGISTRY/$IMAGE_NAME:latest"', $latest['run']);
         $names = array_column($publisher['steps'], 'name');
@@ -2033,6 +2033,51 @@ SH;
         $sorted = $order;
         sort($sorted);
         self::assertSame($sorted, $order);
+    }
+
+    public function testARevisionPushThatBreaksOffIsRepeatedTwiceBeforeTheStepFails(): void
+    {
+        $push = $this->step($this->workflow('ci.yaml')['jobs']['build-and-push'], 'Push verified production image');
+        $tools = $this->directory . '/tools-push';
+        new Filesystem()->mkdir($tools);
+        $refusal = 'if [ "$1" = push ] && [ "$(grep -c "^push" "$CALL_LOG")" -le "$REFUSALS" ]; then echo "broken pipe" >&2; exit 1; fi';
+        file_put_contents($tools . '/docker', "#!/bin/sh\necho \"\$*\" >> \"\$CALL_LOG\"\n{$refusal}\n");
+        file_put_contents($tools . '/sleep', "#!/bin/sh\necho \"sleep \$*\" >> \"\$CALL_LOG\"\n");
+        chmod($tools . '/docker', 0755);
+        chmod($tools . '/sleep', 0755);
+        $run = function (string $server, int $refusals) use ($push, $tools): array {
+            $calls = $this->directory . '/push-calls';
+            new Filesystem()->remove($calls);
+            $process = new Process(['/bin/bash', '-e', '-c', self::interpolate($push['run'], self::context($server) + ['steps' => []])], $this->directory, [
+                'PATH' => $tools . ':' . getenv('PATH'),
+                'CALL_LOG' => $calls,
+                'REFUSALS' => (string) $refusals,
+                'GITHUB_SERVER_URL' => $server,
+                'REGISTRY' => 'registry.baander.app',
+                'IMAGE_NAME' => 'baander',
+                'PRODUCTION_IMAGE' => 'production',
+                'PRODUCTION_WORKER_IMAGE' => 'worker',
+                'PRODUCTION_OPERATOR_IMAGE' => 'operator',
+                'PRODUCTION_IMAGE_ARM64' => 'production-arm64',
+                'PRODUCTION_WORKER_IMAGE_ARM64' => 'worker-arm64',
+                'PRODUCTION_OPERATOR_IMAGE_ARM64' => 'operator-arm64',
+            ]);
+            $process->run();
+            $commands = file($calls, FILE_IGNORE_NEW_LINES) ?: [];
+
+            return [
+                'exit' => $process->getExitCode(),
+                'pushes' => array_filter($commands, static fn(string $command): bool => str_starts_with($command, 'push ')) |> count(...),
+                'pauses' => array_filter($commands, static fn(string $command): bool => str_starts_with($command, 'sleep ')) |> array_values(...),
+                'reported' => str_contains($process->getOutput(), "broken pipe\n::error::Pushing registry.baander.app/baander:"),
+            ];
+        };
+
+        foreach ([self::GITHUB => 6, self::FORGEJO => 3] as $server => $images) {
+            self::assertSame(['exit' => 0, 'pushes' => $images, 'pauses' => [], 'reported' => false], $run($server, 0), $server);
+            self::assertSame(['exit' => 0, 'pushes' => $images + 2, 'pauses' => ['sleep 15', 'sleep 60'], 'reported' => false], $run($server, 2), $server);
+            self::assertSame(['exit' => 1, 'pushes' => 3, 'pauses' => ['sleep 15', 'sleep 60', 'sleep 0'], 'reported' => true], $run($server, 100), $server);
+        }
     }
 
     public function testMasterOnlyWritesWaitForTheRunsCommitToBeTheHeadOfMaster(): void

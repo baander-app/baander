@@ -3961,13 +3961,24 @@ jobs:
                 run: |
                     OUTPUT=var/test-runs/application-publication-production
                     mkdir -p "$OUTPUT"
+                    # An upload can break off; the layers that arrived are not sent again.
+                    push() {
+                        local image="$1" log="$2" pause
+                        for pause in 15 60 0; do
+                            docker push "$image" >> "$log" 2>&1 && return 0
+                            sleep "$pause"
+                        done
+                        cat "$log"
+                        echo "::error::Pushing $image failed three times."
+                        return 1
+                    }
                     if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
                         publish_revision() {
                             local image="$1" arm_image="$2" repository="$3" name="$4"
                             docker tag "$image" "$repository:${{ github.sha }}-amd64"
-                            docker push "$repository:${{ github.sha }}-amd64" > "$OUTPUT/push-$name-amd64.log" 2>&1
+                            push "$repository:${{ github.sha }}-amd64" "$OUTPUT/push-$name-amd64.log"
                             docker tag "$arm_image" "$repository:${{ github.sha }}-arm64"
-                            docker push "$repository:${{ github.sha }}-arm64" > "$OUTPUT/push-$name-arm64.log" 2>&1
+                            push "$repository:${{ github.sha }}-arm64" "$OUTPUT/push-$name-arm64.log"
                             docker buildx imagetools create -t "$repository:${{ github.sha }}" "$repository:${{ github.sha }}-amd64" "$repository:${{ github.sha }}-arm64" > "$OUTPUT/push-$name-revision.log" 2>&1
                             cat "$OUTPUT/push-$name-revision.log"
                         }
@@ -3977,14 +3988,14 @@ jobs:
                         docker buildx imagetools inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
                     else
                         docker tag "$PRODUCTION_IMAGE" "$REGISTRY/$IMAGE_NAME:${{ github.sha }}"
-                        docker push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/push-revision.log" 2>&1
+                        push "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" "$OUTPUT/push-revision.log"
                         cat "$OUTPUT/push-revision.log"
                         docker image inspect "$REGISTRY/$IMAGE_NAME:${{ github.sha }}" > "$OUTPUT/published-image-inspect.json"
                         docker tag "$PRODUCTION_WORKER_IMAGE" "$REGISTRY/${IMAGE_NAME}-worker:${{ github.sha }}"
-                        docker push "$REGISTRY/${IMAGE_NAME}-worker:${{ github.sha }}" > "$OUTPUT/push-worker-revision.log" 2>&1
+                        push "$REGISTRY/${IMAGE_NAME}-worker:${{ github.sha }}" "$OUTPUT/push-worker-revision.log"
                         cat "$OUTPUT/push-worker-revision.log"
                         docker tag "$PRODUCTION_OPERATOR_IMAGE" "$REGISTRY/${IMAGE_NAME}-operator:${{ github.sha }}"
-                        docker push "$REGISTRY/${IMAGE_NAME}-operator:${{ github.sha }}" > "$OUTPUT/push-operator-revision.log" 2>&1
+                        push "$REGISTRY/${IMAGE_NAME}-operator:${{ github.sha }}" "$OUTPUT/push-operator-revision.log"
                         cat "$OUTPUT/push-operator-revision.log"
                     fi
 
