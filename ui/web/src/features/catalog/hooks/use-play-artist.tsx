@@ -7,6 +7,7 @@ import { getSongIndex } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
 import { createLogger } from '@/shared/lib/logger'
 import { textRole } from '@/shared/theme'
+import { shuffled } from '@/shared/utils/shuffled'
 import { readAllCursorPages } from '@/shared/utils/read-all-cursor-pages'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 
@@ -51,10 +52,6 @@ function availableTrack(song: unknown, artistName: string): Track[] {
     albumPublicId: typeof song.albumId === 'string' ? song.albumId : undefined,
     duration: typeof song.length === 'number' ? song.length : undefined,
   }]
-}
-
-function shuffled(tracks: Track[]): Track[] {
-  return [...tracks].sort(() => Math.random() - 0.5)
 }
 
 /** Every song of the artist, up to the session's queue limit, which is also the most a playlist holds. */

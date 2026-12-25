@@ -448,6 +448,7 @@ function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaT
           <CloseButton
             type="button"
             onClick={() => setEditorOpen(false)}
+            aria-label="Close"
           >
             <X size={14} />
           </CloseButton>

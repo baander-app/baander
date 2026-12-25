@@ -34,7 +34,7 @@ export function RowActions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs">
+        <Button variant="ghost" size="icon-xs" aria-label={`Actions for ${job.name}`}>
           <MoreHorizontal size={14} />
         </Button>
       </DropdownMenuTrigger>

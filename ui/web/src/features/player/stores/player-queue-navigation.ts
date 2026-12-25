@@ -1,3 +1,4 @@
+import { shuffled } from '@/shared/utils/shuffled'
 import type { Track, RepeatMode } from './player-types'
 
 /**
@@ -6,17 +7,8 @@ import type { Track, RepeatMode } from './player-types'
  */
 export function generateShuffleBag(queueLength: number, excludeIndex?: number): number[] {
   const indices = Array.from({ length: queueLength }, (_, i) => i)
-  if (excludeIndex !== undefined && excludeIndex >= 0 && excludeIndex < queueLength) {
-    indices.splice(indices.indexOf(excludeIndex), 1)
-  }
-  for (let i = indices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[indices[i], indices[j]] = [indices[j], indices[i]]
-  }
-  if (excludeIndex !== undefined && excludeIndex >= 0 && excludeIndex < queueLength) {
-    indices.unshift(excludeIndex)
-  }
-  return indices
+  if (excludeIndex === undefined || !indices.includes(excludeIndex)) return shuffled(indices)
+  return [excludeIndex, ...shuffled(indices.filter((index) => index !== excludeIndex))]
 }
 
 /**

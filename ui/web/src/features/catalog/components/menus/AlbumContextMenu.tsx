@@ -19,6 +19,7 @@ import { getAlbumShow } from '@/shared/api-client/gen/endpoints'
 import { songResourcesToTracks } from '../../hooks/use-play-album'
 import { PartyMenuItems } from '@/features/party/components/PartyMenuItems'
 import { FavoriteMenuItem } from './FavoriteMenuItem'
+import { shuffled } from '@/shared/utils/shuffled'
 
 interface AlbumContextMenuProps {
   album: AlbumContextMenuData
@@ -62,8 +63,8 @@ export function AlbumContextMenu({ album, tracks, children }: AlbumContextMenuPr
     const fetched = (await handleFetchTracks()).filter((track) => track.available === true)
     if (!isCurrentOwnership(owner)) return
     if (fetched.length > 0) {
-      const shuffled = [...fetched].sort(() => Math.random() - 0.5)
-      playTrack(shuffled[0], shuffled)
+      const queue = shuffled(fetched)
+      playTrack(queue[0], queue)
     }
   }
 

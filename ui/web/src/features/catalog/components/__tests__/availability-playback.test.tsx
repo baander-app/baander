@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { SearchResults } from '../SearchResults'
 import { AlbumTrackList } from '../AlbumTrackList'
@@ -56,13 +57,22 @@ describe('music availability in browse surfaces', () => {
     expectPresentSelection()
   })
 
-  it('keeps unavailable album rows selectable and blocks their hover and double-click playback', () => {
+  it('keeps unavailable album rows selectable and blocks their button and double-click playback', () => {
     render(<AlbumTrackList songs={songs} albumTitle="Album" albumPublicId="album" />)
-    fireEvent.mouseEnter(screen.getByText('Missing song').closest('[style]')!)
     expect(screen.getByRole('button', { name: 'Play Missing song' })).toBeDisabled()
     fireEvent.doubleClick(screen.getByText('Missing song'))
     expect(playTrack).not.toHaveBeenCalled()
     fireEvent.doubleClick(screen.getByText('Present song'))
+    expectPresentSelection()
+  })
+
+  it('plays an album song from the keyboard, without a pointer over its row', async () => {
+    render(<AlbumTrackList songs={songs} albumTitle="Album" albumPublicId="album" />)
+
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Play Present song' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
     expectPresentSelection()
   })
 

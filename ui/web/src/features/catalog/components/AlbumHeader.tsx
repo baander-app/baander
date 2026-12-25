@@ -6,6 +6,7 @@ import { Button } from '@/shared/components/ui/button'
 import { AlbumContextMenu } from './menus/AlbumContextMenu'
 import { FavoriteToggle } from './FavoriteToggle'
 import { textRole } from '@/shared/theme'
+import { shuffled } from '@/shared/utils/shuffled'
 import { ContentText } from '@/shared/typography'
 
 const HeaderBar = styled.div`
@@ -136,7 +137,7 @@ export function AlbumHeader({
 
   const handleShuffle = () => {
     if (songs.length === 0) return
-    const tracks = [...buildTracks(songs, albumTitle, albumLanguage, albumPublicId)].sort(() => Math.random() - 0.5)
+    const tracks = shuffled(buildTracks(songs, albumTitle, albumLanguage, albumPublicId))
     if (tracks.length > 0) playTrack(tracks[0], tracks)
   }
 
@@ -159,7 +160,7 @@ export function AlbumHeader({
           )}
         </CoverThumb>
 
-        <Title textRole="body-sm" text={title} language={albumLanguage} />
+        <Title textRole="body-sm" text={title} language={albumLanguage} element="h1" />
         {artistName && (
           <ArtistName textRole="body-sm" text={artistName} />
         )}
@@ -180,7 +181,13 @@ export function AlbumHeader({
           Play
         </Button>
 
-        <Button variant="outline" size="xs" onClick={handleShuffle} disabled={!songs.some((song) => song.available === true)}>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={handleShuffle}
+          disabled={!songs.some((song) => song.available === true)}
+          aria-label="Shuffle"
+        >
           <Shuffle size={12} />
         </Button>
         </HeaderBar>

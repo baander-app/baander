@@ -1,12 +1,12 @@
 import styled, { css } from 'styled-components'
-import { useRef, useCallback, useState } from 'react'
+import { useRef, useCallback } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Play } from 'lucide-react'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useSelectionStore } from '../stores/selection-store'
 import { SongContextMenu } from './menus/SongContextMenu'
 import { formatDuration } from '@/shared/utils/format-duration'
-import { textRole } from '@/shared/theme'
+import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const EmptyContainer = styled.div`
@@ -48,6 +48,7 @@ const TrackRow = styled.div<{ $isPlaying: boolean }>`
 `
 
 const TrackNumber = styled.span`
+  position: relative;
   width: 2.5rem;
   flex-shrink: 0;
   text-align: right;
@@ -56,14 +57,33 @@ const TrackNumber = styled.span`
   color: var(--color-muted-foreground);
 `
 
+/** The track number or the playing mark, which gives way to the Play button. */
+const TrackMark = styled.span`
+  ${TrackRow}:hover &,
+  ${TrackNumber}:has(:focus-visible) & {
+    visibility: hidden;
+  }
+`
+
 const PlayIconButton = styled.button`
+  ${focusVisibleRing}
+  position: absolute;
+  inset-block: 0;
+  right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0 0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
   color: var(--color-foreground);
+  opacity: 0;
 
-  &:hover {
-    color: var(--color-foreground);
+  ${TrackRow}:hover &,
+  &:focus-visible {
+    opacity: 1;
   }
 `
 
@@ -133,7 +153,6 @@ export function AlbumTrackList({ songs, albumTitle, albumLanguage, albumPublicId
   const currentTrack = usePlayerStore((s) => s.currentTrack)
   const playTrack = usePlayerStore((s) => s.playTrack)
   const select = useSelectionStore((s) => s.select)
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
 
   const virtualizer = useVirtualizer({
     count: songs.length,
@@ -192,7 +211,6 @@ export function AlbumTrackList({ songs, albumTitle, albumLanguage, albumPublicId
           const duration = typeof song.length === 'number' ? song.length : (typeof song.duration === 'number' ? song.duration : undefined)
           const trackNumber = typeof song.track === 'number' ? song.track : virtualRow.index + 1
           const isPlaying = currentTrack?.publicId === publicId
-          const isHovered = hoveredIndex === virtualRow.index
 
           return (
             <SongContextMenu
@@ -217,27 +235,20 @@ export function AlbumTrackList({ songs, albumTitle, albumLanguage, albumPublicId
                 }}
                 onClick={() => select(publicId, 'song')}
                 onDoubleClick={() => handlePlayTrack(virtualRow.index)}
-                onMouseEnter={() => setHoveredIndex(virtualRow.index)}
-                onMouseLeave={() => setHoveredIndex(null)}
               >
-                {/* Track number / playing indicator / hover play */}
                 <TrackNumber>
-                  {isPlaying && !isHovered ? (
-                    <EqualizerIcon />
-                  ) : isHovered ? (
-                    <PlayIconButton
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handlePlayTrack(virtualRow.index)
-                      }}
-                      disabled={song.available !== true}
-                      aria-label={`Play ${title}`}
-                    >
-                      <Play size={10} fill="currentColor" />
-                    </PlayIconButton>
-                  ) : (
-                    trackNumber
-                  )}
+                  <TrackMark>{isPlaying ? <EqualizerIcon /> : trackNumber}</TrackMark>
+                  <PlayIconButton
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handlePlayTrack(virtualRow.index)
+                    }}
+                    disabled={song.available !== true}
+                    aria-label={`Play ${title}`}
+                  >
+                    <Play size={10} fill="currentColor" />
+                  </PlayIconButton>
                 </TrackNumber>
 
                 {/* Title */}

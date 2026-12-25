@@ -10,6 +10,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { AlbumContextMenu } from '@/features/catalog/components/menus/AlbumContextMenu'
 import { textRole } from '@/shared/theme'
+import { shuffled } from '@/shared/utils/shuffled'
 import { ContentText } from '@/shared/typography'
 
 /** Album song as returned by GET /api/albums/{id}. Extends the generated SongResource
@@ -256,7 +257,7 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
 
   const handleShuffle = useCallback(() => {
     if (songs.length === 0) return
-    const tracks = [...buildTracks(songs, album?.title ?? '', album?.language ?? undefined)].sort(() => Math.random() - 0.5)
+    const tracks = shuffled(buildTracks(songs, album?.title ?? '', album?.language ?? undefined))
     if (tracks.length > 0) playTrack(tracks[0], tracks)
   }, [songs, album, playTrack])
 
@@ -344,7 +345,13 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
               <Play size={14} fill="currentColor" />
               Play
             </Button>
-            <Button variant="outline" size="sm" onClick={handleShuffle} disabled={!songs.some((song) => song.available === true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleShuffle}
+              disabled={!songs.some((song) => song.available === true)}
+              aria-label="Shuffle"
+            >
               <Shuffle size={14} />
             </Button>
           </ActionRow>

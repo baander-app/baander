@@ -24,6 +24,7 @@ const FooterWrapper = styled.div`
 
 const FooterLinks = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
   ${textRole('caption')}
@@ -48,7 +49,10 @@ const Separator = styled.span`
 `
 
 const UtilityLink = styled.span`
-  display: contents;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
 `
 
 interface PinnedLink {
@@ -97,10 +101,10 @@ export function SidebarPinnedFooter({ collapsed = false }: { collapsed?: boolean
       <FooterLinks>
         {links.map((link, i) => (
           <UtilityLink data-utility-links key={link.route}>
-            {i > 0 && <Separator>·</Separator>}
             <StyledNavLink to={link.route}>
               {link.label}
             </StyledNavLink>
+            {i < links.length - 1 && <Separator>·</Separator>}
           </UtilityLink>
         ))}
         <Popover.Root open={isOpen} onOpenChange={setOpen}>

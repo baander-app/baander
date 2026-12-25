@@ -108,6 +108,7 @@ export function DuplicateWarningBanner({
             variant="ghost"
             size="sm"
             onClick={onDismiss}
+            aria-label="Dismiss"
             style={{ height: '1.75rem', width: '1.75rem', padding: 0 }}
           >
             <X size={14} strokeWidth={1.5} />

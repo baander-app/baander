@@ -44,7 +44,8 @@ const IndexCell = styled.span`
   font-variant-numeric: tabular-nums;
   color: var(--color-muted-foreground);
 
-  ${Row}:hover & {
+  ${Row}:hover &,
+  ${Row}:has(button:focus-visible) & {
     visibility: hidden;
   }
 `
@@ -58,7 +59,8 @@ const HoverPlayCell = styled.span`
   opacity: 0;
   transition: opacity 150ms;
 
-  ${Row}:hover & {
+  ${Row}:hover &,
+  &:has(:focus-visible) {
     opacity: 1;
   }
 `

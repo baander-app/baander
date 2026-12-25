@@ -218,7 +218,7 @@ export function LoginBlocksPage() {
                   <TdAction>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <ActionButton type="button">
+                        <ActionButton type="button" aria-label={`Actions for ${block.email || block.fieldValue}`}>
                           <MoreHorizontal size={14} />
                         </ActionButton>
                       </DropdownMenuTrigger>

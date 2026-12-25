@@ -67,6 +67,13 @@ describe('AlbumDetailPage', () => {
     expect(screen.getByText('坂本龍一')).toHaveAttribute('lang', 'en')
   })
 
+  it('has the album title as its heading, and a named button for playing in random order', () => {
+    renderPage()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Ongaku' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeEnabled()
+  })
+
   it('offers the Favorite toggle of the album in its header', () => {
     renderPage()
 

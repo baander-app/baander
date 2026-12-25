@@ -234,6 +234,7 @@ export function SmartPlaylistEditor({ rules, onChange, disabled }: SmartPlaylist
                 variant="ghost"
                 size="icon-xs"
                 onClick={() => removeRule(rule.id)}
+                aria-label="Remove rule"
                 disabled={disabled}
                 style={{ color: 'var(--color-muted-foreground)' }}
               >

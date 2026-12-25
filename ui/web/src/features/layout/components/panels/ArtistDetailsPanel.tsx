@@ -188,7 +188,7 @@ export function ArtistDetailsPanel({ publicId }: ArtistDetailsPanelProps) {
             <Play size={14} fill="currentColor" />
             Play
           </Button>
-          <Button variant="outline" size="sm" onClick={handleShuffle}>
+          <Button variant="outline" size="sm" onClick={handleShuffle} aria-label="Shuffle">
             <Shuffle size={14} />
           </Button>
         </ActionRow>

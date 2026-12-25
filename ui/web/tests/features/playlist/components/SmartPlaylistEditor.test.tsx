@@ -50,13 +50,10 @@ describe('SmartPlaylistEditor', () => {
     const onChange = vi.fn()
     renderWithTheme(<SmartPlaylistEditor rules={rules} onChange={onChange} />)
 
-    const removeButtons = screen.getAllByRole('button', { name: '' })
-    const trashButtons = removeButtons.filter(
-      (btn) => btn.querySelector('.lucide-trash-2'),
-    )
-    expect(trashButtons.length).toBe(2)
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove rule' })
+    expect(removeButtons).toHaveLength(2)
 
-    await user.click(trashButtons[0])
+    await user.click(removeButtons[0])
     expect(onChange).toHaveBeenCalledWith([rules[1]])
   })
 
