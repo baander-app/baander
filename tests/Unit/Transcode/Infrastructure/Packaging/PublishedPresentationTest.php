@@ -8,6 +8,7 @@ use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentation;
 use App\Transcode\Infrastructure\Packaging\PublishedSegment;
 use App\Transcode\Infrastructure\Packaging\PublishedTrack;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PublishedPresentationTest extends TestCase
@@ -80,6 +81,37 @@ final class PublishedPresentationTest extends TestCase
         self::assertTrue($presentation->covers(0.0, true, 3600.0));
         self::assertFalse($presentation->covers(6.4, true, 3600.0), 'A gap between published segments stays uncovered.');
         self::assertTrue($presentation->covers(6.6, true, 3600.0));
+    }
+
+    /** @param list<int> $listed */
+    #[DataProvider('finishedAudio')]
+    public function testAPlaylistLeavesOutTheAudioThatOnlyAnEncodersLeadInPushedPastTheEnd(MediaTrack $kind, int $lastDuration, bool $complete, array $listed): void
+    {
+        $track = new PublishedTrack($kind, '1', 'mp4a.40.2', 48000, 0, 'init-1.mp4', [
+            new PublishedSegment(0, 1, 0, 286720, 'track-1-seg-00001.m4s'),
+            new PublishedSegment(1, 2, 286720, $lastDuration, 'track-1-seg-00002.m4s'),
+        ], [], []);
+        $segments = $track->listedSegments($complete);
+
+        self::assertSame($listed, array_column($segments, 'ordinal'));
+    }
+
+    /** @return iterable<string, array{MediaTrack, int, bool, list<int>}> */
+    public static function finishedAudio(): iterable
+    {
+        // 1280 ticks are the 27 ms that 30 seconds of AAC leave after segments of six seconds.
+        yield 'the lead-in of a finished track' => [MediaTrack::Audio, 1280, true, [0]];
+        yield 'a track that still grows' => [MediaTrack::Audio, 1280, false, [0, 1]];
+        yield 'a tenth of a second, which is heard' => [MediaTrack::Audio, 4800, true, [0, 1]];
+        yield 'a last frame of video, which is shown' => [MediaTrack::Video, 1280, true, [0, 1]];
+    }
+
+    public function testAPlaylistKeepsTheOnlySegmentOfAShortTrack(): void
+    {
+        $segment = new PublishedSegment(0, 1, 0, 1280, 'track-1-seg-00001.m4s');
+        $track = new PublishedTrack(MediaTrack::Audio, '1', 'mp4a.40.2', 48000, 0, 'init-1.mp4', [$segment], [], []);
+
+        self::assertSame([$segment], $track->listedSegments(true));
     }
 
     /** Copied AAC from tick 768 at 48 kHz, cut at the video's keyframes. */

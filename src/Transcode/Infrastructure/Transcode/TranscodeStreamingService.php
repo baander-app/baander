@@ -259,7 +259,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             return $this->manifestGenerator->generateMediaManifest('', [], false);
         }
         $segments = [];
-        foreach ($published->segments as $segment) {
+        foreach ($published->listedSegments($context['presentation']->complete) as $segment) {
             $segments[$segment->ordinal] = ['duration' => $segment->duration / $published->timescale,
                 'url' => $this->trackUrl(
                     $job,

@@ -10,6 +10,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class PublishedTrack
 {
+    /** Longer than the two frames of an AAC encoder's lead-in at 44.1 kHz, and too short to hear. */
+    private const float AUDIO_REMAINDER_SECONDS = 0.05;
+
     /**
      * @param list<PublishedSegment> $segments
      * @param array<string,string> $representationAttributes
@@ -36,6 +39,25 @@ final readonly class PublishedTrack
         $bandwidth = (int) ($this->representationAttributes['bandwidth'] ?? 0);
 
         return $bandwidth > 0 ? $bandwidth : null;
+    }
+
+    /**
+     * The segments an HLS playlist lists. A finished audio track whose length is a multiple of the
+     * segment duration can end in a segment of its own for the encoder's lead-in, which lies past the
+     * end of the video. A browser buffers none of it, and hls.js, which ends a stream once the last
+     * listed segment has reached its buffer, would leave the film waiting at its end.
+     *
+     * @return list<PublishedSegment>
+     */
+    public function listedSegments(bool $complete): array
+    {
+        $last = $this->segments[array_key_last($this->segments)] ?? null;
+        $remainder = $complete
+            && $this->kind === MediaTrack::Audio
+            && count($this->segments) > 1
+            && $last->duration < self::AUDIO_REMAINDER_SECONDS * $this->timescale;
+
+        return $remainder ? array_slice($this->segments, 0, -1) : $this->segments;
     }
 
     public function covers(float $position): bool

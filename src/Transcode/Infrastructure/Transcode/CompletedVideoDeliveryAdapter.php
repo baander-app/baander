@@ -79,7 +79,7 @@ final readonly class CompletedVideoDeliveryAdapter implements CompletedVideoDeli
             return null;
         }
         $segments = [];
-        foreach ($published->segments as $segment) {
+        foreach ($published->listedSegments(complete: true) as $segment) {
             $segments[$segment->ordinal] = ['duration' => $segment->duration / $published->timescale,
                 'url' => $this->url($jobId, $generation, 'tracks/' . $track->value . '/segment.m4s', $expiresAt, $party, ['index' => $segment->ordinal])];
         }
