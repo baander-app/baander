@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Download\Infrastructure\Doctrine;
 
 use App\Download\Domain\Model\CancellationReason;
+use App\Download\Domain\Model\DownloadGroup;
 use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\DownloadSelection;
 use App\Download\Domain\Model\DownloadState;
@@ -26,6 +27,7 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
@@ -88,18 +90,47 @@ final readonly class OfflineDownloadRepository implements OfflineDownloadReposit
         return $row === null ? null : self::hydrate($row);
     }
 
-    public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null): array
+    public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null, ?DownloadGroup $group = null, ?int $limit = null, ?Uuid $after = null): array
     {
-        $query = $this->entityManager->createQuery(
-            'SELECT d FROM ' . self::ENTITY . ' d WHERE d.userId = :user'
-            . ($devicePublicId === null ? '' : ' AND d.devicePublicId = :device')
-            . ' ORDER BY d.createdAt DESC, d.id DESC',
-        )->setParameter('user', $userId->toString());
-        if ($devicePublicId !== null) {
-            $query->setParameter('device', $devicePublicId->toString());
+        $query = $this->ownedBy($userId, $devicePublicId, $group)->select('d')->orderBy('d.id', 'DESC')->setMaxResults($limit);
+        if ($after !== null) {
+            $query->andWhere('d.id < :after')->setParameter('after', $after->toString());
         }
 
-        return array_map(self::hydrate(...), $query->getArrayResult());
+        return array_map(self::hydrate(...), $query->getQuery()->getArrayResult());
+    }
+
+    public function countUndelivered(Uuid $userId, ?PublicId $devicePublicId = null): int
+    {
+        return (int) $this->ownedBy($userId, $devicePublicId, DownloadGroup::Undelivered)->select('COUNT(d.id)')->getQuery()->getSingleScalarResult();
+    }
+
+    /** @return list<string> */
+    private static function keptStates(): array
+    {
+        $kept = array_filter(DownloadState::cases(), static fn (DownloadState $state): bool => $state->isActive() || $state->holdsFile());
+
+        return array_column($kept, 'value');
+    }
+
+    private function ownedBy(Uuid $userId, ?PublicId $devicePublicId, ?DownloadGroup $group): QueryBuilder
+    {
+        $query = $this->entityManager->createQueryBuilder()->from(self::ENTITY, 'd')
+            ->where('d.userId = :user')->setParameter('user', $userId->toString());
+        if ($devicePublicId !== null) {
+            $query->andWhere('d.devicePublicId = :device')->setParameter('device', $devicePublicId->toString());
+        }
+
+        return match ($group) {
+            null => $query,
+            DownloadGroup::Kept => $query->andWhere('d.state IN (:kept)')->setParameter('kept', self::keptStates()),
+            DownloadGroup::Undelivered => $query
+                ->andWhere('d.state = :failed OR (d.state = :cancelled AND d.reason <> :member) OR (d.state = :released AND d.fetchedAt IS NULL)')
+                ->setParameter('failed', DownloadState::Failed->value)
+                ->setParameter('cancelled', DownloadState::Cancelled->value)
+                ->setParameter('member', CancellationReason::Member->value)
+                ->setParameter('released', DownloadState::Released->value),
+        };
     }
 
     public function findPageForAdmin(int $limit, ?Uuid $after = null): array

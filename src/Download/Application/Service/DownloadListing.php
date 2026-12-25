@@ -6,11 +6,14 @@ namespace App\Download\Application\Service;
 
 use App\Catalog\Application\Dto\VideoTitle;
 use App\Catalog\Application\Port\VideoTitleReadInterface;
+use App\Download\Application\DTO\DownloadPage;
 use App\Download\Application\DTO\DownloadView;
+use App\Download\Domain\Model\DownloadGroup;
 use App\Download\Domain\Model\DownloadState;
 use App\Download\Domain\Model\OfflineDownload;
 use App\Download\Domain\Repository\OfflineDownloadRepositoryInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
@@ -21,6 +24,9 @@ use App\Shared\Domain\Model\Uuid;
  */
 final readonly class DownloadListing
 {
+    public const array GROUPS = [DownloadGroup::Kept->value, DownloadGroup::Undelivered->value];
+    public const int MAXIMUM_LIMIT = 100;
+
     public function __construct(
         private OfflineDownloadRepositoryInterface $downloads,
         private VideoTitleReadInterface $titles,
@@ -32,11 +38,31 @@ final readonly class DownloadListing
     /**
      * The member's downloads, newest first, to one device or to all of them.
      *
-     * @return list<DownloadView>
+     * @param ?string $group one of GROUPS, or null for every download, ended ones included
+     * @param ?int $limit the length of a page, or null for the whole list
+     *
+     * @throws InvalidInputException when the cursor names none of the member's downloads
      */
-    public function list(Uuid $member, ?PublicId $device = null): array
+    public function list(Uuid $member, ?PublicId $device = null, ?string $group = null, ?int $limit = null, ?PublicId $cursor = null): DownloadPage
     {
-        return $this->views($member, $this->downloads->findOwnedBy($member, $device));
+        $after = $cursor === null ? null : $this->downloads->findByPublicId($cursor);
+        if ($cursor !== null && $after?->getUserId()->equals($member) !== true) {
+            throw new InvalidInputException('The cursor names no download. Start again from the first page.');
+        }
+        $found = $this->downloads->findOwnedBy(
+            $member,
+            $device,
+            $group === null ? null : DownloadGroup::from($group),
+            $limit === null ? null : $limit + 1,
+            $after?->getId(),
+        );
+        $page = array_slice($found, 0, $limit);
+
+        return new DownloadPage(
+            $this->views($member, $page),
+            count($found) > count($page) ? array_last($page)?->getPublicId() : null,
+            $this->downloads->countUndelivered($member, $device),
+        );
     }
 
     /** Null for another member's download or none. */

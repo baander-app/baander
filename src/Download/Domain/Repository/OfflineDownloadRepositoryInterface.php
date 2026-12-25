@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Download\Domain\Repository;
 
 use App\Download\Domain\Model\CancellationReason;
+use App\Download\Domain\Model\DownloadGroup;
 use App\Download\Domain\Model\DownloadLease;
 use App\Download\Domain\Model\EncoderPin;
 use App\Download\Domain\Model\EstimateResult;
@@ -33,11 +34,17 @@ interface OfflineDownloadRepositoryInterface
     public function findByRequestId(Uuid $userId, string $requestId): ?OfflineDownload;
 
     /**
-     * The member's downloads, newest first, to one device or to all of them.
+     * The member's downloads, newest first, to one device or to all of them. The IDs are UUIDv7, so
+     * their order is the order of creation.
      *
+     * @param ?DownloadGroup $group null for every download, in whichever state
+     * @param ?Uuid $after the last download of the page before
      * @return list<OfflineDownload>
      */
-    public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null): array;
+    public function findOwnedBy(Uuid $userId, ?PublicId $devicePublicId = null, ?DownloadGroup $group = null, ?int $limit = null, ?Uuid $after = null): array;
+
+    /** How many of the member's downloads, to one device or to all of them, are in DownloadGroup::Undelivered. */
+    public function countUndelivered(Uuid $userId, ?PublicId $devicePublicId = null): int;
 
     /**
      * Every member's downloads, newest first, as administrators list them. The IDs are UUIDv7, so

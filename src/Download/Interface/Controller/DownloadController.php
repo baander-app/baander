@@ -25,6 +25,7 @@ use App\Download\Interface\Resource\DownloadResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Interface\Request\QueryParameters;
 use InvalidArgumentException;
 use LogicException;
 use OpenApi\Spec as OA;
@@ -115,7 +116,7 @@ final readonly class DownloadController
     #[OA\Operation\Get(
         path: '/api/downloads',
         summary: 'List the caller\'s downloads',
-        description: 'Answers the caller\'s downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.',
+        description: 'Answers the caller\'s downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.',
         parameters: [
             new OA\Parameter(
                 name: 'device',
@@ -124,27 +125,72 @@ final readonly class DownloadController
                 required: false,
                 schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
             ),
+            new OA\Parameter(
+                name: 'list',
+                in: 'query',
+                description: '`kept` for the downloads the server prepares or keeps a file for: queued, preparing, paused, ready and fetched ones. `undelivered` for those that ended without a device having the file: failed, cancelled by anyone but the caller, or released before a device fetched them. Every download when absent',
+                required: false,
+                schema: new OA\Schema(type: 'string', enum: DownloadListing::GROUPS),
+            ),
+            new OA\Parameter(
+                name: 'limit',
+                in: 'query',
+                description: 'Downloads per page; the whole list when absent',
+                required: false,
+                schema: new OA\Schema(type: 'integer', minimum: 1, maximum: DownloadListing::MAXIMUM_LIMIT),
+            ),
+            new OA\Parameter(
+                name: 'cursor',
+                in: 'query',
+                description: 'The `nextCursor` of the page before: the public ID of its last download',
+                required: false,
+                schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
+            ),
         ],
         responses: [
             new OA\Response(
                 response: '200',
                 description: 'The downloads',
-                content: new OA\MediaType\Json(schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(type: 'array', items: new OA\Schema(ref: DownloadResource::class))], required: ['data'])),
+                content: new OA\MediaType\Json(schema: new OA\Schema(
+                    type: 'object',
+                    properties: [
+                        'data' => new OA\Schema(type: 'array', items: new OA\Schema(ref: DownloadResource::class)),
+                        'meta' => new OA\Schema(
+                            type: 'object',
+                            properties: [
+                                'nextCursor' => new OA\Schema(
+                                    description: 'Continues the list; null on the last page and for a whole list',
+                                    type: 'string',
+                                    nullable: true,
+                                    minLength: PublicId::LENGTH,
+                                    maxLength: PublicId::LENGTH,
+                                    pattern: PublicId::SCHEMA_PATTERN,
+                                ),
+                                'undelivered' => new OA\Schema(description: 'How many downloads `list=undelivered` has for the same device, whichever list this is', type: 'integer', minimum: 0),
+                            ],
+                            required: ['nextCursor', 'undelivered'],
+                        ),
+                    ],
+                    required: ['data', 'meta'],
+                )),
             ),
-            new OA\Response(response: '400', description: '`device` is not a public ID', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '400', description: 'A parameter is not of its form', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(response: '401', description: 'Not authenticated', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
+            new OA\Response(response: '422', description: '`cursor` names none of the caller\'s downloads; they may have forgotten its device since', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
         ],
     )]
     #[Route('/api/downloads', name: 'download_list', methods: ['GET'])]
     public function list(Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
     {
-        $device = $request->query->all()['device'] ?? null;
-        if ($device !== null && (!is_string($device) || preg_match(PublicId::REGEX, $device) !== 1)) {
-            return $this->errorResponse($this->trans('errors.invalid_public_id'));
-        }
-        $downloads = $this->listing->list(Uuid::fromString($user->getId()), $device === null ? null : PublicId::fromString($device));
+        $page = $this->listing->list(
+            Uuid::fromString($user->getId()),
+            QueryParameters::optionalPublicId($request->query, 'device'),
+            QueryParameters::optionalChoice($request->query, 'list', DownloadListing::GROUPS),
+            $request->query->has('limit') ? QueryParameters::integer($request->query, 'limit', DownloadListing::MAXIMUM_LIMIT, 1, DownloadListing::MAXIMUM_LIMIT) : null,
+            QueryParameters::optionalPublicId($request->query, 'cursor'),
+        );
 
-        return $this->own(DownloadResource::collection($downloads));
+        return $this->own(DownloadResource::collection($page->downloads), meta: ['nextCursor' => $page->nextCursor?->toString(), 'undelivered' => $page->undelivered]);
     }
 
     #[OA\Operation\Get(

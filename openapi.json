@@ -16384,13 +16384,49 @@
                     "Downloads"
                 ],
                 "summary": "List the caller's downloads",
-                "description": "Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.",
+                "description": "Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.",
                 "operationId": "get_download_list",
                 "parameters": [
                     {
                         "name": "device",
                         "in": "query",
                         "description": "Public ID of one of the caller's devices, to list only its downloads",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "list",
+                        "in": "query",
+                        "description": "`kept` for the downloads the server prepares or keeps a file for: queued, preparing, paused, ready and fetched ones. `undelivered` for those that ended without a device having the file: failed, cancelled by anyone but the caller, or released before a device fetched them. Every download when absent",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kept",
+                                "undelivered"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Downloads per page; the whole list when absent",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `nextCursor` of the page before: the public ID of its last download",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -16413,17 +16449,40 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/DownloadResource"
                                             }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "nextCursor": {
+                                                    "type": "string",
+                                                    "description": "Continues the list; null on the last page and for a whole list",
+                                                    "nullable": true,
+                                                    "minLength": 21,
+                                                    "maxLength": 21,
+                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                                },
+                                                "undelivered": {
+                                                    "type": "integer",
+                                                    "description": "How many downloads `list=undelivered` has for the same device, whichever list this is",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "nextCursor",
+                                                "undelivered"
+                                            ]
                                         }
                                     },
                                     "required": [
-                                        "data"
+                                        "data",
+                                        "meta"
                                     ]
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "`device` is not a public ID",
+                        "description": "A parameter is not of its form",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16434,6 +16493,16 @@
                     },
                     "401": {
                         "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "`cursor` names none of the caller's downloads; they may have forgotten its device since",
                         "content": {
                             "application/json": {
                                 "schema": {

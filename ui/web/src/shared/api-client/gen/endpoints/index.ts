@@ -12588,10 +12588,50 @@ export type GetDownloadListParams = {
    * @pattern ^[0-9a-zA-Z_-]{21}$
    */
   device?: string;
+  /** `kept` for the downloads the server prepares or keeps a file for: queued, preparing, paused, ready and fetched ones. `undelivered` for those that ended without a device having the file: failed, cancelled by anyone but the caller, or released before a device fetched them. Every download when absent */
+  list?: GetDownloadListList;
+  /**
+   * Downloads per page; the whole list when absent
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * The `nextCursor` of the page before: the public ID of its last download
+   * @minLength 21
+   * @maxLength 21
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  cursor?: string;
+};
+
+export type GetDownloadListList = typeof GetDownloadListList[keyof typeof GetDownloadListList];
+
+
+export const GetDownloadListList = {
+  kept: 'kept',
+  undelivered: 'undelivered',
+} as const;
+
+export type GetDownloadList200Meta = {
+  /**
+     * Continues the list; null on the last page and for a whole list
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  nextCursor: string | null;
+  /**
+     * How many downloads `list=undelivered` has for the same device, whichever list this is
+     * @minimum 0
+     */
+  undelivered: number;
 };
 
 export type GetDownloadList200 = {
   data: DownloadResource[];
+  meta: GetDownloadList200Meta;
 };
 
 export type GetDownloadShow200 = {
@@ -35469,7 +35509,7 @@ export const getGetDownloadListUrl = (params?: GetDownloadListParams,) => {
 }
 
 /**
- * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.
  * @summary List the caller's downloads
  */
 export const getDownloadList = async (params?: GetDownloadListParams, options?: Parameters<typeof customInstance>[1]): Promise<GetDownloadList200> => {
@@ -35517,7 +35557,7 @@ export type GetDownloadListQueryError = ErrorType<ApiError>
 
 
 /**
- * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.
  * @summary List the caller's downloads
  */
 export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
@@ -35531,7 +35571,7 @@ export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownload
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.
  * @summary List the caller's downloads
  */
 export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
@@ -35545,7 +35585,7 @@ export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownload
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.
  * @summary List the caller's downloads
  */
 export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(
@@ -35553,7 +35593,7 @@ export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownload
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Ended downloads stay listed.
+ * Answers the caller's downloads, newest first, each as it stands, to one device or to all of them. Without `list`, ended downloads stay listed.
  * @summary List the caller's downloads
  */
 export function useGetDownloadList<TData = Awaited<ReturnType<typeof getDownloadList>>, TError = ErrorType<ApiError>>(

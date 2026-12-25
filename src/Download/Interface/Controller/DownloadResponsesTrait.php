@@ -36,9 +36,13 @@ trait DownloadResponsesTrait
      * What only its member may keep, and nobody stores.
      *
      * @param array<array-key, mixed> $data
+     * @param ?array<string, mixed> $meta
      */
-    private function own(array $data, int $status = Response::HTTP_OK, ?string $location = null): JsonResponse
+    private function own(array $data, int $status = Response::HTTP_OK, ?string $location = null, ?array $meta = null): JsonResponse
     {
-        return $this->json(['data' => $data], $status, ['Cache-Control' => 'private, no-store', ...($location === null ? [] : ['Location' => $location])]);
+        $body = ['data' => $data, ...($meta === null ? [] : ['meta' => $meta])];
+        $headers = ['Cache-Control' => 'private, no-store', ...($location === null ? [] : ['Location' => $location])];
+
+        return $this->json($body, $status, $headers);
     }
 }
