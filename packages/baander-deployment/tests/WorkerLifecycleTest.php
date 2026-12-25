@@ -136,7 +136,7 @@ final class WorkerLifecycleTest extends TestCase
         self::assertEquals($configuration->mediaMounts, $manifest['mediaMounts']);
         self::assertSame(['state' => 'ready'], $lifecycle->invoke($record, 'status'));
         $operators = array_filter($runner->calls, static fn(array $call): bool => in_array('worker-controller', $call['arguments'], true) || ($call['arguments'][3] ?? null) === 'create');
-        self::assertGreaterThanOrEqual(3, count($operators));
+        self::assertCount(2, $operators);
         foreach ($operators as $call) {
             foreach (['--memory', '--memory-swap', '--pids-limit', '--cpus', '--cpuset-cpus', '--cpu-shares'] as $limit) {
                 self::assertNotContains($limit, $call['arguments']);

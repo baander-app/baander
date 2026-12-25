@@ -315,7 +315,7 @@ final class RunReport
                 $operatorAudits[$phase] = ['complete' => false, 'errors' => ['Operator measurement boundary or receipts are missing.']];
             } else {
                 $required = $phase === 'shutdown' ? ['status' => 1, 'recover' => 1]
-                    : ($declaration['scenario'] === 'cold-startup' ? ['prepare' => 1, 'ipc-initialize' => 1, 'create' => 1, 'start' => 1, 'readiness' => 1] : ['readiness' => 2]);
+                    : ($declaration['scenario'] === 'cold-startup' ? ['prepare' => 1, 'create' => 1, 'start' => 1, 'readiness' => 1] : ['readiness' => 2]);
                 $operatorAudits[$phase] = self::operatorAudit($input['receipts'], $input['context'], $required, (float) $input['from'], (float) $input['until']);
                 if (($input['context']['namespace'] ?? null) !== ($declaration['workerNamespace'] ?? null)
                     || ($input['context']['operatorImage'] ?? null) !== ($declaration['operatorImageId'] ?? null)
@@ -450,8 +450,7 @@ final class RunReport
             }
             $nonces[$nonce] = true;
             $counts[$action] = ($counts[$action] ?? 0) + 1;
-            $image = isset($context['actionImages']) ? ($context['actionImages'][$action] ?? null)
-                : ($action === 'ipc-initialize' ? ($context['workerImage'] ?? null) : ($context['operatorImage'] ?? null));
+            $image = isset($context['actionImages']) ? ($context['actionImages'][$action] ?? null) : ($context['operatorImage'] ?? null);
             if (($receipt['namespace'] ?? null) !== $context['namespace'] || ($receipt['bootId'] ?? null) !== $context['bootId']
                 || !is_string($image) || ($receipt['imageId'] ?? null) !== $image
                 || !is_string($receipt['containerId'] ?? null) || preg_match('/^[a-f0-9]{64}$/D', $receipt['containerId']) !== 1) {

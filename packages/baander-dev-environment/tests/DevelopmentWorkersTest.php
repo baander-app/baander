@@ -750,9 +750,9 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             'STREAM_URL_HMAC_SECRET' => 'instance-stream-secret',
         ];
     }
-    private function preparationRunner(bool $reject = false, bool $failInitialization = false): WorkerCommandExecutor
+    private function preparationRunner(bool $reject = false, bool $failTag = false): WorkerCommandExecutor
     {
-        return $this->runner(static function (array $arguments) use ($reject, $failInitialization): string|ProcessResult {
+        return $this->runner(static function (array $arguments) use ($reject, $failTag): string|ProcessResult {
             if (in_array('info', $arguments, true)) {
                 return '{"ID":"daemon","NCPU":2,"MemTotal":17179869184,"SecurityOptions":["name=seccomp,profile=builtin","name=cgroupns"]}';
             }
@@ -762,8 +762,8 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             if ($reject && in_array('-i', $arguments, true)) {
                 return new ProcessResult(1, null, false, false, '', 'validator rejected worker-parser-test', 0);
             }
-            if ($failInitialization && in_array('CHOWN', $arguments, true)) {
-                return new ProcessResult(1, null, false, false, '', 'IPC initialization failed', 0);
+            if ($failTag && in_array('tag', $arguments, true)) {
+                return new ProcessResult(1, null, false, false, '', 'image tag failed', 0);
             }
             if (in_array('volume', $arguments, true) && in_array('create', $arguments, true)) {
                 return $arguments[array_key_last($arguments)];
@@ -777,7 +777,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         });
     }
 
-    public function testAdoptedReadonlySourceIsPreservedAndIpcIsPrivate(): void
+    public function testAdoptedReadonlySourceIsPreservedAndIpcVolumeStaysInMemory(): void
     {
         mkdir($this->root . '/library');
         AtomicFile::writeJson($this->store->directory('persistent') . '/env.json', $this->environment());
@@ -803,14 +803,11 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             ],
             $source,
         );
-        $initialization = array_find($runner->calls, static fn(array $call): bool => in_array('--cap-add', $call['arguments'], true));
-        self::assertContains('CHOWN', $initialization['arguments']);
-        self::assertContains('--read-only', $initialization['arguments']);
-        self::assertContains(
-            'type=volume,src=' . $manifest['ipcVolume'] . ',dst=/run/baander-worker,volume-nocopy',
-            $initialization['arguments'],
+        $volume = array_find($runner->calls, static fn(array $call): bool => in_array($manifest['ipcVolume'], $call['arguments'], true));
+        self::assertSame(
+            ['--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=16m', $manifest['ipcVolume']],
+            array_slice($volume['arguments'], -7),
         );
-        self::assertStringContainsString('chmod($directory, 0700)', end($initialization['arguments']));
         self::assertTrue(array_any(
             $runner->calls,
             fn(array $call): bool => in_array(
@@ -900,15 +897,15 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         self::assertSame([], glob($this->root . '/resource-*.json'));
     }
 
-    private function failIpcPreparation(): void
+    private function failPreparationAfterIpcVolume(): void
     {
         AtomicFile::writeJson($this->store->directory('persistent') . '/env.json', $this->environment());
         try {
-            new WorkerDeployment($this->store, $this->preparationRunner(failInitialization: true))->prepare($this->instance, $this->release);
-            self::fail('IPC initialization failure was ignored.');
+            new WorkerDeployment($this->store, $this->preparationRunner(failTag: true))->prepare($this->instance, $this->release);
+            self::fail('The failed image tag was ignored.');
         } catch (CommandFailure $error) {
             self::assertNotNull($error->result);
-            self::assertStringContainsString('IPC initialization failed', $error->result->stderr);
+            self::assertStringContainsString('image tag failed', $error->result->stderr);
         }
     }
 
@@ -930,7 +927,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
 
     public function testFailedPreparationRetiresWithoutInvokingAnUnadmittedOperator(): void
     {
-        $this->failIpcPreparation();
+        $this->failPreparationAfterIpcVolume();
         $directory = $this->instance['workers']['directory'];
         self::assertFileExists($directory . '/manifest.json');
         self::assertFileExists($directory . '/credentials.json');
@@ -946,7 +943,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
 
     public function testPreparingCleanupPreservesVolumeWhoseOwnershipChanged(): void
     {
-        $this->failIpcPreparation();
+        $this->failPreparationAfterIpcVolume();
         $volume = $this->volumeCleanupFixture('different-owner');
         $workers = $this->lifecycle(static fn(): array => throw new WorkflowError('Unadmitted operator was invoked.'), $this->runner(static fn(array $arguments): string => in_array('info', $arguments, true) ? '{"ID":"daemon"}' : ''));
         try {
@@ -962,7 +959,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
 
     public function testPreparingCleanupRefusesUnexpectedWorkerContainers(): void
     {
-        $this->failIpcPreparation();
+        $this->failPreparationAfterIpcVolume();
         $runner = $this->runner(static fn(array $arguments): string => in_array('info', $arguments, true) ? '{"ID":"daemon"}' : 'unexpected-worker');
         try {
             $this->lifecycle(static fn(): array => throw new WorkflowError('Unadmitted operator was invoked.'), $runner)->retire($this->instance);
@@ -976,7 +973,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
 
     public function testChangedPreparingInputsCannotAuthorizeCleanup(): void
     {
-        $this->failIpcPreparation();
+        $this->failPreparationAfterIpcVolume();
         $path = $this->instance['workers']['directory'] . '/manifest.json';
         AtomicFile::writeJson($path, ['bootId' => 'another-boot']);
         $runner = $this->runner(static fn(): string => throw new WorkflowError('Cleanup must not reach Docker.'));

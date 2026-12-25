@@ -453,7 +453,7 @@ CODE;
             AtomicFile::writeJson($directory . '/contract.json', $contract->toArray());
             $receipt['operatorBoundary'] = $this->operatorInventory();
             $receipt['helperBoundary'] = $this->operatorInventory(true);
-            $receipt['operatorRequiredActions'] = ['prepare' => 1, 'ipc-initialize' => 1, 'create' => 1, 'start' => 1, 'readiness' => 1];
+            $receipt['operatorRequiredActions'] = ['prepare' => 1, 'create' => 1, 'start' => 1, 'readiness' => 1];
             $receipt['nativeBefore'] = $this->verifyImageWrappers($state, $directory);
             $this->preset()->start(Configuration::fromArray($state['effectiveDeployment']));
             $observer->update($this->roles(), 'measured');

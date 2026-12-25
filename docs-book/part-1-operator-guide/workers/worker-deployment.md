@@ -1,20 +1,22 @@
 # Worker Deployment
 
 Baander runs background work in a fixed pair of control and execution containers
-provisioned from the host by `bin/worker-deployment.php`. This page defines how
+provisioned from the host by the worker controller, `bin/worker-deployment.php`,
+which runs in the operator image. This page defines how
 the worker pair functions, the version 9 host manifest and credentials format,
 and the host commands that create, start, inspect and recover the pair. Read
 [Background Work](background-work.md) for queue flow, observation and recovery
-procedures. The complete-stack controller, `php scripts/deploy-preset.php`,
+procedures. The complete-stack controller, `deploy/preset/deploy.sh`,
 uses this worker lifecycle for every capability and size; its `render`, `start`,
 `status` and `stop` actions manage the surrounding services too (see
 [Deployment capability and size](../configuration/deployment-profiles.md#deployment-capability-and-size)).
 
 ## How workers function
 
-Run `bin/worker-deployment.php` from a trusted host checkout with Composer dependencies,
-PHP 8.5 with extensions `posix` and `pdo_pgsql`, and an absolute Docker executable connected
-to a local Unix socket. The application container receives no Docker authority.
+Run the controller from the operator image on a trusted host whose Docker daemon listens on
+a local Unix socket, as [Operating the workers](#operating-the-workers) shows. The operator
+image holds PHP, the extensions the controller needs and the Docker client. The application
+container receives no Docker authority.
 Provision the migrated database, Redis and a private Docker network first; use a
 locally available immutable image ID. The version 9 recipe admits a fixed pair
 of control and execution containers without CPU, memory or PID limits and without
@@ -49,21 +51,18 @@ launches to 600, and each PHP media child raises its own score to 600; see
 
 ## Building the worker image
 
-Build the worker image with the same layout-aware builder used in
-[Installation](../getting-started/installation.md#3-build-the-images).
-Run on the host after installing its standalone tooling dependencies:
+`deploy/preset/deploy.sh build` builds the worker image and the operator image of one
+revision, as [Installation](../getting-started/installation.md#2-build-the-images)
+describes. Print the immutable ID of the worker image for the manifest's `imageId`:
 
 ```bash
-php scripts/build-application.php --target worker --tag baander-worker:local --compose-env .env.worker-image.local
-. "$(pwd)/.env.worker-image.local"
-export APP_HOME
+docker image inspect --format '{{.Id}}' baander-worker:local
 ```
 
-The generated file contains `BAANDER_APPLICATION_IMAGE` and `APP_HOME`, without
-application credentials. Put that immutable image ID in the manifest's `imageId`;
-keep the corresponding `APP_HOME` exported for each controller invocation. The
-controller rejects an unset `APP_HOME`. The storage targets below illustrate the
-current `/var/www/html` image layout; align them with the selected image's layout.
+Use the operator image of the same revision: the controller rejects a manifest whose
+storage targets do not match its own application layout. The storage targets below
+illustrate the current `/var/www/html` image layout; align them with the selected
+image's layout.
 
 ## Manifest format
 
@@ -79,7 +78,7 @@ these fields, with JSON integers for `version` and `scheduledConsoleMiB`:
   "daemonId": "replace-with-docker-info-ID",
   "imageId": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "network": "baander-workers",
-  "dockerBinary": "/usr/bin/docker",
+  "dockerBinary": "/usr/local/bin/docker",
   "dockerEndpoint": "unix:///var/run/docker.sock",
   "scheduledConsoleMiB": 320,
   "deploymentProfile": {
@@ -121,6 +120,8 @@ these fields, with JSON integers for `version` and `scheduledConsoleMiB`:
 
 Replace the daemon/image examples with `docker info --format '{{.ID}}'` and the
 local image's `docker image inspect --format '{{.Id}}'` values on the same endpoint.
+`dockerBinary` and `dockerEndpoint` name the Docker client and the socket as the
+controller sees them, inside the operator container.
 Generate a fresh 32-character lowercase hexadecimal boot ID for each deployment
 attempt. Scheduled console execution is disabled at `0` and enabled by a value of
 at least the profile's PHP heap plus 64 MiB, 320 at the default 256 MiB heap; the
@@ -205,9 +206,10 @@ The media workload follows `deploymentProfile`. Print it with
 by hand. Its `hardware` entry is `null` for software encoding or names the hardware
 encoder; see [Hardware acceleration](../media/hardware-acceleration.md#hardware-acceleration).
 `deviceGroup` is the numeric group the execution container joins to open that
-encoder's device. Leave it `null` and `bin/worker-deployment.php` reads the group that
-owns the device node on the host where it runs; set it when a different group opens
-the device. The controller refuses a `deviceGroup` without a device, and a device
+encoder's device. Leave it `null` and the controller reads the group that owns the
+device node, which its container must then see through one more option,
+`--mount type=bind,src=/dev/dri,dst=/dev/dri,readonly`; set it when a different group
+opens the device. The controller refuses a `deviceGroup` without a device, and a device
 whose group it cannot read. Execution then receives the device at
 the same path with that group; control receives neither. An `nvenc` encoder takes no
 device or group and receives the host's NVIDIA GPUs through the NVIDIA container
@@ -218,19 +220,27 @@ arbitrary commands, environment fields and secret paths are rejected.
 ### IPC and media volumes
 
 Provision the named media and IPC volumes before creation, with the local Docker
-volume driver and no driver options. The IPC volume is private to the pair and
-mounted at `/run/baander-worker`; do not share it with another boot or web. Before
-`create`, set the IPC volume root owner and group to the runtime UID/GID of the
-selected worker image, with mode `0700`. Docker creates a new volume root owned
-by root, and the admitted mount uses `volume-nocopy`; an unprepared root prevents
-the worker from creating its private boot directory. Read the image's runtime
-identity rather than assuming a numeric UID/GID. Runtime creates boot directories
+volume driver. Media volumes take no driver options. The IPC volume must be stored in
+memory and limited to 16 MB, with exactly these options:
+
+```bash
+docker volume create --opt type=tmpfs --opt device=tmpfs --opt o=size=16m baander-worker-ipc
+```
+
+The controller refuses any other IPC volume after it has created the control
+container; [Workers removed outside Baander](background-work.md#workers-removed-outside-baander)
+describes how to clear that boot. The IPC volume is private to the pair and mounted at
+`/run/baander-worker`; do not share it with another boot or web. It is empty whenever no
+container uses it, so it needs no preparation. Runtime creates the boot directory
 with mode `0700` and the native socket with mode `0600`.
 
 `sourceMountPolicy` is required. Use `production` for the named-volume recipe
 shown here. `local-development` also admits canonical, read-only host bind sources
 for the development dispatcher. Bind sources must be visible to the Docker daemon
 and readable under the host's SELinux policy; admission does not relabel paths.
+The controller also checks that each one is a directory, so add it to the
+[shell function](#operating-the-workers) that runs the controller, as a read-only
+`--mount` at its own path.
 Derived storage remains named-volume storage under either policy.
 
 Source volumes are read-only in worker; derived volumes are writable. The
@@ -316,15 +326,31 @@ or Redis durability.
 
 ## Operating the workers
 
-Apply an external deadline to every action. DBAL does not enforce a hard connection
-deadline through `connect_timeout`; that query option is rejected here.
+Define a shell function that runs the controller in the operator image as your own
+user, who must own the credentials file. It mounts the Docker socket and the directory
+that holds the manifest and the credentials, here `/etc/baander`, and uses the host's
+network, so that the controller URL is resolved as on the host:
 
 ```bash
-php bin/worker-deployment.php --help
-timeout --kill-after=5s 60s php bin/worker-deployment.php create /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
-timeout --kill-after=5s 60s php bin/worker-deployment.php start /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
-timeout --kill-after=5s 60s php bin/worker-deployment.php status /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
-timeout --kill-after=5s 60s php bin/worker-deployment.php readiness /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
+worker_deployment() {
+    timeout --kill-after=5s 60s docker run --rm --init --network host \
+        --user "$(id -u):$(id -g)" --group-add "$(stat -Lc %g /var/run/docker.sock)" \
+        --security-opt no-new-privileges --security-opt label=disable \
+        --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
+        --mount type=bind,src=/etc/baander,dst=/etc/baander,readonly \
+        baander-operator:local "$@"
+}
+```
+
+The function applies an external deadline to every action. DBAL does not enforce a hard
+connection deadline through `connect_timeout`; that query option is rejected here.
+
+```bash
+worker_deployment --help
+worker_deployment create /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
+worker_deployment start /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
+worker_deployment status /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
+worker_deployment readiness /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
 ```
 
 The host actions are `create`, `reconcile-create`, `start`, `status`, `readiness`,

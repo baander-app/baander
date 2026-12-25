@@ -84,7 +84,7 @@ final class QualificationRunReportTest extends TestCase
         $receipts = [];
         foreach ($actions as $index => $action) {
             $receipts[] = ['version' => 1, 'action' => $action, 'namespace' => 'fixture', 'bootId' => 'boot', 'nonce' => str_pad(dechex($index + 1), 32, '0', STR_PAD_LEFT),
-                'containerId' => str_repeat('a', 64), 'imageId' => $action === 'ipc-initialize' ? $context['workerImage'] : $context['operatorImage'],
+                'containerId' => str_repeat('a', 64), 'imageId' => $context['operatorImage'],
                 'status' => 'complete', 'startedMonotonic' => $from + 0.1, 'finishedMonotonic' => $from + 0.2, 'errors' => [],
                 'cgroup' => ['memoryMaxBytes' => 'max', 'memoryPeakBytes' => 300, 'swapPeakBytes' => 0, 'swapMaxBytes' => 'max', 'pidsCurrent' => 1, 'pidsPeak' => null,
                     'identity' => '1:' . $index, 'path' => '/', 'memoryEvents' => ['oom' => 0, 'oom_kill' => 0]],
@@ -98,7 +98,7 @@ final class QualificationRunReportTest extends TestCase
         $contract = $this->contract('cold-startup', 0);
         $this->samples();
         $evidence = $this->evidence($contract);
-        $evidence['operatorMeasurements']['workload'] = $this->operatorInput(['prepare', 'ipc-initialize', 'create', 'start', 'readiness'], 100, 1900);
+        $evidence['operatorMeasurements']['workload'] = $this->operatorInput(['prepare', 'create', 'start', 'readiness'], 100, 1900);
         unset($evidence['helperMeasurements']);
         self::assertContains('Startup helper measurement is incomplete or failed.', RunReport::evaluate($contract, $this->path, $evidence)['failures']);
         $evidence['helperMeasurements'] = $this->helperInput($contract);

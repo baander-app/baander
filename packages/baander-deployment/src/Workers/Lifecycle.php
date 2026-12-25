@@ -165,41 +165,13 @@ CODE;
         // The IPC store is per-boot ephemeral by design - heartbeats, samples, one socket, a
         // ledger - so it lives on a tmpfs-backed volume: shared by both units, bounded at 16 MB,
         // and never written to the host disk. Media and log volumes above hold real data and stay.
+        // Docker mounts it empty, root-owned with mode 1777, for the first container that uses it;
+        // each boot keeps its files in a directory of its own with mode 0700.
         new ResourceLedger($directory . '/ipc-resources.json', $docker, $this->environment)->create(
             ResourceKind::Volume,
             $ipc,
             [...$configuration->labelArguments(), '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=16m'],
         );
-        $measurement = $this->operatorMeasurement($record, 'ipc-initialize', $configuration->workerImage);
-        $initializeIpc = <<<'CODE'
-$directory = '/run/baander-worker';
-$user = posix_getpwnam('www-data');
-if ($user === false || !chmod($directory, 0700)
-    || !chgrp($directory, $user['gid']) || !chown($directory, $user['uid'])) { exit(1); }
-CODE;
-        $initializeIpc = $measurement['bootstrap'] . "\n" . $initializeIpc;
-        DisposableContainer::run($docker, $directory . '/ipc-initialize-resources.json', [
-            '--network',
-            'none',
-            '--cgroupns',
-            'private',
-            '--read-only',
-            '--user',
-            '0',
-            '--cap-drop',
-            'ALL',
-            '--cap-add',
-            'CHOWN',
-            '--security-opt',
-            'no-new-privileges',
-            '--mount',
-            'type=volume,src=' . $ipc . ',dst=/run/baander-worker,volume-nocopy',
-            '--entrypoint',
-            'php',
-            $configuration->workerImage,
-            '-r',
-            $initializeIpc,
-        ], $this->environment, $cleanupSeconds, onCompletion: $measurement['onCompletion']);
         $docker->run([
             'image',
             'tag',
@@ -700,32 +672,23 @@ CODE;
     /** @param array<string,mixed> $record */
     private function cleanupIpc(array $record): void
     {
-        $deadline = hrtime(true) / 1e9 + ($record['cleanup_budget'] ?? 120.0);
-        foreach (['ipc-initialize-resources.json', 'ipc-resources.json'] as $name) {
-            $path = $record['directory'] . '/' . $name;
-            PrivateDirectory::assertNoSymlinks($path);
-            if (!file_exists($path)) {
-                continue;
+        $path = $record['directory'] . '/ipc-resources.json';
+        PrivateDirectory::assertNoSymlinks($path);
+        if (!file_exists($path)) {
+            return;
+        }
+        $receipt = AtomicFile::readJson($path);
+        if (!self::sameTarget($receipt['target'] ?? [], $record['target'])) {
+            throw new \RuntimeException('Worker IPC ownership differs from the saved Docker target.');
+        }
+        foreach ($receipt['resources'] as $resource) {
+            if ($resource['kind'] !== 'volume' || $resource['name'] !== $record['ipc_volume']) {
+                throw new \RuntimeException('Worker IPC receipt includes unrelated resources; preserve it for investigation.');
             }
-            $receipt = AtomicFile::readJson($path);
-            if (!self::sameTarget($receipt['target'] ?? [], $record['target'])) {
-                throw new \RuntimeException('Worker IPC ownership differs from the saved Docker target.');
-            }
-            if ($name === 'ipc-resources.json') {
-                foreach ($receipt['resources'] as $resource) {
-                    if ($resource['kind'] !== 'volume' || $resource['name'] !== $record['ipc_volume']) {
-                        throw new \RuntimeException('Worker IPC receipt includes unrelated resources; preserve it for investigation.');
-                    }
-                }
-            }
-            $remaining = $deadline - hrtime(true) / 1e9;
-            if ($remaining <= 0) {
-                throw new \RuntimeException('Worker IPC cleanup exhausted its shared budget; preserve the remaining receipts.');
-            }
-            $cleanup = ResourceLedger::recover($path, $this->environment, $remaining);
-            if (!$cleanup->successful()) {
-                throw new \RuntimeException($cleanup->message());
-            }
+        }
+        $cleanup = ResourceLedger::recover($path, $this->environment, $record['cleanup_budget'] ?? 120.0);
+        if (!$cleanup->successful()) {
+            throw new \RuntimeException($cleanup->message());
         }
     }
 
