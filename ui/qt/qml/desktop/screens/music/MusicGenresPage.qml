@@ -132,6 +132,7 @@ FocusScope {
                 id: scroll
                 anchors.fill: parent
                 bleed: 8
+                topPadding: 6
                 visible: !stateView.visible
                 router: page.router
                 ready: !genresRead.loading

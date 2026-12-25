@@ -988,6 +988,10 @@ TestCase {
             client: api.client, controller: controller, router: router, auth: auth, params: { publicId: "movie-1" }
         });
         settle(api);
+        findChild(page, "movieMenuButton").activate();
+        tryVerify(() => page.menu.menu !== null && page.menu.menu.opened);
+        verify(page.menu.entries.some(entry => entry.id === "edit"));
+        page.menu.menu.close();
         page.menu.trigger("edit");
         settle(api);
         verify(page.editDialog.opened);

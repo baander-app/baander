@@ -542,6 +542,8 @@ TestCase {
         };
         waitForItemPolished(page.tracks);
         compare(page.tracks.itemAtIndex(0).subtitle, "Unknown artist");
+        const end = page.contentScroll.mapToItem(page, 0, page.contentScroll.height).y;
+        fuzzyCompare(end, page.height - 24, 1, "the songs take the height that is left");
         click(2);
         click(1);
         DesktopSelection.host = null;

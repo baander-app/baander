@@ -183,6 +183,7 @@ FocusScope {
         Column {
             width: parent.width
             spacing: 16
+            topPadding: 6
             bottomPadding: 24
 
             DesktopTextLink {

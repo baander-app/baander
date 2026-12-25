@@ -764,6 +764,18 @@ TestCase {
         compare(toasts.toastModel.get(0).toastText, "Saved 2");
     }
 
+    function test_only_errors_push_out_errors() {
+        const toasts = createShell().shell.toasts;
+        const texts = () => Array.from({ length: toasts.count }, (_, i) => toasts.toastModel.get(i).toastText);
+        for (let i = 0; i < toasts.maxToasts; ++i) toasts.notify("Error " + i, "error");
+        toasts.notify("Saved", "success");
+        toasts.notify("Added to the queue.", "success");
+        compare(texts(), ["Error 0", "Error 1", "Error 2", "Error 3", "Added to the queue."]);
+        for (let i = toasts.maxToasts; i <= toasts.maxErrors; ++i) toasts.notify("Error " + i, "error");
+        compare(toasts.count, toasts.maxErrors);
+        compare(texts()[0], "Error 1");
+    }
+
     function test_a_click_on_one_toast_lets_the_others_leave() {
         const shell = createShell().shell;
         const toasts = shell.toasts;

@@ -512,7 +512,11 @@ FocusScope {
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             isSuperAdmin: root.isSuperAdmin
-            onCollapsedChanged: if (!root.narrow) root.sidebarRail = sidebar.collapsed
+            onCollapsedChanged: {
+                if (!root.narrow) root.sidebarRail = sidebar.collapsed;
+                // The rail has no search field, which would go on taking the keys unseen.
+                if (sidebar.collapsed && DesktopKeys.holds(sidebar.searchInput, root.Window.activeFocusItem)) root.focusInitial();
+            }
             onSwitchToTvRequested: root.switchToTv()
             onNotificationsRequested: notificationCenter.togglePanel()
             onPanelActionRequested: function(tab) { root.showContextTab(tab) }

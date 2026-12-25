@@ -930,6 +930,29 @@ TestCase {
         verify(bar.contextButton.checked);
     }
 
+    function test_the_rail_leaves_no_keys_to_the_hidden_search_field_data() {
+        return [{ tag: "Ctrl+B", narrow: false }, { tag: "a narrower window", narrow: true }];
+    }
+
+    function test_the_rail_leaves_no_keys_to_the_hidden_search_field(row) {
+        const f = createShell({});
+        const input = f.shell.sidebar.searchInput;
+        f.shell.focusSearch();
+        tryVerify(() => input.input.activeFocus);
+        if (row.narrow) f.host.width = 1024;
+        else keyClick(Qt.Key_B, Qt.ControlModifier);
+        compare(f.shell.sidebar.collapsed, true);
+        tryVerify(() => !input.input.activeFocus);
+        keyClick(Qt.Key_S);
+        compare(input.text, "");
+
+        // A control that stays in sight keeps the focus.
+        f.shell.toggleSidebar();
+        f.shell.nowPlayingBar.nextButton.forceActiveFocus();
+        f.shell.toggleSidebar();
+        verify(f.shell.nowPlayingBar.nextButton.activeFocus);
+    }
+
     function test_a_narrow_window_starts_with_the_sidebar_as_an_icon_rail() {
         const f = createShell({});
         const sidebar = f.shell.sidebar;

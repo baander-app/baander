@@ -342,7 +342,7 @@ FocusScope {
             router: page.router
             ready: page.state === "ready"
             width: parent.width
-            height: Math.max(120, parent.height - header.height - 132)
+            height: Math.max(120, parent.height - y)
 
             contentItem: ListView {
                 id: tracks

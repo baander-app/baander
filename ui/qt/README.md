@@ -862,12 +862,12 @@ of the artist. `DesktopPlaybackState.track` is what plays, a song or a radio sta
 `stationId`. For a station the bar shows its country and genres, its state and a Stop button, and turns off shuffle,
 previous, next and repeat.
 `DesktopToastOverlay` shows dismissible toasts in the bottom right corner, above the now-playing bar. An error stays
-until it is closed. The others leave after four seconds, or eight with a button, but wait while the pointer or the focus
-is on one of them. F6 reaches the toasts, Escape closes the focused one, and the last one gives the focus back to where
-it came from. Pages, menus and helpers raise one through the
+until it is closed; no other message pushes it out, only a ninth error. The others leave after four seconds, or eight
+with a button, but wait while the pointer or the focus is on one of them. F6 reaches the toasts, Escape closes the
+focused one, and the last one gives the focus back to where it came from. Pages, menus and helpers raise one through the
 `DesktopToasts` singleton, which `DesktopShell` hosts: `refused(answer)` shows why an operation of the client core
-failed, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
-While the video player is open they appear above it, in the top right corner of `DesktopToasts.layer`.
+failed, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client. While the video player is
+open they appear above it, in the top right corner of `DesktopToasts.layer`.
 
 `DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
 (`?` or `F1`). The shell runs a plain key when nothing with focus has accepted it and no text field has focus, so a
@@ -1149,14 +1149,15 @@ size and background of text subtitles. Timing lasts for the title, and mpv appli
 the server burned the subtitle into the picture. Size and background last until the client closes; ASS and image
 subtitles keep their own look.
 
-While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that
-names the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds,
-Up and Down change the volume, M mutes and F toggles full screen. Escape closes an open panel, then leaves full
-screen, then closes the player. A film opens in the app's window on every platform, and going to full screen and back
-keeps its position, tracks, volume, speed, timing and pause state. While video plays, the chrome hides after three
-seconds without pointer or keyboard activity; pointer movement or a forwarded key shows it again. It stays visible while
-playback is paused or waiting and while a panel is open. Error and disc-menu states replace it. A drag on the timeline
-that ends without a release, because the player closed or moved to the other window, does not seek.
+While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that names
+the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds, Up and
+Down change the volume, M mutes and F toggles full screen. Escape closes an open panel, then leaves full screen, then
+closes the player. A film opens in the app's window on every platform, and going to full screen and back keeps its
+position, tracks, volume, speed, timing and pause state. While video plays, the chrome hides after three seconds without
+pointer or keyboard activity; pointer movement or a forwarded key shows it again. In full screen the mouse pointer hides
+and returns with it. The chrome stays visible while playback is paused or waiting and while a panel is open. Error and
+disc-menu states replace it. A drag on the timeline that ends without a release, because the player closed or moved to
+the other window, does not seek.
 
 Every page outside the admin area starts with `DesktopPageHeader`, `layout.pageMargin` (24 px) from the page's edges:
 the title, an optional subtitle, and the page's actions on the right, which move below the title when they do not fit
@@ -1189,7 +1190,7 @@ other pages are open. It takes the most reliable stream first and the next one w
 after 30 seconds, and starts and stops the server's radio session. Pages and the player bar reach it through
 `DesktopRadio`. Podcasts, Concerts and
 Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints; the sidebar
-leads to them once there is such an item.
+offers Podcasts when the member has a library of them, and does not offer Concerts or Ebooks yet.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, the queue, stepping out,
 leaving and saving a recap as a playlist; [Party screens](#party-screens) describes them. Starting or joining a party
 plays it on this computer, as [Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts, ebooks

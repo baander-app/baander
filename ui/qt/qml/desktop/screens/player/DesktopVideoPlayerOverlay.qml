@@ -29,6 +29,8 @@ FocusScope {
     property bool active: root.controller ? root.controller.playerOpen === true : false
     property bool chromeVisible: true
     property bool fullscreen: false
+    /** In full screen the pointer goes with the controls, and comes back with them. */
+    readonly property bool pointerHidden: root.active && root.fullscreen && !root.chromeVisible && !root.hasError && !root.discMenuVisible
     /** The open side panel: settings, chapters, party, or empty for none. */
     property string panel: ""
     /** The look of text subtitles on this device: small, normal or large, and a dark box behind them. */
@@ -313,9 +315,11 @@ FocusScope {
 
     MouseArea {
         id: backgroundActivity
+        objectName: "playerPointerArea"
         anchors.fill: parent
         z: -1
         hoverEnabled: true
+        cursorShape: root.pointerHidden ? Qt.BlankCursor : Qt.ArrowCursor
         acceptedButtons: Qt.LeftButton
         onPositionChanged: function(mouse) { pointerActivity.moveTo(mouse.x, mouse.y); }
         onPressed: function(mouse) {

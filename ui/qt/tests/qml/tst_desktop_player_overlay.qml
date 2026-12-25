@@ -622,6 +622,31 @@ TestCase {
         tryVerify(function() { return !overlay.chromeVisible; }, 2000);
     }
 
+    function test_the_pointer_goes_with_the_controls_in_full_screen() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        const shape = () => findChild(overlay, "playerPointerArea").cursorShape;
+        overlay.chromeAutoHideMs = 60;
+        mouseMove(overlay, 100, 100);
+        tryVerify(() => !overlay.chromeVisible, 2000);
+        compare(shape(), Qt.ArrowCursor, "in the window it stays");
+
+        overlay.fullscreen = true;
+        mouseMove(overlay, 140, 140);
+        verify(overlay.chromeVisible);
+        compare(shape(), Qt.ArrowCursor);
+        tryVerify(() => !overlay.chromeVisible, 2000);
+        compare(shape(), Qt.BlankCursor);
+        mouseMove(overlay, 180, 180);
+        verify(overlay.chromeVisible);
+        compare(shape(), Qt.ArrowCursor);
+
+        // A paused film keeps its controls, and the pointer to use them.
+        controller.videoEngine.paused = true;
+        wait(120);
+        compare(shape(), Qt.ArrowCursor);
+    }
+
     function test_the_destination_menu_keeps_the_controls_and_its_keys() {
         const controller = makeController(testCase.Window.window.contentItem);
         const overlay = makeOverlay(controller);

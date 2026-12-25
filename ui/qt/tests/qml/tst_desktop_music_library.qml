@@ -543,6 +543,11 @@ TestCase {
 
         page.loveButton.activate();
         tryVerify(() => !page.loveButton.loved);
+
+        findChild(page, "musicAlbumMenu").activate();
+        tryVerify(() => page.headerMenu.menu.opened);
+        compare(page.headerMenu.kind, "album");
+        page.headerMenu.menu.close();
         verify(api.lastRequest("DELETE", "/api/user/albums/loved/album1") !== null);
         compare(page.loveButton.text, "Favorite");
         page.loveButton.activate();

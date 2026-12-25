@@ -9,7 +9,10 @@ import Baander.Desktop.Components
  */
 Item {
     id: root
+    /** There can be more while errors are among them, which only an error over `maxErrors` pushes out. */
     property int maxToasts: 4
+    /** As many as fit in the smallest window. */
+    property int maxErrors: 8
     property int toastDuration: 4000
     /** One with a button leaves the time to reach it. */
     property int offerDuration: 8000
@@ -32,7 +35,11 @@ Item {
             kind === "error" ? Accessible.Assertive : Accessible.Polite);
         // Trying again and failing again is still one error.
         if (kind === "error" && root.shows(message, kind)) return;
-        while (toastModel.count >= root.maxToasts) root.dismissAt(root.leastNeeded());
+        while (toastModel.count >= root.maxToasts) {
+            const least = root.leastNeeded(kind);
+            if (least < 0) break;
+            root.dismissAt(least);
+        }
         root.lastKey += 1;
         if (action) root.actions[root.lastKey] = action;
         toastModel.append({
@@ -50,12 +57,12 @@ Item {
         return false;
     }
 
-    /** The oldest toast that is no error, or else the oldest. */
-    function leastNeeded() {
+    /** The toast that makes room for one of `kind`: the oldest that is no error, or -1 while all are errors that stay. */
+    function leastNeeded(kind) {
         for (let i = 0; i < toastModel.count; ++i) {
             if (toastModel.get(i).toastKind !== "error") return i;
         }
-        return 0;
+        return kind === "error" && toastModel.count >= root.maxErrors ? 0 : -1;
     }
 
     function dismissAt(index) {
