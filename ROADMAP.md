@@ -605,9 +605,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
   selected. A stream that has a text track drawn into its picture starts only after that,
   which can take minutes. The reading of listed blocks was timed on an NVMe disk, also with
   its reads limited to 120 a second, but not on a hard disk.
-- **The member's list.** `GET /api/downloads` answers with every download the member ever
-  made, ended ones included, and has no pages. The Qt client matches the whole list with
-  the files on the device, so pages need another way to ask about those files.
 - **Web download pages.** `ui/web/src/features/downloads/` still holds the pages and the
   offline player that only the retired Electron app could show. They need a decision:
   remove them, or give the browser downloads of its own.

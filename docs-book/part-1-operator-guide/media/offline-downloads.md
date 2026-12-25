@@ -214,6 +214,8 @@ The media worker logs the cause of a failure as `A download failed to encode.` w
 
 The app writes to `Baander` in the user's videos folder unless the member picks another folder. It fetches a file as soon as the server has it ready, whichever page is open, and only the files prepared for that device; a file prepared for another device is listed without a way to fetch it.
 
+The app's **Downloads** page also lists the downloads that never reached a device, with the reason: those that failed, those that an administrator or a lost permission ended, and those that the server released before a device fetched them. It reads the latest 50 of these and more with **Load more**. A file that the member has fetched and then deleted has no row.
+
 A file that is still being fetched carries the extension `.part`. The app resumes a transfer from the bytes it has, tries again by itself after a lost connection, pauses when the disk is too full for the rest, and checks the finished file against the server's checksum before it plays it or confirms it to the server. The server starts the grace hours at that confirmation.
 
 A downloaded file plays without a connection and without signing in, from where the member last stopped it on that device. The app keeps the positions watched offline and reports them once that account is signed in and the server answers again. By default the server ignores a position that is older than the one it has saved, so watching offline does not undo progress made on another device since.

@@ -1080,12 +1080,20 @@ carry any rate. The [operator guide](docs-book/part-1-operator-guide/media/offli
 describes it.
 *Avoid: sync, which names the separate automatic keeping of next-up episodes on a device.*
 
+### Undelivered download
+
+An [offline download](#offline-download) that ended without a device having the file and
+not because the member wanted it: it failed, someone else or a lost permission cancelled it,
+or the server released it before a device fetched it. One that expired after its fetch, or
+that the member cancelled or deleted, is not undelivered. The member's list shows the
+undelivered ones apart from those the server still prepares or keeps a file for.
+
 ### Download manifest
 
 The desktop client's record of a member's downloads on one server, kept apart by server
 origin and user public ID. Each entry names the local folder and file, the transfer state,
-received bytes, expected SHA-256 and ETag, and the position where the person stopped
-watching. Changing the downloads folder does not move existing entries, and the offline
+received bytes, expected SHA-256 and ETag, the choice of quality with its score, and the
+position where the person stopped watching. Changing the downloads folder does not move existing entries, and the offline
 progress queue sits beside the manifest for replay through the account's API session.
 
 ### Download preset

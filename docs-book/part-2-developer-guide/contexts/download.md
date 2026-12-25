@@ -192,6 +192,19 @@ A download child is admitted when no live video job or disc menu waits, none has
 
 An Original needs no slot. A signed message, `ComputeOriginalChecksum`, has an asynchronous handler hash the source file under the same kind of lease. One checksum runs at a time, because one consumer also carries mail and library scans; the end of a checksum queues the next, and the purge does so after a consumer died in one.
 
+## The Member's List
+
+`GET /api/downloads` answers with every download the member has made, newest first. Its `list` parameter asks for a part of them, which `DownloadGroup` names:
+
+| `list` | Downloads |
+|--------|-----------|
+| `kept` | The server prepares them or keeps their file: `queued`, `preparing`, `paused`, `ready` and `fetched` |
+| `undelivered` | They ended without a device having the file, and not because the member wanted it: `failed`, `cancelled` by anyone else, and `released` before a device fetched them |
+
+Expired downloads, those that the member cancelled and those released after a device had fetched them are in neither part. `device` narrows each answer to one device. With `limit` an answer is a page of at most 100, and its `meta.nextCursor`, the public ID of the page's last download, is the `cursor` of the next one. The IDs are UUIDv7, so ordering by them orders by creation, and a download that ends between two reads moves no page. A `cursor` that is not the public ID of one of the member's own downloads answers `422`.
+
+The kept downloads change with every percent of an encode; the undelivered ones do not change until the member retries one. `meta.undelivered` counts them in every answer, so a client that reads only the kept ones knows when to read the others again: that number has changed, or a download has moved between the two parts.
+
 ## Transfer
 
 `DownloadTransferController` serves the file at `GET` and `HEAD /api/downloads/{id}/file`. The route takes no `Authorization` header, so that a download manager can fetch it: the URL carries a token instead. `TransferToken` signs `download:<public id>:<transfer generation>:<chain>` with HMAC-SHA256 under `STREAM_URL_HMAC_SECRET`. The chain is the refresh-token chain of the session that read the download. The URL has no expiry time; it ends with the session, with the file, or when the secret is rotated.
@@ -244,6 +257,8 @@ The `downloads` family captures the member-scoped rows of `offline_downloads` on
 ## Desktop Client
 
 The native client fetches, checks and plays the files. It keeps its own list of transfers, separate from the server's downloads, resumes a partial file with `Range` and `If-Range`, and renames it from `.part` only after its SHA-256 matches. It stores the positions watched offline and reports them later through `POST /api/activity/videos/{publicId}/progress`.
+
+`DownloadList` joins three sources into the rows of the downloads page: the kept downloads, which it reads whole after each live event, the undelivered ones, which it reads in pages of 50 while the page is open, and the files on the device. A download that is in more than one of them has one row. The server's list stops describing a file when its grace period ends, so the client stores the choice of quality, the quality score and the time of the request with the file.
 
 The rules are in `packages/baander-client-core/src/downloads/`, where a later client can share them. `ui/qt/src/desktop/desktop_downloads.cpp` connects them to Qt, and the screens are in `ui/qt/qml/desktop/screens/downloads/`.
 
