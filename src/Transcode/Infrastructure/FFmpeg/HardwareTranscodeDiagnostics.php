@@ -84,6 +84,7 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
             hwaccelDevice: $profile->hwaccelDevice,
             hwaccelOutputFormat: $profile->hwaccelOutputFormat,
             isHardware: $profile->isHardware(),
+            streamRateFactor: $profile->streamRateFactor(),
             bitrateMultiplier: $multiplier,
             maxEncodeFrame: self::maxEncodeFrame($profile),
             largestTier: self::largestTier($profile),

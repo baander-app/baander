@@ -21,6 +21,7 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertFalse($report->isHardware);
         self::assertSame('none', $report->accelerator);
         self::assertSame('libx265', $report->encoder);
+        self::assertSame(1.0, $report->streamRateFactor);
         self::assertSame(1.25, $report->bitrateMultiplier);
         self::assertSame('not measured (software encoder)', $report->maxEncodeFrame);
         self::assertSame('12K', $report->largestTier);
@@ -38,11 +39,22 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertCount(6, $report->acceleratorReference);
     }
 
+    public function testTheReportAndItsSampleCommandsTakeTheEncodersOwnRateFactor(): void
+    {
+        $report = $this->inspectPublishedProfile(EncoderProfile::software('libx264'), 1.25);
+
+        self::assertSame(1.15, $report->streamRateFactor);
+        self::assertStringContainsString(
+            ' -b:v 5750000 -maxrate 8625000 -bufsize 11500000',
+            $report->sampleCommands['1080p'],
+        );
+    }
+
     public function testLibsvtav1SampleCommandsTakeTheAverageRateAlone(): void
     {
         $report = $this->inspectPublishedProfile(EncoderProfile::software('libsvtav1'), 1.0);
 
-        self::assertStringEndsWith(' -b:v 5000000 -an -f null -', $report->sampleCommands['1080p']);
+        self::assertStringEndsWith(' -b:v 5250000 -an -f null -', $report->sampleCommands['1080p']);
         foreach ($report->sampleCommands as $command) {
             self::assertStringNotContainsString('-maxrate', $command);
             self::assertStringNotContainsString('-bufsize', $command);

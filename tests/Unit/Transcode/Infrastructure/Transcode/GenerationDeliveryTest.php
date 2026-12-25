@@ -506,6 +506,29 @@ final class GenerationDeliveryTest extends TestCase
         self::assertStringContainsString('urn:mpeg:dash:profile:full:2011', $dash);
     }
 
+    public function testManifestsAndTheQualityListNameTheBitrateTheEncoderWasGiven(): void
+    {
+        PublishedPresentationFixture::write($this->directory, 2, audio: true, videoBandwidth: 3_360_000);
+        $set = [['jobId' => $this->job->getPublicId()->toString(), 'generation' => 3]];
+
+        $master = $this->service->getMasterManifest($this->job->getVideoId(), $set, 2000000000);
+        $audioBitrate = AudioProfile::streamingStereo()->bitrate;
+        self::assertStringContainsString('BANDWIDTH=' . (int) ceil((5_040_000 + $audioBitrate) * 1.05) . ',', $master, 'the peak is 1.5 times the average');
+        $dash = $this->service->getDashManifest($this->job->getVideoId(), $set, 2000000000);
+        self::assertStringContainsString('bandwidth="5292000"', $dash);
+        $list = $this->service->getQualityLadderForVideo($this->job->getVideoId(), [$this->job->getPublicId()->toString()]);
+        self::assertSame([3_360_000], array_column($list, 'bitrate'));
+    }
+
+    public function testAPresentationWithoutABitrateIsAnnouncedAtTheTiers(): void
+    {
+        $set = [['jobId' => $this->job->getPublicId()->toString(), 'generation' => 3]];
+
+        self::assertStringContainsString('bandwidth="4410000"', $this->service->getDashManifest($this->job->getVideoId(), $set, 2000000000));
+        $list = $this->service->getQualityLadderForVideo($this->job->getVideoId(), [$this->job->getPublicId()->toString()]);
+        self::assertSame([QualityTier::p720()->videoBitrate], array_column($list, 'bitrate'));
+    }
+
     public function testTrackResourcesUseNativeFilesAndSignedGenerationLocalOrdinals(): void
     {
         PublishedPresentationFixture::write($this->directory, 2, audio: true, startNumber: 27);

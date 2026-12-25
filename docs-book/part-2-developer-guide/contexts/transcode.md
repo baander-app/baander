@@ -55,7 +55,7 @@ Each root keeps its fields in a state object, `TranscodeJobState` or `TranscodeS
 | Type | Kind | Description |
 |------|------|-------------|
 | `SegmentMetadata` | Value object | Metadata for an encoded segment (index, duration, size, keyframe, encoding time, and completion timestamp) |
-| `QualityTier` | Value object | Quality ladder definitions (resolution, bitrate, HEVC codec parameters) |
+| `QualityTier` | Value object | Quality ladder definitions (resolution, the bitrate `libx265` gets, HEVC codec parameters) |
 | `AudioProfile` | Value object | Audio encoding settings (codec, bitrate, channels) |
 | `LoudnessStandard` | Enum | Audio normalization targets (e.g., EBU R128) |
 | `SessionState` | Enum | `Pending`, `Preparing`, `Active`, `Paused`, `Completed`, `Failed`, `Cancelled` |
@@ -64,7 +64,7 @@ Each root keeps its fields in a state object, `TranscodeJobState` or `TranscodeS
 | `VideoProbeResult` | Value object | Parsed output from FFprobe |
 | `AudioStreamInfo`, `SubtitleTrackInfo` | Value object | One audio or subtitle stream FFprobe found, with its language, codec and default flag |
 | `ColorSpace` | Value object | A source's color primaries, transfer and matrix, read from FFprobe |
-| `EncoderProfile` | Value object | The hardware or software encoder configuration `HardwareCapabilitiesProber` qualified |
+| `EncoderProfile` | Value object | The hardware or software encoder configuration `HardwareCapabilitiesProber` qualified, and the factor by which its streams' bitrates differ from the tier's. `scripts/stream-calibration/` holds the tools that measured the factors |
 | `HardwareAccelerator` | Enum | `None`, `Nvenc`, `Vaapi`, `VideoToolbox`, `Qsv`, `Amf` |
 | `ToneMapMethod` | Enum | HDR tone-mapping method: `Hable`, `Reinhard`, `BT2446`, `None` |
 | `AacImplementation` | Enum | The `transcode.aac_implementation` setting (see [Ports](#ports)) |
@@ -281,7 +281,7 @@ A copy or an encode of video with B-frames writes `trun` version 1 with signed c
 |-----------|---------|
 | `ManifestGenerator` | Generates HLS v6 playlists |
 | `WebVttTimeline` | Clips and rebases WebVTT subtitle cues to the local timeline of a restarted video generation |
-| `QualityLadderRenderer` | Renders quality tier information for clients |
+| `QualityLadderRenderer` | Renders quality tier information for clients. `TranscodeStreamingService` replaces its bitrate, and names the manifests' bandwidth, with the rate that the encoder was given, which FFmpeg writes into the presentation |
 | `DashManifestGenerator` | Generates DASH manifests |
 
 ### Caching and Storage

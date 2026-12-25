@@ -27,6 +27,17 @@ final readonly class PublishedTrack
         public array $adaptationAttributes,
     ) {}
 
+    /**
+     * The average rate in bits per second that the encoder was given, which FFmpeg's DASH muxer writes
+     * as the representation's bandwidth; null where it wrote none.
+     */
+    public function encodedBitrate(): ?int
+    {
+        $bandwidth = (int) ($this->representationAttributes['bandwidth'] ?? 0);
+
+        return $bandwidth > 0 ? $bandwidth : null;
+    }
+
     public function covers(float $position): bool
     {
         $ticks = $this->ticks($position);

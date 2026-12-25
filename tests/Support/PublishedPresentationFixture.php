@@ -7,8 +7,19 @@ namespace App\Tests\Support;
 /** Small structurally complete native publication for lifecycle tests, without encoding. */
 final class PublishedPresentationFixture
 {
-    /** @param list<int> $durations the 1 kHz durations of the first segments; later segments last 6 000 ticks */
-    public static function write(string $directory, int $count = 1, bool $audio = false, bool $complete = true, int $startNumber = 1, array $durations = []): void
+    /**
+     * @param list<int> $durations the 1 kHz durations of the first segments; later segments last 6 000 ticks
+     * @param int|null $videoBandwidth the video representation's bandwidth attribute; null leaves it out
+     */
+    public static function write(
+        string $directory,
+        int $count = 1,
+        bool $audio = false,
+        bool $complete = true,
+        int $startNumber = 1,
+        array $durations = [],
+        ?int $videoBandwidth = null,
+    ): void
     {
         $timeline = $durations === [] ? '<S t="0" d="6000" r="' . ($count - 1) . '"/>' : self::timeline($count, $durations);
         $adaptations = '';
@@ -18,7 +29,8 @@ final class PublishedPresentationFixture
                 file_put_contents($directory . sprintf('/track-%d-seg-%05d.m4s', $id, $startNumber + $index), self::fragment());
             }
             $codec = $kind === 'video' ? 'avc1.64001f' : 'mp4a.40.2';
-            $adaptations .= '<AdaptationSet contentType="' . $kind . '"><Representation id="' . $id . '" mimeType="' . $kind . '/mp4" codecs="' . $codec . '">'
+            $bandwidth = $kind === 'video' && $videoBandwidth !== null ? ' bandwidth="' . $videoBandwidth . '"' : '';
+            $adaptations .= '<AdaptationSet contentType="' . $kind . '"><Representation id="' . $id . '" mimeType="' . $kind . '/mp4" codecs="' . $codec . '"' . $bandwidth . '>'
                 . '<SegmentTemplate timescale="1000" startNumber="' . $startNumber . '" initialization="init-$RepresentationID$.mp4" media="track-$RepresentationID$-seg-$Number%05d$.m4s">'
                 . '<SegmentTimeline>' . $timeline . '</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet>';
         }

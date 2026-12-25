@@ -186,25 +186,14 @@ final class VideoProcessingRules
     }
 
     /**
-     * The tier a stream encode runs at: a hardware encoder's average rate, peak rate and buffer are the
-     * tier's times the bitrate multiplier, rounded; a software encoder keeps the tier's.
+     * The tier a stream encode runs at: its average rate, peak rate and buffer are the tier's times the
+     * encoder's factor, and for a hardware encoder times the bitrate multiplier, rounded.
      */
     public static function encodedTier(EncoderProfile $profile, QualityTier $tier, float $multiplier): QualityTier
     {
-        if (!$profile->isHardware() || $multiplier === 1.0) {
-            return $tier;
-        }
+        $factor = $profile->streamRateFactor() * ($profile->isHardware() ? $multiplier : 1.0);
 
-        return new QualityTier(
-            name: $tier->name,
-            height: $tier->height,
-            width: $tier->width,
-            videoBitrate: (int) round($tier->videoBitrate * $multiplier),
-            maxBitrate: (int) round($tier->maxBitrate * $multiplier),
-            bufferSize: (int) round($tier->bufferSize * $multiplier),
-            codec: $tier->codec,
-            rfc6381Codec: $tier->rfc6381Codec,
-        );
+        return $factor === 1.0 ? $tier : $tier->withRatesTimes($factor);
     }
 
     /**

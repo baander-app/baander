@@ -109,6 +109,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
     /** The source height admission and completion named; null until reported. */
     private ?int $admittedSourceHeight = null;
     private ?int $completedSourceHeight = null;
+    /** The target bitrate admission and completion named; null until reported. */
+    private ?int $admittedBitrate = null;
+    private ?int $completedBitrate = null;
     /** The encoder the worker resolves; replaced before a worker runs. */
     private SegmentEncoder $segmentEncoder;
     private int $releases = 0;
@@ -288,6 +291,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             ++$this->allocations;
             $this->admittedHardware = $hardware;
             $this->admittedSourceHeight = $height;
+            $this->admittedBitrate = $bitrate;
         });
         $admission->method('observe')->willReturnCallback(function (Uuid $jobId, EncoderWork $work): void {
             $this->observedWork[] = [$work->cpuSeconds, $work->outputSeconds];
@@ -297,6 +301,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             $this->completedWork = [$work->cpuSeconds, $work->outputSeconds];
             $this->completedHardware = $hardware;
             $this->completedSourceHeight = $height;
+            $this->completedBitrate = $bitrate;
         });
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
         $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::software('libx264'));
@@ -1052,16 +1057,20 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
         self::assertSame(['libx264'], self::optionValues($this->spawner->commands[0], '-c:v'));
         self::assertSame([false, false], [$this->admittedHardware, $this->completedHardware]);
+        self::assertSame(['3220000'], self::optionValues($this->spawner->commands[0], '-b:v'));
+        self::assertSame([3_220_000, 3_220_000], [$this->admittedBitrate, $this->completedBitrate]);
     }
 
-    public function testAHardwareEncodeRecordsTheHardwareEncoderAtAdmissionAndCompletion(): void
+    public function testAHardwareEncodeRecordsTheHardwareEncoderAndItsBitrateAtAdmissionAndCompletion(): void
     {
-        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::fromEncoderName('hevc_nvenc'));
+        $this->segmentEncoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), EncoderProfile::fromEncoderName('hevc_nvenc'), bitrateMultiplier: 1.5);
 
         $this->worker->run($this->current, static fn(): bool => false);
 
         self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
         self::assertSame([true, true], [$this->admittedHardware, $this->completedHardware]);
+        self::assertSame(['4200000'], self::optionValues($this->spawner->commands[0], '-b:v'));
+        self::assertSame([4_200_000, 4_200_000], [$this->admittedBitrate, $this->completedBitrate]);
     }
 
     /**

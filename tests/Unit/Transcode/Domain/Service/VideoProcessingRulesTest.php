@@ -188,19 +188,39 @@ final class VideoProcessingRulesTest extends TestCase
 
         self::assertEquals(
             new QualityTier('360p', 360, 640, 800_001, 1_200_001, 1_600_001, 'hvc1', 'hvc1.1.6.L93.B0'),
-            VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_vaapi'), $tier, 1.0000007),
+            VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_nvenc'), $tier, 1.0000007),
             'each rate rounds to the nearest bit per second: 800000.56, 1200000.84 and 1600001.12',
         );
         $scaled = VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_nvenc'), QualityTier::p1080(), 1.5);
         self::assertSame([7_500_000, 11_250_000, 15_000_000], [$scaled->videoBitrate, $scaled->maxBitrate, $scaled->bufferSize]);
     }
 
-    public function testASoftwareEncodeOrAMultiplierOfOneKeepsTheTier(): void
+    public function testAnEncodeScalesTheTierRatesByTheEncodersFactorAndOnlyAHardwareOneByTheMultiplierToo(): void
+    {
+        $rates = static function (string $encoder, float $multiplier): array {
+            $encoded = VideoProcessingRules::encodedTier(
+                EncoderProfile::fromEncoderName($encoder),
+                QualityTier::p1080(),
+                $multiplier,
+            );
+
+            return [
+                $encoded->videoBitrate,
+                $encoded->maxBitrate,
+                $encoded->bufferSize,
+            ];
+        };
+
+        self::assertSame([5_750_000, 8_625_000, 11_500_000], $rates('libx264', 1.0));
+        self::assertSame([5_750_000, 8_625_000, 11_500_000], $rates('libx264', 1.5));
+        self::assertSame([8_625_000, 12_937_500, 17_250_000], $rates('h264_nvenc', 1.5));
+    }
+
+    public function testAFactorAndAMultiplierOfOneKeepTheTier(): void
     {
         $tier = QualityTier::p1080();
 
         self::assertSame($tier, VideoProcessingRules::encodedTier(EncoderProfile::software('libx265'), $tier, 1.5));
-        self::assertSame($tier, VideoProcessingRules::encodedTier(EncoderProfile::software('libsvtav1'), $tier, 1.5));
         self::assertSame($tier, VideoProcessingRules::encodedTier(EncoderProfile::fromEncoderName('hevc_nvenc'), $tier, 1.0));
     }
 

@@ -7,6 +7,8 @@ namespace App\Transcode\Application\DTO;
 final readonly class HardwareTranscodeDiagnosticsReport
 {
     /**
+     * @param float $streamRateFactor The encoder's bitrate over libx265's at the same picture.
+     * @param float $bitrateMultiplier HW_BITRATE_MULTIPLIER, which a hardware encoder's rates take on top.
      * @param string $maxEncodeFrame The largest frame the hardware encoder encoded at worker start, or why none was measured.
      * @param string $largestTier The tallest ladder tier whose frame the encoder takes.
      * @param array<string, string> $sourceDecoders Source codec to resolved decoder.
@@ -24,6 +26,7 @@ final readonly class HardwareTranscodeDiagnosticsReport
         public string $hwaccelDevice,
         public string $hwaccelOutputFormat,
         public bool $isHardware,
+        public float $streamRateFactor,
         public float $bitrateMultiplier,
         public string $maxEncodeFrame,
         public string $largestTier,

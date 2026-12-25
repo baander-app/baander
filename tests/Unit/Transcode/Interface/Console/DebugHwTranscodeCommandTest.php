@@ -27,6 +27,7 @@ final class DebugHwTranscodeCommandTest extends TestCase
             hwaccelDevice: '',
             hwaccelOutputFormat: $hardware ? 'cuda' : '',
             isHardware: $hardware,
+            streamRateFactor: 1.35,
             bitrateMultiplier: 1.25,
             maxEncodeFrame: '8192x4320 (measured at worker start)',
             largestTier: '8K',
@@ -45,7 +46,7 @@ final class DebugHwTranscodeCommandTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         $output = $tester->getDisplay();
-        foreach (['Last worker observation: worker-baander', 'not a live measurement', 'Resolved Encoder Profile', 'FFmpeg Input Flags', 'Sample FFmpeg Commands', 'Hardware Accelerator Reference', '(per-source)', '(auto)', '1.25', '(none — resolved per-source at encode time)', '720p (test encode, h264 source):', '/usr/local/bin/ffmpeg -y -i source.mkv', 'Max Encode Frame', '8192x4320 (measured at worker start)', 'Largest Tier', '8K'] as $text) {
+        foreach (['Last worker observation: worker-baander', 'not a live measurement', 'Resolved Encoder Profile', 'FFmpeg Input Flags', 'Sample FFmpeg Commands', 'Hardware Accelerator Reference', '(per-source)', '(auto)', 'Encoder Bitrate Factor', '1.35', 'Bitrate Multiplier', '1.25', '(none — resolved per-source at encode time)', '720p (test encode, h264 source):', '/usr/local/bin/ffmpeg -y -i source.mkv', 'Max Encode Frame', '8192x4320 (measured at worker start)', 'Largest Tier', '8K'] as $text) {
             self::assertStringContainsString($text, $output);
         }
         if ($hardware) {

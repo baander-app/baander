@@ -47,6 +47,31 @@ final class EncoderProfileTest extends TestCase
         yield 'VideoToolbox keeps the common frame' => ['hevc_videotoolbox', $through4K];
     }
 
+    #[DataProvider('streamRateFactors')]
+    public function testAnEncodersStreamRateFactorIsTheMeasuredOneOrTheLowestOfItsCodec(string $encoder, float $factor): void
+    {
+        self::assertSame($factor, EncoderProfile::fromEncoderName($encoder)->streamRateFactor());
+    }
+
+    /** @return iterable<string, array{string, float}> */
+    public static function streamRateFactors(): iterable
+    {
+        yield 'the tiers hold the rates of libx265' => ['libx265', 1.0];
+        yield 'libx264 measured' => ['libx264', 1.15];
+        yield 'libsvtav1 measured' => ['libsvtav1', 1.05];
+        yield 'libvvenc measured' => ['libvvenc', 0.7];
+        yield 'VAAPI H.264 measured' => ['h264_vaapi', 1.55];
+        yield 'VAAPI HEVC measured' => ['hevc_vaapi', 1.55];
+        yield 'NVENC H.264 not measured' => ['h264_nvenc', 1.15];
+        yield 'Quick Sync H.264 not measured' => ['h264_qsv', 1.15];
+        yield 'AMF H.264 not measured' => ['h264_amf', 1.15];
+        yield 'VideoToolbox H.264 not measured' => ['h264_videotoolbox', 1.15];
+        yield 'NVENC HEVC not measured' => ['hevc_nvenc', 1.0];
+        yield 'Quick Sync HEVC not measured' => ['hevc_qsv', 1.0];
+        yield 'AMF HEVC not measured' => ['hevc_amf', 1.0];
+        yield 'VideoToolbox HEVC not measured' => ['hevc_videotoolbox', 1.0];
+    }
+
     public function testAWorkerThatHasNotReportedKeepsTheCommonFrame(): void
     {
         self::assertTrue(EncoderProfile::workerEncodes(null, 4096, 2160));

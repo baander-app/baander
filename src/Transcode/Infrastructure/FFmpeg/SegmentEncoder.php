@@ -80,6 +80,12 @@ final class SegmentEncoder
         return new self($this->executionPolicy, $profile, $profile->isHardware() ? $this->bitrateMultiplier : 1.0, $this->ffmpegPath);
     }
 
+    /** The tier with the rates this encoder encodes it at. */
+    public function encodedTier(QualityTier $tier): QualityTier
+    {
+        return VideoProcessingRules::encodedTier($this->encoderProfile, $tier, $this->bitrateMultiplier);
+    }
+
     /**
      * Build video filters based on probe result and quality tier.
      */
@@ -323,8 +329,7 @@ final class SegmentEncoder
             $args[] = $audioFilters;
         }
 
-        $encodedTier = VideoProcessingRules::encodedTier($this->encoderProfile, $tier, $this->bitrateMultiplier);
-        array_push($args, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $encodedTier)));
+        array_push($args, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $this->encodedTier($tier))));
 
         if ($subtitleBurnIn?->bitmap) {
             // A disc title's stream comes from the video input and shares its entry and its shift.

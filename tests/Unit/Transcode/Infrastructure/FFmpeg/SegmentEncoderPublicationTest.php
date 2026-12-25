@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -101,6 +102,11 @@ final class SegmentEncoderPublicationTest extends TestCase
             self::assertNotNull($presentation);
             self::assertTrue($presentation->complete);
             self::assertCount(2, $presentation->tracks);
+            self::assertSame(
+                115_000,
+                $presentation->track(MediaTrack::Video)?->encodedBitrate(),
+                "the tier's rate times libx264's factor, as FFmpeg was given it",
+            );
             foreach ($presentation->tracks as $track) {
                 $initClosures = array_filter($events, static fn (array $event): bool =>
                     $event['name'] === $track->initFile && ($event['mask'] & IN_CLOSE_WRITE) !== 0);

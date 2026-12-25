@@ -40,6 +40,8 @@ use App\Transcode\Infrastructure\DASH\DashManifestGenerator;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\HLS\QualityLadderRenderer;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
+use App\Transcode\Infrastructure\Packaging\PublishedSegment;
+use App\Transcode\Infrastructure\Packaging\PublishedTrack;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use App\Transcode\Infrastructure\Swoole\LoopLockRenewalTimerInterface;
@@ -160,6 +162,34 @@ final class VideoCopyPresentationTest extends TestCase
                 new QualityLadderRenderer(), new HmacStreamAuthAdapter('copy-presentation-proof'), $ownership, new PublishedPresentationReader());
             $manifest = $streaming->getMasterManifest($video->getId(), [['jobId' => $job->getPublicId()->toString(), 'generation' => 1]], time() + 60);
             self::assertStringContainsString('RESOLUTION=320x180', $manifest);
+            $peakRates = array_map(
+                static function (PublishedTrack $published) use ($directory): int {
+                    $rates = array_map(
+                        static fn(PublishedSegment $segment): int => (int) ceil(
+                            filesize($directory . '/' . $segment->file) * 8 / ($segment->duration / $published->timescale),
+                        ),
+                        $published->segments,
+                    );
+
+                    return max($rates);
+                },
+                array_values($presentation->tracks),
+            );
+            $copiedRate = 1 + array_sum($peakRates);
+            self::assertStringContainsString('BANDWIDTH=' . $copiedRate . ',', $manifest, 'a copy is announced at the rate of its own segments');
+            self::assertSame(
+                [['copy', $copiedRate]],
+                array_map(
+                    static fn(array $quality): array => [$quality['name'], $quality['bitrate']],
+                    $streaming->getQualityLadderForVideo($video->getId(), [$job->getPublicId()->toString()]),
+                ),
+            );
+            $dash = $streaming->getDashManifest(
+                $video->getId(),
+                [['jobId' => $job->getPublicId()->toString(), 'generation' => 1]],
+                time() + 60,
+            );
+            self::assertStringContainsString('bandwidth="' . $copiedRate . '"', $dash);
             self::assertStringContainsString('avc1.', $manifest);
             $media = $streaming->getMediaManifest($job->getPublicId(), MediaTrack::Video, 1, time() + 60);
             self::assertStringContainsString('#EXT-X-ENDLIST', $media);

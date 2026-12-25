@@ -60,6 +60,7 @@ final class DebugHwTranscodeCommand extends Command
                 ['HWAccel Device', $report->hwaccelDevice ?: '(auto)'],
                 ['HWAccel Output Format', $report->hwaccelOutputFormat ?: '(none)'],
                 ['Is Hardware', $report->isHardware ? 'Yes' : 'No (software)'],
+                ['Encoder Bitrate Factor', sprintf('%.2f', $report->streamRateFactor)],
                 ['Bitrate Multiplier', sprintf('%.2f', $report->bitrateMultiplier)],
                 ['Max Encode Frame', $report->maxEncodeFrame],
                 ['Largest Tier', $report->largestTier],

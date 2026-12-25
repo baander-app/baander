@@ -53,6 +53,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
     /** Lead, in published segments, at which an attached sibling is withdrawn. */
     public const int STAY_LEAD_SEGMENTS = 1;
     private const float SOURCE_END_TOLERANCE_SECONDS = 0.1;
+    private const float CONTAINER_OVERHEAD = 1.05;
 
     public function __construct(
         private readonly TranscodeJobRepositoryInterface $jobRepository,
@@ -224,11 +225,10 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
                 $receiver,
             );
             $codecs[$name] = $video->codec . ($audio === null ? '' : ',' . $audio->codec);
-            $bandwidths[$name] = $tier === null ? $this->copyBandwidth($context) : $this->bandwidth(
-                $context,
-                $tier,
-                $audio !== null,
-            );
+            $audioBitrate = $audio === null ? 0 : $context['runtime']->desired->audioProfile->bitrate;
+            $bandwidths[$name] = $tier === null
+                ? $this->copyBandwidth($context)
+                : self::bandwidth(self::peakRate($video, $tier) + $audioBitrate);
             $dimensions[$name] = [
                 'width' => $tier === null ? $job->getWidth() : $tier->width,
                 'height' => $tier === null ? $job->getHeight() : $tier->height,
@@ -341,7 +341,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : $job->getQualityTier();
             $representations[$job->getQualityTierName()] = $this->dashTrack($job, $context, $track, $expiresAt, $receiver) + [
                 'width' => $tier === null ? $job->getWidth() : $tier->width, 'height' => $tier === null ? $job->getHeight() : $tier->height,
-                'bandwidth' => $tier === null ? $this->copyBandwidth($context) : (int) ceil($tier->maxBitrate * 1.05),
+                'bandwidth' => $tier === null ? $this->copyBandwidth($context) : self::bandwidth(self::peakRate($track, $tier)),
             ];
         }
         $audioTrack = $primary['context']['presentation']->track(MediaTrack::Audio);
@@ -404,11 +404,18 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             $video = $context === null ? null : $context['presentation']->track(MediaTrack::Video);
             if ($video !== null) {
                 $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : $job->getQualityTier();
-                $entry = $tier === null ? ['name' => 'copy', 'height' => $job->getHeight(), 'width' => $job->getWidth(),
-                    'bitrate' => $this->copyBandwidth($context), 'codec' => $video->codec]
-                    : $this->qualityLadderRenderer->renderAvailableTiers([$tier])[0];
-                $entry['codec'] = $video->codec;
-                $tiers[] = $entry;
+                $entry = $tier === null
+                    ? [
+                        'name' => 'copy',
+                        'height' => $job->getHeight(),
+                        'width' => $job->getWidth(),
+                        'bitrate' => $this->copyBandwidth($context),
+                    ]
+                    : [
+                        ...$this->qualityLadderRenderer->renderAvailableTiers([$tier])[0],
+                        'bitrate' => $video->encodedBitrate() ?? $tier->videoBitrate,
+                    ];
+                $tiers[] = [...$entry, 'codec' => $video->codec];
             }
         }
         return $tiers;
@@ -948,10 +955,16 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $bandwidth;
     }
 
-    /** @param Context $context */
-    private function bandwidth(array $context, QualityTier $tier, bool $hasAudio): int
+    private static function peakRate(PublishedTrack $video, QualityTier $tier): int
     {
-        return (int) ceil(($tier->maxBitrate + ($hasAudio ? $context['runtime']->desired->audioProfile->bitrate : 0)) * 1.05);
+        $average = $video->encodedBitrate();
+
+        return $average === null ? $tier->maxBitrate : (int) round($average * QualityTier::PEAK_RATIO);
+    }
+
+    private static function bandwidth(int $peakRate): int
+    {
+        return (int) ceil($peakRate * self::CONTAINER_OVERHEAD);
     }
 
     /** @param array<string, int|string> $query */

@@ -38,6 +38,9 @@ final readonly class QualityTier implements JsonSerializable
     /** Level 8.5, which sets no limits, declared with the High tier flag that H.265 requires of it. */
     private const string HEVC_UNCONSTRAINED_LEVEL = 'hvc1.1.6.H255.B0';
 
+    /** A tier's peak rate over its average rate. */
+    public const float PEAK_RATIO = 1.5;
+
     /** The frame rate an encode is capped to. */
     private const int ENCODE_FRAME_RATE = 30;
 
@@ -117,6 +120,20 @@ final readonly class QualityTier implements JsonSerializable
         };
     }
 
+    public function withRatesTimes(float $factor): self
+    {
+        return new self(
+            name: $this->name,
+            height: $this->height,
+            width: $this->width,
+            videoBitrate: (int) round($this->videoBitrate * $factor),
+            maxBitrate: (int) round($this->maxBitrate * $factor),
+            bufferSize: (int) round($this->bufferSize * $factor),
+            codec: $this->codec,
+            rfc6381Codec: $this->rfc6381Codec,
+        );
+    }
+
     private static function frame(string $name, int $width, int $height, int $videoBitrate, string $rfc6381Codec): self
     {
         return new self(
@@ -124,7 +141,7 @@ final readonly class QualityTier implements JsonSerializable
             height: $height,
             width: $width,
             videoBitrate: $videoBitrate,
-            maxBitrate: intdiv($videoBitrate * 3, 2),
+            maxBitrate: (int) ($videoBitrate * self::PEAK_RATIO),
             bufferSize: $videoBitrate * 2,
             codec: 'hvc1',
             rfc6381Codec: $rfc6381Codec,

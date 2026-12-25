@@ -1054,7 +1054,8 @@ describes the API and runtime contract.
 The manual video quality `source`, which delivers the source at its own frame size
 by the first path the destination plays: the original file, then a copy, then an
 encode at the source's coded size and sample aspect ratio. The encode takes its
-bitrates from its reference tier, scaled by pixel count: the smallest tier whose pixel
+bitrates from its reference tier, scaled by pixel count and multiplied by its
+encoder's bitrate factor as every stream is: the smallest tier whose pixel
 count, raised by the margin of the 4096x2304 common encoder frame over 4K, covers the
 source's, or 12K for a larger source. That tier's qualification admits the encode
 when the worker's encoder takes the source frame; the encode declares the HEVC level

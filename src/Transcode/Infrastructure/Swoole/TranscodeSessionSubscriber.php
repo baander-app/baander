@@ -106,6 +106,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $timer = null;
         $admitted = false;
         $hardware = false;
+        $targetBitrate = 0;
         $job = null;
         $probe = null;
         $copyTiming = null;
@@ -139,9 +140,11 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             if (!$copy) {
                 $video = $this->videos->findByUuid($job->getVideoId());
                 $turned = ($video?->getProbe()['rotation'] ?? null) !== null;
-                $hardware = $this->encoder()->forSource($selection?->selectedSubtitleKey !== null, $turned)->getEncoderProfile()->isHardware();
+                $encoder = $this->encoder()->forSource($selection?->selectedSubtitleKey !== null, $turned);
+                $hardware = $encoder->getEncoderProfile()->isHardware();
+                $targetBitrate = $encoder->encodedTier($tier)->videoBitrate;
                 $sourceHeight = $video?->getHeight() ?? $tier->height;
-                $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, $sourceHeight, $hardware);
+                $this->admission?->admit($jobId, $tier->name, $targetBitrate, $sourceHeight, $hardware);
                 $admitted = true;
             }
             $claimToAdmissionMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
@@ -659,12 +662,12 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             if ($admitted && $tier instanceof QualityTier) {
                 $sourceHeight = $probe === null ? 1080 : $probe->height;
                 $sourceCodec = $probe === null ? '' : $probe->videoCodec;
-                $cleanup[] = function () use ($jobId, $tier, $sourceHeight, $sourceCodec, $hardware): void {
+                $cleanup[] = function () use ($jobId, $tier, $targetBitrate, $sourceHeight, $sourceCodec, $hardware): void {
                     $work = $this->streamManager->takeEncoderWork($jobId);
                     $this->admission?->complete(
                         $jobId,
                         $tier->name,
-                        $tier->videoBitrate,
+                        $targetBitrate,
                         $sourceHeight,
                         $sourceCodec,
                         $hardware,

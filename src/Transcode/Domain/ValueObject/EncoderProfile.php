@@ -19,6 +19,24 @@ final readonly class EncoderProfile implements JsonSerializable
     public const array COMMON_FRAME = [4096, 2304];
 
     /**
+     * An encoder's bitrate over libx265's at the same picture: the median that scripts/stream-calibration
+     * measured with VMAF on five films. An encoder this table lacks has the factor 1: libx265 itself
+     * and the HEVC encoders of NVENC, Quick Sync, AMF and VideoToolbox. Those four and their H.264
+     * encoders were not measured; they take the lowest factor of their codec.
+     */
+    private const array STREAM_RATE_FACTORS = [
+        'libx264' => 1.15,
+        'h264_vaapi' => 1.55,
+        'h264_nvenc' => 1.15,
+        'h264_qsv' => 1.15,
+        'h264_amf' => 1.15,
+        'h264_videotoolbox' => 1.15,
+        'hevc_vaapi' => 1.55,
+        'libsvtav1' => 1.05,
+        'libvvenc' => 0.7,
+    ];
+
+    /**
      * @param array{int, int}|null $maxFrame the largest frame, as width and height, a hardware encoder
      *        encoded at worker start; null where it was not measured
      * @param array{int, int}|null $maxUprightFrame the largest frame taller than wide it encoded then
@@ -123,6 +141,12 @@ final readonly class EncoderProfile implements JsonSerializable
     public static function workerEncodes(?self $profile, int $width, int $height): bool
     {
         return $profile?->encodesFrame($width, $height) ?? ($width <= self::COMMON_FRAME[0] && $height <= self::COMMON_FRAME[1]);
+    }
+
+    /** What a quality tier's rates, which are libx265's, are multiplied by for a stream of this encoder. */
+    public function streamRateFactor(): float
+    {
+        return self::STREAM_RATE_FACTORS[$this->encoder] ?? 1.0;
     }
 
     /**
