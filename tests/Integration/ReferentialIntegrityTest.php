@@ -168,6 +168,11 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_email_verification_tokens_user_id' => 'CASCADE',
     ];
 
+    /** A saved play queue ends with its member; its songs are a list of IDs without a key. */
+    private const SAVED_PLAY_QUEUE_RULES = [
+        'fk_saved_play_queues_user_id' => 'CASCADE',
+    ];
+
     /** A love ends with its item and with its member. */
     private const LOVE_RULES = [
         'fk_album_loves_album_id' => 'CASCADE',
@@ -245,7 +250,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     public function testForeignKeysChosenByTheAuditHaveTheirDeleteRules(): void
     {
-        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::DOWNLOAD_RULES];
+        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::SAVED_PLAY_QUEUE_RULES, ...self::DOWNLOAD_RULES];
         ksort($expected);
         $rules = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
             SELECT conname, CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'

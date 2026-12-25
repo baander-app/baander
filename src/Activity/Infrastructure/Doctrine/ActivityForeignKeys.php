@@ -22,6 +22,7 @@ final class ActivityForeignKeys implements ForeignKeyDeclarationProviderInterfac
         yield new ForeignKeyDeclaration('fk_series_viewing_progress_user_id', 'series_viewing_progress', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_series_viewing_progress_series_id', 'series_viewing_progress', 'series_id', 'tv_series', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_series_viewing_progress_completed_episode_id', 'series_viewing_progress', 'completed_episode_id', 'tv_episodes', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_saved_play_queues_user_id', 'saved_play_queues', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_song_loves_song_id', 'song_loves', 'song_id', 'songs', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_song_loves_user_id', 'song_loves', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_album_loves_album_id', 'album_loves', 'album_id', 'albums', 'id', 'CASCADE');

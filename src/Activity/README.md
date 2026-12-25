@@ -17,6 +17,7 @@ The aggregate is deliberately simple — it's a log table with Doctrine FKs to b
 |------|---------|
 | `ActivityPortInterface` | Record plays, query history |
 | `LovePortInterface` | Set, unset, look up and page a member's loves of songs, albums, artists and movies |
+| `SavedPlayQueueInterface` | Keeps the one play queue that a member's Subsonic clients hand to each other |
 | `MemberPlaysReadInterface` | Counts and last plays of a member's songs and albums, and the albums and artist's songs they played most or last |
 | `PlaybackActivityRecorderInterface` | Records a finished play of a song at the time it happened, which may be earlier than the report |
 | `ArtistActivityMergePortInterface` | Lets Catalog's artist merge point a merged artist's activities at the artist it merges into |

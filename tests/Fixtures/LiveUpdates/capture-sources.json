@@ -1285,6 +1285,13 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "users",
+      "child": "saved_play_queues",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "songs",
       "child": "song_loves",
       "foreign_key": "song_id",
@@ -1559,6 +1566,12 @@
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/EqProfileRecoveryEntity.php",
       "classification": "excluded",
       "reason": "Immutable idempotency receipts are read only when replaying profile creation; profile rows publish the visible change."
+    },
+    {
+      "table": "saved_play_queues",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/SavedPlayQueueEntity.php",
+      "classification": "excluded",
+      "reason": "Only the clients of the Subsonic-compatible API read a member's saved play queue, and they ask for it when they start; no live query lists it."
     },
     {
       "table": "subsonic_credentials",

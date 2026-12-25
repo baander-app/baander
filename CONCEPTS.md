@@ -949,6 +949,10 @@ The server pushes to subscriptions only while push is turned on and the server h
 
 The read and playback HTTP interface under `/rest/` that lets independent music clients list the libraries the account can read, browse artists, albums and songs, search, star items, scrobble plays, read lyrics and stream original or transcoded audio. It authenticates with the account's email address and either an app-specific Subsonic password, stored encrypted for the salt-and-token challenge, or the account login password in legacy requests. It shares the catalog, library grants and media delivery paths with the first-party API.
 
+### Saved play queue
+
+The one list of songs, with its current song and position, that a member's Subsonic clients save on the server so that another client can go on from there. Each save replaces it. It is not the queue of a Bånder player, which a transfer to another playback destination carries, nor the queue of a jam.
+
 ## Audio playback
 
 ### Loudness target
