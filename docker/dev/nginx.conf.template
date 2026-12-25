@@ -20,9 +20,10 @@ server {
     listen 80;
     server_name ${SERVER_NAME};
 
-    location = /api/ws {
+    location ~ ^/(?:api/ws$|rest/) {
         access_log /var/log/nginx/access.log websocket;
-        # Nginx errors include the raw request/upstream URL and cannot redact its query.
+        # Nginx errors include the raw request/upstream URL and cannot redact its query, which
+        # carries WebSocket tickets and the sign-in of the Subsonic-compatible API.
         # Keep status and timing in the access log, including failed upstream connections.
         error_log /dev/null;
         return 307 https://$host$request_uri;
@@ -163,9 +164,10 @@ server {
     # Everything else: API JSON, SSE, WebSocket
     # ============================================================
 
-    location = /api/ws {
+    location ~ ^/(?:api/ws$|rest/) {
         access_log /var/log/nginx/access.log websocket;
-        # Nginx errors include the raw request/upstream URL and cannot redact its query.
+        # Nginx errors include the raw request/upstream URL and cannot redact its query, which
+        # carries WebSocket tickets and the sign-in of the Subsonic-compatible API.
         # Keep status and timing in the access log, including failed upstream connections.
         error_log /dev/null;
 

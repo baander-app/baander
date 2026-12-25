@@ -335,11 +335,63 @@ final class NginxTemplateTest extends TestCase
         });
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function developmentConfigs(): iterable
+    {
+        yield 'template' => ['nginx.conf.template'];
+        yield 'static configuration' => ['nginx.conf'];
+        yield 'shared gateway' => ['gateway.conf.template'];
+        yield 'frontend' => ['frontend.conf.template'];
+    }
+
+    /**
+     * A Subsonic client signs in with every request, in the query of a GET. nginx writes the whole
+     * request line of a failed upstream connection to the error log, so these requests must have none.
+     */
+    #[DataProvider('developmentConfigs')]
+    public function testAFailedSubsonicRequestLeavesNoSignInInTheLogs(string $file): void
+    {
+        $port = $this->unusedPort();
+        $upstream = '127.0.0.1:' . $this->unusedPort();
+        $config = file_get_contents(dirname(self::DEV_TEMPLATE_PATH) . '/' . $file);
+        self::assertIsString($config);
+        $tls = str_contains($config, 'listen 443 ssl;');
+        $local = [
+            'listen 443 ssl;' => "listen 127.0.0.1:{$port} ssl;",
+            'listen 80;' => 'listen 127.0.0.1:' . ($tls ? $this->unusedPort() : $port) . ';',
+            '${SERVER_NAME}' => 'logs.baander.app',
+            '${LOCATION}' => "proxy_pass http://{$upstream};",
+            '${GATEWAY_ADDRESS}' => '127.0.0.1',
+            '${APP_HOME}' => '/nonexistent',
+            'include /etc/nginx/preview.conf;' => '',
+            'server app:9501;' => "server {$upstream};",
+            'http://app:9501' => "http://{$upstream}",
+        ];
+        $preamble = $file !== 'gateway.conf.template' ? '' : "log_format baander_json '\$uri';\nmap \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n";
+
+        $this->inNginxPrefix($preamble . $config, $local, function (string $nginx, string $directory) use ($port, $tls): void {
+            exec($nginx . ' 2>&1', $output, $exitCode);
+            $this->assertSame(0, $exitCode, "nginx did not start:\n" . implode("\n", $output));
+            $scheme = $tls ? 'https' : 'http';
+            try {
+                self::assertSame(502, $this->statusOf($port, '/rest/ping?u=listener&p=sign-in-canary', $scheme));
+                self::assertSame(502, $this->statusOf($port, '/health?ordinary-canary', $scheme));
+            } finally {
+                $this->stopNginx($nginx, $directory);
+            }
+
+            $errors = (string) file_get_contents($directory . '/error.log');
+            self::assertStringContainsString('ordinary-canary', $errors);
+            self::assertStringNotContainsString('sign-in-canary', $errors . file_get_contents($directory . '/access.log'));
+        });
+    }
+
     private function stopNginx(string $nginx, string $directory): void
     {
         exec($nginx . ' -s stop 2>&1');
         for ($attempt = 0; $attempt < 50 && is_file($directory . '/nginx.pid'); ++$attempt) {
             usleep(100_000);
+            clearstatcache();
         }
     }
 
@@ -399,6 +451,8 @@ final class NginxTemplateTest extends TestCase
                 '/etc/nginx/certificates/key.pem' => $directory . '/key.pem',
                 '/var/log/nginx/access.log' => $directory . '/access.log',
                 '/var/log/nginx/error.log' => $directory . '/error.log',
+                '/dev/stdout' => $directory . '/access.log',
+                '/dev/stderr' => $directory . '/error.log',
             ]);
 
             $wrapper = "pid {$directory}/nginx.pid;\n"
@@ -434,10 +488,15 @@ final class NginxTemplateTest extends TestCase
         return $port;
     }
 
-    private function statusOf(int $port, string $path): ?int
+    private function statusOf(int $port, string $path, string $scheme = 'http'): ?int
     {
-        $curl = curl_init('http://127.0.0.1:' . $port . $path);
-        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
+        $curl = curl_init($scheme . '://127.0.0.1:' . $port . $path);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+        ]);
 
         return curl_exec($curl) === false ? null : curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     }

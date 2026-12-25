@@ -24,7 +24,7 @@ server {
     location /assets/ { try_files $uri =404; }
     location = /auth-stream-worker.js { try_files $uri =404; }
     include /etc/nginx/preview.conf;
-    # Raw WebSocket upstream errors include URL credentials.
-    location = /api/ws { error_log /dev/null; proxy_pass $app_backend; }
+    # Nginx errors include the raw URL, which carries WebSocket tickets and Subsonic sign-ins.
+    location ~ ^/(?:api/ws$|rest/) { error_log /dev/null; proxy_pass $app_backend; }
     location / { proxy_pass $app_backend; }
 }

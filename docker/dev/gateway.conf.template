@@ -15,7 +15,7 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_buffering off;
     proxy_read_timeout 86400s;
-    # Raw WebSocket upstream errors include URL credentials.
-    location = /api/ws { error_log /dev/null; ${LOCATION} }
+    # Nginx errors include the raw URL, which carries WebSocket tickets and Subsonic sign-ins.
+    location ~ ^/(?:api/ws$|rest/) { error_log /dev/null; ${LOCATION} }
     location / { ${LOCATION} }
 }

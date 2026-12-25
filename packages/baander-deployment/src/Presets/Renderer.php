@@ -301,7 +301,8 @@ server {
     location = /metrics {
         return 404;
     }
-    location = /api/ws {
+    # Nginx errors include the raw URL, which carries WebSocket tickets and Subsonic sign-ins.
+    location ~ ^/(?:api/ws$|rest/) {
         error_log /dev/null;
         proxy_pass http://web;
         proxy_http_version 1.1;
@@ -313,6 +314,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_buffering off;
+        proxy_request_buffering off;
         proxy_read_timeout 3600s;
     }
     location / {

@@ -1127,6 +1127,8 @@ final class PresetDeploymentTest extends TestCase
         self::assertSame('secret$$literal', $compose['services']['web']['environment']['DB_PASSWORD']);
         $gateway = Renderer::configurationFiles($configuration, 'max_connections = 36')['gateway_configuration']['content'];
         self::assertStringContainsString('$http_upgrade', $gateway);
+        self::assertStringContainsString("location ~ ^/(?:api/ws$|rest/) {\n        error_log /dev/null;", $gateway);
+        self::assertSame(2, substr_count($gateway, 'proxy_request_buffering off;'), 'A spooled request body would leave sign-ins on the disk.');
         self::assertContains('noeviction', $compose['services']['redis']['command']);
         self::assertSame('memory_limit=256M', $compose['services']['web']['command'][1]);
         self::assertSame($profile->fingerprint(), $compose['services']['web']['labels']['org.baander.deployment.fingerprint']);
