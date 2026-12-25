@@ -45,9 +45,18 @@ Json toJson(const DownloadTitle &title)
     return Json::object({{"titleKind", title.kind}, {"titleId", title.id}, {"title", title.name}});
 }
 
+DownloadOrder readOrder(const Json &stored)
+{
+    return {.choice = stored["choice"].string(), .meanScore = stored["meanScore"].maybeNumber(), .requestedAt = parseIsoTime(stored["requestedAt"].string())};
+}
+
 Json toJson(const DownloadEntry &entry)
 {
     Json stored = toJson(entry.title);
+    const DownloadOrder &order = entry.order;
+    if (!order.choice.empty()) stored.set("choice", order.choice);
+    if (order.meanScore) stored.set("meanScore", *order.meanScore);
+    if (order.requestedAt) stored.set("requestedAt", isoTime(*order.requestedAt));
     stored.set("downloadId", entry.downloadId)
         .set("videoPublicId", entry.videoId)
         .set("folder", entry.folder)
@@ -329,6 +338,7 @@ std::optional<DownloadEntry> DownloadManifest::readEntry(const Json &stored) con
         .downloadId = stored["downloadId"].string(),
         .videoId = stored["videoPublicId"].string(),
         .title = readTitle(stored),
+        .order = readOrder(stored),
         .folder = stored["folder"].string(),
         .fileName = stored["fileName"].string(),
         .url = stored["url"].string(),

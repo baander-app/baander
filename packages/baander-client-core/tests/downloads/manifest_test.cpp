@@ -39,6 +39,7 @@ DownloadEntry entryNamed(const std::string &id)
         .downloadId = id,
         .videoId = "video_000000000000001",
         .title = {.kind = "episode", .id = "episode_0000000000001", .name = "Pilot"},
+        .order = {.choice = "1080p · HEVC", .meanScore = 95.5, .requestedAt = parseIsoTime("2026-12-21T10:00:00Z")},
         .folder = "/videos",
         .fileName = id + ".mp4",
         .url = "https://media.baander.app/api/downloads/x/file?chain=a%2Bb&token=c%2Fd",
@@ -102,6 +103,7 @@ TEST_CASE("a manifest of an earlier client is read")
     const DownloadEntry ready = f.manifest->entry(f.anna, "download_ready00000001").value();
     CHECK(ready.status == DownloadStatus::Ready);
     CHECK(ready.confirmationPending);
+    CHECK(ready.order == DownloadOrder());
     CHECK(ready.title == DownloadTitle{.kind = "movie", .id = "movie_havetsoe00000001", .name = "Havets Ø: Del 2"});
     CHECK(ready.path() == "/tmp/anna/Videos/Baander/Havets Ø Del 2.mp4");
     CHECK(isoTime(ready.createdAt) == "2026-12-22T23:24:58.049Z");

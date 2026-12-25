@@ -22,6 +22,17 @@ constexpr seconds kPatience{30};
 constexpr seconds kUnseenDistance{30};
 constexpr milliseconds kShownDistance{500};
 
+ResourceRequest undeliveredDownloads()
+{
+    return {
+        .path = "/api/downloads",
+        .parameters = Json::object({{"list", "undelivered"}}),
+        .parts = Parts::Cursor,
+        .size = 50,
+        .failure = "Could not load the downloads that did not arrive. Try again.",
+    };
+}
+
 std::string pathOf(const std::string &downloadId)
 {
     return "/api/downloads/" + percentEncoded(downloadId);
@@ -37,13 +48,23 @@ bool wasInterrupted(const DownloadRow &local)
 } // namespace
 
 DownloadList::DownloadList(Loop &loop, ApiClient &api, LiveUpdates &live, LocalDownloads &local, DownloadRequests &requests)
-    : loop_(loop), api_(api), local_(local), requests_(requests), schedule_(loop, live, [this] { read(); })
+    : loop_(loop), api_(api), local_(local), requests_(requests), undelivered_(loop, api, live), schedule_(loop, live, [this] { read(); })
 {
     schedule_.follow({"downloads"});
     scope_.connect(local.accountChanged, [this] { startAnew(); });
     scope_.connect(local.rowsChanged, [this] { changed(); });
     scope_.connect(local.progressed, [this](const std::string &, std::int64_t, std::int64_t) { changed(); });
-    scope_.connect(local.confirmed, [this](const std::string &) { refresh(); });
+    scope_.connect(local.confirmed, [this](const std::string &) {
+        if (local_.online()) read();
+    });
+    scope_.connect(undelivered_.changed, [this] {
+        // What closes it changes more than its rows, and tells of all at once.
+        if (!undeliveredOpen_) return;
+        const ResourceState &undelivered = undelivered_.state();
+        if (undeliveredOld_) readUndelivered();
+        else if (!isReadingUndelivered() && !undelivered.failure && !undelivered.outdated) left_.clear();
+        changed();
+    });
     scope_.connect(requests.created, [this](const Json &download) {
         // Its file is on its way already, or was refused with a message.
         if (requests_.canFetch(download)) settled_.insert(download["id"].string());
@@ -65,8 +86,12 @@ void DownloadList::open()
 void DownloadList::startAnew()
 {
     drop();
-    downloads_.clear();
+    kept_.clear();
+    left_.clear();
     known_ = false;
+    undeliveredCount_ = 0;
+    undeliveredOpen_ = false;
+    undelivered_.open({});
     hidden_.clear();
     settled_.clear();
     problem_.clear();
@@ -80,19 +105,31 @@ void DownloadList::retry()
 {
     failure_.reset();
     loading_ = local_.online();
+    undeliveredOld_ = true;
     if (loading_) read();
     changed();
 }
 
 void DownloadList::refresh()
 {
+    undeliveredOld_ = true;
     if (local_.online()) read();
+}
+
+void DownloadList::more()
+{
+    if (undelivered_.state().failure) undelivered_.retry();
+    else undelivered_.more();
 }
 
 void DownloadList::setShown(bool shown)
 {
     shown_ += shown ? 1 : -1;
     updateSchedule();
+    undelivered_.setShown(shown_ > 0);
+    // While no screen is shown, the reads are too far apart to see every change.
+    if (shown && shown_ == 1) undeliveredOld_ = true;
+    readUndelivered();
     sample();
 }
 
@@ -111,35 +148,47 @@ void DownloadList::updateSchedule()
 
 ResourceState DownloadList::state() const
 {
+    const ResourceState &undelivered = undelivered_.state();
     ResourceState state;
     state.loading = loading_;
-    state.outdated = outdated_;
+    state.outdated = outdated_ || undelivered.outdated;
     state.failure = failure_;
+    state.loadingMore = undelivered.loading || undelivered.loadingMore;
+    state.moreFailure = undelivered.failure ? undelivered.failure : undelivered.moreFailure;
+    state.complete = undelivered.complete && !undelivered.loading && !undelivered.failure;
     state.value = Json::object({{"devices", requests_.devices()}, {"problem", problem_}});
     const bool unread = !known_ && local_.online();
+    std::set<std::string, std::less<>> added;
+    std::vector<std::pair<WallTime, Json>> rows;
     const auto add = [&](const Json &server, const DownloadRow *local, const std::string &id) {
-        if (hidden_.contains(id)) return;
+        if (hidden_.contains(id) || !added.insert(id).second) return;
         const auto title = local_.titleOf(id);
         const KnownDownload download{
             .server = server, .unread = unread && server.isNull(), .local = local, .title = title ? title->name : std::string()};
         Json row = describeDownload(download, requests_.devices());
-        if (!row.isNull()) state.rows.push_back(std::move(row.set("busy", busy_.contains(id))));
+        row.set("busy", busy_.contains(id));
+        const auto addedAt = parseIsoTime(row["addedAt"].string());
+        rows.emplace_back(addedAt.value_or(WallTime()), std::move(row));
     };
-    for (const Json &download : downloads_) {
-        const std::string id = download["id"].string();
-        add(download, local_.find(id), id);
+    // The first one of an ID is shown: a retry makes a kept download of an undelivered one that was read before.
+    for (const Json::Array *downloads : {&kept_, &undelivered.rows, &left_}) {
+        for (const Json &download : *downloads) {
+            const std::string id = download["id"].string();
+            add(download, local_.find(id), id);
+        }
     }
-    for (const DownloadRow &local : std::views::reverse(local_.rows())) {
-        if (find(local.downloadId) == nullptr) add({}, &local, local.downloadId);
-    }
+    for (const DownloadRow &local : std::views::reverse(local_.rows())) add({}, &local, local.downloadId);
+    std::ranges::stable_sort(rows, std::ranges::greater(), &std::pair<WallTime, Json>::first);
+    state.rows.reserve(rows.size());
+    for (auto &[addedAt, row] : rows) state.rows.push_back(std::move(row));
     state.total = static_cast<std::int64_t>(state.rows.size());
     return state;
 }
 
 const Json *DownloadList::find(std::string_view downloadId) const
 {
-    const auto found = std::ranges::find_if(downloads_, [&](const Json &download) { return download["id"].string() == downloadId; });
-    return found == downloads_.end() ? nullptr : &*found;
+    const auto found = std::ranges::find_if(kept_, [&](const Json &download) { return download["id"].string() == downloadId; });
+    return found == kept_.end() ? nullptr : &*found;
 }
 
 void DownloadList::read()
@@ -156,19 +205,28 @@ void DownloadList::read()
 
 void DownloadList::readDownloads(int id)
 {
-    ApiRequest request = getRequest("/api/downloads");
+    ApiRequest request = getRequest("/api/downloads?list=kept");
     request.inactivityTimeout = kPatience;
     api_.send(std::move(request), scope_.callback([this, id](const ApiAnswer &answer) {
         if (id != reading_) return;
         if (!answer.ok()) return fail(failureOf(answer, loop_.wallNow()));
-        show(answer.json()["data"].items());
+        show(answer.json());
     }));
 }
 
-void DownloadList::show(Json::Array downloads)
+void DownloadList::show(const Json &answer)
 {
     reading_ = 0;
-    downloads_ = std::move(downloads);
+    Json::Array before = std::exchange(kept_, answer["data"].items());
+    DownloadIds kept;
+    for (const Json &download : kept_) kept.insert(download["id"].string());
+    for (Json &download : before) {
+        if (!kept.contains(download["id"].string())) leave(std::move(download));
+    }
+    const std::int64_t count = answer["meta"]["undelivered"].integer();
+    const bool isAnyBack = std::ranges::any_of(undelivered_.state().rows, [&](const Json &download) { return kept.contains(download["id"].string()); });
+    if (count != undeliveredCount_ || isAnyBack) undeliveredOld_ = true;
+    undeliveredCount_ = count;
     known_ = true;
     loading_ = false;
     outdated_ = false;
@@ -179,7 +237,30 @@ void DownloadList::show(Json::Array downloads)
     fetchFinished();
     sample();
     schedule_.ended(true);
+    readUndelivered();
     changed();
+}
+
+void DownloadList::leave(Json download)
+{
+    left_.push_back(std::move(download));
+    undeliveredOld_ = true;
+}
+
+void DownloadList::readUndelivered()
+{
+    if (shown_ == 0 || !known_ || !undeliveredOld_) return;
+    if (undeliveredCount_ == 0) {
+        undeliveredOld_ = false;
+        undeliveredOpen_ = false;
+        undelivered_.open({});
+        left_.clear();
+        changed();
+    } else if (!isReadingUndelivered()) {
+        undeliveredOld_ = false;
+        if (std::exchange(undeliveredOpen_, true)) undelivered_.refresh();
+        else undelivered_.open(undeliveredDownloads());
+    }
 }
 
 void DownloadList::fail(Failure failure)
@@ -200,7 +281,7 @@ void DownloadList::drop()
 
 void DownloadList::sample()
 {
-    const bool queues = shown_ > 0 && std::ranges::any_of(downloads_, [](const Json &download) { return download["state"].string() == "queued"; });
+    const bool queues = shown_ > 0 && std::ranges::any_of(kept_, [](const Json &download) { return download["state"].string() == "queued"; });
     schedule_.sampleEvery(queues ? kQueueSample : seconds(0));
 }
 
@@ -213,7 +294,7 @@ bool DownloadList::mayBeKeptByServer(std::string_view downloadId) const
 void DownloadList::fetchFinished()
 {
     const DownloadIds deleted = local_.deleted();
-    for (const Json &download : downloads_) {
+    for (const Json &download : kept_) {
         const std::string id = download["id"].string();
         if (!requests_.canFetch(download) || deleted.contains(id)) continue;
         const DownloadRow *local = local_.find(id);
@@ -225,11 +306,16 @@ void DownloadList::fetchFinished()
 
 void DownloadList::adopt(const Json &download)
 {
-    const auto known = std::ranges::find(downloads_, download["id"], [](const Json &entry) { return entry["id"]; });
-    if (known == downloads_.end()) downloads_.insert(downloads_.begin(), download);
-    else *known = download;
+    const auto known = std::ranges::find(kept_, download["id"], [](const Json &entry) { return entry["id"]; });
+    const bool isKept = isKeptByServer(download);
+    if (!isKept && known != kept_.end()) kept_.erase(known);
+    else if (isKept && known != kept_.end()) *known = download;
+    else if (isKept) kept_.insert(kept_.begin(), download);
+    // One that has failed at once is among the undelivered ones.
+    const bool failed = !isKept && !hidden_.contains(download["id"].string());
+    if (failed) leave(download);
     // The answer that is on its way may be older.
-    if (reading_ != 0) read();
+    if (reading_ != 0 || failed) read();
     fetchFinished();
     sample();
     changed();

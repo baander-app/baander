@@ -40,8 +40,8 @@ public:
 
     void open()
     {
-        setShown(true);
         list_.open();
+        setShown(true);
     }
 
     void tell(WatchCommand command)
@@ -53,7 +53,7 @@ public:
         case WatchCommand::Release: return setHeld(false);
         case WatchCommand::Refresh: return list_.refresh();
         case WatchCommand::Retry: return list_.retry();
-        case WatchCommand::More:
+        case WatchCommand::More: return list_.more();
         case WatchCommand::PlayerClosed: return;
         }
     }

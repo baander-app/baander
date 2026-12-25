@@ -36,7 +36,7 @@ std::string stateText(std::string_view state)
         {"queued", "Queued"}, {"preparing", "Preparing"}, {"paused", "Paused"}, {"toFetch", "Ready to save"},
         {"elsewhere", "Ready for another device"}, {"transferring", "Saving"}, {"verifying", "Verifying"}, {"transferPaused", "Paused"},
         {"transferFailed", "Not saved"}, {"missing", "File missing"}, {"saved", "On this computer"}, {"failed", "Failed"},
-        {"expired", "Expired"}, {"cancelled", "Cancelled"}, {"released", "Fetched"},
+        {"cancelled", "Cancelled"}, {"released", "Removed"},
     }, state);
 }
 
@@ -107,8 +107,7 @@ std::string statusText(std::string_view state, const Json &server, const Downloa
     if (state == "transferFailed") return transferFailureText(local->failure);
     if (state == "missing") return "The file is no longer in " + local->folder;
     if (state == "failed" || state == "cancelled") return downloadReason(reason);
-    if (state == "expired") return "The server removed the file before it was fetched";
-    if (state == "released") return "The server no longer keeps the file";
+    if (state == "released") return "The server removed the file before it was fetched";
     return {};
 }
 
@@ -161,9 +160,9 @@ std::string sizeText(std::string_view state, const KnownDownload &download)
     return estimate.isObject() ? "about " + bytesText(estimate["estimatedBytes"].maybeInteger()) : std::string();
 }
 
-std::string scoreText(const Json &estimate)
+std::string scoreText(std::optional<double> meanScore)
 {
-    return estimate.isObject() ? "quality score " + ratingText(estimate["meanScore"].number()) : std::string();
+    return meanScore ? "quality score " + ratingText(*meanScore) : std::string();
 }
 
 std::string deleteText(std::string_view state, const KnownDownload &download)
@@ -200,6 +199,15 @@ DownloadTitle titleInItem(const Json &server)
     };
 }
 
+DownloadOrder orderInItem(const Json &server)
+{
+    return {
+        .choice = selectionText(server["selection"]),
+        .meanScore = server["estimate"]["meanScore"].maybeNumber(),
+        .requestedAt = parseIsoTime(server["createdAt"].string()),
+    };
+}
+
 bool isKeptByServer(const Json &server)
 {
     return isOneOf(server["state"].string(), {"queued", "preparing", "paused", "ready", "fetched"});
@@ -220,15 +228,14 @@ Json describeDownload(const KnownDownload &download, const Json::Array &devices)
     const bool isForThis = deviceId == own;
 
     const std::string state = stateOf(server, local, isForThis);
-    if (local == nullptr && (state == "released" || (state == "cancelled" && server["reason"].string() == "member"))) return {};
 
     std::string deviceText;
     if (!isForThis) {
         const auto device = std::ranges::find(devices, deviceId, [](const Json &entry) { return entry["publicId"].string(); });
         deviceText = "for " + (device == devices.end() ? "another device" : (*device)["name"].string());
     }
-    std::string asked = selectionText(server["selection"]);
-    if (server.isNull() && local->original) asked = "Original";
+    DownloadOrder order = server.isNull() ? local->order : orderInItem(server);
+    if (order.choice.empty() && local != nullptr && local->original) order.choice = "Original";
     return Json::object({
         {"id", server.isNull() ? local->downloadId : server["id"].string()},
         {"title", titleOf(download)},
@@ -238,8 +245,8 @@ Json describeDownload(const KnownDownload &download, const Json::Array &devices)
         {"statusText", statusText(state, server, local)},
         {"failed", isOneOf(state, {"failed", "transferFailed", "missing"})},
         {"progress", progressOf(state, server, local)},
-        {"factsText", dotted({sizeText(state, download), asked, scoreText(server["estimate"]), deviceText})},
-        {"addedAt", server.isNull() ? isoTime(local->createdAt) : server["createdAt"].string()},
+        {"factsText", dotted({sizeText(state, download), order.choice, scoreText(order.meanScore), deviceText})},
+        {"addedAt", server.isNull() ? isoTime(order.requestedAt.value_or(local->createdAt)) : server["createdAt"].string()},
         {"keptUntil", isReadyOnServer(server) ? server["purgeAfter"].string() : std::string()},
         {"actions", actionsOf(state, server)},
         {"cancels", isPrepared(state)},

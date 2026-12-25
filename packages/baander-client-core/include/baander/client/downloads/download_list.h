@@ -11,6 +11,7 @@
 #include "baander/client/library/reload_schedule.h"
 #include "baander/client/library/resource.h"
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -21,13 +22,15 @@
 namespace baander::client {
 
 /**
- * The downloads of the account that is shown: what the server has of them joined with the files on this
- * device. A download that the server has finished for this device is fetched by itself, once, and a transfer
- * that the client's end or the network stopped goes on. Signed out, or while the server does not answer, the
- * files here stay listed.
+ * The downloads of the account that is shown: those that the server prepares or keeps a file of, those that
+ * ended there without reaching a device, and the files on this device. A download that the server has
+ * finished for this device is fetched by itself, once, and a transfer that the client's end or the network
+ * stopped goes on. Signed out, or while the server does not answer, the files here stay listed.
  *
- * Every screen shows the same list. It is read again when the server tells of a change: soon while a screen
- * shows it, and now and then while none does, for the files to fetch.
+ * Every screen shows the same list. What the server prepares or keeps is read again when it tells of a
+ * change: soon while a screen shows the list, and now and then while none does, for the files to fetch. The
+ * undelivered ones come in pages while a screen shows them, and again when their number has changed or a
+ * download has moved between the two.
  */
 class DownloadList
 {
@@ -45,10 +48,13 @@ public:
     void retry();
     /** Reads again and keeps what is shown until the answer is there. */
     void refresh();
+    /** Reads the next page of the undelivered downloads, or the first one after it has failed. */
+    void more();
 
     /**
-     * Rows as describeDownload() makes them, and `busy` while a change of one is on its way. The value has the
-     * `devices`, and a `problem` when a file could not be fetched by itself. A failure leaves the rows.
+     * Rows as describeDownload() makes them, the newest first, and `busy` while a change of one is on its way.
+     * The value has the `devices`, and a `problem` when a file could not be fetched by itself. A failure leaves
+     * the rows. The list is complete when no undelivered download is left to read.
      */
     ResourceState state() const;
     Signal<> changed;
@@ -72,7 +78,12 @@ private:
     void startAnew();
     void read();
     void readDownloads(int id);
-    void show(Json::Array downloads);
+    void show(const Json &answer);
+    /** The download is no longer a kept one. Its row stays until the undelivered ones are read. */
+    void leave(Json download);
+    /** Reads the undelivered downloads when a screen shows them and what was read of them is old. A read that is on its way ends first. */
+    void readUndelivered();
+    bool isReadingUndelivered() const { return undelivered_.state().loading || undelivered_.state().refreshing; }
     void fail(Failure failure);
     /** Ends the read that is on its way, whose answer may not know of a change. */
     void drop();
@@ -90,9 +101,19 @@ private:
     LocalDownloads &local_;
     DownloadRequests &requests_;
 
-    Json::Array downloads_;
-    /** Whether the server's list has been read since this one began. */
+    /** Those that the server prepares or keeps a file of. */
+    Json::Array kept_;
+    /** Those that have left since the undelivered ones were read. */
+    Json::Array left_;
+    /** Whether the kept ones have been read since this list began. */
     bool known_ = false;
+    Resource undelivered_;
+    /** By the last answer about the kept ones. */
+    std::int64_t undeliveredCount_ = 0;
+    /** Whether `undelivered_` has a request: it has none while there are no such downloads. */
+    bool undeliveredOpen_ = false;
+    /** They may be others than those that were read last. */
+    bool undeliveredOld_ = false;
     std::set<std::string, std::less<>> hidden_;
     std::set<std::string, std::less<>> busy_;
     /** Those that were fetched by themselves or deleted here: neither is fetched by itself again. */

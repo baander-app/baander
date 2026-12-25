@@ -6444,7 +6444,9 @@
           "data.sha256",
           "data.transferUrl",
           "data.createdAt",
-          "data.purgeAfter"
+          "data.purgeAfter",
+          "meta.nextCursor",
+          "meta.undelivered"
         ]
       }
     },

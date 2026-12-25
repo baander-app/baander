@@ -153,7 +153,7 @@ TEST_CASE("a download that this screen has not asked for has the name and the ti
     f.signIn(kAlice);
     f.downloads->rememberTitle("remembered", {.kind = "", .id = "", .name = "My Pilot"});
     Json row = serverRow();
-    row.set("fileName", "Night Signal - S01E02 - Pilot.mkv").set("selection", Json::object({{"original", true}}));
+    row.set("fileName", "Night Signal - S01E02 - Pilot.mkv").set("selection", Json::object({{"original", true}})).set("createdAt", "2026-12-21T09:00:00Z");
     row.set("title", *Json::parse(R"({"name": "Pilot", "kind": "episode", "id": "episode_0000000000001", "year": 2020, "series": "Night Signal",
         "seasonNumber": 1, "episodeNumber": 2})"));
     REQUIRE(f.downloads->start(row));
@@ -162,6 +162,7 @@ TEST_CASE("a download that this screen has not asked for has the name and the ti
     f.clock.settle();
     const DownloadRow &saved = *f.downloads->find(kDownload);
     CHECK(saved.path == "/videos/Night Signal - S01E02 - Pilot.mkv");
+    CHECK(saved.order == DownloadOrder{.choice = "Original", .meanScore = {}, .requestedAt = parseIsoTime("2026-12-21T09:00:00Z")});
     CHECK(saved.title == DownloadTitle{.kind = "episode", .id = "episode_0000000000001", .name = "Night Signal · S01 E02 · Pilot"});
     CHECK(f.downloads->reportProgress(kDownload, 30, "pause"));
     REQUIRE(f.asked("/progress").size() == 1);

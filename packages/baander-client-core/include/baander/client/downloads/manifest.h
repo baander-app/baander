@@ -38,11 +38,24 @@ struct DownloadTitle
     friend bool operator==(const DownloadTitle &, const DownloadTitle &) = default;
 };
 
+/** What was asked for, which the server's list stops telling once the server has let go of its copy. */
+struct DownloadOrder
+{
+    /** In the words of selectionText(); empty when unknown. */
+    std::string choice;
+    /** The mean quality score of its estimate. */
+    std::optional<double> meanScore;
+    std::optional<WallTime> requestedAt;
+
+    friend bool operator==(const DownloadOrder &, const DownloadOrder &) = default;
+};
+
 struct DownloadEntry
 {
     std::string downloadId;
     std::string videoId;
     DownloadTitle title;
+    DownloadOrder order{};
     std::string folder;
     std::string fileName;
     /** A transfer capability: whoever holds it can fetch the file, so it is never logged or shown. */

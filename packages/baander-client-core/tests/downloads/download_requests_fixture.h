@@ -100,6 +100,11 @@ struct DownloadRequestsFixture : LiveDataFixture
         return request.method + ' ' + std::string(request.url.path());
     }
     void answer(const Json &data, int status = 200) { http.last().answer(status, Json::object({{"data", data}})); }
+    /** Answers with a list of downloads, the next one after `cursor`, and how many never reached a device. */
+    void answerList(const Json &downloads, int undelivered = 0, const Json &cursor = {})
+    {
+        http.last().answer(200, Json::object({{"data", downloads}, {"meta", Json::object({{"nextCursor", cursor}, {"undelivered", undelivered}})}}));
+    }
     void refuse(int status, const char *reason = "", const char *message = "The request failed.")
     {
         http.last().answer(status, Json::object({{"error", Json::object({

@@ -22,10 +22,13 @@ bool isReadyOnServer(const Json &server);
  */
 DownloadTitle titleInItem(const Json &server);
 
+/** What an item of `GET /api/downloads` was asked for. */
+DownloadOrder orderInItem(const Json &server);
+
 /** A download that the server, this device or both know. */
 struct KnownDownload
 {
-    /** An item of `GET /api/downloads`, or null. */
+    /** An item of `GET /api/downloads`, or null when the server has let go of its copy or was not asked. */
     Json server;
     /** It is null because the server's list has not been read, so that the server may have the download. */
     bool unread = false;
@@ -37,8 +40,7 @@ struct KnownDownload
 
 /**
  * The row that a list shows of it: its state on the server until the file is here, then its state on this
- * device. The package's README lists the members. `devices` are described ones. Null for one that the
- * person has removed: a cancelled download, or a file that was fetched and let go.
+ * device. The package's README lists the members. `devices` are described ones.
  */
 Json describeDownload(const KnownDownload &download, const Json::Array &devices);
 

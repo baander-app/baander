@@ -59,8 +59,15 @@ TEST_CASE_FIXTURE(Fixture, "a screen follows the list and the operations change 
     CHECK(list->value()["loading"] == Json(true));
     CHECK(list->value()["rows"].at(0)["statusText"] == Json("512.0 MB of 1.0 GB"));
     answer(Json::array({thisDevice()}));
-    answer(Json::array({readyDownload("a"), serverDownload("b", "failed")}));
+    answerList(Json::array({readyDownload("a")}), 2);
+    answerList(Json::array({serverDownload("b", "failed")}), 2, "b");
     CHECK(list->value()["rows"].size() == 2);
+    CHECK(list->value()["complete"] == Json(false));
+    (*list->commands)(WatchCommand::More);
+    CHECK(http.last().target().contains("cursor=b"));
+    answerList(Json::array({serverDownload("c", "released")}), 2);
+    CHECK(list->value()["rows"].size() == 3);
+    CHECK(list->value()["complete"] == Json(true));
     CHECK(list->value()["rows"].at(0).contains("transferUrl") == false);
 
     // Arriving bytes are told too.
@@ -77,8 +84,8 @@ TEST_CASE_FIXTURE(Fixture, "a screen follows the list and the operations change 
     const auto deleted = call("downloads.delete", Json::object({{"downloadId", "b"}}));
     answer(serverDownload("b", "cancelled", Json::object({{"reason", "member"}})));
     CHECK(deleted->value().isNull());
-    CHECK(list->value()["rows"].size() == 1);
-    call("downloads.hide", Json::object({{"downloadId", "a"}}))->value();
+    CHECK(list->value()["rows"].size() == 2);
+    for (const char *id : {"a", "c"}) call("downloads.hide", Json::object({{"downloadId", id}}))->value();
     CHECK(list->value()["rows"].empty());
 }
 

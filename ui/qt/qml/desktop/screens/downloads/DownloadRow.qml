@@ -30,7 +30,7 @@ Rectangle {
     readonly property var variants: ({
         queued: "info", preparing: "info", paused: "warning", toFetch: "info", elsewhere: "secondary", transferring: "info",
         verifying: "info", transferPaused: "warning", transferFailed: "danger", missing: "danger", saved: "success",
-        failed: "danger", expired: "secondary", cancelled: "secondary", released: "secondary"
+        failed: "danger", cancelled: "secondary", released: "secondary"
     })
 
     function takeActions() {

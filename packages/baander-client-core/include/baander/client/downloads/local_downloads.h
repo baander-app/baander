@@ -21,6 +21,7 @@ struct DownloadRow
     std::string downloadId;
     std::string videoId;
     DownloadTitle title;
+    DownloadOrder order{};
     std::string folder;
     std::string fileName;
     std::string path;

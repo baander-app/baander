@@ -305,7 +305,7 @@ FocusScope {
             DesktopText {
                 objectName: "downloadsEmpty"
                 width: parent.width
-                visible: root.listState === "ready" && root.rows.length === 0 && (root.accountShown || !root.accountChoice)
+                visible: root.listState === "ready" && root.rows.length === 0 && list.complete && (root.accountShown || !root.accountChoice)
                 text: root.online ? "No downloads yet. Choose Download in the menu of a movie, an episode or an extra."
                     : root.accountShown ? "This account has no downloads on this computer."
                     : "No account has downloads on this computer."
@@ -329,6 +329,26 @@ FocusScope {
                         onRequested: function(action) { root.act(download, action); }
                     }
                 }
+            }
+
+            DesktopText {
+                objectName: "downloadsMoreError"
+                width: parent.width
+                visible: text.length > 0
+                text: list.moreError
+                typeRole: DesktopTheme.text.bodySm
+                color: DesktopTheme.color.destructive
+                fit: "wrap"
+            }
+
+            DesktopButton {
+                objectName: "downloadsLoadMore"
+                visible: !list.complete
+                text: list.loadingMore ? "Loading…" : "Load more"
+                size: "sm"
+                variant: "outline"
+                enabled: !list.loadingMore
+                onClicked: list.more()
             }
 
             DesktopCard {

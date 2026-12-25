@@ -142,7 +142,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `people.person`, `people.credits` | The person `personId`, and a list of the works of a `kind`, with `q` |
 | `viewing.continueWatching` | A list of what the member has begun, with `kind` for movies or episodes only. A row goes when its time runs out |
 | `viewing.upNext` | A list of the next episodes to watch |
-| `downloads.list` | The downloads of the server and the files of this computer, one row for both, see below. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
+| `downloads.list` | The downloads that the server prepares or keeps, those that ended without reaching a device and the files of this computer, the newest first and one row for each, see below. `more` reads the next page of those that did not arrive. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
 | `downloads.estimate` | For `video` and `selection`: `text`, `estimatedBytes`, `qualityText`, and `spaceText`, a sentence when the folder has no room for it. While it is `loading`, `text` says how far the server is |
@@ -231,7 +231,7 @@ hidden, and returns when the server refuses to delete it.
 | Member | Value |
 |---|---|
 | `id`, `title`, `deviceId` | the download, the name to show, and the public id of the device it is for |
-| `state`, `stateText`, `statusText` | `queued`, `preparing`, `paused`, `failed`, `expired`, `cancelled`, `released`, `toFetch` or `elsewhere` for the server's part; `transferring`, `verifying`, `transferPaused`, `transferFailed`, `missing` or `saved` for the file here; its words, and what there is to say of it |
+| `state`, `stateText`, `statusText` | `queued`, `preparing`, `paused`, `failed`, `cancelled`, `released`, `toFetch` or `elsewhere` for the server's part; `transferring`, `verifying`, `transferPaused`, `transferFailed`, `missing` or `saved` for the file here; its words, and what there is to say of it |
 | `failed`, `progress` | whether `statusText` is about a failure, and a number from 0 to 1, or null |
 | `factsText`, `addedAt`, `keptUntil` | its size, choices, quality and device, and two times; `keptUntil` is empty when the server names none |
 | `actions` | what can be done, each with `name` and `label`: `play`, `reveal` and `pause` are the app's; `fetch`, `resume` and `retryTransfer` are `downloads.fetch`; `retry`, `dismiss` and `delete` are the operations below |

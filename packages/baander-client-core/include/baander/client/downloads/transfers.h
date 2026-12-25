@@ -41,6 +41,7 @@ struct TransferRequest
     std::string videoId;
     /** What is empty in it stays as an existing entry has it. */
     DownloadTitle title;
+    DownloadOrder order{};
     /** What the server calls the file, with its extension. The file is named after the title without it. */
     std::string fileName;
     /** Absolute, or a path on the account's server. */

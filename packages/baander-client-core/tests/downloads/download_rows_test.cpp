@@ -51,7 +51,7 @@ TEST_CASE("each state of a download has its words and actions")
         {serverDownload("a", "failed", Json::object({{"reason", "a_newer_code"}})), {}, "failed", "Failed", "a newer code", "retry dismiss"},
         {readyDownload("a", Json::object({{"state", "fetched"}})), {}, "toFetch", "Ready to save", "", "fetch delete"},
         {readyDownload("a", Json::object({{"device", "dev-2"}})), {}, "elsewhere", "Ready for another device", "That device fetches the file itself", "delete"},
-        {serverDownload("a", "expired"), {}, "expired", "Expired", "The server removed the file before it was fetched", "dismiss"},
+        {serverDownload("a", "released"), {}, "released", "Removed", "The server removed the file before it was fetched", "dismiss"},
         {serverDownload("a", "cancelled", Json::object({{"reason", "admin"}})), {}, "cancelled", "Cancelled", "Cancelled by an administrator", "dismiss"},
         {readyDownload("a"), localDownload("a", "transferring"), "transferring", "Saving", "512.0 MB of 1.0 GB", "pause delete"},
         {readyDownload("a"), with(localDownload("a", "transferring"), [](DownloadRow &row) { row.receivedBytes = row.sizeBytes; }), "verifying", "Verifying", "", "delete"},
@@ -64,7 +64,7 @@ TEST_CASE("each state of a download has its words and actions")
          "The downloaded file does not match the server’s checksum", "retryTransfer delete"},
         {serverDownload("a", "fetched"), localDownload("a", "ready"), "saved", "On this computer", "", "play reveal delete"},
         {readyDownload("a", Json::object({{"state", "fetched"}})), localDownload("a", "missing"), "missing", "File missing", "The file is no longer in /videos", "fetch delete"},
-        {serverDownload("a", "expired"), localDownload("a", "missing"), "missing", "File missing", "The file is no longer in /videos", "delete"},
+        {{}, localDownload("a", "missing"), "missing", "File missing", "The file is no longer in /videos", "delete"},
         {{}, localDownload("a", "ready"), "saved", "On this computer", "", "play reveal delete"},
     };
     for (const Example &example : examples) {
@@ -77,13 +77,6 @@ TEST_CASE("each state of a download has its words and actions")
         CHECK(row["statusText"] == Json(example.statusText));
         CHECK(actionsOf(row) == example.actions);
     }
-}
-
-TEST_CASE("a download that the person has removed has no row")
-{
-    CHECK(rowOf(serverDownload("a", "cancelled", Json::object({{"reason", "member"}}))).isNull());
-    CHECK(rowOf(serverDownload("a", "released")).isNull());
-    CHECK_FALSE(rowOf(serverDownload("a", "released"), localDownload("a", "ready")).isNull());
 }
 
 TEST_CASE("a row names the title as well as it is known")
@@ -113,6 +106,14 @@ TEST_CASE("the facts of a row are its size, what was asked for and for whom")
           == Json("1.0 GB · Original · for Tablet"));
     CHECK(rowOf(readyDownload("a", Json::object({{"device", "dev-9"}})))["factsText"] == Json("1.0 GB · for another device"));
 
+    // The file here describes itself when the server has let go of its copy.
+    const DownloadRow file = with(localDownload("a", "ready"), [&](DownloadRow &row) {
+        row.order = orderInItem(serverDownload("a", "fetched", Json::object({{"selection", selection}, {"estimate", estimate}})));
+    });
+    CHECK(rowOf({}, file)["factsText"] == Json("1.0 GB · 1080p · H.264 · quality 3 · quality score 95.5"));
+    CHECK(rowOf({}, file)["addedAt"] == Json("2026-01-01T00:00:00.000Z"));
+    CHECK(rowOf({}, localDownload("a", "ready"))["factsText"] == Json("1.0 GB"));
+
     const Json bitrate = Json::object({{"resolution", "source"}, {"videoCodec", "hevc"}, {"rateMode", "bitrate"}, {"rateValue", 2'500'000}, {"keepHdr", true}});
     CHECK(selectionText(bitrate) == "Source size · HEVC · 2.5 Mbps · HDR");
     CHECK(selectionText(Json::object({{"resolution", "720p"}, {"rateMode", "size"}, {"rateValue", 1'610'612'736}})) == "720p · 1.5 GB target");
@@ -122,7 +123,7 @@ TEST_CASE("a row says how long the server keeps the file and since when it is th
 {
     const Json purge = Json::object({{"purgeAfter", "2026-02-01T00:00:00Z"}});
     CHECK(rowOf(readyDownload("a", purge))["keptUntil"] == Json("2026-02-01T00:00:00Z"));
-    CHECK(rowOf(serverDownload("a", "expired", purge))["keptUntil"] == Json(""));
+    CHECK(rowOf(serverDownload("a", "released", purge))["keptUntil"] == Json(""));
     CHECK(rowOf(readyDownload("a", purge))["addedAt"] == Json("2026-01-01T00:00:00Z"));
 }
 
@@ -141,7 +142,7 @@ TEST_CASE("the question before deleting says what goes")
     CHECK(rowOf({}, localDownload("a", "ready"))["deleteText"] == Json("“Night Signal” is deleted from this computer."));
     CHECK(rowOf(readyDownload("a"), localDownload("a", "ready"))["deleteText"]
           == Json("“Night Signal” is deleted from this computer, and the server deletes its copy."));
-    CHECK(rowOf(serverDownload("a", "expired"), localDownload("a", "missing"))["deleteText"]
+    CHECK(rowOf({}, localDownload("a", "missing"))["deleteText"]
           == Json("“Night Signal” leaves the list."));
 }
 

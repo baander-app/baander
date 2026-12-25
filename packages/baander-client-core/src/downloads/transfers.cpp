@@ -120,6 +120,7 @@ std::expected<void, Failure> DownloadTransfers::start(const DownloadAccount &acc
         entry.title.kind = request.title.kind;
         entry.title.id = request.title.id;
     }
+    entry.order = request.order;
     if (request.sizeBytes > 0) entry.sizeBytes = request.sizeBytes;
     entry.videoId = request.videoId;
     entry.url = url.text();

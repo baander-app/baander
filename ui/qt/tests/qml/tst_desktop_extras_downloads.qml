@@ -41,6 +41,22 @@ TestCase {
             }
 
             function get(path, callback) { respond("GET", path, null, callback); }
+            function getWithQuery(path, query, callback) {
+                respond("GET", path, query, answer => callback(path === "/api/downloads" && answer.ok ? listOf(answer.data.data, query) : answer));
+            }
+            /** The part of all downloads that the server answers with. */
+            function listOf(downloads, query) {
+                const undelivered = downloads.filter(row => row.state === "failed" || (row.state === "cancelled" && row.reason !== "member")
+                                                         || (row.state === "released" && !row.fetchedAt));
+                const listed = query.list === "undelivered" ? undelivered
+                    : downloads.filter(row => ["queued", "preparing", "paused", "ready", "fetched"].includes(row.state));
+                const from = query.cursor ? listed.findIndex(row => row.id === query.cursor) + 1 : 0;
+                const page = query.limit ? listed.slice(from, from + query.limit) : listed;
+                const follows = from + page.length < listed.length;
+                const answer = testCase.ok(page);
+                answer.data.meta = { nextCursor: follows ? page[page.length - 1].id : null, undelivered: undelivered.length };
+                return answer;
+            }
             function post(path, body, callback) { respond("POST", path, body, callback); }
             function patch(path, body, callback) { respond("PATCH", path, body, callback); }
             function remove(path, body, callback) { respond("DELETE", path, body, callback); }
@@ -329,6 +345,8 @@ TestCase {
               status: "Encoding video · 42%", actions: ["delete"] },
             { tag: "paused on the server", server: server("paused", { reason: "live_playback" }), state: "Paused",
               status: "Paused for live playback", actions: ["delete"] },
+            { tag: "given up by the server", server: server("released"), state: "Removed",
+              status: "The server removed the file before it was fetched", actions: ["dismiss"] },
             { tag: "failed on the server", server: server("failed", { reason: "encode_failed" }), state: "Failed",
               status: "Encoding failed", actions: ["retry", "dismiss"] },
             { tag: "fetched before", server: readyRow("a", { state: "fetched" }), state: "Ready to save", status: "",
@@ -360,21 +378,59 @@ TestCase {
     function test_each_state_of_a_download_has_its_words_and_actions(data) {
         const page = openPage({ "GET /api/devices": ok([thisDevice, tablet]), "GET /api/downloads": ok([data.server]) },
                               { downloads: data.local ? [data.local] : [] });
+        tryVerify(() => findChild(page, "download-a"));
         const row = rowOf(page, "a");
         compare(findChild(row, "downloadRowState").text, data.state);
         compare(findChild(row, "downloadRowStatus").text, data.status);
         compare(row.actions.map(action => action.name), data.actions);
     }
 
-    function test_the_member_s_own_cancelled_downloads_and_released_files_are_not_listed() {
+    function test_downloads_that_ended_as_the_member_wanted_are_not_listed() {
         const page = openPage({ "GET /api/downloads": ok([
-            serverRow("a", "cancelled", { reason: "member" }), serverRow("b", "released"),
+            serverRow("a", "cancelled", { reason: "member" }), serverRow("b", "expired", { fetchedAt: "2026-01-02T00:00:00Z" }),
             serverRow("c", "cancelled", { reason: "admin" })
         ]) });
-        compare(page.rowIds, ["c"]);
+        tryCompare(page, "rowIds", ["c"]);
         press(rowOf(page, "c"), "downloadAction-dismiss");
         tryCompare(page, "rowIds", []);
         verify(findChild(page, "downloadsEmpty").visible);
+    }
+
+    function test_older_undelivered_downloads_are_read_in_pages() {
+        const failed = [];
+        for (let i = 0; i < 101; ++i) failed.push(serverRow("f" + i, "failed", { reason: "encode_failed" }));
+        let refuses = false;
+        const page = openPage({ "GET /api/downloads": () => refuses ? refused(400, "", "Not now.") : ok([serverRow("a", "queued")].concat(failed)) });
+        const button = part(page, "downloadsLoadMore");
+        tryCompare(button, "text", "Load more");
+        compare(page.rowIds.length, 51);
+        compare(page.rowIds[0], "a");
+        verify(!part(page, "downloadsMoreError").visible);
+
+        refuses = true;
+        button.forceActiveFocus();
+        keyClick(Qt.Key_Space);
+        tryCompare(part(page, "downloadsMoreError"), "text", "Not now.");
+        compare(page.rowIds.length, 51);
+        refuses = false;
+        press(page, "downloadsLoadMore");
+        tryVerify(() => page.rowIds.length === 101);
+        tryVerify(() => button.activeFocus);
+        verify(!part(page, "downloadsMoreError").visible);
+        press(page, "downloadsLoadMore");
+        tryVerify(() => page.rowIds.length === 102);
+        verify(!button.visible);
+    }
+
+    function test_the_page_is_not_empty_before_the_undelivered_downloads_are_read() {
+        let refuses = true;
+        const page = openPage({ "GET /api/downloads": query => refuses && query.list === "undelivered" ? refused(400, "", "Not now.") : ok([serverRow("a", "failed")]) });
+        tryCompare(part(page, "downloadsMoreError"), "text", "Not now.");
+        compare(page.rowIds.length, 0);
+        verify(!findChild(page, "downloadsEmpty").visible);
+        refuses = false;
+        press(page, "downloadsLoadMore");
+        tryCompare(page, "rowIds", ["a"]);
     }
 
     function test_a_finished_download_of_this_computer_starts_its_transfer_once() {
