@@ -38,6 +38,7 @@ final class MusicBrainzAdapterTest extends TestCase
 {
     private const string RELEASE_ID = 'f3c3a3b8-5d1e-4c55-9a0e-7a51f4c2d001';
     private const string RECORDING_ID = '0a6f5c4e-2b1d-4e3f-8a7b-9c0d1e2f3a01';
+    private const string MERGED_ID = '7d9e2b10-6c3f-4a58-b1d4-2f8a5c7e9b01';
     private const string POST_MALONE = 'b1e26560-60e5-4236-bbdb-9aa5a8d5ee19';
     private const string BLAKE_SHELTON = '2b1d4a4e-7c0f-4d6e-9a1b-3c5d7e9f1a02';
 
@@ -285,16 +286,40 @@ final class MusicBrainzAdapterTest extends TestCase
         self::assertCount(1, $this->urls);
     }
 
-    public function testReleaseAndRecordingLookupsFollowNoRedirectAndCallItUnavailable(): void
+    public function testAMergedReleaseOrRecordingAnswersTheSurvivingOneOnATurnOfItsOwn(): void
     {
-        $redirect = static fn(string $kind, string $id): MockResponse => new MockResponse('{}', ['http_code' => 301, 'response_headers' => [
-            'location: https://musicbrainz.org/ws/2/' . $kind . '/' . $id . '?fmt=json',
-        ]]);
-        $this->respond($redirect('release', self::RECORDING_ID), $redirect('recording', self::RELEASE_ID));
-        $adapter = $this->adapter();
+        $recording = self::recordingSearchBody()['recordings'][0];
+        $this->respond(
+            self::merged('release', self::RELEASE_ID),
+            self::json(self::releaseBody()),
+            self::merged('recording', self::RECORDING_ID),
+            self::json($recording),
+        );
+        $adapter = $this->adapter($this->spyLimiter());
 
-        self::assertInstanceOf(MusicBrainzUnavailable::class, $adapter->fetchRelease(self::RELEASE_ID));
-        self::assertInstanceOf(MusicBrainzUnavailable::class, $adapter->fetchRecording(self::RECORDING_ID));
+        $release = $adapter->fetchRelease(self::MERGED_ID);
+        $song = $adapter->fetchRecording(self::MERGED_ID);
+
+        self::assertInstanceOf(MusicBrainzRelease::class, $release);
+        self::assertSame(self::RELEASE_ID, $release->id);
+        self::assertInstanceOf(MusicBrainzRecording::class, $song);
+        self::assertSame(self::RECORDING_ID, $song->id);
+        self::assertSame(
+            ['release/' . self::MERGED_ID, 'release/' . self::RELEASE_ID, 'recording/' . self::MERGED_ID, 'recording/' . self::RECORDING_ID],
+            array_map(static fn(string $url): string => substr((string) parse_url($url, PHP_URL_PATH), strlen('/ws/2/')), $this->urls),
+        );
+        self::assertSame($this->query(0), $this->query(1));
+        self::assertSame($this->query(2), $this->query(3));
+        [$first, $second] = array_column($this->turns->getArrayCopy(), 1);
+        self::assertCount(4, $this->turns);
+        self::assertLessThanOrEqual($first, $second, 'The second lookup spends what is left of the bound.');
+    }
+
+    public function testASecondRedirectOfAMergedReleaseIsUnavailable(): void
+    {
+        $this->respond(self::merged('release', self::RELEASE_ID), self::merged('release', self::MERGED_ID));
+
+        self::assertInstanceOf(MusicBrainzUnavailable::class, $this->adapter()->fetchRelease(self::MERGED_ID));
         self::assertCount(2, $this->urls);
     }
 
@@ -541,6 +566,15 @@ final class MusicBrainzAdapterTest extends TestCase
             ProviderSwitches::allEnabled(),
             $retryBackOffs,
         );
+    }
+
+    /** The redirect MusicBrainz answers a merged ID with. */
+    private static function merged(string $kind, string $survivingId): MockResponse
+    {
+        return new MockResponse('{}', [
+            'http_code' => 301,
+            'response_headers' => ['location: https://musicbrainz.org/ws/2/' . $kind . '/' . $survivingId . '?fmt=json'],
+        ]);
     }
 
     private function respond(MockResponse ...$responses): void

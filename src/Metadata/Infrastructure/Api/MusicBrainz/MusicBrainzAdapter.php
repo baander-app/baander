@@ -151,7 +151,7 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
         string $artistId,
         MusicBrainzSlotWait $wait = MusicBrainzSlotWait::Bounded,
     ): MusicBrainzArtist|MusicBrainzMerged|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled|null {
-        return $this->lookup('/artist/' . rawurlencode($artistId), 'aliases+url-rels', self::artist(...), $wait, reportsMerges: true);
+        return $this->lookup('/artist/' . rawurlencode($artistId), 'aliases+url-rels', self::artist(...), $wait, followsMerge: false);
     }
 
     #[\Override]
@@ -262,7 +262,7 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
      */
     private function search(string $endpoint, string $hits, string $query, \Closure $map, MusicBrainzSlotWait $wait): array|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled
     {
-        $data = $this->fetch($endpoint, ['query' => $query, 'limit' => self::SEARCH_LIMIT], $wait);
+        $data = $this->fetch($endpoint, ['query' => $query, 'limit' => self::SEARCH_LIMIT], $wait, self::deadline($wait));
 
         return match (true) {
             // A search has no record to miss, so a 404 is no empty result.
@@ -276,14 +276,20 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
      * @template T
      *
      * @param \Closure(array<array-key, mixed>): T $map
-     * @param bool $reportsMerges whether a redirect to the lookup of another record of the same kind is
-     *                            reported as a merge into that record; any other redirect is unavailable
+     * @param bool $followsMerge whether an ID MusicBrainz merged into another record of the same kind
+     *                           answers that record, looked up on a turn of its own before the same
+     *                           deadline, instead of the merge
      *
      * @return T|MusicBrainzMerged|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled|null
      */
-    private function lookup(string $endpoint, ?string $includes, \Closure $map, MusicBrainzSlotWait $wait, bool $reportsMerges = false): mixed
+    private function lookup(string $endpoint, string $includes, \Closure $map, MusicBrainzSlotWait $wait, bool $followsMerge = true): mixed
     {
-        $data = $this->fetch($endpoint, $includes === null ? [] : ['inc' => $includes], $wait, $reportsMerges);
+        $deadline = self::deadline($wait);
+        $data = $this->fetch($endpoint, ['inc' => $includes], $wait, $deadline, reportsMerges: true);
+        if ($followsMerge && $data instanceof MusicBrainzMerged) {
+            $endpoint = dirname($endpoint) . '/' . $data->survivingId;
+            $data = $this->fetch($endpoint, ['inc' => $includes], $wait, $deadline);
+        }
 
         return match (true) {
             !is_array($data) => $data,
@@ -296,13 +302,13 @@ final readonly class MusicBrainzAdapter implements MusicBrainzLookupInterface
      * Take a turn under the shared limit, then GET a MusicBrainz endpoint and decode its JSON.
      *
      * @param array<string, string|int> $params query parameters besides the response format
+     * @param bool $reportsMerges whether a redirect to the lookup of another record of the same kind is
+     *                            reported as a merge into that record; any other redirect is unavailable
      *
      * @return array<array-key, mixed>|MusicBrainzMerged|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled|null null on 404
      */
-    private function fetch(string $endpoint, array $params, MusicBrainzSlotWait $wait, bool $reportsMerges = false): array|MusicBrainzMerged|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled|null
+    private function fetch(string $endpoint, array $params, MusicBrainzSlotWait $wait, ?float $deadline, bool $reportsMerges = false): array|MusicBrainzMerged|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled|null
     {
-        $deadline = self::deadline($wait);
-
         return $this->takeTurn($wait, $deadline) ?? $this->get($endpoint, $params, $wait, $deadline, $this->retryBackOffSeconds, $reportsMerges);
     }
 

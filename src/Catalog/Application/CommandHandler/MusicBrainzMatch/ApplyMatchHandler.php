@@ -460,9 +460,16 @@ final readonly class ApplyMatchHandler
             disambiguation: self::text($ticks->field(MatchField::Disambiguation)),
         );
         $album->updateExternalIds(mbid: self::text($ticks->field(MatchField::Mbid)));
-        // An album applied again to the release it holds is matched anew: its songs count as matched from now on.
-        if ($ticks->field(MatchField::ReleaseMbid) !== null || $album->getReleaseMbid() === $candidate->release->id) {
-            $album->recordReleaseMatch(MusicbrainzId::fromString($candidate->release->id) ?? throw new \LogicException('A release has an ID.'), $now);
+        // An album applied again to the release it holds is matched anew. The matcher looked that
+        // release up by the stored ID, which stays when MusicBrainz merged it into the candidate's.
+        $held = $album->getReleaseMbid();
+        $releaseId = match (true) {
+            $ticks->field(MatchField::ReleaseMbid) !== null => $candidate->release->id,
+            $automatic, $held === $candidate->release->id => $held,
+            default => null,
+        };
+        if ($releaseId !== null) {
+            $album->recordReleaseMatch(MusicbrainzId::fromString($releaseId) ?? throw new \LogicException('A release has an ID.'), $now);
         }
         $genres = $plan->genres();
         if ($genres !== []) {

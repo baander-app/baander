@@ -686,8 +686,7 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 - **Artist sync.** It requeues fully locked empty fields; six fields are repeated in
   handler, helper and query. Import-only credited artists fill on the next admin sync.
   An outage postpones all later fills by 5/15/60 minutes; non-lookup redirects count as
-  outages and retry three times, and merged release and recording IDs report as
-  outages. Cancelled fills wait for their due times; unsent requeues can stay marked a
+  outages and retry three times. Cancelled fills wait for their due times; unsent requeues can stay marked a
   day. The in-memory and Redis stores share no contract cases.
 - **Persistence audit.** Eleven `schema_filter` tables and the existing DBAL stores are
   unaudited against the ORM rule; DQL cost with the production `cache.system` is

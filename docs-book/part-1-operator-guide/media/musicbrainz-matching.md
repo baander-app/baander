@@ -60,6 +60,8 @@ Such a song takes a track's recording ID and credits only when its length is wit
 
 When another match compared one of those songs after the queue read the album, or a song pairs with another track by then, for example after a retag changed its track number or length, the run writes nothing and the album is tried again 15 minutes later. A song imported while a match runs was not compared, so it stays unmarked and is matched on a later run.
 
+MusicBrainz merges duplicate releases. When it has merged an album's release into another one, the queue compares the album's new songs with that release, and the album keeps the ID it was matched with. To store the new ID, match the album again by hand.
+
 A request made for an album while the queue is matching it starts no second run: it waits until that run ends, and the album is then matched again from that request's due time.
 
 #### Outages, conflicts and queue recovery

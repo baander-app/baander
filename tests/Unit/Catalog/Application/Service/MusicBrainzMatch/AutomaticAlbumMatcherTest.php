@@ -318,6 +318,26 @@ final class AutomaticAlbumMatcherTest extends TestCase
         );
     }
 
+    public function testANewSongPairsWithTheReleaseTheStoredOneWasMergedInto(): void
+    {
+        $surviving = self::release(self::releaseId(2));
+        $album = $this->longBed(missing: ['2-9']);
+        $stored = self::releaseId(1);
+        $album->recordReleaseMatch(MusicbrainzId::fromString($stored) ?? throw new \LogicException(), new DateTimeImmutable('-1 hour'));
+        $this->checkAll();
+        $this->addSongsOf($album, $surviving, missing: [
+            ...array_map(static fn (int $position): string => '1-' . $position, range(1, 18)),
+            ...array_map(static fn (int $position): string => '2-' . $position, range(1, 8)),
+        ]);
+        $this->musicBrainz->releases[$stored] = $surviving;
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        $command = $this->applied[0];
+        self::assertSame($stored, $command->releaseIdSeen);
+        self::assertSame($surviving->id, $command->candidate->release->id);
+        self::assertSame(['2-9'], array_map(static fn (TrackPair $pair): string => $pair->release->key(), $command->candidate->pairs->pairs));
+    }
+
     public function testAMatchedAlbumWhoseReleaseMusicBrainzNoLongerHasIsLeftForReview(): void
     {
         $album = $this->longBed();

@@ -613,6 +613,22 @@ final class ApplyMatchHandlerTest extends TestCase
         self::assertNotContains('remove match state', $this->calls);
     }
 
+    public function testAnAlbumWhoseReleaseWasMergedKeepsItsStoredIdAndTakesANewMatchTime(): void
+    {
+        $album = $this->addAlbum();
+        $surviving = self::release(self::releaseId(2));
+        $this->addSongsOf($album, $surviving);
+        $stored = self::releaseId(1);
+        $album->recordReleaseMatch(MusicbrainzId::fromString($stored) ?? throw new \LogicException(), new \DateTimeImmutable('2026-11-01 08:00:00'));
+        $candidate = new MatchCandidate($surviving, 100, new TrackPairs([], [], []), [$surviving]);
+
+        $result = ApplyMatchCommand::automatic($album->getId(), $candidate, $stored) |> $this->apply(...);
+
+        self::assertTrue($result->isApplied());
+        self::assertSame($stored, $album->getReleaseMbid());
+        self::assertSame('2026-11-14 12:00:00', $album->getMatchedAt()?->format('Y-m-d H:i:s'));
+    }
+
     public function testAMatchedAlbumWithoutANewSongKeepsTheCreditsAnAdminGaveItAndTakesANewMatchTime(): void
     {
         $album = $this->addAlbum();

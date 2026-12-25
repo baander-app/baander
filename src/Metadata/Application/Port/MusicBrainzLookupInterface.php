@@ -54,7 +54,10 @@ interface MusicBrainzLookupInterface
         MusicBrainzSlotWait $wait = MusicBrainzSlotWait::Bounded,
     ): array|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled;
 
-    /** Look up a release with its media, tracks, labels, artist credits, release group and genres. */
+    /**
+     * Look up a release with its media, tracks, labels, artist credits, release group and genres.
+     * An ID MusicBrainz merged into another release answers that release, under its own ID.
+     */
     public function fetchRelease(
         string $releaseId,
         MusicBrainzSlotWait $wait = MusicBrainzSlotWait::Bounded,
@@ -71,7 +74,10 @@ interface MusicBrainzLookupInterface
         MusicBrainzSlotWait $wait = MusicBrainzSlotWait::Bounded,
     ): array|MusicBrainzRejected|MusicBrainzUnavailable|MusicBrainzDisabled;
 
-    /** Look up a recording with its artist credit and the releases it appears on. */
+    /**
+     * Look up a recording with its artist credit and the releases it appears on. An ID MusicBrainz
+     * merged into another recording answers that recording, under its own ID.
+     */
     public function fetchRecording(
         string $recordingId,
         MusicBrainzSlotWait $wait = MusicBrainzSlotWait::Bounded,
