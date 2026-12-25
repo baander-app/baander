@@ -32,15 +32,27 @@ final readonly class SubsonicEntryWriter
      */
     public function songs(array $ids, SubsonicMember $member): array
     {
+        return $this->songsById($ids, $member) |> array_values(...);
+    }
+
+    /**
+     * @param list<Uuid> $ids
+     *
+     * @return array<string, array<string, mixed>> the songs the member can see by their internal ID, in the order of $ids
+     */
+    public function songsById(array $ids, SubsonicMember $member): array
+    {
         $songs = $this->catalog->songs($ids, $member->scope);
         $starred = $this->starredAt($member, LoveKind::Song, $songs);
         $plays = $this->plays->ofSongs($member->id, self::ids($songs));
 
-        return array_map(static fn (SubsonicSong $song): array => SubsonicEntryMapper::song(
-            $song,
-            $starred[$song->id->toString()] ?? null,
-            $plays[$song->id->toString()] ?? null,
-        ), $songs);
+        $entries = [];
+        foreach ($songs as $song) {
+            $id = $song->id->toString();
+            $entries[$id] = SubsonicEntryMapper::song($song, $starred[$id] ?? null, $plays[$id] ?? null);
+        }
+
+        return $entries;
     }
 
     /**

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Service;
 
 use App\Activity\Application\DTO\MemberPlays;
+use App\Activity\Application\DTO\SavedPlayQueue;
 use App\Catalog\Application\Dto\SubsonicAlbum;
 use App\Catalog\Application\Dto\SubsonicArtist;
+use App\Catalog\Application\Dto\SubsonicMember;
 use App\Catalog\Application\Dto\SubsonicSong;
+use App\Playlist\Application\DTO\MemberPlaylist;
 use DateTimeImmutable;
 
 /**
@@ -121,6 +124,35 @@ final class SubsonicEntryMapper
             'name' => $artist->name,
             'starred' => self::time($starred),
         ]);
+    }
+
+    /** @return array<string, mixed> a `Playlist` without its songs */
+    public static function playlist(MemberPlaylist $playlist, SubsonicMember $member): array
+    {
+        return self::withValues([
+            'id' => $playlist->publicId->toString(),
+            'name' => $playlist->name,
+            'comment' => $playlist->description,
+            // Nobody's email address but the member's own is shown to them.
+            'owner' => $playlist->isOwn ? $member->username : $playlist->ownerName,
+            'public' => $playlist->isPublic,
+            'readonly' => !$playlist->mayChangeSongs,
+            'songCount' => $playlist->songCount,
+            'duration' => (int) round($playlist->length),
+            'created' => self::time($playlist->createdAt),
+            'changed' => self::time($playlist->updatedAt),
+        ]);
+    }
+
+    /** @return array<string, mixed> a `PlayQueue` without its songs, also of a member who has saved none */
+    public static function playQueue(?SavedPlayQueue $queue, SubsonicMember $member): array
+    {
+        return [
+            'position' => $queue->position ?? 0,
+            'username' => $member->username,
+            'changed' => self::time($queue->savedAt ?? new DateTimeImmutable('@0')),
+            'changedBy' => $queue->client ?? '',
+        ];
     }
 
     /** @return array<string, mixed> */

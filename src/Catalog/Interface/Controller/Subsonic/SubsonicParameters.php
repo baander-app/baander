@@ -15,18 +15,27 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final readonly class SubsonicParameters
 {
+    /** Room to remove and add the 10,000 songs of the longest playlist in one request. */
+    private const int MAXIMUM_BODY_BYTES = 655_360;
+
     /**
-     * Room for about 1,400 plays with their times. The body is split before the sign-in is checked,
-     * which can take forty times its size in memory.
+     * Parameters are split before the sign-in is checked. Their number bounds the memory that takes:
+     * a body of one-letter parameters needs forty times its size.
      */
-    private const int MAXIMUM_BODY_BYTES = 65_536;
+    private const int MAXIMUM_PARAMETERS = 20_100;
+
+    /**
+     * Far more than the protocol has. PHP's array hash is not keyed, so a body of thousands of names
+     * chosen to collide would take seconds to group.
+     */
+    private const int MAXIMUM_NAMES = 100;
 
     /** @param array<string, non-empty-list<string>> $values */
     private function __construct(private array $values)
     {
     }
 
-    /** @throws InvalidInputException when the body is too large */
+    /** @throws InvalidInputException when the body is too large or has too many parameters or names */
     public static function fromRequest(Request $request): self
     {
         $content = $request->getContent();
@@ -49,14 +58,21 @@ final readonly class SubsonicParameters
      */
     private static function parse(string $encoded): array
     {
+        if (substr_count($encoded, '&') >= self::MAXIMUM_PARAMETERS) {
+            throw new InvalidInputException(sprintf('The request has more than %d parameters.', self::MAXIMUM_PARAMETERS));
+        }
         $values = [];
         foreach (explode('&', $encoded) as $pair) {
             [$name, $value] = [...explode('=', $pair, 2), ''];
             // `id[]=1&id[]=2` and `id[0]=1` are PHP's own forms of a repeated parameter.
             $name = (string) preg_replace('/\[\d*\]\z/', '', urldecode($name));
-            if ($name !== '') {
-                $values[$name][] = urldecode($value);
+            if ($name === '') {
+                continue;
             }
+            if (!isset($values[$name]) && count($values) >= self::MAXIMUM_NAMES) {
+                throw new InvalidInputException(sprintf('The request has parameters of more than %d names.', self::MAXIMUM_NAMES));
+            }
+            $values[$name][] = urldecode($value);
         }
 
         return $values;
@@ -80,6 +96,12 @@ final readonly class SubsonicParameters
         $value = $this->values[$name][0] ?? '';
 
         return $value === '' ? null : $value;
+    }
+
+    /** The first value, which can be empty, or null when the parameter is absent. */
+    public function text(string $name): ?string
+    {
+        return $this->values[$name][0] ?? null;
     }
 
     public function has(string $name): bool
@@ -114,6 +136,32 @@ final readonly class SubsonicParameters
         return preg_match('/\A[+-]?\d{1,18}\z/', $value) === 1
             ? (int) $value
             : throw new InvalidInputException('Parameter must be an integer: ' . $name);
+    }
+
+    public function boolean(string $name): ?bool
+    {
+        return match (strtolower($this->optional($name) ?? '')) {
+            '' => null,
+            'true' => true,
+            'false' => false,
+            default => throw new InvalidInputException('Parameter must be true or false: ' . $name),
+        };
+    }
+
+    /** @return list<int> every value of the parameter as a place counted from zero */
+    public function places(string $name): array
+    {
+        return array_map(static fn (string $value): int => preg_match('/\A\d{1,9}\z/', $value) === 1
+            ? (int) $value
+            : throw new InvalidInputException('Parameter must be a place counted from zero: ' . $name), $this->all($name));
+    }
+
+    /** @throws SubsonicError when `username` names another account than the member's own */
+    public function assertOwnUsername(string $own): void
+    {
+        if (strcasecmp(trim($this->optional('username') ?? $own), $own) !== 0) {
+            throw new SubsonicError('An account can only ask about itself.', SubsonicError::NOT_AUTHORIZED);
+        }
     }
 
     /** @throws SubsonicError when the parameter holds no ID that an item could have */

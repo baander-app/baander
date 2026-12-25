@@ -53,6 +53,13 @@ interface SubsonicCatalogReadInterface
     /** @return list<Uuid> up to $limit different songs, drawn anew on each call */
     public function randomSongIds(SubsonicFilter $filter, LibraryReadScope $scope, int $limit): array;
 
+    /**
+     * @param list<string> $publicIds as a client sent them, so any text
+     *
+     * @return list<?Uuid> the internal ID of each, or null in the place of one that names no song the scope can read
+     */
+    public function songIdsByPublicId(array $publicIds, LibraryReadScope $scope): array;
+
     /** @return list<Uuid> the songs of the album by disc, track and title */
     public function songIdsOfAlbum(Uuid $album, LibraryReadScope $scope): array;
 

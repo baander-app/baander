@@ -618,9 +618,9 @@ an iPhone 13 and an Apple TV 4K; no Android device or suitable Chromecast or DLN
 receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 - **Subsonic-compatible API** ([operator
-  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open: playlists, the
-  saved play queue, ratings, API-key authentication, and qualification with mobile and
-  desktop applications and AirPlay, Chromecast or DLNA receivers.
+  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open: ratings,
+  API-key authentication, and qualification with mobile and desktop applications and
+  AirPlay, Chromecast or DLNA receivers.
 - **Receiver casting** ([qualification
   guide](docs-book/part-2-developer-guide/casting-qualification.md)). Open in the code,
   found by reading and not by a run:
@@ -853,10 +853,10 @@ stays open for its hardware checks. Open:
 - **Coverage budget.** No passing `make ci` run with full coverage exists: the
   integrated run hit its 60-minute limit with two PostgreSQL workers unfinished
   ([investigation](docs/solutions/developer-experience/coverage-runs-push-the-stack-lanes-past-the-backend-budget.md)).
-- **Running time.** `production-image` takes 30 min because it builds without a cache, so
-  that no check job can reach the published image. In run 51703140725 compiling TSDuck
-  took 1,469 s of its 1,601 s build; since then the step leaves out TSDuck's unit tests
-  and dependency files. Every GitHub check job builds the movie player again, about 28 s
+- **Running time.** `production-image` takes 17 min because it builds without a cache, so
+  that no check job can reach the published image. In run 51716605058 compiling TSDuck
+  took 745 s of its 843 s build, half of what it took with TSDuck's unit tests and
+  dependency files. Every GitHub check job builds the movie player again, about 28 s
   each. Outside the lanes a backend run spends about 25 s in discovery, 55 s in finalize
   (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
@@ -989,7 +989,9 @@ stays open for its hardware checks. Open:
 - TSDuck qualification is blocked, and the owner has accepted that: the declared
   `tspyphp*` bridge functions exist nowhere (upstream v3.43-4549, the Docker build,
   history), and the PHP 8.5 FFI probe fails rather than skips. A C++ bridge and its CI
-  need their own scope.
+  need their own scope. The image's TSDuck tools belong to it: the image holds neither
+  TSDuck's plugins (`/usr/lib/tsduck`) nor its tables (`/usr/share/tsduck`), so `tsp`
+  finds no plugin and the tools report a missing configuration file `dtv`.
 - Six operator-dependent tooling cases are separately unqualified.
 - Web dependencies follow the [maintenance
   guide](docs-book/part-2-developer-guide/contributing/contributing.md#javascript-dependency-maintenance);

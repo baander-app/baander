@@ -9,6 +9,7 @@ use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Application\Port\MemberPlaysOrder;
 use App\Activity\Application\Port\MemberPlaysReadInterface;
 use App\Activity\Application\Port\PlaybackActivityRecorderInterface;
+use App\Auth\Application\DTO\SubsonicAccount;
 use App\Catalog\Application\Dto\SubsonicAlbum;
 use App\Catalog\Application\Dto\SubsonicArtist;
 use App\Catalog\Application\Dto\SubsonicMember;
@@ -63,9 +64,9 @@ final readonly class SubsonicCatalogService
     ) {
     }
 
-    public function member(Uuid $userId): SubsonicMember
+    public function member(SubsonicAccount $account): SubsonicMember
     {
-        return new SubsonicMember($userId, $this->scopes->forUser($userId));
+        return new SubsonicMember($account->userId, $account->email, $this->scopes->forUser($account->userId));
     }
 
     /** @return array<string, mixed> */

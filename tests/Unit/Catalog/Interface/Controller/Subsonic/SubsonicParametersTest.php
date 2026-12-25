@@ -63,11 +63,51 @@ final class SubsonicParametersTest extends TestCase
     #[TestWith(['multipart/form-data; boundary=x'])]
     public function testABodyLargerThanAnyRequestNeedsIsRefused(string $type): void
     {
-        $request = Request::create('/rest/ping', 'POST', server: ['CONTENT_TYPE' => $type], content: str_repeat('a=&', 21_846));
+        $request = Request::create('/rest/ping', 'POST', server: ['CONTENT_TYPE' => $type], content: str_repeat('a=&', 218_454));
 
         $this->expectException(InvalidInputException::class);
-        $this->expectExceptionMessage('The request body is larger than 65536 bytes.');
+        $this->expectExceptionMessage('The request body is larger than 655360 bytes.');
         SubsonicParameters::fromRequest($request);
+    }
+
+    /** The longest playlist can be removed and added again in one request. */
+    public function testARequestHoldsTheChangesOfTheLongestPlaylistAndNotManyMore(): void
+    {
+        $changes = str_repeat('&songIdToAdd=V1StGXR8_Z5jdHi6B-myT', 10_000) . '&songIndexToRemove=' . implode('&songIndexToRemove=', range(0, 9_999));
+        $parameters = self::form('u=listener%40baander.app' . $changes);
+        self::assertSame([10_000, 9_999], [count($parameters->all('songIdToAdd')), $parameters->places('songIndexToRemove')[9_999]]);
+
+        $this->expectException(InvalidInputException::class);
+        $this->expectExceptionMessage('The request has more than 20100 parameters.');
+        self::form(str_repeat('a&', 20_100));
+    }
+
+    public function testARequestHasFewNames(): void
+    {
+        $names = static fn (int $count): string => 'n' . implode('=1&n', range(1, $count));
+        self::assertTrue(self::form($names(100) . '&n100=2&n100[]=3')->has('n100'));
+
+        $this->expectException(InvalidInputException::class);
+        $this->expectExceptionMessage('The request has parameters of more than 100 names.');
+        self::form($names(101));
+    }
+
+    public function testAFlagIsTrueOrFalseInAnyLetterCaseOrAbsent(): void
+    {
+        $parameters = self::query('public=True&other=false&empty=');
+        self::assertSame([true, false, null, null], array_map($parameters->boolean(...), ['public', 'other', 'empty', 'absent']));
+
+        $this->expectException(InvalidInputException::class);
+        self::query('public=maybe')->boolean('public');
+    }
+
+    #[TestWith(['-1'])]
+    #[TestWith(['1.5'])]
+    #[TestWith(['first'])]
+    public function testAPlaceIsCountedFromZero(string $place): void
+    {
+        $this->expectException(InvalidInputException::class);
+        self::query('songIndexToRemove=0&songIndexToRemove=' . $place)->places('songIndexToRemove');
     }
 
     public function testAnEmptyParameterCountsAsAbsentButIsKnown(): void
@@ -115,6 +155,16 @@ final class SubsonicParametersTest extends TestCase
     {
         $this->expectException(InvalidInputException::class);
         self::query($query)->assertText();
+    }
+
+    private static function form(string $body): SubsonicParameters
+    {
+        return SubsonicParameters::fromRequest(Request::create(
+            '/rest/ping',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'],
+            content: $body,
+        ));
     }
 
     private static function query(string $query): SubsonicParameters

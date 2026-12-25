@@ -17,6 +17,8 @@ use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Lyrics\Domain\Model\Lyrics;
 use App\Lyrics\Domain\Repository\LyricsRepositoryInterface;
+use App\Playlist\Domain\Model\Playlist;
+use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Functional\TestCase;
@@ -410,6 +412,26 @@ final class SubsonicControllerTest extends TestCase
         self::assertSame(['artist' => [], 'album' => [], 'song' => []], $this->answer('search3', $as('query='))['searchResult3']);
         self::assertSame(['scanning' => false, 'count' => 0], $this->answer('getScanStatus', $as())['scanStatus']);
         self::assertSame(['scanning' => false, 'count' => 4], $this->answer('getScanStatus')['scanStatus']);
+
+        self::assertSame(70, $this->failure('createPlaylist', "name=Evening&songId={$this->ids['Something']}&u=newcomer@baander.app"));
+        self::assertSame(70, $this->failure('savePlayQueue', "id={$this->ids['Something']}&u=newcomer@baander.app"));
+    }
+
+    public function testSongsOfALibraryTheMemberLostStayInTheirPlaylistButAreHiddenThereAndInTheQueue(): void
+    {
+        $library = $this->library($this->member);
+        $this->newAlbum($library, $this->artist('The Beatles'), 'Help!', 1965, [['Yesterday', 1, 'Rock', 125.0, 'mp3', 320_000]]);
+        $id = $this->answer('createPlaylist', 'name=Evening&' . $this->songs('songId', 'Yesterday', 'Something'))['playlist']['id'];
+        $this->answer('savePlayQueue', $this->songs('id', 'Yesterday', 'Something') . '&current=' . $this->ids['Yesterday'] . '&position=5');
+
+        $this->service(LibraryAccessPortInterface::class)->revoke($this->member->getId(), $library->getId());
+
+        $playlist = $this->answer('getPlaylist', ['id' => $id])['playlist'];
+        self::assertSame([1, ['Something']], [$playlist['songCount'], array_column($playlist['entry'], 'title')]);
+        $queue = $this->answer('getPlayQueue')['playQueue'];
+        self::assertSame([$this->ids['Something'], 0, ['Something']], [$queue['current'], $queue['position'], array_column($queue['entry'], 'title')]);
+        $this->answer('updatePlaylist', "playlistId={$id}&name=Night&songIndexToRemove=0");
+        self::assertSame(['Yesterday'], $this->titlesOf($id));
     }
 
     public function testStarsAndPlaysOfALibraryTheMemberLostAreHidden(): void
@@ -477,14 +499,236 @@ final class SubsonicControllerTest extends TestCase
         self::assertSame(['failed', $code], [$answer['status'], $answer['error']['code']]);
     }
 
-    public function testAnAccountReadsOnlyItsOwnRights(): void
+    public function testAnAccountReadsOnlyItsOwnRightsAndPlaylists(): void
     {
         $user = $this->answer('getUser', ['username' => 'Listener@baander.app'])['user'];
         self::assertSame(
-            ['listener@baander.app', false, true, true, true, [1]],
-            [$user['username'], $user['adminRole'], $user['streamRole'], $user['downloadRole'], $user['scrobblingEnabled'], $user['folder']],
+            ['listener@baander.app', false, true, true, true, true, [1]],
+            [$user['username'], $user['adminRole'], $user['streamRole'], $user['downloadRole'], $user['playlistRole'], $user['scrobblingEnabled'], $user['folder']],
         );
         self::assertSame(50, $this->failure('getUser', ['username' => 'someone@baander.app']));
+        self::assertSame([], $this->answer('getPlaylists', ['username' => 'Listener@baander.app'])['playlists']['playlist']);
+        self::assertSame(50, $this->failure('getPlaylists', ['username' => 'someone@baander.app']));
+    }
+
+    public function testAPlaylistTakesEachSongTheMemberSeesOnce(): void
+    {
+        $playlist = $this->answer('createPlaylist', 'name=Evening&' . $this->songs('songId', 'Dancing Queen', 'Taxman', 'Something', 'Dancing Queen') . '&songId=unknown')['playlist'];
+
+        $expected = [
+            'name' => 'Evening', 'owner' => 'listener@baander.app', 'public' => false, 'readonly' => false, 'songCount' => 2, 'duration' => 413,
+        ];
+        self::assertSame($expected, array_intersect_key($playlist, $expected));
+        self::assertArrayNotHasKey('comment', $playlist);
+        self::assertMatchesRegularExpression('/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/', $playlist['created']);
+        self::assertSame([$this->answer('getSong', ['id' => $this->ids['Dancing Queen']])['song'], $this->answer('getSong', ['id' => $this->ids['Something']])['song']], $playlist['entry']);
+        self::assertSame($playlist, $this->answer('getPlaylist', ['id' => $playlist['id']])['playlist']);
+        unset($playlist['entry']);
+        self::assertSame([$playlist], $this->answer('getPlaylists')['playlists']['playlist']);
+
+        $xml = new \SimpleXMLElement((string) $this->call('getPlaylist', ['id' => $playlist['id']], format: null)->getContent())->playlist;
+        self::assertSame(['Evening', '2', 'Something'], [(string) $xml['name'], (string) $xml['songCount'], (string) $xml->entry[1]['title']]);
+    }
+
+    public function testAnOwnerChangesTheirPlaylistAndDeletesIt(): void
+    {
+        $id = $this->answer('createPlaylist', 'name=Evening&' . $this->songs('songId', 'Something', 'Come Together', 'Get Back'))['playlist']['id'];
+
+        self::assertArrayNotHasKey('playlist', $this->answer(
+            'updatePlaylist',
+            "playlistId={$id}&name=Night&comment=Slow+ones&public=true&songIndexToRemove=0&songIndexToRemove=2&" . $this->songs('songIdToAdd', 'Dancing Queen', 'Something'),
+        ));
+        $playlist = $this->answer('getPlaylist', ['id' => $id])['playlist'];
+        self::assertSame(['Night', 'Slow ones', true], [$playlist['name'], $playlist['comment'], $playlist['public']]);
+        self::assertSame(['Come Together', 'Dancing Queen', 'Something'], array_column($playlist['entry'], 'title'));
+
+        $this->answer('updatePlaylist', "playlistId={$id}&name=&comment=");
+        $playlist = $this->answer('getPlaylist', ['id' => $id])['playlist'];
+        self::assertSame(['Night', true], [$playlist['name'], $playlist['public']]);
+        self::assertArrayNotHasKey('comment', $playlist);
+
+        $replaced = $this->answer('createPlaylist', "playlistId={$id}&name=Ignored&" . $this->songs('songId', 'Get Back', 'Something'))['playlist'];
+        self::assertSame(['Night', ['Get Back', 'Something']], [$replaced['name'], array_column($replaced['entry'], 'title')]);
+        self::assertSame([], $this->answer('createPlaylist', ['playlistId' => $id])['playlist']['entry']);
+
+        $this->answer('deletePlaylist', ['id' => $id]);
+        self::assertSame(70, $this->failure('getPlaylist', ['id' => $id]));
+    }
+
+    public function testACollaboratorChangesTheSongsTheySeeAndNothingElse(): void
+    {
+        $id = $this->sharedPlaylist('Something', 'Taxman', 'Dancing Queen');
+        $shared = $this->answer('getPlaylist', ['id' => $id])['playlist'];
+        self::assertSame(['Olivia Owner', false, 2, 413], [$shared['owner'], $shared['readonly'], $shared['songCount'], $shared['duration']]);
+
+        $this->answer('createPlaylist', "playlistId={$id}&" . $this->songs('songId', 'Dancing Queen', 'Something'));
+        self::assertSame(['Dancing Queen', 'Something', 'Taxman'], $this->titlesOf($id));
+
+        // Clients send the facts they read along with every change of the songs.
+        $this->answer('updatePlaylist', "playlistId={$id}&name=Shared&comment=&public=false&songIndexToRemove=1&" . $this->songs('songIdToAdd', 'Get Back'));
+        self::assertSame(['Dancing Queen', 'Taxman', 'Get Back'], $this->titlesOf($id));
+
+        self::assertSame(50, $this->failure('updatePlaylist', "playlistId={$id}&name=Mine&" . $this->songs('songIdToAdd', 'Something')));
+        self::assertSame(70, $this->failure('updatePlaylist', "playlistId={$id}&songIndexToRemove=0&songIndexToRemove=2"));
+        self::assertSame(50, $this->failure('deletePlaylist', ['id' => $id]));
+        self::assertSame(['Dancing Queen', 'Taxman', 'Get Back'], $this->titlesOf($id));
+    }
+
+    public function testACollaboratorOnlyReadsWhileTheOwnerHasCollaborationTurnedOff(): void
+    {
+        $id = $this->sharedPlaylist('Something');
+        $this->entityManager->getConnection()->executeStatement('UPDATE playlists SET is_collaborative = false WHERE public_id = ?', [$id]);
+
+        self::assertSame([true], array_column($this->answer('getPlaylists')['playlists']['playlist'], 'readonly'));
+        self::assertTrue($this->answer('getPlaylist', ['id' => $id])['playlist']['readonly']);
+        self::assertSame(50, $this->failure('updatePlaylist', "playlistId={$id}&" . $this->songs('songIdToAdd', 'Get Back')));
+        self::assertSame(50, $this->failure('createPlaylist', "playlistId={$id}&" . $this->songs('songId', 'Get Back')));
+        self::assertSame(['Something'], $this->titlesOf($id));
+    }
+
+    public function testAMemberWithAsManyPlaylistsAsAllowedGetsAPlainError(): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO playlists (id, public_id, user_id, name, created_at, updated_at)
+                SELECT gen_random_uuid(), 'playlist-' || lpad(number::text, 12, '0'), ?, 'Playlist ' || number, now(), now() FROM generate_series(1, 1000) number
+                SQL,
+            [$this->member->getId()->toString()],
+        );
+
+        self::assertSame(0, $this->failure('createPlaylist', 'name=One+more'));
+    }
+
+    public function testAPlaylistOfSomeoneElseIsNotFoundByAnyMethodNotEvenByAnAdministrator(): void
+    {
+        $id = $this->sharedPlaylist('Something');
+        $administrator = $this->createTestUser('admin@baander.app', password: self::PASSWORD);
+        $administrator->replaceRoles(['ROLE_ADMIN']);
+        $this->userRepository->save($administrator);
+
+        foreach ([
+            ['getPlaylist', "id={$id}"],
+            ['createPlaylist', "playlistId={$id}"],
+            ['updatePlaylist', "playlistId={$id}&name=Mine"],
+            ['deletePlaylist', "id={$id}"],
+        ] as [$method, $parameters]) {
+            self::assertSame(70, $this->failure($method, $parameters . '&u=admin@baander.app'), $method);
+        }
+        self::assertSame([], $this->answer('getPlaylists', 'u=admin@baander.app')['playlists']['playlist']);
+        self::assertSame(['Something'], $this->titlesOf($id));
+    }
+
+    public function testASmartPlaylistIsReadOnly(): void
+    {
+        $playlist = Playlist::create('Nineties', $this->member->getId(), isSmart: true);
+        $this->service(PlaylistRepositoryInterface::class)->save($playlist);
+        $id = $playlist->getPublicId()->toString();
+
+        self::assertTrue($this->answer('getPlaylist', ['id' => $id])['playlist']['readonly']);
+        self::assertSame(50, $this->failure('updatePlaylist', "playlistId={$id}&" . $this->songs('songIdToAdd', 'Something')));
+    }
+
+    /** @return iterable<string, array{string, string, int}> with {playlist} in place of the ID of a playlist that holds "Something" */
+    public static function refusedLists(): iterable
+    {
+        yield 'a playlist without a name' => ['createPlaylist', '', 10];
+        yield 'a playlist with a blank name' => ['createPlaylist', 'name=%20', 10];
+        yield 'a playlist with a name that is too long' => ['createPlaylist', 'name=' . str_repeat('a', 256), 10];
+        yield 'a playlist of songs that nobody has' => ['createPlaylist', 'name=Evening&songId=unknown', 70];
+        yield 'a replacement by songs that nobody has' => ['createPlaylist', 'playlistId={playlist}&songId=unknown', 70];
+        yield 'a blank new name' => ['updatePlaylist', 'playlistId={playlist}&name=%20', 10];
+        yield 'a comment that is too long' => ['updatePlaylist', 'playlistId={playlist}&comment=' . str_repeat('a', 2_001), 10];
+        yield 'a mark that is neither true nor false' => ['updatePlaylist', 'playlistId={playlist}&public=maybe', 10];
+        yield 'a place without a song' => ['updatePlaylist', 'playlistId={playlist}&name=New&songIndexToRemove=1', 70];
+        yield 'an addition of songs that nobody has' => ['updatePlaylist', 'playlistId={playlist}&name=New&songIdToAdd=unknown', 70];
+        yield 'a queue whose current song is not in it' => ['savePlayQueue', 'id={song}&current=unknown', 10];
+        yield 'a queue of songs that nobody has' => ['savePlayQueue', 'id=unknown&current=unknown', 70];
+        yield 'a queue without the current place' => ['savePlayQueueByIndex', 'id={song}', 10];
+        yield 'a queue with a place beyond its end' => ['savePlayQueueByIndex', 'id={song}&currentIndex=1', 10];
+        yield 'a queue with a place before its start' => ['savePlayQueueByIndex', 'id={song}&currentIndex=-1', 10];
+        yield 'a place in an empty queue' => ['savePlayQueueByIndex', 'currentIndex=0', 10];
+        yield 'more stars than one request stores' => ['star', 'id={song}' . str_repeat('&id={song}', 3_000), 10];
+        yield 'more plays than one request stores' => ['scrobble', 'id={song}' . str_repeat('&id={song}', 3_000), 10];
+        yield 'a queue that is too long' => ['savePlayQueueByIndex', 'currentIndex=0' . str_repeat('&id={song}', 10_001), 10];
+    }
+
+    #[DataProvider('refusedLists')]
+    public function testARefusedListChangesNothing(string $method, string $parameters, int $code): void
+    {
+        $this->answer('savePlayQueue', $this->songs('id', 'Something'));
+        $id = $this->answer('createPlaylist', 'name=Before&' . $this->songs('songId', 'Something'))['playlist']['id'];
+
+        $parameters = str_replace(['{playlist}', '{song}'], [$id, $this->ids['Get Back']], $parameters);
+        self::assertSame($code, $this->failure($method, $parameters));
+
+        self::assertSame(['Before'], array_column($this->answer('getPlaylists')['playlists']['playlist'], 'name'));
+        self::assertSame(['Something'], array_column($this->answer('getPlaylist', ['id' => $id])['playlist']['entry'], 'title'));
+        self::assertSame(['Something'], array_column($this->answer('getPlayQueue')['playQueue']['entry'], 'title'));
+    }
+
+    public function testAPlayQueueGoesFromOneClientToAnother(): void
+    {
+        self::assertContains(['name' => 'indexBasedQueue', 'versions' => [1]], $this->answer('getOpenSubsonicExtensions')['openSubsonicExtensions']);
+        $none = ['position' => 0, 'username' => 'listener@baander.app', 'changed' => '1970-01-01T00:00:00.000Z', 'changedBy' => '', 'entry' => []];
+        self::assertSame([$none, $none], [$this->answer('getPlayQueue')['playQueue'], $this->answer('getPlayQueueByIndex')['playQueueByIndex']]);
+
+        $this->answer('savePlayQueueByIndex', $this->songs('id', 'Something', 'Get Back', 'Something') . '&currentIndex=2&position=30000');
+        $queue = $this->answer('getPlayQueueByIndex')['playQueueByIndex'];
+        self::assertSame([2, 30_000, 'test'], [$queue['currentIndex'], $queue['position'], $queue['changedBy']]);
+        self::assertGreaterThan('2026', $queue['changed']);
+        self::assertSame(['Something', 'Get Back', 'Something'], array_column($queue['entry'], 'title'));
+        self::assertSame($this->ids['Something'], $this->answer('getPlayQueue')['playQueue']['current']);
+
+        $this->answer('savePlayQueue', $this->songs('id', 'Dancing Queen', 'Taxman', 'Get Back', 'Get Back') . '&current=' . $this->ids['Get Back'] . '&position=5');
+        $queue = $this->answer('getPlayQueueByIndex')['playQueueByIndex'];
+        self::assertSame([1, 5, ['Dancing Queen', 'Get Back', 'Get Back']], [$queue['currentIndex'], $queue['position'], array_column($queue['entry'], 'title')]);
+
+        $this->entityManager->remove($this->song('Get Back'));
+        $this->entityManager->flush();
+        $queue = $this->answer('getPlayQueue')['playQueue'];
+        self::assertSame([$this->ids['Dancing Queen'], 0, ['Dancing Queen']], [$queue['current'], $queue['position'], array_column($queue['entry'], 'title')]);
+
+        $this->answer('savePlayQueue');
+        self::assertSame($none, $this->answer('getPlayQueue')['playQueue']);
+    }
+
+    /** The titles' IDs as repeated parameters. */
+    private function songs(string $parameter, string ...$titles): string
+    {
+        return implode('&', array_map(fn (string $title): string => "{$parameter}={$this->ids[$title]}", $titles));
+    }
+
+    /**
+     * A playlist "Shared" of another member, with this one as its collaborator.
+     *
+     * @return string its public ID
+     */
+    private function sharedPlaylist(string ...$titles): string
+    {
+        $owner = $this->createTestUser('owner@baander.app', name: 'Olivia Owner');
+        $playlist = Playlist::create('Shared', $owner->getId(), isCollaborative: true);
+        $playlist->addCollaborator($this->member->getId());
+        $playlist->setSongs(array_map(fn (string $title) => $this->song($title)->getId(), $titles));
+        $this->service(PlaylistRepositoryInterface::class)->save($playlist);
+
+        return $playlist->getPublicId()->toString();
+    }
+
+    /** @return list<string> the titles of every song in the playlist */
+    private function titlesOf(string $playlist): array
+    {
+        /** @var list<string> $titles */
+        $titles = $this->entityManager->getConnection()->fetchFirstColumn(
+            <<<'SQL'
+                SELECT song.title FROM playlists playlist
+                JOIN playlist_song entry ON entry.playlist_id = playlist.id
+                JOIN songs song ON song.id = entry.song_id
+                WHERE playlist.public_id = ? ORDER BY entry.position, entry.song_id
+                SQL,
+            [$playlist],
+        );
+
+        return $titles;
     }
 
     /**
@@ -513,7 +757,7 @@ final class SubsonicControllerTest extends TestCase
     private function call(string $method, array|string $parameters, ?string $format = 'json'): Response
     {
         $query = is_string($parameters) ? $parameters : http_build_query($parameters);
-        $user = str_contains($query, 'u=newcomer') ? '' : '&u=listener@baander.app';
+        $user = preg_match('/(?:^|&)u=/', $query) === 1 ? '' : '&u=listener@baander.app';
         $response = $this->anonymousRequest(
             'GET',
             "/rest/{$method}?{$query}{$user}&p=" . self::PASSWORD . '&v=1.16.1&c=test' . ($format === null ? '' : '&f=' . $format),

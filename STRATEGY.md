@@ -191,6 +191,6 @@ Polish music and movies for daily use. Playback reliability comes first.
 - The React Native app in `ui/rn` and Essentia: no plans, fixes, CI jobs or gates, with no end date (native iOS and Android apps are planned instead)
 - User-generated content / upload flows
 - Federation between Baander instances
-- Full compatibility with other products' client protocols. The approved Subsonic-compatible API is a read and playback bridge for independent music clients; Baander's own apps remain the primary client path.
+- Full compatibility with other products' client protocols. The approved Subsonic-compatible API is a bridge for independent music clients to a member's library, playlists and play queue; Baander's own apps remain the primary client path.
 
 _Resist a change when_ it would make another product's app the primary way people use their library instead of Baander's own clients.

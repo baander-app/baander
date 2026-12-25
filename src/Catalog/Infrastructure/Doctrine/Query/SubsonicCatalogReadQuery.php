@@ -239,6 +239,27 @@ final readonly class SubsonicCatalogReadQuery implements SubsonicCatalogReadInte
         return $this->songIdsBy('RANDOM()', $filter, $scope, 0, $limit);
     }
 
+    public function songIdsByPublicId(array $publicIds, LibraryReadScope $scope): array
+    {
+        if ($publicIds === []) {
+            return [];
+        }
+        $libraries = self::readable($scope);
+        /** @var array<string, string> $ids */
+        $ids = $this->connection->fetchAllKeyValue(
+            <<<SQL
+                SELECT song.public_id, song.id
+                FROM songs song
+                JOIN albums album ON album.id = song.album_id
+                WHERE song.public_id IN (:ids) AND $libraries
+                SQL,
+            ['ids' => $publicIds, ...self::libraries($scope)],
+            ['ids' => ArrayParameterType::STRING, 'libraries' => ArrayParameterType::STRING],
+        );
+
+        return array_map(static fn (string $publicId): ?Uuid => isset($ids[$publicId]) ? Uuid::fromString($ids[$publicId]) : null, $publicIds);
+    }
+
     public function songIdsOfAlbum(Uuid $album, LibraryReadScope $scope): array
     {
         $libraries = self::readable($scope);

@@ -12,12 +12,16 @@ use App\Catalog\Application\Service\SubsonicDiscoveryService;
 use App\Catalog\Application\Service\SubsonicPage;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Domain\Model\PublicId;
 use DateTimeImmutable;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Subsonic-compatible REST API. It authenticates the protocol's query parameters itself on the
@@ -30,6 +34,7 @@ final class SubsonicController
     /** The OpenSubsonic extensions this server has, with the versions of each. */
     private const array EXTENSIONS = [
         ['name' => 'formPost', 'versions' => [1]],
+        ['name' => 'indexBasedQueue', 'versions' => [1]],
         ['name' => 'songLyrics', 'versions' => [1]],
         ['name' => 'topSongsByArtistId', 'versions' => [1]],
     ];
@@ -37,10 +42,15 @@ final class SubsonicController
     private const int MAXIMUM_PAGE = 500;
     private const int MAXIMUM_CLIENT_NAME = 64;
 
+    /** Stars and plays are stored one by one, unlike the songs of a playlist or a play queue. */
+    private const int MAXIMUM_WRITES = 3_000;
+
     public function __construct(
         private readonly SubsonicAuthenticationInterface $authentication,
         private readonly SubsonicCatalogService $catalog,
         private readonly SubsonicDiscoveryService $discovery,
+        private readonly SubsonicPlaylistMethods $playlists,
+        private readonly SubsonicPlayQueueMethods $playQueue,
         private readonly PlaybackMediaAccessInterface $access,
         private readonly SubsonicStreamService $streams,
     ) {
@@ -64,6 +74,12 @@ final class SubsonicController
             return SubsonicResponse::error(SubsonicError::MISSING_PARAMETER, $error->getMessage(), $format);
         } catch (SubsonicError $error) {
             return SubsonicResponse::error($error->getCode(), $error->getMessage(), $format);
+        } catch (NotFoundException $error) {
+            return SubsonicResponse::error(SubsonicError::NOT_FOUND, $error->getMessage(), $format);
+        } catch (AccessDeniedException $error) {
+            return SubsonicResponse::error(SubsonicError::NOT_AUTHORIZED, $error->getMessage(), $format);
+        } catch (ConflictException $error) {
+            return SubsonicResponse::error(SubsonicError::GENERIC, $error->getMessage(), $format);
         }
 
         return $answer instanceof Response ? $answer : SubsonicResponse::ok($answer, $format);
@@ -72,7 +88,7 @@ final class SubsonicController
     /** @return array<string, mixed>|Response the content of the envelope, or a file */
     private function answer(string $method, SubsonicParameters $parameters, SubsonicAccount $account): array|Response
     {
-        $member = $this->catalog->member($account->userId);
+        $member = $this->catalog->member($account);
 
         return match (strtolower($method)) {
             'ping' => [],
@@ -109,8 +125,15 @@ final class SubsonicController
             'getcoverart' => $this->coverArt($parameters, $member),
             'stream' => $this->stream($parameters, $account, false),
             'download' => $this->stream($parameters, $account, true),
-            'getplaylists' => ['playlists' => ['playlist' => []]],
-            'getplaylist' => throw SubsonicError::notFound(),
+            'getplaylists' => $this->playlists->getPlaylists($parameters, $member),
+            'getplaylist' => $this->playlists->getPlaylist($parameters, $member),
+            'createplaylist' => $this->playlists->createPlaylist($parameters, $member),
+            'updateplaylist' => $this->playlists->updatePlaylist($parameters, $member),
+            'deleteplaylist' => $this->playlists->deletePlaylist($parameters, $member),
+            'getplayqueue' => $this->playQueue->getPlayQueue($member),
+            'getplayqueuebyindex' => $this->playQueue->getPlayQueueByIndex($member),
+            'saveplayqueue' => $this->playQueue->savePlayQueue($parameters, $member),
+            'saveplayqueuebyindex' => $this->playQueue->savePlayQueueByIndex($parameters, $member),
             'getuser' => ['user' => $this->user($parameters, $account)],
             'getscanstatus' => ['scanStatus' => $this->catalog->scanStatus($member)],
             default => throw new SubsonicError('Unknown method: ' . $method, SubsonicError::GENERIC),
@@ -205,6 +228,7 @@ final class SubsonicController
         if ($items === []) {
             throw new InvalidInputException('Required parameter is missing: id, albumId or artistId');
         }
+        self::assertWritable($items);
 
         return $this->catalog->setStar($member, $items, $starred) ? [] : throw SubsonicError::notFound();
     }
@@ -216,6 +240,7 @@ final class SubsonicController
         if ($songs === []) {
             throw new InvalidInputException('Required parameter is missing: id');
         }
+        self::assertWritable($songs);
         if (strtolower($parameters->optional('submission') ?? 'true') === 'false') {
             return [];
         }
@@ -227,6 +252,14 @@ final class SubsonicController
         $client = mb_substr($parameters->optional('c') ?? 'subsonic', 0, self::MAXIMUM_CLIENT_NAME);
 
         return $this->catalog->scrobble($member, $plays, $client) ? [] : throw SubsonicError::notFound();
+    }
+
+    /** @param list<PublicId> $items */
+    private static function assertWritable(array $items): void
+    {
+        if (count($items) > self::MAXIMUM_WRITES) {
+            throw new InvalidInputException(sprintf('A request names at most %d items.', self::MAXIMUM_WRITES));
+        }
     }
 
     /** @param string $milliseconds since 1 January 1970 */
@@ -280,9 +313,7 @@ final class SubsonicController
     /** @return array<string, mixed> */
     private function user(SubsonicParameters $parameters, SubsonicAccount $account): array
     {
-        if (strcasecmp(trim($parameters->optional('username') ?? $account->email), $account->email) !== 0) {
-            throw new SubsonicError('An account can only ask about itself.', SubsonicError::NOT_AUTHORIZED);
-        }
+        $parameters->assertOwnUsername($account->email);
 
         return [
             'username' => $account->email,
@@ -292,7 +323,7 @@ final class SubsonicController
             'settingsRole' => false,
             'downloadRole' => true,
             'uploadRole' => false,
-            'playlistRole' => false,
+            'playlistRole' => true,
             'coverArtRole' => false,
             'commentRole' => false,
             'podcastRole' => false,

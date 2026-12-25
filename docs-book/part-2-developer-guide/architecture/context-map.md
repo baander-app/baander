@@ -416,6 +416,8 @@ graph TD
     Catalog -->|"lyrics fetch request<br/><small>Application</small>"| Lyrics
     Catalog -->|"album merge<br/><small>Infrastructure</small>"| Lyrics
     Catalog -->|"album merge<br/><small>Infrastructure</small>"| Playlist
+    Catalog -->|"Subsonic playlists<br/><small>Application</small>"| Playlist
+    Catalog -->|"Subsonic play queue<br/><small>Application</small>"| Activity
     Auth -->|"settings contract<br/><small>Application, Infrastructure, Interface</small>"| UserPreference
     Notification -->|"settings contract<br/><small>Application</small>"| UserPreference
     Media -->|"audio renditions<br/><small>Interface</small>"| Transcode
@@ -475,6 +477,11 @@ graph TD
 
 - **What:** `Catalog\Infrastructure\AlbumMergeService` folds each duplicate song a merge removes into the song the target keeps of the same file, through `AlbumPlaylistMergePortInterface`, `AlbumLyricsMergePortInterface` and `AlbumActivityMergePortInterface`, and moves the merged album's plays and loves to the target through the last. The ports form the `Playlist Album Merge Contract`, `Lyrics Album Merge Contract` and `Activity Album Merge Contract` Deptrac layers, and each runs as statements inside the merge's transaction.
 - **Why:** Playlist entries, lyrics, plays and loves are what users stored on a song or album, and the merge must not lose them when it deletes a duplicate or the source album. Each context writes its own tables; Catalog only orders the steps and holds the song rows while they run.
+
+### Catalog -> Playlist, Activity (Application layer)
+
+- **What:** `Catalog\Application\Service\SubsonicPlaylistService` reads, creates, changes and deletes a member's playlists through `Playlist\Application\Port\MemberPlaylistsInterface` and `PlaylistCreationPortInterface`, and `SubsonicPlayQueueService` keeps the member's play queue through `Activity\Application\Port\SavedPlayQueueInterface`. With their DTOs the ports form the `Playlist Member Contract`, `Playlist Creation Contract` and `Activity Saved Play Queue Contract` Deptrac layers.
+- **Why:** The Subsonic-compatible API lives in Catalog, because most of its answers are catalog entries. Playlist decides who may change what, as it does for its own API, and Activity keeps what a member was listening to.
 
 ### Catalog -> Lyrics (Application layer)
 

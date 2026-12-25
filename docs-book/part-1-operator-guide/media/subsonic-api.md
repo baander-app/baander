@@ -18,7 +18,7 @@ Only the owner of the account can read or change its media through this API. Lib
 
 ## What clients can do
 
-The adapter implements the read and playback endpoints that music clients commonly call:
+The adapter implements the endpoints that music clients commonly call:
 
 | Area | Endpoints |
 |------|-----------|
@@ -29,9 +29,10 @@ The adapter implements the read and playback endpoints that music clients common
 | Favorites and plays | `star`, `unstar`, `scrobble` |
 | Media | `stream`, `download`, `getCoverArt` |
 | Lyrics | `getLyrics`, `getLyricsBySongId` |
-| Playlists | `getPlaylists` (empty list) and `getPlaylist` (error 70) |
+| Playlists | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist` |
+| Play queue | `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex` |
 
-Answers are XML, or JSON with `f=json`. A request may be a `GET` or a `POST` with form fields, and a repeated parameter keeps every value, so one `star` or `scrobble` can name several songs. The server reports the OpenSubsonic extensions `formPost`, `songLyrics` and `topSongsByArtistId`; a client can read that list before it signs in.
+Answers are XML, or JSON with `f=json`. A request may be a `GET` or a `POST` with form fields, and a repeated parameter keeps every value, so one `star` or `scrobble` can name several songs. The server reports the OpenSubsonic extensions `formPost`, `songLyrics`, `topSongsByArtistId` and `indexBasedQueue`; a client can read that list before it signs in.
 
 Catalog IDs are Bånder's public IDs; `getMusicFolders` presents one `Music` folder containing every library the account can read. `getMusicDirectory` lists an artist's albums and an album's songs. An empty search, which some clients use to copy the whole catalog, returns everything the account can read page by page in a stable order. Artists are listed under the first letter after a leading article (The, El, La, Los, Las, Le, Les).
 
@@ -41,6 +42,22 @@ Album lists support every type the protocol names. `frequent` and `recent` follo
 
 `getLyricsBySongId` returns a song's lyrics line by line, with times when the lyrics have them. Both lyrics calls use the song's own lyrics first and then the ones stored from LRCLIB; see [Lyrics files](library-management.md#lyrics-files). `getCoverArt` serves the cover the catalog holds for an album or artist; it does not fetch external art.
 
+### Playlists
+
+`getPlaylists` lists the playlists that the member owns or collaborates on, the same ones as in the web app, and a change made in either place shows in the other. The member's rights are the same too: the owner may change everything, and a collaborator may change the songs while the owner allows it. An administrator sees no other member's playlists here. A playlist whose songs the member may not change is marked `readonly`; that includes every smart playlist. The `owner` of a playlist is the member's own sign-in address, or the display name of the member who shared it.
+
+Song counts, lengths and the places of songs cover only the songs that the member can see. `createPlaylist` with a `playlistId` replaces those songs and leaves the hidden ones in the playlist. A Bånder playlist holds each song once, so a repeated song keeps its first place. Songs that no longer exist, or that the member cannot see, are left out; the request fails with error 70 only when none of its songs can be used. A playlist has at most 10,000 songs.
+
+`updatePlaylist` removes songs by their place, counted from zero before the request adds any. An empty `comment` clears the description.
+
+### Play queue
+
+A client can save its play queue, with the current song and the position in it, and another client can load it and go on from there. Each member has one saved queue of at most 10,000 songs, which the next save replaces; saving without songs clears it. A queue may hold the same song several times. A song that is deleted, or that the member can no longer see, disappears from the loaded queue; if it was the current song, the queue goes on from the start of the next one, or of the last one when no other follows.
+
+This queue belongs to the Subsonic-compatible API alone. Bånder's own players do not read or write it; they hand playback over through [playback destinations](playback-destinations.md).
+
+### Streams
+
 `stream` sends the original file when it already is what the client asked for: in the requested `format` and within the requested `maxBitRate`. Otherwise it encodes to `mp3`, `opus` or `aac`, and to `mp3` when only a bitrate is given. A format that Bånder does not encode to, such as `flac`, counts as no format. Transcoding follows the server's `transcode.enabled` setting and bitrate cap; when it is off, a request that needs an encode returns a Subsonic error. A completed rendition and the original file both support byte ranges. `format=raw` always sends the original.
 
 ## Clients that run in a browser
@@ -49,8 +66,10 @@ Web clients on another address can use the API: `/rest/` accepts requests from e
 
 ## Limits
 
-- Playlists, saving and restoring a play queue, ratings, now-playing lists, bookmarks, shares, internet radio, podcasts, jukebox control, video, starting a scan and API-key authentication are not implemented. A client that asks for one of these receives an error; Airsonic (refix), for example, shows one at start because it asks for the saved play queue.
+- Ratings, now-playing lists, bookmarks, shares, internet radio, podcasts, jukebox control, video, starting a scan and API-key authentication are not implemented. A client that asks for one of these receives an error.
+- A client that sends a long playlist or queue in the address, rather than as a form, can exceed the longest request line that a proxy accepts. nginx accepts 8 KB by default (`large_client_header_buffers`), which is about 280 songs, and answers `414` beyond that. Clients that use the `formPost` extension are not affected.
+- One request stars, unstars or scrobbles at most 3,000 items, and a longer list fails with error 10.
 - The adapter exposes one music folder and flat album directories rather than the original library directory tree.
 - Cover art is limited to images stored in the Bånder catalog.
 - Whether a third-party client casts to a particular AirPlay, Chromecast or DLNA receiver depends on that client, the receiver and the network between them; Bånder's media must be reachable from the client (or through the client's own proxy). The built-in browser destination controls remain the supported path between Bånder clients.
-- The web clients Airsonic (refix), Aonsoku and Feishin have been used against a Bånder server in Chromium: sign-in, albums, artists and playback in all three, and synchronized lyrics in Aonsoku. Mobile and desktop applications and physical receivers have not been qualified.
+- The web clients Airsonic (refix), Aonsoku and Feishin have been used against a Bånder server in Chromium: sign-in, albums, artists, playback and changing playlists in all three, synchronized lyrics in Aonsoku, and a queue saved in one browser and loaded in another in Airsonic (refix). Mobile and desktop applications and physical receivers have not been qualified.
