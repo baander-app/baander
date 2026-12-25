@@ -410,6 +410,7 @@ RUN set -xe && \
 # Keep the async thread file backend: io_uring requires syscalls denied by the
 # deployment container's default seccomp profile and has no runtime fallback.
 COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
+COPY docker/swoole/patches/ /tmp/swoole-patches/
 RUN set -xe && \
     curl -fsSL "https://pecl.php.net/get/swoole-${SWOOLE_VERSION}.tgz" -o /tmp/swoole.tgz && \
     echo "${SWOOLE_SHA256}  /tmp/swoole.tgz" | sha256sum -c - && \
@@ -421,6 +422,9 @@ RUN set -xe && \
         --source-dir /tmp/swoole --package-xml /tmp/swoole/package.xml \
         --source-url "https://pecl.php.net/get/swoole-${SWOOLE_VERSION}.tgz" --source-archive /tmp/swoole.tgz \
         --artifact '/usr/local/lib/php/extensions/*/swoole.so' && \
+    for patch in /tmp/swoole-patches/*.patch; do \
+        patch --directory=/tmp/swoole --strip=1 --fuzz=0 --input="$patch" || exit 1; \
+    done && \
     docker-php-ext-configure /tmp/swoole \
         --enable-swoole-thread \
         --enable-sockets \

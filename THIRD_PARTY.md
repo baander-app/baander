@@ -60,6 +60,9 @@ notices belonging to bundled or installed dependencies.
   `libasound2t64` and `libgif7`, which keep their Debian copyright files under
   `/usr/share/doc`. [Runtime image](Dockerfile) ·
   [Runtime gate](scripts/java-runtime-gate.sh)
+- The application and worker images build Swoole 6.2.4 (Apache-2.0) from its PECL
+  release with the patches in [docker/swoole/patches/](docker/swoole/patches/), each
+  of which states what it changes. [Swoole stage](Dockerfile)
 - The images ship libbluray 1.3.4 (LGPL-2.1-or-later) as a local rebuild of
   Debian's own source package, version `1:1.3.4-1+baander1`, because the
   stock package lacks the upstream fixes the rebuild carries. The 31-patch

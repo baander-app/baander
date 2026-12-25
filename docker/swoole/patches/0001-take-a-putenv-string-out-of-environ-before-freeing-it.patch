@@ -1,0 +1,28 @@
+putenv(): take the old string out of environ before freeing it
+
+Swoole's thread build replaces PHP's putenv() and keeps each NAME=value string
+in a map. environ holds pointers to those strings. Setting or unsetting a name a
+second time overwrote the map's string, which freed it, and only then called the
+C library, whose putenv() and unsetenv() read every entry of environ. PHP ended
+with a segmentation fault once the freed memory was no longer mapped.
+
+Swoole 6.2.4 and its master branch of 2026-12-25 have the defect. Remove this
+patch when a release fixes it: tests/Unit/Shared/Infrastructure/Swoole/
+RepeatedPutenvTest.php then passes without it.
+
+diff --git a/ext-src/swoole_runtime.cc b/ext-src/swoole_runtime.cc
+index 0f7b169..0fa2aec 100644
+--- a/ext-src/swoole_runtime.cc
++++ b/ext-src/swoole_runtime.cc
+@@ -2504,6 +2504,11 @@ static PHP_FUNCTION(swoole_putenv) {
+     }
+ 
+     tsrm_env_lock();
++    // environ points to the stored string, which the assignment below frees, and unsetenv() and
++    // putenv() read every entry of environ.
++    if (swoole_runtime_environ.find(key) != swoole_runtime_environ.end()) {
++        unsetenv(key.c_str());
++    }
+     swoole_runtime_environ[key] = std::string(setting, setting_len);
+     auto iter = swoole_runtime_environ.find(key);
+ 

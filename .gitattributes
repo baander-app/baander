@@ -18,3 +18,4 @@ relay/third_party/inventory/go/*.buildinfo.txt -text -whitespace
 relay/third_party/inventory/native/licenses/openssl/AUTHORS.md conflict-marker-size=32
 docker/ffmpeg/build-script/*.patch whitespace=-blank-at-eol,-blank-at-eof
 docker/ffmpeg/vulkan/*.patch whitespace=-blank-at-eol,-blank-at-eof
+docker/swoole/patches/*.patch whitespace=-blank-at-eol,-blank-at-eof

@@ -107,10 +107,6 @@ Seen before and not reproduced:
 
 - `SegmentEncoderSparseMediaTest`, the H.264 paced publication case, in run 50554944593.
   It passed in two local runs.
-- A segmentation fault (exit 139) of the PHP process that ran `AccessTokenSigningTest`
-  with Xdebug coverage, in `backend-shard (4)` of runs 51449460768 and 51810316871. The
-  file passed locally with the first run's seed and coverage. It starts no coroutines, so
-  the crash that coroutines cause under Xdebug does not explain it.
 - `backend-shard (1, ordinary)` ran into its 90-minute limit (exit 124) in runs
   51514609929 and 51647763155. Both logs stop 43 tests short of the end, and of the four
   files with 43 tests only `DownloadSubtitleMediaTest` starts FFmpeg, whose encodes may
@@ -120,8 +116,6 @@ Seen before and not reproduced:
   keeps each process's current test and the container's processes.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
-- The media ownership drill's "Timed out waiting for native pause to commit" in
-  `worker-chromium` (run 49071018087).
 - `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`:
   a lock timeout with ten local lanes.
 - `AudioTranscodeStreamTest::testEachSupportedFormatProducesItsCodec` failed in a local

@@ -138,8 +138,10 @@ a worker's results before the worker exits. `scripts/backend-test-runner.php` se
 option for the workers of a coverage lane. The lines covered by the four files compared
 were the same with and without it.
 
-This does not explain every exit 139 in CI. `AccessTokenSigningTest` ended with one in run
-51449460768 (2026-12-23), alone in its process, and it starts no coroutines.
+This does not explain every exit 139 in CI. `AccessTokenSigningTest` ended with one in runs
+51449460768 (2026-12-23) and 51810316871 (2026-12-25), alone in its process, and it starts
+no coroutines. Its cause is Swoole's own `putenv()`, with or without Xdebug: see
+[Setting an environment variable twice crashes PHP under Swoole's thread build](swoole-putenv-frees-the-string-environ-still-points-to.md).
 
 The registry harness was not run with the option.
 
