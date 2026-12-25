@@ -2,7 +2,11 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Stacked toast notifications anchored to the top-right of the desktop shell, or of what covers it. One can offer an action. */
+/**
+ * Stacked toast notifications in the bottom right corner of the desktop shell, or in the top right one of what covers
+ * it, where the bottom has controls. One can offer an action. An error stays until it is closed; the others leave by
+ * themselves, but not while the pointer or the keyboard focus is on one of them.
+ */
 Item {
     id: root
     property int maxToasts: 4
@@ -14,12 +18,21 @@ Item {
     /** The function of each toast's button by the toast's key. A ListModel holds no functions. */
     property var actions: ({})
     property int lastKey: 0
+    /** What had the focus before a toast, and gets it back from the last one. */
+    property Item cameFrom: null
+
+    /** The last toast that had the focus is gone, and what had it before as well. */
+    signal focusLost()
 
     /** `action` runs when the person presses the button named `actionText`. */
     function notify(text, kind, actionText, action) {
         const message = String(text === undefined || text === null ? "" : text);
         if (message.length === 0) return;
-        while (toastModel.count >= root.maxToasts) root.dismissAt(0);
+        root.Accessible.announce(action ? message + ", " + actionText : message,
+            kind === "error" ? Accessible.Assertive : Accessible.Polite);
+        // Trying again and failing again is still one error.
+        if (kind === "error" && root.shows(message, kind)) return;
+        while (toastModel.count >= root.maxToasts) root.dismissAt(root.leastNeeded());
         root.lastKey += 1;
         if (action) root.actions[root.lastKey] = action;
         toastModel.append({
@@ -28,14 +41,45 @@ Item {
             toastKind: kind !== undefined && kind !== null ? String(kind) : "info",
             toastAction: action ? String(actionText) : ""
         });
-        root.Accessible.announce(action ? message + ", " + actionText : message,
-            kind === "error" ? Accessible.Assertive : Accessible.Polite);
+    }
+
+    function shows(text, kind) {
+        for (let i = 0; i < toastModel.count; ++i) {
+            if (toastModel.get(i).toastText === text && toastModel.get(i).toastKind === kind) return true;
+        }
+        return false;
+    }
+
+    /** The oldest toast that is no error, or else the oldest. */
+    function leastNeeded() {
+        for (let i = 0; i < toastModel.count; ++i) {
+            if (toastModel.get(i).toastKind !== "error") return i;
+        }
+        return 0;
     }
 
     function dismissAt(index) {
         if (index < 0 || index >= toastModel.count) return;
+        const focused = toasts.itemAt(index).activeFocus;
+        const cameFrom = root.cameFrom;
         delete root.actions[toastModel.get(index).toastKey];
         toastModel.remove(index);
+        if (!focused) return;
+        // The focus has fallen to the shell on the way.
+        root.cameFrom = cameFrom;
+        // After a click the next toast would hold the focus, and with it all of them, without showing it.
+        if (toastModel.count > 0 && DesktopKeys.keyboard) toasts.itemAt(Math.min(index, toastModel.count - 1)).closeButton.forceActiveFocus();
+        else if (root.cameFrom && root.cameFrom.visible && root.cameFrom.enabled) root.cameFrom.forceActiveFocus();
+        else root.focusLost();
+    }
+
+    Connections {
+        // The layer can be in another window.
+        target: stack.Window.window
+        function onActiveFocusItemChanged() {
+            const item = stack ? stack.Window.activeFocusItem : null;
+            if (item && !DesktopKeys.holds(stack, item)) root.cameFrom = item;
+        }
     }
 
     function dismiss(text) {
@@ -62,50 +106,49 @@ Item {
 
     Column {
         id: stack
-        parent: DesktopToasts.layer !== null ? DesktopToasts.layer : root
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: 12
-        anchors.rightMargin: 12
+        readonly property bool layered: DesktopToasts.layer !== null
+        /** All of them wait, because one that leaves moves the others. */
+        readonly property bool held: pointer.hovered || DesktopKeys.holds(stack, stack.Window.activeFocusItem)
+        parent: stack.layered ? DesktopToasts.layer : root
+        x: stack.parent.width - width - 12
+        y: stack.layered ? 12 : stack.parent.height - height - 12
         spacing: 8
 
+        HoverHandler { id: pointer }
+
         Repeater {
+            id: toasts
             model: toastModel
 
-            delegate: Rectangle {
+            delegate: FocusScope {
                 id: toastCard
+                readonly property alias closeButton: closeButton
                 objectName: "desktopToast"
                 width: Math.min(380, Math.max(200, stack.parent.width - 24))
                 height: Math.max(44, toastContent.implicitHeight + 16)
-                radius: DesktopTheme.radius.md
-                color: DesktopTheme.color.popover
-                border.color: DesktopTheme.color.border
-                border.width: 1
-                z: 1000
 
                 Accessible.role: Accessible.Notification
                 Accessible.name: toastText
 
+                Keys.onEscapePressed: root.dismissAt(index)
+
                 Timer {
                     interval: toastAction.length > 0 ? root.offerDuration : root.toastDuration
-                    running: true
+                    running: toastKind !== "error" && !stack.held
                     onTriggered: root.dismissAt(index)
                 }
 
                 Rectangle {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    width: 3
-                    radius: 1.5
-                    color: toastKind === "error" ? DesktopTheme.color.destructive
-                        : (toastKind === "success" ? DesktopTheme.color.success
-                        : (toastKind === "warning" ? DesktopTheme.color.warning : DesktopTheme.color.primary))
+                    anchors.fill: parent
+                    radius: DesktopTheme.radius.md
+                    color: DesktopTheme.color.popover
+                    border.color: DesktopTheme.color.border
+                    border.width: 1
                 }
 
                 Row {
                     id: toastContent
-                    x: 14
+                    x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     width: actionButton.x - 8 - x
                     spacing: 8
@@ -115,14 +158,14 @@ Item {
                         name: toastKind === "error" ? "error"
                             : (toastKind === "warning" ? "warning"
                                 : (toastKind === "success" ? "check" : "info"))
-                        size: 14
+                        size: 16
                         tone: toastKind === "error" ? "danger"
                             : (toastKind === "warning" ? "warning"
                                 : (toastKind === "success" ? "success" : "info"))
                     }
 
                     DesktopText {
-                        width: Math.max(0, parent.width - 22)
+                        width: Math.max(0, parent.width - 24)
                         text: toastText
                         typeRole: DesktopTheme.text.bodySm
                         color: DesktopTheme.color.popoverForeground
@@ -150,6 +193,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "close"
                     tooltip: "Dismiss"
+                    accessibleName: "Dismiss: " + toastText
                     size: "iconXs"
                     variant: "ghost"
                     onClicked: root.dismissAt(index)

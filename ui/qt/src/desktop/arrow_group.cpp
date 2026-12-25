@@ -139,7 +139,13 @@ void ArrowGroup::follow()
     QQuickItem *item = window_->activeFocusItem();
     const bool entered = !inside_;
     inside_ = item && scope_ && scope_->isAncestorOf(item);
-    if (!inside_) return;
+    if (!inside_) {
+        if (entered || !item || !scope_ || !item->isAncestorOf(scope_)) return;
+        // The focus of a control that goes falls to the focus scope around it, before the control is taken out.
+        if (last_ && scope_->isAncestorOf(last_)) place_ = last_->mapToItem(scope_, last_->boundingRect().center());
+        QMetaObject::invokeMethod(this, &ArrowGroup::fillPlace, Qt::QueuedConnection);
+        return;
+    }
     if (entered && (tabbed_ || FocusReveal::focusing())) {
         QQuickItem *entry = entrance();
         if (entry && entry != item) {
@@ -193,6 +199,22 @@ QQuickItem *ArrowGroup::entrance() const
         return area.top() < 0 || area.bottom() > page_->height();
     });
     return edgeOf(scope_, stops, false);
+}
+
+/** Focuses the control nearest to the place of the last one if that is gone and the focus went nowhere else. */
+void ArrowGroup::fillPlace()
+{
+    const QQuickItem *item = window_ ? window_->activeFocusItem() : nullptr;
+    if (!item || !scope_ || !item->isAncestorOf(scope_)) return;
+    if (last_ && scope_->isAncestorOf(last_) && last_->isVisible()) return;
+    layOut(scope_);
+    const auto stops = stopsIn(scope_);
+    const auto distance = [this](const QQuickItem *stop) {
+        const QPointF apart = stop->mapToItem(scope_, stop->boundingRect().center()) - place_;
+        return QPointF::dotProduct(apart, apart);
+    };
+    const auto nearest = std::ranges::min_element(stops, {}, distance);
+    if (nearest != stops.end()) (*nearest)->forceActiveFocus(Qt::OtherFocusReason);
 }
 
 /** Focuses the control at the place in the view where the last one was. */

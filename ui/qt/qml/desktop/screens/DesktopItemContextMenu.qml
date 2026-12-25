@@ -246,7 +246,6 @@ Item {
         else if (root.itemId.length > 0) addDialog.openFor(root.itemId, name);
     }
 
-    /** Whether the page of this song is the one that is open. */
     function showsSongPage() {
         return root.router !== null && root.router.path === "/music/songs/" + encodeURIComponent(root.itemId);
     }

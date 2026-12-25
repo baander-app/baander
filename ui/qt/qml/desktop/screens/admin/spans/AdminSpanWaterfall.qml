@@ -39,8 +39,8 @@ Rectangle {
 
     radius: DesktopTheme.radius.lg
     color: DesktopTheme.color.card
-    border.width: list.activeFocus ? DesktopTheme.focus.ringWidth : 1
-    border.color: list.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
+    border.width: 1
+    border.color: DesktopTheme.color.border
 
     AdminSpanFormat { id: spanFormat }
     DesktopRowModel { id: rowModel; keyField: "key"; items: root.visibleRows }
@@ -317,4 +317,6 @@ Rectangle {
         typeRole: DesktopTheme.text.bodySm
         color: DesktopTheme.color.mutedForeground
     }
+
+    DesktopFocusRing { control: list; inset: true; controlRadius: root.radius }
 }

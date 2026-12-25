@@ -211,6 +211,7 @@ FocusScope {
 
             DesktopPageScrollArea {
                 anchors.fill: parent
+                bleed: 8
                 visible: page.state === "ready"
                 router: page.router
                 ready: page.state !== "loading"

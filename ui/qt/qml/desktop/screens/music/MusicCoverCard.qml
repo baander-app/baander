@@ -63,13 +63,13 @@ FocusScope {
         anchors.margins: -6
         radius: DesktopTheme.radius.lg
         color: root.hovered || root.selected || root.marked ? DesktopTheme.color.card : "transparent"
-        border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
-        border.color: DesktopTheme.focus.ringColor
 
         DesktopSelectionMark {
             visible: root.selected || root.marked
             radius: parent.radius
         }
+
+        DesktopFocusRing { control: root; inset: true; controlRadius: parent.radius }
     }
 
     MusicItemArea {

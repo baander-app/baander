@@ -3,6 +3,7 @@ import QtQuick.Window
 import QtTest
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Desktop.Screens
 import Baander.Test
 
 /** What a screen reader and the keyboard get from the shared desktop controls. */
@@ -76,10 +77,91 @@ TestCase {
         const control = data.tag === "slider" ? item.control : item;
         const ring = findChild(item, "focusRing");
         verify(!ring.visible);
+        // Any key: no control has the focus.
+        keyClick(Qt.Key_F20);
         control.forceActiveFocus(Qt.TabFocusReason);
         verify(ring.visible);
         control.focus = false;
         verify(!ring.visible);
+
+        mouseClick(control);
+        control.forceActiveFocus(Qt.MouseFocusReason);
+        verify(!ring.visible, "a click leaves no ring");
+        keyClick(Qt.Key_Shift);
+        verify(!ring.visible, "Shift is held for clicks too");
+        keyClick(Qt.Key_F20);
+        verify(ring.visible);
+    }
+
+    Component {
+        id: cardWithButton
+        FocusScope {
+            id: card
+            readonly property alias button: button
+            readonly property alias ring: ring
+            width: 200
+            height: 100
+            activeFocusOnTab: true
+            DesktopFocusRing { id: ring; control: card }
+            DesktopButton { id: button; text: "Options" }
+        }
+    }
+
+    Component {
+        id: requests
+        Item {
+            id: scope
+            property var names: ["Ada", "Bo", "Cy", "Di", "Ed"]
+            readonly property alias rows: rows
+            width: 300
+            height: 200
+            Column {
+                ArrowGroup {}
+                Repeater {
+                    id: rows
+                    model: DesktopRowModel { items: scope.names.map(name => ({ publicId: name })) }
+                    Row {
+                        readonly property alias admit: admit
+                        readonly property alias decline: decline
+                        readonly property string name: JSON.parse(model.json).publicId
+                        DesktopButton { id: admit; text: "Admit"; Accessible.name: text + ": " + parent.name }
+                        DesktopButton { id: decline; text: "Decline"; Accessible.name: text + ": " + parent.name }
+                    }
+                }
+            }
+        }
+    }
+
+    function test_the_next_row_gets_the_focus_when_one_goes() {
+        const list = create(requests);
+        const focused = () => String(testCase.Window.window.activeFocusItem.Accessible.name);
+        waitForRendering(list);
+        list.rows.itemAt(2).decline.forceActiveFocus();
+        // The focused row moves up before it goes.
+        list.names = ["Bo", "Cy", "Di", "Ed"];
+        waitForRendering(list);
+        compare(focused(), "Decline: Cy");
+        list.names = ["Bo", "Di", "Ed"];
+        tryVerify(() => focused() === "Decline: Di");
+        list.names = ["Bo"];
+        tryVerify(() => focused() === "Decline: Bo");
+        list.names = [];
+        wait(20);
+        list.names = ["Fay"];
+        wait(20);
+        verify(focused() !== "Admit: Fay" && focused() !== "Decline: Fay", "a new row takes no focus");
+    }
+
+    function test_only_the_control_that_gets_the_keys_has_a_ring() {
+        const card = create(cardWithButton);
+        keyClick(Qt.Key_F20);
+        card.forceActiveFocus();
+        verify(card.ring.visible);
+        verify(!card.button.focusRing.visible);
+        card.button.forceActiveFocus();
+        verify(card.activeFocus);
+        verify(!card.ring.visible);
+        verify(card.button.focusRing.visible);
     }
 
     function test_switch_and_check_box() {
@@ -465,6 +547,11 @@ TestCase {
         compare(focused().text, "Remove Song 39");
         list.titles = list.titles.slice(0, -1);
         tryVerify(() => focused().text === "Remove Song 38");
+        // The focus that a list gives back shows no ring to someone who clicks.
+        mouseClick(focused());
+        list.titles = list.titles.slice(0, -1);
+        tryVerify(() => focused().text === "Remove Song 37");
+        verify(!focused().focusRing.visible);
         list.titles = [];
         keyClick(Qt.Key_Down);
         list.titles = ["One"];

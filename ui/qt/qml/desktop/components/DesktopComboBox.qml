@@ -137,7 +137,7 @@ FocusScope {
         radius: DesktopTheme.radius.md
         color: "transparent"
         border.width: 1
-        border.color: root.activeFocus || popup.opened ? DesktopTheme.color.ring : DesktopTheme.color.inputBoundary
+        border.color: DesktopKeys.showsFocus(root) || popup.opened ? DesktopTheme.color.ring : DesktopTheme.color.inputBoundary
 
         DesktopText {
             anchors.left: parent.left

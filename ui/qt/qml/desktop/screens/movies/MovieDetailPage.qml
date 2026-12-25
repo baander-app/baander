@@ -58,7 +58,6 @@ FocusScope {
         ? Math.max(0, Math.min(1, Number(root.movie.progress))) : 0
     readonly property int tmdbCollectionId: root.hasMovie && root.movie.tmdbCollectionId !== undefined
         && root.movie.tmdbCollectionId !== null ? Number(root.movie.tmdbCollectionId) : 0
-    /** The actions that only this page has. */
     readonly property var pageEntries: {
         const discs = root.discMenus.map((disc, index) => ({ id: "disc:" + index, label: disc.name }));
         const entries = [];

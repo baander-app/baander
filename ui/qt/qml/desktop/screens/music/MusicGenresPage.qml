@@ -131,6 +131,7 @@ FocusScope {
             DesktopPageScrollArea {
                 id: scroll
                 anchors.fill: parent
+                bleed: 8
                 visible: !stateView.visible
                 router: page.router
                 ready: !genresRead.loading
@@ -147,52 +148,25 @@ FocusScope {
 
                     ArrowGroup { page: scroll.flickableItem }
 
-                    delegate: FocusScope {
+                    delegate: DesktopTile {
+                        id: genreTile
                         readonly property var genre: JSON.parse(model.json)
-                        readonly property string positionKey: String(genre.slug || genre.publicId)
                         objectName: "musicGenreCard-" + index
-                        width: 200
-                        height: DesktopTheme.scaled(84)
-                        activeFocusOnTab: true
-
-                        Accessible.role: Accessible.ListItem
-                        Accessible.name: String(genre.name || genre.slug || "Unknown")
-                        Accessible.onPressAction: page.openGenre(genre)
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: DesktopTheme.radius.lg
-                            color: cardMouse.containsMouse ? DesktopTheme.color.hover : DesktopTheme.color.secondary
-                            border.width: parent.activeFocus ? DesktopTheme.focus.ringWidth : 1
-                            border.color: parent.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
-                        }
+                        surface: DesktopTheme.color.secondary
+                        hoveredSurface: DesktopTheme.color.hover
+                        positionKey: String(genre.slug || genre.publicId)
+                        accessibleName: String(genre.name || genre.slug || "Unknown")
+                        onActivated: page.openGenre(genre)
 
                         DesktopText {
                             anchors.centerIn: parent
                             width: parent.width - 20
-                            text: String(genre.name || genre.slug || "Unknown")
+                            text: genreTile.accessibleName
                             typeRole: DesktopTheme.text.body
                             fontWeight: 500
                             color: DesktopTheme.color.foreground
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                        }
-
-                        MouseArea {
-                            id: cardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                parent.forceActiveFocus();
-                                page.openGenre(genre);
-                            }
-                        }
-
-                        Keys.onPressed: event => {
-                            if (!DesktopKeys.activates(event)) return;
-                            page.openGenre(genre);
-                            event.accepted = true;
                         }
                     }
                 }

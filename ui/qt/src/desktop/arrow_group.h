@@ -10,7 +10,8 @@ namespace baander::desktop {
 /**
  * Makes the controls in the item that declares it one Tab stop. The arrow keys go to the nearest control above, below or
  * beside the focused one, Home and End to the first and the last. Tab leaves the group, and comes back to the control
- * that had the focus last. A control that uses an arrow key itself, such as a slider, keeps it.
+ * that had the focus last. A control that uses an arrow key itself, such as a slider, keeps it. When the focused control
+ * goes, as with a row that is removed, the one nearest to its place gets the focus.
  */
 class ArrowGroup : public QObject, public QQmlParserStatus
 {
@@ -38,6 +39,7 @@ private:
     void watchWindow(QQuickWindow *window);
     void follow();
     void returnToPlace();
+    void fillPlace();
     QQuickItem *entrance() const;
     bool leave(bool back);
     bool move(int key);
@@ -50,6 +52,8 @@ private:
     QPointer<QQuickItem> page_;
     QPointer<QQuickWindow> window_;
     QPointer<QQuickItem> last_;
+    /** The middle of `last_` in the scope when it lost the focus. */
+    QPointF place_;
     /** In a view: the delegate of `last_`, and which of its controls that is. */
     int index_ = 0;
     int order_ = 0;

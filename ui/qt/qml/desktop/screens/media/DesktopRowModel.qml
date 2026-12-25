@@ -10,11 +10,9 @@ ListModel {
     property var items: []
     /** The field that names an item; items that share a name are told apart by their order. */
     property string keyField: "publicId"
-    /** The names of `items` from `keysOf`, when these are a part of a longer list. */
-    property var keys: null
-
     onItemsChanged: root.sync()
 
+    /** What names each of `items` among the rows. */
     function keysOf(items) {
         const seen = {};
         return items.map(function(item) {
@@ -25,19 +23,26 @@ ListModel {
     }
 
     function sync() {
-        const keys = root.keys || root.keysOf(root.items);
-        const rows = root.items.map((item, index) => ({ key: keys[index], json: JSON.stringify(item) }));
-        const kept = new Set(rows.map(row => row.key));
+        const keys = root.keysOf(root.items);
+        root.show(root.items.map((item, index) => ({ key: keys[index], json: JSON.stringify(item) })));
+    }
+
+    /** Shows `rows`, each with a `key` from `keysOf` and its item as `json`, for a view that picks them from a longer list. */
+    function show(rows) {
+        const wanted = new Set(rows.map(row => row.key));
+        const held = new Set();
         for (let i = root.count - 1; i >= 0; --i) {
-            if (!kept.has(root.get(i).key)) root.remove(i);
+            const key = root.get(i).key;
+            if (wanted.has(key)) held.add(key);
+            else root.remove(i);
         }
         rows.forEach(function(row, index) {
-            let from = index;
-            while (from < root.count && root.get(from).key !== row.key) ++from;
-            if (from === root.count) {
+            if (!held.has(row.key)) {
                 root.insert(index, row);
                 return;
             }
+            let from = index;
+            while (root.get(from).key !== row.key) ++from;
             if (from !== index) root.move(from, index, 1);
             root.setProperty(index, "json", row.json);
         });

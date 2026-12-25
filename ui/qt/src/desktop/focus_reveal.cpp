@@ -61,9 +61,9 @@ bool FocusReveal::eventFilter(QObject *, QEvent *event)
 void FocusReveal::follow()
 {
     QQuickItem *item = window_->activeFocusItem();
-    if ((!tabbed_ && !focusing_) || !item || !view_ || ArrowGroup::passesOn(item)) return;
+    if ((!tabbed_ && !focusing_) || !item || !view_) return;
     auto *content = view_->property("contentItem").value<QQuickItem *>();
-    if (!content || !content->isAncestorOf(item)) return;
+    if (!content || !content->isAncestorOf(item) || ArrowGroup::passesOn(item)) return;
     const QRectF area = item->mapRectToItem(content, item->boundingRect()).adjusted(-margin_, -margin_, margin_, margin_);
     scroll("contentX", "originX", view_->width(), content->width(), area.left(), area.right());
     scroll("contentY", "originY", view_->height(), content->height(), area.top(), area.bottom());

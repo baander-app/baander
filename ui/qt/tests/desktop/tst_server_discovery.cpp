@@ -266,6 +266,8 @@ private slots:
         QCOMPARE(DesktopSettings(file).textSize(), 115);
         QSettings(file, QSettings::IniFormat).setValue(u"textSize"_s, 900);
         QCOMPARE(DesktopSettings(file).textSize(), 130);
+        QSettings(file, QSettings::IniFormat).setValue(u"textSize"_s, 50);
+        QCOMPARE(DesktopSettings(file).textSize(), 100);
     }
 
     void keepsTheViewsOfEachAccount()

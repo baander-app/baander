@@ -1,5 +1,6 @@
 import QtQuick
 import Baander.DesktopTheme
+import Baander.Desktop.Components
 
 /**
  * Frequency response plot for the configured equalizer (graphic or parametric), as the filters of the
@@ -148,7 +149,7 @@ Item {
                 visible: root.selectedIndex === point.index
                 color: "transparent"
                 border.width: 2
-                border.color: point.activeFocus ? DesktopTheme.color.ring : DesktopTheme.color.accentText
+                border.color: DesktopKeys.showsFocus(point) ? DesktopTheme.color.ring : DesktopTheme.color.accentText
             }
             MouseArea {
                 anchors.fill: parent

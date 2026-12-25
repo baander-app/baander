@@ -310,9 +310,8 @@ Rectangle {
         Rectangle {
             width: 4
             height: parent.height
-            visible: resizeHandle.containsMouse || resizeHandle.pressed || resizeHandle.activeFocus
-            color: resizeHandle.activeFocus ? DesktopTheme.focus.ringColor : Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
-                           DesktopTheme.color.primary.b, 0.2)
+            visible: resizeHandle.containsMouse || resizeHandle.pressed || DesktopKeys.showsFocus(resizeHandle)
+            color: DesktopKeys.showsFocus(resizeHandle) ? DesktopTheme.focus.ringColor : Qt.alpha(DesktopTheme.color.primary, 0.2)
         }
     }
 }

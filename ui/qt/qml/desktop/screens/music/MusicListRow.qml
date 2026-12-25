@@ -54,10 +54,10 @@ FocusScope {
         anchors.fill: parent
         color: root.playing ? Qt.alpha(DesktopTheme.color.primary, 0.1)
             : (root.selected || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
-        border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
-        border.color: DesktopTheme.focus.ringColor
         radius: DesktopTheme.radius.sm
     }
+
+    DesktopFocusRing { inset: true; controlRadius: DesktopTheme.radius.sm }
 
     HoverHandler { id: pointer }
 
@@ -91,15 +91,17 @@ FocusScope {
                 width: root.layout.fitted[cell.columnId] || 0
                 height: parent.height
 
-                MusicSongIndex {
+                Loader {
                     anchors.fill: parent
-                    visible: cell.columnId === "#"
-                    number: String(root.songIndex + 1)
-                    songTitle: String(root.song.title || "Unknown")
-                    available: root.available
-                    playing: root.playing
-                    pointed: pointer.hovered
-                    onPlayRequested: root.activated()
+                    active: cell.columnId === "#"
+                    sourceComponent: MusicSongIndex {
+                        number: String(root.songIndex + 1)
+                        songTitle: String(root.song.title || "Unknown")
+                        available: root.available
+                        playing: root.playing
+                        pointed: pointer.hovered
+                        onPlayRequested: root.activated()
+                    }
                 }
 
                 DesktopText {

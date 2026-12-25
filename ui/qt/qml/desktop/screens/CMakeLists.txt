@@ -16,6 +16,7 @@ qt_add_qml_module(desktop_screens
         metadata/MetadataField.qml
         metadata/MetadataEditor.qml
         music/MusicBrowsePage.qml
+        music/MusicCardMeasure.qml
         music/MusicCardRow.qml
         music/MusicHomeRow.qml
         music/MusicBrowseGrid.qml

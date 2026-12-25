@@ -46,9 +46,9 @@ FocusScope {
             ? Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
                       DesktopTheme.color.primary.b, 0.1)
             : (root.activeFocus || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
-        border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
-        border.color: DesktopTheme.focus.ringColor
     }
+
+    DesktopFocusRing { inset: true; controlRadius: 0 }
 
     HoverHandler { id: pointer }
 

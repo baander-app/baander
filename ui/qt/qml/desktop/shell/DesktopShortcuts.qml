@@ -12,9 +12,6 @@ QtObject {
     id: root
     property var shell: null
 
-    readonly property var mediaLabels: ({
-        music: "Music", movies: "Movies", tv: "TV shows", podcasts: "Podcasts", concerts: "Concerts", ebooks: "Ebooks"
-    })
     readonly property var mediaTypes: root.shell && root.shell.sidebar ? root.shell.sidebar.model.mediaTypes : []
     readonly property var viewLabels: ["Grid", "List", "Column browser", "Timeline", "Activity feed", "Discover"]
 
@@ -53,7 +50,7 @@ QtObject {
             { keys: ["/", "Ctrl+F"], label: "Focus the search field", text: "/", run: () => root.shell.focusSearch() }
         ] },
         { title: "Media type", entries: root.mediaTypes.map((media, index) => ({
-            keys: ["Ctrl+" + (index + 1)], label: root.mediaLabels[media], key: Qt.Key_1 + index, modifiers: Qt.ControlModifier,
+            keys: ["Ctrl+" + (index + 1)], label: media === "tv" ? "TV shows" : root.shell.sidebar.model.labelForMedia(media), key: Qt.Key_1 + index, modifiers: Qt.ControlModifier,
             run: () => root.shell.openMedia(index)
         })) },
         { title: "View mode", entries: root.viewLabels.map((label, index) => ({

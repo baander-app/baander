@@ -31,6 +31,7 @@ Item {
 
     DesktopPageScrollArea {
         anchors.fill: parent
+        bleed: 8
         router: root.router
         ready: !recommendationsRead.loading
         visible: !stateView.visible

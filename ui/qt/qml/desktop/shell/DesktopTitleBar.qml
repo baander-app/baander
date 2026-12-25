@@ -5,8 +5,8 @@ import Baander.Desktop.Components
 /**
  * Frameless desktop window title bar. The empty bar drags the window through the compositor;
  * double-clicking toggles maximize. On the left it opens `menu`, the application menu that macOS
- * shows at the top of the screen instead. The right-hand dots match the web title bar's minimize,
- * maximize/restore and close controls. `targetWindow` may be set for tests; otherwise the
+ * shows at the top of the screen instead. The right-hand buttons minimize, maximize or restore, and
+ * close the window, in the colors of the web title bar. `targetWindow` may be set for tests; otherwise the
  * containing Window is used.
  */
 Rectangle {
@@ -19,6 +19,10 @@ Rectangle {
     readonly property bool maximized: root.hostWindow !== null && root.hostWindow !== undefined
         && (root.hostWindow.visibility === Window.Maximized
             || root.hostWindow.visibility === Window.FullScreen)
+
+    /** The darker of the bar's two colors, which the violet and blue buttons need in every mood. */
+    readonly property color darkSign: DesktopTheme.color.sidebar.hslLightness < DesktopTheme.color.sidebarForeground.hslLightness
+        ? DesktopTheme.color.sidebar : DesktopTheme.color.sidebarForeground
 
     property alias dragArea: dragArea
     property alias menuButton: menuButton
@@ -112,6 +116,8 @@ Rectangle {
             id: minimizeButton
             objectName: "desktopTitleBarMinimize"
             dotColor: DesktopTheme.color.chart4
+            signColor: root.darkSign
+            iconName: "minimize"
             label: "Minimize"
             onClicked: root.minimize()
         }
@@ -120,6 +126,9 @@ Rectangle {
             id: maximizeButton
             objectName: "desktopTitleBarMaximize"
             dotColor: DesktopTheme.color.chart3
+            signColor: root.darkSign
+            iconName: root.maximized ? "restore" : "maximize"
+            iconSize: root.maximized ? 10 : 8
             label: root.maximized ? "Restore" : "Maximize"
             onClicked: root.toggleMaximize()
         }
@@ -128,6 +137,9 @@ Rectangle {
             id: closeButton
             objectName: "desktopTitleBarClose"
             dotColor: DesktopTheme.color.destructive
+            signColor: DesktopTheme.color.destructiveForeground
+            iconName: "close"
+            iconSize: 14
             label: "Close"
             onClicked: root.closeWindow()
         }

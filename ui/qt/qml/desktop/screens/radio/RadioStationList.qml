@@ -12,6 +12,7 @@ ListView {
 
     clip: true
     spacing: 8
+    bottomMargin: 24
     boundsBehavior: Flickable.StopAtBounds
     model: DesktopRowModel { items: root.source.rows }
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }

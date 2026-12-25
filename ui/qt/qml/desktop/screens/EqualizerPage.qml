@@ -1710,6 +1710,7 @@ FocusScope {
                                     Repeater {
                                         model: equalizerModel.chainOrder
                                         delegate: Row {
+                                            readonly property string stage: equalizerModel.chainLabels[String(modelData)] || String(modelData)
                                             width: processingStagesColumn.width
                                             height: DesktopTheme.scaled(30)
                                             spacing: 6
@@ -1722,7 +1723,7 @@ FocusScope {
                                             }
                                             DesktopText {
                                                 width: DesktopTheme.scaled(190)
-                                                text: equalizerModel.chainLabels[String(modelData)] || String(modelData)
+                                                text: stage
                                                 typeRole: DesktopTheme.text.bodySm
                                                 color: DesktopTheme.color.foreground
                                                 anchors.verticalCenter: parent.verticalCenter
@@ -1730,7 +1731,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerChainUp-" + index
                                                 text: "Up"
-                                                Accessible.name: "Move " + (equalizerModel.chainLabels[String(modelData)] || String(modelData)) + " up"
+                                                Accessible.name: "Move " + stage + " up"
                                                 size: "sm"
                                                 variant: "outline"
                                                 enabled: index > 0
@@ -1739,7 +1740,7 @@ FocusScope {
                                             DesktopButton {
                                                 objectName: "equalizerChainDown-" + index
                                                 text: "Down"
-                                                Accessible.name: "Move " + (equalizerModel.chainLabels[String(modelData)] || String(modelData)) + " down"
+                                                Accessible.name: "Move " + stage + " down"
                                                 size: "sm"
                                                 variant: "outline"
                                                 enabled: index < equalizerModel.chainOrder.length - 1

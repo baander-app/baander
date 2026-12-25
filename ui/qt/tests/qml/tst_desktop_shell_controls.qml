@@ -14,6 +14,8 @@ TestCase {
     width: 1440
     height: 900
 
+    function cleanup() { DesktopTheme.textScale = 1; }
+
     Component {
         id: controllerComponent
         QtObject {
@@ -302,7 +304,11 @@ TestCase {
         compare(router.path, "/music/artists");
         f.shell.closeShortcutsHelp();
 
-        // It also works while the user types.
+        // Neither Back nor the settings wait until the user has left a field.
+        f.shell.focusSearch();
+        tryVerify(() => f.shell.sidebar.searchInput.input.activeFocus);
+        keyClick(Qt.Key_Left, Qt.AltModifier);
+        compare(router.path, "/music/albums");
         f.shell.focusSearch();
         tryVerify(() => f.shell.sidebar.searchInput.input.activeFocus);
         keyClick(Qt.Key_Comma, Qt.ControlModifier);
@@ -313,7 +319,7 @@ TestCase {
     function test_f6_goes_round_the_parts_of_the_window_and_comes_back() {
         const f = createShell();
         const shell = f.shell;
-        const has = area => shell.holds(area, testCase.Window.window.activeFocusItem);
+        const has = area => DesktopKeys.holds(area, testCase.Window.window.activeFocusItem);
         shell.focusInitial();
         for (const area of [shell.contextPanel, shell.nowPlayingBar, shell.sidebar, shell.routeView]) {
             keyClick(Qt.Key_F6);
@@ -321,8 +327,12 @@ TestCase {
             verify(testCase.Window.window.activeFocusItem.activeFocusOnTab, area + " has it on " + testCase.Window.window.activeFocusItem);
         }
         shell.nowPlayingBar.nextButton.forceActiveFocus();
+        mouseClick(shell.nowPlayingBar, 2, 2);
+        verify(!DesktopKeys.keyboard);
+        shell.nowPlayingBar.nextButton.forceActiveFocus();
         keyClick(Qt.Key_F6);
         verify(has(shell.sidebar));
+        verify(DesktopKeys.keyboard, "a shortcut is a key too");
         keyClick(Qt.Key_F6, Qt.ShiftModifier);
         verify(shell.nowPlayingBar.nextButton.activeFocus);
         // From none of the parts, back starts at the last one.
@@ -910,7 +920,7 @@ TestCase {
         verify(!bar.queueButton.visible && !bar.lyricsButton.visible);
         for (const control of [bar.previousButton, bar.titleText, bar.durationLabel, bar.volumeButton, bar.contextButton, bar.fullscreenButton]) {
             const place = () => control.mapToItem(bar, 0, 0);
-            tryVerify(() => control.visible && place().x >= 0 && place().x + control.width <= bar.width, 1000, control.objectName);
+            tryVerify(() => control.visible && control.width >= 20 && place().x >= 0 && place().x + control.width <= bar.width, 1000, control.objectName);
         }
         verify(bar.progressSlider.width >= 60);
         // The button for the panel stands for the hidden ones.
@@ -918,7 +928,6 @@ TestCase {
         bar.contextButton.activate();
         compare(f.shell.contextPanelOpen, true);
         verify(bar.contextButton.checked);
-        DesktopTheme.textScale = 1;
     }
 
     function test_a_narrow_window_starts_with_the_sidebar_as_an_icon_rail() {

@@ -110,6 +110,8 @@ FocusScope {
     // Transfers and offline reports go on under every page.
     Connections {
         target: root.downloads
+        // The signed-out downloads page has toasts of its own.
+        enabled: root.visible
         ignoreUnknownSignals: true
         function onActionFailed(message) { root.notify(message, "error") }
         function onProgressDropped() {
@@ -168,6 +170,7 @@ FocusScope {
     /** Drops what the shell shows of the account before, and reads it for the one admitted now. */
     function loadAccount() {
         contextPanel.details.clear();
+        toasts.clear();
         sidebar.restart();
         preferencesSync.sync();
         routeView.loadRoute();
@@ -182,22 +185,16 @@ FocusScope {
 
     /** Goes to the next part of the window, or with -1 to the previous: to the control the last visit left, or the first. */
     function goToArea(step) {
-        const areas = [sidebar, routeView, contextPanel, nowPlayingBar].filter(area => area.visible);
+        const areas = [sidebar, routeView, contextPanel, nowPlayingBar, toasts]
+            .filter(area => area.visible && (area !== toasts || toasts.count > 0));
         const focused = root.Window.activeFocusItem;
-        const from = areas.findIndex(area => root.holds(area, focused));
+        const from = areas.findIndex(area => DesktopKeys.holds(area, focused));
         // A page that has just opened holds the focus itself, which shows no ring.
         if (from >= 0 && focused !== routeView.currentScreen) root.areaFocus.set(areas[from], focused);
         const area = areas[(Math.max(from, step < 0 ? 0 : -1) + step + areas.length) % areas.length];
         const last = root.areaFocus.get(area);
-        const next = last && last.visible && last.enabled && root.holds(area, last) ? last : area.nextItemInFocusChain();
-        areaReveal.focusByTab(root.holds(area, next) ? next : area, Qt.TabFocusReason);
-    }
-
-    function holds(area, item) {
-        for (let at = item; at; at = at.parent) {
-            if (at === area) return true;
-        }
-        return false;
+        const next = last && last.visible && last.enabled && DesktopKeys.holds(area, last) ? last : area.nextItemInFocusChain();
+        areaReveal.focusByTab(DesktopKeys.holds(area, next) ? next : area, Qt.TabFocusReason);
     }
 
     function switchToTv() {
@@ -250,7 +247,7 @@ FocusScope {
         else if (!open && hadFocus) root.focusInitial();
     }
 
-    function panelHasFocus() { return root.holds(contextPanel, root.Window.activeFocusItem); }
+    function panelHasFocus() { return DesktopKeys.holds(contextPanel, root.Window.activeFocusItem); }
 
     /** Escape closes the panel while it has focus or covers the page. */
     function closeFocusedPanel() {
@@ -595,8 +592,12 @@ FocusScope {
     DesktopToastOverlay {
         id: toasts
         objectName: "desktopToasts"
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: nowPlayingBar.top
         z: 1500
+        onFocusLost: root.focusInitial()
     }
 
     DesktopShortcutsOverlay {

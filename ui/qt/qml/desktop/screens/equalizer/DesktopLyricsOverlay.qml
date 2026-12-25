@@ -293,14 +293,7 @@ FocusScope {
                 Accessible.selected: active
                 Accessible.onPressAction: root.seekToLine(index)
 
-                Rectangle {
-                    anchors.fill: parent
-                    visible: parent.activeFocus
-                    radius: DesktopTheme.radius.md
-                    color: "transparent"
-                    border.width: DesktopTheme.focus.ringWidth
-                    border.color: DesktopTheme.focus.ringColor
-                }
+                DesktopFocusRing { inset: true }
 
                 Rectangle {
                     anchors.centerIn: parent

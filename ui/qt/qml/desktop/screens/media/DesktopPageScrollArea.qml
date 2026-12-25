@@ -17,6 +17,8 @@ DesktopScrollArea {
     property bool ready: true
     /** The position still to be restored, as `position()` returns it. */
     property var pending: null
+    /** The card that `pending` has given the focus. */
+    property Item restored: null
     /** Whether the loaded page is laid out, so that `position()` describes it. */
     property bool settled: false
     /**
@@ -46,16 +48,24 @@ DesktopScrollArea {
 
     function restore() {
         if (root.pending === null || !root.ready) return;
+        // A key has moved the focus on between two of the first frames.
+        if (root.restored !== null && !root.restored.focus) {
+            root.pending = null;
+            return;
+        }
         const flickable = root.flickableItem;
         flickable.contentY = flickable.originY + Math.max(0, Math.min(root.pending.y, flickable.contentHeight - flickable.height));
         const card = root.pending.key.length > 0 ? root.findCard(flickable, root.pending.key) : null;
         if (card === null) return;
         // Focus inside the page's scopes only, so a field in use elsewhere keeps the keyboard.
         card.focus = true;
+        root.restored = card;
         // An item view is a scope of its own.
         if (typeof flickable.itemAtIndex === "function") flickable.focus = true;
         root.focus = true;
     }
+
+    onPendingChanged: root.restored = null
 
     onLayoutWindowChanged: {
         root.frames = 0;

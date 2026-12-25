@@ -22,8 +22,8 @@ Rectangle {
 
     radius: DesktopTheme.radius.md
     color: DesktopTheme.color.card
-    border.width: list.activeFocus ? DesktopTheme.focus.ringWidth : 1
-    border.color: list.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
+    border.width: 1
+    border.color: DesktopTheme.color.border
 
     onSelectedIdChanged: list.currentIndex = root.logs ? root.logs.indexOf(root.selectedId) : -1
 
@@ -219,4 +219,6 @@ Rectangle {
         typeRole: DesktopTheme.text.bodySm
         color: DesktopTheme.color.mutedForeground
     }
+
+    DesktopFocusRing { control: list; inset: true; controlRadius: root.radius }
 }

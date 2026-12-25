@@ -721,8 +721,11 @@ reader its name, role and state. The shared controls carry most of that:
 - A grid, a list or a row of controls declares an `ArrowGroup`, which makes it one Tab stop: the arrow keys go to the
   nearest control in it, Home and End to the first and the last, and Tab leaves it and comes back to the control that
   had the focus last. A control that uses an arrow key itself, such as a slider, keeps it. A form keeps its Tab stops.
+  When the focused control goes with its row, the group focuses the one nearest to its place.
   Around a `DesktopCardGrid` the group also names the Flickable in `page`, so that the keys reach the cards that do not
   exist yet.
+- The ring shows after a key and not after a click. `InputMode` tells which came last, and `DesktopKeys.showsFocus(item)`
+  adds that `item` has the focus itself, not a button in it. A control that shows its focus in another way asks the same.
 - A button that every row repeats names its row in `Accessible.name`, such as "Rename Kitchen", because a reader hears
   the button without the row.
 - `DesktopScrollArea`, `DesktopListView` and `DesktopTabs` scroll to the control that Tab reaches. `FocusReveal` does
@@ -817,7 +820,7 @@ entries; the shell itself holds no credentials.
 `Main.qml` places `DesktopTitleBar` above `DesktopRoot`, so the title bar spans the window in both signed-out
 auth screens and the shell; it hides in full screen, letting `DesktopRoot` fill the screen. Dragging the empty bar
 moves the window through the compositor, double-clicking toggles maximize, and the right-hand minimize,
-maximize/restore and close dots follow the web title bar's colors, sizes and spacing. `DesktopResizeHandles` adds
+maximize/restore and close buttons have the web title bar's colors, with a sign and a tooltip each. `DesktopResizeHandles` adds
 six-pixel edge and twelve-pixel corner grips around the window that call the compositor's system resize; both
 components fall back to the containing window when no `targetWindow` is set. `DesktopShell` lays out the sidebar,
 the routed content area, the collapsible context panel and the bottom now-playing bar; F11 and the now-playing
@@ -858,17 +861,20 @@ It shows "Reconnecting…" in place of the position while the engine recovers a 
 of the artist. `DesktopPlaybackState.track` is what plays, a song or a radio station; a station has `isRadio` and
 `stationId`. For a station the bar shows its country and genres, its state and a Stop button, and turns off shuffle,
 previous, next and repeat.
-`DesktopToastOverlay` shows dismissible toasts, each for four seconds. Pages, menus and helpers raise one through the
+`DesktopToastOverlay` shows dismissible toasts in the bottom right corner, above the now-playing bar. An error stays
+until it is closed. The others leave after four seconds, or eight with a button, but wait while the pointer or the focus
+is on one of them. F6 reaches the toasts, Escape closes the focused one, and the last one gives the focus back to where
+it came from. Pages, menus and helpers raise one through the
 `DesktopToasts` singleton, which `DesktopShell` hosts: `refused(answer)` shows why an operation of the client core
 failed, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client.
-While the video player is open they appear above it, in `DesktopToasts.layer`.
+While the video player is open they appear above it, in the top right corner of `DesktopToasts.layer`.
 
 `DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
 (`?` or `F1`). The shell runs a plain key when nothing with focus has accepted it and no text field has focus, so a
 focused button keeps Space. The chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`,
 `Ctrl+,`, `Alt+Left`, `Alt+Right`, `F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new
-shortcut is one entry in `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar
-and the sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
+shortcut is one entry in `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar,
+the toasts and the sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
 forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads
 `search.music` 200 ms after the last keystroke. An artist or album opens in the Details
 tab, and a song plays with the other results as the queue.
@@ -963,7 +969,8 @@ separate popup surface over the fullscreen shell.
 | `DesktopMenu` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()` |
 | `DesktopPopup` | Qt's `Popup` with `accessibleName` and `accessibleRole` |
 | `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
-| `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`); singleton for the keys that press, open a menu and move in a list |
+| `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`, `inset` for a row whose list would clip it); singleton for the control that shows the focus and the keys that press, open a menu and move in a list |
+| `InputMode` | singleton whose `keyboard` is true when the last input was a key |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
 | `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid` |
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
@@ -978,7 +985,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
-| `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem` |
+| `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem`, and `bleed` for cards that begin at its edge |
 | `DesktopLiveReload` | reads a page again when its data `families` change; see [Live updates](#live-updates) |
 | `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `detail`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
 

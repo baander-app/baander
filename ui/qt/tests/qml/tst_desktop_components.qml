@@ -42,6 +42,42 @@ TestCase {
         compare(button.variant, "primary");
     }
 
+    Component {
+        id: bleedComponent
+        Rectangle {
+            id: page
+            property alias area: area
+            width: 200
+            height: 100
+            color: DesktopTheme.color.background
+            Item {
+                anchors.fill: parent
+                anchors.margins: 20
+                DesktopScrollArea {
+                    id: area
+                    anchors.fill: parent
+                    bleed: 8
+                    Rectangle {
+                        width: parent.width
+                        height: 30
+                        color: DesktopTheme.color.card
+                        Rectangle { x: -6; width: 6; height: 30; color: DesktopTheme.color.destructive }
+                        Rectangle { x: parent.width; width: 6; height: 30; color: DesktopTheme.color.destructive }
+                    }
+                }
+            }
+        }
+    }
+
+    function test_a_scroll_area_shows_what_reaches_over_its_sides() {
+        const page = create(bleedComponent);
+        waitForRendering(page);
+        compare(page.area.availableWidth, 160);
+        const image = grabImage(page);
+        verify(Qt.colorEqual(image.pixel(17, 30), DesktopTheme.color.destructive));
+        verify(Qt.colorEqual(image.pixel(183, 30), DesktopTheme.color.destructive));
+    }
+
     function test_checkable_button_and_icon_button_tooltip() {
         const button = create(buttonComponent, { checkable: true, text: "Mute" });
         let clicks = 0;

@@ -736,12 +736,101 @@ TestCase {
         toasts.toastDuration = 600;
         toasts.notify("First", "info");
         wait(400);
-        toasts.notify("Second", "error");
+        toasts.notify("Second", "success");
         toasts.dismissAt(0);
         wait(350);
         compare(toasts.count, 1);
         compare(toasts.toastModel.get(0).toastText, "Second");
         tryCompare(toasts, "count", 0, 2000);
+    }
+
+    function test_an_error_stays_until_it_is_closed() {
+        const toasts = createShell().shell.toasts;
+        toasts.toastDuration = 100;
+        toasts.notify("The server is away.", "error");
+        toasts.notify("Saved", "success");
+        tryCompare(toasts, "count", 1, 2000);
+        wait(200);
+        compare(toasts.toastModel.get(0).toastText, "The server is away.");
+        toasts.notify("The server is away.", "error");
+        compare(toasts.count, 1);
+
+        // Newer messages push out the others first.
+        toasts.toastDuration = 60000;
+        for (let i = 0; i < 5; ++i) toasts.notify("Saved " + i, "success");
+        compare(toasts.count, toasts.maxToasts);
+        compare(toasts.toastModel.get(0).toastText, "The server is away.");
+        findChild(toasts, "desktopToast").closeButton.activate();
+        compare(toasts.toastModel.get(0).toastText, "Saved 2");
+    }
+
+    function test_a_click_on_one_toast_lets_the_others_leave() {
+        const shell = createShell().shell;
+        const toasts = shell.toasts;
+        toasts.toastDuration = 300;
+        toasts.notify("First", "success");
+        toasts.notify("Second", "success");
+        const first = findChild(toasts, "desktopToast");
+        waitForItemPolished(first.parent);
+        mouseClick(first.closeButton);
+        compare(toasts.count, 1);
+        mouseMove(shell, 5, 5);
+        tryCompare(toasts, "count", 0, 2000);
+    }
+
+    function test_the_toasts_belong_to_the_account_that_saw_them() {
+        const shell = createShell().shell;
+        const downloads = createTemporaryObject(fakeDownloadsComponent, testCase);
+        shell.downloads = downloads;
+        shell.notify("Could not save.", "error");
+        shell.visible = false;
+        downloads.actionFailed("The folder cannot be written to.");
+        compare(shell.toasts.count, 1);
+        shell.loadAccount();
+        shell.visible = true;
+        compare(shell.toasts.count, 0);
+    }
+
+    function test_a_repeated_error_leaves_the_focus_on_it() {
+        const toasts = createShell().shell.toasts;
+        toasts.notify("The server is away.", "error");
+        const button = findChild(toasts, "desktopToast").closeButton;
+        button.forceActiveFocus();
+        toasts.notify("The server is away.", "error");
+        compare(toasts.count, 1);
+        verify(button.activeFocus);
+    }
+
+    function test_a_toast_waits_for_the_pointer_and_the_keyboard() {
+        const shell = createShell().shell;
+        const toasts = shell.toasts;
+        toasts.toastDuration = 300;
+        toasts.notify("Saved", "success");
+        const toast = findChild(toasts, "desktopToast");
+        waitForItemPolished(toast.parent);
+        const panel = shell.contextPanel;
+        verify(toast.mapToItem(panel, 0, 0).y > panel.height / 2, "it leaves the panel's tabs free");
+        mouseMove(toast, 20, 10);
+        wait(500);
+        compare(toasts.count, 1);
+        mouseMove(shell, 5, 5);
+        tryCompare(toasts, "count", 0, 2000);
+
+        shell.focusSearch();
+        tryVerify(() => shell.Window.activeFocusItem instanceof TextInput);
+        const before = shell.Window.activeFocusItem;
+        toasts.notify("First", "success");
+        toasts.notify("Second", "success");
+        keyClick(Qt.Key_F6, Qt.ShiftModifier);
+        const first = findChild(toasts, "desktopToast");
+        compare(shell.Window.activeFocusItem, first.closeButton);
+        wait(500);
+        compare(toasts.count, 2);
+        keyClick(Qt.Key_Escape);
+        compare(toasts.count, 1);
+        keyClick(Qt.Key_Escape);
+        compare(toasts.count, 0);
+        compare(shell.Window.activeFocusItem, before);
     }
 
     function test_the_shell_leads_back_to_the_party_and_shows_what_it_played() {

@@ -1,5 +1,7 @@
 import QtQuick
 import QtTest
+import Baander.DesktopTheme
+import Baander.Desktop.Components
 import Baander.Desktop.Shell
 
 TestCase {
@@ -114,6 +116,41 @@ TestCase {
         mouseClick(bar.closeButton);
         wait(0);
         compare(win.closeCalls, 1);
+    }
+
+    function test_each_window_button_has_a_sign_and_a_tooltip() {
+        const win = createFakeWindow();
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, {
+            width: 800, targetWindow: win
+        });
+        const buttons = [bar.minimizeButton, bar.maximizeButton, bar.closeButton];
+        compare(buttons.map(button => button.iconName), ["minimize", "maximize", "close"]);
+        for (const name of ["minimize", "maximize", "restore", "close"]) verify(LucideIcons.has(name), name);
+        for (const button of buttons) {
+            mouseMove(button, button.width / 2, button.height / 2);
+            tryVerify(() => button.tooltip.label !== null);
+            compare(button.tooltip.label.text, button.label);
+            const left = button.tooltip.bubble.mapToItem(testCase.Window.window.contentItem, 0, 0).x;
+            verify(left >= 0 && left + button.tooltip.bubble.width <= testCase.Window.window.width, "the window shows all of it");
+        }
+        win.showMaximized();
+        compare(bar.maximizeButton.iconName, "restore");
+    }
+
+    function test_the_signs_stand_out_in_every_mood_data() {
+        return DesktopTheme.moodNames.map(mood => ({ tag: mood }));
+    }
+
+    function test_the_signs_stand_out_in_every_mood(row) {
+        const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, { width: 800 });
+        DesktopTheme.applyMood(row.tag);
+        const channel = value => value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+        const light = color => 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b) + 0.05;
+        for (const button of [bar.minimizeButton, bar.maximizeButton, bar.closeButton]) {
+            const pair = [light(button.dotColor), light(button.signColor)];
+            verify(Math.max(...pair) / Math.min(...pair) >= 3, button.label);
+        }
+        DesktopTheme.applyMood("dark");
     }
 
     function test_menu_button_opens_the_application_menu() {

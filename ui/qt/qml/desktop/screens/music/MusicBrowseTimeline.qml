@@ -35,17 +35,15 @@ Item {
         emptyTitle: "No albums with year information"
     }
 
-    /** Gives every card its height. */
-    MusicCatalogCard {
-        id: sample
-        visible: false
+    MusicCardMeasure {
+        id: measure
         width: 112
-        item: ({ title: "Title", artistName: "Artist" })
     }
 
     DesktopPageScrollArea {
         id: scroll
         anchors.fill: parent
+        bleed: 8
         router: root.router
         ready: !albumsRead.loading
         visible: !stateView.visible
@@ -103,13 +101,12 @@ Item {
                             DesktopCardGrid {
                                 width: parent.width
                                 view: scroll.flickableItem
-                                cellWidth: sample.width
-                                cellHeight: sample.implicitHeight
+                                cellWidth: measure.width
+                                cellHeight: measure.implicitHeight
                                 spacing: 12
                                 items: yearRow.year.albums
 
                                 delegate: MusicCatalogCard {
-                                    width: sample.width
                                     kind: "album"
                                     item: JSON.parse(model.json)
                                     client: root.client

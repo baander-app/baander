@@ -5,7 +5,8 @@ import Baander.DesktopTheme
  * A small hover label positioned below its target. Set `shown` from a HoverHandler or
  * MouseArea, or use DesktopIconButton which wires it from hover. The label is drawn in the
  * shell's window-level tooltip layer so labels over clipped regions such as the collapsed
- * sidebar are not cut off, while staying in the main window surface.
+ * sidebar are not cut off, while staying in the main window surface. Without the shell, as on the
+ * sign-in pages, the window itself holds the label.
  */
 Item {
     id: root
@@ -21,9 +22,9 @@ Item {
         const candidate = DesktopTooltipLayer.host;
         const window = root.Window.window;
         if (candidate === null || candidate === undefined || window === null || window === undefined) return null;
-        return candidate.Window.window === window ? candidate : null;
+        return candidate.visible && candidate.Window.window === window ? candidate : null;
     }
-    readonly property Item overlayHost: root.host !== null && root.host !== undefined ? root.host : root
+    readonly property Item overlayHost: root.host || (root.Window.window ? root.Window.window.contentItem : root)
     readonly property real availableWidth: root.overlayHost && root.overlayHost.width > 0
         ? Math.max(80, Math.min(304, root.overlayHost.width - 16)) : 304
 

@@ -233,6 +233,7 @@ FocusScope {
 
         DesktopPageScrollArea {
             anchors.fill: parent
+            bleed: 8
             visible: !stateView.visible
             router: page.router
             ready: !itemsRead.loading

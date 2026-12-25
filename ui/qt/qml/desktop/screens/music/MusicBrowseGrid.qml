@@ -29,16 +29,12 @@ Item {
         emptyTitle: "No albums found"
     }
 
-    /** Gives every card its height. */
-    MusicCatalogCard {
-        id: sample
-        visible: false
-        item: ({ title: "Title", artistName: "Artist" })
-    }
+    MusicCardMeasure { id: measure }
 
     DesktopPageScrollArea {
         id: scroll
         anchors.fill: parent
+        bleed: 8
         router: root.router
         ready: !albumsRead.loading
         visible: !stateView.visible
@@ -46,14 +42,16 @@ Item {
         Column {
             width: parent.width
             spacing: 16
+            topPadding: 6
+            bottomPadding: 24
 
             DesktopCardGrid {
                 id: grid
                 objectName: "musicBrowseGrid"
                 width: parent.width
                 view: scroll.flickableItem
-                cellWidth: sample.width
-                cellHeight: sample.implicitHeight
+                cellWidth: measure.width
+                cellHeight: measure.implicitHeight
                 items: albumsRead.rows
 
                 ArrowGroup { page: scroll.flickableItem }

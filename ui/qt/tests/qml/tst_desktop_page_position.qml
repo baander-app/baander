@@ -264,7 +264,7 @@ TestCase {
 
     function verifyRestored(shell, key, y) {
         tryVerify(function() { return flickable(shell).contentY === y; }, 2000, "scroll position restored");
-        tryVerify(function() { return card(shell, key).activeFocus; }, 2000, "focused card restored");
+        tryVerify(function() { return card(shell, key) !== null && card(shell, key).activeFocus; }, 2000, "focused card restored");
     }
 
     function test_back_and_forward_restore_the_page_data() {

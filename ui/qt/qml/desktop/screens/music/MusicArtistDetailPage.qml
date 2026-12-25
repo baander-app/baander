@@ -171,8 +171,11 @@ FocusScope {
         anchors.top: header.bottom
         anchors.topMargin: 12
         anchors.bottom: parent.bottom
-        x: 24
-        width: parent.width - 48
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: DesktopTheme.layout.pageMargin - bleed
+        anchors.rightMargin: DesktopTheme.layout.pageMargin - bleed
+        bleed: 8
         visible: !stateView.visible
         router: page.router
         ready: !artistRead.loading && !albumsRead.loading

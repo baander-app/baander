@@ -197,9 +197,9 @@ FocusScope {
                                 : (entryMouse.containsMouse
                                     ? DesktopTheme.color.highlight
                                     : "transparent")
-                            border.width: entry.activeFocus ? DesktopTheme.focus.ringWidth : 0
-                            border.color: DesktopTheme.focus.ringColor
                         }
+
+                        DesktopFocusRing { inset: true; controlRadius: 0 }
 
                         DesktopArtwork {
                             id: coverThumb

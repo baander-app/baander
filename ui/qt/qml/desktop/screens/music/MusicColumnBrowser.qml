@@ -233,7 +233,7 @@ FocusScope {
                 objectName: "columnBrowserHandle"
                 width: parent.width
                 height: root.handleHeight
-                color: resizeHandle.activeFocus ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
+                color: DesktopKeys.showsFocus(resizeHandle) ? DesktopTheme.focus.ringColor : DesktopTheme.color.border
                 activeFocusOnTab: true
 
                 Accessible.role: Accessible.Splitter

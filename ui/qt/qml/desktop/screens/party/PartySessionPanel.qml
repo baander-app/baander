@@ -394,12 +394,14 @@ FocusScope {
                         failed: true
                     }
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: requestsRepeater
-                        model: root.joinRequests
+                        model: DesktopRowModel { items: root.joinRequests; keyField: "userId" }
 
                         delegate: RowLayout {
-                            readonly property var requestData: modelData
+                            readonly property var requestData: JSON.parse(model.json)
                             readonly property string requestUserId: String(requestData.userId || "")
                             width: parent.width
                             spacing: 8

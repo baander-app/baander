@@ -97,9 +97,9 @@ Item {
                     anchors.fill: parent
                     radius: DesktopTheme.radius.md
                     color: rowMouse.containsMouse ? DesktopTheme.color.hover : "transparent"
-                    border.width: row.activeFocus ? DesktopTheme.focus.ringWidth : 0
-                    border.color: DesktopTheme.focus.ringColor
                 }
+
+                DesktopFocusRing { inset: true; controlRadius: DesktopTheme.radius.md }
 
                 DesktopArtwork {
                     id: thumbnail

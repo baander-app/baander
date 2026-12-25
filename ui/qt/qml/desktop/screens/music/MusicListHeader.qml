@@ -103,8 +103,6 @@ Item {
                     radius: DesktopTheme.radius.sm
                     color: cellMouse.dragging ? DesktopTheme.color.pressed
                         : (cellMouse.containsMouse && cell.sortable ? DesktopTheme.color.hover : "transparent")
-                    border.width: cell.activeFocus ? DesktopTheme.focus.ringWidth : 0
-                    border.color: DesktopTheme.focus.ringColor
                     transform: Translate { x: cellMouse.dragged }
 
                     DesktopText {
@@ -119,6 +117,8 @@ Item {
                             ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
                         elide: Text.ElideRight
                     }
+
+                    DesktopFocusRing { control: cell; inset: true; controlRadius: parent.radius }
                 }
 
                 MouseArea {

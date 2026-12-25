@@ -745,6 +745,7 @@ FocusScope {
                         model: userRows
                         delegate: Rectangle {
                             readonly property var user: JSON.parse(model.json)
+                            readonly property string who: String(user.email || user.name || "")
                             readonly property bool isGuest: user.guest === true
                             width: parent.width
                             height: userColumn.implicitHeight + 24
@@ -811,7 +812,7 @@ FocusScope {
                                     DesktopButton {
                                         objectName: "userEditButton-" + String(user.publicId)
                                         text: root.isSuperAdmin ? "Edit" : "View"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openEdit(user)
@@ -821,7 +822,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userRolesButton-" + String(user.publicId)
                                         text: "Roles"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openAssignRoles(user)
@@ -831,7 +832,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userLibrariesButton-" + String(user.publicId)
                                         text: "Library access"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openLibraries(user)
@@ -841,7 +842,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userResetPasswordButton-" + String(user.publicId)
                                         text: "Reset password"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openResetPassword(user)
@@ -851,7 +852,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userResetTotpButton-" + String(user.publicId)
                                         text: "Reset TOTP"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openResetTotp(user)
@@ -861,7 +862,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userVerifyEmailButton-" + String(user.publicId)
                                         text: "Verify email"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.verifyUserEmail(user)
@@ -871,7 +872,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userSettingsButton-" + String(user.publicId)
                                         text: "Settings"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openSettings(user)
@@ -881,7 +882,7 @@ FocusScope {
                                         visible: root.isSuperAdmin && isGuest
                                         objectName: "userExtendButton-" + String(user.publicId)
                                         text: "Extend"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openExtend(user)
@@ -891,7 +892,7 @@ FocusScope {
                                         visible: root.isSuperAdmin && isGuest
                                         objectName: "userSetupLinkButton-" + String(user.publicId)
                                         text: "New setup link"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openSetupLink(user)
@@ -901,7 +902,7 @@ FocusScope {
                                         visible: root.isSuperAdmin && !isGuest
                                         objectName: "userHostingButton-" + String(user.publicId)
                                         text: "Toggle party hosting"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.toggleHosting(user)
@@ -911,7 +912,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userToggleButton-" + String(user.publicId)
                                         text: user.disabled ? "Enable" : "Disable"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "outline"
                                         onClicked: root.openToggle(user)
@@ -921,7 +922,7 @@ FocusScope {
                                         visible: root.isSuperAdmin
                                         objectName: "userDeleteButton-" + String(user.publicId)
                                         text: "Delete"
-                                        Accessible.name: text + ": " + String(user.email || user.name || "")
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "destructive"
                                         onClicked: root.openDelete(user)

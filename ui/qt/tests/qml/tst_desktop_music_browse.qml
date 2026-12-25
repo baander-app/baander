@@ -173,6 +173,7 @@ TestCase {
     function cleanup() {
         DesktopSelection.host = null;
         DesktopToasts.host = null;
+        DesktopTheme.textScale = 1;
     }
 
     function openBrowse(routes, view) {

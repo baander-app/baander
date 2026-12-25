@@ -114,8 +114,8 @@ Item {
             opacity: root.enabled ? 1.0 : 0.5
 
             DesktopFocusRing {
+                control: parent.parent
                 controlRadius: parent.radius
-                visible: control.visualFocus
             }
         }
     }

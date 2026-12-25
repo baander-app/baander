@@ -22,6 +22,8 @@ qt_add_qml_module(desktop_components
         ../../../src/desktop/client_watch.h
         ../../../src/desktop/focus_reveal.cpp
         ../../../src/desktop/focus_reveal.h
+        ../../../src/desktop/input_mode.cpp
+        ../../../src/desktop/input_mode.h
         ../../../src/desktop/tab_fence.cpp
         ../../../src/desktop/tab_fence.h
     QML_FILES

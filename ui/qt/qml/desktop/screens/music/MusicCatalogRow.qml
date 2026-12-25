@@ -44,9 +44,9 @@ FocusScope {
         anchors.fill: parent
         radius: DesktopTheme.radius.md
         color: root.selected ? DesktopTheme.color.highlight : (pointer.hovered ? DesktopTheme.color.secondary : "transparent")
-        border.width: root.activeFocus ? DesktopTheme.focus.ringWidth : 0
-        border.color: DesktopTheme.focus.ringColor
     }
+
+    DesktopFocusRing { inset: true; controlRadius: DesktopTheme.radius.md }
 
     HoverHandler { id: pointer }
 

@@ -151,14 +151,7 @@ FocusScope {
         onClicked: videoMenu.openAt(menuButtonItem, 0, menuButtonItem.height + 4)
     }
 
-    Rectangle {
-        anchors.fill: parent
-        radius: DesktopTheme.radius.md
-        color: "transparent"
-        border.width: DesktopTheme.focus.ringWidth
-        border.color: DesktopTheme.focus.ringColor
-        visible: root.activeFocus
-    }
+    DesktopFocusRing { inset: true }
 
     Keys.onPressed: event => {
         if (DesktopKeys.activates(event)) root.activate();

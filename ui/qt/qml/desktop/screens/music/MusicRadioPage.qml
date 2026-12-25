@@ -225,6 +225,8 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.margins: 24
         anchors.topMargin: 16
+        // The lists reach the edge of the page and end with this much room.
+        anchors.bottomMargin: 0
 
         Item {
             anchors.fill: parent
@@ -268,6 +270,7 @@ FocusScope {
                 id: countriesScroll
                 anchors.fill: parent
                 anchors.topMargin: countryFilterInput.height + 16
+                bottomPadding: 24
                 visible: !countriesRead.loading && root.visibleCountries.length > 0
 
                 DesktopCardGrid {
@@ -287,8 +290,6 @@ FocusScope {
                         readonly property var country: JSON.parse(model.json)
                         readonly property string code: country.code
                         readonly property bool subscribed: country.subscribed
-                        width: DesktopTheme.scaled(280)
-                        height: DesktopTheme.scaled(112)
 
                         Rectangle {
                             anchors.fill: parent

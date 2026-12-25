@@ -5,7 +5,7 @@ import Baander.DesktopTheme
 /**
  * Monochrome Lucide icon rendered from its 24x24 SVG path data. `name` picks the
  * Lucide icon (the generated table maps the desktop concept keys to Lucide names),
- * `size` is the square side and `color` the outline color.
+ * `size` is the square side, `color` the outline color and `strokeWidth` its weight.
  */
 Item {
     id: root
@@ -13,6 +13,8 @@ Item {
     property color color
     property int size: 16
     property bool filled: false
+    /** In the 24 units of the path. A sign of less than 14 px needs more than Lucide's 2 to be seen. */
+    property real strokeWidth: 2
 
     implicitWidth: size
     implicitHeight: size
@@ -52,7 +54,7 @@ Item {
         }
         ShapePath {
             strokeColor: root.color
-            strokeWidth: 2
+            strokeWidth: root.strokeWidth
             fillColor: root.filled ? root.color : "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin

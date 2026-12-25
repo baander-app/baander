@@ -3,8 +3,8 @@ import QtQuick
 /**
  * Cards of one size side by side in rows, like a `Flow`, of which only the rows near the visible part of `view` exist.
  * A card stays when it scrolls away while it holds the focus of the page, also behind its open menu or dialog, or while
- * its `busy` says that it waits for an answer. The delegate is a focus scope and takes its item from `model.json`, as
- * for `DesktopRowModel`.
+ * its `busy` says that it waits for an answer. The delegate is a focus scope, gets its size from the grid and takes its
+ * item from `model.json`, as for `DesktopRowModel`.
  */
 Item {
     id: root
@@ -22,8 +22,12 @@ Item {
     readonly property int rowCount: Math.ceil(root.items.length / root.columns)
     /** The indexes of the items that have a card. */
     property var made: []
+    /** The list that `keys` and `texts` are of. */
+    property var known: null
     /** Names every item to `rows`, also the ones without a card, so that two of one key stay apart. */
     property var keys: []
+    /** The JSON of each item that has had a card. */
+    property var texts: []
     /** Whether the grid has its place in `view`. */
     property bool placed: false
 
@@ -32,7 +36,12 @@ Item {
     /** Makes the cards of the visible part and of one height of `view` around it, keeps those in use and drops the others. */
     function look(also) {
         if (!root.visible) return;
-        if (rows.source !== root.items) root.keys = rows.keysOf(root.items);
+        const changed = root.known !== root.items;
+        if (changed) {
+            root.known = root.items;
+            root.keys = rows.keysOf(root.items);
+            root.texts = [];
+        }
         const pitch = root.cellHeight + root.spacing;
         const top = root.view.contentY - root.mapToItem(root.view.contentItem, 0, 0).y;
         const first = Math.max(0, Math.floor((top - root.view.height) / pitch)) * root.columns;
@@ -41,15 +50,16 @@ Item {
         if (also !== undefined) wanted.add(also);
         for (let index = first; index < end; ++index) wanted.add(index);
         const next = Array.from(wanted).sort((a, b) => a - b);
-        const same = rows.source === root.items && next.length === root.made.length
-            && next.every((index, at) => index === root.made[at]);
-        if (!same) {
+        if (changed || next.length !== root.made.length || next.some((index, at) => index !== root.made[at])) {
             root.made = next;
-            rows.source = root.items;
-            rows.keys = next.map(index => root.keys[index]);
-            rows.items = next.map(index => root.items[index]);
+            rows.show(next.map(index => ({ key: root.keys[index], json: root.textOf(index) })));
         }
         root.place();
+    }
+
+    function textOf(index) {
+        if (root.texts[index] === undefined) root.texts[index] = JSON.stringify(root.items[index]);
+        return root.texts[index];
     }
 
     /** The indexes now of the items whose cards must stay. */
@@ -77,6 +87,8 @@ Item {
             if (!card) continue;
             card.x = (index % root.columns) * (root.cellWidth + root.spacing);
             card.y = Math.floor(index / root.columns) * (root.cellHeight + root.spacing);
+            card.width = root.cellWidth;
+            card.height = root.cellHeight;
         }
     }
 
@@ -94,6 +106,7 @@ Item {
 
     onItemsChanged: root.lookLater()
     onColumnsChanged: root.lookLater()
+    onCellWidthChanged: root.lookLater()
     onCellHeightChanged: root.lookLater()
     onVisibleChanged: root.lookLater()
 
@@ -110,10 +123,6 @@ Item {
 
     Repeater {
         id: repeater
-        model: DesktopRowModel {
-            id: rows
-            /** The list that `items` is a part of. */
-            property var source: null
-        }
+        model: DesktopRowModel { id: rows }
     }
 }
