@@ -399,6 +399,23 @@
             "ci": ["web-runtime-drills"]
         },
         {
+            "id": "pooler-outage",
+            "kind": "suite",
+            "summary": "Baander's pooler in front of a PostgreSQL that is restarted, frozen and taken off the network: how long each query waits and how soon the next ones work",
+            "driver": "pooler-outage",
+            "images": [
+                "postgres"
+            ],
+            "budget": "fixture",
+            "requirements": [
+                "docker"
+            ],
+            "artifacts": "BAANDER_TEST_ARTIFACTS, else var/test-runs/pooler-outage-<time>-<pid>/",
+            "ci": [
+                "web-runtime-drills"
+            ]
+        },
+        {
             "id": "web-shutdown",
             "kind": "suite",
             "summary": "The web server drains on SIGTERM and docker stop: WebSocket 1012 close frames and 503 readiness",

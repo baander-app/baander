@@ -1,0 +1,78 @@
+#!/bin/sh
+# Ends the sessions of a PostgreSQL that stopped answering, such as a paused
+# container, and refuses new ones until it answers again.
+#
+# Its kernel still accepts connections and acknowledges data, so no TCP bound
+# applies: a query sent to it waits until it resumes. PgBouncer counts the session
+# that hangs as a server it still has, so each later query waits the whole
+# query_wait_timeout instead of failing at once.
+#
+# Usage: baander-pooler-watch SERVER_HOST ADMIN_SOCKET_DIRECTORY ALIAS...
+set -u
+
+# Debian's psql and pg_isready are Perl wrappers that take five times as long.
+PATH=/usr/lib/postgresql/$PG_MAJOR/bin:$PATH
+
+# Without the watch the aliases could stay refused, so the pooler ends with it and the
+# container's restart policy starts both anew. SIGINT lets running queries finish.
+trap 'kill -s INT "$PPID"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# An attempt opens a connection and waits for PostgreSQL's first answer.
+ATTEMPT_SECONDS=5
+SILENT_ATTEMPTS=3
+PAUSE_SECONDS=5
+
+host=$1
+directory=$2
+shift 2
+
+# Runs one admin command on every alias. PgBouncer lets its own system user in
+# over the socket as "pgbouncer", without a password.
+admin() {
+    command=$1
+    shift
+    failed=0
+    for alias in "$@"; do
+        timeout 5 psql -X -q -h "$directory" -p 6432 -U pgbouncer -d pgbouncer -c "$command $alias" || failed=1
+    done
+    return "$failed"
+}
+
+silent=0
+refusing=no
+while :; do
+    # A resolver that does not answer says nothing about PostgreSQL.
+    if ! address=$(timeout "$ATTEMPT_SECONDS" getent ahosts "$host"); then
+        sleep "$PAUSE_SECONDS"
+        continue
+    fi
+    answer=0
+    timeout "$ATTEMPT_SECONDS" pg_isready -q -t 0 -h "${address%% *}" -p 5432 || answer=$?
+
+    # 124 is timeout's own status. A refused connection is an answer: PgBouncer
+    # then fails new queries itself.
+    if [ "$answer" -ne 124 ]; then
+        silent=0
+        if [ "$refusing" = yes ]; then
+            # RESUME fails on an alias that is not paused, and KILL leaves each one
+            # paused, so the whole sequence can run again after any part of it failed.
+            if admin KILL "$@" && admin RESUME "$@" && admin ENABLE "$@"; then
+                refusing=no
+                echo 'baander-pooler-watch: PostgreSQL answers again; accepting sessions.' >&2
+            fi
+        fi
+        sleep "$PAUSE_SECONDS"
+        continue
+    fi
+
+    silent=$((silent + 1))
+    if [ "$silent" -eq "$SILENT_ATTEMPTS" ]; then
+        refusing=yes
+        if admin DISABLE "$@" && admin KILL "$@"; then
+            echo "baander-pooler-watch: PostgreSQL did not answer for $((SILENT_ATTEMPTS * ATTEMPT_SECONDS)) s; ended its sessions and refusing new ones." >&2
+        else
+            silent=$((SILENT_ATTEMPTS - 1))
+        fi
+    fi
+done

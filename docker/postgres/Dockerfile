@@ -72,7 +72,7 @@ COPY ./postgres/conf/ /etc/postgresql/
 # The pooler service runs baander-pooler; baander-pooler-credentials prepares
 # its auth file before it starts.
 COPY ./postgres/pooler/pgbouncer.ini /etc/baander-pooler/pgbouncer.ini
-COPY --chmod=0755 ./postgres/pooler/baander-pooler ./postgres/pooler/baander-pooler-credentials /usr/local/bin/
+COPY --chmod=0755 ./postgres/pooler/baander-pooler ./postgres/pooler/baander-pooler-watch ./postgres/pooler/baander-pooler-credentials /usr/local/bin/
 
 # PGroonga backends touch large anonymous mappings sparsely; with host THP mode
 # "always" each touched 2 MiB range can become a resident huge page, so every

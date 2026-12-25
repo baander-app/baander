@@ -26,5 +26,7 @@ control=$(require BAANDER_POOLER_CONTROL_POOL_SIZE '[1-9][0-9]{0,3}')
 directory=$(mktemp -d)
 sed -e "s/@DATABASE@/$database/g" -e "s/@USER@/$user/g" -e "s/@SERVER_HOST@/$host/g" \
     -e "s/@APPLICATION_POOL_SIZE@/$application/g" -e "s/@CONTROL_POOL_SIZE@/$control/g" \
+    -e "s#@ADMIN_SOCKET_DIRECTORY@#$directory#g" \
     /etc/baander-pooler/pgbouncer.ini > "$directory/pgbouncer.ini"
+baander-pooler-watch "$host" "$directory" "$database" "${database}_control" &
 exec pgbouncer "$directory/pgbouncer.ini"

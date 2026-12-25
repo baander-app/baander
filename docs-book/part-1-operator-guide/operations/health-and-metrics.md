@@ -114,9 +114,25 @@ at least once a second. During an outage each logs its first failure with the
 exception, then one error a minute, and a notice when it works again; the `failures`
 field counts the failed runs.
 
-No bound covers a PostgreSQL that keeps its connections open and stops working, such
-as a paused container: a query sent to it waits until it resumes, and holds its web
-worker for as long.
+A frozen PostgreSQL, such as a paused container, needs a bound of its own, because
+the host's kernel still accepts connections and acknowledges data. Beside PgBouncer
+the pooler runs `baander-pooler-watch`, which opens a connection to PostgreSQL every
+5 seconds and waits up to 5 seconds for its first answer. After three attempts
+without an answer, 15 to 20 seconds into the freeze, it closes every session through
+the pooler, and new ones are refused at once until PostgreSQL answers again. Sessions
+survive a shorter freeze, though a query that needs a new server connection still
+fails after 10 seconds, or 1 second on the control alias. The pooler's log names both
+moments:
+
+```text
+baander-pooler-watch: PostgreSQL did not answer for 15 s; ended its sessions and refusing new ones.
+baander-pooler-watch: PostgreSQL answers again; accepting sessions.
+```
+
+A pause of PostgreSQL longer than 15 seconds, for a volume snapshot for example,
+therefore ends the queries in progress. The watch sees a server that answers no
+connection at all, not one query that hangs, on a lock or a stalled disk for example.
+It does not cover connections that bypass the pooler.
 
 While Redis is unreachable, requests that require rate-limit or DPoP state answer
 `503` instead of treating the failure as an empty bucket or an invalid credential.

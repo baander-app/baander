@@ -137,7 +137,7 @@ preview, before and after the settings below in `docker/postgres/pooler/pgbounce
 | Database host off the network | `pg_sleep(300)`, already running | still waiting at 56 s | 15.2 s |
 | PostgreSQL stopped | `SELECT 1`, queued before the first failed login | 120.3 s | not measured; the wait is limited to 10 s |
 | PostgreSQL restarted, about 1 s | `SELECT 1` in a loop | up to 15.1 s of waiting or errors, in two of four runs | at most 1.1 s in three runs |
-| PostgreSQL paused | `SELECT 1`, sent into it | 498.7 s, ended by resuming it | no bound |
+| PostgreSQL paused | `SELECT 1`, sent into it | 498.7 s, ended by resuming it | ended by `baander-pooler-watch`, below |
 
 `query_wait_timeout` (default 120 s) limits the wait for a server connection.
 `server_login_retry` (default 15 s) is how long PgBouncer refuses new clients after a
@@ -148,6 +148,41 @@ vanished: `/live`, asked over a new connection each time, went unanswered 32 tim
 of 55 until the host returned 70 s later, and 5 times out of 288, all in the first
 11 s, with the settings. The live-update projector queries every 250 ms in worker 0,
 so bounding only the health check would not have freed that worker.
+
+### A frozen PostgreSQL
+
+No socket option helps against a paused PostgreSQL: its host's kernel completes the TCP
+handshake and acknowledges data, so nothing is unacknowledged. PgBouncer does not fail
+new queries at once either. Its `check_fast_fail()` refuses a client after a failed
+login only when the pool holds no other server connection, and the session that hangs
+counts as one. Measured on 2026-12-25 with PgBouncer 1.26.2 and a container paused for a
+minute: the query sent over the idle server connection waited 62 seconds, and each of six
+later ones waited the 10 seconds of `query_wait_timeout`.
+
+`docker/postgres/pooler/baander-pooler-watch` runs beside PgBouncer and opens a connection
+to PostgreSQL every 5 seconds with `pg_isready`. After three attempts of 5 seconds without
+an answer it sends `DISABLE` and `KILL` for both aliases, and `KILL`, `RESUME` and
+`ENABLE` once PostgreSQL answers. Three things about these commands decide its form:
+
+- After `KILL` and `RESUME` alone, each new client still waited 10 seconds: the pool is
+  new, and its first client waits for a server's greeting before PgBouncer looks at the
+  last login. `DISABLE` makes PgBouncer refuse clients at once.
+- `KILL` without a name stops every alias, but `RESUME` without a name then answers
+  `pooler is not paused`, so the script names each alias. A `RESUME` that got lost
+  leaves an enabled alias whose clients wait 10 seconds each, while `pg_isready` calls it
+  healthy; the second `KILL` makes the whole recovery repeatable until it succeeds.
+- PgBouncer admits its own system user as `pgbouncer` over its Unix socket without a
+  password, so the script holds no credential.
+
+A preview's PostgreSQL was paused for 60 seconds, with two clients asking for a signed-in
+read twice a second and one for `/live`:
+
+| | Without the watch | With it |
+|---|---|---|
+| Reads sent when the pause began | answered after 59.6 s | failed after at most 10.2 s |
+| Reads from 20 s into the pause | none was sent; both clients still waited | 160, each failed within 0.05 s |
+| `/live` from 20 s into the pause | up to 10.3 s | at most 0.03 s |
+| First good read after the resume | 0.5 s | 0.2 s |
 
 ### The drill's hold
 
@@ -184,6 +219,9 @@ the bound, then fast failures, inside the drill's 18-second wait.
   connection's keepalive timer from `/proc/self/net/tcp`.
 - `PresetDeploymentTest::testThePoolerBoundsItsServerConnectionsAsTheApplicationBoundsItsOwn`
   keeps PgBouncer's settings equal to the middleware's.
+- `php scripts/test.php run pooler-outage` restarts, freezes and disconnects a PostgreSQL
+  behind the pooler and checks how long each query waits. It fails on an image without
+  `baander-pooler-watch`.
 - `WebRuntimeWorkflowTest::testThePostgresqlReportWaitCoversOneBoundedConnectTwoMonitorIntervalsAndAMargin`
   ties the drill's 18-second wait, `RuntimeWorkflow::POSTGRES_REPORT_WAIT_SECONDS`,
   to the bound: one bounded connect, two monitor intervals and a 4-second margin.

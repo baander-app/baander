@@ -2771,6 +2771,12 @@ jobs:
                     docker build ${BAANDER_CI_PROXY_PHP_CONTEXT:+--build-context "$BAANDER_CI_PROXY_PHP_CONTEXT"} ${BAANDER_CI_PROXY_BASE_CONTEXT:+--build-context "$BAANDER_CI_PROXY_BASE_CONTEXT"} -f docker/nginx/Dockerfile.test -t "${CI_IMAGE}-proxy" docker/nginx
                     BAANDER_TEST_PROXY_IMAGE="${CI_IMAGE}-proxy" php scripts/test.php run websocket-proxy-logs
 
+            -   name: Pooler in front of a frozen, restarted or vanished PostgreSQL
+                if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
+                run: |
+                    BAANDER_TEST_POSTGRES_IMAGE="$POSTGRES_REFERENCE" \
+                      timeout 300 php scripts/test.php run pooler-outage
+
             -   name: Web server drain on stop (PID 1)
                 if: ${{ !cancelled() && steps.images.conclusion == 'success' }}
                 run: |

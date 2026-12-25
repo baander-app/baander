@@ -108,9 +108,9 @@ Seen before and not reproduced:
 - `SegmentEncoderSparseMediaTest`, the H.264 paced publication case, in run 50554944593.
   It passed in two local runs.
 - A segmentation fault (exit 139) of the PHP process that ran `AccessTokenSigningTest`
-  with Xdebug coverage, in `backend-shard (4)` of run 51449460768. The file passed once
-  locally with the same seed and coverage. It starts no coroutines, so the crash that
-  coroutines cause under Xdebug does not explain it.
+  with Xdebug coverage, in `backend-shard (4)` of runs 51449460768 and 51810316871. The
+  file passed locally with the first run's seed and coverage. It starts no coroutines, so
+  the crash that coroutines cause under Xdebug does not explain it.
 - `backend-shard (1, ordinary)` ran into its 90-minute limit (exit 124) in runs
   51514609929 and 51647763155. Both logs stop 43 tests short of the end, and of the four
   files with 43 tests only `DownloadSubtitleMediaTest` starts FFmpeg, whose encodes may
@@ -711,12 +711,11 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Workers, logs and runtime
 
-- **A PostgreSQL that hangs.** A Swoole worker's PostgreSQL I/O does not yield, and
-  nothing ends a query sent to a PostgreSQL that keeps its connections open and stops
-  working, such as a paused container. Each web worker that queries it waits until it
-  resumes, worker 0 and its health monitor included, so no alert names that outage. A
-  stopped PostgreSQL and a vanished database host are bounded at 10 to 15 s, directly
-  and through PgBouncer. No drill runs an outage through PgBouncer.
+- **Queries that hang.** A Swoole worker's PostgreSQL I/O does not yield, so a web
+  worker waits as long as its query does. The pooler ends the queries of a PostgreSQL
+  that answers no connection, but no general bound covers a query that waits on a lock
+  or a stalled disk while PostgreSQL still accepts connections; only some callers set a
+  `lock_timeout` or `statement_timeout`.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
 - **Remote log viewing.** Physical remote-host TLS deployment of the

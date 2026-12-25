@@ -13,6 +13,7 @@ use Baander\DevQualification\Acceptance\BrowserCheckpoint;
 use Baander\DevQualification\Acceptance\DatabaseDrill;
 use Baander\DevQualification\Acceptance\HostCheck;
 use Baander\DevQualification\Acceptance\XdebugDrill;
+use Baander\DevQualification\Fixtures\Database\PoolerOutage;
 use Baander\DevQualification\Fixtures\DockerContext;
 use Baander\DevQualification\Fixtures\Http\DnsQualification;
 use Baander\DevQualification\Fixtures\Http\ProxyQualification;
@@ -205,6 +206,7 @@ $drivers = [
     'producer-runtime' => $workflow(static fn(string $root): int => Qualification::main($root, 'producer')),
     'web-runtime' => $workflow(RuntimeWorkflow::main(...)),
     'security-runtime' => $workflow(SecurityWorkflow::main(...)),
+    'pooler-outage' => $workflow(PoolerOutage::main(...)),
     'web-shutdown' => $workflow(static function (string $root): int {
         new ShutdownWorkflow($root)->run();
         return 0;

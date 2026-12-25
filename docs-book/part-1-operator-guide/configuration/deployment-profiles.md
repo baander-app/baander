@@ -295,6 +295,8 @@ not wait behind web traffic. PgBouncer sets its query wait per user, so control
 traffic logs in as its own role, a member of the application role. A control
 query that finds no free server connection fails after one second, before the
 lease agent's 2-second deadline; an application query fails after 10 seconds.
+[Health and metrics](../operations/health-and-metrics.md) describes what the pooler
+does while PostgreSQL is stopped, unreachable or frozen.
 
 `DATABASE_URL` points at the application alias and `DATABASE_CONTROL_URL` at the
 control alias and role. Web and workers require both; the preset derives them

@@ -12,6 +12,7 @@ php scripts/test.php run outbox-runtime
 php scripts/test.php run producer-runtime
 php scripts/test.php run web-runtime
 php scripts/test.php run web-shutdown
+php scripts/test.php run pooler-outage
 ```
 
 These run the production kernel and actual repositories against disposable
@@ -94,6 +95,22 @@ outage; the second pair is logged out during it. The drill fails unless:
   was revoked during the outage;
 - the admin and the super-admin each hold exactly one Redis alert, and no second
   alert arrives in the next three checks.
+
+The pooler outage drill (`php scripts/test.php run pooler-outage`) runs PostgreSQL
+and Baander's pooler from the database image, with `psql` clients on both aliases,
+and takes about a minute. It prints how long each query took and fails when one
+exceeds its bound:
+
+- both roles sign in, and a wrong password is refused;
+- queries work again within 3 seconds of a PostgreSQL restart;
+- a query running through a freeze of 6 seconds completes;
+- a longer freeze ends the queries in progress within 25 seconds; queries sent after
+  that fail within a second, and work again within 6 seconds of the resume;
+- when PostgreSQL's host vanishes from the network, a running query ends within
+  20 seconds, and queries work again within 6 seconds of its return.
+
+Each bound allows 2 more seconds for starting the client. Run the drill after a
+change to `docker/postgres/pooler/` or to the PgBouncer version.
 
 The web shutdown drill (`php scripts/test.php run web-shutdown`) stops the web
 server the way a container runtime does and takes about five to six minutes. It

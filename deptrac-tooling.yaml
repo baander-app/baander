@@ -216,6 +216,15 @@ deptrac:
           type: directory
           value: /packages/baander-dev-qualification/src/Fixtures/Worker/
     -
+      name: FixturesDatabase
+      collectors:
+        -
+          type: classLike
+          value: ^Baander\\DevQualification\\Fixtures\\Database\\
+        -
+          type: directory
+          value: /packages/baander-dev-qualification/src/Fixtures/Database/
+    -
       name: FixturesMessaging
       collectors:
         -
@@ -247,10 +256,10 @@ deptrac:
       collectors:
         -
           type: classLike
-          value: '^Baander\\DevQualification\\Fixtures\\(?!Http\\|Web\\|Worker\\|Messaging\\|Startup\\|Qualification\\)'
+          value: '^Baander\\DevQualification\\Fixtures\\(?!Http\\|Web\\|Worker\\|Messaging\\|Startup\\|Qualification\\|Database\\)'
         -
           type: directory
-          value: '/packages/baander-dev-qualification/src/Fixtures/(?!Http/|Web/|Worker/|Messaging/|Startup/|Qualification/)'
+          value: '/packages/baander-dev-qualification/src/Fixtures/(?!Http/|Web/|Worker/|Messaging/|Startup/|Qualification/|Database/)'
     -
       name: Registry
       collectors:
@@ -455,6 +464,13 @@ deptrac:
       - Fixtures
       - Process
       - Resources
+    FixturesDatabase:
+      - Core
+      - Deployment
+      - Docker
+      - Fixtures
+      - Process
+      - Resources
     FixturesMessaging:
       - Core
       - Docker
@@ -534,6 +550,7 @@ deptrac:
       - FixturesHttp
       - FixturesQualification
       - FixturesMessaging
+      - FixturesDatabase
       - FixturesStartup
       - FixturesWeb
       - FixturesWorker
@@ -574,6 +591,7 @@ deptrac:
       - Resources
       - Runtime
       - Architecture
+      - FixturesDatabase
       - FixturesStartup
       - Suites
     RegistryTests:
