@@ -31,7 +31,7 @@ takes are container paths.
 
 ## Worker deployment
 
-Application console commands run inside `web`. The control and execution worker pair is provisioned and operated from the host, through `bin/worker-deployment.php` or `scripts/deploy-preset.php`. [Worker Deployment](../workers/worker-deployment.md) explains how the pair works, the version 9 manifest and credentials format, and the host lifecycle commands; [Background Work](../workers/background-work.md) covers queue flow, observation and recovery.
+Application console commands run inside `web`. The control and execution worker pair is provisioned and operated from the host, by the deployment preset through `deploy/preset/deploy.sh` or by the worker controller in the operator image. [Worker Deployment](../workers/worker-deployment.md) explains how the pair works, the version 9 manifest and credentials format, and the host lifecycle commands; [Background Work](../workers/background-work.md) covers queue flow, observation and recovery.
 
 ## Auth & Users
 

@@ -16,7 +16,7 @@ hardware and Raspberry Pi qualification remain unqualified.
 ## Prepare
 
 [Installation](../../docs-book/part-1-operator-guide/getting-started/installation.md)
-gives the complete procedure in order, from the host tooling to the first library
+gives the complete procedure in order, from the source checkout to the first library
 scan. This section and the next state what the preset expects.
 
 Use the production application, worker and operator images from the same source
@@ -25,25 +25,22 @@ the repository's existing image conventions; the worker and operator references
 are local build tags. Set all six references to images available on the selected
 Docker daemon. The deployment command resolves each reference to an immutable
 image ID; it does not build or pull images.
-The application image must include the compiled web assets in `public/`. From a
-clean source checkout, first [build the frontend](../../docs-book/part-1-operator-guide/getting-started/installation.md#2-build-the-web-frontend),
-then build the three application images with the same revision:
+The application image must include the compiled web assets in `public/`. From a clean
+source checkout, one command compiles the frontend and builds the three application
+images from the same revision, and the database image:
 
 ```sh
-revision=$(git rev-parse HEAD)
-php scripts/build-application.php --target production --revision "$revision" --tag baander-app:local
-php scripts/build-application.php --target worker --revision "$revision" --tag baander-worker:local
-php scripts/build-application.php --target dev-operator --revision "$revision" --tag baander-operator:local
+deploy/preset/deploy.sh build
 ```
 
-Set the example's application reference to `baander-app:local`. The `dev-operator`
-target contains the trusted worker controller and Docker client; it uses the
-production application layer. These builds do not compile the frontend. Keep the
-checkout and compiled assets unchanged between them so all three contain the same
-application code.
+It prints the `images` object to put in the configuration, with the tag `local` unless
+`--tag` names another. The operator image contains the trusted worker controller, the
+deployment tool and the Docker client; it uses the production application layer.
+[Build the images](../../docs-book/part-1-operator-guide/getting-started/installation.md#2-build-the-images)
+describes each step.
 
 Generate a private preset for the host's memory with
-`php scripts/deploy-preset.php generate --size 12 --capability transcode --output /srv/baander/preset.json`,
+`deploy/preset/deploy.sh generate --size 12 --capability transcode --output /srv/baander/preset.json`,
 which interpolates every setting between the bracketing steps, or copy the example for
 the nearest starting point and capability, such as `example-1gb-remux.json` or
 `example-64gb-transcode.json`, and adjust its `size` within the bounds. The fourteen
@@ -56,15 +53,15 @@ reachable only from the local host; [Gateway and client addresses](#gateway-and-
 covers HTTPS and reverse proxies. Keep the configuration file and state directory
 accessible only to the operator.
 
-Install the standalone tooling with
-`composer --working-dir=scripts install --no-dev --no-interaction`. The host
-requires the normal tooling runtime, Docker Compose, and a daemon-visible Unix
-socket for the trusted worker operator. The Docker daemon must run rootful;
+`deploy.sh` runs the deployment tool in the operator image that the configuration
+names, as the user who calls it. The host therefore needs `bash`, the Docker client and
+a local Unix socket of the daemon, but no PHP. A saved deployment stays on the daemon
+it was first rendered against. The Docker daemon must run rootful;
 rendering refuses a rootless daemon, which cannot apply the negative
 out-of-memory scores. The web container has no Docker socket.
 This preset creates no default account, and self-registration ships closed. After
 first startup, run `app:auth:setup-clients` and
-[create the first account](../../docs-book/part-1-operator-guide/getting-started/installation.md#6-create-the-sign-in-client-and-the-first-account)
+[create the first account](../../docs-book/part-1-operator-guide/getting-started/installation.md#5-create-the-sign-in-client-and-the-first-account)
 as a super admin with `app:user:create` and `--role=super-admin` in the web container,
 through the installation's [command context](../../docs-book/part-1-operator-guide/getting-started/installation.md#command-context).
 The examples set `MAILER_DSN` to `null://null`, which discards mail; opening
@@ -258,10 +255,10 @@ most 20 times a second.
 Use an absolute path for the private state directory:
 
 ```sh
-php scripts/deploy-preset.php render --config /srv/baander/preset.json --state /srv/baander/preset-state
-php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state
-php scripts/deploy-preset.php status --state /srv/baander/preset-state
-php scripts/deploy-preset.php stop --state /srv/baander/preset-state
+deploy/preset/deploy.sh render --config /srv/baander/preset.json --state /srv/baander/preset-state
+deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state
+deploy/preset/deploy.sh status --state /srv/baander/preset-state
+deploy/preset/deploy.sh stop --state /srv/baander/preset-state
 ```
 
 Rendering generates the [secrets](#secrets) the configuration leaves out, asks each

@@ -26,7 +26,7 @@ The slug is auto-generated from the name: lowercased, with each run of character
 dc exec web php bin/console app:library:create 'My Music' /storage/media/music music --slug my-music-collection
 ```
 
-Put the source files in the media volume before creating the library, as [Installation](../getting-started/installation.md#7-add-media-and-scan-a-library) shows. Web must be able to read them for scanning and original-file streaming; the worker must see the same absolute source path for conversion. Registering a library does not copy its source files.
+Put the source files in the media volume before creating the library, as [Installation](../getting-started/installation.md#6-add-media-and-scan-a-library) shows. Web must be able to read them for scanning and original-file streaming; the worker must see the same absolute source path for conversion. Registering a library does not copy its source files.
 
 See the [full command reference](../commands/app-library-create.md) for all options including `--sort-order`.
 

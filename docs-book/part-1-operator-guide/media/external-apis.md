@@ -76,7 +76,7 @@ Lyrics have a separate `lyrics.auto_fetch` setting, also off by default. It requ
 ## Configuration
 
 Put web lookup credentials in the `environment` object of the installation's
-[private configuration](../getting-started/installation.md#4-write-the-private-configuration),
+[private configuration](../getting-started/installation.md#3-write-the-private-configuration),
 rather than committing them to the checkout. Apply changes using the
 [configuration lifecycle](../configuration/README.md). Web lookup credentials and independent worker credentials have separate admission rules; the video keys below are forwarded to both.
 

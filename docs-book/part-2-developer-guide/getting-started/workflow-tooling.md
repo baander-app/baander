@@ -185,6 +185,12 @@ php scripts/deploy-preset.php status --state /path/to/preset-state
 php scripts/deploy-preset.php stop --state /path/to/preset-state
 ```
 
+Operators run the same tool with
+[`deploy/preset/deploy.sh`](../../../deploy/preset/deploy.sh), which needs no PHP on the
+host. The saved record names the Docker client that manages the deployment, and the
+operator image holds that client at another path than most hosts do, so manage one
+state directory with one of the two.
+
 Normal stop retains the database, media, derived files and signing keys. Change a
 profile by stopping the deployment, updating its configuration and starting it
 again with the same state directory. A different deployment name or volume

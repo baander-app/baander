@@ -345,13 +345,8 @@ proxy trust setting.
 
 Follow [Worker deployment](../../part-1-operator-guide/workers/worker-deployment.md) to build the worker
 image, prepare its private IPC volume and credentials, and create and start the
-version 9 deployment from the host. First export the application layout selected by
-the builder in that host shell; the controller requires it when interpreting the
-manifest:
-
-```bash
-export APP_HOME="$(sed -n 's/^APP_HOME=//p' .env.compose.local)"
-```
+version 9 deployment. The controller runs in the operator image, which carries the
+application layout it needs to interpret the manifest.
 
 The current layout is `/var/www/html`. Use the network and media volumes prepared above;
 the host and worker database URLs must reach the same migrated database. Supply the

@@ -189,16 +189,16 @@ configuration and pooler pools from its own size.
 ### Managed preset
 
 An installation runs the managed complete-stack preset. Set `capability` and `size`
-in its private configuration and run the host controller:
+in its private configuration and run the deployment tool:
 
 ```bash
-php scripts/deploy-preset.php render --config /srv/baander/preset.json --state /srv/baander/preset-state
-php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state
-php scripts/deploy-preset.php status --state /srv/baander/preset-state
-php scripts/deploy-preset.php stop --state /srv/baander/preset-state
+deploy/preset/deploy.sh render --config /srv/baander/preset.json --state /srv/baander/preset-state
+deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state
+deploy/preset/deploy.sh status --state /srv/baander/preset-state
+deploy/preset/deploy.sh stop --state /srv/baander/preset-state
 ```
 
-The controller resolves available images to immutable IDs and starts the gateway,
+The tool resolves available images to immutable IDs and starts the gateway,
 web, PostgreSQL, the connection pooler, Redis and worker pair. It does not build or
 pull images. A later `start` retires the saved workers and stops the saved services
 before installing the selected configuration. `stop` retains named data volumes.
@@ -319,7 +319,11 @@ pooler working.
 PostgreSQL's `max_connections` is both pools plus a direct reserve of four plus
 three superuser slots: 20 + 8 + 4 + 3 = 35 at the 16 GB `transcode` starting point
 and 10 + 4 + 4 + 3 = 21 at the 4 GB `remux` starting point. The direct reserve
-serves the direct connections above.
+serves the direct connections above. `start` holds at most one of them at a time, so a
+backup, an operator's session and the settings verification fit beside each other while
+both pools are full. The database user's fifth direct connection is refused with
+`remaining connection slots are reserved for roles with the SUPERUSER attribute`; the
+role `postgres` can still connect through the superuser slots.
 
 Pooled connections disable named server-side prepared statements. The image's
 PostgreSQL driver frees them with SQL `DEALLOCATE`, and PgBouncer does not map that

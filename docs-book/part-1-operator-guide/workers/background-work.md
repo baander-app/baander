@@ -206,15 +206,14 @@ Use several observations together:
 | Messenger health | Consumer heartbeat phase and age as seen through Redis. | A heartbeat is not completion evidence for a particular job or the whole pair. Redis failure can make the check unavailable. |
 | Job and feature result | The recorded outcome and any resulting catalog or delivery state. | An accepted request, queued message or returned scheduler handler can precede or differ from success. |
 
-Run controller observations on the trusted host from the checkout, with
-`APP_HOME` matching the selected image layout as described in
-[Building the worker image](worker-deployment.md#building-the-worker-image). Keep the exact
-manifest and private credentials for the boot being observed. Apply an external
-deadline:
+Run controller observations on the trusted host with the `worker_deployment` function of
+[Operating the workers](worker-deployment.md#operating-the-workers), which applies an
+external deadline. Keep the exact manifest and private credentials for the boot being
+observed:
 
 ```bash
-timeout --kill-after=5s 60s php bin/worker-deployment.php status /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
-timeout --kill-after=5s 60s php bin/worker-deployment.php readiness /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
+worker_deployment status /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
+worker_deployment readiness /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
 ```
 
 A confirmed readiness result reports `state: "ready"` and `readiness: "ready"`.
@@ -230,7 +229,7 @@ execution logs. [Monitoring](../operations/README.md) connects these signals to 
 
 ## Stop, replace or recover workers
 
-When using `scripts/deploy-preset.php`, keep its private state directory and use
+When using the deployment preset, keep its private state directory and use
 its `stop` and `start` actions for replacement. They retain named data volumes and
 recover the saved worker record before starting the selected release. When a
 controller `status` or `recover` reply is unconfirmed, they run that action again,
@@ -312,18 +311,18 @@ creation that was interrupted before it registered a container is cancelled in t
 step. If that creation did leave one of the two containers behind, the boot never started:
 delete the container with `docker rm`, then use the flag.
 
-For an installation that uses `scripts/deploy-preset.php`, run:
+For a source installation, run:
 
 ```bash
-php scripts/deploy-preset.php stop --state /srv/baander/preset-state --workers-removed
+deploy/preset/deploy.sh stop --state /srv/baander/preset-state --workers-removed
 ```
 
-`docker system prune --all` also deletes the operator image. `deploy-preset.php pull`
-fetches a published one again. After you built new images, use the flag with `start`
+`docker system prune --all` also deletes the operator image.
+`deploy/preset/deploy.sh pull` fetches a published one again. After you built new images, use the flag with `start`
 instead, which retires the old boot through the operator image of the new configuration:
 
 ```bash
-php scripts/deploy-preset.php start --state /srv/baander/preset-state --config /srv/baander/preset.json --workers-removed
+deploy/preset/deploy.sh start --state /srv/baander/preset-state --config /srv/baander/preset.json --workers-removed
 ```
 
 For an installation from the turnkey Compose file, stop the controller first, because it

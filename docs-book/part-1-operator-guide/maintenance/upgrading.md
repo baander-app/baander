@@ -16,30 +16,29 @@ is defined. The development Make lifecycle commands target isolated development
 instances; they do not operate this installation.
 
 1. **Record the current state and preserve it.** Record the current revision, the
-   output of `php scripts/deploy-preset.php status --state /srv/baander/preset-state`
+   output of `deploy/preset/deploy.sh status --state /srv/baander/preset-state`
    and a copy of the private configuration. Follow
    [Backup and recovery](backup-and-recovery.md) to preserve a consistent recovery
    set; a code checkout is not a database backup. Keep the state directory: `start`
    reads the saved worker record there to retire the old pair.
 2. **Select the reviewed target revision.** Update the checkout to it, keeping the
-   private configuration and the state directory outside the checkout. Install the
-   host tooling for that revision as in
-   [Installation](../getting-started/installation.md#1-install-the-host-tooling).
-3. **Build the new images.** Build the web frontend, then the images, from that
-   revision as [Installation](../getting-started/installation.md#2-build-the-web-frontend)
-   and its [image step](../getting-started/installation.md#3-build-the-images)
-   describe. The new images may carry the tags the configuration already names:
+   private configuration and the state directory outside the checkout.
+3. **Build the new images.** Run `deploy/preset/deploy.sh build` from that revision, as
+   [Installation](../getting-started/installation.md#2-build-the-images) describes. The
+   new images may carry the tags the configuration already names:
    rendering resolves each tag to an immutable image ID. The application, worker
    and operator images must declare the same source revision, or rendering refuses
    them. Change `images` in the configuration only when the tags change.
 4. **Replace the deployment.** Stop incoming writes, then run:
 
    ```bash
-   php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state
+   deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state
    ```
 
-   `start` first retires the saved worker pair and stops the saved services. It
-   then renders the new release, starts PostgreSQL, Redis and the connection
+   `start` first checks that the daemon has every configured image and that the
+   application, worker and operator images share one revision; if not, the running
+   release keeps running. It then retires the saved worker pair and stops the saved
+   services. Next it renders the new release, starts PostgreSQL, Redis and the connection
    pooler, compiles the new release's Symfony container once into the
    deployment's kernel cache volume, and runs pending migrations over a direct
    connection to PostgreSQL before web starts. A failed compile or migration stops
@@ -53,7 +52,7 @@ instances; they do not operate this installation.
    reports ready. Then run:
 
    ```bash
-   php scripts/deploy-preset.php status --state /srv/baander/preset-state
+   deploy/preset/deploy.sh status --state /srv/baander/preset-state
    dc exec web php bin/console app:config:validate
    dc exec web php bin/console app:health:check
    ```
@@ -76,7 +75,7 @@ See [Deployment capability and size](../configuration/deployment-profiles.md#dep
 
 A preset started with the earlier household tooling cannot be replaced this way.
 Its state directory, configuration format and volume ownership labels belong to that
-tooling, and `scripts/deploy-preset.php` refuses them. Stop it with the checkout
+tooling, and the preset refuses them. Stop it with the checkout
 that started it, then start the new preset under a fresh name and state directory;
 move data only through [backup and recovery](backup-and-recovery.md).
 
@@ -128,10 +127,10 @@ for the contract and retry behavior.
 
 ## Database Migrations
 
-`deploy-preset.php start` runs
+`deploy/preset/deploy.sh start` runs
 `php bin/console doctrine:migrations:migrate --no-interaction` on the configured
-main database before web starts, in a one-off application container that reaches
-PostgreSQL through the connection pooler. Every update therefore applies the
+main database before web starts, in a one-off application container that connects to
+PostgreSQL directly, not through the connection pooler. Every update therefore applies the
 pending migrations of the new code; they may contain data transformations or index
 additions. Test databases belong to the separate disposable test coordinator.
 
@@ -172,12 +171,12 @@ specific target and a separate manual operation outside Doctrine migrations.
    and media files untouched. Do not use a reset helper that targets more than the approved database.
 4. **Initialize and verify.** Run Doctrine migrations against that empty target,
    then run them again and verify there is no pending work. For the configured
-   main database alone, `deploy-preset.php start` runs the first migration before
+   main database alone, `deploy/preset/deploy.sh start` runs the first migration before
    web starts; run the second with
    `dc exec web php bin/console doctrine:migrations:migrate --no-interaction`.
 5. **Restore service state.** Restart the services recorded in step 2, which
    `start` has done for the preset, and complete the
-   [initial setup](../getting-started/installation.md#6-create-the-sign-in-client-and-the-first-account)
+   [initial setup](../getting-started/installation.md#5-create-the-sign-in-client-and-the-first-account)
    required by the empty application database.
 
 ## When to Rebuild Docker Images
@@ -189,9 +188,9 @@ Rebuild the affected image when any of the following have changed:
 - System packages in the Dockerfile (e.g., `apt-get install`)
 - The base image tag
 
-Build the application, worker and operator images with
-`scripts/build-application.php`, and the PostgreSQL image, as
-[Installation](../getting-started/installation.md#3-build-the-images) describes.
+Build the application, worker, operator and PostgreSQL images with
+`deploy/preset/deploy.sh build`, as
+[Installation](../getting-started/installation.md#2-build-the-images) describes.
 A successful build does not replace running services or migrate their data; the
 next `start` renders the new image IDs, recreates the services, migrates and starts
 a fresh worker pair. Build inputs and cache settings are described in the

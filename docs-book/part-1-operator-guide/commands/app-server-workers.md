@@ -24,9 +24,10 @@ Run the command in the web container: it talks to the web server running there. 
 | User workers | Number of user processes added to the server |
 
 The web server has no background task or transcoding pool, and this command does
-not report the independent worker deployment. For that deployment, the host's
-`bin/worker-deployment.php status` reports committed observations with readiness
-`not_checked`; it is not an application readiness probe.
+not report the independent worker deployment. For that deployment, the
+[worker controller](../workers/worker-deployment.md#operating-the-workers)'s `status`
+reports committed observations with readiness `not_checked`; it is not an application
+readiness probe.
 
 With `--json`, stdout holds the API response.
 

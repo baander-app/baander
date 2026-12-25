@@ -41,7 +41,7 @@ on the installation host in its checkout. These steps interrupt new work.
    both units have retired; an expired lease or an unreachable host is insufficient.
    Do not capture a supposed offline checkpoint while an encoder or consumer can
    still write to it. The preset retires its pair only with
-   `php scripts/deploy-preset.php stop --state /srv/baander/preset-state`, which also
+   `deploy/preset/deploy.sh stop --state /srv/baander/preset-state`, which also
    stops every service, PostgreSQL included; it has no state in which the database
    runs and no worker can write. With the preset, export the database in step 2
    before `stop`, record that the worker pair could still write until `stop`
@@ -88,7 +88,7 @@ on the installation host in its checkout. These steps interrupt new work.
 5. **Verify before resuming.** Check archive readability and file inventories,
    then exercise a separate restore as below. Archive readability alone does not
    prove application recovery. To resume the original installation, run
-   `php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state`,
+   `deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state`,
    which starts a fresh worker pair, and complete the
    [upgrade start checks](upgrading.md#standard-update).
 

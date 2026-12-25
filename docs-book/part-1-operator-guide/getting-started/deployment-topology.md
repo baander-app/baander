@@ -4,9 +4,10 @@ When a scan stalls or a page stops answering, the first question is which
 container to look at. A Baander installation, started by the deployment preset,
 spreads over a Compose web stack, a worker deployment pair that Compose does not
 start, shared storage, and two stores with different durability. In a turnkey
-installation the preset runs in a controller container from the operator image;
-in a source installation it runs on the host. The diagram below shows where each piece
-runs, and the table after it says what each store holds.
+installation the preset runs in a controller container from the operator image, which
+stays up with the deployment; in a source installation `deploy/preset/deploy.sh` starts
+such a container for each action. The diagram below shows where each piece runs, and the
+table after it says what each store holds.
 
 ```mermaid
 flowchart TB

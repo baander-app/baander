@@ -2,7 +2,7 @@
 
 Choose the procedure for the credential being replaced. The procedures affect different state and have different recovery conditions. Run installation commands in the shell where the [`dc` function](../getting-started/installation.md#command-context) is defined. Before stopping services, follow [Background work](../workers/background-work.md); keep matching data and secrets together as described in [Backup and recovery](backup-and-recovery.md).
 
-The deployment preset reads credentials from the `environment` object of its private configuration, `/srv/baander/preset.json` in the installation procedure. A secret the configuration leaves out is the one the preset generated and keeps under `generated-secrets/` in its state directory. To replace it, set the new value in `environment` and keep it there: the kept file still holds the replaced value, and `render` and `start` refuse a configuration that leaves the variable out again. The preset README's [Secrets](../../../deploy/preset/README.md#secrets) section gives the refusal and the two ways on. A changed value reaches web and the worker pair only through `php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state`: it stops the saved deployment, retiring the worker pair, and creates the services and a fresh pair from the new configuration. Restarting a container keeps its old environment. `php scripts/deploy-preset.php stop --state /srv/baander/preset-state` stops web, the worker pair and every other service, and keeps the named volumes.
+The deployment preset reads credentials from the `environment` object of its private configuration, `/srv/baander/preset.json` in the installation procedure. A secret the configuration leaves out is the one the preset generated and keeps under `generated-secrets/` in its state directory. To replace it, set the new value in `environment` and keep it there: the kept file still holds the replaced value, and `render` and `start` refuse a configuration that leaves the variable out again. The preset README's [Secrets](../../../deploy/preset/README.md#secrets) section gives the refusal and the two ways on. A changed value reaches web and the worker pair only through `deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state`: it stops the saved deployment, retiring the worker pair, and creates the services and a fresh pair from the new configuration. Restarting a container keeps its old environment. `deploy/preset/deploy.sh stop --state /srv/baander/preset-state` stops web, the worker pair and every other service, and keeps the named volumes.
 
 ## What each rotation invalidates
 
@@ -85,7 +85,7 @@ read as misses and are rebuilt. Let the queues drain before rotating.
 2. **Generate a new secret:**
 
 ```bash
-php -r 'echo bin2hex(random_bytes(32));'
+openssl rand -hex 32
 ```
 
 3. **Install one new value on every instance.** Keep delivery workers stopped. Start
@@ -132,7 +132,7 @@ Without a rotation, a signed manifest URL lives at most 24 hours.
 1. Generate a new value:
 
 ```bash
-php -r 'echo bin2hex(random_bytes(32));'
+openssl rand -hex 32
 ```
 
 2. Install it and restart the web server. With the preset, set
@@ -264,11 +264,11 @@ one `start`:
 1. Generate the replacement:
 
 ```bash
-php -r 'echo bin2hex(random_bytes(32));'
+openssl rand -hex 32
 ```
 
 2. Replace `DB_PASSWORD` in the configuration's `environment` object.
-3. Run `php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state`.
+3. Run `deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state`.
 4. Check that `status` reports `"phase": "running"` and `"workersRunning": true`, and
    that `dc exec -T web php bin/console app:health:check` reports `postgresql` as `OK`.
 

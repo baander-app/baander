@@ -87,9 +87,9 @@ random.
 
 | Value | Floor | Generate with |
 |---|---|---|
-| `APP_SECRET`, `STREAM_URL_HMAC_SECRET` | 256 bits: 64 hexadecimal characters, or base64 or base64url text of 32 bytes or more | `php -r 'echo bin2hex(random_bytes(32));'` |
+| `APP_SECRET`, `STREAM_URL_HMAC_SECRET` | 256 bits: 64 hexadecimal characters, or base64 or base64url text of 32 bytes or more | `openssl rand -hex 32` |
 | `AUTH_TOTP_ENCRYPTION_KEY` | Base64 of exactly 32 bytes, the key length its cipher takes | `openssl rand -base64 32` |
-| `DB_PASSWORD`, `REDIS_PASSWORD`, and the passwords in `DATABASE_URL`, `DATABASE_CONTROL_URL` and `REDIS_URL` | 32 characters | `php -r 'echo bin2hex(random_bytes(32));'` |
+| `DB_PASSWORD`, `REDIS_PASSWORD`, and the passwords in `DATABASE_URL`, `DATABASE_CONTROL_URL` and `REDIS_URL` | 32 characters | `openssl rand -hex 32` |
 
 A secret made only of hexadecimal digits is measured as hexadecimal. A string of 44
 hexadecimal characters holds 176 bits, although the same string decodes as base64 to

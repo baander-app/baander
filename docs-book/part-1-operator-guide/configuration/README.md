@@ -31,7 +31,7 @@ database instead.
 | User settings | One user's explicitly stored preferences | Change through the account UI, admin tools or user settings API. Removing a choice restores the applicable default. |
 
 An installation's private configuration file, written in
-[Installation](../getting-started/installation.md#4-write-the-private-configuration),
+[Installation](../getting-started/installation.md#3-write-the-private-configuration),
 sets the operator's variables in its `environment` object. The preset refuses the
 variables it derives: `APP_ENV`, always `prod`, and `APP_DEBUG`; `APP_URL`,
 `DEFAULT_URI` and `APP_DOMAIN` from `origin`; `DATABASE_URL` and
@@ -89,7 +89,7 @@ checks that both adapters resolve without credentials.
   [worker deployment reference](../workers/worker-deployment.md#ipc-and-media-volumes).
 - A real environment variable set in the container runtime, such as Docker Compose
   or Kubernetes, overrides the same variable in `.env`.
-- For each deployment, generate a unique `APP_SECRET` and `STREAM_URL_HMAC_SECRET` with `php -r 'echo bin2hex(random_bytes(32));'`, and an `AUTH_TOTP_ENCRYPTION_KEY` with `openssl rand -base64 32`. In `prod`, every process refuses to boot while one of the three is unset, a committed default, a `replace-with-` placeholder or below [the floor](../maintenance/security.md#secret-and-password-floor): 256 bits for the two secrets, and 32 bytes after base64 decoding for the TOTP key.
+- For each deployment, generate a unique `APP_SECRET` and `STREAM_URL_HMAC_SECRET` with `openssl rand -hex 32`, and an `AUTH_TOTP_ENCRYPTION_KEY` with `openssl rand -base64 32`. In `prod`, every process refuses to boot while one of the three is unset, a committed default, a `replace-with-` placeholder or below [the floor](../maintenance/security.md#secret-and-password-floor): 256 bits for the two secrets, and 32 bytes after base64 decoding for the TOTP key.
 - Access tokens are tagged with HMAC-SHA-256 under a 256-bit secret file unless `OAUTH_ACCESS_TOKEN_SIGNING` is `rsa`, which signs them with an RSA key pair of 2048 bits or more. Create the key of the configured mode with [`app:oauth:generate-keys`](../commands/app-oauth-generate-keys.md); [Access token signing](authentication-and-limits.md#access-token-signing) compares the two modes.
 - Rate limiting requires Redis. While its state is unavailable, protected work stops
   with `503`; logout and revocation keep the narrow exceptions described in

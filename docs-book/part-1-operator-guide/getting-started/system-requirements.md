@@ -15,11 +15,10 @@ they are a starting point, not a guarantee for yours.
   preset and creating worker units both refuse a rootless daemon, which cannot
   apply the negative out-of-memory scores described under [Kill order](#kill-order).
 - Docker with Compose and Buildx. The turnkey Compose installation in
-  [Installation](installation.md#turnkey-docker-compose) needs no host PHP or Git.
-- Git and host PHP 8.5 with Swoole and Composer for the source-checkout image-build
-  and deployment tooling. The direct worker controller, `bin/worker-deployment.php`,
-  also needs the `posix` and `pdo_pgsql` extensions; the deployment preset runs the
-  controller from its operator image instead.
+  [Installation](installation.md#turnkey-docker-compose) needs nothing else.
+- Git and `bash` for an installation from a source checkout. The host needs no PHP in
+  either installation: the image build, the deployment preset and the worker controller
+  run in the operator image.
 
 [Installation](installation.md#prerequisites) lists the complete prerequisites
 and the installation order.

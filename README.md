@@ -181,8 +181,9 @@ builds the frontend and images, prepares private configuration and starts the
 deployment. Both create your first administrator account and scan your first
 library.
 
-You will need a Linux host with a rootful Docker daemon, cgroup v2, Docker Compose
-and Buildx, plus Git, OpenSSL, PHP 8.5 with Swoole, and Composer for the host tooling.
+You will need a Linux host with a rootful Docker daemon, cgroup v2 and Docker Compose.
+Building from source also takes Buildx, Git and `bash`; the build and deployment tools
+run in Bånder's operator image, so the host needs no PHP.
 Read [System Requirements](docs-book/part-1-operator-guide/getting-started/system-requirements.md)
 before choosing hardware; the worker deployment and media jobs need capacity as
 well as the web application.

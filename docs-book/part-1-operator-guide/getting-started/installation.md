@@ -14,12 +14,10 @@ mount the checkout into the web container; the
 [developer guide](../../part-2-developer-guide/getting-started/development-environment.md)
 describes them.
 
-The source-checkout procedure below has been run once end to end, on a disposable
-installation of commit `e4fb6fc56`. That run supplied its own secrets; the
-generation of steps 4 and 5 came later and has run once on its own. The
-[turnkey procedure](#turnkey-docker-compose) ran end to end with locally built
-images; [Verified](#verified) records what each run established and what each left
-unchecked.
+The source-checkout procedure below ran end to end on a disposable installation, on a
+host without PHP. The [turnkey procedure](#turnkey-docker-compose) ran end to end with
+locally built images. [Verified](#verified) records what each run established and what
+each left unchecked.
 
 ## Turnkey Docker Compose
 
@@ -207,18 +205,21 @@ manage the preset configuration from the host.
   the measured cost of each job and the starting points for each host size.
 - Docker with Compose and Buildx. The image builds pull base images and the
   project's FFmpeg image from public registries.
-- Git, and host PHP 8.5 with the Swoole extension and Composer for the build and
-  deployment tooling.
+- Git and `bash`. The build and deployment tools are PHP programs; they run in the
+  operator image, so the host needs no PHP and no Composer.
 - A free TCP port on the address the gateway will listen on, and the media files
   you want to scan.
 
 ## Command context
 
 Run every command in this guide on the Docker host, from the checkout of the
-revision you deploy, as the account that owns the private configuration.
-`php scripts/deploy-preset.php` renders, starts, stops and reports the deployment.
+revision you deploy, as the account that owns the private configuration. That
+account needs access to the Docker socket. `deploy/preset/deploy.sh` builds the
+images, and renders, starts, stops and reports the deployment. It runs the
+deployment tool in the operator image that the configuration names, as your own
+user, and `deploy/preset/deploy.sh --help` lists its actions.
 The preset names its Compose project after the configuration's `name`, which this
-guide sets to `baander` in [step 4](#4-write-the-private-configuration). Define
+guide sets to `baander` in [step 3](#3-write-the-private-configuration). Define
 this function in the shell you use for the installation:
 
 ```bash
@@ -259,68 +260,63 @@ Use a fresh checkout and fresh volumes. For an existing installation, follow
 [Upgrading](../maintenance/upgrading.md) instead; do not replace its database or
 media volumes.
 
-### 1. Install the host tooling
+### 1. Get the source
 
-Clone the repository from its Git remote, select the revision to deploy and install
-the standalone build and deployment tooling:
+Clone the repository from its Git remote and select the revision to deploy:
 
 ```bash
 git clone <repository-url> baander
 cd baander
 git checkout <revision>
-composer --working-dir=scripts install --no-dev --no-interaction
 ```
 
-The tooling runs on the host. None of these steps needs a local `.env`; the
-production image creates its own from `.env.example`.
+None of these steps needs a local `.env`; the production image creates its own from
+`.env.example`.
 
-### 2. Build the web frontend
+### 2. Build the images
 
-The application image copies the compiled web assets from `public/`, and its build
-does not compile them. Build them in a disposable Node container with the
-repository's pinned Yarn version, as your own user, so the output stays yours:
+One command builds everything the deployment runs from this checkout:
 
 ```bash
-docker run --rm --user "$(id -u):$(id -g)" \
-    --env HOME=/tmp --env COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    --volume "$PWD:/src:z" --workdir /src/ui/web \
-    node:24.22.2-trixie-slim \
-    sh -ec 'corepack yarn install --immutable && corepack yarn build && node scripts/verify-build.mjs'
+deploy/preset/deploy.sh build
 ```
 
-The build type-checks the frontend and writes its assets into `public/`. The last
-command checks that the production entry points and every listed asset exist; stop
-if it fails.
+It works in this order and stops at the first step that fails:
 
-The `:z` suffix matters on a host where SELinux is enforcing: it relabels the
-checkout so that containers may read and write it. Without it, the build stops at
-once with `EACCES: permission denied, open '/src/ui/web/package.json'`. Docker ignores
-the suffix on a host without SELinux.
+1. It compiles the web frontend into `public/` in a disposable Node container, which
+   type-checks the frontend and verifies that the production entry points and every
+   listed asset exist. The application image copies these assets and does not compile
+   them.
+2. It installs the packages of the build tool into `scripts/vendor`.
+3. It builds the images `baander-app`, `baander-worker` and `baander-operator`
+   from the checked-out revision, and records that revision in each, with `-dirty`
+   appended when a tracked file has uncommitted changes. The deployment
+   refuses images that declare different revisions. The operator image holds the
+   deployment tool, the trusted worker controller and the Docker client on the
+   application layer.
+4. It builds `baander-database`, and pulls the gateway and Redis images by the
+   digests the example presets name, unless the daemon has them.
+5. It gives the four images the tag `local`, or the one that `--tag` names. A build that
+   fails earlier therefore leaves the images of an installation that already uses the
+   tag.
 
-### 3. Build the images
+At the end it prints the `images` object for the next step. Each application build
+keeps its complete log in `var/image-builds/`. Leave the checkout unchanged while the
+command runs, so that all images contain the same code. `--revision` names the
+revision of a source tree without Git.
 
-Build the application, worker and operator images from the same revision, then the
-database image. The deployment refuses application, worker and operator images that
-declare different revisions:
+The build tool needs PHP before this checkout has an operator image. It runs in the
+published image `ghcr.io/baander-app/baander-operator:latest`; set
+`BAANDER_BUILD_IMAGE` to use another operator image, such as the one of an existing
+installation.
 
-```bash
-revision=$(git rev-parse HEAD)
-php scripts/build-application.php --target production --revision "$revision" --tag baander-app:local
-php scripts/build-application.php --target worker --revision "$revision" --tag baander-worker:local
-php scripts/build-application.php --target dev-operator --revision "$revision" --tag baander-operator:local
-docker build --file docker/postgres/Dockerfile --tag baander-database:local docker/
-docker pull nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
-docker pull redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-```
+The build and `deploy/preset/deploy.sh pull` use the registry logins and the proxy
+settings of your Docker client's `config.json`. A login that a credential helper keeps
+does not reach them, because the helper is a program on the host. Fetch an image that
+needs such a login with `docker pull` first, and leave out `pull`: `render` and `start`
+use the images the daemon has.
 
-The `dev-operator` target holds the trusted worker controller and the Docker client
-on the production application layer. Keep the checkout and `public/` unchanged
-between the three application builds, so that all three contain the same code.
-The deployment resolves each image reference to an immutable image ID on the
-selected daemon; it never builds or pulls an image itself, which is why the gateway
-and Redis images are pulled here, by the digests the example presets name.
-
-### 4. Write the private configuration
+### 3. Write the private configuration
 
 Copy the example for the nearest starting point and capability into a private
 directory. The capability decides whether the deployment may re-encode audio and
@@ -351,8 +347,11 @@ Edit `/srv/baander/preset.json`:
 }
 ```
 
-The excerpt shows only the keys to change; keep the example's `capability`, `size`,
-`listen`, `network` and `resources` unless you mean to change them.
+The `images` object is the one that `deploy/preset/deploy.sh build` printed. The
+deployment resolves each reference to an immutable image ID on the selected daemon; it
+never builds or pulls an image itself. The excerpt shows only the keys to change; keep
+the example's `capability`, `size`, `listen`, `network` and `resources` unless you mean
+to change them.
 
 1. **Name.** `name` names the Compose project, the networks and every volume, such
    as `baander-media`. It takes 3 to 41 lowercase letters, digits or hyphens.
@@ -372,7 +371,7 @@ The excerpt shows only the keys to change; keep the example's `capability`, `siz
 
 The configuration needs no secrets. The examples leave `APP_SECRET`,
 `STREAM_URL_HMAC_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY`, `DB_PASSWORD` and
-`REDIS_PASSWORD` out of `environment`, and [step 5](#5-render-and-start-the-deployment)
+`REDIS_PASSWORD` out of `environment`, and [step 4](#4-render-and-start-the-deployment)
 generates them. To supply a value of your own instead, add it to `environment` and
 keep it there. It
 must meet the rules in the preset README's
@@ -386,16 +385,16 @@ The preset derives `APP_ENV=prod`, the database and Redis URLs, the media paths,
 Add other variables, such as provider credentials, to `environment`; see
 [Configuration](../configuration/README.md).
 
-### 5. Render and start the deployment
+### 4. Render and start the deployment
 
 Rendering validates the configuration and the images and writes the private
 Compose document without starting anything. Start then runs the deployment; status
 reports it:
 
 ```bash
-php scripts/deploy-preset.php render --config /srv/baander/preset.json --state /srv/baander/preset-state
-php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state
-php scripts/deploy-preset.php status --state /srv/baander/preset-state
+deploy/preset/deploy.sh render --config /srv/baander/preset.json --state /srv/baander/preset-state
+deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state
+deploy/preset/deploy.sh status --state /srv/baander/preset-state
 ```
 
 On this first run `render` generates the five secrets the configuration leaves out.
@@ -422,7 +421,7 @@ that took about three minutes. `status` then reports `"phase": "running"` and
 reached; correct the cause and run `start` again. Keep the state directory: every
 later `start`, `stop` and `status` needs it.
 
-### 6. Create the sign-in client and the first account
+### 5. Create the sign-in client and the first account
 
 The deployment creates no account, and self-registration starts closed. Create the
 first-party client that password and passkey sign-in use, with your origin, then
@@ -442,7 +441,7 @@ See [User management](../administration/user-management.md) and
 [app:user:create](../commands/app-user-create.md) for password rules and scripted
 creation.
 
-### 7. Add media and scan a library
+### 6. Add media and scan a library
 
 Web and the workers mount the media volume, `baander-media`, read-only at
 `/storage/media`. Copy media into it with a disposable container of the
@@ -459,8 +458,7 @@ docker run --rm --network none --user 0:0 --security-opt label=disable --entrypo
 `--security-opt label=disable` exempts this one helper from SELinux labelling, so it
 reads the bind-mounted directory without relabelling your media. Without it, on a
 host where SELinux is enforcing, `cp` stops with
-`cannot access '/import/.': Permission denied`; a `--mount` bind cannot take the
-`:z` suffix of step 2.
+`cannot access '/import/.': Permission denied`.
 
 Keep the originals intact. Then create a music library with its media type and an
 explicit slug, and scan it:
@@ -491,7 +489,7 @@ Check the web and background paths separately before giving users access:
 3. For a turnkey installation, `docker compose ps` in the launcher directory shows
    the controller healthy; `docker compose -p baander ps` lists the deployment
    containers. For a source installation, run
-   `php scripts/deploy-preset.php status --state /srv/baander/preset-state`. In
+   `deploy/preset/deploy.sh status --state /srv/baander/preset-state`. In
    either installation, observe background work as described in
    [Background work](../workers/background-work.md#observe-background-work). Treat
    the result as an observation at that time.
@@ -560,19 +558,17 @@ established the following:
 9. **Stop.** `stop` retired the worker pair and removed the containers and both
    networks; it kept all 16 named volumes.
 
-The run corrected this page in three places: the SELinux options in steps 2 and 7,
-whose failures are quoted there, and the prompt order in step 6. It also brought the
-secret rules of step 4 and the list of what `start` does in step 5 up to date with
-the preset. It did not check sign-in in a browser, playback, transcoding, mail, an
-HTTPS front proxy, an IPv4-only edge network, a restart or an upgrade.
+The run built the images and ran the preset with PHP on the host. It did not check
+sign-in in a browser, playback, transcoding, mail, an HTTPS front proxy, an IPv4-only
+edge network, a restart or an upgrade.
 
 The run predates one later change to the database image. Since 2026-11-25, the
 credentials helper's superuser session and the preset's verification SQL pin
 `search_path` to `pg_catalog, pg_temp`, so an object the application role plants in
 its own database cannot run as the superuser. The helper ships inside the database
-image, so a preset receives that change only from a rebuilt image; step 3 builds one.
+image, so a preset receives that change only from a rebuilt image; step 2 builds one.
 
-The run also predates the generated secrets of steps 4 and 5; it supplied its own.
+The run also predates the generated secrets of steps 3 and 4; it supplied its own.
 On 2026-12-02 the generation ran once on a disposable deployment, with the preset
 tooling of the change that introduced it. The host had a rootful Docker 29.9.2
 daemon with cgroup v2 and SELinux enforcing, and host PHP 8.5.12. The configuration
@@ -606,6 +602,48 @@ The run started no deployment from a shipped example file, ran no `render` as a
 separate first command, and did not check the sign-in client, an account, media, a
 replaced secret or a restore from a backup. The images' own boot check was the one
 of their commit.
+
+### Source installation without PHP on the host, 2026-12-25
+
+Steps 1 to 6 ran on the same kind of host, from a fresh clone of the change that
+introduced `deploy/preset/deploy.sh`. The commands ran with a `PATH` that held Docker,
+Git and the usual shell tools, but neither PHP nor Composer. The deployment took its
+settings from `example-16gb-transcode.json`, with the name `bndsrcfin` and the origin
+and listener `http://localhost:18482`. The run established the following:
+
+1. **Images.** `build` completed in 94 seconds, with most base layers and package
+   downloads already in Docker's build cache, and left no file in the checkout that
+   belonged to another user. The three application images declared the clone's commit.
+2. **Start.** `render` took 4 seconds and `start` 56 seconds. `status` reported
+   `"phase": "running"` and `"workersRunning": true`. Every file in the state directory
+   belonged to the calling user.
+3. **Account, media and sign-in.** The commands of steps 5 and 6 created the client, a
+   super administrator and a library, and the scan of one FLAC file produced one song,
+   one album and one artist in the catalog. `app:health:check` reported every component as
+   `OK`. In Chromium, password sign-in opened the library page with the scanned album,
+   and a reload kept the session.
+4. **Interruption and upgrade.** On an earlier deployment of the same script, an
+   interrupt 25 seconds into `start` ended it with exit code 130 and left no helper
+   container, and the next `start` completed. A second `build` under another tag,
+   followed by `start`, replaced the images and the worker pair and kept the library.
+   `build` also ran in the operator image of that installation instead of the published
+   one.
+5. **Worker controller.** The function in
+   [Operating the workers](../workers/worker-deployment.md#operating-the-workers)
+   recovered the preset's worker pair, then created, started, checked and recovered a
+   pair of its own.
+6. **Stop.** `stop` took 9 seconds, removed the containers and networks and kept the 17
+   named volumes. `pull` fetched the published images for a configuration that names
+   them.
+7. **Refusal and client settings.** A later clone was built and started with a umask of
+   0002. `start` with a worker image of another revision refused within a second, and
+   the same service containers kept running. `status` found the deployment from a shell
+   whose `DOCKER_HOST` named another socket. In the operator image, a proxy from the
+   caller's `config.json` reached a build step, and a stored login reached its registry.
+
+Not verified: a host that never had PHP installed, a rootless client with a remote
+daemon, which the script refuses, a build without any cached layer, `build` on ARM64,
+playback, and a hardware encoder.
 
 ### Turnkey Docker Compose, 2026-12-20
 

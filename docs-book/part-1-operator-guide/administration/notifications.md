@@ -45,7 +45,7 @@ See the [app:generate-vapid-keys](../commands/app-generate-vapid-keys.md) comman
    retains its environment.
 
    ```bash
-   php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state
+   deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state
    ```
 
 A client that implements the subscription can then register for push notifications; the web application does not. To rotate the keys later, follow [VAPID key rotation](../maintenance/credential-rotation.md#rotating-vapid-keys) in the security guide.

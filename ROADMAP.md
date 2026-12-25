@@ -764,11 +764,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   `logs`, `postgres-socket` and `kernel-cache` volumes in the guest. The 8 December run
   states (`*-run3-state` at 4 and 16 GB, `1gb-run-state`) name the removed Rancher
   Desktop Docker CLI, so their `stop --cleanup` exits 127 and their volumes stay.
-- **Source installation.** It uses the rendered 16 GB PostgreSQL profile with 35
-  connections; check that direct host tools fit its four direct connections. Its build
-  and deployment tools run on the host's PHP 8.5 with Swoole, which a deployment host
-  cannot be expected to have (owner, 2026-12-23): run `deploy-preset.php` from the
-  operator image, as the worker controller already runs.
 - **Turnkey Compose.** The Compose file and the one-command installer have run with
   local images only
   ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).

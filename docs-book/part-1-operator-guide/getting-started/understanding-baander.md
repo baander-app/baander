@@ -69,8 +69,8 @@ The installed-instance procedures use the `dc` shell function defined in
 installation host, from that installation's checkout, in the shell where `dc` is
 defined. The function selects the deployment's Compose project by name. An
 application console command runs inside `web`; the deployment preset's `start`,
-`stop` and `status` actions run on the host with the private configuration and
-state directory. Keep those contexts separate.
+`stop` and `status` actions are run on the host through `deploy/preset/deploy.sh`,
+with the private configuration and state directory. Keep those contexts separate.
 
 Repository Make targets manage local development instances. They normally select
 the current worktree's preview; `INSTANCE=persistent` selects the persistent

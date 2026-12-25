@@ -49,10 +49,10 @@ trust store accepts; the harness has no certificate authority setting.
 The application image build copies `public/` and compiles no web assets. An
 image built from a checkout without a frontend build serves every application
 page as an empty shell that loads no script, and the browser driver waits for a
-login form that never appears. Build the web frontend in the source checkout
-before building the images, as step 2 of the
-[installation guide](../../part-1-operator-guide/getting-started/installation.md#2-build-the-web-frontend)
-shows. Before it creates the media volume, `prepare` checks the application
+login form that never appears. `deploy/preset/deploy.sh build` compiles them before it
+builds the images, as step 2 of the
+[installation guide](../../part-1-operator-guide/getting-started/installation.md#2-build-the-images)
+describes. Before it creates the media volume, `prepare` checks the application
 image's `public/.vite/entrypoints.json` and refuses the image when that file is
 missing, names a Vite development server, or lists an asset the image lacks.
 

@@ -8,7 +8,7 @@ deployment or deliver work waiting in the outbox.
 These examples run on the installation host, from its checkout, using the `dc`
 function from [Installation](../getting-started/installation.md#command-context). They target the
 deployment's Compose services: `gateway`, `web`, `postgres`, `pooler`, `redis` and
-`log-agent`. The worker pair is not among them. `php scripts/deploy-preset.php status`
+`log-agent`. The worker pair is not among them. `deploy/preset/deploy.sh status`
 reports in `workersRunning` whether both of its containers run, and
 [Background Work](../workers/background-work.md#observe-background-work) describes its
 observation.
@@ -155,7 +155,7 @@ see [Redis outage behavior](../../part-2-developer-guide/development/session-and
    next `start`. Do not paste the configuration file or connection URLs into an
    incident report.
 3. If the service is stopped, establish why before starting the deployment again
-   with `php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state`.
+   with `deploy/preset/deploy.sh start --config /srv/baander/preset.json --state /srv/baander/preset-state`.
    `start` retires the worker pair and stops the saved services before it starts
    the deployment, so the restart interrupts web and background work. To change the
    password, use the coordinated
@@ -213,7 +213,7 @@ dc exec -T web ls -ld /storage/media /storage/media/music
 
 Compare the effective process UID and GID with the mounted host path's owner, group,
 mode and ACL. Check whether the mount is read-only. `HOST_UID` and `HOST_GID` are
-`Dockerfile` build arguments that default to 1000; `scripts/build-application.php`
+`Dockerfile` build arguments that default to 1000; `deploy/preset/deploy.sh build`
 does not pass them, so the supplied image's user keeps UID and GID 1000 whatever the
 host shell exports. The worker has a separate mount
 specification and must be checked separately.
@@ -267,7 +267,7 @@ authentication, database-name and schema errors occur later and need their own f
    network, not `localhost`. Compare the database name and credentials without
    printing the URL.
 3. If PostgreSQL is stopped, identify the cause and preserve its volume,
-   `baander-postgres`, before starting the deployment again with `deploy-preset.php start`.
+   `baander-postgres`, before starting the deployment again with `deploy/preset/deploy.sh start`.
    Storage corruption or missing data calls for
    [Backup and Recovery](../maintenance/backup-and-recovery.md), not a new empty volume.
 4. Run `app:health:check` from the web container. Its PostgreSQL row executes

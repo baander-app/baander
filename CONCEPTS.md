@@ -52,7 +52,7 @@ Every authorization-code request is a pushed request. The authorization code it 
 
 An instance started through the deployment preset from production images built from or published for one source revision. It is the only installation the operator guide documents; worktree previews, the persistent development instance and the [development Compose stack](#development-compose-stack) are not installations.
 
-The source installation builds its images on the host; the [turnkey Compose installation](#turnkey-compose-installation) pulls published images.
+The source installation builds its images on the host with `deploy/preset/deploy.sh`, which runs the build and deployment tools in the operator image; the [turnkey Compose installation](#turnkey-compose-installation) pulls published images.
 
 ### Turnkey Compose installation
 

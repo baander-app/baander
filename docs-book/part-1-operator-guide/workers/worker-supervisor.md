@@ -15,8 +15,8 @@ daemon and the lease helper it starts. Each of the four starts from a role ini, 
 PHP configuration the image build writes for it that loads only the extensions it
 needs; see
 [PHP configuration and heap](../../part-2-developer-guide/architecture/worker-runtime.md#php-configuration-and-heap).
-The host `bin/worker-deployment.php` supplies the options from a version 9
-manifest; see [Worker deployment](worker-deployment.md).
+The worker controller, `bin/worker-deployment.php` in the operator image, supplies the
+options from a version 9 manifest; see [Worker deployment](worker-deployment.md).
 
 ## Quick start
 
