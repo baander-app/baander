@@ -442,12 +442,7 @@ CODE);
             $this->payload->publish($this->root . '/source');
             [$current, $currentDirectory] = $this->conversionChild($executor, 'drain', 2);
             touch($currentDirectory . '/begin');
-            do {
-                $executor->checkpoint();
-                $executor->pump();
-                $available = FileLock::tryAcquire($this->root . '/state/controller/compatibility.lock');
-                $available?->release();
-            } while ($available !== null);
+            $this->awaitConversionBarrier($executor, $currentDirectory);
             touch($olderDirectory . '/begin');
             $this->awaitFile($executor, $olderDirectory . '/report.json');
             self::assertStringContainsString('conversion is already draining', AtomicFile::readJson($olderDirectory . '/report.json')['message']);
@@ -521,12 +516,7 @@ CODE);
             $this->payload->publish($this->root . '/source');
             [$current, $directory] = $this->conversionChild($executor, 'convert', 2);
             touch($directory . '/begin');
-            do {
-                $executor->checkpoint();
-                $executor->pump();
-                $available = FileLock::tryAcquire($this->root . '/state/controller/compatibility.lock');
-                $available?->release();
-            } while ($available !== null);
+            $this->awaitConversionBarrier($executor, $directory);
             self::assertTrue(Process::kill((int) file_get_contents($directory . '/ready'), SIGTERM));
             $this->awaitFile($executor, $directory . '/report.json');
             self::assertSame(143, AtomicFile::readJson($directory . '/report.json')['status']);
@@ -556,6 +546,19 @@ CODE);
         $child = $executor->start(new ProcessSpec([PHP_BINARY, $this->payload->launcher(), $mode, $this->root . '/state', (string) $seconds, $directory, (string) ($owningSeconds ?? $seconds)], processGroup: true));
         $this->awaitFile($executor, $directory . '/ready');
         return [$child, $directory];
+    }
+
+    /** The child tries the lock once, so a probe that takes it could turn the child away; the kernel's list shows the holder. */
+    private function awaitConversionBarrier(EngineExecutor $executor, string $directory): void
+    {
+        $holder = file_get_contents($directory . '/ready');
+        $inode = fileinode($this->root . '/state/controller/compatibility.lock');
+        $lock = sprintf('/FLOCK +ADVISORY +WRITE +%d +[0-9a-f]+:[0-9a-f]+:%d /', $holder, $inode);
+        while (preg_match($lock, file_get_contents('/proc/locks')) !== 1) {
+            $executor->checkpoint();
+            $executor->pump();
+            usleep(1000);
+        }
     }
 
     private function awaitFile(EngineExecutor $executor, string $path): void
