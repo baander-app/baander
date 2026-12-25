@@ -954,6 +954,8 @@ final class WebSocketControllerTest extends TestCase
         yield 'the user holds no invitation' => [PartyRefusal::NotInvited, 'party_not_invited'];
         yield 'an administrator removed the invitee' => [PartyRefusal::InviteeRemovedByAdministrator, 'party_invitee_removed_by_administrator'];
         yield 'a party runs in the room' => [PartyRefusal::RoomBusy, 'party_room_busy'];
+        yield 'the party holds as many invitations as it may' => [PartyRefusal::InvitationsFull, 'party_invitations_full'];
+        yield 'the invited user has joined' => [PartyRefusal::InviteeJoined, 'party_invitee_joined'];
     }
 
     /** The reasons the socket's own errors name, as the real-time patterns page documents them. */
