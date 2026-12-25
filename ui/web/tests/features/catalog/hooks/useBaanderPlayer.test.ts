@@ -5636,6 +5636,9 @@ describe('useBaanderPlayer authorization', () => {
       vi.mocked(video.pause).mockImplementation(() => {
         Object.defineProperty(video, 'paused', { value: true })
       })
+      await act(async () =>
+        video.dispatchEvent(new Event(initial === 'paused' ? 'pause' : 'play'))
+      )
       await act(async () => vi.advanceTimersByTimeAsync(1000))
       await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
       expect(video.paused).toBe(latest === 'paused')

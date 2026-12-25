@@ -556,6 +556,9 @@ export function useBaanderPlayer({
     let executionEpoch = 0
     let nativePlayRevision = 0
     let nativePlayPending = false
+    // `paused` as the element's last event, or this player's own call, left it. The element changes
+    // `paused` at once and fires the event in a later task.
+    let settledPaused = video.paused
     let nativePlay: Promise<void> = Promise.resolve()
     let nativePlayError: unknown = null
     let controlError: unknown = null
@@ -764,6 +767,7 @@ export function useBaanderPlayer({
       retiringPlayback = null
       subtitleRenderer.detach()
       disposeAttachment?.()
+      settledPaused = video.paused
       attachmentControls = null
       attachmentRevision++
       disposeAttachment = null
@@ -842,6 +846,10 @@ export function useBaanderPlayer({
       }
       return false
     }
+    const pauseVideo = () => {
+      video.pause()
+      settledPaused = video.paused
+    }
     const playVideo = () => {
       if (
         recoveryFenced.current ||
@@ -860,8 +868,9 @@ export function useBaanderPlayer({
       const epoch = executionEpoch
       const playRevision = ++nativePlayRevision
       nativePlayPending = true
-      nativePlay = video
-        .play()
+      const started = video.play()
+      settledPaused = video.paused
+      nativePlay = started
         .then(() => {
           if (
             !active() ||
@@ -869,7 +878,7 @@ export function useBaanderPlayer({
             revision !== attachmentRevision ||
             !playbackStarted
           )
-            video.pause()
+            pauseVideo()
         })
         .catch((error) => {
           // A pause() or a new load rejects a pending play() with an AbortError; neither is a
@@ -902,11 +911,15 @@ export function useBaanderPlayer({
         recoveryFenced.current ||
         (coordinated && !executionPermitted) ||
         completed() ||
-        retiringPlayback?.attachment === attachmentRevision ||
-        !playbackStarted ||
-        desiredStatus() !== 'running'
-      )
-        video.pause()
+        retiringPlayback?.attachment === attachmentRevision
+      ) {
+        pauseVideo()
+        return
+      }
+      // The user just used the element's own control, such as a media key. The handler of the
+      // event that is on its way takes it to the session; applying the old intent would undo it.
+      if (video.paused !== settledPaused) return
+      if (!playbackStarted || desiredStatus() !== 'running') pauseVideo()
       else if (video.paused) playVideo()
     }
 
@@ -1269,7 +1282,7 @@ export function useBaanderPlayer({
           pendingLoad = null
           if (data.status === 'cancelled') {
             clearSourceSeek()
-            video.pause()
+            pauseVideo()
             video.src = ''
             changeState('ended')
             return
@@ -1350,6 +1363,7 @@ export function useBaanderPlayer({
             retiringPlayback = { attachment, suppressPause: false }
           video.removeAttribute('src')
           video.load()
+          settledPaused = video.paused
           disposeAttachment = (
             requestDelivery.kind === 'original' || requestDelivery.selection?.transport === 'file'
               ? attachNativePlayback
@@ -2090,7 +2104,7 @@ export function useBaanderPlayer({
         attachment: attachmentRevision,
         suppressPause: !video.paused
       }
-      video.pause()
+      pauseVideo()
       seek(0)
       if (canControlStatus() && desiredStatus() === 'paused')
         control('resume', 0)
@@ -2139,17 +2153,22 @@ export function useBaanderPlayer({
         snapshot?.duration ?? mediaStart + video.duration
       )
     })
+    for (const event of ['play', 'pause', 'emptied']) {
+      video.addEventListener(event, () => {
+        settledPaused = video.paused
+      })
+    }
     video.addEventListener('play', () => {
       if (video.paused) return
       endReported = false
       if (recoveryFenced.current || (coordinated && !executionPermitted)) {
-        video.pause()
+        pauseVideo()
         return
       }
       if (replay()) return
       if (retiringPlayback?.attachment === attachmentRevision) {
         retiringPlayback.suppressPause = true
-        video.pause()
+        pauseVideo()
       }
       playbackStarted = true
       changeState('playing')
@@ -2301,7 +2320,7 @@ export function useBaanderPlayer({
       const skipping = Boolean(snapshot?.sessionId) && sourceSeekPosition !== null
       if ((canControlStatus() || skipping) && desiredStatus() === 'running')
         control('pause')
-      video.pause()
+      pauseVideo()
     }
     seekRef.current = seek
     playRef.current = requestPlay
@@ -2451,7 +2470,7 @@ export function useBaanderPlayer({
       executionPermitted = false
       playbackStarted = false
       const position = playbackPosition()
-      video.pause()
+      pauseVideo()
       return video.paused && locallyControlled()
         ? { observedState: 'stopped', position, volume: video.volume }
         : null
@@ -2494,7 +2513,7 @@ export function useBaanderPlayer({
       executionPermitted = false
       playbackStarted = false
       if (presentationRestore) presentationRestore.paused = true
-      video.pause()
+      pauseVideo()
       try {
         await waitForPendingWork(
           () => pendingControls > 0 || pendingPresentationMutations > 0,
@@ -2512,7 +2531,7 @@ export function useBaanderPlayer({
         } else if (presentationCancellationError) {
           throw presentationCancellationError
         }
-        video.pause()
+        pauseVideo()
         return { ...observe(), position }
       } finally {
         if (retirePresentation !== 'never') stopping = false
@@ -2580,7 +2599,7 @@ export function useBaanderPlayer({
           executionEpoch++
           executionPermitted = false
           playbackStarted = false
-          video.pause()
+          pauseVideo()
         }
         signal.addEventListener('abort', cancel, { once: true })
         try {
@@ -2662,7 +2681,7 @@ export function useBaanderPlayer({
         attachment: attachmentRevision,
         suppressPause: true
       }
-      video.pause()
+      pauseVideo()
       playbackStarted = !paused
       restart = { position, paused }
       cancelSeekReconciliation()
@@ -3155,7 +3174,7 @@ export function useBaanderPlayer({
       attachmentRevision++
       disposeAttachment?.()
       disposeAttachment = null
-      video.pause()
+      pauseVideo()
       video.src = ''
       unregisterNativeReceiver()
       if (videoRef.current === video) videoRef.current = null

@@ -2537,6 +2537,30 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.error).toBeNull()
   })
 
+  // The element changes `paused` at once, and the browser fires the event in a later task. An
+  // answer of the server can come in between.
+  it.each([
+    { control: 'pause', reported: 'pause', before: 'running', paused: true },
+    { control: 'play', reported: 'resume', before: 'paused', paused: false }
+  ] as const)('keeps a $control of the element whose event has not fired yet when the session answers', async ({ control, reported, before, paused }) => {
+    const { execution, state, video } = await mount()
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    if (before === 'paused') await act(async () => { video.pause() })
+    await waitFor(() => expect(server.status).toBe(before))
+    controls.length = 0
+    const answered = signs.length
+
+    state.paused = paused
+    server = { ...server, revision: server.revision + 1 }
+    await waitFor(() => expect(signs.length).toBeGreaterThan(answered + 1), { timeout: 4000 })
+
+    expect(state.paused).toBe(paused)
+    expect(controls.filter(({ action }) => action !== 'progress')).toEqual([])
+    await act(async () => { video.dispatchEvent(new Event(control)) })
+    await waitFor(() => expect(controls.map(({ action }) => action)).toContain(reported))
+    expect(state.paused).toBe(paused)
+  })
+
   it('negotiates manual quality and retains accepted quality on admission failure', async () => {
     const { rendered } = await mount()
     vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(
