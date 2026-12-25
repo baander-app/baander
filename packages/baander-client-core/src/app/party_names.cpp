@@ -397,10 +397,10 @@ void addMemberOperations(Services &services)
     });
     services.routes.read("party.people", {.path = "/api/party/people", .failure = "The search did not work. Try again."}, {
         .complete = [parties](Json &state, const Json &parameters) {
-            const std::string party = partyOf(parameters);
+            const std::string partyId = partyOf(parameters);
             for (Json &person : state.member("rows").mutableItems()) {
-                person.set("inParty", partyMember(parties->state(party), person["userId"].string()) != nullptr);
-                person.set("invited", holdsOpenInvitation(parties->invitations(party), person["userId"]));
+                person.set("inParty", partyMember(parties->state(partyId), person["userId"].string()) != nullptr);
+                person.set("invited", holdsOpenInvitation(parties->invitations(partyId), person["userId"]));
             }
         },
         .dependsOn = {&parties->changed},
