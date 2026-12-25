@@ -95,6 +95,49 @@ describe('player volume control', () => {
   })
 })
 
+describe('shuffle and repeat', () => {
+  it('shows whether shuffle is on and switches it', () => {
+    render(<NowPlayingBar />)
+    const shuffle = screen.getByRole('button', { name: 'Shuffle' })
+    expect(shuffle).toHaveAttribute('aria-pressed', 'false')
+    expect(shuffle).toHaveAttribute('data-on', 'false')
+
+    fireEvent.click(shuffle)
+
+    expect(usePlayerStore.getState().shuffle).toBe(true)
+    expect(shuffle).toHaveAttribute('aria-pressed', 'true')
+    expect(shuffle).toHaveAttribute('data-on', 'true')
+  })
+
+  it('steps repeat from off to the queue to the song, and names each state', () => {
+    render(<NowPlayingBar />)
+    const repeat = screen.getByRole('button', { name: /^Repeat/ })
+    const states = [0, 1, 2, 3].map(() => {
+      const shown = [
+        repeat.getAttribute('aria-label'),
+        repeat.getAttribute('data-on'),
+      ]
+      fireEvent.click(repeat)
+      return shown
+    })
+
+    expect(states).toEqual([
+      ['Repeat: off', 'false'],
+      ['Repeat: the queue', 'true'],
+      ['Repeat: this song', 'true'],
+      ['Repeat: off', 'false'],
+    ])
+  })
+
+  it('follows a change made elsewhere', () => {
+    render(<NowPlayingBar />)
+
+    act(() => usePlayerStore.getState().applyPreferences({ repeat: 'one' }))
+
+    expect(screen.getByRole('button', { name: 'Repeat: this song' })).toHaveAttribute('data-on', 'true')
+  })
+})
+
 describe('party entry', () => {
   it('offers Invite people for the music playing, and no party chip outside a party', () => {
     render(<NowPlayingBar />)

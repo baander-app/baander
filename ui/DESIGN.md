@@ -122,7 +122,8 @@ The main content area adapts to context — it is not a fixed page. It reshapes 
 
 The music footer is one console: transport on the left, a recessed central display
 containing artwork, title/artist and timeline, and volume on the right. On mobile,
-place the central display above one row of transport and volume controls. Keep
+place the central display above one row of transport and volume controls; below 360px
+the two groups take a row each. Shuffle and repeat stand at the ends of the transport. Keep
 long metadata within its own region so controls remain reachable. Use the shared
 Slider for seek and volume, with visible handles and keyboard access; keep elapsed
 time, duration and recovery messages in the central display.
@@ -366,7 +367,8 @@ towards the text color. The state text roles reach 4.5:1 on all three fills.
   white accent has no hue and color alone would not show the state.
 - Primary and destructive buttons keep their own hover and pressed colors.
 
-The Qt desktop client uses the state fills. The web app still uses `highlight`.
+The Qt desktop client uses the state fills. The web app uses `selected` and the dot for
+the footer player's shuffle and repeat buttons, and still uses `highlight` elsewhere.
 
 ### Dynamic accent (blurhash-derived)
 On album and artist detail pages, extract the dominant color from the item's `coverImage.blurhash`:

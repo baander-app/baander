@@ -11,6 +11,7 @@ import { useNotificationStore } from '@/features/notification/stores/notificatio
 import { RadioPlayerBar } from '@/features/radio/components/RadioPlayerBar'
 import { ProgressBar } from './ProgressBar'
 import { PlaybackRecoveryAnnouncer } from './PlaybackRecoveryStatus'
+import { RepeatButton, ShuffleButton } from './QueueModeButtons'
 import { TrackCredits } from './TrackCredits'
 import { textRole, wellColors, wellHandoffTransition, wellShading, wellYielded } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -57,17 +58,28 @@ const PlayerContainer = styled.section`
 
 const PlayerContent = styled.div`
   display: grid;
-  grid-template-columns: minmax(11rem, 1fr) minmax(0, 40rem) minmax(11rem, 1fr);
+  grid-template-columns: minmax(12.5rem, 1fr) minmax(0, 40rem) minmax(12.5rem, 1fr);
   align-items: center;
   gap: var(--space-lg);
   max-width: 76rem;
   margin: 0 auto;
   padding: 6px var(--space-lg) 8px;
 
+  @media (max-width: 1023px) {
+    grid-template-columns: minmax(11.5rem, 1fr) minmax(0, 40rem) minmax(11.5rem, 1fr);
+    gap: var(--space-md);
+  }
+
   @media (max-width: 767px) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-sm);
     padding: 6px var(--space-md) 8px;
+  }
+
+  /* The controls do not fit side by side. */
+  @media (max-width: 359px) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
   }
 `
 
@@ -97,6 +109,7 @@ const TrackDisplay = styled.div`
   @media (max-width: 767px) {
     grid-column: 1 / -1;
     grid-row: 1;
+    justify-self: stretch;
   }
 `
 
@@ -134,10 +147,18 @@ const TransportControls = styled.div`
   display: flex;
   align-items: center;
   justify-self: end;
-  gap: var(--space-md);
+  gap: var(--space-sm);
+
+  @media (max-width: 1023px) {
+    gap: var(--space-xs);
+  }
 
   @media (max-width: 767px) {
     justify-self: start;
+  }
+
+  @media (max-width: 359px) {
+    justify-self: center;
   }
 `
 
@@ -150,16 +171,27 @@ const VolumeGroup = styled.div`
   display: flex;
   align-items: center;
   justify-self: start;
-  gap: var(--space-md);
+  gap: var(--space-sm);
+
+  @media (max-width: 1023px) {
+    gap: var(--space-xs);
+  }
 
   @media (max-width: 767px) {
-    justify-self: end;
+    justify-self: stretch;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  @media (max-width: 359px) {
+    justify-self: center;
   }
 `
 
 const VolumeSliderWrap = styled.div`
   display: flex;
   width: 5rem;
+  min-width: 2rem;
   align-items: center;
 `
 
@@ -179,6 +211,7 @@ function MusicPlayerBar() {
       <PlaybackRecoveryAnnouncer />
       <PlayerContent>
         <TransportControls role="group" aria-label="Playback controls">
+          <ShuffleButton />
           <Button variant="ghost" size="icon" onClick={playPrevious} aria-label="Previous">
             <SkipBack size={16} />
           </Button>
@@ -193,6 +226,7 @@ function MusicPlayerBar() {
           <Button variant="ghost" size="icon" onClick={playNext} aria-label="Next">
             <SkipForward size={16} />
           </Button>
+          <RepeatButton />
         </TransportControls>
 
         <TrackDisplay role="group" aria-label="Now playing" data-well={paneHoldsWell ? 'yielded' : 'held'}>

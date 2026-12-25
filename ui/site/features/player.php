@@ -47,7 +47,7 @@ return [
             'heading' => 'Shuffle it.',
             'text' => [
                 "Start an album shuffled with <strong>Shuffle All</strong> in its menu, or an artist with the <strong>Shuffle</strong> button on the artist's page.",
-                'While music plays, <kbd>S</kbd> switches shuffle on and off, and <kbd>R</kbd> steps through repeat: the whole queue, one song, off.',
+                'The player bar has a shuffle and a repeat button. The <kbd>S</kbd> and <kbd>R</kbd> keys do the same, and repeat steps through the whole queue, one song and off.',
             ],
             'figure' => [
                 'picture' => 'player-shuffle',
@@ -67,7 +67,7 @@ return [
         ],
     ],
     'limits' => [
-        'The player bar has no shuffle or repeat button while music plays. The <kbd>S</kbd> and <kbd>R</kbd> keys set them, and nothing on screen shows their state.',
+        'Shuffle and repeat turn each other off.',
         "The player asks your browser what it can play before it loads a track. A file the browser cannot play needs the server's audio transcoding, which is off by default.",
         'You cannot jump to another position in a track while the server is still converting it.',
     ],
