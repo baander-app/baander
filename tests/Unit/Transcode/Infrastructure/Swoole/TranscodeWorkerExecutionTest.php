@@ -1035,7 +1035,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $command = $this->spawner->commands[0];
         self::assertSame([$folder, $folder], self::optionValues($command, '-i'), 'The subtitle opens no input of its own.');
         self::assertSame(
-            ["[0:V:0]scale=1280:720:flags=fast_bilinear[picture];[0:3]scale=1280:720[subtitle];[picture][subtitle]overlay=x='(W-w)/2':y='(H-h)/2':eof_action=pass:shortest=0[burned]"],
+            ["[0:V:0]scale=1280:720:flags=bicubic[picture];[0:3]scale=1280:720[subtitle];[picture][subtitle]overlay=x='(W-w)/2':y='(H-h)/2':eof_action=pass:shortest=0[burned]"],
             self::optionValues($command, '-filter_complex'),
         );
         self::assertSame(['[burned]', '1:a:0'], self::optionValues($command, '-map'));

@@ -39,7 +39,7 @@ final class VideoFilterBuilder
             HardwareAccelerator::Nvenc => sprintf('scale_cuda=%d:%d', $tier->width, $tier->height),
             HardwareAccelerator::Vaapi, HardwareAccelerator::Amf => sprintf('scale_vaapi=%d:%d', $tier->width, $tier->height),
             HardwareAccelerator::Qsv => sprintf('scale_qsv=%d:%d', $tier->width, $tier->height),
-            default => sprintf('scale=%d:%d:flags=fast_bilinear', $tier->width, $tier->height),
+            default => sprintf('scale=%d:%d:flags=bicubic', $tier->width, $tier->height),
         };
         $this->filters[] = $filter;
 

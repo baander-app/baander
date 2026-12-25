@@ -938,7 +938,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     {
         $probe = VideoProbeResult::fromProbeOutput(['streams' => [['codec_type' => 'video', 'width' => 1919, 'height' => 1080]]]);
 
-        self::assertSame('scale=1918:1080:flags=fast_bilinear', $this->encoder()->buildVideoFilters($probe, QualityTier::source(1919, 1080)));
+        self::assertSame('scale=1918:1080:flags=bicubic', $this->encoder()->buildVideoFilters($probe, QualityTier::source(1919, 1080)));
         self::assertSame('', $this->encoder(HardwareAccelerator::Nvenc, 'hevc_nvenc')->buildVideoFilters(
             VideoProbeResult::fromProbeOutput(['streams' => [['codec_type' => 'video', 'width' => 1920, 'height' => 1080]]]),
             QualityTier::source(1920, 1080),

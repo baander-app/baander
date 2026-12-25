@@ -157,7 +157,7 @@ final class MediaControlObservationTest extends TestCase
             '-ac', '2', '-ar', '48000', '-threads:v', '2', '-threads:a', '1',
             '-af', 'aformat=channel_layouts=stereo,aresample=first_pts=0,apad=packet_size=1024',
             '-b:v', '800000', '-maxrate', '1200000', '-bufsize', '1600000',
-            '-vf', 'scale=640:360:flags=fast_bilinear', '-shortest', '-f', 'dash',
+            '-vf', 'scale=640:360:flags=bicubic', '-shortest', '-f', 'dash',
             '-seg_duration', '6', '-dash_segment_type', 'mp4',
             '-format_options', 'movflags=+negative_cts_offsets', '-use_template', '1', '-use_timeline', '1',
             '-hls_playlist', '1', '-hls_master_name', 'master.m3u8',

@@ -117,7 +117,7 @@ final class VideoSourceInputTest extends TestCase
         $arguments = $this->encoder()->buildStreamArgs(
             $source,
             QualityTier::p720(),
-            'scale=1280:720:flags=fast_bilinear',
+            'scale=1280:720:flags=bicubic',
             '/output',
             12,
             audioStreamIndex: 1,
@@ -167,7 +167,7 @@ final class VideoSourceInputTest extends TestCase
         $arguments = $this->encoder()->buildStreamArgs(
             self::chapteredTitle(),
             QualityTier::p360(),
-            'scale=640:360:flags=fast_bilinear',
+            'scale=640:360:flags=bicubic',
             '/output',
             633,
             audioFilters: 'aformat=channel_layouts=stereo',
@@ -178,7 +178,7 @@ final class VideoSourceInputTest extends TestCase
         self::assertSame([$clause, $clause], self::openings($arguments, $clause));
         self::assertNotContains('-ss', $arguments);
         self::assertNotContains('-itsoffset', $arguments);
-        self::assertSame(['trim=start=147.850000,setpts=PTS-147.850000/TB,scale=640:360:flags=fast_bilinear'], self::values($arguments, '-vf'));
+        self::assertSame(['trim=start=147.850000,setpts=PTS-147.850000/TB,scale=640:360:flags=bicubic'], self::values($arguments, '-vf'));
         self::assertSame(
             ['atrim=start=147.850000,asetpts=PTS-147.850000/TB,aformat=channel_layouts=stereo,aresample=first_pts=0,apad=packet_size=1024'],
             self::values($arguments, '-af'),
@@ -209,13 +209,13 @@ final class VideoSourceInputTest extends TestCase
 
     public function testADvdTitleFromItsStartOpensWithoutAnEntryChapterOrLead(): void
     {
-        $arguments = $this->encoder()->buildStreamArgs(self::chapteredTitle(), QualityTier::p360(), 'scale=640:360:flags=fast_bilinear', '/output', 0);
+        $arguments = $this->encoder()->buildStreamArgs(self::chapteredTitle(), QualityTier::p360(), 'scale=640:360:flags=bicubic', '/output', 0);
         $clause = self::dvdClause(1, 1, self::DVD_IMAGE);
 
         self::assertSame([$clause, $clause], self::openings($arguments, $clause));
         self::assertNotContains('-itsoffset', $arguments);
         self::assertNotContains('-ss', $arguments);
-        self::assertSame(['scale=640:360:flags=fast_bilinear'], self::values($arguments, '-vf'));
+        self::assertSame(['scale=640:360:flags=bicubic'], self::values($arguments, '-vf'));
         self::assertStringStartsWith('aresample=first_pts=0', self::values($arguments, '-af')[0]);
     }
 
@@ -593,8 +593,8 @@ final class VideoSourceInputTest extends TestCase
     /** @return iterable<string, array{string, string, ?string}> */
     public static function encoders(): iterable
     {
-        yield 'libx265' => ['libx265', 'scale=640:360:flags=fast_bilinear', null];
-        yield 'libx264' => ['libx264', 'scale=640:360:flags=fast_bilinear', null];
+        yield 'libx265' => ['libx265', 'scale=640:360:flags=bicubic', null];
+        yield 'libx264' => ['libx264', 'scale=640:360:flags=bicubic', null];
         yield 'NVENC' => ['h264_nvenc', 'scale_cuda=640:360', null];
         yield 'VAAPI' => ['h264_vaapi', 'scale_vaapi=640:360', 'setsar=r=sar:max=10000'];
         yield 'QSV' => ['h264_qsv', 'scale_qsv=640:360', null];

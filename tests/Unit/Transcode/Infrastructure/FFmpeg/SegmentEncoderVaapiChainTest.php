@@ -106,7 +106,7 @@ final class SegmentEncoderVaapiChainTest extends TestCase
     public function testSoftwareAndOtherHardwareChainsAreUnchanged(): void
     {
         $software = $this->encoder(EncoderProfile::software('libx264'));
-        self::assertSame('scale=1280:720:flags=fast_bilinear', $software->buildVideoFilters(self::probe(720, 480), QualityTier::p720()));
+        self::assertSame('scale=1280:720:flags=bicubic', $software->buildVideoFilters(self::probe(720, 480), QualityTier::p720()));
         self::assertSame('', $software->buildVideoFilters(self::probe(720, 480), QualityTier::source(720, 480)));
         $nvenc = $this->encoder(EncoderProfile::fromEncoderName('hevc_nvenc'));
         self::assertSame('scale_cuda=1280:720', $nvenc->buildVideoFilters(self::probe(720, 480), QualityTier::p720()));
