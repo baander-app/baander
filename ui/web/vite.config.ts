@@ -5,6 +5,9 @@ import symfonyPlugin from 'vite-plugin-symfony';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import { brotliCompress, constants, gzip } from 'node:zlib';
 
 const WORKER_SRC = resolve(import.meta.dirname, 'src/features/player/services/auth-stream-worker.ts');
 const WORKER_DEST = resolve(import.meta.dirname, '../../public/auth-stream-worker.js');
@@ -47,6 +50,38 @@ function copyServiceWorker(): import('vite').Plugin {
   };
 }
 
+const COMPRESSIBLE = /^assets\/.+\.(?:js|css|svg|json|wasm)$/;
+/** Below this size a compressed copy saves less than the packet it travels in. */
+const SMALLEST_COMPRESSED_BYTES = 1024;
+
+/**
+ * Writes a Brotli and a gzip copy beside each compressible asset. The web server sends the copy the
+ * browser accepts, so no request pays for the compression and every gateway passes it through.
+ */
+function storeCompressedAssets(): import('vite').Plugin {
+  const brotli = promisify(brotliCompress);
+  const gzipped = promisify(gzip);
+
+  return {
+    name: 'store-compressed-assets',
+    apply: 'build',
+    async writeBundle({ dir }, bundle) {
+      if (!dir) return;
+      await Promise.all(Object.values(bundle)
+        .filter(file => COMPRESSIBLE.test(file.fileName))
+        .map(file => ({ path: resolve(dir, file.fileName), content: Buffer.from(file.type === 'chunk' ? file.code : file.source) }))
+        .filter(({ content }) => content.length >= SMALLEST_COMPRESSED_BYTES)
+        .flatMap(({ path, content }) => [
+          brotli(content, { params: {
+            [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+            [constants.BROTLI_PARAM_SIZE_HINT]: content.length,
+          } }).then(compressed => writeFile(`${path}.br`, compressed)),
+          gzipped(content, { level: constants.Z_BEST_COMPRESSION }).then(compressed => writeFile(`${path}.gz`, compressed)),
+        ]));
+    },
+  };
+}
+
 export default defineConfig({
   base: '/',
   plugins: [react(),
@@ -55,6 +90,7 @@ export default defineConfig({
       originOverride: devOrigin?.origin,
     }),
     copyServiceWorker(),
+    storeCompressedAssets(),
   ],
   resolve: {
     alias: {

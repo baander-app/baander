@@ -10,6 +10,7 @@ use Swoole\Http\Request;
 use Swoole\Http\Response;
 use SwooleBundle\SwooleBundle\Server\HttpServerConfiguration;
 use SwooleBundle\SwooleBundle\Server\Runtime\Bootable;
+use Symfony\Component\HttpFoundation\AcceptHeader;
 
 /**
  * Advanced static files server simplifies serving static content directly by swoole server.
@@ -26,6 +27,9 @@ final class AdvancedStaticFilesServer implements RequestHandler, Bootable
     private const string FINGERPRINTED_DIRECTORY = 'assets';
 
     private const string IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+    /** The encodings the web build stores beside a fingerprinted file, the smallest first, by their suffix. */
+    private const array STORED_ENCODINGS = ['.br' => 'br', '.gz' => 'gzip'];
 
     /**
      * Default static file extensions supported.
@@ -97,11 +101,6 @@ final class AdvancedStaticFilesServer implements RequestHandler, Bootable
         'zip' => 'application/zip',
     ];
 
-    /**
-     * @var array<string,string>
-     */
-    private array $cachedMimeTypes = [];
-
     private string $publicDir;
 
     /**
@@ -152,15 +151,16 @@ final class AdvancedStaticFilesServer implements RequestHandler, Bootable
                 && str_starts_with($resolved, $root)
                 && self::isAsset($uri)
                 && self::isAsset(substr($resolved, strlen($root)))
-                && (isset($this->cachedMimeTypes[$path]) || $this->checkPath($path))) {
-                $response->header('Content-Type', $this->cachedMimeTypes[$path]);
+                && is_file($resolved)) {
+                $response->header('Content-Type', $this->mimeType($resolved));
                 // Static files bypass the kernel's response listeners, so they set these here.
                 $response->header('X-Content-Type-Options', 'nosniff');
                 $response->header('X-Frame-Options', 'DENY');
                 if (str_starts_with($resolved, $root . self::FINGERPRINTED_DIRECTORY . DIRECTORY_SEPARATOR)) {
                     $response->header('Cache-Control', self::IMMUTABLE_CACHE_CONTROL);
+                    $resolved = self::storedVariant($resolved, $request, $response);
                 }
-                $response->sendfile($path);
+                $response->sendfile($resolved);
 
                 return;
             }
@@ -183,25 +183,42 @@ final class AdvancedStaticFilesServer implements RequestHandler, Bootable
             && pathinfo($path, PATHINFO_EXTENSION) |> strtolower(...) !== 'php';
     }
 
-    private function checkPath(string $path): bool
+    /**
+     * The smallest stored variant of the file that the client accepts, or the file itself. The name of
+     * a fingerprinted file changes with its content, so a variant beside it is never out of date.
+     */
+    private static function storedVariant(string $file, Request $request, Response $response): string
     {
-        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $stored = array_filter(
+            self::STORED_ENCODINGS,
+            static fn(string $suffix): bool => realpath($file . $suffix) === $file . $suffix,
+            ARRAY_FILTER_USE_KEY,
+        );
+        if ($stored === []) {
+            return $file;
+        }
+
+        $response->header('Vary', 'Accept-Encoding');
+        $accepted = AcceptHeader::fromString($request->header['accept-encoding'] ?? '');
+        $suffix = array_find_key($stored, static fn(string $encoding): bool => ($accepted->get($encoding)?->getQuality() ?? 0.0) > 0.0);
+        if ($suffix === null) {
+            return $file;
+        }
+
+        $response->header('Content-Encoding', $stored[$suffix]);
+
+        return $file . $suffix;
+    }
+
+    private function mimeType(string $file): string
+    {
+        $extension = pathinfo($file, PATHINFO_EXTENSION);
 
         // eg. "file.js.map"
         if ($extension === 'map') {
-            $extension = pathinfo(pathinfo($path, PATHINFO_FILENAME), PATHINFO_EXTENSION);
+            $extension = pathinfo(pathinfo($file, PATHINFO_FILENAME), PATHINFO_EXTENSION);
         }
 
-        if (!file_exists($path) || is_dir($path)) {
-            return false;
-        }
-
-        if (!isset($this->fileExtensionMimeTypeMap[$extension])) {
-            $extension = '*';
-        }
-
-        $this->cachedMimeTypes[$path] = $this->fileExtensionMimeTypeMap[$extension];
-
-        return true;
+        return $this->fileExtensionMimeTypeMap[$extension] ?? $this->fileExtensionMimeTypeMap['*'];
     }
 }

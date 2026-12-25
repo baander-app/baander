@@ -7132,10 +7132,10 @@
             "recommended_disposition": "adopt",
             "rationale": "Port containment check; characterize traversal/symlink swap and cached-path escape behavior against static server contract.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "0ffc19d891d6e0fdab9c84bf7b12c7f9427a977a740d4e8c937e6917fead7113",
+            "current_local_sha256": "610eac9ff0879d0c1a130c93792d1368fe97ce9393c70fda53526c0d0859b24b",
             "current_source_presence": "present",
             "final_disposition": "adopted-adapted",
-            "final_reason": "Enforces resolved-path containment beneath publicDir, including cached MIME paths. Locally adds Cache-Control: public, max-age=31536000, immutable to files resolved beneath publicDir/assets, which holds only content-hashed build output. Locally sends X-Content-Type-Options: nosniff and X-Frame-Options: DENY with every static file it serves, because these responses bypass the kernel's response listeners. Locally passes to the decorated handler, on both the requested and the resolved path, any path with a dot-prefixed segment other than .well-known and any .php file, so the front controller's source, build metadata such as .vite/manifest.json and dotfiles are never served as static files.",
+            "final_reason": "Enforces resolved-path containment beneath publicDir. Locally adds Cache-Control: public, max-age=31536000, immutable to files resolved beneath publicDir/assets, which holds only content-hashed build output. Locally sends X-Content-Type-Options: nosniff and X-Frame-Options: DENY with every static file it serves, because these responses bypass the kernel's response listeners. Locally passes to the decorated handler, on both the requested and the resolved path, any path with a dot-prefixed segment other than .well-known and any .php file, so the front controller's source, build metadata such as .vite/manifest.json and dotfiles are never served as static files. Locally sends the Brotli or gzip copy stored beside a file of publicDir/assets when the client accepts it, with Vary: Accept-Encoding, and determines the content type per request instead of caching it by requested path, because every spelling of a path with repeated slashes added an entry.",
             "source_review_status": "recorded",
             "runtime_qualification": {
                 "status": "pending-authoritative-gates",
