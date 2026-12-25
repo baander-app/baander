@@ -54,6 +54,7 @@ final class Cli
             'automatic' => false,
             'retry' => false,
             'delete-data' => false,
+            'workers-removed' => false,
             'follow' => false,
             'service' => 'app',
             'user' => null,
@@ -83,7 +84,8 @@ final class Cli
         $options['command'] = $command;
         $flags = match ($command) {
             'host-setup' => ['install-trust', 'inspect'], 'status' => ['json'],
-            'update' => ['automatic', 'retry'], 'logs' => ['follow'], 'reset' => ['delete-data'], default => [],
+            'up', 'down', 'recover' => ['workers-removed'], 'update' => ['automatic', 'retry', 'workers-removed'],
+            'logs' => ['follow'], 'reset' => ['delete-data'], default => [],
         };
         $values = match ($command) {
             'host-setup' => ['share-path'],
@@ -121,6 +123,9 @@ final class Cli
         }
         if (!in_array($options['service'], ['app', 'nginx', 'postgres', 'redis', 'vite'], true)) {
             throw new \InvalidArgumentException('Unknown development service: ' . $options['service']);
+        }
+        if ($options['automatic'] && $options['workers-removed']) {
+            throw new \InvalidArgumentException('An automatic update cannot state that containers were removed.');
         }
         if ($options['command-env'] !== null && $options['shell-command-env'] !== null) {
             throw new \InvalidArgumentException('Choose --command-env or --shell-command-env.');
@@ -471,7 +476,7 @@ final class Cli
                 }
                 $instance = self::configure($store, $runner, $root, $repository, $options, $environment, $configuration, $local);
                 self::enableSupervisor($store, $runner, $instance);
-                new Updater($store, $runner, $configuration, $environment)->update($instance['id'], retry: true);
+                new Updater($store, $runner, $configuration, $environment)->update($instance['id'], retry: true, workersRemoved: $options['workers-removed']);
                 $url = self::readyUrl($store->load($instance['id']));
                 echo 'Ready: ', $url, "\n";
                 return 0;
@@ -499,7 +504,7 @@ final class Cli
                 if ($instance['kind'] === 'persistent') {
                     new Supervisor($store, $runner)->disable();
                 }
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->down($instance['id']);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->down($instance['id'], $options['workers-removed']);
                 return 0;
             }
             if ($command === 'remove') {
@@ -521,11 +526,11 @@ final class Cli
                 return 0;
             }
             if ($command === 'update') {
-                new Updater($store, $runner, $configuration, $environment)->update($instance['id'], retry: $options['retry']);
+                new Updater($store, $runner, $configuration, $environment)->update($instance['id'], retry: $options['retry'] || $options['workers-removed'], workersRemoved: $options['workers-removed']);
                 return 0;
             }
             if ($command === 'recover') {
-                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->recover($instance['id']);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->recover($instance['id'], $options['workers-removed']);
                 return 0;
             }
             if ($command === 'restart') {

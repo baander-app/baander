@@ -34,7 +34,7 @@ final class DeploymentOperatorEntrypointTest extends TestCase
         self::assertSame(0, $exit);
         self::assertSame('', $stderr);
         self::assertSame(
-            "Usage: php bin/worker-deployment.php <create|reconcile-create|start|status|readiness|recover> /absolute/manifest.json /absolute/credentials.json\n"
+            "Usage: php bin/worker-deployment.php <create|reconcile-create|start|status|readiness|recover|recover-removed> /absolute/manifest.json /absolute/credentials.json\n"
             . "Use an external deadline. Unconfirmed create/start must be reconciled, never retried automatically.\n",
             $stdout,
         );
@@ -73,6 +73,7 @@ final class DeploymentOperatorEntrypointTest extends TestCase
         $manifest = $this->write('manifest.json', json_encode(self::manifest(), JSON_THROW_ON_ERROR));
         $this->assertInvalid(['status', $manifest, $this->directory . '/missing-' . self::SECRET], 'status');
         $this->assertInvalid(['recover', $manifest, 'relative-' . self::SECRET], 'recover');
+        $this->assertInvalid(['recover-removed', $manifest, 'relative-' . self::SECRET], 'recover-removed');
         $credentials = $this->write('credentials.json', '{"controllerDatabaseUrl":"' . self::SECRET . '",');
         $this->assertInvalid(['start', $manifest, $credentials], 'start');
         chmod($credentials, 0644);

@@ -23,6 +23,9 @@ use Baander\Process\Execution\ProcessSpec;
 
 class InstanceBootstrap
 {
+    /** Names the container that sets up a fresh database, in the directory of its instance. */
+    public const string SETUP_RECEIPT = 'initialize-resources.json';
+
     private readonly CapturedConnections $connections;
 
     public function __construct(
@@ -620,7 +623,7 @@ CODE;
             ]);
             DisposableContainer::run(
                 $docker,
-                $this->store->directory($instance['id']) . '/initialize-resources.json',
+                $this->store->directory($instance['id']) . '/' . self::SETUP_RECEIPT,
                 $application['arguments'],
                 $this->connections->environment(),
                 $release['effective']['budgets']['cleanup'] ?? 120.0,

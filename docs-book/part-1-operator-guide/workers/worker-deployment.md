@@ -327,9 +327,11 @@ timeout --kill-after=5s 60s php bin/worker-deployment.php status /etc/baander/wo
 timeout --kill-after=5s 60s php bin/worker-deployment.php readiness /etc/baander/worker-manifest.json /etc/baander/worker-credentials.json
 ```
 
-The host actions are `create`, `reconcile-create`, `start`, `status`, `readiness`
-and `recover`. Follow [Stop, replace or recover workers](background-work.md#stop-replace-or-recover-workers)
-for uncertain outcomes and replacement; timeout or interruption does not cancel
+The host actions are `create`, `reconcile-create`, `start`, `status`, `readiness`,
+`recover` and `recover-removed`. Follow [Stop, replace or recover workers](background-work.md#stop-replace-or-recover-workers)
+for uncertain outcomes and replacement, and
+[Workers removed outside Baander](background-work.md#workers-removed-outside-baander)
+for `recover-removed`; timeout or interruption does not cancel
 a Docker operation already submitted. Keep the exact admitted manifest and
 credentials for reconciliation.
 

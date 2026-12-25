@@ -187,7 +187,10 @@ controller start and replaces the deployment; the database and media volumes sta
 `docker compose down -v` also removes the `${BAANDER_NAME}-install-state` volume
 and would lose the generated secrets; back up that volume with your database before
 deleting or moving it. The data volumes live in the deployment project `baander`
-and remain when the launcher stops.
+and remain when the launcher stops. If `docker system prune` removed the stopped worker
+containers, the controller cannot confirm that they ended, and its log names the flag
+`--workers-removed`; see
+[Workers removed outside Baander](../workers/background-work.md#workers-removed-outside-baander).
 
 The rest of this page is the source-checkout installation through the deployment
 preset, which builds its images locally; use it when you build images yourself or

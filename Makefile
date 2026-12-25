@@ -20,7 +20,7 @@ dev-up: ## Start or resume baander.test and enable automatic master updates
 	@$(DEV_ENVIRONMENT) up --instance persistent $(DEV_MEDIA) $(OPTIONS)
 
 dev-down: ## Disable automatic updates and stop baander.test, retaining data
-	@$(DEV_ENVIRONMENT) down --instance persistent
+	@$(DEV_ENVIRONMENT) down --instance persistent $(OPTIONS)
 
 dev-reset: ## Delete the data of baander.test after OPTIONS=--delete-data; dev-up then starts it empty
 	@$(DEV_ENVIRONMENT) reset --instance persistent $(OPTIONS)
@@ -32,13 +32,13 @@ dev-update: ## Check remote master now; OPTIONS=--retry retries a failed build
 	@$(DEV_ENVIRONMENT) update --instance persistent $(OPTIONS)
 
 dev-recover: ## Reconcile a blocked attempt after database history has been checked
-	@$(DEV_ENVIRONMENT) recover --instance persistent
+	@$(DEV_ENVIRONMENT) recover --instance persistent $(OPTIONS)
 
 preview-up: ## Start this worktree's preview and refresh its worker snapshot
 	@$(DEV_ENVIRONMENT) up $(DEV_MEDIA) $(OPTIONS)
 
 preview-down: ## Stop this worktree's preview, retaining its data
-	@$(DEV_ENVIRONMENT) down
+	@$(DEV_ENVIRONMENT) down $(OPTIONS)
 
 preview-remove: ## Remove this worktree's preview and its data
 	@$(DEV_ENVIRONMENT) remove

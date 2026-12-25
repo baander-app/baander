@@ -445,6 +445,14 @@ final class DevelopmentCliTest extends TestCase
         Cli::readyUrl(['phase' => 'stopped', 'readiness' => null, 'hostname' => 'dev.baander.app']);
     }
 
+    public function testOnlyAnExplicitFlagStatesThatWorkerContainersWereRemoved(): void
+    {
+        foreach (['up', 'down', 'update', 'recover'] as $command) {
+            self::assertFalse(Cli::parse([$command])['workers-removed'], $command);
+            self::assertTrue(Cli::parse([$command, '--workers-removed'])['workers-removed'], $command);
+        }
+    }
+
     public function testUnknownOptionsAndInvalidChoicesAreRejected(): void
     {
         foreach ([
@@ -452,6 +460,8 @@ final class DevelopmentCliTest extends TestCase
             [['exec', '--service', 'invalid'], 'service'],
             [['status', '--unknown'], 'Unknown'],
             [['exec', '--command-env', 'A', '--shell-command-env', 'B'], 'Choose'],
+            [['reset', '--workers-removed'], 'Unknown'],
+            [['update', '--automatic', '--workers-removed'], 'automatic update cannot state'],
         ] as [$arguments, $diagnostic]) {
             try {
                 Cli::parse($arguments);

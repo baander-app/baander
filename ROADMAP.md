@@ -830,15 +830,6 @@ stays open for its hardware checks. Open:
   images: on 2026-11-13 an old `DeploymentProfile` argument order wedged the instance
   before migrations. A controller generation that updates with `master`, or versioned
   profile requests refused with a reason, is needed.
-- **Pruned worker containers.** `make dev-recover` cannot retire a worker boot whose two
-  containers left the daemon before their retirement was recorded, as after a
-  `docker system prune --all` while an activation stops the workers: the worker operator
-  verifies a container's isolation first, and Docker no longer knows the container. The
-  same check stops `make preview-remove`, although it deletes the database that holds the
-  records. On 2026-12-23 the owner approved adding the two retirement records by hand for
-  `baander.test`, and recovery then finished; a preview needed the same records before it
-  could be removed. A supported way, for example a command that confirms the daemon and
-  the absent container IDs and asks before it records them, is missing.
 - **Gateway.** The restore after an interrupted network recreate is covered against
   the fake daemon only. The shared gateway reaches Docker through the calling
   instance's target, not verified end to end. The persistent instance's gateway record

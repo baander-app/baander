@@ -287,3 +287,53 @@ unconfirmed result:
 Timeout does not cancel work already submitted to Docker. Do not release a native
 slot, delete deployment records or assume that a missing controller reply means
 nothing started. Resolve ownership through the controller before replacement.
+
+### Workers removed outside Baander
+
+Worker containers have no Docker restart policy, so after a host restart they stay
+stopped, and `docker system prune` or `docker rm` can then delete them. `recover`
+cannot retire such a boot: it reads a container's isolation settings before it accepts
+that the container has stopped, and Docker no longer has them. The stop or start fails
+with a message that names the boot and the flag `--workers-removed`.
+
+With that flag you state that the containers were removed. The operator action
+`recover-removed` then checks three conditions, and refuses without changing the
+registration when one does not hold:
+
+- The Docker daemon is the one the boot was registered on.
+- The daemon lists no container with the boot's labels and none with its registered IDs.
+- The boot's lease has expired. A running supervisor renews its lease, which lasts 30
+  seconds, so a refusal for this reason means that a supervisor may still run, or that
+  one stopped less than 30 seconds ago.
+
+It then requests the retirement, which refuses every later registration and start of the
+boot's containers, and checks the containers once more before it retires the boot. A
+creation that was interrupted before it registered a container is cancelled in the same
+step. If that creation did leave one of the two containers behind, the boot never started:
+delete the container with `docker rm`, then use the flag.
+
+For an installation that uses `scripts/deploy-preset.php`, run:
+
+```bash
+php scripts/deploy-preset.php stop --state /srv/baander/preset-state --workers-removed
+```
+
+`docker system prune --all` also deletes the operator image. `deploy-preset.php pull`
+fetches a published one again. After you built new images, use the flag with `start`
+instead, which retires the old boot through the operator image of the new configuration:
+
+```bash
+php scripts/deploy-preset.php start --state /srv/baander/preset-state --config /srv/baander/preset.json --workers-removed
+```
+
+For an installation from the turnkey Compose file, stop the controller first, because it
+keeps retrying its own start. Run these commands from the Compose file's directory:
+
+```bash
+docker compose stop controller
+docker compose run --rm controller stop --workers-removed
+docker compose up -d --wait
+```
+
+Each `stop` starts PostgreSQL and the pooler when those containers are gone too, retires
+the boot and stops the remaining services. The named data volumes stay.

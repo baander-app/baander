@@ -49,6 +49,29 @@ final class DoctrineDeploymentRetirement
         });
     }
 
+    /**
+     * Cancels a claimed creation that registered no container. The committed retirement request
+     * is what makes it safe: it refuses the unit's registration and start from then on.
+     */
+    public function withdrawCreation(string $namespace, string $bootId, DeploymentUnit $unit): bool
+    {
+        DeploymentLease::validateIdentity($namespace, $bootId);
+        return $this->operation(function () use ($namespace, $bootId, $unit): bool {
+            DeploymentNamespaceLock::acquire($this->connection, $namespace);
+            return $this->connection->executeStatement(<<<'SQL'
+                UPDATE worker_deployment_creations c SET claimed_at = NULL, cancelled_at = clock_timestamp()
+                FROM worker_deployment_boots b
+                WHERE c.namespace = :namespace AND c.boot_id = :boot AND c.unit = :unit AND c.claimed_at IS NOT NULL
+                    AND b.namespace = c.namespace AND b.boot_id = c.boot_id
+                    AND b.retirement_requested_at IS NOT NULL AND b.retired_at IS NULL
+                    AND NOT EXISTS (
+                        SELECT 1 FROM worker_deployment_containers i
+                        WHERE i.namespace = c.namespace AND i.boot_id = c.boot_id AND i.unit = c.unit
+                    )
+                SQL, ['namespace' => $namespace, 'boot' => $bootId, 'unit' => $unit->value]) === 1;
+        });
+    }
+
     /** Call after trusted isolation verification of the exact reserved immutable binding. */
     public function beginUnitRetirement(DeploymentContainer $binding): bool
     {

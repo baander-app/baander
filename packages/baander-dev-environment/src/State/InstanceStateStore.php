@@ -166,20 +166,16 @@ final class InstanceStateStore
      * its directory.
      *
      * @param array<string,string> $environment
+     * @param bool $workers whether the receipts of the worker boots are settled too, which removes their volumes
      */
-    public function recoverReceipts(string $instanceId, array $environment, float $seconds): void
+    public function recoverReceipts(string $instanceId, array $environment, float $seconds, bool $workers = true): void
     {
-        $deadline = hrtime(true) / 1e9 + $seconds;
-        foreach (self::receipts($this->directory($instanceId)) as $receipt) {
-            $remaining = $deadline - hrtime(true) / 1e9;
-            if ($remaining <= 0) {
-                throw new WorkflowError('Resource recovery used its time budget; a receipt remains: ' . $receipt);
-            }
-            $report = ResourceLedger::recover($receipt, $environment, $remaining);
-            if (!$report->successful()) {
-                throw new WorkflowError($report->message());
-            }
+        $directory = $this->directory($instanceId);
+        $receipts = self::receipts($directory);
+        if (!$workers) {
+            $receipts = array_filter($receipts, static fn(string $receipt): bool => !str_starts_with($receipt, $directory . '/workers/')) |> array_values(...);
         }
+        $this->guard(static fn() => ResourceLedger::recoverInterrupted($receipts, $environment, $seconds));
     }
 
     /** Deletes everything saved for an instance, so it no longer resolves for any command. */
@@ -196,12 +192,7 @@ final class InstanceStateStore
         $this->guard(fn() => self::delete($directory));
     }
 
-    /**
-     * A receipt is recognized by the document the resource ledger writes, whatever its file
-     * is named, because each workflow names its own receipts.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private static function receipts(string $directory): array
     {
         if (!is_dir($directory) || is_link($directory)) {
@@ -209,13 +200,11 @@ final class InstanceStateStore
         }
         $receipts = [];
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+        // A worker boot or a checkpoint keeps its receipts in its own directory. Deeper are only
+        // the source trees of the builds, with millions of files in a long-lived instance.
+        $files->setMaxDepth(2);
         foreach ($files as $file) {
-            if ($file->isLink() || !$file->isFile() || $file->getExtension() !== 'json') {
-                continue;
-            }
-            $document = json_decode((string) @file_get_contents($file->getPathname()), true);
-            if (is_array($document) && ($document['version'] ?? null) === 1 && is_string($document['token'] ?? null)
-                && preg_match('/^[a-f0-9]{32}$/D', $document['token']) === 1 && is_array($document['resources'] ?? null)) {
+            if ($file->getExtension() === 'json' && ResourceLedger::isReceipt($file->getPathname())) {
                 $receipts[] = $file->getPathname();
             }
         }

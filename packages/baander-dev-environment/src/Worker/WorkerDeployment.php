@@ -218,6 +218,46 @@ class WorkerDeployment
     }
 
     /**
+     * Fails before anything is changed when the caller states that the containers of the recorded
+     * boot were removed and the daemon still has one.
+     *
+     * @param array<string,mixed> $instance
+     */
+    public function assertRemoved(array $instance): void
+    {
+        $this->guard(fn() => $this->lifecycle($instance)->assertRemoved(InstanceWorkerStateStore::hydrate($instance)));
+    }
+
+    /**
+     * Retires a boot whose containers were removed outside Baander, through this operator image.
+     *
+     * @param array<string,mixed> $instance
+     */
+    public function retireRemoved(array &$instance, string $operatorImage): void
+    {
+        if (empty($instance['workers'])) {
+            return;
+        }
+        $this->mutate($instance, static fn(Lifecycle $lifecycle, array &$record) => $lifecycle->retireRemoved($record, $operatorImage));
+    }
+
+    /**
+     * For an instance whose database is about to be deleted: a boot without containers has
+     * nothing left to stop, and its registration goes with the database.
+     *
+     * @param array<string,mixed> $instance
+     */
+    public function discard(array &$instance): void
+    {
+        if (empty($instance['workers'])) {
+            return;
+        }
+        $this->mutate($instance, static fn(Lifecycle $lifecycle, array &$record) => $lifecycle->operatorLost($record)
+            ? $lifecycle->retireWithoutOperator($record)
+            : $lifecycle->discard($record));
+    }
+
+    /**
      * Fails before anything is changed when the recorded boot's operator image left the daemon
      * while containers of the boot still exist.
      *

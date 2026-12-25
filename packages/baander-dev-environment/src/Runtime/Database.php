@@ -22,6 +22,9 @@ use Baander\Process\Execution\ExecutionContext;
 
 class Database
 {
+    /** Names the container that migrates the database, in the directory of its instance. */
+    public const string MIGRATION_RECEIPT = 'migration-resources.json';
+
     public const string CATALOG_SQL = <<<'SQL'
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '15s';
@@ -538,7 +541,7 @@ SQL;
             ]);
             DisposableContainer::run(
                 $docker,
-                $this->store->directory($instance['id']) . '/migration-resources.json',
+                $this->store->directory($instance['id']) . '/' . self::MIGRATION_RECEIPT,
                 $container['arguments'],
                 $this->connections->environment(),
                 $release['effective']['budgets']['cleanup'],

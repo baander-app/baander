@@ -219,6 +219,87 @@ final class ResourceLedger
         return $result;
     }
 
+    /** The lock a run holds from before it writes its receipt until it removed it. */
+    public static function operationLock(string $receipt): string
+    {
+        return $receipt . '.operation.lock';
+    }
+
+    /** Whether the file is the document a ledger writes. Each workflow names its own receipts. */
+    public static function isReceipt(string $path): bool
+    {
+        if (!is_file($path) || is_link($path)) {
+            return false;
+        }
+        $document = json_decode((string) @file_get_contents($path), true);
+        return is_array($document) && ($document['version'] ?? null) === 1 && is_string($document['token'] ?? null)
+            && preg_match('/^[a-f0-9]{32}$/D', $document['token']) === 1 && is_array($document['resources'] ?? null);
+    }
+
+    /**
+     * The receipts directly in a directory, without those of its subdirectories.
+     *
+     * @return list<string>
+     */
+    public static function receipts(string $directory, string $prefix = ''): array
+    {
+        $names = is_dir($directory) ? scandir($directory) ?: [] : [];
+        $paths = array_map(
+            static fn(string $name): string => $directory . '/' . $name,
+            array_filter($names, static fn(string $name): bool => str_starts_with($name, $prefix) && str_ends_with($name, '.json')),
+        );
+        return array_filter($paths, self::isReceipt(...)) |> array_values(...);
+    }
+
+    /**
+     * The containers a receipt names that Docker still runs. A container outlives its launcher
+     * when only the launcher was killed.
+     *
+     * @phpstan-impure
+     * @return list<string>
+     */
+    public function running(): array
+    {
+        if (!file_exists($this->receipt) && !is_link($this->receipt)) {
+            return [];
+        }
+        $containers = array_filter($this->state()['resources'], static fn(array $resource): bool => $resource['kind'] === ResourceKind::Container->value);
+        return array_filter(
+            array_column($containers, 'name'),
+            fn(string $name): bool => (self::inspect($this->docker, ResourceKind::Container->value, $name)['State']['Running'] ?? false) === true,
+        ) |> array_values(...);
+    }
+
+    /**
+     * Cleans up after runs that ended before their own cleanup, as when the host lost power:
+     * removes the resources each receipt still names, running containers included, then the
+     * receipt. A run holds its receipt's operation lock, so one whose lock is taken still has a
+     * living launcher and is refused.
+     *
+     * @param list<string> $receipts
+     * @param array<string,string> $environment
+     */
+    public static function recoverInterrupted(array $receipts, array $environment, float $seconds): void
+    {
+        $deadline = hrtime(true) / 1e9 + $seconds;
+        foreach ($receipts as $receipt) {
+            $remaining = $deadline - hrtime(true) / 1e9;
+            if ($remaining <= 0) {
+                throw new \RuntimeException('Resource recovery used its time budget; a receipt remains: ' . $receipt);
+            }
+            $operation = FileLock::tryAcquire(self::operationLock($receipt))
+                ?? throw new \RuntimeException('The run that owns this receipt has not ended; try again when it has: ' . $receipt);
+            try {
+                $report = self::recover($receipt, $environment, $remaining);
+            } finally {
+                $operation->release();
+            }
+            if (!$report->successful()) {
+                throw new \RuntimeException($report->message());
+            }
+        }
+    }
+
     /** Recovery uses the captured target, independent of current invocation configuration.
      * @param array<string,string> $environment
      */

@@ -35,6 +35,7 @@ use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerReadinessArchive;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class DevelopmentWorkersTest extends DevDataTestCase
 {
@@ -227,6 +228,37 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         self::assertTrue($workers->operatorLost($this->store->load('persistent')));
         self::assertTrue(array_any($runner->calls, static fn(array $call): bool => in_array('label=app.baander.worker.boot-id=saved-boot', $call['arguments'], true)));
         self::assertFalse(array_any($runner->calls, static fn(array $call): bool => (bool) array_intersect(['create', 'run', 'start', 'rm', 'stop', 'kill'], $call['arguments'])));
+    }
+
+    public function testABootWhoseContainersWereRemovedRetiresThroughAnotherReleasesOperator(): void
+    {
+        $instance = $this->workerInstance();
+        $instance['workers']['phase'] = 'retirement_unconfirmed';
+        $calls = [];
+        $runner = $this->runner(static fn(array $arguments): string => in_array('info', $arguments, true) ? '{"ID":"daemon"}' : '');
+        $workers = $this->lifecycle(function (array $record, string $action) use (&$calls): array {
+            $calls[] = [$record['operator_image'], $action];
+            return $action === 'status' ? [...$this->unregisteredStatus(), 'retirement' => 'pending'] : ['state' => 'retired'];
+        }, $runner);
+        $workers->retireRemoved($instance, 'sha256:new-release');
+        self::assertSame([['sha256:new-release', 'status'], ['sha256:new-release', 'recover-removed']], $calls);
+        self::assertSame(['retired', 'sha256:saved'], [$this->store->load('persistent')['workers']['phase'], $instance['workers']['operator_image']]);
+    }
+
+    /**
+     * The registration goes with the database, so neither a present nor a lost operator is asked.
+     *
+     * @param list<string> $missingImages
+     */
+    #[TestWith([[]])]
+    #[TestWith([['sha256:saved']])]
+    public function testADiscardedBootWithoutContainersNeedsNoOperator(array $missingImages): void
+    {
+        $instance = $this->workerInstance();
+        $instance['workers']['phase'] = 'retirement_unconfirmed';
+        $runner = $this->runner(static fn(array $arguments): string => in_array('info', $arguments, true) ? '{"ID":"daemon"}' : '', $missingImages);
+        $this->lifecycle(static fn(): array => throw new WorkflowError('The operator was invoked.'), $runner)->discard($instance);
+        self::assertSame('retired', $this->store->load('persistent')['workers']['phase']);
     }
 
     public function testBootWhoseOperatorImageLeftTheDaemonIsRefusedWhileItsContainersExist(): void

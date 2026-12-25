@@ -17,8 +17,12 @@ try {
     if ($arguments === ['--healthcheck']) {
         exit($controller->healthy() ? 0 : 1);
     }
+    if ($arguments === ['stop', '--workers-removed']) {
+        $controller->report($controller->stop(workersRemoved: true));
+        exit(0);
+    }
     if ($arguments !== []) {
-        throw new InvalidArgumentException('Use compose-controller.php [--healthcheck].');
+        throw new InvalidArgumentException('Use compose-controller.php [--healthcheck | stop --workers-removed].');
     }
     exit($controller->serve());
 } catch (Throwable $error) {

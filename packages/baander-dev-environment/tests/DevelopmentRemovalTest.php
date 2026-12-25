@@ -10,6 +10,7 @@ use Baander\DevEnvironment\Runtime\ComposeRuntime;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\Tests\Support\RemovalDocker;
 use Baander\DevEnvironment\WorkflowError;
+use Baander\DevEnvironment\Worker\WorkerDeployment;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandFailure;
@@ -173,6 +174,19 @@ final class DevelopmentRemovalTest extends TestCase
             $this->callsStartingWith(['volume']),
             'Compose removed its declared volumes; the remaining IPC store went by its project prefix',
         );
+    }
+
+    public function testRemoveDiscardsTheWorkerBootWithItsDatabase(): void
+    {
+        $this->volumes([]);
+        $this->networks([]);
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->expects(self::never())->method('retire');
+        $workers->expects(self::once())->method('discard');
+        $updater = $this->updater();
+        $updater->workers = $workers;
+        $updater->remove(self::ID);
+        self::assertNull($this->store->load(self::ID));
     }
 
     /** @return iterable<string,array{string,bool}> */

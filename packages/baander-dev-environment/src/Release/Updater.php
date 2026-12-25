@@ -6,6 +6,7 @@ namespace Baander\DevEnvironment\Release;
 
 use Baander\Configuration\ApplicationLayout;
 use Baander\Configuration\ToolingConfiguration;
+use Baander\Containers\Resources\ResourceLedger;
 use Baander\DevEnvironment\Configuration\MediaMounts;
 use Baander\DevEnvironment\Host\CapturedConnections;
 use Baander\DevEnvironment\Host\Gateway;
@@ -100,7 +101,8 @@ class Updater
         $this->store->save($instance['id'], $instance);
     }
 
-    public function update(string $identity, bool $automatic = false, bool $retry = false): void
+    /** @param bool $workersRemoved the operator states that the containers of the old worker boot were removed outside Baander */
+    public function update(string $identity, bool $automatic = false, bool $retry = false, bool $workersRemoved = false): void
     {
         $observed = $this->store->load($identity);
         if (!empty($observed['media'])) {
@@ -179,6 +181,9 @@ class Updater
                     }
                 }
             }
+            // An attempt killed before it changed anything leaves the receipts of its helpers, and
+            // those refuse the same helpers of this one.
+            $this->store->recoverReceipts($identity, $this->connections->environment(), self::cleanupBudget($instance), workers: false);
             $previousPhase = $instance['phase'] ?? null;
             $wasReady = $previousPhase === 'ready' && !empty($instance['running_revision']) && !empty($instance['readiness']);
             $this->save($instance, [
@@ -222,7 +227,7 @@ class Updater
                 return;
             }
             try {
-                $this->activate($instance, $release);
+                $this->activate($instance, $release, $workersRemoved);
             } catch (\Throwable $error) {
                 $current = $this->required($identity);
                 if (($current['phase'] ?? null) === 'preflight') {
@@ -294,8 +299,9 @@ class Updater
 
     /** Saves $phase as the write-ahead record, then stops the writers.
      * @param array<string,mixed> $instance
+     * @param (\Closure(array<string,mixed>&): void)|null $retire retires the worker boot; through its operator when null
      */
-    public function freeze(array &$instance, bool $route = true, string $phase = 'quiescing'): void
+    public function freeze(array &$instance, bool $route = true, string $phase = 'quiescing', ?\Closure $retire = null): void
     {
         $this->save($instance, [
             'phase' => $phase,
@@ -310,7 +316,7 @@ class Updater
         $docker = $this->connections->client($instance['docker']);
         $docker->validateIdentity();
         $docker->compose($instance['project'], $instance['compose_file'], ['stop', '--timeout', '35', 'app', ...($instance['kind'] === 'preview' ? ['vite'] : [])], timeout: 90);
-        $this->workers->retire($instance);
+        ($retire ?? $this->workers->retire(...))($instance);
         $this->save($instance, ['writers_stopped' => true]);
     }
 
@@ -350,7 +356,7 @@ class Updater
     /** @param array<string,mixed> $instance
      * @param array<string,mixed> $release
      */
-    public function activate(array &$instance, array $release): void
+    public function activate(array &$instance, array $release, bool $workersRemoved = false): void
     {
         $contract = ReleaseContract::fromArray($release);
         $contract->validateInputs($instance);
@@ -380,7 +386,7 @@ class Updater
             $this->freezeAdoption($instance);
         } elseif ($previous) {
             // Workers that could not be retired later are refused before anything is started.
-            $this->workers->assertRetirable($instance);
+            $this->assertWorkersRetirable($instance, $workersRemoved);
             // The preflight runs from the previous release so the running service is untouched.
             // A previous release whose images left the daemon cannot run at all, so the
             // prepared release serves the preflight in its place.
@@ -388,8 +394,10 @@ class Updater
             $this->runtime->dependencies($instance);
             $this->gateway->start($instance);
             $catalog = $this->database->inspect($instance, $release);
-            $this->assertNoOrphanedWorkerRegistration($instance, $catalog);
-            $this->freeze($instance);
+            if (!$workersRemoved) {
+                $this->assertNoOrphanedWorkerRegistration($instance, $catalog);
+            }
+            $this->freeze($instance, retire: $this->retirement($release, $workersRemoved));
         } else {
             $instance = array_replace($instance, $this->runtime->write($instance, $release));
             $this->gateway->start($instance);
@@ -430,10 +438,39 @@ class Updater
     }
 
     /**
+     * How the worker boot retires: through its own operator, or, when its containers were removed
+     * outside Baander, through the operator of the given release. What removed the containers can
+     * have removed the database that operator writes to, so its services start first.
+     *
+     * @param array<string,mixed> $release
+     * @return (\Closure(array<string,mixed>&): void)|null
+     */
+    private function retirement(array $release, bool $workersRemoved): ?\Closure
+    {
+        return $workersRemoved ? function (array &$instance) use ($release): void {
+            $operator = $release['images']['operator_image']['resolvedId'];
+            if (!$this->connections->client($instance['docker'])->holdsImage($operator)) {
+                // Only a stop meets this: it has no other release. The next start's operator retires the registration.
+                $this->workers->retire($instance);
+                return;
+            }
+            $this->runtime->dependencies($instance);
+            $this->workers->retireRemoved($instance, $operator);
+        } : null;
+    }
+
+    /** @param array<string,mixed> $instance */
+    private function assertWorkersRetirable(array $instance, bool $workersRemoved): void
+    {
+        $workersRemoved ? $this->workers->assertRemoved($instance) : $this->workers->assertRetirable($instance);
+    }
+
+    /**
      * A worker boot whose operator image left the daemon retires without the operator, which
-     * leaves its registration in the database as it is. Only the operator retires that
-     * registration, and while it stands it denies the next boot, so the activation is refused
-     * before the instance is quiesced or its database migrated.
+     * leaves its registration in the database as it is. While that stands it denies the next
+     * boot, so the activation is refused before the instance is quiesced or its database migrated.
+     * The operator of the new release retires it when the caller states that the containers were
+     * removed.
      *
      * @param array<string,mixed> $instance
      * @param array<string,mixed> $catalog
@@ -445,11 +482,10 @@ class Updater
         }
         if (($this->database->sql($instance, self::WORKER_OWNERSHIP_SQL)['remaining'] ?? null) !== 0) {
             throw new WorkflowError(
-                'The database still registers worker boot ' . $instance['workers']['boot_id'] . ', which was never retired. Only its operator image ('
-                . $instance['workers']['operator_image'] . ') can retire that registration, and the Docker daemon no longer holds that image.'
-                . ' No container of the boot exists and the data is unchanged. New workers cannot start while the registration stands, so before this'
-                . ' instance can activate, either retire the registration by hand in its database or delete the instance\'s data with'
-                . ' reset --delete-data, which needs the owner\'s approval.',
+                'The database still registers worker boot ' . $instance['workers']['boot_id'] . ', which was never retired, and the Docker daemon no longer holds its operator image ('
+                . $instance['workers']['operator_image'] . '). No container of the boot exists and the data is unchanged. New workers cannot start while'
+                . ' the registration stands. If the containers were removed outside Baander, as docker system prune does, start the instance with'
+                . ' --workers-removed: the operator of the new release then retires the registration.',
             );
         }
     }
@@ -498,13 +534,15 @@ class Updater
         ]);
     }
 
-    public function down(string $identity): void
+    /** @param bool $workersRemoved the operator states that the containers of the worker boot were removed outside Baander */
+    public function down(string $identity, bool $workersRemoved = false): void
     {
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity, activation: false);
         $this->store->setEnabled($identity, false);
         $lock = $this->store->lock($identity);
         try {
-            $this->bringDown($this->store->load($identity));
+            $instance = $this->store->load($identity);
+            $this->bringDown($instance, $this->retirement($instance['release'] ?? $instance['prepared_release'] ?? [], $workersRemoved), $workersRemoved);
         } finally {
             $lock->release();
         }
@@ -547,7 +585,7 @@ class Updater
         try {
             $instance = $this->store->load($identity) ?? throw new WorkflowError('Development instance state disappeared; retain recovery artifacts.');
             $assertAllowed($identity, $instance);
-            $this->bringDown($instance);
+            $this->bringDown($instance, $this->workers->discard(...));
             $this->store->recoverReceipts($identity, $this->connections->environment(), self::cleanupBudget($instance));
             if (!empty($instance['compose_file'])) {
                 $this->runtime->down($instance, volumes: true);
@@ -600,22 +638,42 @@ class Updater
      * interrupted activation is saved as `blocked` instead and stays so.
      *
      * @param array<string,mixed>|null $instance
+     * @param (\Closure(array<string,mixed>&): void)|null $retire
      */
-    private function bringDown(?array $instance): void
+    private function bringDown(?array $instance, ?\Closure $retire = null, bool $workersRemoved = false): void
     {
         if ($instance === null || empty($instance['compose_file'])) {
             return;
         }
         ReleaseContract::validateGeneratedInputs($instance);
-        $this->workers->assertRetirable($instance);
+        $this->assertWorkersRetirable($instance, $workersRemoved);
         $blocked = in_array($instance['phase'] ?? null, self::INTERRUPTED_PHASES, true);
-        $this->freeze($instance, route: is_file($this->store->root . '/gateway/state.json'), phase: $blocked ? 'blocked' : 'stopping');
+        $this->freeze($instance, route: is_file($this->store->root . '/gateway/state.json'), phase: $blocked ? 'blocked' : 'stopping', retire: $retire);
         $this->runtime->down($instance);
         $this->gateway->remove($instance);
         $this->save($instance, ['phase' => $blocked ? 'blocked' : 'stopped', 'readiness' => null]);
     }
 
-    public function recover(string $identity): void
+    /**
+     * Refuses while a helper of the interrupted attempt still changes the database. It outlives a
+     * launcher that was killed, and removing it would abandon the change that recovery waits for.
+     *
+     * @param array<string,mixed> $instance
+     */
+    private function assertDatabaseSettled(array $instance): void
+    {
+        $docker = $this->connections->client($instance['docker']);
+        foreach ([Database::MIGRATION_RECEIPT, InstanceBootstrap::SETUP_RECEIPT] as $name) {
+            $receipt = $this->store->directory($instance['id']) . '/' . $name;
+            $running = new ResourceLedger($receipt, $docker, $this->connections->environment())->running();
+            if ($running !== []) {
+                throw new WorkflowError('The interrupted attempt still changes the database in container ' . implode(', ', $running) . '. Recover again when it has ended.');
+            }
+        }
+    }
+
+    /** @param bool $workersRemoved the operator states that the containers of the old worker boot were removed outside Baander */
+    public function recover(string $identity, bool $workersRemoved = false): void
     {
         new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity);
         $lock = $this->store->lock($identity);
@@ -628,13 +686,19 @@ class Updater
             $recovering = true;
             $release = $instance['prepared_release'];
             ReleaseContract::fromArray($release)->validateInputs($instance);
+            if ($workersRemoved) {
+                $this->workers->assertRemoved($instance);
+            }
+            $this->assertDatabaseSettled($instance);
+            // The worker lifecycle ends its own operators; its IPC receipt names a volume in use.
+            $this->store->recoverReceipts($identity, $this->connections->environment(), self::cleanupBudget($instance), workers: false);
             $adopting = !empty($instance['adoption']) && empty($instance['ownership_transferred']);
             if (!$adopting && empty($instance['database_mutation_started']) && !$this->resolves($instance, $release)) {
                 // The attempt left the database as it was, so a release prepared anew can replace
                 // one whose images left the daemon.
                 $release = $this->prepare($instance);
                 $this->save($instance, ['target_revision' => $release['revision'], 'prepared_release' => $release]);
-                $this->activate($instance, $release);
+                $this->activate($instance, $release, $workersRemoved);
                 return;
             }
             $instance['media'] = $release['effective']['media'];
@@ -674,11 +738,11 @@ class Updater
                 throw new WorkflowError('Database reconciliation is still required. Preserve the checkpoint; no migration or reset was attempted.');
             }
             if ($adopting || empty($instance['database_mutation_started'])) {
-                $this->activate($instance, $release);
+                $this->activate($instance, $release, $workersRemoved);
                 return;
             }
             $this->save($instance, ['migration_hashes' => $catalog['migration_hashes']]);
-            $this->freeze($instance);
+            $this->freeze($instance, retire: $this->retirement($release, $workersRemoved));
             if (($instance['initialization'] ?? null) === 'initializing') {
                 $instance = array_replace($instance, $this->bootstrap->initialize($instance, $release));
             }

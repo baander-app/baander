@@ -87,6 +87,16 @@ final class DoctrineDeploymentLease
         return $epoch === false ? null : new DeploymentLease($namespace, $bootId, (int) $epoch);
     }
 
+    /** Whether the boot renewed its lease within the lease's last term, retiring or not. */
+    public function unexpired(string $namespace, string $bootId): bool
+    {
+        DeploymentLease::validateIdentity($namespace, $bootId);
+        return $this->operation(fn (): mixed => $this->connection->fetchOne(<<<'SQL'
+            SELECT 1 FROM worker_deployment_leases
+            WHERE namespace = :namespace AND owner_boot_id = :boot AND state = 'active' AND expires_at > clock_timestamp()
+            SQL, ['namespace' => $namespace, 'boot' => $bootId])) !== false;
+    }
+
     /** Whether the operator has asked to retire this boot; a denial for such a boot is no fault. */
     public function retirementRequested(string $namespace, string $bootId): bool
     {

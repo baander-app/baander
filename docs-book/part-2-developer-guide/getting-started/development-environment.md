@@ -247,10 +247,34 @@ when the previous release's images are gone. A worker boot whose operator image 
 is recorded as retired when none of its containers exists. Startup refuses before
 anything starts while containers of that boot survive. While the database still
 registers the boot, startup refuses after the preflight has started PostgreSQL, Redis
-and the gateway, but before the instance is quiesced or its database migrated,
-because only the lost operator image could have retired that registration. That case,
-and a database whose applied migrations were later rewritten, need a repair or a data
-reset, which the instance's owner approves.
+and the gateway, but before the instance is quiesced or its database migrated. Start it
+with `--workers-removed` when the containers were removed outside Baander. A database
+whose applied migrations were later rewritten needs a repair or a data reset, which the
+instance's owner approves.
+
+The same flag settles a worker boot whose containers were pruned while its operator
+image stayed. Its retirement cannot be confirmed, and the failure names the flag:
+
+```bash
+make preview-up OPTIONS=--workers-removed
+make preview-down OPTIONS=--workers-removed
+make dev-up OPTIONS=--workers-removed
+make dev-down OPTIONS=--workers-removed
+make dev-recover OPTIONS=--workers-removed
+```
+
+Use the last one when `make dev-status` shows the phase `blocked`; for a blocked preview,
+run `php scripts/dev-environment.php recover --workers-removed`. The operator of the
+release being started or stopped then retires the boot, after the checks in
+[Workers removed outside Baander](../../part-1-operator-guide/workers/background-work.md#workers-removed-outside-baander).
+`make preview-remove` and `make dev-reset` need no flag: they delete the database that
+holds the registration, so they ask the operator only while a container of the boot
+exists. If the operator image was pruned too, `make preview-down` and `make dev-down`
+stop the instance without retiring the registration, and the next start needs the flag.
+
+A command that was killed can leave a helper container behind. The next `make preview-up`,
+`make dev-up` or recovery removes it. A migration is the exception: recovery refuses while
+one still runs and names its container, so wait until it has ended and recover again.
 
 `make dev-reset OPTIONS=--delete-data` is that reset. It retires the worker pair,
 disables automatic updates and deletes the volumes, so accounts, play history,

@@ -323,7 +323,7 @@ CODE;
             $documents[$name] = $contents;
         }
         $manifest = json_decode($documents['manifest'], true, flags: JSON_THROW_ON_ERROR);
-        if (in_array($action, ['status', 'recover'], true)) {
+        if (in_array($action, ['status', 'recover', 'recover-removed'], true)) {
             $layout = $record['layout'] ?? null;
             if ($layout === null) {
                 $image = json_decode($docker->run(['image', 'inspect', $record['operator_image']])->stdout, true, flags: JSON_THROW_ON_ERROR)[0] ?? null;
@@ -680,6 +680,23 @@ CODE;
         $this->cleanupControllerTag($record);
     }
 
+    /**
+     * Removes the operator containers of a run that was killed, such as an unfinished creation,
+     * so that none of them acts on the boot while it retires.
+     *
+     * @param array<string,mixed> $record
+     */
+    private function endInterruptedOperators(array $record): void
+    {
+        $receipts = ResourceLedger::receipts($record['directory'], 'operator-');
+        foreach ($receipts as $receipt) {
+            if (!self::sameTarget(AtomicFile::readJson($receipt)['target'] ?? [], $record['target'])) {
+                throw new \RuntimeException('Worker operator ownership differs from the saved Docker target.');
+            }
+        }
+        ResourceLedger::recoverInterrupted($receipts, $this->environment, $record['cleanup_budget'] ?? 120.0);
+    }
+
     /** @param array<string,mixed> $record */
     private function cleanupIpc(array $record): void
     {
@@ -819,8 +836,7 @@ CODE;
      */
     public function operatorLost(?array $record): bool
     {
-        if (empty($record) || ($record['phase'] ?? null) === 'retired'
-            || (in_array($record['phase'] ?? null, ['preparing', 'prepared'], true) && isset($record['preparation']))) {
+        if ($record === null || self::settled($record)) {
             return false;
         }
         return !$this->docker($record['target'])->holdsImage($record['operator_image']);
@@ -835,9 +851,15 @@ CODE;
      */
     public function orphanedContainers(?array $record): array
     {
-        if (!$this->operatorLost($record)) {
-            return [];
-        }
+        return $this->operatorLost($record) ? $this->remainingContainers($record) : [];
+    }
+
+    /**
+     * @param array<string,mixed> $record
+     * @return list<string>
+     */
+    private function remainingContainers(array $record): array
+    {
         $manifest = AtomicFile::readJson($record['directory'] . '/manifest.json');
         if (($manifest['namespace'] ?? null) !== $record['namespace'] || ($manifest['bootId'] ?? null) !== $record['boot_id']) {
             throw new \RuntimeException('Worker cleanup identity differs from the saved manifest.');
@@ -880,6 +902,75 @@ CODE;
         $this->cleanupControllerTag($record);
     }
 
+    /**
+     * Retires a boot whose registration is about to be deleted with its database. Without
+     * containers it has nothing left to stop, so the operator is not asked. An operator that a
+     * killed run left behind can still create one, so those end first.
+     *
+     * @param array<string,mixed> $record
+     */
+    public function discard(array &$record): void
+    {
+        if (self::settled($record)) {
+            $this->retire($record);
+            return;
+        }
+        $this->endInterruptedOperators($record);
+        if ($this->remainingContainers($record) !== []) {
+            $this->retire($record);
+            return;
+        }
+        $this->cleanupIpc($record);
+        $this->phase($record, 'retired');
+        $this->cleanupControllerTag($record);
+    }
+
+    /**
+     * Whether the boot retires without its operator: it is retired, or it never reached admission.
+     *
+     * @param array<string,mixed> $record
+     */
+    private static function settled(array $record): bool
+    {
+        return empty($record) || ($record['phase'] ?? null) === 'retired'
+            || (in_array($record['phase'] ?? null, ['preparing', 'prepared'], true) && isset($record['preparation']));
+    }
+
+    /**
+     * Retires a boot whose containers left the daemon before their removal was recorded, as
+     * after `docker system prune`. The caller answers for the containers having been removed;
+     * the operator checks that against the daemon and the database. Any release's operator image
+     * serves, so a boot whose own image is gone retires in the database as well.
+     *
+     * @param array<string,mixed> $record
+     */
+    public function retireRemoved(array &$record, string $operatorImage): void
+    {
+        if (self::settled($record) && empty($record['operator_lost'])) {
+            $this->retire($record);
+            return;
+        }
+        $this->assertRemoved($record);
+        $this->retireThrough($record, [...$record, 'operator_image' => $operatorImage], 'recover-removed');
+    }
+
+    /**
+     * Fails before anything is changed when the caller states that the containers of a boot were
+     * removed and the daemon still has one.
+     *
+     * @param array<string,mixed>|null $record
+     */
+    public function assertRemoved(?array $record): void
+    {
+        if ($record === null || (self::settled($record) && empty($record['operator_lost']))) {
+            return;
+        }
+        $containers = $this->remainingContainers($record);
+        if ($containers !== []) {
+            throw new \RuntimeException('Containers of worker boot ' . $record['boot_id'] . ' still exist: ' . implode(', ', $containers) . '. They retire without --workers-removed. Nothing was changed.');
+        }
+    }
+
     /** @param array<string,mixed> $record */
     public function retire(array &$record): void
     {
@@ -894,8 +985,37 @@ CODE;
             $this->retireUnadmitted($record);
             return;
         }
+        try {
+            $this->retireThrough($record, $record, 'recover');
+        } catch (\RuntimeException $error) {
+            if (self::interrupted($error)) {
+                throw $error;
+            }
+            try {
+                $containers = $this->remainingContainers($record);
+            } catch (\RuntimeException) {
+                throw $error;
+            }
+            if ($containers !== []) {
+                throw $error;
+            }
+            throw new OperatorOutcomeUnconfirmed(
+                'Worker boot ' . $record['boot_id'] . ' could not be retired, and no container of it exists in the Docker daemon.'
+                . ' If they were removed outside Baander, as docker system prune does, retire the boot with --workers-removed. ' . $error->getMessage(),
+                previous: $error,
+            );
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $record
+     * @param array<string,mixed> $operator the record the operator runs from, which can name another operator image
+     */
+    private function retireThrough(array &$record, array $operator, string $action): void
+    {
         $this->phase($record, 'retirement_unconfirmed');
-        $status = $this->reconcile($record, 'status');
+        $this->endInterruptedOperators($record);
+        $status = $this->reconcile($operator, 'status');
         if (
             ($status['namespace'] ?? null) === ($record['namespace'] ?? null)
             && ($status['bootId'] ?? null) === ($record['boot_id'] ?? null)
@@ -915,15 +1035,17 @@ CODE;
                 throw new \RuntimeException('Unregistered worker containers require explicit investigation before cleanup.');
             }
             $this->cleanupIpc($record);
+            unset($record['operator_lost']);
             $this->phase($record, 'retired');
             $this->cleanupControllerTag($record);
             return;
         }
-        $result = $this->reconcile($record, 'recover');
+        $result = $this->reconcile($operator, $action);
         if (($result['state'] ?? null) !== 'retired') {
             throw new \RuntimeException('Worker retirement was not confirmed; the instance remains blocked.');
         }
         $this->cleanupIpc($record);
+        unset($record['operator_lost']);
         $this->phase($record, 'retired');
         $this->cleanupControllerTag($record);
     }

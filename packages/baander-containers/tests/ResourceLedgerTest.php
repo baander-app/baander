@@ -6,6 +6,7 @@ namespace Baander\Containers\Tests;
 
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
+use Baander\Filesystem\FileLock;
 use Baander\Images\Inventory\Collector;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
@@ -61,6 +62,61 @@ final class ResourceLedgerTest extends TestCase
         self::assertFalse($ledger->cleanup(10)->successful());
         self::assertFileExists($this->directory . '/resource.json');
         self::assertFileExists($this->directory . '/receipt.json');
+    }
+    public function testInterruptedRunsAreCleanedUpFromTheReceiptsOfOneDirectory(): void
+    {
+        $environment = array_replace(getenv(), ['RESOURCE_TEST_STATE' => $this->directory]);
+        $this->ledger()->create(ResourceKind::Container, 'baander-test-owned', ['image']);
+        $receipt = $this->directory . '/receipt.json';
+        mkdir($this->directory . '/nested');
+        copy($receipt, $this->directory . '/nested/receipt.json');
+        file_put_contents($this->directory . '/state.json', '{"version":1,"phase":"running"}');
+        self::assertSame([$receipt], ResourceLedger::receipts($this->directory));
+        self::assertSame([], ResourceLedger::receipts($this->directory, 'operator-'));
+        self::assertSame([], ResourceLedger::receipts($this->directory . '/absent'));
+
+        touch($this->directory . '/fail-remove');
+        try {
+            ResourceLedger::recoverInterrupted([$receipt], $environment, 10);
+            self::fail('A resource that is still there was reported as removed.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('baander-test-owned', $error->getMessage());
+        }
+        self::assertFileExists($receipt);
+        unlink($this->directory . '/fail-remove');
+        ResourceLedger::recoverInterrupted([$receipt], $environment, 10);
+        self::assertFileDoesNotExist($receipt);
+        self::assertFileDoesNotExist($this->directory . '/resource.json');
+        self::assertFileExists($this->directory . '/nested/receipt.json');
+    }
+    public function testARunThatHasNotEndedKeepsItsReceipt(): void
+    {
+        $this->ledger()->create(ResourceKind::Container, 'baander-test-owned', ['image']);
+        $receipt = $this->directory . '/receipt.json';
+        $run = FileLock::acquire(ResourceLedger::operationLock($receipt));
+        try {
+            ResourceLedger::recoverInterrupted([$receipt], getenv(), 10);
+            self::fail('The container of a living run was removed.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('has not ended', $error->getMessage());
+        } finally {
+            $run->release();
+        }
+        self::assertFileExists($receipt);
+        self::assertFileExists($this->directory . '/resource.json');
+    }
+    public function testOnlyTheReceiptsRunningContainersAreReported(): void
+    {
+        $ledger = $this->ledger();
+        self::assertSame([], $ledger->running());
+        $ledger->create(ResourceKind::Container, 'baander-test-owned', ['image']);
+        $ledger->create(ResourceKind::Volume, 'baander-test-volume', []);
+        self::assertSame([], $ledger->running());
+        $container = json_decode((string) file_get_contents($this->directory . '/resource.json'), true, flags: JSON_THROW_ON_ERROR);
+        file_put_contents($this->directory . '/resource.json', json_encode([...$container, 'State' => ['Running' => true]], JSON_THROW_ON_ERROR));
+        self::assertSame(['baander-test-owned'], $ledger->running());
+        unlink($this->directory . '/resource.json');
+        self::assertSame([], $ledger->running());
     }
     public function testDaemonChangeAndTransportFailureNeverProveAbsence(): void
     {

@@ -17,6 +17,7 @@ use Baander\Process\Execution\CommandFailure;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Containers\Resources\DisposableContainer;
+use Baander\Containers\Resources\ResourceLedger;
 use Baander\Deployment\Presets\StateStore;
 use Baander\Deployment\Presets\Configuration as PresetConfiguration;
 use Baander\Deployment\Presets\EdgeNetwork;
@@ -43,7 +44,7 @@ final readonly class Preset
     /** The application image's health check asks a web server; a one-shot helper from that image runs none, so it starts without the check. */
     private const string NO_HEALTHCHECK = '--no-healthcheck';
 
-    private const string USAGE = 'Use deploy-preset.php render|start|stop|status|pull --state ABSOLUTE_DIRECTORY [--config FILE], or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].';
+    private const string USAGE = 'Use deploy-preset.php render|start|stop|status|pull --state ABSOLUTE_DIRECTORY [--config FILE], start and stop also with --workers-removed, or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].';
 
     /** The actions on a saved or first deployment that read the private configuration. */
     private const array ACTIONS = ['render', 'start', 'stop', 'status', 'pull'];
@@ -71,6 +72,10 @@ final readonly class Preset
             return self::generate($arguments);
         }
         $options = [];
+        $workersRemoved = in_array($action, ['start', 'stop'], true) && in_array('--workers-removed', $arguments, true);
+        if ($workersRemoved) {
+            $arguments = array_filter($arguments, static fn(string $argument): bool => $argument !== '--workers-removed') |> array_values(...);
+        }
         while ($arguments !== []) {
             $key = array_shift($arguments);
             $value = array_shift($arguments);
@@ -83,7 +88,7 @@ final readonly class Preset
             || (in_array($action, ['render', 'start', 'pull'], true) && !isset($options['--config']))) {
             throw new \InvalidArgumentException(self::USAGE);
         }
-        $result = self::execute($action, $options['--state'], $options['--config'] ?? null, $source, $environment);
+        $result = self::execute($action, $options['--state'], $options['--config'] ?? null, $source, $environment, $workersRemoved);
         fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
         return 0;
     }
@@ -93,9 +98,10 @@ final readonly class Preset
      * lets a container controller stop a deployment after SIGTERM, which interrupts an executor.
      *
      * @param array<string,string> $environment
+     * @param bool $workersRemoved for a start or stop: the operator states that the worker containers were removed outside Baander
      * @return array<string,mixed>
      */
-    public static function execute(string $action, string $stateDirectory, ?string $configFile, string $source, array $environment): array
+    public static function execute(string $action, string $stateDirectory, ?string $configFile, string $source, array $environment, bool $workersRemoved = false): array
     {
         if (!in_array($action, self::ACTIONS, true)
             || (in_array($action, ['render', 'start', 'pull'], true) && ($configFile === null || $configFile === ''))) {
@@ -115,10 +121,14 @@ final readonly class Preset
                 $presetConfiguration = in_array($action, ['render', 'start', 'pull'], true)
                     ? PresetConfiguration::fromArray(JsonDocument::read($configFile))
                     : null;
+                if ($action !== 'status') {
+                    // Helpers of an action that was killed. Their receipts would refuse this one.
+                    ResourceLedger::recoverInterrupted(ResourceLedger::receipts($store->directory), $environment, $tooling->budgets->seconds('cleanup'));
+                }
                 return match ($action) {
                     'render' => $preset->render($presetConfiguration),
-                    'start' => $preset->start($presetConfiguration),
-                    'stop' => $preset->stop(),
+                    'start' => $preset->start($presetConfiguration, $workersRemoved),
+                    'stop' => $preset->stop($workersRemoved),
                     'status' => $preset->status(),
                     'pull' => $preset->pull($presetConfiguration),
                 };
@@ -275,8 +285,11 @@ final readonly class Preset
         return ['name' => $configuration->name, 'images' => $images];
     }
 
-    /** @return array<string,mixed> */
-    public function start(PresetConfiguration $configuration): array
+    /**
+     * @param bool $workersRemoved the operator states that the containers of the saved workers were removed outside Baander
+     * @return array<string,mixed>
+     */
+    public function start(PresetConfiguration $configuration, bool $workersRemoved = false): array
     {
         $configuration->assertSuppliedSecretsDeployable();
         $previous = $this->store->load();
@@ -286,7 +299,8 @@ final readonly class Preset
         // Before the stop, so that a refused secret leaves a running deployment running.
         $configuration = $this->resolveSecrets($configuration);
         if ($previous !== null) {
-            $this->stop();
+            // The prune that removed the workers can have removed the saved operator image too.
+            $this->stop($workersRemoved, $workersRemoved ? $this->docker->resolveImage($configuration->images['operator'], false)->id : null);
         }
         $this->render($configuration);
         $state = $this->requiredState();
@@ -337,19 +351,33 @@ final readonly class Preset
         return $this->report($state);
     }
 
-    /** @return array<string,mixed> */
-    public function stop(): array
+    /**
+     * @param bool $workersRemoved the operator states that the worker containers were removed outside Baander
+     * @param string|null $operatorImage the image whose operator retires removed workers; the saved one when null
+     * @return array<string,mixed>
+     */
+    public function stop(bool $workersRemoved = false, ?string $operatorImage = null): array
     {
         $state = $this->requiredState();
         $this->validateSaved($state);
         $configuration = PresetConfiguration::fromArray($state['configuration']);
         $this->assertOwnedServices($state);
-        $state['phase'] = 'stopping';
-        $this->store->save($state);
         $workers = $this->store->workers();
         $record = $workers->load();
+        $lifecycle = new Lifecycle($workers, $this->executor, $this->environment);
+        if ($workersRemoved) {
+            $lifecycle->assertRemoved($record);
+        }
+        $state['phase'] = 'stopping';
+        $this->store->save($state);
         if ($record !== null) {
-            new Lifecycle($workers, $this->executor, $this->environment)->retire($record);
+            if ($workersRemoved) {
+                // What removed the workers can have removed the database the operator writes to.
+                $this->docker->compose($configuration->name, $this->composeFile(), ['up', '-d', '--wait', 'postgres', Pooler::SERVICE], timeout: 180);
+                $lifecycle->retireRemoved($record, $operatorImage ?? $state['images']['operator']['id']);
+            } else {
+                $lifecycle->retire($record);
+            }
         }
         // Compose's timeout replaces each container's stop grace: the 40 s the other services have
         // always had, or 5 s beyond web's grace when that is longer.

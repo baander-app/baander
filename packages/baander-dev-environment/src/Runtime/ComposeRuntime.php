@@ -670,6 +670,8 @@ class ComposeRuntime
     {
         $docker = $this->connections->client($instance['docker']);
         $docker->validateIdentity();
+        // Compose treats the network as external, and a prune deletes it while the instance is stopped.
+        Gateway::ownedNetwork($docker, self::networkName($instance), $instance['id']);
         $docker->compose($instance['project'], $instance['compose_file'], ['up', '-d', '--wait', 'postgres', 'redis']);
         if (self::hasPooler($instance)) {
             // Compose runs the credentials step to completion before the pooler starts.

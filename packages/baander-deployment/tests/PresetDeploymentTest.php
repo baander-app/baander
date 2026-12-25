@@ -35,6 +35,7 @@ use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessSpec;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Yaml\Yaml;
@@ -1865,6 +1866,106 @@ final class PresetDeploymentTest extends TestCase
         });
     }
 
+    /**
+     * The prune that removed the workers can have removed the database their operator writes to,
+     * and the saved operator image, which only a start can replace.
+     */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRemovedWorkersRetireAfterTheDatabaseStarted(bool $start): void
+    {
+        $this->withSavedDeployment(function (Preset $deployment, StateStore $store, array &$commands) use ($start): void {
+            self::saveWorkers($store);
+            $configuration = Configuration::fromArray(self::configuration());
+            try {
+                $start ? $deployment->start($configuration, workersRemoved: true) : $deployment->stop(workersRemoved: true);
+            } catch (\RuntimeException) {
+                // The daemon of this test creates no operator container.
+            }
+            self::assertSame('stopping', $store->load()['phase']);
+            $operator = $start ? 'sha256:' . hash('sha256', $configuration->images['operator']->reference) : 'sha256:operator';
+            $steps = array_map(static fn(array $arguments): string => match (true) {
+                in_array('up', $arguments, true) => 'up ' . implode(' ', array_slice($arguments, array_search('--wait', $arguments, true) + 1)),
+                in_array('label=app.baander.worker.boot-id=boot', $arguments, true) => 'list',
+                $arguments[0] === 'create' && in_array($operator, $arguments, true) => 'operator',
+                in_array('down', $arguments, true) => 'down',
+                default => '',
+            }, $commands) |> array_filter(...) |> array_values(...);
+            self::assertSame(['list', 'up postgres pooler', 'list', 'operator'], array_slice($steps, 0, 4));
+            self::assertNotContains('down', $steps);
+        });
+    }
+
+    public function testWorkersThatStillExistRefuseTheFlagBeforeAnythingChanges(): void
+    {
+        $this->withSavedDeployment(function (Preset $deployment, StateStore $store, array &$commands): void {
+            self::saveWorkers($store);
+            $saved = $store->load();
+            try {
+                $deployment->stop(workersRemoved: true);
+                self::fail('A worker container that exists was taken as removed.');
+            } catch (\RuntimeException $error) {
+                self::assertStringContainsString('still exist: worker-container', $error->getMessage());
+            }
+            self::assertSame($saved, $store->load());
+            self::assertFalse(array_any($commands, static fn(array $arguments): bool => array_intersect(['up', 'down', 'create'], $arguments) !== []));
+        }, workerContainers: 'worker-container');
+    }
+
+    private static function saveWorkers(StateStore $store): void
+    {
+        $store->save([...$store->load(), 'images' => ['operator' => ['id' => 'sha256:operator']]]);
+        $workers = $store->workers();
+        AtomicFile::writeJson($workers->directory() . '/boot/manifest.json', ['namespace' => 'preset', 'bootId' => 'boot', 'imageId' => 'sha256:worker', 'mediaMounts' => []]);
+        AtomicFile::writeJson($workers->directory() . '/boot/credentials.json', []);
+        $workers->save(['phase' => 'retirement_unconfirmed', 'boot_id' => 'boot', 'namespace' => 'preset', 'operator_image' => 'sha256:lost',
+            'network' => 'preset-private', 'socket' => '/run/baander.app-docker.sock', 'layout' => ['version' => 1, 'root' => '/srv/baander'],
+            'directory' => $workers->directory() . '/boot', 'target' => $store->load()['target']]);
+    }
+
+    /** A killed launcher leaves the receipt of the helper it ran, and with it the next action refuses. */
+    public function testAnActionRemovesTheHelpersOfAKilledOneAndStatusDoesNot(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $docker = dirname(__DIR__, 3) . '/packages/baander-containers/tests/Fixtures/resource-ledger-docker.php';
+        $target = new Target($docker, 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null)->toArray();
+        $environment = array_replace(getenv(), ['RESOURCE_TEST_STATE' => $directory]);
+        new StateStore($directory)->save(['version' => 1, 'target' => $target, 'composeFile' => $directory . '/absent.json', 'composeHash' => '']);
+        $receipt = $directory . '/migration.json';
+        AtomicFile::writeJson($receipt, ['version' => 1, 'token' => str_repeat('a', 32), 'target' => $target, 'resources' => []]);
+        try {
+            foreach (['status' => true, 'stop' => false] as $action => $kept) {
+                try {
+                    Preset::execute($action, $directory, null, dirname(__DIR__, 3), $environment);
+                } catch (\Throwable) {
+                    // The saved state names no deployment; only the receipt matters here.
+                }
+                self::assertSame($kept, is_file($receipt), $action);
+            }
+        } finally {
+            Collector::remove($directory);
+        }
+    }
+
+    /** An accepted command line fails later, at the state directory, which cannot be created. */
+    #[TestWith(['start', true])]
+    #[TestWith(['stop', true])]
+    #[TestWith(['render', false])]
+    #[TestWith(['status', false])]
+    #[TestWith(['pull', false])]
+    public function testOnlyStartAndStopTakeTheRemovedWorkersFlag(string $action, bool $accepted): void
+    {
+        $configuration = in_array($action, ['stop', 'status'], true) ? [] : ['--config', '/etc/baander.json'];
+        try {
+            Preset::main([$action, '--state', '/dev/null/state', ...$configuration, '--workers-removed'], dirname(__DIR__, 3), []);
+            self::fail('A state directory below a device was accepted.');
+        } catch (\InvalidArgumentException $error) {
+            self::assertFalse($accepted, $error->getMessage());
+        } catch (\RuntimeException $error) {
+            self::assertTrue($accepted, $error->getMessage());
+        }
+    }
+
     public function testStopRefusesForeignComposeContainersBeforeRemovingAnything(): void
     {
         $this->withSavedDeployment(function (Preset $deployment, StateStore $store, array &$commands): void {
@@ -1885,7 +1986,7 @@ final class PresetDeploymentTest extends TestCase
      *
      * @param array<string,mixed>|null $configuration the saved configuration, the remux one by default
      */
-    private function withSavedDeployment(\Closure $test, bool $foreign = false, ?array $configuration = null): void
+    private function withSavedDeployment(\Closure $test, bool $foreign = false, ?array $configuration = null, string $workerContainers = ''): void
     {
         $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
         $store = new StateStore($directory);
@@ -1893,7 +1994,7 @@ final class PresetDeploymentTest extends TestCase
         $commands = [];
         $timeouts = [];
         $executor = $this->createStub(CommandExecutor::class);
-        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command) use (&$commands, &$timeouts, $foreign): ProcessResult {
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command) use (&$commands, &$timeouts, $foreign, $workerContainers): ProcessResult {
             $arguments = array_slice($command->argv, 3);
             $commands[] = $arguments;
             $timeouts[] = $command->timeout;
@@ -1901,6 +2002,8 @@ final class PresetDeploymentTest extends TestCase
                 'info' => '{"ID":"owned-daemon"}',
                 'inspect' => json_encode([['Config' => ['Labels' => ['org.baander.preset.owner' => 'foreign']]]], JSON_THROW_ON_ERROR),
                 'compose' => in_array('ps', $arguments, true) && $foreign ? 'container-id' : '',
+                'image' => 'sha256:' . hash('sha256', $arguments[array_key_last($arguments)]),
+                'ps' => $workerContainers,
                 default => '',
             };
             return new ProcessResult($arguments[0] === 'network' ? 1 : 0, null, false, false, $output, '', 0);

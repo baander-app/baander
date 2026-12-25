@@ -33,7 +33,7 @@ final class DisposableContainer
         bool $appendLog = false,
         ?\Closure $onCompletion = null,
     ): ProcessResult {
-        $operation = FileLock::acquire($receipt . '.operation.lock');
+        $operation = FileLock::acquire(ResourceLedger::operationLock($receipt));
         try {
             if (file_exists($receipt) || is_link($receipt)) {
                 throw new \RuntimeException('An unresolved disposable resource receipt must be recovered before retrying: ' . $receipt);

@@ -6,6 +6,7 @@ namespace Baander\DevEnvironment\Host;
 
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Resources\DisposableContainer;
+use Baander\Containers\Resources\ResourceLedger;
 use Baander\Deployment\Presets\EdgeSubnet;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\WorkflowError;
@@ -467,6 +468,8 @@ final class Gateway
             $candidate = $this->directory . '/candidate.conf';
             AtomicFile::write($candidate, $this->render($routes));
             $docker->validateIdentity();
+            // A killed route change leaves the receipt of its check, which would refuse every later one.
+            ResourceLedger::recoverInterrupted(ResourceLedger::receipts($this->directory), $this->connections->environment(), $record['cleanup_budget'] ?? 120.0);
             DisposableContainer::run($docker, $this->directory . '/config-probe-resources.json', [
                 '--network',
                 'none',

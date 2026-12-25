@@ -13,6 +13,7 @@ use Baander\DevEnvironment\Runtime\Libraries;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\Worker\WorkerDeployment;
 use Baander\DevEnvironment\WorkflowError;
+use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Images\Inventory\Collector;
 use Baander\Process\Execution\CommandFailure;
@@ -345,13 +346,98 @@ final class DevelopmentActivationTest extends TestCase
             self::fail('A registered boot without its operator reached quiescence.');
         } catch (WorkflowError $error) {
             self::assertStringContainsString('still registers worker boot saved-boot', $error->getMessage());
-            self::assertStringContainsString('Only its operator image (sha256:lost-operator) can retire that registration', $error->getMessage());
+            self::assertStringContainsString('no longer holds its operator image (sha256:lost-operator)', $error->getMessage());
             // The refusal names what the owner can do.
-            self::assertStringContainsString('retire the registration by hand in its database or delete the instance\'s data with reset --delete-data', $error->getMessage());
+            self::assertStringContainsString('start the instance with --workers-removed', $error->getMessage());
         }
         $saved = $this->store->load('persistent');
         self::assertEquals(['ready', 'old', $this->old], [$saved['phase'], $saved['running_revision'], $saved['release']]);
         self::assertStringContainsString('preflight failed', $saved['failure']);
+    }
+
+    /** The caller states that the containers were removed, so the new release's operator retires the registration. */
+    public function testRemovedWorkersRetireThroughTheOperatorOfTheNewRelease(): void
+    {
+        $this->store->save('persistent', $this->instanceWithLostOperator());
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->method('operatorLost')->willReturn(true);
+        $workers->expects(self::never())->method('retire');
+        $workers->expects(self::once())->method('retireRemoved')->with(self::isArray(), $this->new['images']['operator_image']['resolvedId']);
+        $this->updater->workers = $workers;
+        $database = $this->createMock(Database::class);
+        $database->method('inspect')->willReturn(['fresh' => false, 'pending' => []]);
+        $database->expects(self::never())->method('sql');
+        $this->updater->database = $database;
+        $this->updater->update('persistent', retry: true, workersRemoved: true);
+        self::assertSame(['ready', 'new'], array_values(array_intersect_key($this->store->load('persistent'), ['phase' => true, 'running_revision' => true])));
+    }
+
+    public function testDownWithRemovedWorkersStartsTheDatabaseBeforeItRetiresThem(): void
+    {
+        $steps = [];
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->expects(self::never())->method('retire');
+        $workers->expects(self::once())->method('retireRemoved')->with(self::isArray(), $this->old['images']['operator_image']['resolvedId'])
+            ->willReturnCallback(static function () use (&$steps): void {
+                $steps[] = 'retire';
+            });
+        $this->updater->workers = $workers;
+        $runtime = $this->createStub(ComposeRuntime::class);
+        foreach (['dependencies', 'down'] as $step) {
+            $runtime->method($step)->willReturnCallback(static function () use (&$steps, $step): void {
+                $steps[] = $step;
+            });
+        }
+        $this->updater->runtime = $runtime;
+        $this->updater->down('persistent', workersRemoved: true);
+        self::assertSame(['dependencies', 'retire', 'down'], $steps);
+        self::assertSame('stopped', $this->store->load('persistent')['phase']);
+    }
+
+    /** `docker system prune --all` removes the operator image as well, and a stop has no other release. */
+    public function testDownWithRemovedWorkersNeedsNoOperatorThatWasPrunedToo(): void
+    {
+        file_put_contents($this->root . '/missing-images.json', json_encode([$this->old['images']['operator_image']['resolvedId']], JSON_THROW_ON_ERROR));
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->expects(self::never())->method('retireRemoved');
+        $workers->expects(self::once())->method('retire');
+        $this->updater->workers = $workers;
+        $this->updater->down('persistent', workersRemoved: true);
+        self::assertSame('stopped', $this->store->load('persistent')['phase']);
+    }
+
+    /** @return iterable<string,array{string,array<string,mixed>}> */
+    public static function commandsWithRemovedWorkers(): iterable
+    {
+        yield 'up' => ['update', []];
+        yield 'down' => ['down', []];
+        yield 'recover' => ['recover', ['phase' => 'blocked', 'database_mutation_started' => true]];
+    }
+
+    /** @param array<string,mixed> $state */
+    #[DataProvider('commandsWithRemovedWorkers')]
+    public function testWorkersThatStillExistRefuseTheFlagBeforeAnythingChanges(string $command, array $state): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['prepared_release' => $this->new], $state));
+        $workers = $this->createMock(WorkerDeployment::class);
+        $workers->method('running')->willReturn(true);
+        $workers->method('assertRemoved')->willThrowException(new WorkflowError('Containers of worker boot saved-boot still exist: control.'));
+        $workers->expects(self::never())->method('retireRemoved');
+        $this->updater->workers = $workers;
+        $runtime = $this->createMock(ComposeRuntime::class);
+        $runtime->method('running')->willReturn(true);
+        foreach (['write', 'dependencies', 'down'] as $change) {
+            $runtime->expects(self::never())->method($change);
+        }
+        $this->updater->runtime = $runtime;
+        try {
+            $this->updater->{$command}('persistent', workersRemoved: true);
+            self::fail('Workers that exist were taken as removed.');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('still exist', $error->getMessage());
+        }
+        $saved = $this->store->load('persistent');
+        self::assertSame([$state['phase'] ?? 'ready', 'old'], [$saved['phase'], $saved['running_revision']]);
     }
 
     public function testDownRefusesUnretirableWorkersBeforeChangingTheInstance(): void
@@ -481,6 +567,54 @@ final class DevelopmentActivationTest extends TestCase
             self::assertTrue($saved['checkpoint']['verified']);
             self::assertEquals($this->old, $saved['release']);
         }
+    }
+
+    /** An attempt killed in its preflight leaves the receipt of a probe that the next one runs again. */
+    public function testUpdateRemovesTheHelpersOfAKilledAttemptButNotTheVolumeOfTheWorkers(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['phase' => 'preflight']));
+        $directory = $this->store->directory('persistent');
+        $receipt = ['version' => 1, 'token' => str_repeat('a', 32), 'target' => $this->instance['docker'], 'resources' => []];
+        $workers = $directory . '/workers/' . str_repeat('b', 32) . '/ipc-resources.json';
+        $source = $directory . '/builds/source/fixtures/receipt.json';
+        foreach ([$directory . '/runtime-source-probe.json', $directory . '/builds/source-frontend-resources.json', $workers, $source] as $path) {
+            AtomicFile::writeJson($path, $receipt);
+        }
+        $this->updater->update('persistent');
+        self::assertSame('ready', $this->store->load('persistent')['phase']);
+        self::assertFileDoesNotExist($directory . '/runtime-source-probe.json');
+        self::assertFileDoesNotExist($directory . '/builds/source-frontend-resources.json');
+        self::assertFileExists($workers);
+        self::assertFileExists($source, 'The source tree of a build is not searched.');
+    }
+
+    /** Docker keeps the migration running when only its launcher was killed. */
+    public function testRecoveryWaitsForAMigrationThatOutlivedItsLauncher(): void
+    {
+        $this->store->save('persistent', array_replace($this->instance, ['phase' => 'blocked', 'prepared_release' => $this->new, 'database_mutation_started' => true]));
+        $database = $this->createStub(Database::class);
+        $database->method('inspect')->willReturn(['fresh' => false, 'pending' => [], 'migration_hashes' => ['Version.php' => 'confirmed']]);
+        $this->updater->database = $database;
+        $receipt = $this->store->directory('persistent') . '/' . Database::MIGRATION_RECEIPT;
+        AtomicFile::writeJson($receipt, ['version' => 1, 'token' => str_repeat('a', 32), 'target' => $this->instance['docker'],
+            'resources' => [['kind' => 'container', 'name' => 'migration', 'id' => null]]]);
+        $container = $this->root . '/fixture-containers/migration-id.json';
+        $state = ['Id' => 'migration-id', 'Name' => '/migration', 'Config' => ['Labels' => ['org.baander.tooling.run' => str_repeat('a', 32)]]];
+        AtomicFile::writeJson($container, [...$state, 'State' => ['Running' => true]]);
+        try {
+            $this->updater->recover('persistent');
+            self::fail('A running migration was removed.');
+        } catch (WorkflowError $error) {
+            self::assertStringContainsString('still changes the database in container migration', $error->getMessage());
+        }
+        self::assertFileExists($container);
+        self::assertSame('blocked', $this->store->load('persistent')['phase']);
+
+        AtomicFile::writeJson($container, [...$state, 'State' => ['Running' => false]]);
+        $this->updater->recover('persistent');
+        self::assertSame('ready', $this->store->load('persistent')['phase']);
+        self::assertFileDoesNotExist($receipt);
+        self::assertFileDoesNotExist($container);
     }
 
     public function testRecoveryRefusesUncertainPendingMigrationReplay(): void

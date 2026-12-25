@@ -202,7 +202,10 @@ The controller resolves available images to immutable IDs and starts the gateway
 web, PostgreSQL, the connection pooler, Redis and worker pair. It does not build or
 pull images. A later `start` retires the saved workers and stops the saved services
 before installing the selected configuration. `stop` retains named data volumes.
-Preserve the private state directory to recover an interrupted operation. See
+Preserve the private state directory to recover an interrupted operation: the next
+`start` or `stop` first removes the helper containers that a killed one left behind. If
+the worker containers were removed outside Baander, `start` or `stop` needs
+[`--workers-removed`](../workers/background-work.md#workers-removed-outside-baander). See
 [Installation](../getting-started/installation.md) for image preparation and account setup.
 
 Each `start` compiles the application's Symfony container once, after PostgreSQL,

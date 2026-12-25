@@ -79,10 +79,13 @@ final class Controller
         };
     }
 
-    /** @return array<string,mixed> */
-    public function stop(): array
+    /**
+     * @param bool $workersRemoved the operator states that the worker containers were removed outside Baander
+     * @return array<string,mixed>
+     */
+    public function stop(bool $workersRemoved = false): array
     {
-        return Preset::execute('stop', $this->stateDirectory, null, $this->source, $this->environment);
+        return Preset::execute('stop', $this->stateDirectory, null, $this->source, $this->environment, $workersRemoved);
     }
 
     /** @return array<string,mixed> */
@@ -149,7 +152,7 @@ final class Controller
     }
 
     /** @param array<string,mixed> $report */
-    private function report(array $report): void
+    public function report(array $report): void
     {
         ($this->output)(json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }

@@ -12,6 +12,7 @@ use Baander\DevEnvironment\Host\Gateway;
 use Baander\DevEnvironment\Host\HostSystem;
 use Baander\DevEnvironment\State\InstanceStateStore;
 use Baander\DevEnvironment\WorkflowError;
+use Baander\Filesystem\AtomicFile;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
@@ -712,6 +713,19 @@ final class DevelopmentHostTest extends TestCase
         self::assertSame('{}', trim((string) file_get_contents($gateway->directory . '/routes.json')));
         $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:new']]]);
         self::assertSame('nginx@sha256:original', $gateway->record()['nginx_image']);
+    }
+
+    /** The gateway serves every instance, so a leftover receipt would stop the route changes of all of them. */
+    public function testARouteChangeThatWasKilledDoesNotStopTheNextOne(): void
+    {
+        [$gateway, $instance] = $this->fakeGateway();
+        $gateway->configure($instance, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+        $receipt = $gateway->directory . '/config-probe-resources.json';
+        AtomicFile::writeJson($receipt, ['version' => 1, 'token' => str_repeat('a', 32), 'target' => $instance['docker'],
+            'resources' => [['kind' => 'container', 'name' => 'baander-container-' . str_repeat('b', 32), 'id' => null]]]);
+        $gateway->route($instance);
+        self::assertFileDoesNotExist($receipt);
+        self::assertStringContainsString($instance['hostname'], (string) file_get_contents($gateway->directory . '/routes.json'));
     }
 
     public function testGatewayReachesDockerThroughTheCallersSnapshotAfterTheConfiguringInstanceIsRemoved(): void

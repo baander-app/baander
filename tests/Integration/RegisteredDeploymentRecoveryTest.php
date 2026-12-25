@@ -13,6 +13,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentRecovery;
+use App\Shared\Infrastructure\Worker\RemovedDeploymentRecovery;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
 use Doctrine\DBAL\Connection;
@@ -245,6 +246,122 @@ final class RegisteredDeploymentRecoveryTest extends TestCase
         self::assertNull((new DoctrineDeploymentRetirement($this->second))->findUnit(self::NAMESPACE, self::BOOT, DeploymentUnit::Execution));
     }
 
+    public function testABootWhoseContainersWereRemovedRetiresOnceItsLeaseHasExpired(): void
+    {
+        $old = $this->registeredOwner();
+        /** @var \ArrayObject<int, array<mixed>> $listings */
+        $listings = new \ArrayObject();
+        $empty = static function (array $arguments) use ($listings): string {
+            if ($arguments[0] === 'info') {
+                return self::DAEMON;
+            }
+            $listings[] = $arguments;
+
+            return '';
+        };
+        try {
+            $this->removedRecovery($empty)->recover(self::NAMESPACE, self::BOOT);
+            self::fail('A lease that is still renewed proves a living supervisor.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('renewed its lease', $error->getMessage());
+        }
+        $this->assertReserved($old);
+        self::assertFalse((new DoctrineDeploymentInventory($this->second))->findBoot(self::NAMESPACE, self::BOOT)->retirementRequested, 'A refusal changes nothing.');
+
+        $this->expireLease();
+        $listings->exchangeArray([]);
+        self::assertTrue($this->removedRecovery($empty)->recover(self::NAMESPACE, self::BOOT));
+        $listing = static fn (string ...$filters): array => ['container', 'ls', '--all', '--no-trunc', ...$filters, '--format', '{{.ID}}'];
+        $absence = [
+            $listing('--filter', 'label=app.baander.worker.namespace=' . self::NAMESPACE, '--filter', 'label=app.baander.worker.boot-id=' . self::BOOT),
+            $listing('--filter', 'id=' . $this->id(DeploymentUnit::Execution)),
+            $listing('--filter', 'id=' . $this->id(DeploymentUnit::Control)),
+        ];
+        self::assertSame([...$absence, ...$absence], $listings->getArrayCopy(), 'Checked before and after the retirement request; nothing is removed.');
+        self::assertTrue((new DoctrineDeploymentInventory($this->second))->findBoot(self::NAMESPACE, self::BOOT)->retired);
+        self::assertNull((new DoctrineDeploymentLease($this->second))->findForContainment(self::NAMESPACE));
+        self::assertTrue($this->removedRecovery(static fn (): string => self::fail('A retired boot needs no Docker call.'))->recover(self::NAMESPACE, self::BOOT));
+    }
+
+    /** @return iterable<string, array{\Closure(list<string>): string, string}> */
+    public static function presentDeployments(): iterable
+    {
+        $answer = static fn (string $daemon, string $match): \Closure => static fn (array $arguments): string => match (true) {
+            $arguments[0] === 'info' => $daemon,
+            array_any($arguments, static fn (string $argument): bool => str_starts_with($argument, $match)) => str_repeat('e', 64),
+            default => '',
+        };
+        yield 'another daemon' => [$answer('another-daemon', 'none'), 'daemon differs'];
+        yield 'a container with the labels of the boot' => [$answer(self::DAEMON, 'label='), 'still exists'];
+        yield 'the registered control container' => [$answer(self::DAEMON, 'id=' . str_repeat('c', 64)), 'still exists'];
+    }
+
+    /** @param \Closure(list<string>): string $docker */
+    #[DataProvider('presentDeployments')]
+    public function testRemovedRecoveryChangesNothingUnlessTheRegisteredDaemonLostEveryContainer(\Closure $docker, string $reason): void
+    {
+        $old = $this->registeredOwner();
+        $this->expireLease();
+        try {
+            $this->removedRecovery($docker)->recover(self::NAMESPACE, self::BOOT);
+            self::fail('A deployment that may still exist was retired.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString($reason, $error->getMessage());
+        }
+        $this->assertReserved($old);
+        self::assertFalse((new DoctrineDeploymentInventory($this->second))->findBoot(self::NAMESPACE, self::BOOT)->retirementRequested);
+    }
+
+    /** An operator that was killed between its claim and the container it asked Docker for. */
+    public function testRemovedRecoveryWithdrawsACreationThatRegisteredNoContainer(): void
+    {
+        $this->reserve();
+        $inventory = new DoctrineDeploymentInventory($this->first);
+        self::assertTrue($inventory->claimCreate(self::NAMESPACE, self::BOOT, DeploymentUnit::Execution));
+        self::assertFalse((new DoctrineDeploymentRetirement($this->second))->withdrawCreation(self::NAMESPACE, self::BOOT, DeploymentUnit::Execution), 'Only a requested retirement refuses the registration.');
+
+        self::assertTrue($this->removedRecovery(static fn (array $arguments): string => $arguments[0] === 'info' ? self::DAEMON : '')->recover(self::NAMESPACE, self::BOOT));
+
+        $boot = $inventory->findBoot(self::NAMESPACE, self::BOOT);
+        self::assertTrue($boot->retired);
+        self::assertTrue($boot->execution->cancelled);
+        self::assertFalse($boot->execution->createClaimed);
+        $late = new DeploymentContainer(self::NAMESPACE, self::BOOT, self::DAEMON, $this->id(DeploymentUnit::Execution), DeploymentUnit::Execution);
+        self::assertFalse($inventory->register($late));
+        self::assertFalse($inventory->registerForRetirement($late));
+        self::assertFalse($inventory->claimStart($late));
+    }
+
+    public function testAContainerThatAppearsUntilTheRetirementRequestStopsRemovedRecovery(): void
+    {
+        $this->reserve();
+        $inventory = new DoctrineDeploymentInventory($this->first);
+        self::assertTrue($inventory->claimCreate(self::NAMESPACE, self::BOOT, DeploymentUnit::Execution));
+        $requested = fn (): bool => (new DoctrineDeploymentInventory($this->second))->findBoot(self::NAMESPACE, self::BOOT)->retirementRequested;
+        try {
+            $this->removedRecovery(fn (array $arguments): string => match (true) {
+                $arguments[0] === 'info' => self::DAEMON,
+                $requested() => $this->id(DeploymentUnit::Execution),
+                default => '',
+            })->recover(self::NAMESPACE, self::BOOT);
+            self::fail('A creation that completed was withdrawn.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('still exists', $error->getMessage());
+        }
+        $boot = $inventory->findBoot(self::NAMESPACE, self::BOOT);
+        self::assertFalse($boot->retired);
+        self::assertTrue($boot->execution->createClaimed);
+    }
+
+    public function testARegisteredContainerIsNeverWithdrawn(): void
+    {
+        $this->reserveAndBind();
+        $retirements = new DoctrineDeploymentRetirement($this->first);
+        self::assertTrue($retirements->requestRetirement(self::NAMESPACE, self::BOOT));
+        self::assertFalse($retirements->withdrawCreation(self::NAMESPACE, self::BOOT, DeploymentUnit::Control));
+        self::assertTrue((new DoctrineDeploymentInventory($this->second))->findBoot(self::NAMESPACE, self::BOOT)->control->createClaimed);
+    }
+
     public function testNonisolatedContainerNeverCreatesUnitIntentOrAttemptsRemoval(): void
     {
         $old = $this->registeredOwner();
@@ -382,6 +499,17 @@ final class RegisteredDeploymentRecoveryTest extends TestCase
     private function recovery(DoctrineDeploymentInventory $inventory, \Closure $execute): RegisteredDeploymentRecovery
     {
         return new RegisteredDeploymentRecovery($inventory, new DoctrineDeploymentRetirement($this->first), $execute, $this->recipes());
+    }
+
+    /** @param \Closure(list<string>): string $execute */
+    private function removedRecovery(\Closure $execute): RemovedDeploymentRecovery
+    {
+        return new RemovedDeploymentRecovery(new DoctrineDeploymentInventory($this->first), new DoctrineDeploymentRetirement($this->first), new DoctrineDeploymentLease($this->first), $execute);
+    }
+
+    private function expireLease(): void
+    {
+        $this->first->executeStatement("UPDATE worker_deployment_leases SET expires_at = clock_timestamp() - interval '1 second'");
     }
 
     private function id(DeploymentUnit $unit): string

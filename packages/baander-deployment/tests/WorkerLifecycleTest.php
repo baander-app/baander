@@ -14,6 +14,7 @@ use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use App\Shared\Infrastructure\Worker\WorkerReadinessRecord;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Core\WorkerReadinessFile;
+use Baander\Containers\Docker\Target;
 use Baander\Deployment\Profiles\ImageProfile;
 use Baander\Deployment\Workers\Configuration;
 use Baander\Deployment\Workers\Lifecycle;
@@ -532,7 +533,7 @@ final class WorkerLifecycleTest extends TestCase
     public function testRecoveryRetriesAreBounded(): void
     {
         $unconfirmed = new OperatorOutcomeUnconfirmed('Worker recover was not confirmed; inspect status and use explicit recovery.');
-        $lifecycle = $this->retiringLifecycle([$unconfirmed, $unconfirmed, $unconfirmed, ['state' => 'retired']]);
+        $lifecycle = $this->retiringLifecycle([$unconfirmed, $unconfirmed, $unconfirmed, ['state' => 'retired']], containers: 'control execution');
         $record = $this->runningRecord();
         try {
             $lifecycle->retire($record);
@@ -544,11 +545,121 @@ final class WorkerLifecycleTest extends TestCase
         self::assertSame('retirement_unconfirmed', $this->store->load()['phase']);
     }
 
+    /** @return iterable<string,array{\RuntimeException}> */
+    public static function failedRetirements(): iterable
+    {
+        yield 'unconfirmed outcome' => [new OperatorOutcomeUnconfirmed('Worker recover was not confirmed; inspect status and use explicit recovery.')];
+        yield 'operator that cannot start' => [new \RuntimeException('docker exited with status 1. network preset-proof-private not found')];
+    }
+
+    #[DataProvider('failedRetirements')]
+    public function testAFailedRetirementWithoutContainersNamesTheWayOut(\RuntimeException $failure): void
+    {
+        $lifecycle = $this->retiringLifecycle([$failure, $failure, $failure]);
+        $record = $this->runningRecord();
+        try {
+            $lifecycle->retire($record);
+            self::fail('Missing containers were taken as retired.');
+        } catch (OperatorOutcomeUnconfirmed $error) {
+            self::assertSame($failure, $error->getPrevious());
+            self::assertStringContainsString('no container of it exists', $error->getMessage());
+            self::assertStringContainsString($failure->getMessage(), $error->getMessage());
+            self::assertStringContainsString('--workers-removed', $error->getMessage());
+        }
+        self::assertSame('retirement_unconfirmed', $this->store->load()['phase']);
+    }
+
+    /** @return iterable<string,array{array<string,mixed>}> */
+    public static function bootsWithoutContainers(): iterable
+    {
+        yield 'after an unconfirmed retirement' => [['phase' => 'retirement_unconfirmed']];
+        yield 'recorded as retired without its operator' => [['phase' => 'retired', 'operator_lost' => true]];
+    }
+
+    /** @param array<string,mixed> $state */
+    #[DataProvider('bootsWithoutContainers')]
+    public function testRemovedContainersRetireThroughTheGivenOperator(array $state): void
+    {
+        $lifecycle = $this->retiringLifecycle([['state' => 'retired']]);
+        $record = array_replace($this->runningRecord(), $state);
+        $image = $record['operator_image'];
+        $lifecycle->retireRemoved($record, 'sha256:newer-operator');
+        self::assertSame(['status', 'recover-removed'], $lifecycle->actions);
+        self::assertSame(['sha256:newer-operator'], array_unique($lifecycle->images));
+        self::assertSame(['retired', $image], [$record['phase'], $record['operator_image']]);
+        self::assertArrayNotHasKey('operator_lost', $this->store->load());
+    }
+
+    /** The receipt of an operator whose launcher was killed would refuse every later operator run. */
+    public function testRetirementEndsTheOperatorsOfAKilledRunFirst(): void
+    {
+        $record = $this->runningRecord();
+        $docker = $this->directory . '/docker';
+        file_put_contents($docker, "#!/bin/sh\necho '{\"ID\":\"daemon\"}'\n");
+        chmod($docker, 0700);
+        $record['target'] = new Target($docker, 'unix:///run/baander.app-docker.sock', 'daemon', null, null)->toArray();
+        $receipt = static fn(array $target): array => ['version' => 1, 'token' => str_repeat('b', 32), 'target' => $target, 'resources' => []];
+        $interrupted = $record['directory'] . '/operator-interrupted-resources.json';
+        AtomicFile::writeJson($interrupted, $receipt([...$record['target'], 'daemonId' => 'another-daemon']));
+        $refused = $this->retiringLifecycle([]);
+        try {
+            $refused->retire($record);
+            self::fail('An operator on another daemon was treated as ended.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('operator ownership differs', $error->getMessage());
+        }
+        self::assertSame([], $refused->actions);
+
+        AtomicFile::writeJson($interrupted, $receipt($record['target']));
+        $lifecycle = $this->retiringLifecycle([['state' => 'retired']]);
+        $lifecycle->retire($record);
+        self::assertFileDoesNotExist($interrupted);
+        self::assertSame(['status', 'recover'], $lifecycle->actions);
+
+        AtomicFile::writeJson($interrupted, $receipt($record['target']));
+        $record['phase'] = 'create_unconfirmed';
+        $this->retiringLifecycle([])->discard($record);
+        self::assertFileDoesNotExist($interrupted, 'An operator left behind could still create a container.');
+    }
+
+    public function testContainersThatStillExistAreNeverTreatedAsRemoved(): void
+    {
+        $lifecycle = $this->retiringLifecycle([], containers: 'control');
+        $record = $this->runningRecord();
+        try {
+            $lifecycle->retireRemoved($record, 'sha256:newer-operator');
+            self::fail('A boot with a container was retired as removed.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('still exist: control', $error->getMessage());
+        }
+        self::assertSame([], $lifecycle->actions);
+        self::assertSame('ready', $record['phase']);
+    }
+
+    /** @return iterable<string,array{string,string,list<string>}> */
+    public static function discardedBoots(): iterable
+    {
+        yield 'without containers' => ['ready', '', []];
+        yield 'with a container' => ['ready', 'control', ['status', 'recover']];
+        yield 'without containers after an unconfirmed creation' => ['create_unconfirmed', '', []];
+    }
+
+    /** @param list<string> $actions */
+    #[DataProvider('discardedBoots')]
+    public function testABootDiscardedWithItsDatabaseAsksTheOperatorOnlyToStopContainers(string $phase, string $containers, array $actions): void
+    {
+        $lifecycle = $this->retiringLifecycle([['state' => 'retired']], $containers);
+        $record = [...$this->runningRecord(), 'phase' => $phase];
+        $lifecycle->discard($record);
+        self::assertSame($actions, $lifecycle->actions);
+        self::assertSame('retired', $this->store->load()['phase']);
+    }
+
     /** A timed-out or interrupted operator can still have Docker work in flight; a local refusal is final. */
     #[DataProvider('unrepeatedRecoveryFailures')]
     public function testRecoveryThatDidNotRunToAnUnconfirmedReplyIsNotRepeated(\RuntimeException $failure): void
     {
-        $lifecycle = $this->retiringLifecycle([$failure, ['state' => 'retired']]);
+        $lifecycle = $this->retiringLifecycle([$failure, ['state' => 'retired']], containers: $failure instanceof CommandFailure ? '' : 'control execution');
         $record = $this->runningRecord();
         try {
             $lifecycle->retire($record);
@@ -571,19 +682,23 @@ final class WorkerLifecycleTest extends TestCase
 
     /**
      * @param list<array<string,mixed>|\Throwable> $recoveries
-     * @return Lifecycle&object{actions: list<string>}
+     * @param string $containers the daemon's containers of the boot
+     * @return Lifecycle&object{actions: list<string>, images: list<string>}
      */
-    private function retiringLifecycle(array $recoveries): Lifecycle
+    private function retiringLifecycle(array $recoveries, string $containers = ''): Lifecycle
     {
         $missingTag = 'Error response from daemon: No such image: baander-worker-controller:preset-proof-' . str_repeat('a', 32);
         $runner = new DevDataRunner(static fn(array $arguments): string|ProcessResult => match (true) {
             in_array('info', $arguments, true) => '{"ID":"daemon"}',
             in_array('inspect', $arguments, true) => new ProcessResult(1, null, false, false, '', $missingTag, 0),
+            in_array('ps', $arguments, true) => $containers,
             default => '',
         });
         return new class ($this->store, $runner, getenv(), $recoveries) extends Lifecycle {
             /** @var list<string> */
             public array $actions = [];
+            /** @var list<string> */
+            public array $images = [];
 
             /** @param array<string,string> $environment
              * @param list<array<string,mixed>|\Throwable> $recoveries
@@ -596,6 +711,7 @@ final class WorkerLifecycleTest extends TestCase
             public function invoke(array $record, string $action): array
             {
                 $this->actions[] = $action;
+                $this->images[] = $record['operator_image'];
                 if ($action === 'status') {
                     return [
                         'namespace' => $record['namespace'],
@@ -621,8 +737,10 @@ final class WorkerLifecycleTest extends TestCase
     {
         $directory = $this->directory . '/workers/' . str_repeat('a', 32);
         mkdir($directory, 0700, true);
+        $retired = $this->retiredRecord();
+        AtomicFile::writeJson($directory . '/manifest.json', ['namespace' => $retired['namespace'], 'bootId' => $retired['boot_id']]);
         return [
-            ...$this->retiredRecord(),
+            ...$retired,
             'phase' => 'ready',
             'directory' => $directory,
             'ipc_volume' => 'preset-proof-ipc-' . str_repeat('a', 32),
