@@ -17,6 +17,7 @@ use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\Passkey\PasskeyRepositoryInterface;
@@ -128,6 +129,7 @@ trait RecordsCredentialChanges
             $users,
             $accessTokens,
             $this->createStub(RefreshTokenRepositoryInterface::class),
+            $this->createStub(AppKeyRepositoryInterface::class),
             new ChainConnectionCloser($connections, new NullLogger()),
         );
     }

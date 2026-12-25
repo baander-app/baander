@@ -54,8 +54,10 @@ transactionally and clears the token cache without a blanket Redis flush.
   Baander does not re-encrypt stored secrets, so under a new key those users' logins
   answer `AUTH_TOTP_UNAVAILABLE` until an operator resets their
   TOTP with [app:user:reset-totp](../commands/app-user-reset-totp.md); they then sign
-  in with their password and set TOTP up again. Whoever holds both the database and
-  the old key can read the old secrets.
+  in with their password and set TOTP up again. It also ends every app key and Subsonic
+  password at once. Whoever holds both the database and the old key can read the old
+  secrets, and could sign in to the Subsonic-compatible API with them until you replace
+  the key.
 - Rotate exposed webhook receiver credentials, external-provider credentials and
   VAPID keys. VAPID rotation requires users to subscribe again; a webhook signing
   secret is independent of the receiver URL's own credentials.

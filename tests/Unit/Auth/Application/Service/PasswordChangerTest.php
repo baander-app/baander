@@ -17,6 +17,7 @@ use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -215,6 +216,7 @@ final class PasswordChangerTest extends TestCase
             $users,
             $accessTokens,
             $refreshTokens,
+            $this->createStub(AppKeyRepositoryInterface::class),
             new ChainConnectionCloser($this->createStub(LiveConnectionsPortInterface::class), new NullLogger()),
         );
 

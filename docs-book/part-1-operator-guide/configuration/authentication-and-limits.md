@@ -15,7 +15,7 @@ reset and email verification have their own [account security reference](account
 | `OAUTH_PUBLIC_KEY_PATH` | `%kernel.project_dir%/config/secrets/oauth/public.key` | Path to the RSA public key, which verifies access tokens in the `rsa` mode and which `/.well-known/jwks.json` publishes. |
 | `AUTH_SPA_CLIENT_ID` | `baander_dev_spa_00001` | Public ID of the first-party OAuth client that password and passkey login issue tokens to. The web app and the native client's desktop mode both use it. Seeded by `app:auth:setup-clients`. Only tokens of this client from a password or passkey sign-in act with the user's full authority, and the OAuth endpoints refuse this client; see [Delegated tokens and scopes](#delegated-tokens-and-scopes). |
 | `AUTH_EXTRA_ORIGINS` | empty | Comma-separated origins, besides the origin of `APP_URL`, that the installation also answers on, such as a LAN address. A DPoP proof's `htu` may name any of them. Passkey registration and sign-in accept those whose host is the host of `APP_URL` or a subdomain of it; the relying party ID is the host of `APP_URL`. A request that arrives on a listed origin gets that origin as the web app's API URL, as the WebSocket origin its Content-Security-Policy allows, and as the base of absolute URLs in API responses, such as cover image URLs; any other `Host`, sent directly or forwarded by a trusted proxy, gets the origin of `APP_URL`. The WebSocket handshake accepts the origin of `APP_URL` and the listed ones; the `app.websocket.allowed_origins` parameter in `config/services.yaml`, when it is set, replaces both. Baander never takes the expected origin from the scheme and `Host` a request arrived with. An entry that is not an absolute `http` or `https` URL stops the application from booting. |
-| `AUTH_TOTP_ENCRYPTION_KEY` | development value in `.env` | Key that encrypts stored TOTP secrets: 32 random bytes, base64-encoded. Generate one with `openssl rand -base64 32`. Production refuses to boot without a private value; see [Hardening checklist](../maintenance/security.md#hardening-checklist). |
+| `AUTH_TOTP_ENCRYPTION_KEY` | development value in `.env` | Key that encrypts stored TOTP secrets, Subsonic passwords and app keys: 32 random bytes, base64-encoded. Generate one with `openssl rand -base64 32`. Production refuses to boot without a private value; see [Hardening checklist](../maintenance/security.md#hardening-checklist). |
 
 A DPoP proof names the URL the client sent it to. Behind a TLS-terminating proxy the
 request reaches Baander as plain HTTP, so Baander checks the proof against `APP_URL`
@@ -26,6 +26,8 @@ scheme only when none arrived.
 Changing `AUTH_TOTP_ENCRYPTION_KEY` makes every stored TOTP secret unreadable. Users
 with TOTP then cannot sign in, and their login answers `AUTH_TOTP_UNAVAILABLE`, until
 an operator resets their TOTP with [`app:user:reset-totp`](../commands/app-user-reset-totp.md).
+Every Subsonic password and [app key](../media/subsonic-api.md#sign-a-client-in-with-an-app-key)
+stops working too, until it is set or made again.
 A database restored without the key its secrets were sealed with has the same effect.
 
 ### Access token signing

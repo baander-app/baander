@@ -15,6 +15,7 @@ use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\GuestAccountExpiry;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
@@ -420,7 +421,7 @@ final class PartyAccountDepartureTest extends TestCase
         return new DisableUserHandler(
             new UserLookup($this->userRepository),
             $this->userRepository,
-            new CredentialChangeRevoker($this->userRepository, $accessTokens, $refreshTokens, new ChainConnectionCloser($liveConnections, new NullLogger())),
+            new CredentialChangeRevoker($this->userRepository, $accessTokens, $refreshTokens, $this->createStub(AppKeyRepositoryInterface::class), new ChainConnectionCloser($liveConnections, new NullLogger())),
             $this->transaction(),
             new SuperAdminContinuity($this->userRepository),
             $liveConnections,

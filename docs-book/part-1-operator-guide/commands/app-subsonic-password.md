@@ -1,6 +1,6 @@
 # app:subsonic:password
 
-Set or clear the app-specific password that the Subsonic-compatible API uses for salt-and-token authentication. Clients using the Subsonic API authenticate with the account's email address as the username and this password (`u`, `s`, `t`, or `p`). The password is separate from the account login password and is stored encrypted with the installation's `AUTH_TOTP_ENCRYPTION_KEY`.
+Set or clear the one Subsonic password of an account, which all of its Subsonic clients can share. Members do not need it: they make an [app key](../media/subsonic-api.md#sign-a-client-in-with-an-app-key) for each client in their own settings. Clients using the Subsonic API authenticate with the account's email address as the username and this password (`u`, `s`, `t`, or `p`). The password is separate from the account login password and is stored encrypted with the installation's `AUTH_TOTP_ENCRYPTION_KEY`.
 
 ## Quick start
 
@@ -43,8 +43,8 @@ docker compose -p baander exec -T web php bin/console app:subsonic:password alic
 ## What it changes
 
 - The password must be 8 to 255 characters.
-- Setting a password replaces any previous Subsonic password for that account; the account login password, sessions and passkeys are unchanged.
-- Clearing it prevents further Subsonic `s`/`t` token authentication and Subsonic-password `p` authentication. Legacy requests using the account login password still authenticate until the account password changes or the command is combined with another account change.
+- Setting a password replaces any previous Subsonic password for that account; the account login password, sessions, passkeys and app keys are unchanged.
+- Clearing it prevents further Subsonic `s`/`t` token authentication and Subsonic-password `p` authentication. The account's app keys keep working. Legacy requests using the account login password still authenticate until the account password changes or the command is combined with another account change.
 - The command reads the account by email address or public ID. Use `dc exec -T web` when redirecting a file so Compose does not allocate a terminal.
 
 ## Exit codes

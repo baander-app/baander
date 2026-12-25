@@ -10,7 +10,7 @@ The deployment preset reads credentials from the `environment` object of its pri
 |---|---|---|
 | [`APP_SECRET`](#rotating-app_secret) | Every queued and failed message signed under the old value, which workers drop, and every cached value in Redis, which reads as a miss and is rebuilt | Stored webhook signing secrets, until each webhook is rekeyed |
 | [`STREAM_URL_HMAC_SECRET`](#rotating-the-stream-url-secret) | Every signed media URL issued before the change | None |
-| [`AUTH_TOTP_ENCRYPTION_KEY`](#the-totp-encryption-key) | Nothing else; Baander has no rotation procedure for this key | Every stored TOTP secret |
+| [`AUTH_TOTP_ENCRYPTION_KEY`](#the-totp-encryption-key) | Nothing else; Baander has no rotation procedure for this key | Every stored TOTP secret, Subsonic password and app key |
 | [`REDIS_PASSWORD`](#rotating-redis-password) | Connections that use the old password | None |
 | [`DB_PASSWORD`](#rotating-database-credentials) | Connections that use the old password, for both database roles | None |
 | [OAuth signing keys](#rotating-oauth-20-keys) | Access and refresh tokens, authorization codes and device codes: the supported rotation deletes them | None |
@@ -147,14 +147,18 @@ describes what a signed URL grants.
 
 ## The TOTP encryption key
 
-`AUTH_TOTP_ENCRYPTION_KEY` seals each user's TOTP secret in PostgreSQL. Baander has no
+`AUTH_TOTP_ENCRYPTION_KEY` seals each user's TOTP secret, Subsonic password and app keys
+in PostgreSQL. Baander has no
 procedure that rotates it, and it re-encrypts nothing under a new key. After a change
 of the key, no stored TOTP secret opens: an account with TOTP on cannot sign in with
 its password, and the log records
 `TOTP login refused: the stored TOTP secret cannot be decrypted with AUTH_TOTP_ENCRYPTION_KEY.`
 Restore the earlier key to recover. If it is lost, run
 [app:user:reset-totp](../commands/app-user-reset-totp.md) for each affected account;
-the user then enrols again.
+the user then enrols again. No music app can sign in with a Subsonic password or an app
+key sealed under the lost key: members revoke those keys and make new ones, and an
+operator sets each Subsonic password again with
+[app:subsonic:password](../commands/app-subsonic-password.md).
 
 The key's rule is unchanged: base64 of 32 bytes. Keep the key with the database
 backup, because a restored database opens its TOTP secrets only under the key that

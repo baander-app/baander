@@ -171,7 +171,7 @@ The scopes are `profile`, `email`, `library`, `playlist`, `preferences` and `liv
 
 ### Step-up Re-authentication
 
-Six self-service changes ask the signed-in user to prove they are present, with fields in the JSON body:
+Seven self-service changes ask the signed-in user to prove they are present, with fields in the JSON body:
 
 | Request | Needs |
 |---------|-------|
@@ -179,14 +179,15 @@ Six self-service changes ask the signed-in user to prove they are present, with 
 | `PUT /api/auth/me/password` | `currentPassword`, plus `totpCode` when TOTP is on; a new password outside 8 to 255 characters answers `422` first |
 | `POST /api/auth/passkey/options` | `currentPassword`, plus `totpCode` when TOTP is on |
 | `DELETE /api/auth/passkey/{publicId}` | `currentPassword`, plus `totpCode` when TOTP is on; an unknown passkey answers `404` first |
+| `POST /api/user/app-keys` | `currentPassword`, plus `totpCode` when TOTP is on |
 | `POST /api/auth/totp/setup` | `currentPassword`; the request is refused with `409` while TOTP is on |
 | `POST /api/auth/totp/disable` | `currentPassword` and `totpCode`; the request is refused with `400` while TOTP is off |
 
-Each of the six also accepts a passkey assertion instead of the password and code. `POST /api/auth/passkey/step-up/options` answers `{challengeKey, options}`: options for `navigator.credentials.get()` that list the signed-in user's passkeys and require user verification, with a challenge that expires after 5 minutes. The change request then carries `{"passkey": {"challengeKey": "...", "response": {...}}}` without `currentPassword` or `totpCode`; a request with both proofs answers `422`. The challenge belongs to the user who asked for it and confirms one change. Because the authenticator must have verified the user, the assertion stands in for both the password and the code, whether or not TOTP is on; an account that signs in only with a passkey can therefore change its address or set a password. The options request spends no attempt; for an account without a passkey it answers `409` with `error.details.reason` `no_passkey`.
+Each of the seven also accepts a passkey assertion instead of the password and code. `POST /api/auth/passkey/step-up/options` answers `{challengeKey, options}`: options for `navigator.credentials.get()` that list the signed-in user's passkeys and require user verification, with a challenge that expires after 5 minutes. The change request then carries `{"passkey": {"challengeKey": "...", "response": {...}}}` without `currentPassword` or `totpCode`; a request with both proofs answers `422`. The challenge belongs to the user who asked for it and confirms one change. Because the authenticator must have verified the user, the assertion stands in for both the password and the code, whether or not TOTP is on; an account that signs in only with a passkey can therefore change its address or set a password. The options request spends no attempt; for an account without a passkey it answers `409` with `error.details.reason` `no_passkey`.
 
 A refusal listed in the table comes before step-up and spends no attempt. A wrong password, a missing or wrong code, and a refused assertion all get the same `422` with `error.details.reason` `step_up_failed`. An assertion is refused when its challenge is unknown, spent or was issued to another user, when its credential is not one of the user's passkeys, when the authenticator did not verify the user, or when the signature counter did not increase. A code that confirms a change is spent like a login code and cannot confirm a second one. Every attempt counts against the account's step-up limit, 10 per 15 minutes by default from any address, checked before the password or the passkey; over the limit the request answers `429` with `Retry-After`.
 
-Passkey registration options and TOTP setup also need a verified email address. An account whose address is unverified reaches only the public routes, `GET /api/auth/me`, `POST /api/auth/email/verify`, `POST /api/auth/me/email/verification`, `PUT /api/auth/me/email` and `POST /api/auth/logout`; every other route, these two included, answers `403` with `error.details.reason` `email_unverified` before the controller runs, whatever the token (see [Unverified Accounts](../contexts/auth-account-security.md#unverified-accounts)).
+Passkey registration options, TOTP setup and a new app key also need a verified email address. An account whose address is unverified reaches only the public routes, `GET /api/auth/me`, `POST /api/auth/email/verify`, `POST /api/auth/me/email/verification`, `PUT /api/auth/me/email` and `POST /api/auth/logout`; every other route, these three included, answers `403` with `error.details.reason` `email_unverified` before the controller runs, whatever the token (see [Unverified Accounts](../contexts/auth-account-security.md#unverified-accounts)).
 
 ### Changing the Email Address and Password
 

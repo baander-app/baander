@@ -420,6 +420,53 @@ final class PasswordChangeSessionRevocationTest extends TestCase
         $this->assertSignedOut($other, $otherKey);
     }
 
+    public function testAChangeEndsEveryAppKeyOfTheAccountAndNoOther(): void
+    {
+        [$current, $currentKey] = $this->signIn($this->user);
+        $neighbour = $this->createUser(['ROLE_USER']);
+        [$other, $otherKey] = $this->signIn($neighbour);
+        $key = $this->makeAppKey($current['accessToken'], $currentKey);
+        $neighboursKey = $this->makeAppKey($other['accessToken'], $otherKey);
+        self::assertSame('ok', $this->pingSubsonic($key));
+
+        self::assertSame(200, $this->changeOwnPassword($current['accessToken'], $currentKey, 'changed-by-owner-1')->getStatusCode());
+
+        self::assertSame('failed', $this->pingSubsonic($key));
+        self::assertSame(0, $this->storedAppKeys());
+        self::assertSame('ok', $this->pingSubsonic($neighboursKey));
+    }
+
+    /**
+     * The step-up of the new key passed on the old password. Its insert waits for the account's row
+     * and finds the credential epoch advanced, so no key outlives the change that ended its session.
+     */
+    public function testAnAppKeyMadeWhileAConcurrentChangeCommitsIsNotStored(): void
+    {
+        $this->assertReadCommitted();
+        [$current] = $this->signIn($this->user);
+        [$other, , $otherKeyPath] = $this->signInWithExportedKey();
+
+        $this->connection->beginTransaction();
+        try {
+            $this->changePasswordInThisTransaction($current['accessToken'], 'changed-by-owner-9');
+            $late = $this->startSessionRequest($otherKeyPath, $other['accessToken'], 'POST', '/api/user/app-keys', [
+                'name' => 'Phone',
+                'currentPassword' => self::PASSWORD,
+            ]);
+            $this->awaitWaitOnThisSession($late);
+            $this->connection->commit();
+        } catch (\Throwable $failure) {
+            $this->connection->rollBack();
+            throw $failure;
+        }
+
+        $answer = $this->finish($late);
+
+        self::assertSame(401, $answer['status'], json_encode($answer, JSON_THROW_ON_ERROR));
+        self::assertSame('credentials_changed', $answer['body']['error']['details']['reason'] ?? null);
+        self::assertSame(0, $this->storedAppKeys());
+    }
+
     public function testRedeemingAResetTokenEndsEverySession(): void
     {
         [$first, $firstKey] = $this->signIn($this->user);
@@ -804,6 +851,26 @@ final class PasswordChangeSessionRevocationTest extends TestCase
         self::assertInstanceOf(PasskeyRepositoryInterface::class, $passkeys);
 
         return $passkeys;
+    }
+
+    private function makeAppKey(string $accessToken, SignedDpopProof $key): string
+    {
+        $response = $this->send('POST', '/api/user/app-keys', $accessToken, $key, ['name' => 'Phone', 'currentPassword' => self::PASSWORD]);
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
+
+        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['key'];
+    }
+
+    private function pingSubsonic(string $appKey): string
+    {
+        $answer = json_decode((string) $this->send('GET', '/rest/ping?f=json&apiKey=' . $appKey)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+
+        return $answer['subsonic-response']['status'];
+    }
+
+    private function storedAppKeys(): int
+    {
+        return (int) $this->connection->fetchOne('SELECT count(*) FROM app_keys WHERE user_id = ?', [$this->user->getId()->toString()]);
     }
 
     private function storedPasskeys(): int

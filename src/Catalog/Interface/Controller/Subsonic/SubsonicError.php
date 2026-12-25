@@ -10,8 +10,8 @@ final class SubsonicError extends \RuntimeException
     public const int GENERIC = 0;
     public const int MISSING_PARAMETER = 10;
     public const int WRONG_CREDENTIALS = 40;
-    public const int AUTHENTICATION_NOT_SUPPORTED = 42;
     public const int CONFLICTING_AUTHENTICATION = 43;
+    public const int INVALID_API_KEY = 44;
     public const int NOT_AUTHORIZED = 50;
     public const int NOT_FOUND = 70;
 

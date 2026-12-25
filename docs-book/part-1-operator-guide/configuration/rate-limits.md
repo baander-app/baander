@@ -5,7 +5,7 @@ Use this reference to identify the budget a request consumes, adjust a configura
 ## Rate limiting
 
 Limits are set in `config/packages/auth.yaml`. They feed the Symfony policies in
-`config/packages/framework.yaml`; all 27 configured limiters consume state through
+`config/packages/framework.yaml`; all 29 configured limiters consume state through
 atomic Redis compare-and-set. Each limiter has its own namespace, so the admin
 **Rate Limits** tab and `app:rate-limiter:clear` reset its generation without
 changing other limiters. Only a super admin may clear limiters from the tab or the
@@ -24,9 +24,11 @@ See [Rate Limiter Monitor](../operations/health-and-metrics.md#rate-limiter-moni
 | `auth.rate_limit.login.max_attempts` | `20` | Max login attempts per IP within the window. |
 | `auth.rate_limit.login.window` | `300` (5 min) | Window in seconds for the per-IP and the per-IP-and-email login limits. |
 | `auth.rate_limit.login_per_email.max_attempts` | `10` | Max login attempts per IP and email pair within the window. |
-| `auth.rate_limit.login_failures_per_email.max_attempts` | `10` | Max failed logins per account (normalized email), from all IPs together, within the sliding window. |
-| `auth.rate_limit.login_failures_per_email.window` | `300` (5 min) | Window in seconds for the per-account failure limit. |
-| `auth.rate_limit.step_up.max_attempts` | `10` | Max step-up attempts per account within the window, from all IPs together: the password, plus a TOTP code when TOTP is on, that an email change, a password change, TOTP setup, turning TOTP off, passkey registration and passkey removal ask for. |
+| `auth.rate_limit.login_failures_per_email.max_attempts` | `10` | Max failed logins per account (normalized email), from all IPs together, within the sliding window. `auth_subsonic_failures` allows as many, counted apart. |
+| `auth.rate_limit.login_failures_per_email.window` | `300` (5 min) | Window in seconds for both per-account failure limits. |
+| `auth.rate_limit.subsonic_failures_per_ip.max_attempts` | `50` | Max refused passwords at `/rest/` per IP within the sliding window. |
+| `auth.rate_limit.subsonic_failures_per_ip.window` | `300` (5 min) | Window in seconds for the per-IP limit at `/rest/`. |
+| `auth.rate_limit.step_up.max_attempts` | `10` | Max step-up attempts per account within the window, from all IPs together: the password, plus a TOTP code when TOTP is on, that an email change, a password change, TOTP setup, turning TOTP off, passkey registration, passkey removal and a new app key ask for. |
 | `auth.rate_limit.step_up.window` | `900` (15 min) | Window in seconds for step-up attempts. |
 | `auth.rate_limit.passkey.max_attempts` | `40` | Max passkey sign-in requests per IP within the window. One sign-in uses two requests. |
 | `auth.rate_limit.passkey.window` | `300` (5 min) | Window in seconds for passkey sign-in. |
@@ -62,8 +64,10 @@ Each limiter counts requests per key:
 | `authenticated_api` | Every `/api` request with an authenticated user | User ID |
 | `auth_login_ip` | `POST /api/auth/login` | Client IP |
 | `auth_login_ip_email` | `POST /api/auth/login` | Client IP and email |
-| `auth_login_email_failures` | Failed `POST /api/auth/login` attempts: an unknown address, a wrong password or a rejected TOTP code (sliding window) | Normalized email |
-| `auth_step_up_user` | `PUT /api/auth/me/email`, `PUT /api/auth/me/password`, `POST /api/auth/totp/setup`, `POST /api/auth/totp/disable`, `POST /api/auth/passkey/options`, `DELETE /api/auth/passkey/{publicId}` | User ID |
+| `auth_login_email_failures` | Failed `POST /api/auth/login` attempts: an unknown address, a wrong password or a rejected TOTP code; and refused passwords at `/rest/` that do not look like an app key (sliding window) | Normalized email |
+| `auth_subsonic_failures` | For an account with a Subsonic password: refused salted tokens at `/rest/`, and refused passwords that look like an app key when the Subsonic password does too (sliding window). A valid app key is answered without it. | Normalized email |
+| `auth_subsonic_failures_ip` | Refused passwords at `/rest/` that do not look like an app key (sliding window) | Client IP |
+| `auth_step_up_user` | `PUT /api/auth/me/email`, `PUT /api/auth/me/password`, `POST /api/auth/totp/setup`, `POST /api/auth/totp/disable`, `POST /api/auth/passkey/options`, `DELETE /api/auth/passkey/{publicId}`, `POST /api/user/app-keys` | User ID |
 | `auth_passkey_ip` | `POST /api/auth/passkey/authenticate/options`, `POST /api/auth/passkey/authenticate`, `POST /api/auth/login/passkey` | Client IP |
 | `auth_register_ip` | `POST /api/auth/register` | Client IP |
 | `auth_password_reset_ip` | `POST /api/auth/password/reset-request`, `POST /api/auth/password/reset` (one shared bucket) | Client IP |
@@ -106,6 +110,8 @@ The three login limits count different things. `auth_login_ip` and `auth_login_i
 
 An attacker who keeps guessing can therefore lock the real user out for as long as the attack lasts; `app:rate-limiter:clear auth_login_email_failures` lets the user in sooner, and resets the count of every address at once. A super admin can also clear every limiter from the **Rate Limits** tab.
 
+The Subsonic-compatible API answers a request over a limit with its error 40 instead of `429`, because its clients know no other answer to a refused sign-in. Its clients sign in with every request, so `auth_subsonic_failures_ip` counts only refused passwords, and none for an account that already waits for `auth_login_email_failures`. One app with a wrong password therefore takes about ten of the 50 failures of its address.
+
 A sign-in with TOTP costs more requests than one without it, because a failed login answer, the TOTP prompt included, carries no new DPoP nonce and the web app starts each attempt without one. With no wrong code it takes four `POST /api/auth/login` requests: a nonce challenge, the password, a second nonce challenge and the password with the code. Each wrong code adds two, so a sign-in with `n` wrong codes costs `4 + 2n` requests against `auth_login_ip` and `auth_login_ip_email`.
 
 At the default of 10 per IP and email in 5 minutes, a user can mistype the code three times in one window.
@@ -128,7 +134,7 @@ A request whose turn comes later is not sent: LRCLIB then counts as unavailable,
 
 Media delivery routes are exempt from `anonymous_api` and `authenticated_api`, so playback is never throttled by the general API budget: the audio stream (`/api/stream/track`), the original-file streams (`/api/stream/video`, `/api/stream/original/track`), the HLS and DASH manifests and segments under `/api/transcode/{id}/` (`master.m3u8`, `media.m3u8`, `manifest.mpd`, `init`, `segment`), the completed-video playlists and segments under `/api/transcode/artifacts/`, subtitle playlists and segments, image files (`/api/images/{id}/file`) and album covers (`GET /api/albums/{id}/cover`). Health, readiness and metrics endpoints (`/health`, `/ready`, `/live`, `/metrics`) are outside `/api` and are never limited.
 
-With `APP_ENV=dev`, only the `config_check`, `auth_password_reset_email`, `auth_email_verification_user`, `auth_login_email_failures`, `auth_step_up_user`, `musicbrainz`, `musicbrainz_user`, `metadata_provider_user` and `lrclib` limits apply; the others are skipped.
+With `APP_ENV=dev`, only the `config_check`, `auth_password_reset_email`, `auth_email_verification_user`, `auth_login_email_failures`, `auth_subsonic_failures`, `auth_subsonic_failures_ip`, `auth_step_up_user`, `musicbrainz`, `musicbrainz_user`, `metadata_provider_user` and `lrclib` limits apply; the others are skipped.
 
 Both HTTP layers read `TRUSTED_PROXIES`, a comma-separated list of trusted proxy
 addresses or CIDRs that defaults to empty. With that default, a direct client

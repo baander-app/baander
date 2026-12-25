@@ -16,6 +16,7 @@ use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -223,6 +224,7 @@ final class LastSuperAdminTest extends TestCase
                 $users,
                 $this->createStub(AccessTokenRepositoryInterface::class),
                 $this->createStub(RefreshTokenRepositoryInterface::class),
+                $this->createStub(AppKeyRepositoryInterface::class),
                 new ChainConnectionCloser($this->createStub(LiveConnectionsPortInterface::class), $this->createStub(LoggerInterface::class)),
             ),
             $this->transaction(),

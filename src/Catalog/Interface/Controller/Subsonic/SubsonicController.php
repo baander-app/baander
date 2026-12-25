@@ -33,6 +33,7 @@ final class SubsonicController
 {
     /** The OpenSubsonic extensions this server has, with the versions of each. */
     private const array EXTENSIONS = [
+        ['name' => 'apiKeyAuthentication', 'versions' => [1]],
         ['name' => 'formPost', 'versions' => [1]],
         ['name' => 'indexBasedQueue', 'versions' => [1]],
         ['name' => 'songLyrics', 'versions' => [1]],
@@ -69,7 +70,7 @@ final class SubsonicController
             // The one method that a client may call before it knows how to sign in.
             $answer = strtolower($method) === 'getopensubsonicextensions'
                 ? ['openSubsonicExtensions' => self::EXTENSIONS]
-                : $this->answer($method, $parameters, $this->authenticate($parameters));
+                : $this->answer($method, $parameters, $this->authenticate($parameters, $request->getClientIp()));
         } catch (InvalidInputException $error) {
             return SubsonicResponse::error(SubsonicError::MISSING_PARAMETER, $error->getMessage(), $format);
         } catch (SubsonicError $error) {
@@ -134,6 +135,7 @@ final class SubsonicController
             'getplayqueuebyindex' => $this->playQueue->getPlayQueueByIndex($member),
             'saveplayqueue' => $this->playQueue->savePlayQueue($parameters, $member),
             'saveplayqueuebyindex' => $this->playQueue->savePlayQueueByIndex($parameters, $member),
+            'tokeninfo' => ['tokenInfo' => ['username' => $account->email]],
             'getuser' => ['user' => $this->user($parameters, $account)],
             'getscanstatus' => ['scanStatus' => $this->catalog->scanStatus($member)],
             default => throw new SubsonicError('Unknown method: ' . $method, SubsonicError::GENERIC),
@@ -335,12 +337,15 @@ final class SubsonicController
         ];
     }
 
-    private function authenticate(SubsonicParameters $parameters): SubsonicAccount
+    private function authenticate(SubsonicParameters $parameters, ?string $clientAddress): SubsonicAccount
     {
         if ($parameters->has('apiKey')) {
-            throw array_any(['u', 'p', 't', 's'], $parameters->has(...))
-                ? new SubsonicError('Send either an API key or a user name, not both.', SubsonicError::CONFLICTING_AUTHENTICATION)
-                : new SubsonicError('API keys are not supported.', SubsonicError::AUTHENTICATION_NOT_SUPPORTED);
+            if (array_any(['u', 'p', 't', 's'], $parameters->has(...))) {
+                throw new SubsonicError('Send either an API key or a user name, not both.', SubsonicError::CONFLICTING_AUTHENTICATION);
+            }
+
+            return $this->authentication->authenticateKey($parameters->required('apiKey'))
+                ?? throw new SubsonicError('Invalid API key.', SubsonicError::INVALID_API_KEY);
         }
         $username = trim($parameters->required('u'));
         $token = $parameters->optional('t');
@@ -364,7 +369,7 @@ final class SubsonicController
 
         return self::isTooLong($username, $password)
             ? throw self::wrongCredentials()
-            : $this->authentication->authenticatePassword($username, $password) ?? throw self::wrongCredentials();
+            : $this->authentication->authenticatePassword($username, $password, $clientAddress) ?? throw self::wrongCredentials();
     }
 
     private static function isTooLong(string ...$values): bool

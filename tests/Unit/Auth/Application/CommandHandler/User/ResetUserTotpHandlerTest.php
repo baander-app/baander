@@ -11,6 +11,7 @@ use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -147,6 +148,7 @@ final class ResetUserTotpHandlerTest extends TestCase
             $users,
             $accessTokens,
             $refreshTokens,
+            $this->createStub(AppKeyRepositoryInterface::class),
             new ChainConnectionCloser($connections, new NullLogger()),
         );
 

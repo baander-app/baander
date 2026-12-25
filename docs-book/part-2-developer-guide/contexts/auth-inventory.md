@@ -6,7 +6,7 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 
 ### Aggregate Roots
 
-`User` (`UserState`) is the domain aggregate root. `Client`, `AccessToken`, `RefreshToken`, `AuthCode`, `PushedAuthorizationRequest`, `DeviceCode`, `Passkey`, `ThirdPartyCredential`, and `LoginBlock` are auth and OAuth domain models (each with a `*State` object) managed through their repositories.
+`User` (`UserState`) is the domain aggregate root. `Client`, `AccessToken`, `RefreshToken`, `AuthCode`, `PushedAuthorizationRequest`, `DeviceCode`, `Passkey`, `SubsonicCredential`, `ThirdPartyCredential`, and `LoginBlock` are auth and OAuth domain models (each with a `*State` object) managed through their repositories. `AppKey` is one too, but it is immutable and has no `*State` object.
 
 | Model | Purpose |
 |-------|---------|
@@ -18,6 +18,8 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 | `PushedAuthorizationRequest` | Authorization request a client pushed (RFC 9126), with its parameters and DPoP key thumbprint; expires after `auth.par.request_uri_ttl` and is used up by one decision |
 | `DeviceCode` | Device authorization request with its device code, user code, polling interval, and approval state |
 | `Passkey` | WebAuthn passkey credential |
+| `AppKey` | A key that signs one of a member's music apps in to the Subsonic-compatible API; immutable, so it has no state object |
+| `SubsonicCredential` | The one Subsonic password an operator gave an account, sealed |
 | `ThirdPartyCredential` | External provider credential |
 | `LoginBlock` | A sign-in attempt that filled the honeypot field. Each field holds at most 255 characters of valid UTF-8, and storing a block deletes the blocks recorded more than 30 days before it |
 
@@ -29,6 +31,7 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 | `ClientFingerprint` | Client fingerprint a token can be bound to |
 | `Scope` | OAuth 2.0 scope |
 | `ClientSecret` | A confidential client's plain-text secret, held only between generation and the one response that shows it; stored as its SHA-256 digest |
+| `AppKeySecret` | An app key in plain text, held only between generation and the one response that shows it, or while a request signs in with it |
 | `ClientType` | Enum of client kinds: `first_party`, `personal_access`, `device`, `public`, `confidential`; `isAdministered()` is true for the last three |
 | `ClientAuthMethod` | Enum of client authentication methods, named after the RFC 7591 values: `none`, `client_secret_post` (which also covers the secret sent in HTTP Basic, `client_secret_basic`), `private_key_jwt` |
 | `ClientKeySource` | A `private_key_jwt` client's inline JWK Set or `https` `jwks_uri`, never both |
@@ -45,7 +48,7 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 
 ## Commands & Handlers
 
-Commands and handlers are organized into feature namespaces under `Application/Command/` and `Application/CommandHandler/`: `LoginBlock/`, `OAuth/`, `Passkey/`, `Totp/`, and `User/`. Password login is checked by `PasswordAuthenticator` on the API firewall, not by a command. Eight application services under `Application/Service/` are shared by the OAuth handlers: `TokenPairIssuer` mints every new token pair, `TokenChainRevoker` revokes a token chain and closes its WebSocket connections after the commit, `OAuthClientAuthenticator` identifies and authenticates the client of an OAuth request, `PendingDeviceCodeFinder` resolves a user code as the user typed it, `AuthorizationRequestValidator` checks a pushed authorization request when it is pushed and again for the signed-in user, `ClientRevoker` revokes a client together with its tokens, `ChainConnectionCloser` closes the WebSocket connections of a revoked chain, and `IssuanceLockTimeout` bounds the lock waits of a token-issuing transaction. The account handlers share four more: `PasswordChanger` sets a password, `CredentialChangeRevoker` ends the other sessions of a change to a user's sign-in methods ([Credential Changes](auth-account-security.md#credential-changes)), `StepUpVerifier` checks the current password and code, and `SuperAdminContinuity` refuses to delete, disable or demote the only enabled super admin under a transaction-scoped advisory lock.
+Commands and handlers are organized into feature namespaces under `Application/Command/` and `Application/CommandHandler/`: `AppKey/`, `LoginBlock/`, `OAuth/`, `Passkey/`, `Totp/`, and `User/`. Password login is checked by `PasswordAuthenticator` on the API firewall, not by a command. Eight application services under `Application/Service/` are shared by the OAuth handlers: `TokenPairIssuer` mints every new token pair, `TokenChainRevoker` revokes a token chain and closes its WebSocket connections after the commit, `OAuthClientAuthenticator` identifies and authenticates the client of an OAuth request, `PendingDeviceCodeFinder` resolves a user code as the user typed it, `AuthorizationRequestValidator` checks a pushed authorization request when it is pushed and again for the signed-in user, `ClientRevoker` revokes a client together with its tokens, `ChainConnectionCloser` closes the WebSocket connections of a revoked chain, and `IssuanceLockTimeout` bounds the lock waits of a token-issuing transaction. The account handlers share four more: `PasswordChanger` sets a password, `CredentialChangeRevoker` ends the other sessions of a change to a user's sign-in methods ([Credential Changes](auth-account-security.md#credential-changes)), `StepUpVerifier` checks the current password and code, and `SuperAdminContinuity` refuses to delete, disable or demote the only enabled super admin under a transaction-scoped advisory lock.
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
@@ -81,6 +84,8 @@ Commands and handlers are organized into feature namespaces under `Application/C
 | `PurgeRevokedPersonalAccessClientsCommand` | `PurgeRevokedPersonalAccessClientsHandler` | Delete revoked personal access clients; their tokens and codes cascade (`app:oauth:client:purge-revoked` and daily schedule; OAuth/) |
 | `RegisterPasskeyCommand` | `RegisterPasskeyHandler` | Add a WebAuthn passkey; every other session ends (Passkey/) |
 | `DeletePasskeyCommand` | `DeletePasskeyHandler` | Remove one of the user's passkeys after step-up and record `PasskeyDeleted`; every other session ends (Passkey/) |
+| `CreateAppKeyCommand` | `CreateAppKeyHandler` | Make an app key for a music app after step-up, at most 20 per user (AppKey/) |
+| `RevokeAppKeyCommand` | `RevokeAppKeyHandler` | Delete one of the user's app keys (AppKey/) |
 | `AuthenticatePasskeyCommand` | `AuthenticatePasskeyHandler` | Verify a WebAuthn assertion during passkey login and for the passkey check endpoint (Passkey/) |
 | `VerifyEmailCommand` | `VerifyEmailHandler` | Redeem a verification token for the signed-in account it was sent for and mark the address verified; confirming a pending email change ends every other session (User/) |
 | `ResendEmailVerificationCommand` | `ResendEmailVerificationHandler` | Send a signed-in user a new verification link (User/) |
@@ -122,7 +127,10 @@ Six queries serve the OAuth and admin endpoints. `GetAuthorizationRequestQuery` 
 | `EmailVerificationResendThrottleInterface` | Per-user limit on verification resend requests |
 | `RegistrationAttemptNoticeInterface` | Tells an account's owner, after the response is sent, that someone tried to register with its address |
 | `SelfRegistrationInterface` | Whether self-registration is open now, read from the `auth.registration_open` system setting (`SelfRegistration`); the Shared health check reads it through this narrow contract |
-| `LoginFailureThrottleInterface` | Per-account limit on failed password logins from all addresses, keyed by normalized email (`RateLimiterLoginFailureThrottle`) |
+| `LoginFailureThrottleInterface` | Per-account limit on failed password logins from all addresses, keyed by normalized email (`RateLimiterLoginFailureThrottle`); a second instance counts refused app keys and Subsonic passwords |
+| `SubsonicAuthenticationInterface` | Sign in to the Subsonic-compatible API with an app key, the Subsonic password or the account password (`SubsonicAuthenticator`); Catalog's controller calls it |
+| `SubsonicCredentialAdministrationInterface` | Set or clear an account's Subsonic password for `app:subsonic:password` (`SubsonicAuthenticator`) |
+| `SubsonicCredentialCipherInterface` | Seal and open Subsonic passwords and app keys under `AUTH_TOTP_ENCRYPTION_KEY` (`SodiumSubsonicCredentialCipher`) |
 | `StepUpAttemptThrottleInterface` | Per-account limit on step-up attempts (`RateLimiterStepUpAttemptThrottle`) |
 | `OAuthClientThrottleInterface` | Per-client limit on token and pushed authorization requests, charged after the client authenticates (`RateLimiterOAuthClientThrottle`) |
 | `TotpSecretCipherInterface` | Seal and open TOTP secrets under `AUTH_TOTP_ENCRYPTION_KEY` (`SodiumTotpSecretCipher`); opening throws `TotpSecretUnavailableException` when the key does not fit |
@@ -178,6 +186,9 @@ All endpoints except the two `/.well-known/` documents are under `/api`.
 | POST | `/api/auth/passkey/authenticate/options` | WebAuthn authentication options for discoverable passkey login: no account, no credential list |
 | POST | `/api/auth/passkey/authenticate` | Verify an assertion with the sign-in checks, without issuing tokens; `401` with reason `passkey_auth_failed` for every refusal |
 | DELETE | `/api/auth/passkey/{publicId}` | Delete a passkey (step-up in the body); other sessions are signed out |
+| GET | `/api/user/app-keys` | List the current user's app keys with their last use |
+| POST | `/api/user/app-keys` | Make an app key (verified address and step-up); the key is in this response only; `409` with reason `app_key_limit` past 20 |
+| DELETE | `/api/user/app-keys/{publicId}` | Revoke one of the current user's app keys; `204` |
 | POST | `/api/oauth/par` | Push an authorization request (RFC 9126; public; client authentication and a DPoP key binding required) and get its `request_uri` |
 | GET | `/api/oauth/authorize` | Look up a pushed request by `client_id` and `request_uri` for the consent page |
 | POST | `/api/oauth/authorize` | Record the signed-in user's decision on a pushed request and answer the redirect URI |
@@ -222,7 +233,7 @@ Routes under `/api/admin/users/{publicId}/settings` (controller `AdminUserSettin
 
 `app:user:setting get|set|reset <identifier> [key] [value]` is the console counterpart; it accepts an email address or public ID (not a UUID, per `UserLookup::byIdentifier()`). The endpoints and the command share the application service `AdminUserSettings`, which resolves the user with `UserLookup`, calls `UserSettingsContractInterface`, and logs every set and reset at info level with `actor_id` (the signed-in administrator, or `cli`), `target_id`, `key`, `old_value` and `new_value`. The logged values are the stored ones; `null` means no choice.
 
-Deleting a user deletes their access tokens (`fk_oauth_access_tokens_user_id` is `ON DELETE CASCADE`), and the existing cascades from `oauth_access_tokens` then delete the matching refresh tokens and token metadata. The user's authorization codes and device codes are deleted with them as well (`fk_oauth_device_codes_user_id` uses `ON DELETE CASCADE`).
+Deleting a user deletes their access tokens (`fk_oauth_access_tokens_user_id` is `ON DELETE CASCADE`), and the existing cascades from `oauth_access_tokens` then delete the matching refresh tokens and token metadata. The user's authorization codes and device codes are deleted with them as well (`fk_oauth_device_codes_user_id` uses `ON DELETE CASCADE`), and so are their app keys (`fk_app_keys_user_id`).
 
 ### Admin — OAuth Clients
 
@@ -282,6 +293,7 @@ All routes under `/api/admin/login-blocks` (controller `AdminLoginBlockControlle
 | `UnverifiedAccountListener` | Security | Answers an account whose address is unverified with `403` `email_unverified` on every route outside its allowlist ([Unverified Accounts](auth-account-security.md#unverified-accounts)) |
 | `RateLimiterLoginFailureThrottle`, `RateLimiterStepUpAttemptThrottle`, `RateLimiterOAuthClientThrottle` | Security | The per-account login failure, per-account step-up and per-client OAuth limits, charged from inside the authenticator and the handlers |
 | `SodiumTotpSecretCipher` | Security | `TotpSecretCipherInterface` on libsodium secretbox under `AUTH_TOTP_ENCRYPTION_KEY` |
+| `SubsonicAuthenticator`, `AppKeyVerifier` | Security | Sign-in to the Subsonic-compatible API ([App Keys](auth-account-security.md#app-keys)) |
 | `RedisPasskeyChallengeStore` | Cache | `PasskeyChallengeStoreInterface` on Redis: `SET NX EX 300` to store, `GETDEL` to take |
 | Doctrine entities | ORM | Persistence for all models |
 | Doctrine repositories | ORM | Repository implementations for all aggregates |

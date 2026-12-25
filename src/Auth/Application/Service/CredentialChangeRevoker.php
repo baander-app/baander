@@ -9,6 +9,7 @@ use App\Auth\Application\Exception\CredentialsChangedException;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -19,8 +20,8 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
  * Holds the user row's FOR NO KEY UPDATE lock (lockCredentialEpoch()), the lock token issuance and
  * refresh also take. Under it, a change whose kept session was revoked or left behind on an older
  * credential epoch is refused before anything is written. Otherwise the change runs, the epoch
- * advances, every other access and refresh token of the user is revoked, and the kept session
- * moves to the new epoch.
+ * advances, every other access and refresh token of the user is revoked, every app key is deleted,
+ * and the kept session moves to the new epoch.
  *
  * The change saves before the revocation, because the revocation clears the entity manager.
  * closeConnections() runs after commit, so a reconnect cannot pass on a token not yet revoked.
@@ -31,6 +32,7 @@ final readonly class CredentialChangeRevoker
         private UserRepositoryInterface $userRepository,
         private AccessTokenRepositoryInterface $accessTokenRepository,
         private RefreshTokenRepositoryInterface $refreshTokenRepository,
+        private AppKeyRepositoryInterface $appKeys,
         private ChainConnectionCloser $connectionCloser,
     ) {
     }
@@ -59,6 +61,7 @@ final readonly class CredentialChangeRevoker
 
         $change();
         $credentialEpoch = $this->userRepository->advanceCredentialEpoch($userId);
+        $this->appKeys->deleteAllForUser($userId);
         // Refresh rows before access rows, chain by chain, as every chain revocation locks
         // them, so a logout of one of these chains never waits on this change in reverse.
         $this->refreshTokenRepository->revokeForUser($userId, $keep);

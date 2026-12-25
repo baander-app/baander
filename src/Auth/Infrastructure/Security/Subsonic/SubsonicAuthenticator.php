@@ -12,6 +12,8 @@ use App\Auth\Application\Port\SubsonicAuthenticationInterface;
 use App\Auth\Application\Port\SubsonicCredentialAdministrationInterface;
 use App\Auth\Application\Port\SubsonicCredentialCipherInterface;
 use App\Auth\Application\Service\PasswordPolicy;
+use App\Auth\Domain\Model\AppKey;
+use App\Auth\Domain\Model\AppKeySecret;
 use App\Auth\Domain\Model\SubsonicCredential;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\SubsonicCredentialRepositoryInterface;
@@ -20,13 +22,21 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Http\RateLimitSubject;
+use Baander\RedisRateLimiter\Limiter\RefundableRateLimiterFactoryInterface;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 
 /**
- * Subsonic protocol authentication and the app-specific credential it checks. Password attempts
- * count against the account's login failure allowance; token attempts use only the decrypted
- * Subsonic secret and no account hash, so they do not run the password hasher.
+ * Subsonic protocol authentication and the app-specific password it checks.
+ *
+ * App keys come first and need no allowance, because nobody can guess one: an app that goes on
+ * asking with a revoked key must not shut out the member's other apps or their sign-in to Bånder.
+ * What is not a valid key then counts against the allowance of the secret it is tried on. The account
+ * password shares the sign-in's allowance. Salted tokens, and passwords that resemble a key, are
+ * never tried on the account password; they spend the allowance of the Subsonic password, and only
+ * where the account has one they could be a guess at.
  */
 final class SubsonicAuthenticator implements SubsonicAuthenticationInterface, SubsonicCredentialAdministrationInterface
 {
@@ -37,26 +47,103 @@ final class SubsonicAuthenticator implements SubsonicAuthenticationInterface, Su
         private readonly PasswordHasherInterface $passwordHasher,
         private readonly SubsonicCredentialRepositoryInterface $credentials,
         private readonly SubsonicCredentialCipherInterface $cipher,
+        private readonly AppKeyVerifier $appKeys,
         private readonly LoginFailureThrottleInterface $throttle,
+        private readonly LoginFailureThrottleInterface $subsonicThrottle,
+        private readonly RefundableRateLimiterFactoryInterface $clientFailures,
         private readonly LoggerInterface $logger,
     ) {
     }
 
-    public function authenticatePassword(string $username, string $password): ?SubsonicAccount
+    public function authenticateKey(#[\SensitiveParameter] string $presented): ?SubsonicAccount
     {
-        if ($username === '' || $password === '') {
-            return null;
-        }
-        $address = $this->email($username);
+        $secret = AppKeySecret::tryFrom($presented);
+        $key = $secret === null ? null : $this->appKeys->matching($secret);
+        $user = $key === null ? null : $this->users->findByUuid($key->userId);
+
+        return $user === null ? null : $this->signIn($user, $key);
+    }
+
+    public function authenticatePassword(string $username, #[\SensitiveParameter] string $password, ?string $clientAddress): ?SubsonicAccount
+    {
+        $address = $password === '' ? null : $this->email($username);
         if ($address === null) {
             return null;
         }
+        if (!AppKeySecret::resembles($password)) {
+            return $this->authenticateAccountPassword($address, $password, $clientAddress);
+        }
+
+        $user = $this->users->findByEmail($address);
+        $secret = AppKeySecret::tryFrom($password);
+        $key = $secret === null ? null : $this->appKeys->matching($secret);
+        if ($user !== null && $key !== null && $key->userId->equals($user->getId())) {
+            return $this->signIn($user, $key);
+        }
+
+        $stored = $this->subsonicPasswordOf($user);
+        if ($user === null || $stored === null || !AppKeySecret::resembles($stored)) {
+            return $this->refuseKey();
+        }
+
+        return $this->authenticateSubsonicPassword($user, $address, hash_equals($stored, $password));
+    }
+
+    public function authenticateToken(string $username, string $salt, string $token): ?SubsonicAccount
+    {
+        $address = $salt === '' || preg_match('/\A[0-9a-fA-F]{32}\z/D', $token) !== 1 ? null : $this->email($username);
+        if ($address === null) {
+            return null;
+        }
+
+        $user = $this->users->findByEmail($address);
+        $key = $this->appKeys->matchingToken(self::idOf($user), $salt, $token);
+        if ($user !== null && $key !== null) {
+            return $this->signIn($user, $key);
+        }
+
+        $stored = $this->subsonicPasswordOf($user);
+        if ($user === null || $stored === null) {
+            return $this->refuseKey();
+        }
+
+        return $this->authenticateSubsonicPassword($user, $address, AppKeyVerifier::isToken($token, $stored, $salt));
+    }
+
+    private function authenticateAccountPassword(Email $address, #[\SensitiveParameter] string $password, ?string $clientAddress): ?SubsonicAccount
+    {
+        $client = $this->clientFailures->create(RateLimitSubject::ofAddress($clientAddress));
+        if (!$client->consume()->isAccepted()) {
+            $this->logger->warning('Subsonic login failure limit of a client address exceeded.', ['ip' => $clientAddress]);
+
+            return null;
+        }
         if ($this->throttle->reserve($address) !== null) {
+            $client->refund();
             $this->logger->warning('Subsonic login per-account failure limit exceeded.');
 
             return null;
         }
 
+        try {
+            $user = $this->userWithPassword($address, $password);
+        } catch (\Throwable $notAFailedGuess) {
+            $client->refund();
+            $this->throttle->refund($address);
+
+            throw $notAFailedGuess;
+        }
+        if ($user === null) {
+            return null;
+        }
+        $client->refund();
+        $this->throttle->refund($address);
+
+        return $this->signIn($user);
+    }
+
+    private function userWithPassword(Email $address, #[\SensitiveParameter] string $password): ?User
+    {
         $user = $this->users->findByEmail($address);
         if ($user === null) {
             $this->passwordHasher->verify($password, $this->dummyHash());
@@ -65,60 +152,55 @@ final class SubsonicAuthenticator implements SubsonicAuthenticationInterface, Su
             return null;
         }
 
-        $valid = $this->matchesSubsonicPassword($user, $password);
-        if (!$valid) {
-            $hash = $user->getPassword();
-            $valid = $this->passwordHasher->verify($password, $hash ?? $this->dummyHash()) && $hash !== null;
+        $stored = $this->subsonicPasswordOf($user);
+        if ($stored !== null && hash_equals($stored, $password)) {
+            return $user;
         }
-        if (!$valid) {
-            $this->logger->debug('Subsonic password authentication failed: invalid password.', ['user_id' => $user->getPublicId()->toString()]);
-
-            return null;
+        $hash = $user->getPassword();
+        if ($this->passwordHasher->verify($password, $hash ?? $this->dummyHash()) && $hash !== null) {
+            return $user;
         }
-        if ($user->isAccessEndedAt(new DateTimeImmutable())) {
-            $this->throttle->refund($address);
-            $this->logger->debug('Subsonic password authentication failed: account disabled or guest expired.', ['user_id' => $user->getPublicId()->toString()]);
+        $this->logger->debug('Subsonic password authentication failed: invalid password.', ['user_id' => $user->getPublicId()->toString()]);
 
-            return null;
-        }
-        $this->throttle->refund($address);
-
-        return self::account($user);
+        return null;
     }
 
-    public function authenticateToken(string $username, string $salt, string $token): ?SubsonicAccount
+    private function authenticateSubsonicPassword(User $user, Email $address, bool $matches): ?SubsonicAccount
     {
-        if ($username === '' || $salt === '' || preg_match('/\A[0-9a-fA-F]{32}\z/D', $token) !== 1) {
-            return null;
-        }
-        $address = $this->email($username);
-        if ($address === null) {
-            return null;
-        }
-        if ($this->throttle->reserve($address) !== null) {
-            $this->logger->warning('Subsonic login per-account failure limit exceeded.');
+        if ($this->subsonicThrottle->reserve($address) !== null) {
+            $this->logger->warning('Subsonic app password per-account failure limit exceeded.');
 
             return null;
         }
-
-        $user = $this->users->findByEmail($address);
-        $credential = $user === null ? null : $this->credentials->findByUserId($user->getId());
-        $password = $credential === null ? null : $this->cipher->open($credential->getPasswordCiphertext());
-        $expected = $password === null ? null : md5($password . $salt);
-        if ($expected === null || !hash_equals($expected, strtolower($token))) {
-            $this->logger->debug('Subsonic token authentication failed.');
+        if (!$matches) {
+            $this->logger->debug('Subsonic app password authentication failed.', ['user_id' => $user->getPublicId()->toString()]);
 
             return null;
         }
+        $this->subsonicThrottle->refund($address);
+
+        return $this->signIn($user);
+    }
+
+    private function refuseKey(): null
+    {
+        $this->logger->debug('Subsonic app key authentication failed.');
+
+        return null;
+    }
+
+    private function signIn(User $user, ?AppKey $key = null): ?SubsonicAccount
+    {
         if ($user->isAccessEndedAt(new DateTimeImmutable())) {
-            $this->throttle->refund($address);
-            $this->logger->debug('Subsonic token authentication failed: account disabled or guest expired.', ['user_id' => $user->getPublicId()->toString()]);
+            $this->logger->debug('Subsonic authentication failed: account disabled or guest expired.', ['user_id' => $user->getPublicId()->toString()]);
 
             return null;
         }
-        $this->throttle->refund($address);
+        if ($key !== null) {
+            $this->appKeys->recordUse($key);
+        }
 
-        return self::account($user);
+        return new SubsonicAccount($user->getId(), $user->getEmail() ?? '', $user->getName(), $user->getRoles());
     }
 
     public function setPassword(string $identifier, string $password): array
@@ -152,15 +234,17 @@ final class SubsonicAuthenticator implements SubsonicAuthenticationInterface, Su
         ];
     }
 
-    private function matchesSubsonicPassword(User $user, string $password): bool
+    private function subsonicPasswordOf(?User $user): ?string
     {
-        $credential = $this->credentials->findByUserId($user->getId());
-        if ($credential === null) {
-            return false;
-        }
-        $stored = $this->cipher->open($credential->getPasswordCiphertext());
+        $credential = $this->credentials->findByUserId(self::idOf($user));
 
-        return $stored !== null && hash_equals($stored, $password);
+        return $credential === null ? null : $this->cipher->open($credential->getPasswordCiphertext());
+    }
+
+    /** An address without an account costs the same queries, so that the time of the answer does not name the accounts. */
+    private static function idOf(?User $user): Uuid
+    {
+        return $user?->getId() ?? Uuid::generate();
     }
 
     private function findUser(string $identifier): User
@@ -188,11 +272,6 @@ final class SubsonicAuthenticator implements SubsonicAuthenticationInterface, Su
         } catch (\InvalidArgumentException) {
             return null;
         }
-    }
-
-    private static function account(User $user): SubsonicAccount
-    {
-        return new SubsonicAccount($user->getId(), $user->getEmail() ?? '', $user->getName(), $user->getRoles());
     }
 
     private function dummyHash(): string

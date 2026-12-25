@@ -123,7 +123,7 @@ final class ScopeRouteMap
         // Consent, device approval and client management.
         'oauth_clients_index', 'oauth_clients_create', 'oauth_clients_revoke', 'oauth_authorize',
         'oauth_authorize_decision', 'oauth_device_verify', 'oauth_device_approve',
-        'signed_in_device_list', 'signed_in_device_revoke',
+        'signed_in_device_list', 'signed_in_device_revoke', 'app_key_list', 'app_key_create', 'app_key_revoke',
         // MusicBrainz lookups for metadata matching, and server pairing.
         'discovery_pairing_code', 'discovery_qr_payload', 'discovery_complete_pairing',
         'metadata_browse_artist', 'metadata_browse_release_group', 'metadata_search_artist',

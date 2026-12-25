@@ -105,7 +105,7 @@ A consumed refresh token presented outside the lost-response grace (see the toke
 
 ### Sign-in method changes
 
-Changing the password, turning TOTP on or off, adding or removing a passkey and confirming a new email address end every other session of the user at once, paired devices, personal access tools and third-party apps included. The web server closes their WebSocket connections once the change commits, and socket reconciliation closes any it missed. The session that made the change stays signed in. A change sent from a session that another change has already ended answers `401` with `details.reason` `credentials_changed` and changes nothing. An operator's password reset or TOTP reset ends every session of the user; an operator's email change ends none. See [Credential Changes](../contexts/auth-account-security.md#credential-changes).
+Changing the password, turning TOTP on or off, adding or removing a passkey and confirming a new email address end every other session of the user at once, paired devices, personal access tools and third-party apps included, and delete the user's [app keys](../contexts/auth-account-security.md#app-keys). The web server closes the sessions' WebSocket connections once the change commits, and socket reconciliation closes any it missed. The session that made the change stays signed in. A change sent from a session that another change has already ended answers `401` with `details.reason` `credentials_changed` and changes nothing. An operator's password reset or TOTP reset ends every session and app key of the user; an operator's email change ends none. See [Credential Changes](../contexts/auth-account-security.md#credential-changes).
 
 ### A Redis outage
 

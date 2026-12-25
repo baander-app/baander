@@ -32,7 +32,7 @@ The web app can cast through the custom CAF receiver in `ui/cast-receiver` when 
 
 ## Subsonic-compatible clients
 
-For Chromecast and DLNA receivers, connect a client that implements the [Subsonic-compatible API](subsonic-api.md). Those clients discover receivers on their own network and control them directly; Bånder authorizes the account and serves the catalog and streams. Automatic browser recovery of local playback is not available while playback is routed outside the browser.
+For Chromecast and DLNA receivers, connect a client that implements the [Subsonic-compatible API](subsonic-api.md) and sign it in with an [app key](subsonic-api.md#sign-a-client-in-with-an-app-key). Those clients discover receivers on their own network and control them directly; Bånder authorizes the account and serves the catalog and streams. Automatic browser recovery of local playback is not available while playback is routed outside the browser.
 
 ## Limits
 

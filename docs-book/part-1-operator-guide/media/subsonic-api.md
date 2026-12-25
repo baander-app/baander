@@ -2,19 +2,54 @@
 
 Bånder serves a Subsonic-compatible REST API under `/rest/` for independent music clients, including living-room clients that can cast to AirPlay, Chromecast and DLNA receivers. The adapter reads the same catalog and library permissions as the Bånder web player and streams through the same audio delivery paths. It does not replace Bånder's own player, destination controls or account login.
 
-## Set an API password and sign a client in
+## Sign a client in with an app key
 
-The API accepts the account's email address as its username. Create a separate Subsonic password for the account so clients can use Subsonic's salt-and-token authentication:
+Each member makes an app key for each of their music apps, without an operator:
+
+1. Open **Settings**, **Music apps** in the web app or the desktop client, and choose **Make a key**.
+2. Name the app or device, and confirm with the current password, plus a two-factor code when that is on. In the web app a passkey confirms it too. An account without a password makes its keys in the web app.
+3. Enter the server address, the user name and the key in the music app. The address is the Bånder origin, `http://localhost:8080` for the default installation, and the user name is the account's email address. The key goes where the app asks for the password.
+
+Bånder shows the key once. The list then shows the name of each key, the day it was made and when an app last used it, to the hour. **Revoke** ends one key and leaves the member's other apps signed in. A member can have 20 keys.
+
+Every key of an account ends when the member changes their password, two-factor sign-in, a passkey or their email address, when an operator resets the password or the two-factor sign-in, and when the account is disabled. The member then makes new keys. A key opens only this API: it signs nobody in to Bånder's own apps.
+
+A key works in every way a Subsonic client can sign in:
+
+| Mode | Parameters | Use |
+|------|------------|-----|
+| Salt and token | `u`, `s`, `t` | The default of most clients. `s` is a random salt and `t` the MD5 of the key followed by the salt, so the key itself is not sent. |
+| Password | `u`, `p` | Clients without the token mode; plain or `enc:` hex-encoded |
+| API key | `apiKey` | Clients with the OpenSubsonic extension `apiKeyAuthentication`. They send no user name and can ask for it with `tokenInfo`. |
+
+Clients send this sign-in with every request, usually in the address. Bånder removes it from its own logs. The shipped nginx configuration logs addresses without their parameters, and the preset's gateway keeps no error log for `/rest/`, because nginx writes the whole address of a failed request there. If you run another proxy in front, keep the query string out of both of its logs.
+
+### A Subsonic password set by an operator
+
+An operator can give an account one Subsonic password instead, which all of its clients share:
 
 ```bash
 docker compose -p baander exec -T web php bin/console app:subsonic:password alice@baander.app --password < /secure/baander-subsonic-password
 ```
 
-Use the email address and that password in the client, with the server URL set to the Bånder origin. For example, `http://localhost:8080` for the default installation. The token mode sends `s` (a random salt) and `t` (the MD5 of the password followed by the salt); the client computes both and never sends the password itself. Legacy `p` requests can use either the Subsonic password or the account's login password, plain or `enc:` hex-encoded, so clients that do not offer token authentication can still connect.
+It works in the token and the password mode, together with the account's email address, and a credential change leaves it in place. The password mode also accepts the account's login password, unless that password looks like an app key: five groups of letters and digits. See [app:subsonic:password](../commands/app-subsonic-password.md).
 
-Clients send this sign-in with every request, usually in the address. Bånder removes it from its own logs, and the shipped nginx configuration logs addresses without their parameters. If you run another proxy in front, keep the query string out of its access log.
+### Refused sign-ins
 
-Only the owner of the account can read or change its media through this API. Library grants apply exactly as they do in the web app: a member without a grant sees no libraries and receives error 70 for their media; an administrator sees every library. Clearing the password with `app:subsonic:password <user> --clear` stops token and Subsonic-password requests at once. See [app:subsonic:password](../commands/app-subsonic-password.md).
+| Error | Meaning |
+|-------|---------|
+| 10 | The request names no user, or carries no password, token or key. |
+| 40 | The user name does not go with the password, token or key, the key was revoked, or the account is disabled. After too many failures the server also answers 40 for a correct password, but not for a valid app key. |
+| 43 | The request carries `apiKey` together with `u`, `p`, `t` or `s`. |
+| 44 | The `apiKey` is not valid, or was revoked. |
+
+A valid app key is never refused for earlier failures. A revoked or mistyped key does not count against the account's own sign-in either, so an app that goes on with it does not lock the member out of Bånder. An app that goes on with a wrong account password does.
+
+In the token mode the server cannot tell a revoked key from a wrong Subsonic password. In an account that has both, an app with a revoked key can therefore keep the apps that use the Subsonic password waiting, until the member removes the key from that app. Give each app a key of its own to avoid this. See [Rate limits](../configuration/rate-limits.md#login-attempts-and-account-failures).
+
+### What an account can reach
+
+Only the owner of the account can read or change its media through this API. Library grants apply exactly as they do in the web app: a member without a grant sees no libraries and receives error 70 for their media; an administrator sees every library. Revoking a key, or clearing the Subsonic password with `app:subsonic:password <user> --clear`, stops requests that use it at once.
 
 ## What clients can do
 
@@ -22,7 +57,7 @@ The adapter implements the endpoints that music clients commonly call:
 
 | Area | Endpoints |
 |------|-----------|
-| Server and account | `ping`, `getLicense`, `getOpenSubsonicExtensions`, `getUser`, `getScanStatus`, `getMusicFolders` |
+| Server and account | `ping`, `getLicense`, `getOpenSubsonicExtensions`, `tokenInfo`, `getUser`, `getScanStatus`, `getMusicFolders` |
 | Browse | `getArtists`, `getIndexes`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList`, `getAlbumList2`, `getGenres`, `getSongsByGenre`, `getMusicDirectory` |
 | Search and discovery | `search2`, `search3`, `getRandomSongs`, `getStarred`, `getStarred2`, `getTopSongs`, `getSimilarSongs`, `getSimilarSongs2` |
 | Notes and biographies | `getAlbumInfo`, `getAlbumInfo2`, `getArtistInfo`, `getArtistInfo2` |
@@ -32,7 +67,7 @@ The adapter implements the endpoints that music clients commonly call:
 | Playlists | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist` |
 | Play queue | `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex` |
 
-Answers are XML, or JSON with `f=json`. A request may be a `GET` or a `POST` with form fields, and a repeated parameter keeps every value, so one `star` or `scrobble` can name several songs. The server reports the OpenSubsonic extensions `formPost`, `songLyrics`, `topSongsByArtistId` and `indexBasedQueue`; a client can read that list before it signs in.
+Answers are XML, or JSON with `f=json`. A request may be a `GET` or a `POST` with form fields, and a repeated parameter keeps every value, so one `star` or `scrobble` can name several songs. The server reports the OpenSubsonic extensions `apiKeyAuthentication`, `formPost`, `songLyrics`, `topSongsByArtistId` and `indexBasedQueue`; a client can read that list before it signs in.
 
 Catalog IDs are Bånder's public IDs; `getMusicFolders` presents one `Music` folder containing every library the account can read. `getMusicDirectory` lists an artist's albums and an album's songs. An empty search, which some clients use to copy the whole catalog, returns everything the account can read page by page in a stable order. Artists are listed under the first letter after a leading article (The, El, La, Los, Las, Le, Les).
 
@@ -66,7 +101,7 @@ Web clients on another address can use the API: `/rest/` accepts requests from e
 
 ## Limits
 
-- Ratings, now-playing lists, bookmarks, shares, internet radio, podcasts, jukebox control, video, starting a scan and API-key authentication are not implemented. A client that asks for one of these receives an error.
+- Ratings, now-playing lists, bookmarks, shares, internet radio, podcasts, jukebox control, video and starting a scan are not implemented. A client that asks for one of these receives an error.
 - A client that sends a long playlist or queue in the address, rather than as a form, can exceed the longest request line that a proxy accepts. nginx accepts 8 KB by default (`large_client_header_buffers`), which is about 280 songs, and answers `414` beyond that. Clients that use the `formPost` extension are not affected.
 - One request stars, unstars or scrobbles at most 3,000 items, and a longer list fails with error 10.
 - The adapter exposes one music folder and flat album directories rather than the original library directory tree.

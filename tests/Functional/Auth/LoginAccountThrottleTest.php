@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Auth;
 
+use App\Auth\Application\Port\SubsonicCredentialAdministrationInterface;
+use App\Auth\Domain\Model\AppKeySecret;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,6 +19,7 @@ final class LoginAccountThrottleTest extends RateLimitTestCase
 {
     private const string URI = 'http://localhost/api/auth/login';
     private const string LIMITER = 'auth_login_email_failures';
+    private const string SUBSONIC_LIMITER = 'auth_subsonic_failures';
 
     public function testFailuresFromTwentyAddressesLockTheAccountForEveryAddress(): void
     {
@@ -67,10 +70,57 @@ final class LoginAccountThrottleTest extends RateLimitTestCase
         self::assertSame($knownLimited->getContent(), $unknownLimited->getContent());
     }
 
-    private function spendAllBut(int $remaining, string $email): void
+    public function testAnAppWithADeadKeyLeavesTheSignInOfItsMemberAlone(): void
     {
-        $this->trackLimiter(self::LIMITER, $email);
-        self::assertTrue($this->limiter(self::LIMITER)->create($email)->consume(10000 - $remaining)->isAccepted());
+        FirstPartyOAuthClient::entity(static::getContainer(), $this->entityManager);
+        $email = $this->createTestUser(password: 'right-password-1')->getEmail();
+        static::getContainer()->get(SubsonicCredentialAdministrationInterface::class)->setPassword($email, 'subsonic-password-1');
+        $this->spendAllBut(1, $email);
+        $this->spendAllBut(2, $email, self::SUBSONIC_LIMITER);
+        $deadKey = AppKeySecret::generate()->toString();
+        $token = ['s' => 'c19b2d', 't' => md5($deadKey . 'c19b2d')];
+
+        foreach ([['p' => $deadKey], ['p' => ucfirst($deadKey)], $token, $token] as $signIn) {
+            $this->assertRefusedBySubsonicApi('198.18.10.50', ['u' => $email, ...$signIn]);
+        }
+        self::assertFalse($this->limiter(self::SUBSONIC_LIMITER)->create($email)->consume()->isAccepted());
+        $login = $this->login('198.18.10.51', $email, 'right-password-1');
+        self::assertSame(200, $login->getStatusCode(), (string) $login->getContent());
+
+        $this->assertRefusedBySubsonicApi('198.18.10.50', ['u' => $email, 'p' => 'wrong-password']);
+        $this->assertTooManyRequests($this->login('198.18.10.51', $email, 'right-password-1'));
+    }
+
+    public function testRefusedAccountPasswordsOfTheSubsonicApiAreLimitedPerClientAddress(): void
+    {
+        $email = $this->createTestUser(password: 'right-password-1')->getEmail();
+        $this->spendAllBut(1, '198.18.10.60', 'auth_subsonic_failures_ip');
+        $this->trackLimiter(self::LIMITER, 'nobody@baander.app');
+
+        $this->assertRefusedBySubsonicApi('198.18.10.60', ['u' => 'nobody@baander.app', 'p' => 'guess-1']);
+        $this->assertRefusedBySubsonicApi('198.18.10.60', ['u' => $email, 'p' => 'right-password-1']);
+        $elsewhere = $this->subsonicPing('198.18.10.61', ['u' => $email, 'p' => 'right-password-1']);
+        self::assertStringContainsString('"status":"ok"', $elsewhere);
+    }
+
+    private function spendAllBut(int $remaining, string $key, string $limiter = self::LIMITER): void
+    {
+        $this->trackLimiter($limiter, $key);
+        self::assertTrue($this->limiter($limiter)->create($key)->consume(10000 - $remaining)->isAccepted());
+    }
+
+    /** @param array<string, string> $signIn */
+    private function assertRefusedBySubsonicApi(string $ip, array $signIn): void
+    {
+        self::assertStringContainsString('"code":40', $this->subsonicPing($ip, $signIn));
+    }
+
+    /** @param array<string, string> $signIn */
+    private function subsonicPing(string $ip, array $signIn): string
+    {
+        $this->client->request('GET', '/rest/ping', ['f' => 'json', ...$signIn], server: ['REMOTE_ADDR' => $ip]);
+
+        return (string) $this->client->getResponse()->getContent();
     }
 
     private function login(string $ip, string $email, string $password): Response

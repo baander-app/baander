@@ -7540,6 +7540,203 @@
                 }
             }
         },
+        "/api/user/app-keys": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "List the app keys of the current user",
+                "description": "Newest first. A change of the password, the second factor, a passkey or the email address ends every key, so the list is empty afterwards.",
+                "operationId": "get_app_key_list",
+                "responses": {
+                    "200": {
+                        "description": "The app keys, without the keys themselves",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/AppKeyResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Make an app key",
+                "description": "Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The answer holds the key, which no other answer returns. It signs an app in to the Subsonic-compatible API under `/rest/`, as its API key or in place of a password, and nowhere else.",
+                "operationId": "post_app_key_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateAppKeyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The new app key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CreatedAppKeyResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated, or the credentials changed while the key was made (reason credentials_changed); no key was made",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The email address is unverified (`details.reason` `email_unverified`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The user already has 20 app keys (reason app_key_limit)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error, or the step-up proof is wrong",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many step-up attempts for this account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A service the request needs did not answer, for example the passkey challenge store or the step-up attempt limiter, and nothing changed. Send the request again after the Retry-After delay; a passkey assertion may already have spent its challenge, so sign a new one from `POST /api/auth/passkey/step-up/options` first.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/app-keys/{publicId}": {
+            "delete": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Revoke an app key of the current user",
+                "description": "The next request with the key is refused. Another member's key and an unknown ID both answer 404.",
+                "operationId": "delete_app_key_revoke",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "The ID shown by the list",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "App key revoked"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The user has no app key with this ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/auth/register": {
             "post": {
                 "tags": [
@@ -38660,6 +38857,49 @@
                     }
                 }
             },
+            "CreateAppKeyRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "What the member calls the app or the device the key is for",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "default": "",
+                        "example": "Phone"
+                    },
+                    "currentPassword": {
+                        "type": "string",
+                        "description": "The current password; needed unless `passkey` is given",
+                        "default": "",
+                        "example": "********"
+                    },
+                    "totpCode": {
+                        "type": "string",
+                        "description": "A current TOTP code; needed with `currentPassword` when TOTP is on",
+                        "nullable": true,
+                        "default": null,
+                        "example": "123456"
+                    },
+                    "passkey": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StepUpPasskeyRequest"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
             "RegisterRequest": {
                 "type": "object",
                 "properties": {
@@ -44763,6 +45003,64 @@
                     "clientName",
                     "scopes",
                     "expiresAt"
+                ]
+            },
+            "AppKeyResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "What the member calls the app or the device",
+                        "example": "Phone"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When an app last signed in with the key, up to one hour behind; null when none has",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "createdAt",
+                    "lastUsedAt"
+                ]
+            },
+            "CreatedAppKeyResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Phone"
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "The key, which no other answer returns",
+                        "example": "x7k2m-9qwer-4tyh8-z3cvb-n5p6d"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "key",
+                    "createdAt"
                 ]
             },
             "LoginRequest": {

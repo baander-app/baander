@@ -12,7 +12,7 @@ use Baander\RedisRateLimiter\Limiter\RefundableRateLimiterFactoryInterface;
 final readonly class RateLimiterLoginFailureThrottle implements LoginFailureThrottleInterface
 {
     public function __construct(
-        private RefundableRateLimiterFactoryInterface $authLoginEmailFailuresLimiter,
+        private RefundableRateLimiterFactoryInterface $limiterFactory,
     ) {
     }
 
@@ -35,6 +35,6 @@ final readonly class RateLimiterLoginFailureThrottle implements LoginFailureThro
     private function limiter(Email $email): RefundableLimiterInterface
     {
         // Email lower-cases the address, so case variants share one bucket.
-        return $this->authLoginEmailFailuresLimiter->create($email->toString());
+        return $this->limiterFactory->create($email->toString());
     }
 }

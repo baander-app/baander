@@ -228,9 +228,17 @@ parameters:
     # concurrent logins cannot pass the limit together, and gives it back unless the
     # password was wrong, the address unknown or the TOTP code rejected. Once the limit is
     # reached, every login for that address, the right password included, waits until
-    # older failures slide out of the window. Default: 10 per 5 minutes.
+    # older failures slide out of the window. The tokens and app passwords of an account's
+    # Subsonic password get as many failures, counted apart. Default: 10 per 5 minutes.
     auth.rate_limit.login_failures_per_email.max_attempts: 10
     auth.rate_limit.login_failures_per_email.window: 300
+
+    # Maximum refused passwords at the Subsonic-compatible API per IP, in a sliding window.
+    # Its clients sign in with every request, so sign-ins that succeed are not counted, nor
+    # are those of an account that already waits for the limit above: one app with a wrong
+    # password then leaves room for the others behind its address. Default: 50 per 5 minutes.
+    auth.rate_limit.subsonic_failures_per_ip.max_attempts: 50
+    auth.rate_limit.subsonic_failures_per_ip.window: 300
 
     # Maximum registration attempts per IP within the window. Default: 10 per 15 minutes.
     auth.rate_limit.register.max_attempts: 10

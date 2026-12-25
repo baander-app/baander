@@ -14,6 +14,7 @@ use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\OAuth\TokenId;
 use App\Auth\Domain\Model\OAuth\ValueObject\ChainId;
 use App\Auth\Domain\Model\User;
+use App\Auth\Domain\Repository\AppKeyRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -65,6 +66,7 @@ final class CredentialChangeRevokerTest extends TestCase
             'lock ' . $this->user->getId()->toString(),
             'change',
             'advance ' . $this->user->getId()->toString(),
+            'delete app keys of ' . $this->user->getId()->toString(),
             'revoke refresh keeping none',
             'revoke access keeping none',
         ], $this->log);
@@ -83,6 +85,7 @@ final class CredentialChangeRevokerTest extends TestCase
             'is ' . $keptId . ' current at ' . self::LOCKED_EPOCH,
             'change',
             'advance ' . $this->user->getId()->toString(),
+            'delete app keys of ' . $this->user->getId()->toString(),
             'revoke refresh keeping ' . $keptId,
             'revoke access keeping ' . $keptId,
             'restamp refresh ' . $keptId . ' to 8',
@@ -228,6 +231,11 @@ final class CredentialChangeRevokerTest extends TestCase
             $this->log[] = 'restamp refresh ' . $keep->getTokenId()->toString() . ' to ' . $epoch;
         });
 
+        $appKeys = $this->createStub(AppKeyRepositoryInterface::class);
+        $appKeys->method('deleteAllForUser')->willReturnCallback(function (Uuid $userId): void {
+            $this->log[] = 'delete app keys of ' . $userId->toString();
+        });
+
         $connections = $this->createStub(LiveConnectionsPortInterface::class);
         $connections->method('closeForAccessTokens')->willReturnCallback(function (array $accessTokenIds): int {
             $this->closed[] = $accessTokenIds;
@@ -248,6 +256,7 @@ final class CredentialChangeRevokerTest extends TestCase
             $users,
             $accessTokens,
             $refreshTokens,
+            $appKeys,
             new ChainConnectionCloser($connections, $logger),
         );
     }

@@ -947,7 +947,11 @@ The server pushes to subscriptions only while push is turned on and the server h
 
 ## Subsonic-compatible API
 
-The HTTP interface under `/rest/` that lets independent music clients list the libraries the account can read, browse artists, albums and songs, search, star items, scrobble plays, use and change playlists, hand over a play queue, read lyrics and stream original or transcoded audio. It authenticates with the account's email address and either an app-specific Subsonic password, stored encrypted for the salt-and-token challenge, or the account login password in legacy requests. It shares the catalog, library grants and media delivery paths with the first-party API.
+The HTTP interface under `/rest/` that lets independent music clients list the libraries the account can read, browse artists, albums and songs, search, star items, scrobble plays, use and change playlists, hand over a play queue, read lyrics and stream original or transcoded audio. A client signs in with an app key, with the one Subsonic password that an operator can give the account, or in legacy requests with the account login password. It shares the catalog, library grants and media delivery paths with the first-party API.
+
+### App key
+
+A random key that a member makes in their settings for one music app or device, and enters there as the password or API key. Bånder shows it once, lists when it was last used and lets the member revoke it alone. It works only for the Subsonic-compatible API, and ends when the member's password, two-factor sign-in, passkeys or email address change. It is not an access token of a personal access client, which Bånder's own API takes.
 
 ### Saved play queue
 

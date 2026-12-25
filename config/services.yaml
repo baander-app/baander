@@ -452,10 +452,21 @@ services:
         arguments:
             $encodedKey: '%env(AUTH_TOTP_ENCRYPTION_KEY)%'
 
+    App\Auth\Domain\Repository\AppKeyRepositoryInterface:
+        alias: App\Auth\Infrastructure\Doctrine\Repository\AppKeyRepository
+
     App\Auth\Application\Port\SubsonicCredentialCipherInterface:
         alias: App\Auth\Infrastructure\Security\Subsonic\SodiumSubsonicCredentialCipher
 
-    App\Auth\Infrastructure\Security\Subsonic\SubsonicAuthenticator: ~
+    app.auth.subsonic_failure_throttle:
+        class: App\Auth\Infrastructure\Security\RateLimiterLoginFailureThrottle
+        arguments:
+            $limiterFactory: '@limiter.auth_subsonic_failures'
+
+    App\Auth\Infrastructure\Security\Subsonic\SubsonicAuthenticator:
+        arguments:
+            $subsonicThrottle: '@app.auth.subsonic_failure_throttle'
+            $clientFailures: '@limiter.auth_subsonic_failures_ip'
 
     App\Auth\Application\Port\SubsonicAuthenticationInterface:
         alias: App\Auth\Infrastructure\Security\Subsonic\SubsonicAuthenticator
@@ -573,7 +584,7 @@ services:
 
     App\Auth\Infrastructure\Security\RateLimiterLoginFailureThrottle:
         arguments:
-            $authLoginEmailFailuresLimiter: '@limiter.auth_login_email_failures'
+            $limiterFactory: '@limiter.auth_login_email_failures'
 
     App\Auth\Application\Port\PasswordResetRequestThrottleInterface:
         alias: App\Auth\Infrastructure\Security\RateLimiterPasswordResetRequestThrottle

@@ -985,6 +985,13 @@
     },
     {
       "parent": "users",
+      "child": "app_keys",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "users",
       "child": "passkeys",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -2293,6 +2300,18 @@
       "mapping": "src/Party/Infrastructure/Doctrine/Entity/SyncedPartySessionEntity.php",
       "classification": "excluded",
       "reason": "Existing transient party protocol; the current web application has no party query consumer."
+    },
+    {
+      "table": "app_keys",
+      "mapping": "src/Auth/Infrastructure/Doctrine/Entity/AppKeyEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "user_id", "name", "created_at"],
+      "excluded_columns": ["key_hash", "key_ciphertext", "last_used_at"],
+      "families": ["account"],
+      "scope_routes": ["user"],
+      "readers": ["src/Auth/Infrastructure/Doctrine/Repository/AppKeyRepository.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "passkeys",

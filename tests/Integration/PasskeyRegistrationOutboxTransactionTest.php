@@ -15,6 +15,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\RefreshTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\PasskeyEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
+use App\Auth\Infrastructure\Doctrine\Repository\AppKeyRepository;
 use App\Auth\Infrastructure\Doctrine\UserRepository;
 use App\Auth\Infrastructure\Repository\EmailVerificationTokenRepository;
 use App\Auth\Infrastructure\Repository\OAuth\AccessTokenRepository;
@@ -217,6 +218,7 @@ final class PasskeyRegistrationOutboxTransactionTest extends TestCase
                 $users,
                 new AccessTokenRepository($this->manager, new JsonEncoder()),
                 new RefreshTokenRepository($this->manager, new JsonEncoder()),
+                new AppKeyRepository($this->manager),
                 new ChainConnectionCloser($this->createStub(LiveConnectionsPortInterface::class), new NullLogger()),
             ),
         );

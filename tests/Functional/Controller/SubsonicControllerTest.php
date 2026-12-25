@@ -463,6 +463,7 @@ final class SubsonicControllerTest extends TestCase
         $answer = json_decode((string) $this->anonymousRequest('GET', '/rest/getOpenSubsonicExtensions?f=json')->getContent(), true, flags: JSON_THROW_ON_ERROR)['subsonic-response'];
         self::assertSame(['ok', true], [$answer['status'], $answer['openSubsonic']]);
         self::assertContains(['name' => 'songLyrics', 'versions' => [1]], $answer['openSubsonicExtensions']);
+        self::assertContains(['name' => 'apiKeyAuthentication', 'versions' => [1]], $answer['openSubsonicExtensions']);
     }
 
     public function testAMemberSignsInWithAnEncodedPasswordOrASaltedToken(): void
@@ -485,8 +486,11 @@ final class SubsonicControllerTest extends TestCase
         yield 'a token without its salt' => ['u=listener@baander.app&t=0123456789abcdef0123456789abcdef', 10];
         yield 'a wrong password' => ['u=listener@baander.app&p=wrong', 40];
         yield 'a password that is not hexadecimal' => ['u=listener@baander.app&p=enc:xyz', 40];
-        yield 'an API key' => ['apiKey=key', 42];
+        yield 'an unknown API key' => ['apiKey=x7k2m-9qwer-4tyh8-z3cvb-n5p6d', 44];
+        yield 'an empty API key' => ['apiKey=', 10];
         yield 'an API key and a user name' => ['apiKey=key&u=listener@baander.app', 43];
+        yield 'an API key and a password' => ['apiKey=key&p=secret', 43];
+        yield 'an API key and a token' => ['apiKey=key&s=c19b2d&t=' . str_repeat('0', 32), 43];
         yield 'text that is not UTF-8' => ['u=%FF&p=password123', 10];
     }
 

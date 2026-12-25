@@ -514,6 +514,23 @@ export interface DisableTotpRequest {
   passkey?: StepUpPasskeyRequest | null;
 }
 
+export interface CreateAppKeyRequest {
+  /**
+     * What the member calls the app or the device the key is for
+     * @minLength 1
+     * @maxLength 255
+     */
+  name: string;
+  /** The current password; needed unless `passkey` is given */
+  currentPassword?: string;
+  /**
+     * A current TOTP code; needed with `currentPassword` when TOTP is on
+     * @nullable
+     */
+  totpCode?: string | null;
+  passkey?: StepUpPasskeyRequest | null;
+}
+
 export interface RegisterRequest {
   /**
      * @minLength 1
@@ -4694,6 +4711,28 @@ export interface PendingDeviceAuthorizationResource {
   scopes: string[];
   /** @nullable */
   expiresAt: string | null;
+}
+
+export interface AppKeyResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /** What the member calls the app or the device */
+  name: string;
+  createdAt: string;
+  /**
+     * When an app last signed in with the key, up to one hour behind; null when none has
+     * @nullable
+     */
+  lastUsedAt: string | null;
+}
+
+export interface CreatedAppKeyResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  name: string;
+  /** The key, which no other answer returns */
+  key: string;
+  createdAt: string;
 }
 
 export interface LoginRequest {
@@ -11141,6 +11180,14 @@ export type PostTotpDisable200Data = {
 
 export type PostTotpDisable200 = {
   data?: PostTotpDisable200Data;
+};
+
+export type GetAppKeyList200 = {
+  data: AppKeyResource[];
+};
+
+export type PostAppKeyCreate201 = {
+  data: CreatedAppKeyResource;
 };
 
 export type PostAuthRegisterBody = {
@@ -25639,6 +25686,272 @@ export const usePostTotpDisable = <TError = ErrorType<ApiError | ValidationError
         TContext
       > => {
       return useMutation(getPostTotpDisableMutationOptions(options), queryClient);
+    }
+
+export const getGetAppKeyListUrl = () => {
+
+
+
+
+  return `/api/user/app-keys`
+}
+
+/**
+ * Newest first. A change of the password, the second factor, a passkey or the email address ends every key, so the list is empty afterwards.
+ * @summary List the app keys of the current user
+ */
+export const getAppKeyList = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAppKeyList200> => {
+
+  return customInstance<GetAppKeyList200>(getGetAppKeyListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAppKeyListQueryKey = () => {
+    return [
+    `/api/user/app-keys`
+    ] as const;
+    }
+
+
+export const getGetAppKeyListQueryOptions = <TData = Awaited<ReturnType<typeof getAppKeyList>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppKeyList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAppKeyListQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppKeyList>>> = ({ signal }) => getAppKeyList({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAppKeyList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAppKeyListQueryResult = NonNullable<Awaited<ReturnType<typeof getAppKeyList>>>
+export type GetAppKeyListQueryError = ErrorType<ApiError>
+
+
+/**
+ * Newest first. A change of the password, the second factor, a passkey or the email address ends every key, so the list is empty afterwards.
+ * @summary List the app keys of the current user
+ */
+export function useGetAppKeyList<TData = Awaited<ReturnType<typeof getAppKeyList>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppKeyList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAppKeyList>>,
+          TError,
+          Awaited<ReturnType<typeof getAppKeyList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Newest first. A change of the password, the second factor, a passkey or the email address ends every key, so the list is empty afterwards.
+ * @summary List the app keys of the current user
+ */
+export function useGetAppKeyList<TData = Awaited<ReturnType<typeof getAppKeyList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppKeyList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAppKeyList>>,
+          TError,
+          Awaited<ReturnType<typeof getAppKeyList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Newest first. A change of the password, the second factor, a passkey or the email address ends every key, so the list is empty afterwards.
+ * @summary List the app keys of the current user
+ */
+export function useGetAppKeyList<TData = Awaited<ReturnType<typeof getAppKeyList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppKeyList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Newest first. A change of the password, the second factor, a passkey or the email address ends every key, so the list is empty afterwards.
+ * @summary List the app keys of the current user
+ */
+export function useGetAppKeyList<TData = Awaited<ReturnType<typeof getAppKeyList>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppKeyList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAppKeyListQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostAppKeyCreateUrl = () => {
+
+
+
+
+  return `/api/user/app-keys`
+}
+
+/**
+ * Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The answer holds the key, which no other answer returns. It signs an app in to the Subsonic-compatible API under `/rest/`, as its API key or in place of a password, and nowhere else.
+ * @summary Make an app key
+ */
+export const postAppKeyCreate = async (createAppKeyRequest: CreateAppKeyRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostAppKeyCreate201> => {
+
+  return customInstance<PostAppKeyCreate201>(getPostAppKeyCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createAppKeyRequest)
+  }
+);}
+
+
+
+
+
+export const getPostAppKeyCreateMutationKey = () => ['postAppKeyCreate'] as const;
+
+export const getPostAppKeyCreateMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAppKeyCreate>>, TError,PostAppKeyCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAppKeyCreate>>, TError,PostAppKeyCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostAppKeyCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAppKeyCreate>>, PostAppKeyCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postAppKeyCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAppKeyCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postAppKeyCreate>>>
+    export type PostAppKeyCreateMutationBody = BodyType<CreateAppKeyRequest>
+    export type PostAppKeyCreateMutationError = ErrorType<ApiError | ValidationError>
+    export type PostAppKeyCreateMutationVariables = {data: BodyType<CreateAppKeyRequest>}
+
+    /**
+ * Needs a verified email address, answered otherwise with 403 and `details.reason` `email_unverified`. Needs the current password, plus a current TOTP code when TOTP is on; a wrong password and a missing or wrong code get the same 422 with `details.reason` `step_up_failed`. Instead of the password and code, `passkey` may carry an assertion that answers `POST /api/auth/passkey/step-up/options`; one that fails gets the same 422. The answer holds the key, which no other answer returns. It signs an app in to the Subsonic-compatible API under `/rest/`, as its API key or in place of a password, and nowhere else.
+ * @summary Make an app key
+ */
+export const usePostAppKeyCreate = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAppKeyCreate>>, TError,PostAppKeyCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAppKeyCreate>>,
+        TError,
+        PostAppKeyCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAppKeyCreateMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAppKeyRevokeUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/app-keys/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * The next request with the key is refused. Another member's key and an unknown ID both answer 404.
+ * @summary Revoke an app key of the current user
+ */
+export const deleteAppKeyRevoke = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteAppKeyRevokeUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAppKeyRevokeMutationKey = () => ['deleteAppKeyRevoke'] as const;
+
+export const getDeleteAppKeyRevokeMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAppKeyRevoke>>, TError,DeleteAppKeyRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAppKeyRevoke>>, TError,DeleteAppKeyRevokeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAppKeyRevokeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAppKeyRevoke>>, DeleteAppKeyRevokeMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteAppKeyRevoke(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAppKeyRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAppKeyRevoke>>>
+
+    export type DeleteAppKeyRevokeMutationError = ErrorType<ApiError>
+    export type DeleteAppKeyRevokeMutationVariables = {publicId: string}
+
+    /**
+ * The next request with the key is refused. Another member's key and an unknown ID both answer 404.
+ * @summary Revoke an app key of the current user
+ */
+export const useDeleteAppKeyRevoke = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAppKeyRevoke>>, TError,DeleteAppKeyRevokeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAppKeyRevoke>>,
+        TError,
+        DeleteAppKeyRevokeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAppKeyRevokeMutationOptions(options), queryClient);
     }
 
 export const getPostAuthRegisterUrl = () => {

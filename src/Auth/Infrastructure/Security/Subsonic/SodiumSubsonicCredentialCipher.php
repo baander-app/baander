@@ -10,8 +10,8 @@ use InvalidArgumentException;
 /**
  * libsodium secretbox (XSalsa20-Poly1305) under AUTH_TOTP_ENCRYPTION_KEY, the same
  * installation-scoped encryption key TOTP secrets use. The stored value is the random 24-byte
- * nonce followed by the box, base64-encoded for a text column. A Subsonic password is an app-specific credential; a leak of the
- * database alone cannot open it without the deployment's key.
+ * nonce followed by the box, base64-encoded for a text column. A leak of the database alone opens
+ * nothing without the deployment's key.
  */
 final readonly class SodiumSubsonicCredentialCipher implements SubsonicCredentialCipherInterface
 {
@@ -33,11 +33,11 @@ final readonly class SodiumSubsonicCredentialCipher implements SubsonicCredentia
         $this->key = $key;
     }
 
-    public function seal(string $password): string
+    public function seal(#[\SensitiveParameter] string $secret): string
     {
         $nonce = random_bytes(self::NONCE_BYTES);
 
-        return base64_encode($nonce . sodium_crypto_secretbox($password, $nonce, $this->key));
+        return base64_encode($nonce . sodium_crypto_secretbox($secret, $nonce, $this->key));
     }
 
     public function open(string $ciphertext): ?string
@@ -46,12 +46,12 @@ final readonly class SodiumSubsonicCredentialCipher implements SubsonicCredentia
         if ($sealed === false || strlen($sealed) <= self::NONCE_BYTES) {
             return null;
         }
-        $password = sodium_crypto_secretbox_open(
+        $secret = sodium_crypto_secretbox_open(
             substr($sealed, self::NONCE_BYTES),
             substr($sealed, 0, self::NONCE_BYTES),
             $this->key,
         );
 
-        return $password === false ? null : $password;
+        return $secret === false ? null : $secret;
     }
 }

@@ -11,7 +11,7 @@ Navidrome stores a music library and serves it through a Subsonic-compatible API
 ## What does not carry over
 
 - Navidrome users, favorites, play counts, playlists, shared links and transcoding settings. Bånder creates local accounts and grants libraries through [User Management](../administration/user-management.md).
-- Unsupported Subsonic methods listed in the [API limits](../media/subsonic-api.md#limits), including ratings, API-key authentication, internet radio and podcasts.
+- Unsupported Subsonic methods listed in the [API limits](../media/subsonic-api.md#limits), including ratings, internet radio and podcasts.
 - Navidrome server configuration, backups or database; Bånder keeps its own PostgreSQL database and volumes.
 
 ## Steps
@@ -20,6 +20,6 @@ Navidrome stores a music library and serves it through a Subsonic-compatible API
 2. Install Bånder on a separate port with the [installation guide](installation.md#turnkey-docker-compose), using a different `BAANDER_ORIGIN`.
 3. Copy the music into the `baander-media` volume or mount the same music directory read-only, create a music library and scan it.
 4. Create the administrator and member accounts. Grant each member the music library they need.
-5. Give each Subsonic client the Bånder origin and the account email address, and create a [Subsonic password](../commands/app-subsonic-password.md) for token authentication. Clients that previously used Navidrome's username may need the account email instead.
+5. Have each member make an [app key](../media/subsonic-api.md#sign-a-client-in-with-an-app-key) for each Subsonic client, and enter the Bånder origin, the account email address and the key in it. Clients that previously used Navidrome's username may need the account email instead.
 6. Check browse, search, cover art and music playback in each client. Recreate favorites with `star` or the Bånder web app, and recreate playlists in Bånder or in a Subsonic client.
 7. Keep Navidrome available until the clients and library work as expected, then stop it and keep its backup.

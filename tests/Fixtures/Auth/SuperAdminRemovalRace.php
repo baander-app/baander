@@ -15,6 +15,7 @@ use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
+use App\Auth\Infrastructure\Doctrine\Repository\AppKeyRepository;
 use App\Auth\Infrastructure\Doctrine\UserRepository;
 use App\Auth\Infrastructure\Repository\EmailVerificationTokenRepository;
 use App\Auth\Infrastructure\Repository\OAuth\AccessTokenRepository;
@@ -90,6 +91,7 @@ final class SuperAdminRemovalRace
                 $users,
                 new AccessTokenRepository($manager, new JsonEncoder()),
                 new RefreshTokenRepository($manager, new JsonEncoder()),
+                new AppKeyRepository($manager),
                 new ChainConnectionCloser(self::noLiveConnections(), new NullLogger()),
             ),
             $transaction,
