@@ -36,7 +36,12 @@ export function formatRelativeDay(dateInput: string | number | Date): string {
   if (days < 1) return 'today'
   if (days === 1) return 'yesterday'
   if (days < 30) return `${days}d ago`
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  return formatDay(date)
+}
+
+/** The date alone, e.g. "May 3, 2026". */
+export function formatDay(dateInput: string | number | Date): string {
+  return new Date(dateInput).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 /**

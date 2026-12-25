@@ -7,6 +7,6 @@ export const settingsLiveDescriptors: readonly LiveQueryDescriptor[] = [
   },
   {
     family: 'account',
-    matches: key => keyStartsWith(key, 'passkeys'),
+    matches: key => keyStartsWith(key, 'passkeys') || keyStartsWith(key, '/api/user/app-keys'),
   },
 ]

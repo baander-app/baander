@@ -77,17 +77,18 @@ export const settingsLiveCoverage = [
     family: "account",
     policy: {
       kind: "stored",
-      reason: "Principal identity, verification, passkeys and authorization state require authoritative refresh and scoped eviction.",
+      reason: "Principal identity, verification, passkeys, app keys and authorization state require authoritative refresh and scoped eviction.",
     },
     audiences: ["user"],
-    sourceTables: ["users", "passkeys", "oauth_clients", "oauth_device_codes", "user_library_access"],
+    sourceTables: ["users", "app_keys", "passkeys", "oauth_clients", "oauth_device_codes", "user_library_access"],
     deploymentTables: ["oauth_scopes"],
-    sources: ["'/api/auth/passkey'"],
-    keyVariants: ["PASSKEYS_QUERY_KEY=['passkeys']asconst"],
+    sources: ["'/api/auth/passkey'", "[ `/api/user/app-keys` ]"],
+    keyVariants: ["PASSKEYS_QUERY_KEY=['passkeys']asconst", "[ `/api/user/app-keys` ]"],
     dependentFamilies: ["admin-users"],
     mirrors: ["auth-store"],
     responseCaches: ["authoritative-read"],
     consumers: [
+      "src/features/settings/hooks/use-app-keys.ts#useGetAppKeyList:generated",
       "src/features/settings/hooks/use-passkey-list.ts#AXIOS_INSTANCE.get:'/api/auth/passkey'",
       "src/features/settings/hooks/use-passkey-list.ts#useQuery:PASSKEYS_QUERY_KEY=['passkeys']asconst",
     ],
@@ -95,6 +96,7 @@ export const settingsLiveCoverage = [
     behaviorVerification: {
       unitProofs: [
         "tests/live-updates/preferences-consumers.test.tsx",
+        "src/features/settings/components/__tests__/AppKeyManagement.test.tsx",
         "src/features/settings/hooks/__tests__/use-passkey-registration.test.ts",
       ],
     },

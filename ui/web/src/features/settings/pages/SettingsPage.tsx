@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { PasskeyManagement } from '../components/PasskeyManagement';
 import { TwoFactorSetting } from '../components/TwoFactorSetting';
 import { AccountManagement } from '../components/AccountManagement';
+import { AppKeyManagement } from '../components/AppKeyManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
 import { DesktopAppSection } from '../components/DesktopAppSection';
 import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
@@ -195,6 +196,11 @@ export function SettingsPage() {
               Devices
             </SectionTitle>
             <DeviceManagement />
+          </Section>
+
+          <Section>
+            <SectionTitle>{t('settings.appKeys.section')}</SectionTitle>
+            <AppKeyManagement />
           </Section>
 
           {/* About Section */}

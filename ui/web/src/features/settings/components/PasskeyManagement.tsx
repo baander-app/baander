@@ -7,7 +7,7 @@ import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { useTranslation } from '@/shared/i18n';
 import { textRole } from '@/shared/theme';
 import { ContentText } from '@/shared/typography';
-import { formatRelativeDay } from '@/shared/utils/format-relative-time';
+import { formatDay, formatRelativeDay } from '@/shared/utils/format-relative-time';
 import { usePasskeyRegistration } from '../hooks/use-passkey-registration';
 import { StepUpDialog, type StepUpCredentials } from './StepUpDialog';
 import { usePasskeyList, useDeletePasskey } from '../hooks/use-passkey-list';
@@ -181,7 +181,7 @@ export function PasskeyManagement() {
                 <PasskeyText>
                   <PasskeyName textRole="body" text={passkey.name} element="p" />
                   <PasskeyMeta>
-                    Created {formatDate(passkey.createdAt)}
+                    Created {formatDay(passkey.createdAt)}
                     {passkey.lastUsedAt && ` · Last used ${formatRelativeDay(passkey.lastUsedAt)}`}
                   </PasskeyMeta>
                 </PasskeyText>
@@ -242,12 +242,4 @@ export function PasskeyManagement() {
       />
     </Container>
   );
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
 }
