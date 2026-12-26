@@ -20,7 +20,7 @@ struct AppDevice
 {
     /** What the account's other devices and its list of sign-ins call it. */
     std::string name = "Bånder";
-    /** `tv` or `browser`: the kind that the other devices show. */
+    /** `tv`, `mobile` or `browser`: the kind that the other devices show. */
     std::string kind = "browser";
     /** What its player plays of a song and of a video. */
     DestinationCapabilities music{};

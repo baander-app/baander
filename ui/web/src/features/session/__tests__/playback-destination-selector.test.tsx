@@ -189,17 +189,19 @@ describe('Play here anyway', () => {
     notBrowser?: 'runner' | 'target'
     /** The held destination that is a TV. */
     tv?: 'runner' | 'target'
+    /** The held destination that is a phone or tablet. */
+    mobile?: 'runner' | 'target'
   }
   let unregister: (() => void) | undefined
   afterEach(() => { unregister?.(); unregister = undefined })
 
   /** The menu, opened, beside a session held as described; `override` stands for the coordinator's request. */
-  async function openMenu({ runner = 'unavailable', transfer = null, connection = {}, notBrowser, tv }: Held = {}, override = vi.fn(async () => {})) {
+  async function openMenu({ runner = 'unavailable', transfer = null, connection = {}, notBrowser, tv, mobile }: Held = {}, override = vi.fn(async () => {})) {
     unregister = registerPlaybackCoordinator({ override } as unknown as PlaybackSessionCoordinator)
     const client = new QueryClient()
     client.setQueryData(PLAYBACK_CONNECTION_KEY, { connected: true, error: null, endpoint: { destinationId: 'local', incarnationId: 'local-tab', epoch: 1 }, ...connection })
     const destination = (id: 'runner' | 'target', name: string, presence: Presence | null | undefined) => presence && presence !== 'missing'
-      ? [{ destinationId: id, incarnationId: `${id}-tab`, name, kind: notBrowser === id ? 'cast' : tv === id ? 'tv' : 'browser', available: presence === 'available', capabilities: ['song'] }] : []
+      ? [{ destinationId: id, incarnationId: `${id}-tab`, name, kind: notBrowser === id ? 'cast' : tv === id ? 'tv' : mobile === id ? 'mobile' : 'browser', available: presence === 'available', capabilities: ['song'] }] : []
     client.setQueryData(PLAYBACK_SESSION_KEY, {
       media: { kind: 'song', publicId: 'held-song' }, queue: ['held-song'], position: 77, observedState: 'unknown',
       activeIncarnationId: runner ? 'runner-tab' : null,
@@ -223,6 +225,8 @@ describe('Play here anyway', () => {
     ['a transfer without a source is uncertain and its target is missing', { runner: null, transfer: { state: 'uncertain', target: 'missing' } }],
     ['the unavailable runner is a TV', { runner: 'unavailable', tv: 'runner' }],
     ['an uncertain transfer\'s unavailable target is a TV', { runner: 'available', transfer: { state: 'uncertain', target: 'unavailable' }, tv: 'target' }],
+    ['the unavailable runner is a phone', { runner: 'unavailable', mobile: 'runner' }],
+    ['an uncertain transfer\'s unavailable target is a phone', { runner: 'available', transfer: { state: 'uncertain', target: 'unavailable' }, mobile: 'target' }],
   ] as [string, Held][])('is offered while %s', async (_case, held) => {
     const { item } = await openMenu(held)
     expect(item()).toBeInTheDocument()

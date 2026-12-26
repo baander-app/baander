@@ -72,10 +72,10 @@ std::pair<std::string, std::int64_t> subtitlesOf(const Json &video)
 }
 
 /** Whether the destination is one the server lets go on the listener's word. */
-bool isBrowserOrTv(const Json &destination)
+bool answersForItsPlayer(const Json &destination)
 {
     const std::string kind = destination["kind"].string("browser");
-    return kind == "browser" || kind == "tv";
+    return kind == "browser" || kind == "tv" || kind == "mobile";
 }
 
 std::string controlFailure(std::string_view outcome)
@@ -447,9 +447,9 @@ bool PlaybackSessionClient::isUnconfirmed() const
 
 bool PlaybackSessionClient::isOverridable() const
 {
-    if (transfer().empty()) return isUnconfirmed() && isBrowserOrTv(destination(activeIncarnation()));
+    if (transfer().empty()) return isUnconfirmed() && answersForItsPlayer(destination(activeIncarnation()));
     return transferState() == "uncertain" && transferTargetGone()
-           && isBrowserOrTv(destination(transfer()["targetIncarnationId"].string()));
+           && answersForItsPlayer(destination(transfer()["targetIncarnationId"].string()));
 }
 
 bool PlaybackSessionClient::isResumable() const

@@ -646,7 +646,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     }
 
     /**
-     * An unanswered control changed nothing on a browser or TV runner in two cases. It never left
+     * An unanswered control changed nothing on a browser, TV or mobile runner in two cases. It never left
      * the server; or it is a stop or a pause, which can only silence, and the runner was confirmed
      * idle by the session and by its own last report. When settling the control returns the session
      * to its confirmed state, the runner must be confirmed idle in the first case too. A replaced
@@ -670,7 +670,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     }
 
     /**
-     * A confirmed paused or stopped browser or TV runner keeps its place only while it stays
+     * A confirmed paused or stopped browser, TV or mobile runner keeps its place only while it stays
      * registered. Once it has gone, no destination carries it and every client would be refused
      * playback for good, so the session continues at its cursor without an executor. The store holds
      * the proof; a session whose state is unknown, or that has a transfer or a command outstanding,
@@ -695,7 +695,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     }
 
     /**
-     * Ends the hold of a browser or TV destination that is no longer registered, on the listener's
+     * Ends the hold of a browser, TV or mobile destination that is no longer registered, on the listener's
      * word alone: the session's runner when no transfer is open, or the target of an uncertain
      * transfer. Nothing proves that destination silent, so the guard is the one fact the server has:
      * while the destination still reports, the server can reach it and cannot tell a crashed tab from

@@ -841,6 +841,18 @@ TEST_CASE("an override without a refused request starts nothing")
     CHECK(program.session->isResumable());
 }
 
+TEST_CASE("a phone that has gone is let go on the listener's word")
+{
+    World world;
+    world.server.addDevice("Phone", "mobile");
+    world.server.playOn("Phone", {"z"}, 0, 20);
+    Program program(world);
+    REQUIRE(program.join());
+    world.server.setAvailable("Phone", false);
+    REQUIRE(program.until([&] { return program.session->isUnconfirmed(); }));
+    CHECK(program.session->isOverridable());
+}
+
 // Connections
 
 TEST_CASE("a lost connection keeps remote playback and refuses controls")

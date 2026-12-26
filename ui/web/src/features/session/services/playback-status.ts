@@ -6,12 +6,12 @@ export function hasUnconfirmedPlayback(snapshot: PlaybackSnapshotResource | null
 }
 
 /** The destination kinds that run Bånder's own player, whose hold the server ends on the listener's word. */
-const OVERRIDABLE_KINDS: ReadonlySet<string> = new Set(['browser', 'tv'])
+const OVERRIDABLE_KINDS: ReadonlySet<string> = new Set(['browser', 'tv', 'mobile'])
 
 /**
  * Whether "Play here anyway" applies: a hold can be overridden only once its destination is no
  * longer registered, which is the runner while no transfer is open, or the target of an uncertain
- * transfer, and only when that destination is a browser or a TV. A destination missing from the
+ * transfer, and only when that destination is of an overridable kind. A destination missing from the
  * list is offered, and the server decides.
  */
 export function canOverrideHold(snapshot: PlaybackSnapshotResource | null | undefined): boolean {

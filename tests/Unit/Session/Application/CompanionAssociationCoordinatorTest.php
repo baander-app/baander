@@ -83,6 +83,7 @@ final class CompanionAssociationCoordinatorTest extends TestCase
         foreach ([
             ['deviceId' => (new Uuid())->toString(), 'kind' => 'dlna'],
             ['deviceId' => $registered['deviceId'], 'kind' => 'browser'],
+            ['deviceId' => $registered['deviceId'], 'kind' => 'mobile'],
         ] as $invalid) {
             try {
                 $this->service->endpointInput($registered['id'], $invalid + ['endpointId' => (new Uuid())->toString()]);

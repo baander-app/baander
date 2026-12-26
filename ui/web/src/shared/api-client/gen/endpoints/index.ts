@@ -2227,6 +2227,7 @@ export type RegisterPlaybackEndpointRequestKind = typeof RegisterPlaybackEndpoin
 export const RegisterPlaybackEndpointRequestKind = {
   browser: 'browser',
   tv: 'tv',
+  mobile: 'mobile',
   dlna: 'dlna',
   cast: 'cast',
 } as const;
@@ -8890,6 +8891,7 @@ export type PlaybackDestinationResourceKind = typeof PlaybackDestinationResource
 export const PlaybackDestinationResourceKind = {
   browser: 'browser',
   tv: 'tv',
+  mobile: 'mobile',
   dlna: 'dlna',
   cast: 'cast',
 } as const;

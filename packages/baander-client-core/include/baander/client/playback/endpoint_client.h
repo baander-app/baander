@@ -27,7 +27,7 @@ struct PlaybackDevice
     std::string id;
     /** What other devices call it. */
     std::string name;
-    /** `tv` or `browser`: the kind other devices are shown, and what the server lets a listener override. */
+    /** `tv`, `mobile` or `browser`: the kind other devices are shown, and what the server lets a listener override. */
     std::string kind = "tv";
     /** Of `song`, `video`, `volume` and `subtitle-rendering`. */
     std::vector<std::string> capabilities;

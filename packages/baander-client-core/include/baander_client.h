@@ -373,7 +373,7 @@ typedef struct baander_platform
     const baander_player *player;
     /**
      * A JSON object about the device, each member of which may be missing: the `name` that the account's
-     * other devices and its list of sign-ins show, its `kind`, `tv` or `browser`, and what the player plays of `music` and of `video`.
+     * other devices and its list of sign-ins show, its `kind`, `tv`, `mobile` or `browser`, and what the player plays of `music` and of `video`.
      * Those two are objects with the lists `containers`, `videoCodecs`, `audioCodecs`, `passthroughAudioCodecs`,
      * `transports` and `pixelFormats`, in FFmpeg's names, and with `maxWidth`, `maxHeight`, `maxAudioChannels`,
      * `maxBitDepth`, `supportsHdr` and `selectsTracksInFile`. The server picks a version of the media by them,

@@ -41611,6 +41611,7 @@
                         "enum": [
                             "browser",
                             "tv",
+                            "mobile",
                             "dlna",
                             "cast"
                         ],
@@ -54187,6 +54188,7 @@
                         "enum": [
                             "browser",
                             "tv",
+                            "mobile",
                             "dlna",
                             "cast"
                         ]

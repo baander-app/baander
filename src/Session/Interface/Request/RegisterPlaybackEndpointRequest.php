@@ -21,7 +21,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         ),
         'kind' => new OA\Schema(
             type: 'string',
-            enum: ['browser', 'tv', 'dlna', 'cast'],
+            enum: ['browser', 'tv', 'mobile', 'dlna', 'cast'],
             default: 'browser',
         ),
         'capabilities' => new OA\Schema(

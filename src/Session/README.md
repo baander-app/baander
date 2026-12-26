@@ -33,9 +33,9 @@ title remains subject to Activity's progress access and association checks
   registered under a name of their own. Forgetting a device removes its registration
   while an existing playback endpoint retains its own lifecycle.
 - **Playback destination and incarnation** — A destination identifies a browser
-  tab or a TV, and its registration names its kind, `browser` (the default) or
-  `tv`; the server treats the two kinds alike. Each connection registers a fresh
-  incarnation, epoch and capability.
+  tab, a TV, or a phone or tablet, and its registration names its kind, `browser`
+  (the default), `tv` or `mobile`; the server treats the three kinds alike. Each
+  connection registers a fresh incarnation, epoch and capability.
   Presence and capabilities describe whether that incarnation is available.
   A disconnected or expired incarnation can still have unconfirmed playback.
 - **Page identity** — A random UUID that a browser document creates once, keeps
@@ -296,8 +296,8 @@ unchanged; the explicit Stop control still targets the selected destination.
 
 A control that expires unanswered leaves the session unknown, with a stop owed to
 the runner, whenever the runner may have acted on it. It settles without a stop
-only when the control cannot have changed anything. That requires a browser or
-TV runner that the session and the runner's own last report both hold stopped or
+only when the control cannot have changed anything. That requires a browser, TV
+or mobile runner that the session and the runner's own last report both hold stopped or
 paused, and a control that was never disclosed or is itself a stop or a pause.
 The command then closes with the outcome `never_effective` and the session wants
 the confirmed state again. Each such command records the session revision its
@@ -323,7 +323,7 @@ incarnation, the [close report](#close-report) of its page, a registration of it
 tab [from another page](#pages-that-register-again), or the listener's
 [override](#play-here-anyway).
 
-A browser or TV runner that is unavailable can be released after a confirmed
+A browser, TV or mobile runner that is unavailable can be released after a confirmed
 pause or a confirmed stop. The paused release requires the runner's acknowledgement of a
 pause, a quiesce or a stop, or of a start whose command wanted the paused state,
 for its incarnation and epoch, with consistent paused state, no later command that
@@ -514,7 +514,7 @@ registration has lapsed, 30 seconds after the last presence report.
 
 ### Play here anyway
 
-`POST /api/session/override` ends the hold of a browser or TV destination that is
+`POST /api/session/override` ends the hold of a browser, TV or mobile destination that is
 no longer registered, on the listener's word: the session's runner when no transfer
 is open, or the target of an uncertain transfer. Nothing proves that destination
 silent, so the guard is the one fact the server has: while the destination still
@@ -534,7 +534,7 @@ refusal changes nothing:
    the request arrived, so the override succeeds for it.
 6. A transfer open in another state than uncertain:
    `Playback controls wait for transfer reconciliation.`
-7. Nothing held, or a destination of another kind than a browser or a TV:
+7. Nothing held, or a destination of another kind than `browser`, `tv` or `mobile`:
    `No playback is waiting to be overridden.`
 8. A destination that is still registered:
    `The destination is still connected. Stop playback there.`

@@ -22,6 +22,7 @@ extension ClientServices {
 public struct DeviceDescription: Sendable, Encodable {
     public enum Kind: String, Sendable, Encodable {
         case television = "tv"
+        case mobile
         case other = "browser"
     }
 

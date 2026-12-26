@@ -117,7 +117,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     public function retireConfirmedPausedBrowser(ListeningSession $session): bool
     {
         // The caller holds the account/session lock. All commands and observations use that lock.
-        // This proof covers the kinds that answer for their own player, a browser tab or a TV;
+        // This proof covers the kinds that answer for their own player, a browser tab, a TV or a phone or tablet;
         // independent external routes need their own proof.
         // It stays one SQL statement: the proof is a single predicate over the session's whole command
         // ledger, which DQL cannot write and PHP could only evaluate by reading the ledger.
