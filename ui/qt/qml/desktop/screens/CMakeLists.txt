@@ -156,6 +156,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsTwoFactor.qml
         settings/SettingsTwoFactorDialog.qml
         settings/SettingsDesktopAppSection.qml
+        settings/SettingsRefreshRate.qml
         settings/DesktopNotificationCenter.qml
         settings/DesktopNotificationsPanel.qml
         settings/DesktopPreferencesSync.qml

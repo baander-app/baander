@@ -82,6 +82,7 @@ class EngineStub : public QObject
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     Q_PROPERTY(bool nativeWindowPossible MEMBER nativeWindowPossible CONSTANT)
     Q_PROPERTY(bool usesRenderContext MEMBER usesRenderContext NOTIFY renderModeChanged)
+    Q_PROPERTY(bool fillsScreen MEMBER fillsScreen)
     Q_PROPERTY(bool releasing MEMBER releasing NOTIFY released)
 public:
     explicit EngineStub(QObject *parent = nullptr) : QObject(parent) {}
@@ -96,6 +97,7 @@ public:
     int toggles = 0;
     bool nativeWindowPossible = true;
     bool usesRenderContext = false;
+    bool fillsScreen = false;
     bool releasing = false;
 
 signals:
@@ -443,6 +445,7 @@ private slots:
         QCOMPARE(client.controls->window(), client.desktop);
         QVERIFY(!client.player->isVisible());
         QVERIFY(engine.usesRenderContext);
+        QVERIFY(!engine.fillsScreen);
         auto *surface = client.controls->findChild<QQuickItem *>(u"desktopPlayerVideoSurface"_s);
         QVERIFY(surface != nullptr);
         QVERIFY(surface->isVisible());
@@ -461,6 +464,7 @@ private slots:
         QTest::keyClick(client.desktop, Qt::Key_F);
         QTRY_VERIFY(client.player->isVisible());
         QVERIFY(!engine.usesRenderContext);
+        QVERIFY(engine.fillsScreen);
         QCOMPARE(client.controls->window(), client.player);
         QVERIFY(!surface->isVisible());
         QTRY_COMPARE(client.player->size(), client.player->screen()->size());
@@ -473,6 +477,7 @@ private slots:
         QVERIFY(engine.usesRenderContext);
         QCOMPARE(client.controls->window(), client.desktop);
         QCOMPARE(client.desktop->size(), size);
+        QVERIFY(!engine.fillsScreen);
         client.desktop->requestActivate();
         QTRY_VERIFY(client.controls->hasActiveFocus());
         QVERIFY(controller.playerOpen());
@@ -507,11 +512,13 @@ private slots:
         QTRY_COMPARE(client.desktop->visibility(), QWindow::FullScreen);
         QTRY_VERIFY(client.controls->property("fullscreen").toBool());
         QCOMPARE(client.controls->window(), client.desktop);
+        QVERIFY(engine.fillsScreen);
         QVERIFY(!client.player->isVisible());
 
         // The window manager's own way out counts too.
         client.desktop->showNormal();
         QTRY_VERIFY(!client.controls->property("fullscreen").toBool());
+        QVERIFY(!engine.fillsScreen);
         QTest::keyClick(client.desktop, Qt::Key_F);
         QTRY_VERIFY(client.controls->property("fullscreen").toBool());
         QTest::keyClick(client.desktop, Qt::Key_Escape);
@@ -567,6 +574,7 @@ private slots:
         QTRY_VERIFY(client.tv->isVisible());
         QVERIFY(!engine.usesRenderContext);
         QVERIFY(!client.player->isVisible());
+        QVERIFY(engine.fillsScreen);
         client.uiMode.switchToDesktop();
         QTRY_VERIFY(client.desktop->isVisible());
         QVERIFY(engine.usesRenderContext);

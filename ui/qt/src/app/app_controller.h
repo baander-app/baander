@@ -308,6 +308,8 @@ public:
     Q_INVOKABLE void openBoxSettings();
     Q_INVOKABLE void closeBoxSettings();
     Q_INVOKABLE void setBoxRefreshRateMatching(bool enabled);
+    /** The desktop shell's own setting, which holds instead of the box's while it is there. */
+    void setDesktopRefreshRateMatching(std::optional<bool> enabled);
 
     Q_INVOKABLE void clearQueue() { nowPlaying_->clearQueue(); }
     Q_INVOKABLE bool undoClearQueue() { return nowPlaying_->undoClearQueue(); }
@@ -415,6 +417,7 @@ private:
     void computeRoute();
     void setRoute(const QString &route);
     void handleDeviceFlowChanged();
+    void applyRefreshRateMatching();
     void beginNewMemberSignIn();
     void onActiveMemberChanged();
     void attachLiveSession(const QString &memberId);
@@ -489,6 +492,7 @@ private:
     QString settingsMemberId_;
     QString settingsStatusMessage_;
     bool boxRefreshRateMatching_ = true;
+    std::optional<bool> desktopRefreshRateMatching_;
     QString boxServerUrl_;
     QString boxSettingsStatusMessage_;
     QString serverSetupErrorMessage_;

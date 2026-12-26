@@ -134,11 +134,7 @@ private slots:
         QVERIFY(sameResolution.has_value());
         QCOMPARE(sameResolution->id, u"same-resolution"_s);
 
-        // When the exact resolution has no matching rate, the shared matcher falls back to
-        // another resolution instead of failing.
-        const auto fallback = DisplayModeController::matchMode(resolutions, 24000.0 / 1001.0);
-        QVERIFY(fallback.has_value());
-        QCOMPARE(fallback->id, u"other-resolution"_s);
+        QVERIFY(!DisplayModeController::matchMode(resolutions, 24000.0 / 1001.0).has_value());
     }
 
     void prefersACloserHighRefreshMultipleButNotATie()

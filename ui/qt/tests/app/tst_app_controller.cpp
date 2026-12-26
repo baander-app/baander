@@ -1115,6 +1115,13 @@ private slots:
         QVERIFY(reloaded.isValid());
         QVERIFY(reloaded.refreshRateMatching());
 
+        // The desktop shell has a switch of its own.
+        controller.setDesktopRefreshRateMatching(false);
+        QVERIFY(controller.boxRefreshRateMatching());
+        QVERIFY(!controller.videoEngine().refreshRateMatchingEnabled());
+        controller.setDesktopRefreshRateMatching(std::nullopt);
+        QVERIFY(controller.videoEngine().refreshRateMatchingEnabled());
+
         controller.setBoxRefreshRateMatching(false);
         QVERIFY(!controller.boxRefreshRateMatching());
         QVERIFY(!controller.videoEngine().refreshRateMatchingEnabled());

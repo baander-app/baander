@@ -142,7 +142,7 @@ AppController::AppController(const AppOptions &options, QObject *parent)
             boxServerUrl_ = config.serverBaseUrl().toString();
         }
     }
-    videoEngine_.setRefreshRateMatchingEnabled(boxRefreshRateMatching_);
+    applyRefreshRateMatching();
     discMenu_.setTitlePlaybackHandler([this](const playback::VideoPlaybackRequest &request) {
         coordinator_->playDiscTitle(request.toCore());
     });
@@ -334,10 +334,21 @@ void AppController::setBoxRefreshRateMatching(bool enabled)
     }
     boxRefreshRateMatching_ = enabled;
     options_.refreshRateMatching = enabled;
-    videoEngine_.setRefreshRateMatchingEnabled(enabled);
+    applyRefreshRateMatching();
     boxSettingsStatusMessage_ = enabled ? QStringLiteral("Refresh-rate matching is on.")
                                         : QStringLiteral("Refresh-rate matching is off.");
     emit boxSettingsChanged();
+}
+
+void AppController::setDesktopRefreshRateMatching(std::optional<bool> enabled)
+{
+    desktopRefreshRateMatching_ = enabled;
+    applyRefreshRateMatching();
+}
+
+void AppController::applyRefreshRateMatching()
+{
+    videoEngine_.setRefreshRateMatchingEnabled(desktopRefreshRateMatching_.value_or(boxRefreshRateMatching_));
 }
 
 bool AppController::musicPlaying() const
@@ -426,7 +437,7 @@ bool AppController::saveServerUrl(const QString &text)
         boxRefreshRateMatching_ = saved.refreshRateMatching();
         options_.refreshRateMatching = boxRefreshRateMatching_;
         options_.deviceName = saved.deviceName();
-        videoEngine_.setRefreshRateMatchingEnabled(boxRefreshRateMatching_);
+        applyRefreshRateMatching();
     }
     emit boxSettingsChanged();
     emit serverSetupChanged();

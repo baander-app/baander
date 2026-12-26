@@ -267,6 +267,44 @@ TestCase {
         verify(!error.visible)
     }
 
+    Component {
+        id: refreshRateSettingsComponent
+        QtObject {
+            property bool hardwareDecoding: true
+            property bool refreshRateMatching: true
+            property bool writable: true
+            function setRefreshRateMatching(enabled) {
+                if (!writable) return false
+                refreshRateMatching = enabled
+                return true
+            }
+        }
+    }
+
+    function test_the_refresh_rate_of_the_screen_has_a_switch() {
+        const f = createPage()
+        const local = createTemporaryObject(refreshRateSettingsComponent, testCase.Window.window.contentItem)
+        f.page.localSettings = local
+        wait(0)
+        const toggle = findChild(f.page, "settingsRefreshRateMatching")
+        const error = findChild(f.page, "settingsRefreshRateMatchingError")
+        verify(toggle !== null && toggle.visible)
+        compare(toggle.checked, true)
+        toggle.toggle()
+        compare(local.refreshRateMatching, false)
+        compare(toggle.checked, false)
+        verify(!error.visible)
+
+        local.writable = false
+        toggle.toggle()
+        compare(toggle.checked, false)
+        verify(error.visible)
+        local.writable = true
+        toggle.toggle()
+        compare(toggle.checked, true)
+        verify(!error.visible)
+    }
+
     function test_the_text_size_is_a_setting_of_this_computer() {
         const f = createPage()
         const sizes = () => findChild(f.page, "settingsTextSize")

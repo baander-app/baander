@@ -34,8 +34,9 @@ builds the member's custom DSP chain from the saved audio preferences, so the de
 shell and web player choose the same equalizer bands, parametric filters, dynamics, stereo
 width, crossfeed, loudness contour and normalisation. `MpvMusicPlayer` plays what the core
 names in libmpv, with gapless prefetch and crossfade.
-`VideoPlaybackEngine` plays video through the client core's `VideoPlayback`, matches the
-display's refresh rate to the video and restores the previous rate when playback ends. A film
+`VideoPlaybackEngine` plays video through the client core's `VideoPlayback`. While the picture
+fills the screen, it matches the display's refresh rate to the video at the same resolution, and
+restores the previous rate when the film leaves full screen or ends. A film
 in the desktop shell opens inside the app's window, drawn by `MpvVideoSurface` through a
 libmpv OpenGL render context. In full screen and in the TV shell, Linux uses mpv's native
 output window with the controls in a LayerShellQt overlay; macOS, Windows and Linux without

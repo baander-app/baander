@@ -242,6 +242,16 @@ int main(int argc, char *argv[])
     QObject::connect(&desktopSettings, &baander::desktop::DesktopSettings::hardwareDecodingChanged,
                      &controller, syncHardwareDecoding);
 
+    // Each shell has its own switch.
+    const auto syncRefreshRateMatching = [&controller, &uiMode, &desktopSettings] {
+        controller.setDesktopRefreshRateMatching(uiMode.isDesktop() ? std::optional(desktopSettings.refreshRateMatching())
+                                                                    : std::nullopt);
+    };
+    syncRefreshRateMatching();
+    QObject::connect(&uiMode, &baander::app::UiModeStore::modeChanged, &controller, syncRefreshRateMatching);
+    QObject::connect(&desktopSettings, &baander::desktop::DesktopSettings::refreshRateMatchingChanged,
+                     &controller, syncRefreshRateMatching);
+
     baander::app::SystemIntegration system(&controller, &uiMode, &instance);
 
     baander::app::PlaybackOverlay overlay;

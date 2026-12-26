@@ -438,6 +438,15 @@ QString VideoPlaybackEngine::informationLine() const
 
 // The display.
 
+void VideoPlaybackEngine::setFillsScreen(bool fills)
+{
+    if (fillsScreen_ == fills) return;
+    fillsScreen_ = fills;
+    if (fills) beginRefreshRateSwitch(frameRate_);
+    else restoreRefreshRate();
+    emit fillsScreenChanged();
+}
+
 void VideoPlaybackEngine::setRefreshRateMatchingEnabled(bool enabled)
 {
     if (refreshRateMatchingEnabled_ == enabled) return;
@@ -488,7 +497,7 @@ void VideoPlaybackEngine::beginRefreshRateSwitch(double videoFrameRate)
 {
     if (!std::isfinite(videoFrameRate) || videoFrameRate <= 0) return;
     frameRate_ = videoFrameRate;
-    if (!refreshRateMatchingEnabled_ || displayModeController_ == nullptr || !displayModeController_->isSupported()) return;
+    if (!fillsScreen_ || !refreshRateMatchingEnabled_ || displayModeController_ == nullptr || !displayModeController_->isSupported()) return;
     if (!activeModeId_.isEmpty()) {
         if (std::abs(activeTargetFps_ - videoFrameRate) / videoFrameRate <= DisplayModeController::kMaxRelativeDifference + 1e-12) return;
         restoreRefreshRate();

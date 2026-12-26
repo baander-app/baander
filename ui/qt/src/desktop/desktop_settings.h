@@ -17,6 +17,7 @@ class DesktopSettings : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding NOTIFY hardwareDecodingChanged)
+    Q_PROPERTY(bool refreshRateMatching READ refreshRateMatching NOTIFY refreshRateMatchingChanged)
     Q_PROPERTY(int contextPanelWidth READ contextPanelWidth NOTIFY contextPanelWidthChanged)
     Q_PROPERTY(int textSize READ textSize NOTIFY textSizeChanged)
 
@@ -28,6 +29,10 @@ public:
     bool hardwareDecoding() const { return hardwareDecoding_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
     Q_INVOKABLE bool setHardwareDecoding(bool enabled);
+    /** Whether a film in full screen may change the refresh rate of its monitor. True until it is switched off. */
+    bool refreshRateMatching() const { return refreshRateMatching_; }
+    /** False, with the value unchanged, when the settings file cannot be written. */
+    Q_INVOKABLE bool setRefreshRateMatching(bool enabled);
     /** The width the context panel was dragged to; 0 until then. */
     int contextPanelWidth() const { return contextPanelWidth_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
@@ -43,6 +48,7 @@ public:
 
 signals:
     void hardwareDecodingChanged();
+    void refreshRateMatchingChanged();
     void contextPanelWidthChanged();
     void textSizeChanged();
 
@@ -51,6 +57,7 @@ private:
 
     std::unique_ptr<QSettings> settings_;
     bool hardwareDecoding_ = true;
+    bool refreshRateMatching_ = true;
     int contextPanelWidth_ = 0;
     int textSize_ = 100;
 };

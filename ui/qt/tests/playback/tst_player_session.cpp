@@ -640,6 +640,7 @@ private slots:
         fixture.subtitlePrefs.insert(u"video-1|"_s, subtitleSelection(1, u"s1-en"_s, u"source"_s));
         fixture.backend->strings.insert(u"hwdec-current"_s, u"vaapi"_s);
         fixture.backend->doubles.insert(u"frame-drop-count"_s, 3);
+        fixture.engine.setFillsScreen(true);
         fixture.engine.setRefreshRateRunner([](const QStringList &arguments) {
             CommandResult result;
             result.started = true;

@@ -39,11 +39,19 @@ TEST_CASE("a video plays at its frame rate or a multiple of it")
     CHECK(modeFor({kPresent, uhd("23", 23.976)}, 30) == "present");
 }
 
-TEST_CASE("the present resolution comes before a closer rate")
+TEST_CASE("the resolution never changes")
 {
     CHECK(modeFor({kPresent, hd("hd", 23.976), uhd("uhd", 23.98)}, 23.976) == "uhd");
-    CHECK(modeFor({kPresent, hd("hd", 23.976)}, kFilm) == "hd");
-    CHECK(modeFor({hd("b", 23.976), uhd("a", 23.976)}, 23.976) == "a");
+    CHECK(modeFor({kPresent, hd("hd", 23.976)}, kFilm) == "none");
+    CHECK(modeFor({hd("b", 23.976), uhd("a", 23.976)}, 23.976) == "none");
+}
+
+TEST_CASE("the present mode stays when it shows every frame equally long")
+{
+    const DisplayMode fast{.id = "fast", .width = 3840, .height = 2160, .refreshRate = 240, .isCurrent = true};
+    CHECK(modeFor({uhd("24", 24), fast, uhd("120", 120)}, 24) == "fast");
+    CHECK(modeFor({fast, uhd("120", 119.88)}, kFilm) == "120");
+    CHECK(modeFor({fast}, 25) == "none");
 }
 
 TEST_CASE("the closest rate wins, and the smallest multiple a tie")

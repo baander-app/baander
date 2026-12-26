@@ -18,10 +18,10 @@ struct DisplayMode
 inline constexpr double kRefreshRateTolerance = 0.0005;
 
 /**
- * The mode that shows every frame of a video equally long: its refresh rate is the frame rate or a
- * whole multiple of it, within the tolerance as a fraction. A mode of the present resolution comes
- * before any other, then the closest rate, then the smallest multiple, then the lowest id. Null when
- * no mode fits.
+ * The mode of the present resolution that shows every frame of a video equally long: its refresh rate is
+ * the frame rate or a whole multiple of it, within the tolerance as a fraction. The closest rate comes
+ * first, then the present mode, because a switch blanks the screen, then the smallest multiple, then the
+ * lowest id. Null when no mode fits or none is the present one.
  */
 const DisplayMode *displayModeFor(const std::vector<DisplayMode> &modes, double frameRate,
                                   double tolerance = kRefreshRateTolerance);

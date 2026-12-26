@@ -228,6 +228,7 @@ struct EngineFixture
         engine.setApiClient(&api);
         engine.setBackend(std::move(fake));
         engine.setRenderMode(VideoPlaybackEngine::VideoRenderMode::NativeWindow);
+        engine.setFillsScreen(true);
         engine.setMpvOptionOverrides({{QStringLiteral("vo"), QStringLiteral("null")},
                                       {QStringLiteral("ao"), QStringLiteral("null")}});
         OutputCapabilities capabilities;
@@ -523,6 +524,42 @@ private slots:
         QVERIFY(commands.contains(u"output.DP-2.mode.1"_s));
         QCOMPARE(fixture.engine.refreshRateSwitched(), false);
         QCOMPARE(fixture.engine.state(), u"idle"_s);
+    }
+
+    void aVideoInAWindowLeavesTheRefreshRateAlone()
+    {
+        EngineFixture fixture;
+        fixture.engine.setFillsScreen(false);
+        QStringList commands;
+        fixture.engine.setRefreshRateRunner([&](const QStringList &arguments) {
+            commands.append(arguments.join(QLatin1Char(' ')));
+            CommandResult result;
+            result.started = true;
+            result.exitCode = 0;
+            result.standardOutput = u"Output: 1 DP-2\n\tModes: 1:3840x2160@60.00*!  2:3840x2160@23.976\n"_s;
+            return result;
+        });
+        fixture.server.setHandler(originalDelivery);
+        VideoPlaybackRequest request = videoRequest();
+        request.frameRate = 24000.0 / 1001.0;
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(commands.isEmpty());
+
+        fixture.engine.setFillsScreen(true);
+        QVERIFY(commands.contains(u"output.DP-2.mode.2"_s));
+        commands.clear();
+        fixture.engine.setFillsScreen(false);
+        QCOMPARE(commands, QStringList{u"output.DP-2.mode.1"_s});
+        QCOMPARE(fixture.engine.refreshRateSwitched(), false);
+
+        // The next film in the window finds it so too.
+        commands.clear();
+        fixture.engine.stop();
+        fixture.engine.play(request);
+        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
+        QVERIFY(commands.isEmpty());
+        fixture.engine.stop();
     }
 
     void refreshRateMatchingSettingOffPreventsModeSwitch()

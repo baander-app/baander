@@ -152,6 +152,13 @@ QtObject {
         value: app.desktopMode && !app.playerFullscreen
     }
 
+    // A film in a window leaves the monitor as it is.
+    property QtObject fillsScreenBinding: Binding {
+        target: app.engine
+        property: "fillsScreen"
+        value: !app.desktopMode || app.playerFullscreen
+    }
+
     onDesktopModeChanged: {
         if (!app.desktopMode) app.playerFullscreen = false;
     }

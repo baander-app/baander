@@ -47,11 +47,12 @@ title ends within the last ten seconds of its length; it stays loaded, so Play s
 plays what the core names in an in-process libmpv handle: it opens the address with `start=` for resume, selects
 embedded tracks by FFmpeg stream index and reports mpv's tracks, chapters and buffer. The engine places the native
 fullscreen video window on the display that holds the app window and matches the output refresh rate through a
-`DisplayModeController` backend. The core reads a sidecar subtitle, the VTT or ASS script and any attached ASS fonts,
-and hands it over as bytes. `MpvVideoPlayer` writes it to a temporary directory and loads it with `sub-add`; another
-subtitle or a stop removes the old external track with `sub-remove` and deletes its files. The subtitle offset is
-applied with `sub-delay` and authored ASS styles are kept with `sub-ass-override=no`. A sidecar that cannot be shown
-leaves the video playing with a notice.
+`DisplayModeController` backend while the picture fills the screen (`fillsScreen`, which `Main.qml` binds). The core
+reads a sidecar subtitle, the VTT or ASS script and any attached ASS fonts, and hands it over as bytes.
+`MpvVideoPlayer` writes it to a temporary directory and loads it with `sub-add`; another subtitle or a stop removes
+the old external track with `sub-remove` and deletes its files. The subtitle offset is applied with `sub-delay` and
+authored ASS styles are kept with `sub-ass-override=no`. A sidecar that cannot be shown leaves the video playing with
+a notice.
 
 The box capability profile declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs
 (`ac3`, `eac3`, `dts`, `truehd`); disc titles request the `source` quality tier. mpv runs with `demuxer-max-bytes`
@@ -183,8 +184,10 @@ and saving writes `server_url` atomically to the box configuration while preserv
 then starts device sign-in without a restart. The desktop shell keeps its own address field on its authentication
 screen. The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
 switching off; it defaults on. `DisplayModeController` switches displays within a 0.05 % relative match of the video
-frame rate, prefers the active resolution and the native 1x rate, accepts integer multiples such as `23.976 x 5 =
-119.88`, remembers the pre-playback mode per display and restores it on stop and shutdown. Linux uses
+frame rate, never changes the resolution, keeps the active mode when it fits as well as the best, prefers the native
+1x rate and accepts integer multiples such as `23.976 x 5 = 119.88`. It switches only in TV mode and while a film fills
+the screen, remembers the mode before that per display and restores it when the film leaves full screen, on stop and on
+shutdown. Linux uses
 `KScreenDisplayModeController` with `kscreen-doctor`, macOS uses CoreGraphics `CGDisplayCopyAllDisplayModes` and
 `CGDisplaySetDisplayMode` with a CoreVideo refresh-period fallback, and Windows uses `EnumDisplaySettingsExW` and
 `ChangeDisplaySettingsExW` with the NTSC refresh mappings (`23` to `23.976`, `59` to `59.94`, `119` to `119.88`).
@@ -1121,8 +1124,9 @@ personal OAuth connection management, sidebar configuration editing and applicat
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
 goes to the page it is about.
 `DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size under "Appearance", and
-hardware decoding under "Desktop app". With it off, mpv decodes on the CPU from the next video on. TV mode always
-decodes in hardware when it can.
+hardware decoding and refresh rate matching under "Desktop app". With hardware decoding off, mpv decodes on the CPU from
+the next video on. TV mode always decodes in hardware when it can, and takes refresh rate matching from the box
+configuration.
 The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
 the web app, and an account without a password sets up two-factor sign-in there too, since this client cannot ask

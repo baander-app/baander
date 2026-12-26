@@ -7,6 +7,7 @@ namespace baander::desktop {
 namespace {
 
 const QString kHardwareDecoding = QStringLiteral("hardwareDecoding");
+const QString kRefreshRateMatching = QStringLiteral("refreshRateMatching");
 const QString kContextPanelWidth = QStringLiteral("contextPanelWidth");
 const QString kTextSize = QStringLiteral("textSize");
 constexpr int kSmallestTextSize = 100;
@@ -26,6 +27,7 @@ DesktopSettings::DesktopSettings(const QString &settingsFile, QObject *parent)
                                         QStringLiteral("baander"), QStringLiteral("desktop"))
           : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
     , hardwareDecoding_(settings_->value(kHardwareDecoding, true).toBool())
+    , refreshRateMatching_(settings_->value(kRefreshRateMatching, true).toBool())
     , contextPanelWidth_(settings_->value(kContextPanelWidth, 0).toInt())
     , textSize_(std::clamp(settings_->value(kTextSize, kSmallestTextSize).toInt(), kSmallestTextSize, kLargestTextSize))
 {
@@ -39,6 +41,15 @@ bool DesktopSettings::setHardwareDecoding(bool enabled)
     if (!save(kHardwareDecoding, enabled)) return false;
     hardwareDecoding_ = enabled;
     emit hardwareDecodingChanged();
+    return true;
+}
+
+bool DesktopSettings::setRefreshRateMatching(bool enabled)
+{
+    if (refreshRateMatching_ == enabled) return true;
+    if (!save(kRefreshRateMatching, enabled)) return false;
+    refreshRateMatching_ = enabled;
+    emit refreshRateMatchingChanged();
     return true;
 }
 

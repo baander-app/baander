@@ -236,6 +236,21 @@ private slots:
         QVERIFY(!restarted.hardwareDecoding());
     }
 
+    void refreshRateMatchingIsOnUntilSwitchedOffAndStaysOff()
+    {
+        QTemporaryDir directory;
+        const QString file = directory.filePath(u"desktop.ini"_s);
+        {
+            DesktopSettings settings(file);
+            QVERIFY(settings.refreshRateMatching());
+            QSignalSpy changed(&settings, &DesktopSettings::refreshRateMatchingChanged);
+            QVERIFY(settings.setRefreshRateMatching(false));
+            QVERIFY(settings.setRefreshRateMatching(false));
+            QCOMPARE(changed.size(), 1);
+        }
+        QVERIFY(!DesktopSettings(file).refreshRateMatching());
+    }
+
     void keepsTheWidthOfTheContextPanel()
     {
         QTemporaryDir directory;

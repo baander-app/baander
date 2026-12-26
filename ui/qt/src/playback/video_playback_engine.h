@@ -94,6 +94,7 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(double refreshRateHz READ refreshRateHz NOTIFY informationLineChanged)
     Q_PROPERTY(int droppedFrames READ droppedFrames NOTIFY informationLineChanged)
     Q_PROPERTY(VideoRenderMode renderMode READ renderMode WRITE setRenderMode NOTIFY renderModeChanged)
+    Q_PROPERTY(bool fillsScreen READ fillsScreen WRITE setFillsScreen NOTIFY fillsScreenChanged)
     Q_PROPERTY(bool usesRenderContext READ usesRenderContext WRITE setUsesRenderContext NOTIFY renderModeChanged)
     /** mpv can show the picture in a window of its own, with the client's controls above it. */
     Q_PROPERTY(bool nativeWindowPossible READ isNativeWindowPossible NOTIFY renderModeChanged)
@@ -125,6 +126,9 @@ public:
     void setAuthority(core::PlaybackAuthority *authority);
 
     void setOutputCapabilities(const OutputCapabilities &capabilities);
+    /** Whether the picture fills a screen, which alone lets it change the screen's refresh rate. */
+    bool fillsScreen() const { return fillsScreen_; }
+    void setFillsScreen(bool fills);
     void setRefreshRateMatchingEnabled(bool enabled);
     bool refreshRateMatchingEnabled() const { return refreshRateMatchingEnabled_; }
     void setRefreshRateRunner(CommandRunner runner);
@@ -247,6 +251,7 @@ signals:
     void finished();
     void clientMessage(const QString &name, const QStringList &args);
     void refreshRateChanged();
+    void fillsScreenChanged();
     void renderModeChanged();
     void renderUpdateRequested();
     /** mpv no longer draws into the render context. Its owner frees it before the picture goes elsewhere. */
@@ -295,6 +300,7 @@ private:
     std::unique_ptr<DisplayModeController> displayModeController_;
     QString displayId_;
     bool refreshRateMatchingEnabled_ = true;
+    bool fillsScreen_ = false;
     QString activeDisplayId_;
     QString activeModeId_;
     double activeTargetFps_ = 0;
