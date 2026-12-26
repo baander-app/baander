@@ -154,7 +154,7 @@ FocusScope {
     DesktopFocusRing { inset: true }
 
     Keys.onPressed: event => {
-        if (DesktopKeys.activates(event)) root.activate();
+        if (DesktopKeys.presses(event)) root.activate();
         else if (DesktopKeys.opensMenu(event)) videoMenu.openAt(root, root.width / 2, root.height);
         else return;
         event.accepted = true;

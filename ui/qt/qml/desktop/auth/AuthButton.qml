@@ -28,8 +28,7 @@ Rectangle {
     // A button that hides while it has focus, such as "Try again", still receives the keys.
     Keys.enabled: root.visible
     Keys.onPressed: event => {
-        // The Return held down since the form before this button must not press it.
-        if (event.isAutoRepeat || !DesktopKeys.activates(event)) return
+        if (!DesktopKeys.presses(event)) return
         root.clicked()
         event.accepted = true
     }

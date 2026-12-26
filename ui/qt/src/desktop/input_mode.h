@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
+#include <QQuickItem>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 class QJSEngine;
@@ -26,6 +28,9 @@ public:
     bool keyboard() const { return keyboard_; }
     void setKeyboard(bool keyboard);
 
+    /** Whether the key that is down now was pressed on the control with the focus. Its repeats go to whatever takes the focus meanwhile. */
+    Q_INVOKABLE bool pressBeganHere() const;
+
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
@@ -35,6 +40,7 @@ private:
     explicit InputMode(QObject *parent);
 
     bool keyboard_ = true;
+    QPointer<QQuickItem> pressed_;
 };
 
 } // namespace baander::desktop

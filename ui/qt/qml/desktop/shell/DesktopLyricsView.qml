@@ -219,13 +219,6 @@ Item {
             readable: true
             Accessible.role: Accessible.StaticText
             Accessible.name: root.playback.plainLyrics
-
-            DesktopFocusRing {
-                parent: plainArea
-                control: plainArea
-                inset: true
-            }
-
             DesktopText {
                 x: 12
                 width: Math.max(0, content.width - 24)

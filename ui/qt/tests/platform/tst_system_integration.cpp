@@ -181,23 +181,37 @@ private slots:
         QVERIFY(notifications_.shown.constFirst().actions.contains(u"default"_s));
         tray.showMessage(u"notifications"_s, u"New sign-in"_s, {});
         QTRY_COMPARE(notifications_.shown.size(), 2);
-        // The answer with the ID has to arrive.
-        QTest::qWait(50);
 
         // The service tells everybody of the notifications of every application.
         tell(u"ActivationToken"_s, {7U, u"token-of-another"_s});
         tell(u"ActionInvoked"_s, {7U, u"default"_s});
-        tell(u"ActivationToken"_s, {42U, u"token-2"_s});
-        tell(u"ActionInvoked"_s, {42U, u"default"_s});
-        QTRY_COMPARE(clicks.size(), 1);
+        // A click counts once the answer with the ID is here.
+        const auto click = [&](uint id) {
+            tell(u"ActivationToken"_s, {id, u"token-2"_s});
+            tell(u"ActionInvoked"_s, {id, u"default"_s});
+        };
+        QVERIFY(QTest::qWaitFor([&] {
+            if (clicks.isEmpty()) click(42U);
+            return !clicks.isEmpty();
+        }));
         QCOMPARE(clicks.constFirst().constFirst().toString(), u"notifications"_s);
         QCOMPARE(qgetenv("XDG_ACTIVATION_TOKEN"), "token-2"_ba);
         qunsetenv("XDG_ACTIVATION_TOKEN");
 
+        // The signals arrive in their order, so the last one tells that the others were heard.
+        const auto purposes = [&] {
+            QStringList all;
+            for (const QList<QVariant> &told : clicks) all += told.constFirst().toString();
+            return all;
+        };
         tell(u"NotificationClosed"_s, {41U, 1U});
         tell(u"ActionInvoked"_s, {41U, u"default"_s});
-        QTest::qWait(50);
-        QCOMPARE(clicks.size(), 1);
+        tell(u"NotificationClosed"_s, {7U, 1U});
+        const qsizetype heard = clicks.size();
+        tell(u"ActionInvoked"_s, {42U, u"default"_s});
+        QTRY_COMPARE_GT(clicks.size(), heard);
+        QVERIFY(!purposes().contains(u"closing"_s));
+        qunsetenv("XDG_ACTIVATION_TOKEN");
     }
 
     void withoutATrayThereIsNoIcon()

@@ -834,8 +834,13 @@ TEST_CASE("a device is looked up by its code and approved")
         f.account->decideDeviceAuthorization("BCDF-GHJK", AuthorizationDecision::Approve);
         auto &request = f.asked("/api/oauth/device/approve");
         CHECK(request.json() == Json::object({{"userCode", "BCDFGHJK"}, {"decision", "approve"}}));
+        CHECK(f.account->deviceAuthorization().deciding);
+        const auto sent = f.http.count();
+        f.account->decideDeviceAuthorization("BCDF-GHJK", AuthorizationDecision::Deny);
+        CHECK(f.http.count() == sent);
         request.answer(200, data(Json::object({{"decision", "approved"}, {"message", "Connected."}})));
         CHECK(f.account->deviceAuthorization().state == Approved);
+        CHECK_FALSE(f.account->deviceAuthorization().deciding);
         CHECK(f.account->notice() == "Connected.");
         CHECK(f.finished.back() == Finished{DecideDeviceAuthorization, true, "Connected."});
         f.account->resetDeviceAuthorization();
@@ -855,6 +860,7 @@ TEST_CASE("a device is looked up by its code and approved")
         CHECK(f.account->deviceAuthorization().state == Idle);
         CHECK(f.account->deviceAuthorization().error == "The code has expired.");
         CHECK(f.account->deviceAuthorization().errorReason == "expired");
+        CHECK_FALSE(f.account->deviceAuthorization().deciding);
     }
 }
 
@@ -917,8 +923,13 @@ TEST_CASE("another app gets access when the person agrees")
 
     f.account->decideAuthorization("player", "urn:request:1", AuthorizationDecision::Approve);
     CHECK(f.http.last().json() == Json::object({{"client_id", "player"}, {"request_uri", "urn:request:1"}, {"decision", "approve"}}));
+    CHECK(f.account->clientAuthorization().deciding);
+    const auto sent = f.http.count();
+    f.account->decideAuthorization("player", "urn:request:1", AuthorizationDecision::Deny);
+    CHECK(f.http.count() == sent);
     f.asked("/api/oauth/authorize").answer(200, Json::object({{"redirect_uri", "https://player.baander.app/callback?code=1"}}));
     CHECK(f.account->clientAuthorization().state == Leaving);
+    CHECK_FALSE(f.account->clientAuthorization().deciding);
     CHECK(f.account->clientAuthorization().redirectUri == "https://player.baander.app/callback?code=1");
     CHECK(opened == std::vector<std::string>{"https://player.baander.app/callback?code=1"});
     CHECK(f.finished.back() == Finished{DecideAuthorization, true, {}});

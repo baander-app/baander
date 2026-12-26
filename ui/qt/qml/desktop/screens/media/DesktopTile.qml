@@ -26,7 +26,7 @@ FocusScope {
     Accessible.onPressAction: root.activated()
 
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return;
+        if (!DesktopKeys.presses(event)) return;
         root.activated();
         event.accepted = true;
     }

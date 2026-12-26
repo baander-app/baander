@@ -5,7 +5,8 @@ import Baander.DesktopTheme
 /**
  * Vertically scrolling container. Declare the page content as children, usually a Column
  * with `width: scrollArea.availableWidth`; it scrolls when its height exceeds the view, and to
- * the control that Tab reaches. `readable` makes one without controls, such as a long text, a Tab stop of its own.
+ * the control that Tab reaches. `readable` makes one without controls, such as a long text, a Tab stop of its own
+ * with a focus ring.
  */
 ScrollView {
     id: root
@@ -39,6 +40,12 @@ ScrollView {
 
     // Qt lets the view that it makes clip as well, which would cut the content off at the padding.
     Component.onCompleted: root.contentItem.clip = false
+
+    DesktopFocusRing {
+        parent: root
+        control: root
+        inset: true
+    }
 
     FocusReveal {
         view: root.contentItem

@@ -85,7 +85,7 @@ FocusScope {
     DesktopFocusRing {}
 
     Keys.onPressed: function(event) {
-        if (!DesktopKeys.activates(event)) return
+        if (!DesktopKeys.presses(event)) return
         root.toggle()
         event.accepted = true
     }

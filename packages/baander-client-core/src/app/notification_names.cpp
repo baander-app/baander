@@ -80,13 +80,14 @@ private:
         const ResourceState &state = list_.state();
         if (state.loading || state.failure) return;
         Json::Array arrived;
-        Seen seen{.newest = seen_ ? seen_->newest : WallTime()};
+        Seen seen;
         for (const Json &row : state.rows) {
             const std::string id = row["publicId"].string();
             const WallTime created = parseIsoTime(row["createdAt"].string()).value_or(WallTime());
-            // A deletion moves an older one into the part that is read. Times are whole seconds, so a new one may have the same.
-            if (seen_ && created >= seen_->newest && !seen_->ids.contains(id) && !row["isRead"].boolean()) arrived.push_back(row);
-            seen.newest = std::max(seen.newest, created);
+            // A deletion moves an older one into the part that is read. The newest need not be the last to come.
+            const bool older = seen_ && seen_->oldest && created <= *seen_->oldest;
+            if (seen_ && !older && !seen_->ids.contains(id) && !row["isRead"].boolean()) arrived.push_back(row);
+            if (!state.complete) seen.oldest = std::min(seen.oldest.value_or(created), created);
             seen.ids.insert(id);
         }
         seen_ = std::move(seen);
@@ -97,7 +98,8 @@ private:
     struct Seen
     {
         std::set<std::string> ids{};
-        WallTime newest{};
+        /** Of the part that is read. Empty when that is the whole list. */
+        std::optional<WallTime> oldest{};
     };
 
     Resource list_;

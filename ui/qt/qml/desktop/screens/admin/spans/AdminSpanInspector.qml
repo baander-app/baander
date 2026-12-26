@@ -66,9 +66,6 @@ Rectangle {
         readable: true
         Accessible.role: Accessible.Grouping
         Accessible.name: "Span details"
-
-        DesktopFocusRing { parent: details; control: details; inset: true }
-
         Column {
             x: 12
             width: parent.width - 24

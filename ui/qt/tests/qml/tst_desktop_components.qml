@@ -537,6 +537,7 @@ TestCase {
         const table = create(tableComponent, { width: 400, height: 200, columns: ["Uptime", "Worker"], rows: rows(0) });
         let clicked = -1;
         table.rowClicked.connect(index => clicked = index);
+        verify(table.rowsOpen === false);
         waitForRendering(table);
         table.rowsView.itemAtIndex(0).forceActiveFocus();
         for (let presses = 0; presses < 12; ++presses) keyClick(Qt.Key_Down);
@@ -547,6 +548,9 @@ TestCase {
         table.rows = rows(100);
         verify(row.activeFocus);
         compare(row.Accessible.name, "Uptime: 112, Worker: Row 12");
+        keyClick(Qt.Key_Return);
+        compare(clicked, -1);
+        table.rowsOpen = true;
         keyClick(Qt.Key_Return);
         compare(clicked, 12);
     }

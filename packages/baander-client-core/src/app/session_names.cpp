@@ -93,7 +93,7 @@ Json toJson(const GuestSetup &setup)
 
 Json toJson(const DeviceAuthorization &device)
 {
-    Json json = Json::object({{"state", nameOf(device.state)}, {"error", device.error}, {"reason", device.errorReason}, {"request", {}}});
+    Json json = Json::object({{"state", nameOf(device.state)}, {"error", device.error}, {"reason", device.errorReason}, {"deciding", device.deciding}, {"request", {}}});
     if (const auto &request = device.request) {
         json.set("request", Json::object({
             {"userCode", request->userCode},
@@ -112,6 +112,7 @@ Json toJson(const ClientAuthorization &client)
         {"error", client.error},
         {"code", client.errorCode},
         {"redirectUri", client.redirectUri},
+        {"deciding", client.deciding},
         {"request", {}},
     });
     if (const auto &request = client.request) {

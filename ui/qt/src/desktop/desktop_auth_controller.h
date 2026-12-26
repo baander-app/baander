@@ -82,10 +82,13 @@ class DesktopAuthController : public QObject
     Q_PROPERTY(QVariantMap deviceRequest READ deviceRequest NOTIFY deviceChanged)
     Q_PROPERTY(QString deviceError READ deviceError NOTIFY deviceChanged)
     Q_PROPERTY(QString deviceErrorReason READ deviceErrorReason NOTIFY deviceChanged)
+    /** A decision is on its way, and another one would not be sent. */
+    Q_PROPERTY(bool deviceDeciding READ isDeviceDeciding NOTIFY deviceChanged)
     Q_PROPERTY(QString authorizationState READ authorizationState NOTIFY authorizationChanged)
     Q_PROPERTY(QVariantMap authorizationRequest READ authorizationRequest NOTIFY authorizationChanged)
     Q_PROPERTY(QString authorizationError READ authorizationError NOTIFY authorizationChanged)
     Q_PROPERTY(QString authorizationErrorCode READ authorizationErrorCode NOTIFY authorizationChanged)
+    Q_PROPERTY(bool authorizationDeciding READ isAuthorizationDeciding NOTIFY authorizationChanged)
     Q_PROPERTY(QString authorizationRedirectUri READ authorizationRedirectUri NOTIFY authorizationChanged)
     Q_PROPERTY(bool emailChanged READ emailChanged NOTIFY emailChangedChanged)
 
@@ -138,6 +141,8 @@ public:
     QVariantMap deviceRequest() const;
     QString deviceError() const;
     QString deviceErrorReason() const;
+    bool isDeviceDeciding() const { return session_.deviceAuthorization().deciding; }
+    bool isAuthorizationDeciding() const { return session_.clientAuthorization().deciding; }
     QString authorizationState() const;
     QVariantMap authorizationRequest() const;
     QString authorizationError() const;

@@ -78,7 +78,7 @@ FocusScope {
     }
 
     function closeDetail() {
-        focusReturn.leave(detailCard, jobRepeater.itemAt(root.jobs.findIndex(job => job.publicId === root.selectedJobId)))
+        DesktopKeys.leave(detailCard, jobRepeater.itemAt(root.jobs.findIndex(job => job.publicId === root.selectedJobId)))
         root.openJob("")
     }
 
@@ -109,7 +109,7 @@ FocusScope {
         // The form has no place on the page until it is laid out.
         Qt.callLater(() => {
             formCard.parent.ensurePolished()
-            focusReturn.focusByTab(formName, Qt.TabFocusReason)
+            DesktopKeys.reveal.focusByTab(formName, Qt.TabFocusReason)
         })
     }
 
@@ -189,7 +189,7 @@ FocusScope {
 
     function cancelForm() {
         if (root.formSaving) return
-        focusReturn.leave(formCard, root.formOpener)
+        DesktopKeys.leave(formCard, root.formOpener)
         root.formOpen = false
         root.formEditing = false
         root.editingJobId = ""
@@ -240,8 +240,6 @@ FocusScope {
             jobsRead.refresh()
         })
     }
-
-    OpsFocusReturn { id: focusReturn }
 
     DesktopScrollArea {
         anchors.fill: parent

@@ -178,27 +178,29 @@ the box settings screen. `tst_key_storage` covers Ed25519 DER/PEM round trips an
 native selection and fallback, the environment override, legacy backend-name aliases, and on macOS/Windows
 the real Keychain or Credential Manager round trip, rotation and deletion with unique test slots.
 
-When the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (usually `~/.config/baander/box.conf`; `/var/lib/baander/.config/baander/box.conf` for the packaged TV box user) has no `server_url` (missing or invalid), the TV shell opens its server setup screen
-instead of starting sign-in: the remote enters the http/https origin with the on-screen keyboard in URL layout,
-and saving writes `server_url` atomically to the box configuration while preserving comments and unrelated keys,
-then starts device sign-in without a restart. The desktop shell keeps its own address field on its authentication
-screen. The box configuration file accepts `refresh_rate_matching=off` (also `false`, `no`, `0`) to turn refresh-rate
-switching off; it defaults on. `DisplayModeController` switches displays within a 0.05 % relative match of the video
-frame rate, never changes the resolution, keeps the active mode when it fits as well as the best, prefers the native
-1x rate and accepts integer multiples such as `23.976 x 5 = 119.88`. It switches only in TV mode and while a film fills
-the screen, remembers the mode before that per display and restores it when the film leaves full screen, on stop and on
-shutdown. Linux uses
-`KScreenDisplayModeController` with `kscreen-doctor`, macOS uses CoreGraphics `CGDisplayCopyAllDisplayModes` and
-`CGDisplaySetDisplayMode` with a CoreVideo refresh-period fallback, and Windows uses `EnumDisplaySettingsExW` and
-`ChangeDisplaySettingsExW` with the NTSC refresh mappings (`23` to `23.976`, `59` to `59.94`, `119` to `119.88`).
-`main.cpp` passes the active window's screen identity (the kscreen output name, Win32 device name or CoreGraphics
-display id) so multi-monitor playback switches the right output. It also accepts `cec_device` (default
-`/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the box's HDMI physical
-address. The rail's Box settings screen shows the server URL, the active key storage backend and availability
-summary (`tpm2`, `macos-keychain`, `windows-credential-manager` or `file`), and the refresh-rate matching toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or
-restoring the active video) and saves the file atomically while preserving comments and unrelated keys, keeping 0600
-or 0644 permissions. `tst_box_config`, `tst_playback_engine` and `tst_app_controller` cover the write path, live
-toggle and controller wiring.
+When the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (usually `~/.config/baander/box.conf`;
+`/var/lib/baander/.config/baander/box.conf` for the packaged TV box user) has no `server_url` (missing or invalid),
+the TV shell opens its server setup screen instead of starting sign-in: the remote enters the http/https origin with
+the on-screen keyboard in URL layout, and saving writes `server_url` atomically to the box configuration while
+preserving comments and unrelated keys, then starts device sign-in without a restart. The desktop shell keeps its own
+address field on its authentication screen. The box configuration file accepts `refresh_rate_matching=off` (also
+`false`, `no`, `0`) to turn refresh-rate switching off; it defaults on. `DisplayModeController` switches displays
+within a 0.05 % relative match of the video frame rate, never changes the resolution, keeps the active mode when it
+fits as well as the best, prefers the native 1x rate and accepts integer multiples such as `23.976 x 5 = 119.88`. It
+switches while the picture fills a screen: always in TV mode, and in the desktop shell in full screen. It remembers
+the mode before that per display and restores it when the film leaves full screen or is minimized, on stop and on
+shutdown. Linux uses `KScreenDisplayModeController` with `kscreen-doctor`, macOS uses CoreGraphics
+`CGDisplayCopyAllDisplayModes` and `CGDisplaySetDisplayMode` with a CoreVideo refresh-period fallback, and Windows
+uses `EnumDisplaySettingsExW` and `ChangeDisplaySettingsExW` with the NTSC refresh mappings (`23` to `23.976`, `59` to
+`59.94`, `119` to `119.88`). `main.cpp` passes the active window's screen identity (the kscreen output name, Win32
+device name or CoreGraphics display id) so multi-monitor playback switches the right output. It also accepts
+`cec_device` (default `/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the
+box's HDMI physical address. The rail's Box settings screen shows the server URL, the active key storage backend and
+availability summary (`tpm2`, `macos-keychain`, `windows-credential-manager` or `file`), and the refresh-rate matching
+toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or restoring the active video)
+and saves the file atomically while preserving comments and unrelated keys, keeping 0600 or 0644 permissions.
+`tst_box_config`, `tst_playback_engine` and `tst_app_controller` cover the write path, live toggle and controller
+wiring.
 
 The app id `app.baander` names the desktop file and is the Wayland app id of the app's windows. The display name is
 Bånder. The application name `baander` names the data directory, `~/.local/share/baander`.
@@ -721,9 +723,9 @@ reader its name, role and state. The shared controls carry most of that:
 - A button that binds `checked` sets `twoState: true`, so that a reader also hears that it is off.
 - A popup is a `DesktopPopup` with an `accessibleName`, because Qt's `Popup` has no property for a name.
 - An item of its own that takes the focus sets `Accessible.role`, a name and `Accessible.onPressAction`, holds a
-  `DesktopFocusRing`, and asks `DesktopKeys` which keys count: `activates(event)` for Return, Enter and Space,
-  `opensMenu(event)` for the Menu key and Shift+F10, and `rowFor(event, current, count)` for Up, Down, Home and End in
-  a list.
+  `DesktopFocusRing`, and asks `DesktopKeys` which keys count: `presses(event)` for Return, Enter and Space, which
+  leaves out the repeats of a key that went down on another control, `opensMenu(event)` for the Menu key and
+  Shift+F10, and `rowFor(event, current, count)` for Up, Down, Home and End in a list.
 - A list whose rows are chosen with the arrow keys is one Tab stop, and its current row holds the focus, so a reader
   hears the row.
 - A grid, a list or a row of controls declares an `ArrowGroup`, which makes it one Tab stop: the arrow keys go to the
@@ -736,12 +738,9 @@ reader its name, role and state. The shared controls carry most of that:
   exist yet.
 - The ring shows after a key and not after a click. `InputMode` tells which came last, and `DesktopKeys.showsFocus(item)`
   adds that `item` has the focus itself, not a button in it. A control that shows its focus in another way asks the same.
-- Qt Quick gives a reader no table cells. A table is a list to it, and each row names its values, such as
-  "Name: Radio Jazz, Country: Sweden", as `DesktopTable` does.
-- The title of a page or of a part of it sets `heading: true`, as the title of a `DesktopCard` does. A button that folds a
-  part out sets `Accessible.expandable` and `Accessible.expanded`.
-- In a form on a page, as in a dialog, Return in a one-line field saves and Escape closes the form, which gives the focus
-  back to the button that opened it.
+- Qt Quick gives a reader no table cells. A table is a list to it, and each row names its values in the order of the
+  columns, with the names of the columns where the values do not speak for themselves: "Name: Radio Jazz, Country:
+  Sweden", as `DesktopTable` does. A header that sorts says the order.
 - A button that every row repeats names its row in `Accessible.name`, such as "Rename Kitchen", because a reader hears
   the button without the row.
 - `DesktopScrollArea`, `DesktopListView` and `DesktopTabs` scroll to the control that Tab reaches. `FocusReveal` does
@@ -750,24 +749,25 @@ reader its name, role and state. The shared controls carry most of that:
   focus is in the layer, so the layer takes the focus when it opens and gives it back when it closes.
 - `DesktopRouteView` names each page from the `title` of its route, and the page takes the focus when it opens.
 - Page Up, Page Down, Home and End scroll the list or area around the focused control, or the page when nothing in it
-  has the focus. The shell and `DesktopPopup` pass their keys to `DesktopKeys.scrolls(event, scope)`; another layer over
-  the page does the same. An area without controls, such as a long text, sets `readable`, a role and a name, which makes
-  it a Tab stop that the arrow keys scroll.
+  has the focus. The shell and `DesktopPopup` pass their keys to `DesktopKeys.scrolls(event, scope)`; another layer
+  over the page does the same. An area without controls, such as a long text, sets `readable`, a role and a name,
+  which makes it a Tab stop with a ring that the arrow keys scroll.
 - A popup opens with the focus in its first control, unless its content has taken it. In a `DesktopDialog` that is the
   first control of the content, or the button that goes on; a dialog with `danger` starts on Cancel unless its content
-  begins with a field. Return in a text field accepts the dialog while its main button is enabled; a dialog whose
-  fields search sets `returnAccepts: false`. Escape closes the dialog from every field. A click outside closes only a
-  dialog without content of its own, so nobody loses what they typed. A `DesktopPopup` that holds a form does the
-  same, and stays open while it is saving.
+  begins with a field. A field that only shows something, such as a new secret, does not get it. Return in a text
+  field accepts the dialog while its main button is enabled; a dialog whose fields search sets `returnAccepts: false`.
+  Escape closes the dialog from every field. A click outside closes only a dialog without content, or one whose
+  content nobody fills in and that sets `holdsInput: false`, so nobody loses what they typed. A `DesktopPopup` that
+  holds a form does the same, and stays open while it is saving.
 - Tab leaves a `DesktopTextArea`, and letters typed in a `DesktopComboBox` go to the next option that begins with them.
 - The titles of pages, sections, cards, panels and dialogs set `heading: true`, by which a reader moves through the
-  page. The names of the items in a list do not.
+  page; `DesktopCard`, `DesktopPanel` and `DesktopDialog` do so for theirs. The names of the items in a list do not.
 - A button that folds out a part of the page sets `Accessible.expandable` and `Accessible.expanded`.
 - A row of buttons of which one is chosen is an `ArrowGroup` whose buttons are `twoState`. Where a label above it says
   what they choose, the row has the role `Accessible.Grouping` and takes the label as its name.
-- A row of a table names itself with the text of its columns, in their order. A header that sorts says the order.
-- A form on a page takes Return as a dialog does. A button that opens one gives its first field the focus; Escape closes
-  the form, and `DesktopKeys.closeForm(form, opener, close)` gives the focus back to the button.
+- A form on a page takes Return in a one-line field as a dialog does. A button that opens one gives its first field
+  the focus; Escape closes the form, and `DesktopKeys.closeForm(form, opener, close)` gives the focus back to the
+  button. `DesktopKeys.leave(item, target)` does that for a card or a button that hides by itself.
 - What appears without taking the focus is announced. An error beside a form, a list or a control is a
   `DesktopErrorText`, which speaks when it appears or changes; `failed: false` turns it into an ordinary line. For
   other text `DesktopAnnouncement` speaks `text` while `item` is in sight, at once or, with `urgent: false`, after
@@ -1036,7 +1036,7 @@ separate popup surface over the fullscreen shell.
 | `InputMode` | singleton whose `keyboard` is true when the last input was a key |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
 | `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid` |
-| `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`, `returnAccepts`; `accepted()`/`rejected()`, `accept()`/`reject()` |
+| `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`, `holdsInput`, `returnAccepts`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
@@ -1050,7 +1050,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()`. A right click copies the message of an error, as in `DesktopErrorText` |
 | `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem`, `readable` for one without controls, and `bleed` for cards that begin at its edge |
 | `DesktopLiveReload` | reads a page again when its data `families` change; see [Live updates](#live-updates) |
-| `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `detail`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `accessibleName`/`columns`/`rows`/`rowClicked(index)` and the arrow keys from row to row |
+| `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `detail`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `accessibleName`/`columns`/`rows`/`rowClicked(index)` with `rowsOpen` and the arrow keys from row to row |
 
 ### Equalizer, audio preferences and fullscreen lyrics
 
@@ -1139,17 +1139,15 @@ chosen release in `MusicBrainzComparison`, one virtualized list with a tick per 
 then every library track beside its track on the release, with the tracks that only one side has. The core keeps the
 search, the ticks and the comparison in `musicMatch`, and the dialog shows them.
 
-The admin operations pages cover `/admin` with Dashboard, Jobs, Scheduler and Rate limits tabs plus
-Diagnostics for super admins; `/admin/logs` and `/admin/spans`; `/admin/parties` with running watch parties,
-member removal and room deletion; `/admin/radio` with station filters and country metadata;
-`/admin/media` with Transcode sessions and super-admin Storage checks/pruning; `/admin/analytics` with
-Activity summary/engagement/top lists and Recommendations coverage, quality, freshness, job details,
-generation and job actions; and `/admin/settings` with system-setting definitions/editing plus super-admin
-config health. Super-admin-only pages and actions stay hidden or denied for other admins, and every view
-keeps loading, empty, error, retry and confirmation states. The dashboard cards open the page they summarize.
-`OpsRangePresets` offers the recent time ranges of a page, and `OpsCronField` edits a schedule by preset or by field and
-says in words when it runs. `OpsFocusReturn` takes the focus out of a card or a button that closes, to the row or the
-button that opened it.
+The admin operations pages cover `/admin` with Dashboard, Jobs, Scheduler and Rate limits tabs plus Diagnostics for
+super admins; `/admin/logs` and `/admin/spans`; `/admin/parties` with running watch parties, member removal and room
+deletion; `/admin/radio` with station filters and country metadata; `/admin/media` with Transcode sessions and
+super-admin Storage checks/pruning; `/admin/analytics` with Activity summary/engagement/top lists and Recommendations
+coverage, quality, freshness, job details, generation and job actions; and `/admin/settings` with system-setting
+definitions/editing plus super-admin config health. Super-admin-only pages and actions stay hidden or denied for other
+admins, and every view keeps loading, empty, error, retry and confirmation states. The dashboard cards open the page
+they summarize. `OpsRangePresets` offers the recent time ranges of a page, and `OpsCronField` edits a schedule by
+preset or by field and says in words when it runs.
 
 `/admin/logs` reads one or several channels, with a filter, the sources and their coverage, highlighted matches and
 read-only SQL. `AdminLogModel` merges the channels by time and keeps the 5000 newest rows; the arrow

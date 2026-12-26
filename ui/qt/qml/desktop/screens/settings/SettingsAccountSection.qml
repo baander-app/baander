@@ -467,6 +467,7 @@ Column {
                 DesktopErrorText {
                     id: languageErrorLabel
                     objectName: "settingsLanguageError"
+                    failed: !root.languageLoading
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.languageLoading ? "Loading language setting…"

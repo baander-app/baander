@@ -181,7 +181,7 @@ qt_add_executable(tst_fonts typography/tst_fonts.cpp)
 target_link_libraries(tst_fonts PRIVATE typographycore Qt6::Test Qt6::Gui)
 add_test(NAME tst_fonts COMMAND tst_fonts)
 
-qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/pointer_shape.h qml/screen_reader.h qml/scripted_client.cpp qml/scripted_client.h
+qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/held_key.h qml/pointer_shape.h qml/screen_reader.h qml/scripted_client.cpp qml/scripted_client.h
     qml/scripted_downloads.cpp qml/scripted_downloads.h)
 target_link_libraries(tst_qml PRIVATE playback desktop typographycore themeplugin typographyplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
 # The key of the client core's own tests signs the requests of ScriptedClient.
@@ -278,7 +278,7 @@ target_link_libraries(tst_desktop_live
 set_target_properties(tst_desktop_live PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_desktop_live COMMAND tst_desktop_live)
 
-qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp qml/screen_reader.h)
+qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp qml/held_key.h qml/screen_reader.h)
 target_link_libraries(tst_desktop_auth_qml
     PRIVATE desktop core themeplugin desktop_themeplugin desktop_componentsplugin typographyplugin desktopauthplugin Qt6::Quick Qt6::QuickTest Qt6::Qml)
 target_compile_definitions(tst_desktop_auth_qml PRIVATE

@@ -189,7 +189,7 @@ DesktopPopup {
                     Accessible.onPressAction: choose()
 
                     Keys.onPressed: event => {
-                        if (!DesktopKeys.activates(event)) return;
+                        if (!DesktopKeys.presses(event)) return;
                         choose();
                         event.accepted = true;
                     }

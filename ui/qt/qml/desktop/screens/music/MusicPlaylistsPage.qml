@@ -406,7 +406,7 @@ FocusScope {
                             }
 
                             Keys.onPressed: event => {
-                                if (DesktopKeys.activates(event)) page.openPlaylist(playlist);
+                                if (DesktopKeys.presses(event)) page.openPlaylist(playlist);
                                 else if (DesktopKeys.opensMenu(event)) copyMenu.openAt(rowMouse.parent, rowMouse.width / 2, rowMouse.height);
                                 else return;
                                 event.accepted = true;

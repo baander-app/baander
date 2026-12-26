@@ -88,7 +88,7 @@ TestCase {
         "collaborator": f => {
             const dialog = create(sharePlaylist, { client: f.client, playlist: { publicId: "p1", ownerPublicId: "me", collaborators: [] } });
             dialog.open();
-            return { popup: dialog, first: () => dialog.collaborativeSwitch, field: () => dialog.collaboratorField };
+            return { popup: dialog, first: () => dialog.collaboratorField.input, field: () => dialog.collaboratorField };
         },
         "genre": f => {
             const page = create(genres, { client: f.client, auth: f.auth });
@@ -257,6 +257,16 @@ TestCase {
         compare(page.smartEditor.rulesRepeater.count, 1);
         compare(part(page.smartEditor, "musicSmartField-0").value, "year");
         compare(part(page.smartEditor, "musicSmartValue-0").text, "");
+
+        // The row also follows another rule in its place after a choice in its boxes.
+        const field = part(page.smartEditor, "musicSmartField-0");
+        const operator = part(page.smartEditor, "musicSmartOperator-0");
+        field.selectIndex(field.indexOfValue("artist"));
+        operator.selectIndex(operator.indexOfValue("not_equals"));
+        compare(page.smartEditor.currentRules()[0], { field: "artist", operator: "not_equals", value: "" });
+        page.smartEditor.emitEdited([{ field: "genre", operator: "equals", value: "Jazz" }]);
+        compare(field.value, "genre");
+        compare(operator.value, "equals");
     }
 
     function test_a_room_is_renamed_from_the_keyboard() {

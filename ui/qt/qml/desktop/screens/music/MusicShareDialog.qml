@@ -50,6 +50,9 @@ DesktopPopup {
     }
     onPlaylistChanged: root.showCollaborative()
 
+    /** Not the switch above it, which changes at once who may edit. */
+    function firstControl() { return collaboratorField }
+
     function updateCollaborative(checked) {
         root.change("playlists.update", { isCollaborative: checked });
     }

@@ -556,6 +556,27 @@ private slots:
         QTRY_VERIFY(client.controls->property("backButton").value<QQuickItem *>()->hasActiveFocus());
     }
 
+    void theWindowMenuTakesTheKeysOverAFilm()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QVERIFY(client.openPlayer(controller));
+        QObject *titleBar = client.root->findChild<QObject *>(u"desktopTitleBar"_s);
+        QObject *menu = titleBar->property("windowMenu").value<QObject *>();
+        QTest::mouseClick(client.desktop, Qt::RightButton, Qt::NoModifier, QPoint(400, 10));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::qWait(50);
+        QTest::keyClick(client.desktop, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(controller.leaveCalls, 0);
+        QVERIFY(controller.playerOpen());
+        QTRY_VERIFY(client.controls->hasActiveFocus());
+        QTest::keyClick(client.desktop, Qt::Key_Escape);
+        QCOMPARE(controller.leaveCalls, 1);
+    }
+
     void withoutAWindowOfMpvsTheAppsWindowFillsTheScreen()
     {
         EngineStub engine;
@@ -571,6 +592,13 @@ private slots:
         QCOMPARE(client.controls->window(), client.desktop);
         QVERIFY(engine.fillsScreen);
         QVERIFY(!client.player->isVisible());
+
+        // A minimized film does not fill the screen, and does so again afterwards.
+        client.desktop->showMinimized();
+        QTRY_VERIFY(!engine.fillsScreen);
+        QVERIFY(client.controls->property("fullscreen").toBool());
+        client.desktop->showFullScreen();
+        QTRY_VERIFY(engine.fillsScreen);
 
         // The window manager's own way out counts too.
         client.desktop->showNormal();
@@ -818,8 +846,9 @@ private slots:
         when("nothing plays", [](auto &controller, auto &) { controller.play({}, false); });
         when("the music is paused", [](auto &controller, auto &) { controller.play(u"song"_s, false); });
         when("the music plays on another device", [](auto &controller, auto &) { controller.play(u"song"_s, true, true); });
-        when("a film is open", [](auto &controller, auto &) {
-            controller.play(u"video"_s);
+        when("a film plays", [](auto &controller, auto &) { controller.play(u"video"_s); });
+        when("the player is open", [](auto &controller, auto &) {
+            controller.play(u"song"_s);
             controller.setPlayerOpen(true);
         });
         when("there is no tray", [](auto &controller, auto &client) {
@@ -927,6 +956,14 @@ private slots:
             QVERIFY(center->property("panelOpen").toBool());
             QMetaObject::invokeMethod(center, "closePanel");
         }
+
+        // Behind a film the panel would open unseen, and still be there after it.
+        controller.setPlayerOpen(true);
+        client.desktop->showMinimized();
+        emit client.tray.messageClicked(u"notifications"_s);
+        QTRY_VERIFY(client.desktop->isActive() && client.desktop->isVisible());
+        QVERIFY(!center->property("panelOpen").toBool());
+        controller.setPlayerOpen(false);
 
         client.settings.setDesktopNotifications(false);
         QVERIFY(!center->property("watchesArrivals").toBool());

@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 
 /**
  * Simple table helper. `columns` is a list of header strings and `rows` a list of row
- * arrays; clicking a row or pressing Return on it emits `rowClicked(index)`. `shares` holds each column's share of the
+ * arrays. With `rowsOpen` a click or Return on a row emits `rowClicked(index)`. `shares` holds each column's share of the
  * width; without it the columns are equally wide. The table is one Tab stop with the arrow keys inside. Qt Quick gives
  * a screen reader no cells, so it is a list to the reader, and each row says the names of its columns.
  */
@@ -21,6 +21,7 @@ Item {
     readonly property alias rowsView: rowsView
     /** The height that shows every row. */
     readonly property real fittedHeight: root.rows.length * root.rowHeight + DesktopTheme.scaled(40)
+    property bool rowsOpen: false
     signal rowClicked(int index)
 
     function columnWidth(index) {
@@ -94,12 +95,10 @@ Item {
             Accessible.role: Accessible.ListItem
             Accessible.name: root.columns.map((column, place) => [String(column), root.cellText(row.rowData, place)])
                 .filter(cell => cell[1].length > 0).map(cell => cell.join(": ")).join(", ")
-            Accessible.onPressAction: root.rowClicked(index)
+            Accessible.onPressAction: if (root.rowsOpen) root.rowClicked(index)
 
             Keys.onPressed: event => {
-                if (!DesktopKeys.activates(event)) return
-                event.accepted = true
-                root.rowClicked(index)
+                if (root.rowsOpen && DesktopKeys.presses(event)) root.rowClicked(index)
             }
 
             Row {
@@ -136,10 +135,10 @@ Item {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: root.rowsOpen ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: {
                     row.forceActiveFocus()
-                    root.rowClicked(index)
+                    if (root.rowsOpen) root.rowClicked(index)
                 }
             }
 

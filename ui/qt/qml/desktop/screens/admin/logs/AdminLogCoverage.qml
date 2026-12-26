@@ -51,9 +51,6 @@ Rectangle {
             readable: true
             Accessible.role: Accessible.Grouping
             Accessible.name: "Collection issues"
-
-            DesktopFocusRing { parent: details; control: details; inset: true }
-
             Column {
                 id: issues
                 x: 8

@@ -105,7 +105,7 @@ FocusScope {
     }
 
     function closeJob() {
-        focusReturn.leave(jobCard, jobRepeater.itemAt(root.jobs.findIndex(job => job.jobId === root.selectedJobId)))
+        DesktopKeys.leave(jobCard, jobRepeater.itemAt(root.jobs.findIndex(job => job.jobId === root.selectedJobId)))
         root.openJob("")
     }
 
@@ -120,7 +120,7 @@ FocusScope {
 
     function closeFailed() {
         const row = failedRepeater.itemAt(root.failedItems.findIndex(failure => String(failure.id) === root.selectedFailedId))
-        focusReturn.leave(failedCard, row ? row.viewButton : null)
+        DesktopKeys.leave(failedCard, row ? row.viewButton : null)
         root.openFailed("")
     }
 
@@ -251,8 +251,6 @@ FocusScope {
             root.refreshTransport()
         })
     }
-
-    OpsFocusReturn { id: focusReturn }
 
     component ChartTitle: DesktopText {
         heading: true
@@ -754,7 +752,7 @@ FocusScope {
                         DesktopButton {
                             id: flushButton
                             objectName: "jobsFlushFailed"
-                            onVisibleChanged: if (!visible) focusReturn.leave(flushButton)
+                            onVisibleChanged: if (!visible) DesktopKeys.leave(flushButton)
                             text: "Flush Failed Queue"
                             size: "sm"
                             variant: "destructive"

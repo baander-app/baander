@@ -215,13 +215,6 @@ DesktopPopup {
                 readable: true
                 Accessible.role: Accessible.StaticText
                 Accessible.name: root.lines.length > 0 ? root.lines.map(line => line.content).join("\n") : plainText.text
-
-                DesktopFocusRing {
-                    parent: lyricsScroll
-                    control: lyricsScroll
-                    inset: true
-                }
-
                 Column {
                     width: Math.max(0, parent.width - 16)
                     spacing: 6

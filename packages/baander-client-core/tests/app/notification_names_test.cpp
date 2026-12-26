@@ -49,16 +49,17 @@ struct Fixture : test::LiveDataFixture
         throw std::runtime_error("nothing asks for " + std::string(path));
     }
     /** Begins the watch of what comes, with an answer to its first read. */
-    void awaitArrivals(const char *rows)
+    void awaitArrivals(const char *rows, bool whole = true)
     {
         // Only one watch asks for the list.
         listed.disconnect();
         arrivals = names.watch("notifications.arrived", {.commands = commands}, [this](NamedOutcome outcome) { messages.push_back(outcome->value); });
-        answerList(rows);
+        answerList(rows, whole);
     }
-    void answerList(const std::string &rows)
+    void answerList(const std::string &rows, bool whole = true)
     {
-        open("GET", "/api/notifications/?limit=50").answer(200, json((R"({"nextCursor": null, "data": )" + rows + "}").c_str()));
+        const std::string next = whole ? "null" : R"("older")";
+        open("GET", "/api/notifications/?limit=50").answer(200, json((R"({"nextCursor": )" + next + R"(, "data": )" + rows + "}").c_str()));
     }
     /** The server tells of a change, and the list is read again. */
     void changeList(const std::string &rows)
@@ -163,9 +164,17 @@ TEST_CASE_FIXTURE(Fixture, "what comes together is one message")
 
 TEST_CASE_FIXTURE(Fixture, "one that another device has read, or that a deletion brings into the list, has not come")
 {
-    awaitArrivals(R"([{"publicId": "b", "createdAt": "2026-12-26T10:00:00+00:00"}])");
+    awaitArrivals(R"([{"publicId": "b", "createdAt": "2026-12-26T10:00:00+00:00"}])", false);
     changeList(R"([{"publicId": "c", "isRead": true, "createdAt": "2026-12-26T11:00:00+00:00"}, {"publicId": "a", "createdAt": "2026-12-26T09:00:00+00:00"}])");
     CHECK(messages.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "one that comes late is told of although a newer one is there")
+{
+    awaitArrivals(R"([{"publicId": "c", "createdAt": "2026-12-26T11:00:00+00:00"}])");
+    changeList(R"([{"publicId": "c", "createdAt": "2026-12-26T11:00:00+00:00"}, {"publicId": "b", "title": "Party", "createdAt": "2026-12-26T10:59:58+00:00"}])");
+    REQUIRE(messages.size() == 1);
+    CHECK(messages[0]["title"] == Json("Party"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "what comes is told of while its screen is hidden, and after a failed read")

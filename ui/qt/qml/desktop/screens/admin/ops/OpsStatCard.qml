@@ -51,7 +51,7 @@ Rectangle {
 
     Keys.enabled: root.link.length > 0
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return
+        if (!DesktopKeys.presses(event)) return
         event.accepted = true
         root.activated()
     }

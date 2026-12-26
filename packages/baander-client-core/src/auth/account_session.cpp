@@ -623,6 +623,7 @@ void AccountSession::verifyDeviceCode(std::string_view userCode)
 
 void AccountSession::decideDeviceAuthorization(std::string_view userCode, AuthorizationDecision decision)
 {
+    if (device_.deciding) return;
     const std::string code = deviceUserCode(userCode);
     DeviceAuthorization device = device_;
     device.error.clear();
@@ -632,11 +633,13 @@ void AccountSession::decideDeviceAuthorization(std::string_view userCode, Author
         setDevice(device);
         return report(DecideDeviceAuthorization, false, device.error);
     }
+    device.deciding = true;
     setDevice(std::move(device));
     take(deviceLane_, DecideDeviceAuthorization);
     const Json body = Json::object({{"userCode", code}, {"decision", decision == AuthorizationDecision::Approve ? "approve" : "deny"}});
     send(deviceLane_.life, post("/api/oauth/device/approve", body), [this](const ApiAnswer &answer) {
         DeviceAuthorization decided = device_;
+        decided.deciding = false;
         std::string message;
         if (answer.ok()) {
             const Json &data = dataOf(answer);
@@ -703,6 +706,7 @@ void AccountSession::lookupAuthorization(const std::string &clientId, const std:
 
 void AccountSession::decideAuthorization(const std::string &clientId, const std::string &requestUri, AuthorizationDecision decision)
 {
+    if (client_.deciding) return;
     ClientAuthorization client = client_;
     client.error.clear();
     client.errorCode.clear();
@@ -713,6 +717,7 @@ void AccountSession::decideAuthorization(const std::string &clientId, const std:
         setClient(client);
         return report(DecideAuthorization, false, client.error);
     }
+    client.deciding = true;
     setClient(std::move(client));
     take(clientLane_, DecideAuthorization);
     const Json body = Json::object({
@@ -733,6 +738,7 @@ void AccountSession::leaveForClient(AccountOperation operation, const ApiAnswer 
 {
     using enum ClientAuthorization::State;
     ClientAuthorization client = client_;
+    client.deciding = false;
     const std::string candidate = answer.json()["redirect_uri"].string();
     if (answer.ok() || (answer.status == 400 && !candidate.empty())) {
         client.redirectUri = clientAddress(candidate, client.request ? client.request->redirectUri : std::string());

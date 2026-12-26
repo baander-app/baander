@@ -138,7 +138,7 @@ FocusScope {
 
     function closeJob() {
         const row = jobRepeater.itemAt(root.jobs.findIndex(job => String(job.public_id) === root.selectedJobId))
-        focusReturn.leave(detailCard, row ? row.viewButton : null)
+        DesktopKeys.leave(detailCard, row ? row.viewButton : null)
         root.openJob("")
     }
 
@@ -149,8 +149,6 @@ FocusScope {
         if (status === "in_progress") return "warning"
         return "info"
     }
-
-    OpsFocusReturn { id: focusReturn }
 
     DesktopScrollArea {
         anchors.fill: parent
@@ -209,7 +207,7 @@ FocusScope {
             DesktopCard {
                 id: activeCard
                 objectName: "recommendationsActiveJobCard"
-                onVisibleChanged: if (!visible) focusReturn.leave(activeCard)
+                onVisibleChanged: if (!visible) DesktopKeys.leave(activeCard)
                 width: parent.width
                 visible: root.activeJob !== null
                 title: "Active Job"

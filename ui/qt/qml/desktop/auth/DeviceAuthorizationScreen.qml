@@ -9,8 +9,7 @@ AuthPage {
     property string initialUserCode: ""
     property string code: ""
     property string localError: ""
-    /** Until the server has answered. It refuses a second decision, which would hide that the first one was accepted. */
-    property bool deciding: false
+    readonly property bool deciding: root.auth !== null && root.auth.deviceDeciding === true
     signal doneRequested()
     property alias codeInput: codeField
     property alias continueButton: continueButton
@@ -171,9 +170,6 @@ AuthPage {
     Connections {
         target: root.auth
         ignoreUnknownSignals: true
-        function onOperationFinished(operation) {
-            if (operation === "decideDeviceAuthorization") root.deciding = false;
-        }
         function onDeviceChanged() {
             if (root.auth && root.auth.deviceState === "confirm"
                     && root.auth.deviceRequest && root.auth.deviceRequest.userCode) {
@@ -236,7 +232,6 @@ AuthPage {
     function decide(decision) {
         if (!root.auth) return;
         const userCode = root.request && root.request.userCode ? root.request.userCode : root.code;
-        root.deciding = true;
         root.auth.decideDeviceAuthorization(userCode, decision);
     }
 

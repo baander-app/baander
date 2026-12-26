@@ -208,6 +208,7 @@ FocusScope {
             : ""
         confirmText: "Discard"
         danger: true
+        holdsInput: false
         contentComponent: root.discardError.length > 0 ? discardFailure : null
         onAccepted: root.discard()
     }

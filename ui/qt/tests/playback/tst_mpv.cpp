@@ -286,6 +286,9 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(messageArgs, QStringList{name}, 3000);
             QCOMPARE(messageName, u"key"_s);
         }
+        QVERIFY(player.command({u"keypress"_s, u"Ctrl+w"_s}));
+        QTRY_COMPARE_WITH_TIMEOUT(messageName, u"window"_s, 3000);
+        QCOMPARE(messageArgs, QStringList{u"close"_s});
         player.stop();
     }
 

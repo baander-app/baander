@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-/** Puts text on the clipboard. */
+/** Puts text on the clipboard, and keeps none of it. */
 QtObject {
     id: root
 

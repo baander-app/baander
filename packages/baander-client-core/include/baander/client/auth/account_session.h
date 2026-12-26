@@ -76,6 +76,8 @@ struct DeviceAuthorization
     std::optional<Request> request;
     std::string error;
     std::string errorReason;
+    /** A decision is on its way. Another one is not sent before it is answered, because that would hide which one counted. */
+    bool deciding = false;
 
     friend bool operator==(const DeviceAuthorization &, const DeviceAuthorization &) = default;
 };
@@ -112,6 +114,8 @@ struct ClientAuthorization
     std::string error;
     std::string errorCode;
     std::string redirectUri;
+    /** As in DeviceAuthorization. */
+    bool deciding = false;
 
     friend bool operator==(const ClientAuthorization &, const ClientAuthorization &) = default;
 };

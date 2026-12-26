@@ -22,7 +22,7 @@ Rectangle {
     Accessible.onPressAction: root.chosen()
 
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return
+        if (!DesktopKeys.presses(event)) return
         root.chosen()
         event.accepted = true
     }

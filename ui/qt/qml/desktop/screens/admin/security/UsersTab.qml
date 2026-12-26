@@ -293,11 +293,7 @@ FocusScope {
     }
 
     function copyText(value) {
-        clipboardHelper.text = String(value || "");
-        clipboardHelper.selectAll();
-        clipboardHelper.copy();
-        // The field would keep a link that opens the guest's account.
-        clipboardHelper.clear();
+        DesktopClipboard.put(String(value || ""));
         root.copyStatus = "Copied to the clipboard.";
     }
 
@@ -586,13 +582,6 @@ FocusScope {
         if (setting) root.setSettingValue(setting, root.draftOf(setting));
     }
 
-    TextEdit {
-        id: clipboardHelper
-        visible: false
-        width: 1
-        height: 1
-        text: ""
-    }
 
     Item {
         anchors.fill: parent
@@ -1490,6 +1479,7 @@ FocusScope {
             + "? Their authenticator secret is removed and every session is signed out."
         confirmText: root.resetTotpBusy ? "Resetting..." : "Reset TOTP"
         danger: true
+        holdsInput: false
 
         Binding {
             target: resetTotpDialog.confirmButton
@@ -1516,6 +1506,7 @@ FocusScope {
             + "? This cannot be undone."
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
+        holdsInput: false
 
         Binding {
             target: deleteDialog.confirmButton
@@ -1667,6 +1658,7 @@ FocusScope {
             : ""
         confirmText: root.toggleBusy ? "Saving..." : (root.toggleTarget && root.toggleTarget.disabled === true ? "Enable" : "Disable")
         danger: true
+        holdsInput: false
 
         Binding {
             target: toggleDialog.confirmButton

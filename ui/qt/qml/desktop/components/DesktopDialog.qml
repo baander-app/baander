@@ -6,7 +6,7 @@ import Baander.DesktopTheme
  * Modal dialog. Properties `title`, `message`, `confirmText`, `cancelText`, `showCancel`,
  * `danger`, `contentComponent`; signals `accepted()` and `rejected()`. Call `accept()` or
  * `reject()` from custom content; Escape rejects, and so does a click outside a dialog without
- * content of its own. The first control of the content has the focus. Return in a text field accepts, unless
+ * input of its own, which `holdsInput` tells. The first control of the content has the focus. Return in a text field accepts, unless
  * `returnAccepts` is false. `alternativeText` adds a second way to go on, which emits `alternativeChosen()`.
  */
 DesktopPopup {
@@ -21,6 +21,8 @@ DesktopPopup {
     property bool danger: false
     property Component contentComponent: null
     property bool returnAccepts: true
+    /** False for content that nobody fills in, such as the error of a refused deletion. */
+    property bool holdsInput: root.contentComponent !== null
     property bool decisionMade: false
 
     readonly property alias confirmButton: confirmButton
@@ -35,7 +37,7 @@ DesktopPopup {
     modal: true
     focus: true
     padding: 20
-    closePolicy: root.contentComponent === null ? Popup.CloseOnEscape | Popup.CloseOnPressOutside : Popup.CloseOnEscape
+    closePolicy: root.holdsInput ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: parent && parent.width > 0 ? Math.min(480, Math.max(0, parent.width - 48)) : 480
     height: Math.min(bodyColumn.implicitHeight + topPadding + bottomPadding, maxDialogHeight())
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -60,7 +62,8 @@ DesktopPopup {
 
     function firstControl() {
         const inContent = root.firstStopIn(extraLoader)
-        if (inContent && (!root.danger || typeof inContent.focusInput === "function")) return inContent
+        // A field that only shows something, such as a new secret, would be read out.
+        if (inContent && inContent.readOnly !== true && (!root.danger || typeof inContent.focusInput === "function")) return inContent
         const button = root.danger && root.showCancel ? cancelButton : confirmButton
         return button.visible && button.enabled ? button : root.firstStopIn(root.contentItem)
     }

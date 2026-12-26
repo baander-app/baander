@@ -20,7 +20,7 @@ DesktopText {
 
     Keys.enabled: root.visible
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return
+        if (!DesktopKeys.presses(event)) return
         root.clicked()
         event.accepted = true
     }

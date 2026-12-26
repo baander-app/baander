@@ -147,7 +147,7 @@ Column {
                         Accessible.onToggleAction: choose()
 
                         Keys.onPressed: event => {
-                            if (!DesktopKeys.activates(event)) return
+                            if (!DesktopKeys.presses(event)) return
                             choose()
                             event.accepted = true
                         }
@@ -267,7 +267,7 @@ Column {
                         Accessible.onToggleAction: choose()
 
                         Keys.onPressed: event => {
-                            if (!DesktopKeys.activates(event)) return
+                            if (!DesktopKeys.presses(event)) return
                             choose()
                             event.accepted = true
                         }

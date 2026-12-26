@@ -146,7 +146,9 @@ TEST_CASE("an approval that is not spelled out is none")
     Fixture f;
     f.signIn();
     f.call("session.decideDevice", Json::object({{"userCode", "ABCDEFGH"}}));
-    CHECK(f.asked("/api/oauth/device/approve").json()["decision"] == Json("deny"));
+    auto &denied = f.asked("/api/oauth/device/approve");
+    CHECK(denied.json()["decision"] == Json("deny"));
+    denied.answer(400);
     f.call("session.decideDevice", Json::object({{"userCode", "ABCDEFGH"}, {"approve", true}}));
     CHECK(f.asked("/api/oauth/device/approve").json()["decision"] == Json("approve"));
 }

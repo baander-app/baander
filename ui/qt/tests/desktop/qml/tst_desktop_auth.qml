@@ -41,6 +41,10 @@ TestCase {
             property var deviceRequest: ({})
             property string deviceError: ""
             property string deviceErrorReason: ""
+            property bool deviceDeciding: false
+            property bool authorizationDeciding: false
+            onDeviceStateChanged: deviceDeciding = false
+            onAuthorizationStateChanged: authorizationDeciding = false
             property string authorizationState: "idle"
             property var authorizationRequest: ({})
             property string authorizationError: ""
@@ -92,10 +96,12 @@ TestCase {
             }
             function decideAuthorization(clientId, requestUri, decision) {
                 record("decideAuthorization", [clientId, requestUri, decision]);
+                authorizationDeciding = true;
             }
             function verifyDeviceCode(code) { record("verifyDeviceCode", [code]); }
             function decideDeviceAuthorization(code, decision) {
                 record("decideDeviceAuthorization", [code, decision]);
+                deviceDeciding = true;
             }
             function resetDeviceAuthorization() { record("resetDeviceAuthorization", []); }
         }
@@ -876,9 +882,9 @@ TestCase {
     function test_a_decision_is_sent_once_data() {
         return [
             { tag: "consent", stub: { authorizationState: "consent" }, open: root => root.openOAuthConsent("client-1", "urn:1"),
-              call: "decideAuthorization" },
+              call: "decideAuthorization", deciding: "authorizationDeciding" },
             { tag: "device", stub: { deviceState: "confirm" }, open: root => root.openDeviceAuthorization("BCDF-GHJK"),
-              call: "decideDeviceAuthorization" }
+              call: "decideDeviceAuthorization", deciding: "deviceDeciding" }
         ];
     }
 
@@ -894,7 +900,7 @@ TestCase {
         // Nobody grants access by a Return that was meant for the page before.
         verify(stub.lastCallArgs.indexOf("deny") >= 0);
         // The page still asks when the answer was no answer, and its button has the focus again.
-        stub.operationFinished(data.call, false, "");
+        stub[data.deciding] = false;
         keyClick(Qt.Key_Return);
         compare(callsOf(stub, data.call).length, 2);
     }

@@ -58,7 +58,6 @@ FocusScope {
         held: root.deleteBusy || root.clearBusy
     }
     DialogActions { id: actions; client: root.client; page: root }
-    OpsFocusReturn { id: focusReturn }
     DesktopRowModel { id: blockRows; items: root.blocks }
 
     function reload() { blocksRead.retry(); }
@@ -135,7 +134,7 @@ FocusScope {
                     id: clearAllButton
                     objectName: "loginBlocksClearAllButton"
                     visible: root.isSuperAdmin && root.total > 0
-                    onVisibleChanged: if (!visible) focusReturn.leave(clearAllButton)
+                    onVisibleChanged: if (!visible) DesktopKeys.leave(clearAllButton)
                     text: "Clear All"
                     iconName: "trash"
                     size: "sm"
@@ -357,6 +356,7 @@ FocusScope {
         message: "Delete the login block for " + String(root.deleteTarget ? root.deleteTarget.ipAddress : "") + "?"
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
+        holdsInput: false
 
         Binding {
             target: deleteDialog.confirmButton
@@ -381,6 +381,7 @@ FocusScope {
         message: "Permanently delete all " + root.total + " blocked login attempts? This cannot be undone."
         confirmText: root.clearBusy ? "Deleting..." : "Delete All"
         danger: true
+        holdsInput: false
 
         Binding {
             target: clearDialog.confirmButton

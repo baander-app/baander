@@ -15,6 +15,7 @@ TestCase {
     height: 768
 
     ScreenReader { id: reader }
+    HeldKey { id: held }
 
     function init() { reader.spoken(); }
 
@@ -103,6 +104,81 @@ TestCase {
         entry.open();
         tryCompare(entry, "opened", true);
         tryCompare(entry.name.input, "activeFocus", true);
+    }
+
+    Component {
+        id: opener
+        Column {
+            id: openerColumn
+            property alias button: openButton
+            property alias dialog: openedDialog
+            property alias allow: allowSwitch
+            property int presses: 0
+            DesktopButton {
+                id: openButton
+                text: "Share"
+                onClicked: { openerColumn.presses += 1; openedDialog.open(); }
+            }
+            DesktopPopup {
+                id: openedDialog
+                accessibleName: "Share"
+                modal: true
+                focus: true
+                contentItem: Column { DesktopSwitch { id: allowSwitch; accessibleName: "Let others edit" } }
+            }
+        }
+    }
+
+    function test_a_held_return_presses_nothing_in_the_dialog_it_opened() {
+        const column = create(opener);
+        column.button.forceActiveFocus();
+        keyPress(Qt.Key_Return);
+        tryCompare(column.dialog, "opened", true);
+        tryCompare(column.allow, "activeFocus", true);
+        held.repeat(column.allow, Qt.Key_Return);
+        keyRelease(Qt.Key_Return);
+        compare(column.allow.checked, false);
+        keyClick(Qt.Key_Return);
+        compare(column.allow.checked, true);
+
+        // A control that keeps the focus goes on, as for a step that is repeated.
+        keyClick(Qt.Key_Escape);
+        tryCompare(column.dialog, "visible", false);
+        column.button.forceActiveFocus();
+        column.button.clicked.connect(column.dialog.close);
+        const before = column.presses;
+        keyPress(Qt.Key_Return);
+        held.repeat(column.button, Qt.Key_Return);
+        keyRelease(Qt.Key_Return);
+        compare(column.presses, before + 2);
+    }
+
+    Component {
+        id: refusal
+        DesktopDialog {
+            title: "Delete library"
+            danger: true
+            holdsInput: false
+            contentComponent: Component { DesktopErrorText { text: "The library is being scanned." } }
+        }
+    }
+    Component {
+        id: secret
+        DesktopDialog {
+            title: "New secret"
+            confirmText: "Done"
+            showCancel: false
+            contentComponent: Component { DesktopTextField { accessibleName: "Client secret"; readOnly: true; text: "s3cret" } }
+        }
+    }
+
+    function test_content_that_nobody_fills_in_leaves_the_dialog_as_it_is() {
+        const dialog = opened(refusal);
+        tryCompare(dialog.cancelButton, "activeFocus", true);
+        mouseClick(testCase.Window.window.contentItem, 4, 4);
+        tryCompare(dialog, "opened", false);
+        // The focus in the field would have a reader say the secret.
+        tryCompare(opened(secret).confirmButton, "activeFocus", true);
     }
 
     Component {

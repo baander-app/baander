@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
 import Baander.Test
 
@@ -366,7 +367,7 @@ TestCase {
         finish(tab, "create");
         verify(tab.createResult === null);
         // Only the clipboard has the secret now.
-        compare(findChild(tab, "oauthClipboard").text, "");
+        compare(DesktopClipboard.item.text, "");
         const target = createTemporaryObject(textComponent, testCase);
         target.paste();
         compare(target.text, "secret-xyz");

@@ -154,24 +154,33 @@ Column {
                     width: parent.width
                     spacing: 6
 
+                    // A choice sets the value of the box, which ends its binding, while the row stays for another rule in its place.
                     DesktopComboBox {
+                        id: fieldBox
                         objectName: "musicSmartField-" + ruleIndex
                         accessibleName: "Field of rule " + (ruleIndex + 1)
                         width: 122
                         options: root.choices.fields
                         value: String(rule.field || "genre")
                         enabled: !root.disabled
-                        onOptionSelected: function(value) { root.updateField(ruleIndex, value); }
+                        onOptionSelected: function(value) {
+                            fieldBox.value = Qt.binding(() => String(rule.field || "genre"));
+                            root.updateField(ruleIndex, value);
+                        }
                     }
 
                     DesktopComboBox {
+                        id: operatorBox
                         objectName: "musicSmartOperator-" + ruleIndex
                         accessibleName: "Condition of rule " + (ruleIndex + 1)
                         width: 142
                         options: root.choices.operators
                         value: String(rule.operator || "equals")
                         enabled: !root.disabled
-                        onOptionSelected: function(value) { root.updateOperator(ruleIndex, value); }
+                        onOptionSelected: function(value) {
+                            operatorBox.value = Qt.binding(() => String(rule.operator || "equals"));
+                            root.updateOperator(ruleIndex, value);
+                        }
                     }
 
                     DesktopTextField {

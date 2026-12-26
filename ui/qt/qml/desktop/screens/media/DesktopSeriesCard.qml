@@ -51,7 +51,7 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (DesktopKeys.activates(event)) root.openDetail();
+        if (DesktopKeys.presses(event)) root.openDetail();
         else if (DesktopKeys.opensMenu(event)) copyMenu.openAt(root, root.width / 2, root.width / 2);
         else return;
         event.accepted = true;

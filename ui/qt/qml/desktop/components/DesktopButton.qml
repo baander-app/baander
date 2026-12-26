@@ -221,7 +221,7 @@ FocusScope {
     // A button that hides while it has focus, such as Retry, still receives the keys.
     Keys.enabled: root.visible
     Keys.onPressed: function(event) {
-        if (DesktopKeys.activates(event)) root.activate()
+        if (DesktopKeys.presses(event)) root.activate()
         else if (root.rightClickEnabled && DesktopKeys.opensMenu(event)) root.contextMenuRequested(0, root.height)
         else return
         event.accepted = true

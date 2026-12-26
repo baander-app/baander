@@ -93,6 +93,7 @@ Rectangle {
             iconName: "star"
             tooltip: root.starred ? "Unstar station" : "Star station"
             accessibleName: "Star station"
+            Accessible.name: "Star " + String(root.station.name || "station")
             variant: "ghost"
             twoState: true
             checked: root.starred
@@ -105,6 +106,7 @@ Rectangle {
             width: 86
             size: "sm"
             text: root.stoppable ? "Stop" : "Play"
+            Accessible.name: text + " " + String(root.station.name || "station")
             iconName: root.stoppable ? "stop" : "play"
             variant: root.stoppable ? "secondary" : "primary"
             onClicked: DesktopRadio.toggle(root.station)

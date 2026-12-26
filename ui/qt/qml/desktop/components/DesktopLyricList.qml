@@ -30,7 +30,7 @@ ListView {
         if (target >= 0) {
             root.currentIndex = target;
             root.positionViewAtIndex(target, ListView.Contain);
-        } else if (DesktopKeys.activates(event)) root.lineActivated(root.currentIndex);
+        } else if (DesktopKeys.presses(event)) root.lineActivated(root.currentIndex);
         else return;
         event.accepted = true;
     }

@@ -8,8 +8,7 @@ AuthPage {
     property var auth: null
     property string clientId: ""
     property string requestUri: ""
-    /** Until the server has answered. It refuses a second decision, which would hide that the first one was accepted. */
-    property bool deciding: false
+    readonly property bool deciding: root.auth !== null && root.auth.authorizationDeciding === true
     signal doneRequested()
     property alias approveButton: approveButton
     property alias denyButton: denyButton
@@ -186,13 +185,6 @@ AuthPage {
         }
     }
 
-    Connections {
-        target: root.auth
-        ignoreUnknownSignals: true
-        function onOperationFinished(operation) {
-            if (operation === "decideAuthorization") root.deciding = false;
-        }
-    }
 
     function clientTypeText(type) {
         if (type === "public") return "App on your device";
@@ -225,7 +217,6 @@ AuthPage {
 
     function decide(decision) {
         if (!root.auth) return;
-        root.deciding = true;
         root.auth.decideAuthorization(root.clientId, root.requestUri, decision);
     }
 

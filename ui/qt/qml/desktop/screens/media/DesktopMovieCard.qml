@@ -67,7 +67,7 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (DesktopKeys.activates(event) && root.activeFocus) root.openDetail();
+        if (root.activeFocus && DesktopKeys.presses(event)) root.openDetail();
         else if (DesktopKeys.opensMenu(event)) videoMenu.openAt(root, root.width / 2, root.width / 2);
         else return;
         event.accepted = true;

@@ -31,13 +31,35 @@ QtObject {
      */
     function closeForm(form, opener, close) {
         const held = root.holds(form, form.Window.activeFocusItem);
+        const before = held ? form.nextItemInFocusChain(false) : null;
         close();
-        if (held) opener().forceActiveFocus();
+        if (held) root.focusOr(opener(), before);
+    }
+
+    /** Takes the focus out of `item`, which closes or hides: to `target`, such as the row that opened it, or to the stop before it. */
+    function leave(item, target) {
+        if (item.parent.visible && root.holds(item, item.Window.activeFocusItem)) root.focusOr(target, item.nextItemInFocusChain(false));
+    }
+
+    readonly property FocusReveal reveal: FocusReveal {}
+
+    function focusOr(target, before) {
+        root.reveal.focusByTab(target && target.visible ? target : before, Qt.BacktabFocusReason);
     }
 
     /** Return, Enter or Space presses it. */
     function activates(event) {
         return event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space;
+    }
+
+    /**
+     * Whether the key presses the control that asks, which takes the key then. The repeats of a held key count only where
+     * it went down: a Return that opens a dialog must not go on to press what gets the focus there.
+     */
+    function presses(event) {
+        if (!activates(event)) return false;
+        event.accepted = true;
+        return !event.isAutoRepeat || InputMode.pressBeganHere();
     }
 
     /** The Menu key or Shift+F10 opens the menu that a right-click opens. */

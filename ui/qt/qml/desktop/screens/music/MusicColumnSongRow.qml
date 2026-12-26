@@ -34,7 +34,7 @@ FocusScope {
     Accessible.onPressAction: root.playRequested()
 
     Keys.onPressed: event => {
-        if (DesktopKeys.activates(event)) root.playRequested();
+        if (DesktopKeys.presses(event)) root.playRequested();
         else if (DesktopKeys.opensMenu(event)) rowMouse.menuRequested(root.width / 2, root.height);
         else return;
         event.accepted = true;

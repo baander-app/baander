@@ -170,7 +170,7 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (DesktopKeys.activates(event)) root.activate();
+        if (DesktopKeys.presses(event)) root.activate();
         else if (DesktopKeys.opensMenu(event)) pointerArea.menuRequested(root.width / 2, root.width / 2);
         else return;
         event.accepted = true;

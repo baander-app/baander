@@ -54,11 +54,7 @@ FocusScope {
     }
 
     function copyText(value) {
-        clipboardHelper.text = String(value || "");
-        clipboardHelper.selectAll();
-        clipboardHelper.copy();
-        // The field would keep the secret.
-        clipboardHelper.clear();
+        DesktopClipboard.put(String(value || ""));
         root.copyStatus = "Copied to the clipboard.";
     }
 
@@ -168,14 +164,6 @@ FocusScope {
         });
     }
 
-    TextEdit {
-        id: clipboardHelper
-        objectName: "oauthClipboard"
-        visible: false
-        width: 1
-        height: 1
-        text: ""
-    }
 
     Item {
         anchors.fill: parent
@@ -768,6 +756,7 @@ FocusScope {
             + "? Every token issued to it stops working and it cannot sign anyone in again. This cannot be undone."
         confirmText: root.revokeBusy ? "Revoking..." : "Revoke"
         danger: true
+        holdsInput: false
 
         Binding {
             target: revokeDialog.confirmButton

@@ -88,7 +88,7 @@ Item {
                 Accessible.onPressAction: row.activate()
 
                 Keys.onPressed: event => {
-                    if (!DesktopKeys.activates(event)) return
+                    if (!DesktopKeys.presses(event)) return
                     row.activate()
                     event.accepted = true
                 }

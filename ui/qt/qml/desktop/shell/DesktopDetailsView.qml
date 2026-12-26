@@ -136,13 +136,6 @@ Item {
         readable: true
         Accessible.role: Accessible.Grouping
         Accessible.name: "Details of the playing track"
-
-        DesktopFocusRing {
-            parent: trackArea
-            control: trackArea
-            inset: true
-        }
-
         Column {
             x: 12
             width: Math.max(0, root.width - 24)

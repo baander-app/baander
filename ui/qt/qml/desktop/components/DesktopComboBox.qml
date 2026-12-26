@@ -297,7 +297,7 @@ FocusScope {
                     event.accepted = true;
                 } else if (root.typeAhead(event)) {
                     event.accepted = true;
-                } else if (DesktopKeys.activates(event)) {
+                } else if (DesktopKeys.presses(event)) {
                     root.selectIndex(list.currentIndex >= 0 ? list.currentIndex : 0);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Escape) {
@@ -320,7 +320,7 @@ FocusScope {
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Down || event.key === Qt.Key_Up
-                || DesktopKeys.activates(event) && !(event.key === Qt.Key_Space && root.typed.length > 0)) {
+                || !(event.key === Qt.Key_Space && root.typed.length > 0) && DesktopKeys.presses(event)) {
             root.toggle()
             event.accepted = true
         } else if (root.typeAhead(event)) {

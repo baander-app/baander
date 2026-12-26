@@ -24,13 +24,8 @@ Rectangle {
 
     OpsFormat { id: fmt }
 
-    // The clipboard is reached through a text item; there is no QML type for it.
-    TextEdit { id: clipboard; visible: false }
-
     function copyRaw() {
-        clipboard.text = root.record.raw || ""
-        clipboard.selectAll()
-        clipboard.copy()
+        DesktopClipboard.put(root.record.raw || "")
         root.copyStatus = "Copied raw record"
     }
 
@@ -125,9 +120,6 @@ Rectangle {
         readable: true
         Accessible.role: Accessible.Grouping
         Accessible.name: "Log message details"
-
-        DesktopFocusRing { parent: details; control: details; inset: true }
-
         Column {
             x: 12
             width: parent.width - 24

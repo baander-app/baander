@@ -53,7 +53,7 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return;
+        if (!DesktopKeys.presses(event)) return;
         root.openDetail();
         event.accepted = true;
     }

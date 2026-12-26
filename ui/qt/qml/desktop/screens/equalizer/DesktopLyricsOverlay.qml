@@ -349,13 +349,6 @@ FocusScope {
             readable: true
             Accessible.role: Accessible.StaticText
             Accessible.name: root.effectivePlayback.plainLyrics
-
-            DesktopFocusRing {
-                parent: plainScroll
-                control: plainScroll
-                inset: true
-            }
-
             Item {
                 width: plainScroll.availableWidth
                 implicitHeight: Math.max(plainScroll.availableHeight, plainText.implicitHeight + 64)

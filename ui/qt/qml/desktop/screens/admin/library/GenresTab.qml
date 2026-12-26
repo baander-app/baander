@@ -434,6 +434,7 @@ FocusScope {
         message: ""
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
+        holdsInput: false
 
         Binding {
             target: deleteDialog.confirmButton

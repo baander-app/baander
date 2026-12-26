@@ -167,13 +167,6 @@ Rectangle {
                 readable: true
                 Accessible.role: Accessible.Grouping
                 Accessible.name: "Now Playing"
-
-                DesktopFocusRing {
-                    parent: nowPlayingArea
-                    control: nowPlayingArea
-                    inset: true
-                }
-
                 Column {
                     x: 12
                     width: Math.max(0, parent.width - 24)

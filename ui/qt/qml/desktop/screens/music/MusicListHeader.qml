@@ -87,7 +87,7 @@ Item {
 
                 Keys.onPressed: event => {
                     const step = event.key === Qt.Key_Left ? -1 : (event.key === Qt.Key_Right ? 1 : 0);
-                    if (DesktopKeys.activates(event) && cell.sortable) root.sortRequested(cell.modelData.sortField);
+                    if (cell.sortable && DesktopKeys.presses(event)) root.sortRequested(cell.modelData.sortField);
                     else if (step !== 0 && event.modifiers & Qt.ControlModifier) root.moveAndFocus(cell.columnId, cell.index + step);
                     else if (step !== 0 && event.modifiers & Qt.ShiftModifier) {
                         root.layout.resize(cell.columnId, root.layout.fitted, step * 16);

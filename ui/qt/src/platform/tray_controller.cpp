@@ -70,7 +70,8 @@ void TrayController::showMessage(const QString &purpose, const QString &title, c
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [=, this] {
         watcher->deleteLater();
         const QDBusPendingReply<uint> reply(*watcher);
-        if (reply.isError()) showThroughIcon(purpose, title, text);
+        // The icon passes the text on to the same kind of service.
+        if (reply.isError()) showThroughIcon(purpose, title, text.toHtmlEscaped());
         else notifications_.insert(reply.value(), {.purpose = purpose, .activationToken = {}});
     });
 }

@@ -83,7 +83,7 @@ FocusScope {
     DesktopFocusRing { controlRadius: DesktopTheme.radius.sm }
 
     Keys.onPressed: function(event) {
-        if (!DesktopKeys.activates(event)) return
+        if (!DesktopKeys.presses(event)) return
         root.toggle()
         event.accepted = true
     }

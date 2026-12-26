@@ -498,7 +498,7 @@ DesktopPopup {
                     root.closeSubmenu()
                     event.accepted = true
                 }
-            } else if (DesktopKeys.activates(event)) {
+            } else if (DesktopKeys.presses(event)) {
                 if (root.submenuOpen) root.triggerSubmenuIndex(submenuList.currentIndex)
                 else root.triggerIndex(list.currentIndex)
                 event.accepted = true

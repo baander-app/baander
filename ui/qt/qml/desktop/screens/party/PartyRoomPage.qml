@@ -422,6 +422,7 @@ FocusScope {
                                 DesktopButton {
                                     objectName: "partyRoomRecapButton-" + (pastData ? String(pastData.publicId || "") : "")
                                     text: "See what played"
+                                    Accessible.name: "See what played, " + root.endedText(pastData.endedAt)
                                     size: "sm"
                                     variant: "secondary"
                                     onClicked: root.showRecap(pastData)

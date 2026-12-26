@@ -1,5 +1,7 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Baander.Theme
+import Baander.Desktop.Components
 import Baander.Screens
 import Baander.DesktopTheme
 import Baander.Desktop.Shell
@@ -136,6 +138,8 @@ QtObject {
     /** The shell below also gives itself the focus while it is disabled, such as for another account. */
     function focusPlayer() {
         if (!app.playerCoversShell) return;
+        // An open menu has the keys, and gives them back when it closes.
+        if (DesktopKeys.holds(desktopTitleBar.Overlay.overlay, desktopWindowObject.activeFocusItem)) return;
         if (app.playerAboveNativeWindow) playerPlace.forceActiveFocus();
         else desktopPlayerOverlay.focusInitial();
     }
@@ -181,7 +185,8 @@ QtObject {
         target: app.tray
         function onMessageClicked(purpose) {
             app.showWindow();
-            if (purpose === "notifications" && desktopRootObject.admitted) desktopRootObject.shell.notificationCenter.openPanel();
+            // A film covers the shell and its panel.
+            if (purpose === "notifications" && desktopRootObject.admitted && !app.playerCoversShell) desktopRootObject.shell.notificationCenter.openPanel();
         }
     }
 
@@ -226,11 +231,12 @@ QtObject {
         value: app.desktopMode && !app.playerFullscreen
     }
 
-    // A film in a window leaves the monitor as it is.
+    // A film in a window leaves the monitor as it is, and so does one whose window is minimized.
     property QtObject fillsScreenBinding: Binding {
         target: app.engine
         property: "fillsScreen"
         value: !app.desktopMode || app.playerFullscreen
+            && (app.nativeFullscreen || desktopWindowObject.visibility === Window.FullScreen)
     }
 
     onDesktopModeChanged: {

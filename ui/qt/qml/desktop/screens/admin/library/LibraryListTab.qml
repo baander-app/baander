@@ -681,6 +681,7 @@ FocusScope {
             + "? This will also remove all associated albums and songs. This action cannot be undone."
         confirmText: root.deleteBusy ? "Deleting..." : "Delete"
         danger: true
+        holdsInput: false
 
         Binding {
             target: deleteDialog.confirmButton
