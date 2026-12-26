@@ -34,7 +34,7 @@ deptrac:
     graphviz:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
-        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Love Contract', 'Activity Member Plays Contract', 'Activity Saved Play Queue Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
+        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Member Mark Contract', 'Activity Member Plays Contract', 'Activity Saved Play Queue Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
         Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth SignIn Session Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Video Title Contract', 'Catalog Audio Track Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
@@ -166,10 +166,10 @@ deptrac:
         - type: classLike
           value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
 
-    - name: 'Activity Love Contract'
+    - name: 'Activity Member Mark Contract'
       collectors:
         - type: classLike
-          value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
+          value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind|RatingPortInterface|RatingKind)|Exception\\MemberGoneException)$'
 
     - name: 'Activity Member Plays Contract'
       collectors:
@@ -198,7 +198,7 @@ deptrac:
             - type: classLike
               value: '^App\\Activity\\Application\\Port\\MovieHistoryReadInterface$'
             - type: classLike
-              value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind)|Exception\\LoveMemberGoneException)$'
+              value: '^App\\Activity\\Application\\(Port\\(LovePortInterface|LoveKind|RatingPortInterface|RatingKind)|Exception\\MemberGoneException)$'
             - type: classLike
               value: '^App\\Activity\\Application\\(Port\\MemberPlays(ReadInterface|Order)|DTO\\MemberPlays)$'
             - type: classLike
@@ -1662,7 +1662,7 @@ deptrac:
       - 'Shared Domain'
     'Activity Movie History Contract':
       - 'Shared Domain'
-    'Activity Love Contract':
+    'Activity Member Mark Contract':
       - 'Shared Domain'
       - 'Shared Application'
     'Activity Member Plays Contract':
@@ -1693,7 +1693,7 @@ deptrac:
       - 'Activity Member Plays Contract'
       - 'Party Item Completed Event Contract'
       - 'Activity Movie History Contract'
-      - 'Activity Love Contract'
+      - 'Activity Member Mark Contract'
       - 'Activity Episode Advance Contract'
       - 'Catalog Watchable Title Contract'
       - 'Activity Viewing State Contract'
@@ -1856,7 +1856,7 @@ deptrac:
       - 'Catalog Application'
       - 'Shared Domain'
     'Catalog Application':
-      - 'Activity Love Contract'
+      - 'Activity Member Mark Contract'
       - 'Activity Member Plays Contract'
       - 'Activity Play Recording Contract'
       - 'Activity Saved Play Queue Contract'
@@ -1929,7 +1929,7 @@ deptrac:
       - 'Catalog Audio Track Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Activity Movie History Contract'
-      - 'Activity Love Contract'
+      - 'Activity Member Mark Contract'
       - 'Transcode Probe Contract'
       - 'Catalog Member Viewing Contract'
       - 'Transcode Credit Frames Contract'
@@ -1980,7 +1980,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Catalog Interface':
-      - 'Activity Love Contract'
+      - 'Activity Member Mark Contract'
       - 'Auth Subsonic Contract'
       - 'Media Playback Access Contract'
       - 'Media Stream Contract'

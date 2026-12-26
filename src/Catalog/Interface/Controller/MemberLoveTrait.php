@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Interface\Controller;
 
-use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\LoveKind;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Catalog\Application\Port\MemberLoveInterface;
@@ -92,7 +92,7 @@ trait MemberLoveTrait
     {
         try {
             $this->loves->set($this->member(), $kind, $this->scopes->current(), PublicId::fromString($publicId), $loved);
-        } catch (LoveMemberGoneException) {
+        } catch (MemberGoneException) {
             throw new UnauthorizedHttpException('Bearer');
         }
 

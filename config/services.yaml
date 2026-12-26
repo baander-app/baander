@@ -2087,6 +2087,9 @@ services:
     App\Activity\Application\Port\LovePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\LoveStore
 
+    App\Activity\Application\Port\RatingPortInterface:
+        alias: App\Activity\Infrastructure\Doctrine\RatingStore
+
     App\Activity\Application\Port\MemberPlaysReadInterface:
         alias: App\Activity\Infrastructure\Doctrine\Query\MemberPlaysReadQuery
 

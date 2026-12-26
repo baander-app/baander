@@ -185,6 +185,16 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_song_loves_user_id' => 'CASCADE',
     ];
 
+    /** A rating ends with its item and with its member. */
+    private const RATING_RULES = [
+        'fk_album_ratings_album_id' => 'CASCADE',
+        'fk_album_ratings_user_id' => 'CASCADE',
+        'fk_artist_ratings_artist_id' => 'CASCADE',
+        'fk_artist_ratings_user_id' => 'CASCADE',
+        'fk_song_ratings_song_id' => 'CASCADE',
+        'fk_song_ratings_user_id' => 'CASCADE',
+    ];
+
     private const DOWNLOAD_RULES = [
         'fk_download_estimates_user_id' => 'CASCADE',
         'fk_download_presets_device_public_id_user_id' => 'CASCADE',
@@ -250,7 +260,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     public function testForeignKeysChosenByTheAuditHaveTheirDeleteRules(): void
     {
-        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::SAVED_PLAY_QUEUE_RULES, ...self::DOWNLOAD_RULES];
+        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::RATING_RULES, ...self::SAVED_PLAY_QUEUE_RULES, ...self::DOWNLOAD_RULES];
         ksort($expected);
         $rules = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
             SELECT conname, CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'

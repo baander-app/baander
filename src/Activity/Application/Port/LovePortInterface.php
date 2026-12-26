@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Application\Port;
 
-use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -26,7 +26,7 @@ interface LovePortInterface
      * caller finds the item gone, rather than meeting this insert in a deadlock.
      *
      * @throws NotFoundException       when the item does not exist
-     * @throws LoveMemberGoneException when the member's account was deleted, also while the set waited for it
+     * @throws MemberGoneException when the member's account was deleted, also while the set waited for it
      */
     public function set(Uuid $member, LoveKind $kind, Uuid $item): void;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Port;
 
-use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\LoveKind;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -38,7 +38,7 @@ interface MemberLoveInterface
      * love and its time; an unset of an item the member does not love changes nothing.
      *
      * @throws NotFoundException       when the member cannot see the item, or it no longer exists
-     * @throws LoveMemberGoneException when the member's account was deleted while the set waited for it
+     * @throws MemberGoneException when the member's account was deleted while the set waited for it
      */
     public function set(Uuid $member, LoveKind $kind, LibraryReadScope $scope, PublicId $item, bool $loved): void;
 }

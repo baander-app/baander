@@ -6,7 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\CommandHandler\RecordPlayHandler;
-use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\LoveKind;
 use App\Activity\Infrastructure\Doctrine\LoveStore;
 use App\Activity\Infrastructure\Doctrine\MovieActivityWrite;
@@ -258,7 +258,7 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
         $movie = $this->movie('Loved by a deleted account');
         $this->connection->delete('users', ['id' => $this->member->toString()]);
 
-        $this->expectException(LoveMemberGoneException::class);
+        $this->expectException(MemberGoneException::class);
         $this->favorites()->set($this->member, LoveKind::Movie, LibraryReadScope::unrestricted(), $movie->getPublicId(), true);
     }
 

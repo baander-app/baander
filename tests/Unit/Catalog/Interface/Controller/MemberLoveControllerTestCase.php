@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Interface\Controller;
 
-use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\LoveKind;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Catalog\Application\Port\MemberLoveInterface;
@@ -159,7 +159,7 @@ abstract class MemberLoveControllerTestCase extends TestCase
     public function testASetForAMemberWhoseAccountWasDeletedMeanwhileRequiresAuthentication(): void
     {
         $loves = $this->createStub(MemberLoveInterface::class);
-        $loves->method('set')->willThrowException(new LoveMemberGoneException());
+        $loves->method('set')->willThrowException(new MemberGoneException());
 
         $this->expectException(UnauthorizedHttpException::class);
         $this->authenticated($loves, Uuid::v7(), LibraryReadScope::none())->set(new PublicId()->toString());

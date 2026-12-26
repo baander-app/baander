@@ -13,7 +13,7 @@ declare(strict_types=1);
  * {"sqlstate": "..."}.
  */
 
-use App\Activity\Application\Exception\LoveMemberGoneException;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\LoveKind;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\TransactionDeadlockException;
@@ -48,7 +48,7 @@ try {
     echo json_encode(['set' => true], JSON_THROW_ON_ERROR);
 } catch (NotFoundException) {
     echo json_encode(['notFound' => true], JSON_THROW_ON_ERROR);
-} catch (LoveMemberGoneException) {
+} catch (MemberGoneException) {
     echo json_encode(['memberGone' => true], JSON_THROW_ON_ERROR);
 } catch (TransactionDeadlockException $deadlock) {
     $previous = $deadlock->getPrevious();

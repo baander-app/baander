@@ -1309,6 +1309,48 @@
     },
     {
       "parent": "songs",
+      "child": "song_ratings",
+      "foreign_key": "song_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "song_ratings",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "albums",
+      "child": "album_ratings",
+      "foreign_key": "album_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "album_ratings",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "artists",
+      "child": "artist_ratings",
+      "foreign_key": "artist_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "artist_ratings",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "songs",
       "child": "song_loves",
       "foreign_key": "song_id",
       "action": "CASCADE",
@@ -1588,6 +1630,24 @@
       "mapping": "src/Activity/Infrastructure/Doctrine/Entity/SavedPlayQueueEntity.php",
       "classification": "excluded",
       "reason": "Only the clients of the Subsonic-compatible API read a member's saved play queue, and they ask for it when they start; no live query lists it."
+    },
+    {
+      "table": "song_ratings",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/SongRatingEntity.php",
+      "classification": "excluded",
+      "reason": "Only the clients of the Subsonic-compatible API read a member's ratings, and they ask for them with each list; no live query shows one."
+    },
+    {
+      "table": "album_ratings",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/AlbumRatingEntity.php",
+      "classification": "excluded",
+      "reason": "Only the clients of the Subsonic-compatible API read a member's ratings, and they ask for them with each list; no live query shows one."
+    },
+    {
+      "table": "artist_ratings",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/ArtistRatingEntity.php",
+      "classification": "excluded",
+      "reason": "Only the clients of the Subsonic-compatible API read a member's ratings, and they ask for them with each list; no live query shows one."
     },
     {
       "table": "subsonic_credentials",
