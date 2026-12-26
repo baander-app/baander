@@ -617,7 +617,7 @@ an iPhone 13 and an Apple TV 4K; no Android device or suitable Chromecast or DLN
 receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 - **Subsonic-compatible API** ([operator
-  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open: ratings, and
+  guide](docs-book/part-1-operator-guide/media/subsonic-api.md)). Open:
   qualification with mobile and desktop applications and AirPlay, Chromecast or DLNA
   receivers.
 - **Receiver casting** ([qualification

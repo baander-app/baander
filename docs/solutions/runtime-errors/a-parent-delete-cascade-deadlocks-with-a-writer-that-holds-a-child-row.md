@@ -126,7 +126,7 @@ of one match apply, on the order that reaches the loves first.
   artist lock of a hand-made credit change, which locks the song's row after it. Holding the plays
   of an artist without credits there, the change waited for an album merge that held the song and
   waited for one of those plays. In `AlbumMergeRaceTest` the change ended with `credit_busy` and a
-  deadlock while the merge committed. The lock moved to `lockPlaysAndLoves()`, which only the match
+  deadlock while the merge committed. The lock moved to `lockMemberRows()`, which only the match
   apply calls.
 
 ## Solution
@@ -161,7 +161,7 @@ guard.
 
 ### The merge moves loves without locking the member
 
-`LoveStore::move()` (`src/Activity/Infrastructure/Doctrine/LoveStore.php`) runs in the merge's
+`MemberItemTable::move()` (`src/Activity/Infrastructure/Doctrine/MemberItemTable.php`) runs in the merge's
 transaction. `AlbumActivityMerge` calls it from `merge()` for the album and from `foldSong()` for a
 duplicate song, and `ArtistActivityMerge` from `merge()` for the artist. It runs two statements in
 a savepoint and inserts nothing:
@@ -198,7 +198,7 @@ locks the rows it will change in that same order before its first write:
 - `AlbumMergeService` calls `AlbumActivityMergePortInterface::lock()` once it holds the songs. It
   locks the plays of the source album and the plays of either song of a fold whose member played
   the duplicate, in ID order, then the duplicates' song loves and the source's album loves.
-- A match apply calls `ArtistMergePortInterface::lockPlaysAndLoves()` for every artist it merges
+- A match apply calls `ArtistMergePortInterface::lockMemberRows()` for every artist it merges
   or removes, before the first, and `ArtistMergeService::merge()` locks its own source's rows.
 
 With both sides in one order, the deletion waits for the merge at the first row they share and
@@ -235,7 +235,7 @@ The merge relies on a third behavior: which foreign-key checks an `UPDATE` queue
 leaves unchanged, unless the current transaction created the old row. An `INSERT` has no such
 exemption. The move's update changes the item column, so the item's key is still checked, against a
 target row the merge has already locked. It leaves `user_id` as it is, so nothing locks the
-member's row. A row this transaction changed before, as the docblock of `LoveStore::move()` puts
+member's row. A row this transaction changed before, as the docblock of `MemberItemTable::move()` puts
 the exception, is checked again, and that is how the album merge does lock the member's row: a play
 it folds and then moves to the target album is updated twice, and the second update checks
 `user_id` with `FOR KEY SHARE` on `users`. The deletion therefore holds the user's row only `FOR NO
@@ -261,7 +261,7 @@ member's row, and the love move never asks for it.
   on the user's row; an `INSERT` takes `FOR KEY SHARE`, with or without `ON CONFLICT`.
 - To move child rows to another parent, delete the source rows that would collide with the
   target's on the key, then update the parent column, in a savepoint retried on the primary key's
-  23505, as `LoveStore::move()` does. In `AlbumMergeRaceTest`,
+  23505, as `MemberItemTable::move()` does. In `AlbumMergeRaceTest`,
   `testAnAccountDeletionWaitsForAMergeThatMovedTheMembersLovesAndBothComplete` asserts that the
   merge holds no lock on the member's row, and
   `testAMemberWhoLovesTheTargetWhileTheMergeMovesTheirLoveOfTheSourceEndsWithOneAndTheMergeCompletes`

@@ -154,7 +154,7 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | User activity tracking. Records play events and members' loves of songs, albums, artists and movies. Feeds data into Recommendation. |
+| **Responsibility** | User activity tracking. Records play events, members' loves of songs, albums, artists and movies, and their ratings of songs, albums and artists. Feeds data into Recommendation. |
 | **Namespace** | `App\Activity` |
 | **Aggregates** | `MediaActivity` |
 | **Repositories** | `MediaActivityRepositoryInterface` |
@@ -400,7 +400,7 @@ graph TD
     Notification -.->|"Symfony Security<br/><small>Interface</small>"| Auth
 
     Catalog -->|"songs"| Playlist
-    Catalog -->|"plays / loves"| Activity
+    Catalog -->|"plays / loves / ratings"| Activity
     Catalog -->|"similarity input"| Recommendation
 
     Media -->|"covers"| Catalog
@@ -470,13 +470,13 @@ graph TD
 
 ### Catalog -> Activity, Recommendation (Infrastructure layer)
 
-- **What:** `Catalog\Infrastructure\ArtistMergeService` moves a merged artist's play history, loves and artist recommendations to the artist it merges into, and deletes a removed artist's recommendations, through `ArtistActivityMergePortInterface` and `ArtistRecommendationMergePortInterface`; a removed artist's loves go with its row. The ports form the `Activity Artist Merge Contract` and `Recommendation Artist Merge Contract` Deptrac layers, and each runs as statements inside the caller's transaction.
-- **Why:** A MusicBrainz match merges artists that turn out to be one performer, so that their plays and loves follow the surviving artist. Each context writes its own tables; Catalog only orders the steps.
+- **What:** `Catalog\Infrastructure\ArtistMergeService` moves a merged artist's play history, loves, ratings and artist recommendations to the artist it merges into, and deletes a removed artist's recommendations, through `ArtistActivityMergePortInterface` and `ArtistRecommendationMergePortInterface`; a removed artist's loves go with its row. The ports form the `Activity Artist Merge Contract` and `Recommendation Artist Merge Contract` Deptrac layers, and each runs as statements inside the caller's transaction.
+- **Why:** A MusicBrainz match merges artists that turn out to be one performer, so that their plays, loves and ratings follow the surviving artist. Each context writes its own tables; Catalog only orders the steps.
 
 ### Catalog -> Playlist, Lyrics, Activity (Infrastructure layer)
 
-- **What:** `Catalog\Infrastructure\AlbumMergeService` folds each duplicate song a merge removes into the song the target keeps of the same file, through `AlbumPlaylistMergePortInterface`, `AlbumLyricsMergePortInterface` and `AlbumActivityMergePortInterface`, and moves the merged album's plays and loves to the target through the last. The ports form the `Playlist Album Merge Contract`, `Lyrics Album Merge Contract` and `Activity Album Merge Contract` Deptrac layers, and each runs as statements inside the merge's transaction.
-- **Why:** Playlist entries, lyrics, plays and loves are what users stored on a song or album, and the merge must not lose them when it deletes a duplicate or the source album. Each context writes its own tables; Catalog only orders the steps and holds the song rows while they run.
+- **What:** `Catalog\Infrastructure\AlbumMergeService` folds each duplicate song a merge removes into the song the target keeps of the same file, through `AlbumPlaylistMergePortInterface`, `AlbumLyricsMergePortInterface` and `AlbumActivityMergePortInterface`, and moves the merged album's plays, loves and ratings to the target through the last. The ports form the `Playlist Album Merge Contract`, `Lyrics Album Merge Contract` and `Activity Album Merge Contract` Deptrac layers, and each runs as statements inside the merge's transaction.
+- **Why:** Playlist entries, lyrics, plays, loves and ratings are what users stored on a song or album, and the merge must not lose them when it deletes a duplicate or the source album. Each context writes its own tables; Catalog only orders the steps and holds the song rows while they run.
 
 ### Catalog -> Playlist, Activity (Application layer)
 

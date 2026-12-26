@@ -61,7 +61,7 @@ The adapter implements the endpoints that music clients commonly call:
 | Browse | `getArtists`, `getIndexes`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList`, `getAlbumList2`, `getGenres`, `getSongsByGenre`, `getMusicDirectory` |
 | Search and discovery | `search2`, `search3`, `getRandomSongs`, `getStarred`, `getStarred2`, `getTopSongs`, `getSimilarSongs`, `getSimilarSongs2` |
 | Notes and biographies | `getAlbumInfo`, `getAlbumInfo2`, `getArtistInfo`, `getArtistInfo2` |
-| Favorites and plays | `star`, `unstar`, `scrobble` |
+| Favorites, ratings and plays | `star`, `unstar`, `setRating`, `scrobble` |
 | Media | `stream`, `download`, `getCoverArt` |
 | Lyrics | `getLyrics`, `getLyricsBySongId` |
 | Playlists | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist` |
@@ -71,7 +71,9 @@ Answers are XML, or JSON with `f=json`. A request may be a `GET` or a `POST` wit
 
 Catalog IDs are Bånder's public IDs; `getMusicFolders` presents one `Music` folder containing every library the account can read. `getMusicDirectory` lists an artist's albums and an album's songs. An empty search, which some clients use to copy the whole catalog, returns everything the account can read page by page in a stable order. Artists are listed under the first letter after a leading article (The, El, La, Los, Las, Le, Les).
 
-Album lists support every type the protocol names. `frequent` and `recent` follow the member's own plays, and `highest` is empty because Bånder has no ratings. `getTopSongs` returns the songs of an artist that the member has played, the most played first. Similar songs and artists come from the server's [recommendations](../commands/app-recommendation-generate.md); while a song has too few, others by the same artist and of the same genre fill the list. Notes, biographies and MusicBrainz IDs are the ones in the Bånder catalog. None of these calls contacts Last.fm.
+Album lists support every type the protocol names. `frequent` and `recent` follow the member's own plays, and `highest` the member's own ratings, the latest first among equals. `getTopSongs` returns the songs of an artist that the member has played, the most played first. Similar songs and artists come from the server's [recommendations](../commands/app-recommendation-generate.md); while a song has too few, others by the same artist and of the same genre fill the list. Notes, biographies and MusicBrainz IDs are the ones in the Bånder catalog. None of these calls contacts Last.fm.
+
+`setRating` gives a song, an album or an artist 1 to 5 stars, and 0 takes them away. Each entry carries the member's own rating as `userRating`. The API sends no `averageRating`: on a server with two members it would tell each what the other rated. Ratings show only in Subsonic clients; the Bånder apps mark items with the heart, which is the protocol's star.
 
 `scrobble` records a play when `submission` is true and does nothing for a now-playing report. A play reported with a `time` keeps that time, so a client that was offline can report its plays later. If one of several reported songs no longer exists, the others still count.
 
@@ -101,7 +103,7 @@ Web clients on another address can use the API: `/rest/` accepts requests from e
 
 ## Limits
 
-- Ratings, now-playing lists, bookmarks, shares, internet radio, podcasts, jukebox control, video and starting a scan are not implemented. A client that asks for one of these receives an error.
+- Now-playing lists, bookmarks, shares, internet radio, podcasts, jukebox control, video and starting a scan are not implemented. A client that asks for one of these receives an error.
 - A client that sends a long playlist or queue in the address, rather than as a form, can exceed the longest request line that a proxy accepts. nginx accepts 8 KB by default (`large_client_header_buffers`), which is about 280 songs, and answers `414` beyond that. Clients that use the `formPost` extension are not affected.
 - One request stars, unstars or scrobbles at most 3,000 items, and a longer list fails with error 10.
 - The adapter exposes one music folder and flat album directories rather than the original library directory tree.

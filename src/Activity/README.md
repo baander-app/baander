@@ -3,11 +3,11 @@
 
 # Activity
 
-User activity tracking: play history and members' loves of songs, albums, artists and movies. Feeds data into Recommendation.
+User activity tracking: play history, members' loves of songs, albums, artists and movies, and their ratings of songs, albums and artists. Feeds data into Recommendation.
 
 ## Concepts
 
-The `MediaActivity` aggregate records a user's plays and skips of a media item; `RecordPlay` logs a play of a song, movie or video through CQRS. Loves are not activities: `LoveStore` keeps each member's loves in one table per kind behind `LovePortInterface`, and each history row reports whether the member loves its song or movie.
+The `MediaActivity` aggregate records a user's plays and skips of a media item; `RecordPlay` logs a play of a song, movie or video through CQRS. Loves are not activities: `LoveStore` keeps each member's loves in one table per kind behind `LovePortInterface`, `RatingStore` does the same for ratings behind `RatingPortInterface`, and each history row reports whether the member loves its song or movie.
 
 The aggregate is deliberately simple — it's a log table with Doctrine FKs to both Auth (`UserEntity`) and Catalog (`SongEntity`, `AlbumEntity`, etc.) for query-time joins.
 
@@ -17,11 +17,12 @@ The aggregate is deliberately simple — it's a log table with Doctrine FKs to b
 |------|---------|
 | `ActivityPortInterface` | Record plays, query history |
 | `LovePortInterface` | Set, unset, look up and page a member's loves of songs, albums, artists and movies |
+| `RatingPortInterface` | Set, remove and look up a member's ratings of songs, albums and artists, and page their best-rated albums |
 | `SavedPlayQueueInterface` | Keeps the one play queue that a member's Subsonic clients hand to each other |
 | `MemberPlaysReadInterface` | Counts and last plays of a member's songs and albums, and the albums and artist's songs they played most or last |
 | `PlaybackActivityRecorderInterface` | Records a finished play of a song at the time it happened, which may be earlier than the report |
-| `ArtistActivityMergePortInterface` | Lets Catalog's artist merge point a merged artist's activities at the artist it merges into |
-| `AlbumActivityMergePortInterface` | Lets Catalog's album merge point the merged album's activities at the target, and fold each user's plays of a duplicate song into one row of the kept song |
+| `ArtistActivityMergePortInterface` | Lets Catalog's artist merge point a merged artist's activities, loves and ratings at the artist it merges into |
+| `AlbumActivityMergePortInterface` | Lets Catalog's album merge point the merged album's activities, loves and ratings at the target, and fold each user's plays of a duplicate song into one row of the kept song |
 
 ## Events
 

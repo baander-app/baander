@@ -441,6 +441,16 @@ the account deletes them.
 [Member love service](src/Catalog/Infrastructure/MemberLove.php),
 [love store](src/Activity/Infrastructure/Doctrine/LoveStore.php).
 
+### Rating
+
+A member's judgment of a song, album or artist they can see, from 1 to 5. A member has
+at most one rating per item, and a new one replaces it. A rating stands apart from a
+**love**: setting one leaves the other as it is. Only the clients of the
+Subsonic-compatible API set and show ratings, and each shows a member no ratings but
+their own. A merge moves ratings to the surviving item, where a member who rated both
+keeps the survivor's; deleting the item or the account deletes them.
+[Rating store](src/Activity/Infrastructure/Doctrine/RatingStore.php).
+
 ### Personal movie collection
 
 A named, ordered group of movies that a member makes for themselves. A movie
@@ -543,9 +553,9 @@ four kinds; a retag takes the identity keys and the rows of the retagged songs. 
 change to an artist's credits takes the album's row for an album credit, the keys of the
 artist's name and ID, the artist's row, and the song's row for a song credit. An album
 merge takes both album rows, the source's for deletion, then the rows of every song of
-both albums, then the plays and loves it changes, and last the rows of the playlists that
-hold a duplicate song. A match apply locks the plays and loves of the artists it merges
-or removes after its song rows, before the first merge. Plays and loves are locked in the
+both albums, then the plays, loves and ratings it changes, and last the rows of the playlists that
+hold a duplicate song. A match apply locks the plays, loves and ratings of the artists it
+merges or removes after its song rows, before the first merge. These rows are locked in the
 order an account deletion locks a member's. An artist sync takes only the artist's row. After its locks a writer reads the catalog again and
 acts on what it finds, because another writer may have committed while it waited.
 
@@ -569,8 +579,8 @@ days; a merged ID is logged and left for an admin to re-identify.
 
 In an album merge, a song of the source album whose file hash a song of the target
 album holds. The target's song is kept, the oldest when several hold the hash, and the
-duplicate is folded into it, inside the merge's transaction: its playlist entries, plays
-and loves move to the kept song, and its lyrics do when the kept song has none. The
+duplicate is folded into it, inside the merge's transaction: its playlist entries, plays,
+loves and ratings move to the kept song, and its lyrics do when the kept song has none. The
 duplicate's own row is deleted with its credits and genres, and its file stays on disk.
 A song without a file hash is never a duplicate.
 
