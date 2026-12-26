@@ -100,6 +100,40 @@ server {
     # for WebSocket/SSE upgrade support.
     proxy_set_header Connection '';
 
+    # First among the regular expressions: a request that a later one denies is written to the
+    # error log with its query.
+    location ~ ^/(?:api/ws$|rest/) {
+        access_log /var/log/nginx/access.log websocket;
+        # Nginx errors include the raw request/upstream URL and cannot redact its query, which
+        # carries WebSocket tickets and the sign-in of the Subsonic-compatible API.
+        # Keep status and timing in the access log, including failed upstream connections.
+        error_log /dev/null;
+
+        # Safe method filtering (replaces the if-block anti-pattern)
+        limit_except GET POST HEAD OPTIONS PUT DELETE PATCH {
+            deny all;
+        }
+
+        # Explicit proxy headers (override proxy_pass defaults)
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Port "";
+
+        # Override Connection for WebSocket/SSE upgrade support
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # SSE: no buffering, long timeouts
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+
+        proxy_pass http://upstream_backend_php;
+    }
+
     # --- Deny hidden files (except .well-known) ---
 
     location ~ /\.(?!well-known).* {
@@ -163,38 +197,6 @@ server {
     # ============================================================
     # Everything else: API JSON, SSE, WebSocket
     # ============================================================
-
-    location ~ ^/(?:api/ws$|rest/) {
-        access_log /var/log/nginx/access.log websocket;
-        # Nginx errors include the raw request/upstream URL and cannot redact its query, which
-        # carries WebSocket tickets and the sign-in of the Subsonic-compatible API.
-        # Keep status and timing in the access log, including failed upstream connections.
-        error_log /dev/null;
-
-        # Safe method filtering (replaces the if-block anti-pattern)
-        limit_except GET POST HEAD OPTIONS PUT DELETE PATCH {
-            deny all;
-        }
-
-        # Explicit proxy headers (override proxy_pass defaults)
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Forwarded-Host $http_host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Port "";
-
-        # Override Connection for WebSocket/SSE upgrade support
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-
-        # SSE: no buffering, long timeouts
-        proxy_buffering off;
-        proxy_cache off;
-        proxy_read_timeout 86400s;
-        proxy_send_timeout 86400s;
-
-        proxy_pass http://upstream_backend_php;
-    }
 
     location / {
         # Safe method filtering (replaces the if-block anti-pattern)

@@ -336,24 +336,26 @@ final class NginxTemplateTest extends TestCase
     }
 
     /** @return iterable<string, array{string}> */
-    public static function developmentConfigs(): iterable
+    public static function proxiesOfTheWebServer(): iterable
     {
-        yield 'template' => ['nginx.conf.template'];
-        yield 'static configuration' => ['nginx.conf'];
-        yield 'shared gateway' => ['gateway.conf.template'];
-        yield 'frontend' => ['frontend.conf.template'];
+        yield 'production' => ['prod/nginx.conf'];
+        yield 'template' => ['dev/nginx.conf.template'];
+        yield 'static configuration' => ['dev/nginx.conf'];
+        yield 'shared gateway' => ['dev/gateway.conf.template'];
+        yield 'frontend' => ['dev/frontend.conf.template'];
     }
 
     /**
      * A Subsonic client signs in with every request, in the query of a GET. nginx writes the whole
-     * request line of a failed upstream connection to the error log, so these requests must have none.
+     * request line of a failed upstream connection, and of a path a rule denies, to the error log,
+     * so these requests must have none.
      */
-    #[DataProvider('developmentConfigs')]
+    #[DataProvider('proxiesOfTheWebServer')]
     public function testAFailedSubsonicRequestLeavesNoSignInInTheLogs(string $file): void
     {
         $port = $this->unusedPort();
         $upstream = '127.0.0.1:' . $this->unusedPort();
-        $config = file_get_contents(dirname(self::DEV_TEMPLATE_PATH) . '/' . $file);
+        $config = file_get_contents(dirname(self::DEV_TEMPLATE_PATH, 2) . '/' . $file);
         self::assertIsString($config);
         $tls = str_contains($config, 'listen 443 ssl;');
         $local = [
@@ -367,7 +369,7 @@ final class NginxTemplateTest extends TestCase
             'server app:9501;' => "server {$upstream};",
             'http://app:9501' => "http://{$upstream}",
         ];
-        $preamble = $file !== 'gateway.conf.template' ? '' : "log_format baander_json '\$uri';\nmap \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n";
+        $preamble = $file !== 'dev/gateway.conf.template' ? '' : "log_format baander_json '\$uri';\nmap \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n";
 
         $this->inNginxPrefix($preamble . $config, $local, function (string $nginx, string $directory) use ($port, $tls): void {
             exec($nginx . ' 2>&1', $output, $exitCode);
@@ -375,6 +377,7 @@ final class NginxTemplateTest extends TestCase
             $scheme = $tls ? 'https' : 'http';
             try {
                 self::assertSame(502, $this->statusOf($port, '/rest/ping?u=listener&p=sign-in-canary', $scheme));
+                $this->statusOf($port, '/rest/.hidden?u=listener&p=sign-in-canary', $scheme);
                 self::assertSame(502, $this->statusOf($port, '/health?ordinary-canary', $scheme));
             } finally {
                 $this->stopNginx($nginx, $directory);

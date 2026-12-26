@@ -186,8 +186,8 @@ Origin check for local addresses.
 `AUTH_EXTRA_ORIGINS`. An explicit empty list denies every upgrade; additional entries must be serialized HTTP or
 HTTPS origins and must agree with the API's CORS policy. External TLS proxies must
 omit credential queries from access logs and avoid raw-request error logging.
-The bundled nginx configurations apply that policy to exact `/api/ws` requests, and all
-but `docker/prod/nginx.conf` also to `/rest/`, where a music app's sign-in is in the query;
+The bundled nginx configurations apply that policy to exact `/api/ws` requests and to
+`/rest/`, where a music app's sign-in is in the query;
 pre-location parser errors and an operator's upstream proxy remain separate limits.
 The proxy drill validates all three configurations against a refused upstream and
 checks query/referrer redaction without disabling ordinary-route diagnostics:

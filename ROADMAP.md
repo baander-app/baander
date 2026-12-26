@@ -46,10 +46,6 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
   port, so behind that proxy nobody can sign in at an `AUTH_EXTRA_ORIGINS` address with a
   port of its own unless the outer proxy sends `X-Forwarded-Port`. The preset's gateway
   passes the port.
-- Whether `docker/prod/nginx.conf` gives `/rest/` a location without an error log, as
-  `/api/ws` has there and as the other configurations have for both. A music app sends its
-  sign-in in the address of each request, and nginx writes that address to the error log
-  when the web server does not answer.
 - Whether CI picks its jobs from the diff, U11 of the [test runner
   consolidation](docs/plans/2026-12-15-1157-refactor-test-runner-consolidation-plan.md).
   The plan stops below a tenth of the check-job minutes. The replay of 2026-12-24 over the

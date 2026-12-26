@@ -22,7 +22,7 @@ A key works in every way a Subsonic client can sign in:
 | Password | `u`, `p` | Clients without the token mode; plain or `enc:` hex-encoded |
 | API key | `apiKey` | Clients with the OpenSubsonic extension `apiKeyAuthentication`. They send no user name and can ask for it with `tokenInfo`. |
 
-Clients send this sign-in with every request, usually in the address. Bånder removes it from its own logs. The shipped nginx configuration logs addresses without their parameters, and the preset's gateway keeps no error log for `/rest/`, because nginx writes the whole address of a failed request there. If you run another proxy in front, keep the query string out of both of its logs.
+Clients send this sign-in with every request, usually in the address. Bånder removes it from its own logs. The shipped nginx configurations log addresses without their parameters and keep no error log for `/rest/`, because nginx writes the whole address of a failed request there. The access log still shows such a request with its status. If you run another proxy in front, keep the query string out of both of its logs.
 
 ### A Subsonic password set by an operator
 
