@@ -4250,6 +4250,52 @@ export interface WatchedStateResource {
   titles: number;
 }
 
+export type AdministratorActionResourceAction = typeof AdministratorActionResourceAction[keyof typeof AdministratorActionResourceAction];
+
+
+export const AdministratorActionResourceAction = {
+  party_ended: 'party_ended',
+  party_member_removed: 'party_member_removed',
+  party_room_deleted: 'party_room_deleted',
+  rate_limiters_cleared: 'rate_limiters_cleared',
+  user_setting_changed: 'user_setting_changed',
+  person_changed: 'person_changed',
+} as const;
+
+/**
+ * party_member_removed: member. rate_limiters_cleared: limiters, failed. user_setting_changed: key, oldValue, newValue. person_changed: operation.
+ */
+export type AdministratorActionResourceDetails = { [key: string]: unknown };
+
+export interface RecordedAccountResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** The display name as it is now */
+  name: string;
+}
+
+export interface AdministratorActionResource {
+  action: AdministratorActionResourceAction;
+  occurredAt: string;
+  /** Whether a console command took the action */
+  byConsole: boolean;
+  /** The administrator; null for the console and for a deleted account */
+  actor: RecordedAccountResource | null;
+  /** The user the action affected; null when it affected none and for a deleted account */
+  affectedUser: RecordedAccountResource | null;
+  /**
+     * Public ID of the party, room or person, which may no longer exist
+     * @nullable
+     */
+  subjectId: string | null;
+  /** party_member_removed: member. rate_limiters_cleared: limiters, failed. user_setting_changed: key, oldValue, newValue. person_changed: operation. */
+  details: AdministratorActionResourceDetails;
+}
+
 export interface LoginBlockResource {
   /**
      * Block public ID
@@ -10704,6 +10750,31 @@ export type PostActivityVideoProgress200 = {
 
 export type PutActivityWatchedUpdate200 = {
   data?: WatchedStateResource;
+};
+
+export type GetAdminActionsListParams = {
+  /**
+   * Results per page
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * Result offset
+   * @minimum 0
+   */
+  offset?: number;
+};
+
+export type GetAdminActionsList200Meta = {
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type GetAdminActionsList200 = {
+  data: AdministratorActionResource[];
+  meta: GetAdminActionsList200Meta;
 };
 
 export type GetAdminLoginBlocksListParams = {
@@ -21605,6 +21676,114 @@ export const usePutActivityWatchedUpdate = <TError = ErrorType<ApiError | Valida
       > => {
       return useMutation(getPutActivityWatchedUpdateMutationOptions(options), queryClient);
     }
+
+export const getGetAdminActionsListUrl = (params?: GetAdminActionsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/actions?${stringifiedParams}` : `/api/admin/actions`
+}
+
+/**
+ * @summary List the administrator actions of the past year, newest first
+ */
+export const getAdminActionsList = async (params?: GetAdminActionsListParams, options?: Parameters<typeof customInstance>[1]): Promise<GetAdminActionsList200> => {
+
+  return customInstance<GetAdminActionsList200>(getGetAdminActionsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminActionsListQueryKey = (params?: GetAdminActionsListParams,) => {
+    return [
+    `/api/admin/actions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminActionsListQueryOptions = <TData = Awaited<ReturnType<typeof getAdminActionsList>>, TError = ErrorType<ApiError>>(params?: GetAdminActionsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminActionsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminActionsListQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminActionsList>>> = ({ signal }) => getAdminActionsList(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminActionsList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminActionsListQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminActionsList>>>
+export type GetAdminActionsListQueryError = ErrorType<ApiError>
+
+
+/** @summary List the administrator actions of the past year, newest first */
+export function useGetAdminActionsList<TData = Awaited<ReturnType<typeof getAdminActionsList>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetAdminActionsListParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminActionsList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminActionsList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminActionsList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the administrator actions of the past year, newest first */
+export function useGetAdminActionsList<TData = Awaited<ReturnType<typeof getAdminActionsList>>, TError = ErrorType<ApiError>>(
+ params?: GetAdminActionsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminActionsList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminActionsList>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminActionsList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the administrator actions of the past year, newest first */
+export function useGetAdminActionsList<TData = Awaited<ReturnType<typeof getAdminActionsList>>, TError = ErrorType<ApiError>>(
+ params?: GetAdminActionsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminActionsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the administrator actions of the past year, newest first */
+export function useGetAdminActionsList<TData = Awaited<ReturnType<typeof getAdminActionsList>>, TError = ErrorType<ApiError>>(
+ params?: GetAdminActionsListParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminActionsList>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminActionsListQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminLoginBlocksListUrl = (params?: GetAdminLoginBlocksListParams,) => {
   const normalizedParams = new URLSearchParams();

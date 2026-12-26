@@ -125,6 +125,11 @@ export const adminLiveDescriptors: readonly LiveQueryDescriptor[] = [
   },
   {
     family: 'admin-security',
+    refreshPolicy: 'demand',
+    matches: key => keyStartsWith(key, '/api/admin/actions'),
+  },
+  {
+    family: 'admin-security',
     sampleIntervalMs: 5000,
     matches: key => keyStartsWith(key, 'rate-limiters'),
   },

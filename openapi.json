@@ -3663,6 +3663,91 @@
                 }
             }
         },
+        "/api/admin/actions": {
+            "get": {
+                "tags": [
+                    "Admin / Administrator Actions"
+                ],
+                "summary": "List the administrator actions of the past year, newest first",
+                "operationId": "get_admin_actions_list",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Results per page",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "description": "Result offset",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of administrator actions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/AdministratorActionResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer"
+                                                },
+                                                "limit": {
+                                                    "type": "integer"
+                                                },
+                                                "offset": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "limit",
+                                                "offset"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid pagination",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/login-blocks": {
             "get": {
                 "tags": [
@@ -44321,6 +44406,79 @@
                     "titles"
                 ]
             },
+            "AdministratorActionResource": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "party_ended",
+                            "party_member_removed",
+                            "party_room_deleted",
+                            "rate_limiters_cleared",
+                            "user_setting_changed",
+                            "person_changed"
+                        ]
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "byConsole": {
+                        "type": "boolean",
+                        "description": "Whether a console command took the action"
+                    },
+                    "actor": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RecordedAccountResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The administrator; null for the console and for a deleted account"
+                    },
+                    "affectedUser": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RecordedAccountResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The user the action affected; null when it affected none and for a deleted account"
+                    },
+                    "subjectId": {
+                        "type": "string",
+                        "description": "Public ID of the party, room or person, which may no longer exist",
+                        "nullable": true
+                    },
+                    "details": {
+                        "type": "object",
+                        "description": "party_member_removed: member. rate_limiters_cleared: limiters, failed. user_setting_changed: key, oldValue, newValue. person_changed: operation.",
+                        "additionalProperties": true
+                    }
+                },
+                "required": [
+                    "action",
+                    "occurredAt",
+                    "byConsole",
+                    "actor",
+                    "affectedUser",
+                    "subjectId",
+                    "details"
+                ]
+            },
             "LoginBlockResource": {
                 "type": "object",
                 "properties": {
@@ -52960,6 +53118,25 @@
                     "disc"
                 ]
             },
+            "RecordedAccountResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The display name as it is now"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name"
+                ]
+            },
             "LiveFamily": {
                 "type": "string",
                 "enum": [
@@ -54439,6 +54616,10 @@
         {
             "name": "User",
             "description": "User-specific data endpoints"
+        },
+        {
+            "name": "Admin / Administrator Actions",
+            "description": "Who ended a party, changed a setting and the like"
         },
         {
             "name": "Admin / Login Blocks",

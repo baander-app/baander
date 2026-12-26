@@ -37,6 +37,7 @@ Application console commands run inside `web`. The control and execution worker 
 
 | Command | Description |
 |---------|-------------|
+| [app:admin-action:list](app-admin-action-list.md) | List the recorded actions of administrators, newest first |
 | [app:auth:rotate-secrets](app-auth-rotate-secrets.md) | Stage a replacement access token signing key and invalidate grants during offline cutover |
 | [app:auth:setup-clients](app-auth-setup-clients.md) | Create the first-party OAuth client that password and passkey login issue tokens to, and the TV device client |
 | [app:login-block:delete](app-login-block-delete.md) | Remove one login block, or every block with `--all` |

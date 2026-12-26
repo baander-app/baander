@@ -542,6 +542,27 @@ export const adminLiveCoverage = [
     },
   },
   {
+    id: "admin.administrator-actions",
+    family: "admin-security",
+    policy: {
+      kind: "demand",
+      reason: "Super admins look up past actions; the list is read when its tab opens and does not follow new records.",
+    },
+    audiences: ["admin"],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ["/api/admin/actions"],
+    keyVariants: ["getGetAdminActionsListQueryKey(params)"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ["authoritative-read"],
+    consumers: ["src/features/admin/pages/AdministratorActionsPage.tsx#useGetAdminActionsList:generated"],
+    coverageVerification: ["tests/live-updates/coverage.test.ts"],
+    behaviorVerification: {
+      unitProofs: ["src/features/admin/pages/__tests__/AdministratorActionsPage.test.tsx"],
+    },
+  },
+  {
     id: "admin.admin-security",
     family: "admin-security",
     policy: {

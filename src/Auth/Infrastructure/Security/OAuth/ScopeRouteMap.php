@@ -64,7 +64,7 @@ final class ScopeRouteMap
     public const array FIRST_PARTY_ROUTES = [
         // Administration, monitoring and diagnostics; each requires an admin role.
         'admin_activity_summary', 'admin_activity_top_tracks', 'admin_activity_top_artists',
-        'admin_activity_engagement', 'admin_login_blocks_list', 'admin_login_blocks_delete',
+        'admin_activity_engagement', 'admin_actions_list', 'admin_login_blocks_list', 'admin_login_blocks_delete',
         'admin_login_blocks_delete_all', 'admin_oauth_clients_list', 'admin_oauth_clients_create',
         'admin_oauth_clients_rotate_secret', 'admin_oauth_clients_replace_keys', 'admin_oauth_clients_revoke',
         'admin_logs_sources', 'admin_logs_entries', 'admin_logs_detail', 'admin_logs_query',

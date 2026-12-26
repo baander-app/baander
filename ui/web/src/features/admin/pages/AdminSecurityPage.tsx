@@ -2,11 +2,15 @@ import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { useTabParam } from '@/shared/hooks/use-tab-search-params'
+import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
+import { useTranslation } from '@/shared/i18n'
+import { AdministratorActionsPage } from './AdministratorActionsPage'
 import { AdminUsersPage } from './AdminUsersPage'
 import { LoginBlocksPage } from './LoginBlocksPage'
 import { OAuthClientsPage } from './OAuthClientsPage'
 
-const SECURITY_TABS = ['users', 'login-blocks', 'oauth-clients'] as const
+const ADMIN_TABS = ['users', 'login-blocks', 'oauth-clients'] as const
+const SUPER_ADMIN_TABS = [...ADMIN_TABS, 'actions'] as const
 
 const Container = styled.div`
   display: flex;
@@ -40,7 +44,9 @@ const StyledTabsContent = styled(TabsContent)`
 `
 
 export function AdminSecurityPage() {
-  const [tab, setTab] = useTabParam('users', SECURITY_TABS)
+  const { t } = useTranslation()
+  const { isSuperAdmin } = useAdminCheck()
+  const [tab, setTab] = useTabParam('users', isSuperAdmin ? SUPER_ADMIN_TABS : ADMIN_TABS)
 
   return (
     <Container>
@@ -54,6 +60,7 @@ export function AdminSecurityPage() {
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="login-blocks">Login Blocks</TabsTrigger>
             <TabsTrigger value="oauth-clients">OAuth Clients</TabsTrigger>
+            {isSuperAdmin && <TabsTrigger value="actions">{t('admin.actions.title')}</TabsTrigger>}
           </TabsList>
         </TabBar>
 
@@ -66,6 +73,11 @@ export function AdminSecurityPage() {
         <StyledTabsContent value="oauth-clients">
           <OAuthClientsPage />
         </StyledTabsContent>
+        {isSuperAdmin && (
+          <StyledTabsContent value="actions">
+            <AdministratorActionsPage />
+          </StyledTabsContent>
+        )}
       </StyledTabs>
     </Container>
   )

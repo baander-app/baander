@@ -432,6 +432,32 @@
         }
       }
     },
+    "actions": {
+      "title": "Administrator actions",
+      "subtitle": "Who ended a party, removed a member, deleted a room, changed a member’s setting, cleared a rate limiter or edited a person of the catalog. Kept for one year.",
+      "loading": "Loading administrator actions",
+      "loadFailed": "The administrator actions could not be loaded.",
+      "empty": "No administrator has done any of this in the past year.",
+      "console": "The console",
+      "deletedAdministrator": "A deleted administrator",
+      "deletedUser": "a deleted user",
+      "defaultValue": "the default",
+      "on": "on",
+      "off": "off",
+      "partyEnded": "{{actor}} ended a party.",
+      "partyOfHostEnded": "{{actor}} ended a party that {{user}} hosted.",
+      "memberRemoved": "{{actor}} removed {{user}} from a party.",
+      "nonMemberRemoved": "{{actor}} removed {{user}}, who was not in it, from a party.",
+      "roomDeleted": "{{actor}} deleted a party room of {{user}}.",
+      "limitersCleared_one": "{{actor}} cleared the rate limiter {{name}}.",
+      "limitersCleared_other": "{{actor}} cleared {{count}} rate limiters.",
+      "limitersFailed": "Not cleared: {{names}}.",
+      "settingChanged": "{{actor}} changed {{key}} of {{user}} from {{from}} to {{to}}.",
+      "personChanged": "{{actor}} changed a person of the catalog ({{operation}}).",
+      "range": "{{from}}–{{to}} of {{total}}",
+      "newer": "Newer",
+      "older": "Older"
+    },
     "unknownError": "Something went wrong. Try again.",
     "users": {
       "noEmail": "No email",
@@ -661,7 +687,7 @@
       "nowPlaying": "Now playing",
       "upNext": "Up next",
       "addedBy": "Added by {{name}}",
-    "addedByFormer": "Added by {{name}}, a former member",
+      "addedByFormer": "Added by {{name}}, a former member",
       "unavailable": "Unavailable",
       "empty": "Nothing is queued.",
       "add": "Add to party",
@@ -704,7 +730,7 @@
       "skipped": "Skipped",
       "unavailable": "Unavailable",
       "playlistName": "Playlist name",
-    "defaultName": "Jam on {{date}}",
+      "defaultName": "Jam on {{date}}",
       "save": "Save as playlist",
       "saving": "Saving…",
       "saved_one": "Saved {{count}} song as a playlist.",
@@ -802,7 +828,7 @@
         "past": "Past parties",
         "pastFailed": "The room’s past parties could not be loaded.",
         "pastEnded": "Ended {{date}}",
-    "notFound": "This room link does not work. Ask the room’s owner to send it again."
+        "notFound": "This room link does not work. Ask the room’s owner to send it again."
       },
       "start": {
         "jam": "Start a jam in a room…",
