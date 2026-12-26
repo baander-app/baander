@@ -21,6 +21,7 @@ use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Fixtures\Activity\DeletedWhilePlayed;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
@@ -396,6 +397,16 @@ final class SubsonicControllerTest extends TestCase
         $this->answer('scrobble', 'id=' . $this->ids['Taxman'] . '&id=' . $this->ids['Something']);
         self::assertSame(1, $this->answer('getSong', ['id' => $this->ids['Something']])['song']['playCount']);
         self::assertSame(70, $this->failure('scrobble', ['id' => $this->ids['Taxman']]));
+    }
+
+    public function testAReportCountsTheOtherSongsWhenOneIsDeletedWhileItsPlayIsStored(): void
+    {
+        $gone = $this->song('Get Back')->getId();
+        DeletedWhilePlayed::arrange($this->entityManager->getConnection(), $gone, 'songs', $gone);
+
+        $this->answer('scrobble', 'id=' . $this->ids['Get Back'] . '&id=' . $this->ids['Something']);
+        self::assertSame(1, $this->answer('getSong', ['id' => $this->ids['Something']])['song']['playCount']);
+        self::assertSame(70, $this->failure('scrobble', ['id' => $this->ids['Get Back']]));
     }
 
     public function testLyricsComeFromTheSongOrFromAProvider(): void

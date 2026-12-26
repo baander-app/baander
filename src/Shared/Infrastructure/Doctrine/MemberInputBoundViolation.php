@@ -37,15 +37,8 @@ final class MemberInputBoundViolation
 
     public static function matches(Throwable $error): bool
     {
-        if (!$error instanceof DriverException || $error->getSQLState() !== self::CHECK_VIOLATION) {
-            return false;
-        }
-        // pdo_pgsql reports the constraint only in the message. Its first line names the relation
-        // and the constraint; the DETAIL line after it holds the row's values, which are member
-        // input. A server that translates its messages quotes names its own way, so the name is
-        // matched as a whole word rather than with its quotes.
-        preg_match_all('/\w+/', explode("\n", $error->getMessage(), 2)[0], $words);
-
-        return array_intersect(self::CONSTRAINTS, $words[0]) !== [];
+        return $error instanceof DriverException
+            && $error->getSQLState() === self::CHECK_VIOLATION
+            && ConstraintViolation::names($error, ...self::CONSTRAINTS);
     }
 }

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Activity\Application\CommandHandler;
 use App\Activity\Application\Command\RecordPartyHistoryCommand;
 use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\CommandHandler\RecordPartyHistoryHandler;
+use App\Activity\Application\Port\SongPlayRowsInterface;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
 use App\Activity\Domain\Repository\WatchedMarkRepositoryInterface;
@@ -45,6 +46,8 @@ final class RecordPartyHistoryHandlerTest extends TestCase
     private array $marks = [];
     /** @var list<array{string, list<string>, DateTimeImmutable}> each cleared member, their videos and the instant */
     private array $cleared = [];
+    /** @var list<array{string, list<string>}> each song whose play rows were locked, and the members */
+    private array $lockedPlays = [];
     /** @var list<RecordPlayCommand> */
     private array $plays = [];
     private int $transactions = 0;
@@ -116,6 +119,7 @@ final class RecordPartyHistoryHandlerTest extends TestCase
         self::assertTrue($this->plays[0]->getUserId()->equals($this->anna));
         self::assertTrue($this->plays[0]->getSongId()?->equals($song));
         self::assertNull($this->plays[0]->getMovieId());
+        self::assertSame([[$song->toString(), [$this->anna->toString(), $cleo->toString()]]], $this->lockedPlays, 'One statement locks the rows of everyone who may be recorded.');
         self::assertSame([], $this->marks);
     }
 
@@ -162,9 +166,18 @@ final class RecordPartyHistoryHandlerTest extends TestCase
         $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
             self::assertTrue($this->inTransaction);
             self::assertInstanceOf(RecordPlayCommand::class, $message);
+            self::assertCount(1, $this->lockedPlays, 'The rows are locked before the first play.');
             $this->plays[] = $message;
 
             return new Envelope($message);
+        });
+
+        $plays = $this->createStub(SongPlayRowsInterface::class);
+        $plays->method('lock')->willReturnCallback(function (Uuid $song, array $members): array {
+            self::assertTrue($this->inTransaction);
+            $this->lockedPlays[] = [$song->toString(), array_map(static fn (Uuid $member): string => $member->toString(), $members)];
+
+            return [];
         });
 
         $transaction = $this->createStub(TransactionPortInterface::class);
@@ -183,6 +196,7 @@ final class RecordPartyHistoryHandlerTest extends TestCase
             $titles,
             $marks,
             $positions,
+            $plays,
             $scopes,
             $songs,
             $bus,

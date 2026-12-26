@@ -7,6 +7,7 @@ namespace App\Recommendation\Infrastructure\Doctrine;
 use App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\ConstraintViolation;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -95,19 +96,11 @@ final readonly class ArtistRecommendationMerge implements ArtistRecommendationMe
 
                 return;
             } catch (UniqueConstraintViolationException $violation) {
-                if ($attempt === self::MOVE_ATTEMPTS || !self::violatesSameRecommendation($violation)) {
+                if ($attempt === self::MOVE_ATTEMPTS || !ConstraintViolation::names($violation, self::SAME_RECOMMENDATION_KEY)) {
                     throw $violation;
                 }
             }
         }
-    }
-
-    /** pdo_pgsql names the constraint only on the message's first line; the DETAIL line after it holds the row's values. */
-    private static function violatesSameRecommendation(UniqueConstraintViolationException $violation): bool
-    {
-        preg_match_all('/\w+/', explode("\n", $violation->getMessage(), 2)[0], $words);
-
-        return in_array(self::SAME_RECOMMENDATION_KEY, $words[0], true);
     }
 
     /** @param array<string, string|list<string>> $parameters */

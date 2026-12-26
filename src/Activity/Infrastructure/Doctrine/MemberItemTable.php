@@ -7,9 +7,9 @@ namespace App\Activity\Infrastructure\Doctrine;
 use App\Activity\Application\Exception\MemberGoneException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\ConstraintViolation;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
@@ -56,10 +56,10 @@ final readonly class MemberItemTable
                 $types,
             );
         } catch (ForeignKeyConstraintViolationException $violation) {
-            if (self::names($violation, "fk_{$this->name}_user_id")) {
+            if (ConstraintViolation::names($violation, "fk_{$this->name}_user_id")) {
                 throw new MemberGoneException($violation);
             }
-            if (self::names($violation, "fk_{$this->name}_{$this->itemColumn}")) {
+            if (ConstraintViolation::names($violation, "fk_{$this->name}_{$this->itemColumn}")) {
                 throw new NotFoundException('The item does not exist.', previous: $violation);
             }
 
@@ -126,7 +126,7 @@ final readonly class MemberItemTable
 
                 return;
             } catch (UniqueConstraintViolationException $violation) {
-                if ($attempt === self::MOVE_ATTEMPTS || !self::names($violation, "{$this->name}_pkey")) {
+                if ($attempt === self::MOVE_ATTEMPTS || !ConstraintViolation::names($violation, "{$this->name}_pkey")) {
                     throw $violation;
                 }
             }
@@ -147,13 +147,5 @@ final readonly class MemberItemTable
             ['items' => array_map(static fn (Uuid $item): string => $item->toString(), $items)],
             ['items' => ArrayParameterType::STRING],
         )->free();
-    }
-
-    /** pdo_pgsql names the constraint only on the message's first line; the DETAIL line after it holds the row's values. */
-    private static function names(DriverException $violation, string $constraint): bool
-    {
-        preg_match_all('/\w+/', explode("\n", $violation->getMessage(), 2)[0], $words);
-
-        return in_array($constraint, $words[0], true);
     }
 }

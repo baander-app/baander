@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Interface\Controller;
 
 use App\Activity\Application\Command\RecordPlayCommand;
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\ActivityIdentityProjectionPortInterface;
 use App\Activity\Application\Port\ActivityPortInterface;
 use App\Activity\Domain\Model\MediaActivity;
@@ -17,6 +18,7 @@ use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\MoviePortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Party\Application\Port\WatchMembershipPortInterface;
+use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -30,6 +32,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
@@ -340,15 +343,23 @@ final class ActivityController
             }
         }
 
-        $envelope = $this->commandBus->dispatch(new RecordPlayCommand(
-            userId: Uuid::fromString($user->getId()),
-            songId: $songUuid,
-            albumId: $albumUuid,
-            artistId: $artistUuid,
-            movieId: $movieUuid,
-            platform: $payload->platform,
-            player: $payload->player,
-        ));
+        try {
+            $envelope = $this->commandBus->dispatch(new RecordPlayCommand(
+                userId: Uuid::fromString($user->getId()),
+                songId: $songUuid,
+                albumId: $albumUuid,
+                artistId: $artistUuid,
+                movieId: $movieUuid,
+                platform: $payload->platform,
+                player: $payload->player,
+            ));
+        } catch (HandlerFailedException $failure) {
+            if (HandlerFailure::cause($failure) instanceof MemberGoneException) {
+                return $this->unauthorized();
+            }
+
+            throw $failure;
+        }
 
         $activity = $envelope->last(HandledStamp::class)?->getResult();
 

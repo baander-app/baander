@@ -10,6 +10,7 @@ use App\Auth\Domain\Model\User;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Activity\DeletedWhilePlayed;
 use App\Tests\Functional\TestCase;
 
 final class ActivityControllerTest extends TestCase
@@ -39,6 +40,31 @@ final class ActivityControllerTest extends TestCase
         $this->assertSame($user->getPublicId()->toString(), $data['data']['userId']);
         $this->assertArrayNotHasKey('uuid', $data['data']);
         $this->assertStringNotContainsString($user->getId()->toString(), (string) $response->getContent());
+    }
+
+    public function testAPlayOfASongDeletedWhileItIsStoredAnswersNotFoundAndStoresNothing(): void
+    {
+        $user = $this->createTestUser();
+        $songId = $this->createSongFixture($user);
+        $connection = $this->entityManager->getConnection();
+        $song = Uuid::fromString((string) $connection->fetchOne('SELECT id FROM songs WHERE public_id = ?', [$songId]));
+        DeletedWhilePlayed::arrange($connection, $song, 'songs', $song);
+
+        $response = $this->authenticatedRequest('POST', '/api/activity/play', $user, ['songId' => $songId]);
+
+        $this->assertJsonResponse($response, 404);
+        $this->assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM media_activities WHERE user_id = ?', [$user->getId()->toString()]));
+    }
+
+    public function testAPlayOfAMemberWhoseAccountIsDeletedWhileItIsStoredAnswersUnauthorized(): void
+    {
+        $user = $this->createTestUser();
+        $songId = $this->createSongFixture($user);
+        $connection = $this->entityManager->getConnection();
+        $song = Uuid::fromString((string) $connection->fetchOne('SELECT id FROM songs WHERE public_id = ?', [$songId]));
+        DeletedWhilePlayed::arrange($connection, $song, 'users', $user->getId());
+
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $user, ['songId' => $songId]), 401);
     }
 
     public function testAPlatformOrPlayerOver64CharactersIsRefusedAndNoPlayIsRecorded(): void

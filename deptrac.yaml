@@ -1671,8 +1671,11 @@ deptrac:
       - 'Shared Domain'
     'Activity Play Recording Contract':
       - Core
+      - 'Activity Member Mark Contract'
       - 'Shared Domain'
+      - 'Shared Application'
     'Activity Application':
+      - 'Activity Member Mark Contract'
       - 'Session Viewing Authority Contract'
       - 'Activity Viewing State Contract'
       - 'Activity Episode Advance Contract'
@@ -1720,6 +1723,7 @@ deptrac:
       - 'Activity Resources'
       - 'Auth Identity Contract'
       - 'Party Watch Membership Contract'
+      - 'Activity Member Mark Contract'
       - 'Activity Application'
       - 'Shared Domain'
       - 'Shared Application'

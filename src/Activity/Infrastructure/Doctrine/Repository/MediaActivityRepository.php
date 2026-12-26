@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Activity\Infrastructure\Doctrine\Repository;
 
+use App\Activity\Application\Exception\MemberGoneException;
+use App\Activity\Application\Port\SongPlayRowsInterface;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Domain\Repository\MediaActivityRepositoryInterface;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
@@ -12,16 +14,42 @@ use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
+use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\ConstraintViolation;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 
 /**
  * Pure domain repository for media activities.
  */
-final class MediaActivityRepository implements MediaActivityRepositoryInterface
+final class MediaActivityRepository implements MediaActivityRepositoryInterface, SongPlayRowsInterface
 {
+    /**
+     * SQL, because DQL has no INSERT. Under READ COMMITTED an insert that meets another session's
+     * uncommitted row of the user and song waits for that session and stores nothing if it commits.
+     */
+    private const string INSERT_UNLESS_STORED = <<<'SQL'
+        INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, artist_id, movie_id,
+            play_count, last_played_at, last_platform, last_player, created_at, updated_at)
+        VALUES (:id, :publicId, :user, :type, :song,
+            CASE WHEN CAST(:album AS uuid) IS NOT NULL THEN COALESCE(
+                (SELECT album.id FROM albums album WHERE album.id = :album),
+                (SELECT song.album_id FROM songs song WHERE song.id = :song)
+            ) END,
+            (SELECT artist.id FROM artists artist WHERE artist.id = :artist),
+            (SELECT movie.id FROM movies movie WHERE movie.id = :movie),
+            :plays, :lastPlayedAt, :platform, :player, :createdAt, :updatedAt)
+        ON CONFLICT (user_id, song_id) DO NOTHING
+        SQL;
+
+    private const int INSERT_ATTEMPTS = 3;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -96,6 +124,78 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
             ->findOneBy(['user' => $userId, 'song' => $songId]);
 
         return $entity !== null ? $this->toDomain($entity) : null;
+    }
+
+    #[\Override]
+    public function lock(Uuid $song, array $members): array
+    {
+        /** @var list<MediaActivityEntity> $entities */
+        $entities = $this->entityManager->createQuery(
+            'SELECT activity FROM ' . MediaActivityEntity::class . ' activity
+             WHERE activity.song = :song AND activity.user IN (:members)
+             ORDER BY activity.id',
+        )
+            ->setParameter('song', $song, 'uuid')
+            ->setParameter('members', array_map(static fn (Uuid $id): string => $id->toString(), $members))
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        $activities = [];
+        foreach ($entities as $entity) {
+            $activities[$entity->getUser()->getId()->toString()] = $this->toDomain($entity);
+        }
+
+        return $activities;
+    }
+
+    #[\Override]
+    public function insertUnlessStored(MediaActivity $play): ?MediaActivity
+    {
+        $connection = $this->entityManager->getConnection();
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                // A savepoint inside the caller's transaction, which the violation leaves usable.
+                $inserted = $connection->transactional(static fn (Connection $connection): int|string => $connection->executeStatement(
+                    self::INSERT_UNLESS_STORED,
+                    [
+                        'id' => $play->getId()->toString(),
+                        'publicId' => $play->getPublicId()->toString(),
+                        'user' => $play->getUserId()->toString(),
+                        'type' => $play->getActivityType(),
+                        'song' => $play->getSongId()?->toString(),
+                        'album' => $play->getAlbumId()?->toString(),
+                        'artist' => $play->getArtistId()?->toString(),
+                        'movie' => $play->getMovieId()?->toString(),
+                        'plays' => $play->getPlayCount(),
+                        'lastPlayedAt' => $play->getLastPlayedAt(),
+                        'platform' => $play->getLastPlatform(),
+                        'player' => $play->getLastPlayer(),
+                        'createdAt' => $play->getCreatedAt(),
+                        'updatedAt' => $play->getUpdatedAt(),
+                    ],
+                    [
+                        'plays' => Types::INTEGER,
+                        'lastPlayedAt' => Types::DATETIME_IMMUTABLE,
+                        'createdAt' => Types::DATETIME_IMMUTABLE,
+                        'updatedAt' => Types::DATETIME_IMMUTABLE,
+                    ],
+                ));
+
+                return (int) $inserted === 1 ? $this->findByUuid($play->getId()) : null;
+            } catch (ForeignKeyConstraintViolationException $violation) {
+                if (ConstraintViolation::names($violation, 'fk_media_activities_user_id')) {
+                    throw new MemberGoneException($violation);
+                }
+                if (ConstraintViolation::names($violation, 'fk_media_activities_song_id')) {
+                    throw new NotFoundException('The song does not exist.', previous: $violation);
+                }
+                // The album, artist or movie went after the statement read it; the next attempt reads it as gone.
+                if ($attempt === self::INSERT_ATTEMPTS) {
+                    throw $violation;
+                }
+            }
+        }
     }
 
     public function findForMovie(Uuid $userId, Uuid $movieId): ?MediaActivity

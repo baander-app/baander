@@ -6,6 +6,7 @@ namespace App\Activity\Application\CommandHandler;
 
 use App\Activity\Application\Command\RecordPartyHistoryCommand;
 use App\Activity\Application\Command\RecordPlayCommand;
+use App\Activity\Application\Port\SongPlayRowsInterface;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
 use App\Activity\Domain\Repository\WatchedMarkRepositoryInterface;
@@ -37,6 +38,7 @@ final readonly class RecordPartyHistoryHandler
         private WatchableTitlePortInterface $titles,
         private WatchedMarkRepositoryInterface $marks,
         private ResumePositionRepositoryInterface $positions,
+        private SongPlayRowsInterface $plays,
         private LibraryReadScopeProviderInterface $scopes,
         private SongLookupInterface $songs,
         private MessageBusInterface $bus,
@@ -52,6 +54,12 @@ final readonly class RecordPartyHistoryHandler
         }
 
         $this->transaction->run(function () use ($command, $members): void {
+            if ($command->songId !== null) {
+                // All rows this transaction raises, in the order in which an album merge locks them.
+                // Taken member by member, they could deadlock with the merge, and the redelivery
+                // would find the song it merged gone.
+                $this->plays->lock($command->songId, $members);
+            }
             foreach ($members as $member) {
                 if ($command->videoId !== null) {
                     $this->markWatched($member, $command->videoId, $command->endedAt);

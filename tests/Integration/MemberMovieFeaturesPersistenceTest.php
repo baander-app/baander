@@ -119,7 +119,8 @@ final class MemberMovieFeaturesPersistenceTest extends TestCase
 
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
         $repository = new MediaActivityRepository($manager);
-        $played = new RecordPlayHandler($repository, new MovieActivityWrite($manager, $this->transaction($this->connection)))(
+        $transaction = $this->transaction($this->connection);
+        $played = new RecordPlayHandler($repository, $repository, new MovieActivityWrite($manager, $transaction), $transaction)(
             new RecordPlayCommand($this->member, movieId: $movie->getId(), platform: 'web', player: 'browser'),
         );
         self::assertSame(['play', 1], [$played->getActivityType(), $played->getPlayCount()]);

@@ -7,188 +7,177 @@ namespace App\Tests\Unit\Activity\Application\CommandHandler;
 use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\CommandHandler\RecordPlayHandler;
 use App\Activity\Application\Port\MovieActivityWritePortInterface;
+use App\Activity\Application\Port\SongPlayRowsInterface;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Domain\Repository\MediaActivityRepositoryInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class RecordPlayHandlerTest extends TestCase
 {
     private MediaActivityRepositoryInterface&MockObject $repository;
+    private SongPlayRowsInterface&MockObject $plays;
     private RecordPlayHandler $handler;
+    private Uuid $member;
+    private Uuid $song;
+    private bool $inTransaction = false;
 
     protected function setUp(): void
     {
         $this->repository = $this->createMock(MediaActivityRepositoryInterface::class);
+        $this->plays = $this->createMock(SongPlayRowsInterface::class);
         $writes = $this->createStub(MovieActivityWritePortInterface::class);
         $writes->method('run')->willReturnCallback(static fn (Uuid $member, Uuid $movie, callable $operation): mixed => $operation());
-        $this->handler = new RecordPlayHandler($this->repository, $writes);
+        $transaction = $this->createStub(TransactionPortInterface::class);
+        $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
+            $this->inTransaction = true;
+            try {
+                return $operation();
+            } finally {
+                $this->inTransaction = false;
+            }
+        });
+        $this->handler = new RecordPlayHandler($this->repository, $this->plays, $writes, $transaction);
+        [$this->member, $this->song] = [Uuid::v4(), Uuid::v4()];
     }
 
-    public function testCreatesNewActivityWhenNoExistingSongActivity(): void
+    public function testAFirstPlayIsStoredWithItsCountAlbumAndArtist(): void
     {
-        $userId = Uuid::v4();
-        $songId = Uuid::v4();
+        [$album, $artist] = [Uuid::v4(), Uuid::v4()];
+        $this->locks([]);
+        $this->plays->expects($this->once())->method('insertUnlessStored')->willReturnArgument(0);
+        $this->repository->expects($this->never())->method('save');
 
-        $this->repository->expects($this->once())
-            ->method('findForSong')
-            ->with($userId, $songId)
-            ->willReturn(null);
-        $this->repository->expects($this->once())
-            ->method('save')
-            ->with($this->callback(static fn (MediaActivity $a): bool => $a->getActivityType() === 'play' && $a->getPlayCount() === 1));
+        $activity = ($this->handler)(new RecordPlayCommand($this->member, $this->song, $album, $artist, platform: 'mobile', player: 'app'));
 
-        $activity = ($this->handler)(new RecordPlayCommand(
-            userId: $userId,
-            songId: $songId,
-            platform: 'mobile',
-            player: 'app',
-        ));
-
-        $this->assertSame('play', $activity->getActivityType());
-        $this->assertTrue($activity->getUserId()->equals($userId));
-        $this->assertTrue($activity->getSongId()->equals($songId));
-        $this->assertSame(1, $activity->getPlayCount());
-        $this->assertSame('mobile', $activity->getLastPlatform());
-        $this->assertSame('app', $activity->getLastPlayer());
-        $this->assertNotNull($activity->getLastPlayedAt());
+        self::assertSame(['play', 1, 'mobile', 'app'], [$activity->getActivityType(), $activity->getPlayCount(), $activity->getLastPlatform(), $activity->getLastPlayer()]);
+        self::assertTrue($activity->getUserId()->equals($this->member));
+        self::assertTrue($activity->getSongId()?->equals($this->song));
+        self::assertTrue($activity->getAlbumId()?->equals($album));
+        self::assertTrue($activity->getArtistId()?->equals($artist));
+        self::assertNotNull($activity->getLastPlayedAt());
     }
 
-    public function testIncrementsPlayCountOnExistingSongActivity(): void
+    public function testALaterPlayRaisesTheCountOfTheLockedRow(): void
     {
-        $userId = Uuid::v4();
-        $songId = Uuid::v4();
-        $existing = MediaActivity::create(userId: $userId, activityType: 'play', songId: $songId);
-        $existing->recordPlay('web', 'browser');
+        $existing = $this->played('web', 'browser');
+        $this->locks([$existing]);
+        $this->repository->expects($this->once())->method('save')->with($existing);
+        $this->plays->expects($this->never())->method('insertUnlessStored');
 
-        $this->assertSame(1, $existing->getPlayCount());
+        $activity = ($this->handler)(new RecordPlayCommand($this->member, $this->song, platform: 'desktop', player: 'vlc'));
 
-        $this->repository->expects($this->once())
-            ->method('findForSong')
-            ->with($userId, $songId)
-            ->willReturn($existing);
+        self::assertSame($existing, $activity);
+        self::assertSame([2, 'desktop', 'vlc'], [$activity->getPlayCount(), $activity->getLastPlatform(), $activity->getLastPlayer()]);
+    }
+
+    /** An app reports a play from before the last one once it is online again. */
+    public function testAnEarlierPlayCountsAndLeavesTheLastPlay(): void
+    {
+        $existing = $this->played('ios', 'phone');
+        $lastPlayedAt = $existing->getLastPlayedAt();
+        $this->locks([$existing]);
         $this->repository->expects($this->once())->method('save')->with($existing);
 
-        $result = ($this->handler)(new RecordPlayCommand(
-            userId: $userId,
-            songId: $songId,
-            platform: 'desktop',
-            player: 'vlc',
-        ));
+        ($this->handler)(new RecordPlayCommand($this->member, $this->song, platform: 'web', player: 'browser', playedAt: new DateTimeImmutable('-1 hour')));
 
-        $this->assertSame($existing, $result);
-        $this->assertSame(2, $result->getPlayCount());
-        $this->assertSame('desktop', $result->getLastPlatform());
-        $this->assertSame('vlc', $result->getLastPlayer());
+        self::assertSame([2, $lastPlayedAt, 'ios', 'phone'], [$existing->getPlayCount(), $existing->getLastPlayedAt(), $existing->getLastPlatform(), $existing->getLastPlayer()]);
     }
 
-    public function testRoutesToFindForMovieWhenOnlyMovieIdProvided(): void
+    public function testAFirstPlayThatFindsAnotherSessionsRowRaisesThatOne(): void
     {
-        $userId = Uuid::v4();
-        $movieId = Uuid::v4();
+        $stored = $this->played('web', 'browser');
+        $this->locks([], [$stored]);
+        $this->plays->expects($this->once())->method('insertUnlessStored')->willReturn(null);
+        $this->repository->expects($this->once())->method('save')->with($stored);
 
-        $this->repository->expects($this->once())
-            ->method('findForMovie')
-            ->with($userId, $movieId)
-            ->willReturn(null);
-        $this->repository->expects($this->never())->method('findForSong');
-        $this->repository->expects($this->once())->method('save');
-
-        $activity = ($this->handler)(new RecordPlayCommand(
-            userId: $userId,
-            movieId: $movieId,
-            platform: 'tv',
-            player: 'kodi',
-        ));
-
-        $this->assertSame('play', $activity->getActivityType());
-        $this->assertNull($activity->getSongId());
-        $this->assertTrue($activity->getMovieId()->equals($movieId));
-        $this->assertSame(1, $activity->getPlayCount());
-        $this->assertSame('tv', $activity->getLastPlatform());
+        self::assertSame(2, ($this->handler)(new RecordPlayCommand($this->member, $this->song))->getPlayCount());
     }
 
-    public function testRoutesToFindForSongWhenBothSongAndMovieProvided(): void
+    public function testAPlayGivesUpWhenTheRowKeepsAppearingAndVanishing(): void
     {
-        $userId = Uuid::v4();
-        $songId = Uuid::v4();
-        $movieId = Uuid::v4();
+        $this->locks([], [], []);
+        $this->plays->expects($this->exactly(3))->method('insertUnlessStored')->willReturn(null);
+        $this->repository->expects($this->never())->method('save');
 
-        $this->repository->expects($this->once())
-            ->method('findForSong')
-            ->with($userId, $songId)
-            ->willReturn(null);
+        $this->expectException(\RuntimeException::class);
+
+        ($this->handler)(new RecordPlayCommand($this->member, $this->song));
+    }
+
+    public function testAPlayOfASongInAMovieIsTheSongsPlay(): void
+    {
+        $movie = Uuid::v4();
+        $this->locks([]);
         $this->repository->expects($this->never())->method('findForMovie');
-        $this->repository->expects($this->once())->method('save');
+        $this->plays->expects($this->once())->method('insertUnlessStored')->willReturnArgument(0);
 
-        $activity = ($this->handler)(new RecordPlayCommand(
-            userId: $userId,
-            songId: $songId,
-            movieId: $movieId,
-        ));
+        $activity = ($this->handler)(new RecordPlayCommand($this->member, $this->song, movieId: $movie));
 
-        $this->assertTrue($activity->getSongId()->equals($songId));
-        $this->assertTrue($activity->getMovieId()->equals($movieId));
-        $this->assertSame(1, $activity->getPlayCount());
+        self::assertTrue($activity->getSongId()?->equals($this->song));
+        self::assertTrue($activity->getMovieId()?->equals($movie));
     }
 
-    public function testRecordsMoviePlayOnExistingMovieActivity(): void
+    public function testAFirstPlayOfAMovieIsStored(): void
     {
-        $userId = Uuid::v4();
-        $movieId = Uuid::v4();
-        $existing = MediaActivity::create(userId: $userId, activityType: 'play', movieId: $movieId);
+        $movie = Uuid::v4();
+        $this->repository->expects($this->once())->method('findForMovie')->with($this->member, $movie)->willReturn(null);
+        $this->plays->expects($this->never())->method('lock');
+        $this->repository->expects($this->once())->method('save');
 
-        $this->repository->expects($this->once())
-            ->method('findForMovie')
-            ->with($userId, $movieId)
-            ->willReturn($existing);
+        $activity = ($this->handler)(new RecordPlayCommand($this->member, movieId: $movie, platform: 'tv', player: 'kodi'));
+
+        self::assertSame(['play', 1, 'tv'], [$activity->getActivityType(), $activity->getPlayCount(), $activity->getLastPlatform()]);
+        self::assertNull($activity->getSongId());
+        self::assertTrue($activity->getMovieId()?->equals($movie));
+    }
+
+    public function testALaterPlayOfAMovieRaisesItsCount(): void
+    {
+        $movie = Uuid::v4();
+        $existing = MediaActivity::create($this->member, 'play', movieId: $movie);
+        $this->plays->expects($this->never())->method('lock');
+        $this->repository->expects($this->once())->method('findForMovie')->willReturn($existing);
         $this->repository->expects($this->once())->method('save')->with($existing);
 
-        $result = ($this->handler)(new RecordPlayCommand(userId: $userId, movieId: $movieId));
+        $activity = ($this->handler)(new RecordPlayCommand($this->member, movieId: $movie));
 
-        $this->assertSame($existing, $result);
-        $this->assertSame(1, $result->getPlayCount());
-        $this->assertNull($result->getLastPlatform());
-        $this->assertNull($result->getLastPlayer());
+        self::assertSame($existing, $activity);
+        self::assertSame([1, null, null], [$activity->getPlayCount(), $activity->getLastPlatform(), $activity->getLastPlayer()]);
     }
 
-    public function testCreateNewActivityWithoutPlatformOrPlayer(): void
+    public function testAPlayOfNothingIsRefused(): void
     {
-        $userId = Uuid::v4();
-        $songId = Uuid::v4();
+        $this->plays->expects($this->never())->method('lock');
+        $this->repository->expects($this->never())->method('save');
 
-        $this->repository->expects($this->once())
-            ->method('findForSong')
-            ->willReturn(null);
-        $this->repository->expects($this->once())->method('save');
+        $this->expectException(\InvalidArgumentException::class);
 
-        $activity = ($this->handler)(new RecordPlayCommand(userId: $userId, songId: $songId));
-
-        $this->assertSame(1, $activity->getPlayCount());
-        $this->assertNull($activity->getLastPlatform());
-        $this->assertNull($activity->getLastPlayer());
+        ($this->handler)(new RecordPlayCommand($this->member));
     }
 
-    public function testCarriesAlbumAndArtistIdsOntoNewActivity(): void
+    /** @param list<MediaActivity> ...$reads what each locking read of the member's row returns, in order */
+    private function locks(array ...$reads): void
     {
-        $userId = Uuid::v4();
-        $songId = Uuid::v4();
-        $albumId = Uuid::v4();
-        $artistId = Uuid::v4();
+        $this->plays->expects(count($reads) |> $this->exactly(...))
+            ->method('lock')
+            ->with($this->song, [$this->member])
+            ->willReturnCallback(function () use (&$reads): array {
+                self::assertTrue($this->inTransaction, 'A row lock ends with its transaction.');
+                $activities = array_shift($reads) ?? [];
 
-        $this->repository->expects($this->once())->method('findForSong')->willReturn(null);
-        $this->repository->expects($this->once())->method('save');
+                return $activities === [] ? [] : [$this->member->toString() => $activities[0]];
+            });
+    }
 
-        $activity = ($this->handler)(new RecordPlayCommand(
-            userId: $userId,
-            songId: $songId,
-            albumId: $albumId,
-            artistId: $artistId,
-        ));
+    private function played(string $platform, string $player): MediaActivity
+    {
+        $activity = MediaActivity::create($this->member, 'play', $this->song);
+        $activity->recordPlay($platform, $player);
 
-        $this->assertTrue($activity->getSongId()->equals($songId));
-        $this->assertTrue($activity->getAlbumId()->equals($albumId));
-        $this->assertTrue($activity->getArtistId()->equals($artistId));
+        return $activity;
     }
 }

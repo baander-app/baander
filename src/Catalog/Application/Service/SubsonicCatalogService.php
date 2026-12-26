@@ -381,7 +381,9 @@ final readonly class SubsonicCatalogService
      *
      * @param non-empty-list<array{song: PublicId, at: ?DateTimeImmutable}> $plays
      *
-     * @return bool whether one of the songs exists
+     * @return bool whether a play was recorded; false when none of the songs exists
+     *
+     * @throws MemberGoneException when the member's account was deleted meanwhile
      */
     public function scrobble(SubsonicMember $member, array $plays, string $client): bool
     {
@@ -389,14 +391,21 @@ final readonly class SubsonicCatalogService
         foreach ($this->songs->findVisibleByPublicIds(array_column($plays, 'song'), $member->scope) as $song) {
             $songs[$song->getPublicId()->toString()] = $song;
         }
+        $recorded = false;
         foreach ($plays as ['song' => $id, 'at' => $playedAt]) {
             $song = $songs[$id->toString()] ?? null;
-            if ($song !== null) {
+            if ($song === null) {
+                continue;
+            }
+            try {
                 $this->activity->recordSongPlay($member->id, $song->getId(), $song->getAlbumId(), $client, $playedAt);
+                $recorded = true;
+            } catch (NotFoundException) {
+                // Deleted or merged after the lookup; the other plays still count.
             }
         }
 
-        return $songs !== [];
+        return $recorded;
     }
 
     /** @return array<string, mixed> the first lyrics of a song by that title; an empty text when there are none */

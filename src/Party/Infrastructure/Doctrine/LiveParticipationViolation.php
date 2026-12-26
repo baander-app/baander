@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Party\Infrastructure\Doctrine;
 
+use App\Shared\Infrastructure\Doctrine\ConstraintViolation;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Throwable;
 
@@ -19,13 +20,6 @@ final class LiveParticipationViolation
 
     public static function matches(Throwable $error): bool
     {
-        if (!$error instanceof UniqueConstraintViolationException) {
-            return false;
-        }
-        // pdo_pgsql reports the constraint only in the message, on its first line; the DETAIL line
-        // after it holds the row's values.
-        preg_match_all('/\w+/', explode("\n", $error->getMessage(), 2)[0], $words);
-
-        return in_array(self::INDEX, $words[0], true);
+        return $error instanceof UniqueConstraintViolationException && ConstraintViolation::names($error, self::INDEX);
     }
 }
