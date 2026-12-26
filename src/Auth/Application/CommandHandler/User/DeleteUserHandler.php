@@ -12,6 +12,7 @@ use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
@@ -37,9 +38,15 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * web server closes the user's open connections; closing them earlier would let a reconnect pass
  * on a token the commit has not yet removed. The install's only enabled super admin is not
  * deleted.
+ *
+ * The DELETE cascades into tables that no participant locks, so it can deadlock with a write of the
+ * member's own that holds one of their rows and then checks its foreign key to the user. The
+ * participants only write rows, which the rollback takes back, so the transaction runs again.
  */
 final readonly class DeleteUserHandler
 {
+    private const int ATTEMPTS = 3;
+
     /** @param iterable<AccountDepartureParticipantInterface> $departureParticipants */
     public function __construct(
         private UserLookup $userLookup,
@@ -57,28 +64,46 @@ final readonly class DeleteUserHandler
      * @throws UserNotFoundException when no user has the email address or public ID
      * @throws LastSuperAdminException when the user is the only enabled super admin
      * @throws LiveConnectionsNotClosedException when the deletion committed but the web server did not close the connections
+     * @throws TransactionDeadlockException when every attempt deadlocked with another writer
      */
     #[AsMessageHandler]
     public function __invoke(DeleteUserCommand $command): void
     {
         $user = $this->userLookup->byIdentifier($command->identifier);
 
-        $this->transaction->run(function () use ($user): void {
-            $this->superAdminContinuity->assertAnotherRemains($user);
-            // The user's row is locked before the participants lock theirs, the order every account
-            // departure keeps; left to the DELETE, it would be locked after the party's row.
-            if ($this->userRepository->lockCredentialEpoch($user->getId()) === null) {
-                // Another deletion committed while this one waited.
-                return;
-            }
-
-            foreach ($this->departureParticipants as $participant) {
-                $participant->depart($user->getId(), AccountDepartureReason::AccountDeleted);
-            }
-            $this->userRepository->delete($user->getId());
-        });
-
+        $this->delete($user);
         $this->closeLiveConnections($user, $command->identifier);
+    }
+
+    private function delete(User $user): void
+    {
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                $this->transaction->run(fn () => $this->deleteWithinTransaction($user));
+
+                return;
+            } catch (TransactionDeadlockException $deadlock) {
+                if ($attempt === self::ATTEMPTS) {
+                    throw $deadlock;
+                }
+            }
+        }
+    }
+
+    private function deleteWithinTransaction(User $user): void
+    {
+        $this->superAdminContinuity->assertAnotherRemains($user);
+        // The user's row is locked before the participants lock theirs, the order every account
+        // departure keeps; left to the DELETE, it would be locked after the party's row.
+        if ($this->userRepository->lockCredentialEpoch($user->getId()) === null) {
+            // Another deletion committed while this one waited.
+            return;
+        }
+
+        foreach ($this->departureParticipants as $participant) {
+            $participant->depart($user->getId(), AccountDepartureReason::AccountDeleted);
+        }
+        $this->userRepository->delete($user->getId());
     }
 
     private function closeLiveConnections(User $user, string $identifier): void

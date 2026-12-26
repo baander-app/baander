@@ -19,6 +19,7 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\AccountDepartureParticipantInterface;
 use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
@@ -41,6 +42,7 @@ final class UserAdministrationHandlersTest extends TestCase
     private bool $inTransaction = false;
     private ?\Throwable $liveConnectionsFailure = null;
     private ?\Throwable $departureFailure = null;
+    private int $deadlocks = 0;
     private bool $deletedBeforeTheLock = false;
     /** @var list<string> */
     private array $warnings = [];
@@ -180,6 +182,33 @@ final class UserAdministrationHandlersTest extends TestCase
         self::assertSame(['begin', '+lock user', 'rollback'], $this->log, 'Nothing is deleted, and no connection is closed.');
     }
 
+    public function testADeadlockedDeletionRunsAgainAndClosesTheConnectionsOnce(): void
+    {
+        $this->deadlocks = 2;
+
+        $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
+
+        $rolledBack = ['begin', '+lock user', '+depart account deleted', 'rollback'];
+        self::assertSame(
+            [...$rolledBack, ...$rolledBack, 'begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit', 'close live connections'],
+            $this->log,
+        );
+    }
+
+    public function testADeletionThatKeepsDeadlockingFailsWithoutClosingAConnection(): void
+    {
+        $this->deadlocks = 3;
+
+        try {
+            $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
+            self::fail('The third deadlock must fail the deletion.');
+        } catch (TransactionDeadlockException) {
+        }
+
+        self::assertSame(3, array_count_values($this->log)['rollback']);
+        self::assertNotContains('close live connections', $this->log);
+    }
+
     public function testAUserDeletedBeforeTheLockIsGrantedIsNotDeletedAgain(): void
     {
         $this->deletedBeforeTheLock = true;
@@ -311,6 +340,10 @@ final class UserAdministrationHandlersTest extends TestCase
             $this->record('save');
         });
         $users->method('delete')->willReturnCallback(function (Uuid $id): void {
+            if ($this->deadlocks > 0) {
+                --$this->deadlocks;
+                throw new TransactionDeadlockException(new \RuntimeException('deadlock detected'));
+            }
             $this->record('delete ' . $id->toString());
         });
         $users->method('lockCredentialEpoch')->willReturnCallback(function (Uuid $id): ?int {

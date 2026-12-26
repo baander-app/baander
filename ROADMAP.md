@@ -644,11 +644,7 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   statement, so whether it locks a love before a play depends on the order of the
   referential-action triggers. `ArtistMergeRaceTest` covers a love of the merge's target;
   no race test sets a love of the artist that a merge or deletion removes.
-  `LoveSetRaceTest` covers that case for albums, which takes the same lock. Two playback
-  writers lock neither the account nor the session: a device's rename writes `devices`
-  and then `playback_destinations`, and the end of a companion's association writes
-  `companion_associations` and then `receiver_playback_grants`. Where the cascade of an
-  account deletion reaches the second table first, it can deadlock with them.
+  `LoveSetRaceTest` covers that case for albums, which takes the same lock.
 - **Recommendations of a merged artist.** Recommendations have no foreign key to artists.
   A member's own `POST /api/recommendations` that commits after an artist merge moved the
   source's rows keeps naming the deleted artist. The list leaves such a row out, and it
