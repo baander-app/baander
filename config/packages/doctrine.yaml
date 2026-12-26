@@ -47,6 +47,7 @@ doctrine:
                 alias: App
         dql:
             string_functions:
+                jsonb_exists: App\Shared\Infrastructure\Doctrine\DQL\JsonbExists
                 pgroonga_match: App\Shared\Infrastructure\Doctrine\DQL\PgroongaMatch
                 trigram_similarity: App\Shared\Infrastructure\Doctrine\DQL\TrigramSimilarity
 

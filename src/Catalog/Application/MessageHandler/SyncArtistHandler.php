@@ -9,7 +9,6 @@ use App\Catalog\Application\Port\ArtistMergePortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\PersonArtistLinkPortInterface;
 use App\Catalog\Application\Port\QueuedArtistSyncsInterface;
-use App\Catalog\Application\Query\MusicBrainzMatch\MatchField;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchFieldRow;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchComparisonBuilder;
 use App\Catalog\Application\Service\ArtistSyncQueue;
@@ -59,12 +58,6 @@ final readonly class SyncArtistHandler
     /** The pause before a fill that met an outage is queued again, by the outages it met in a row before. */
     private const array OUTAGE_PAUSES_MS = [300_000, 900_000, 3_600_000];
 
-    /** The fields an artist sync fills. */
-    private const array DETAILS = [
-        MatchField::SortName, MatchField::Type, MatchField::Country,
-        MatchField::Disambiguation, MatchField::LifeSpanBegin, MatchField::LifeSpanEnd,
-    ];
-
     public function __construct(
         private ArtistPortInterface $artists,
         private ArtistMergePortInterface $merges,
@@ -88,7 +81,7 @@ final readonly class SyncArtistHandler
             : $this->sync($message);
         // A sync queued again keeps the artist marked; an exception keeps it too, for the retry.
         if (!$queuedAgain) {
-            $this->marks->clearQueued($message->artistId);
+            $this->marks->clearQueued($message->artistId, $message->runId);
         }
     }
 
@@ -101,7 +94,7 @@ final readonly class SyncArtistHandler
         if ($artist === null || $musicbrainzId === null || $this->marks->isAnswered($artistId, $musicbrainzId)) {
             return false;
         }
-        if (!self::missesDetails($artist) && !$this->personLinks?->needsReconciliation($artistId, $musicbrainzId, $artist->getType())) {
+        if (!$artist->missesSyncedDetail() && !$this->personLinks?->needsReconciliation($artistId, $musicbrainzId, $artist->getType())) {
             return false;
         }
 
@@ -151,7 +144,7 @@ final readonly class SyncArtistHandler
                 return 'reidentified';
             }
             $fills = MatchTicks::automatic($this->comparisons->artist($artist, $answer), ofMatchedAlbum: false)->fields
-                |> (static fn (array $rows): array => array_filter($rows, static fn (MatchFieldRow $row): bool => in_array($row->field, self::DETAILS, true)))
+                |> (static fn (array $rows): array => array_filter($rows, static fn (MatchFieldRow $row): bool => in_array($row->field->value, Artist::SYNCED_DETAILS, true)))
                 |> array_values(...);
             if ($fills !== []) {
                 $this->writer->write($artist, $fills);
@@ -251,21 +244,6 @@ final readonly class SyncArtistHandler
         ]);
 
         return false;
-    }
-
-    /** Whether one of the details an artist sync fills is empty and unlocked. */
-    private static function missesDetails(Artist $artist): bool
-    {
-        $values = [
-            MatchField::SortName->value => $artist->getSortName(),
-            MatchField::Type->value => $artist->getType(),
-            MatchField::Country->value => $artist->getCountry(),
-            MatchField::Disambiguation->value => $artist->getDisambiguation(),
-            MatchField::LifeSpanBegin->value => $artist->getLifeSpanBegin(),
-            MatchField::LifeSpanEnd->value => $artist->getLifeSpanEnd(),
-        ];
-
-        return array_any($values, static fn (mixed $value, string $field): bool => $value === null && !$artist->isFieldLocked($field));
     }
 
     private static function sameId(string $answered, string $stored): bool

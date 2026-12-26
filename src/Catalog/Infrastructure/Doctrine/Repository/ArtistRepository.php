@@ -277,13 +277,16 @@ final class ArtistRepository implements ArtistRepositoryInterface
 
     public function identifiedWithMissingDetailsAfter(?Uuid $after, int $limit): array
     {
+        $missing = array_map(
+            static fn (string $field): string => "(artist.{$field} IS NULL AND jsonb_exists(artist.lockedFields, '{$field}') = false)",
+            Artist::SYNCED_DETAILS,
+        );
         $query = $this->entityManager->createQueryBuilder()
             ->select('artist.id AS id', 'artist.mbid AS mbid')
             ->from(ArtistEntity::class, 'artist')
             ->where('artist.mbid IS NOT NULL')
             ->andWhere(
-                'artist.sortName IS NULL OR artist.type IS NULL OR artist.country IS NULL'
-                . ' OR artist.disambiguation IS NULL OR artist.lifeSpanBegin IS NULL OR artist.lifeSpanEnd IS NULL'
+                implode(' OR ', $missing)
                 . " OR (LOWER(artist.type) = 'person' AND NOT EXISTS (SELECT 1 FROM "
                 . PersonArtistLinkEntity::class
                 . ' personLink WHERE IDENTITY(personLink.artist) = artist.id'

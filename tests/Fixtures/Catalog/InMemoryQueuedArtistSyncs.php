@@ -21,8 +21,14 @@ final class InMemoryQueuedArtistSyncs implements QueuedArtistSyncsInterface, Que
     /** The latest due time reserved, in milliseconds on the store's clock; null when none is pending. */
     public ?int $latestDueMs = null;
 
+    /** The latest due time a sync paused past that one reserved; null when none is pending. */
+    public ?int $latestPausedDueMs = null;
+
     /** @var array<string, int> artist ID => TTL */
     public array $queued = [];
+
+    /** @var array<string, string> artist ID => the run that queued it; none for a match or an import */
+    public array $queuedByRun = [];
 
     /** @var array<string, int> "artist ID:MusicBrainz ID" => TTL */
     public array $answered = [];
@@ -33,29 +39,38 @@ final class InMemoryQueuedArtistSyncs implements QueuedArtistSyncsInterface, Que
     /** @var array<string, array{string, int}> job ID => [run ID, TTL] */
     public array $jobRuns = [];
 
-    public function reserve(Uuid $artistId, string $musicbrainzId, int $spacingMs, int $graceSeconds): ?int
+    public function reserve(Uuid $artistId, string $musicbrainzId, ?Uuid $runId, int $spacingMs, int $graceSeconds): ?int
     {
-        if (isset($this->queued[$artistId->toString()]) || $this->isAnswered($artistId, $musicbrainzId)) {
+        $queued = isset($this->queued[$artistId->toString()])
+            && !isset($this->cancelledRuns[$this->queuedByRun[$artistId->toString()] ?? '']);
+        if ($queued || $this->isAnswered($artistId, $musicbrainzId)) {
             return null;
         }
 
-        return $this->reserveAgain($artistId, 0, $spacingMs, $graceSeconds);
+        return $this->reserveAgain($artistId, $runId, 0, $spacingMs, $graceSeconds);
     }
 
-    public function reserveAgain(Uuid $artistId, int $pauseMs, int $spacingMs, int $graceSeconds): int
+    public function reserveAgain(Uuid $artistId, ?Uuid $runId, int $pauseMs, int $spacingMs, int $graceSeconds): int
     {
         $afterLatest = $this->latestDueMs === null ? $this->nowMs : $this->latestDueMs + $spacingMs;
-        $due = max($this->nowMs + $pauseMs, $afterLatest);
-        $this->latestDueMs = $due;
+        $paused = $this->nowMs + $pauseMs;
+        if ($pauseMs > 0 && $paused > $afterLatest) {
+            $due = $this->latestPausedDueMs = max($paused, ($this->latestPausedDueMs ?? 0) + $spacingMs);
+        } else {
+            $due = $this->latestDueMs = max($paused, $afterLatest);
+        }
         $delay = $due - $this->nowMs;
         $this->queued[$artistId->toString()] = (int) ceil($delay / 1000) + $graceSeconds;
+        $this->queuedByRun[$artistId->toString()] = $runId?->toString() ?? '';
 
         return $delay;
     }
 
-    public function clearQueued(Uuid $artistId): void
+    public function clearQueued(Uuid $artistId, ?Uuid $runId): void
     {
-        unset($this->queued[$artistId->toString()]);
+        if (($this->queuedByRun[$artistId->toString()] ?? '') === ($runId?->toString() ?? '')) {
+            unset($this->queued[$artistId->toString()], $this->queuedByRun[$artistId->toString()]);
+        }
     }
 
     public function markAnswered(Uuid $artistId, string $musicbrainzId, int $ttlSeconds): void
@@ -72,6 +87,7 @@ final class InMemoryQueuedArtistSyncs implements QueuedArtistSyncsInterface, Que
     {
         $this->cancelledRuns[$runId->toString()] = $ttlSeconds;
         $this->latestDueMs = null;
+        $this->latestPausedDueMs = null;
     }
 
     public function isRunCancelled(Uuid $runId): bool

@@ -49,14 +49,14 @@ final readonly class ArtistSyncQueue
      */
     public function queue(Uuid $artistId, string $musicbrainzId, ?Uuid $runId = null): ?int
     {
-        $delayMs = $this->marks->reserve($artistId, $musicbrainzId, self::SPACING_MS, self::MARK_GRACE_SECONDS);
+        $delayMs = $this->marks->reserve($artistId, $musicbrainzId, $runId, self::SPACING_MS, self::MARK_GRACE_SECONDS);
         if ($delayMs === null) {
             return null;
         }
         try {
             $this->bus->dispatch(new SyncArtistMessage($artistId, $runId), [new DelayStamp($delayMs)]);
         } catch (\Throwable $refused) {
-            $this->marks->clearQueued($artistId);
+            $this->marks->clearQueued($artistId, $runId);
             throw $refused;
         }
 
@@ -64,15 +64,22 @@ final readonly class ArtistSyncQueue
     }
 
     /**
-     * Queues a sync that met a MusicBrainz outage again, no sooner than the pause and at the shared
-     * pace, with its run, one more outage counted, and the artist's mark renewed until then.
+     * Queues a sync that met a MusicBrainz outage again, no sooner than the pause, with its run, one
+     * more outage counted, and the artist's mark renewed until then. When the bus refuses the
+     * message, the artist's mark goes, as in queue().
      *
      * @return int milliseconds until the sync is due
      */
     public function queueAfterOutage(SyncArtistMessage $sync, int $pauseMs): int
     {
-        $delayMs = $this->marks->reserveAgain($sync->artistId, $pauseMs, self::SPACING_MS, self::MARK_GRACE_SECONDS);
-        $this->bus->dispatch(new SyncArtistMessage($sync->artistId, $sync->runId, $sync->outages + 1), [new DelayStamp($delayMs)]);
+        $delayMs = $this->marks->reserveAgain($sync->artistId, $sync->runId, $pauseMs, self::SPACING_MS, self::MARK_GRACE_SECONDS);
+        try {
+            $this->bus->dispatch(new SyncArtistMessage($sync->artistId, $sync->runId, $sync->outages + 1), [new DelayStamp($delayMs)]);
+        } catch (\Throwable $refused) {
+            $this->marks->clearQueued($sync->artistId, $sync->runId);
+
+            throw $refused;
+        }
 
         return $delayMs;
     }

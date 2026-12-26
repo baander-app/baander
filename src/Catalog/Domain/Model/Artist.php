@@ -18,6 +18,11 @@ final class Artist
         'lifeSpanEnd', 'disambiguation', 'sortName', 'biography',
     ];
 
+    /** The fields an artist sync fills from MusicBrainz, each under the name it is locked by. */
+    public const array SYNCED_DETAILS = [
+        'sortName', 'type', 'country', 'disambiguation', 'lifeSpanBegin', 'lifeSpanEnd',
+    ];
+
     private function __construct(
         private ArtistState $state,
     ) {
@@ -157,6 +162,14 @@ final class Artist
     public function isFieldLocked(string $field): bool
     {
         return in_array($field, $this->state->lockedFields, true);
+    }
+
+    /** Whether one of the details an artist sync fills is empty and unlocked. */
+    public function missesSyncedDetail(): bool
+    {
+        $values = get_object_vars($this->state);
+
+        return array_any(self::SYNCED_DETAILS, fn(string $field): bool => $values[$field] === null && !$this->isFieldLocked($field));
     }
 
     public function getId(): Uuid

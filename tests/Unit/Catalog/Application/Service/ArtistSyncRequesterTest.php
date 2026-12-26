@@ -132,6 +132,24 @@ final class ArtistSyncRequesterTest extends TestCase
         self::assertSame([0, 2_000, 4_000, 6_000], $this->delays());
     }
 
+    public function testAFillTheBusRefusesAfterAnOutageLeavesTheArtistFreeForTheNextProducer(): void
+    {
+        $artist = self::artist(self::HEADHUNTERZ_ID);
+        $queue = new ArtistSyncQueue($this->marks, $this->bus());
+        $runId = Uuid::v7();
+        $queue->queue($artist->artistId, $artist->musicbrainzId, $runId);
+        $this->failFromDispatch = 2;
+
+        try {
+            $queue->queueAfterOutage(new SyncArtistMessage($artist->artistId, $runId), 300_000);
+            self::fail('The refusal reaches the handler, whose message is retried.');
+        } catch (\RuntimeException $refused) {
+            self::assertSame('The transport cannot be reached.', $refused->getMessage());
+        }
+
+        self::assertSame([], $this->marks->queued);
+    }
+
     private static function artist(string $musicbrainzId): IdentifiedArtist
     {
         return new IdentifiedArtist(Uuid::v7(), $musicbrainzId);

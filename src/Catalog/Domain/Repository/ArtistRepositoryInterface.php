@@ -71,8 +71,9 @@ interface ArtistRepositoryInterface extends Searchable
     public function count(): int;
 
     /**
-     * A keyset page of the artists that hold a MusicBrainz ID and miss one of the details an artist
-     * sync fills: sort name, type, country, disambiguation, or either end of the life span.
+     * A keyset page of the artists that hold a MusicBrainz ID and miss, in an unlocked field, one of
+     * the details an artist sync fills (Artist::SYNCED_DETAILS), or are a person without a link to
+     * the person's record.
      *
      * @return array<string, string> the MusicBrainz ID of each, by artist ID, at most $limit in ascending ID
      *                               order after $after; empty once the walk is complete

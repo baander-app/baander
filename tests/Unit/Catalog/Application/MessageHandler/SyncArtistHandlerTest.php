@@ -167,7 +167,7 @@ final class SyncArtistHandlerTest extends TestCase
         $artist = $this->store(Artist::create('Post Malone', mbid: self::POST_MALONE_ID));
         $this->musicBrainz->artists[self::POST_MALONE_ID] = new MusicBrainzUnavailable('HTTP 503');
         $runId = Uuid::v7();
-        $this->marks->queued[$artist->getId()->toString()] = 60;
+        $this->marks->reserve($artist->getId(), self::POST_MALONE_ID, $runId, ArtistSyncQueue::SPACING_MS, 60);
 
         $message = new SyncArtistMessage($artist->getId(), $runId);
         foreach ([5, 15, 60] as $outage => $minutes) {
@@ -180,7 +180,7 @@ final class SyncArtistHandlerTest extends TestCase
             self::assertEquals(new SyncArtistMessage($artist->getId(), $runId, $outage + 1), $message, 'The fill keeps its run and counts its outages.');
             self::assertSame($minutes * self::MINUTE_MS, $queuedAgain->last(DelayStamp::class)?->getDelay());
             self::assertArrayHasKey($artist->getId()->toString(), $this->marks->queued, 'The artist stays queued.');
-            $this->marks->latestDueMs = null;
+            $this->marks->latestPausedDueMs = null;
         }
 
         $this->sent = [];
@@ -342,8 +342,8 @@ final class SyncArtistHandlerTest extends TestCase
     {
         $artist = $this->store(Artist::create('Post Malone', mbid: self::POST_MALONE_ID));
         $runId = Uuid::v7();
+        $this->marks->reserve($artist->getId(), self::POST_MALONE_ID, $runId, ArtistSyncQueue::SPACING_MS, 60);
         $this->marks->markRunCancelled($runId, 60);
-        $this->marks->queued[$artist->getId()->toString()] = 60;
 
         $this->handler()(new SyncArtistMessage($artist->getId(), $runId));
 

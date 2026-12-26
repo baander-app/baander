@@ -17,7 +17,10 @@ use App\Shared\Infrastructure\Redis\RedisClientFactory;
  * The shared due time is one key holding the latest due time reserved, in milliseconds on the
  * Redis clock. A reservation reads and moves it in one script together with the artist's mark, so
  * two producers never reserve the same step and never queue the same artist twice. It expires one
- * step after that due time, so a queue with nothing pending starts again at once.
+ * step after that due time, so a queue with nothing pending starts again at once. Syncs that pause
+ * for longer than the queue is keep a second such key, which spaces them from one another.
+ *
+ * An artist's mark holds the run that queued it, and is empty for a match or an import.
  *
  * It is also the job monitor's way to cancel the syncs of a finished admin sync: the job has
  * queued work while its run is recorded, and cancelling it records the run cancelled for as long
@@ -26,21 +29,37 @@ use App\Shared\Infrastructure\Redis\RedisClientFactory;
 final readonly class RedisQueuedArtistSyncs implements QueuedArtistSyncsInterface, QueuedJobWorkInterface
 {
     /**
-     * KEYS: the shared due time, the artist's mark, and for a first reservation the answer mark.
-     * ARGV: the spacing and the least delay in milliseconds, the mark's grace in seconds, and
-     * whether an existing mark or an answer mark refuses the reservation.
+     * KEYS: the shared due time, the artist's mark, the answer mark and the paused syncs' due time.
+     * ARGV: the spacing and the pause in milliseconds, the mark's grace in seconds, whether an
+     * existing mark or an answer mark refuses the reservation, the run, and the prefix of the
+     * cancelled runs' keys.
      */
     private const string RESERVE = <<<'LUA'
-        if ARGV[4] == '1' and (redis.call('EXISTS', KEYS[2]) == 1 or redis.call('EXISTS', KEYS[3]) == 1) then
-            return -1
+        if ARGV[4] == '1' then
+            local run = redis.call('GET', KEYS[2])
+            if redis.call('EXISTS', KEYS[3]) == 1 or (run and (run == '' or redis.call('EXISTS', ARGV[6] .. run) == 0)) then
+                return -1
+            end
         end
         local clock = redis.call('TIME')
         local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-        local latest = tonumber(redis.call('GET', KEYS[1])) or 0
-        local due = math.max(now + tonumber(ARGV[2]), latest + tonumber(ARGV[1]))
-        redis.call('SET', KEYS[1], string.format('%.0f', due), 'PX', string.format('%.0f', math.max(1, due - now + tonumber(ARGV[1]))))
-        redis.call('SET', KEYS[2], '1', 'PX', string.format('%.0f', due - now + tonumber(ARGV[3]) * 1000))
+        local spacing, pause = tonumber(ARGV[1]), tonumber(ARGV[2])
+        local pace, latest = KEYS[1], tonumber(redis.call('GET', KEYS[1])) or 0
+        if pause > 0 and now + pause > latest + spacing then
+            pace, latest = KEYS[4], tonumber(redis.call('GET', KEYS[4])) or 0
+        end
+        local due = math.max(now + pause, latest + spacing)
+        redis.call('SET', pace, string.format('%.0f', due), 'PX', string.format('%.0f', math.max(1, due - now + spacing)))
+        redis.call('SET', KEYS[2], ARGV[5], 'PX', string.format('%.0f', due - now + tonumber(ARGV[3]) * 1000))
         return due - now
+        LUA;
+
+    /** KEYS: the artist's mark. ARGV: the run whose mark it has to be. */
+    private const string CLEAR = <<<'LUA'
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+            return redis.call('DEL', KEYS[1])
+        end
+        return 0
         LUA;
 
     public function __construct(
@@ -49,22 +68,22 @@ final readonly class RedisQueuedArtistSyncs implements QueuedArtistSyncsInterfac
     ) {
     }
 
-    public function reserve(Uuid $artistId, string $musicbrainzId, int $spacingMs, int $graceSeconds): ?int
+    public function reserve(Uuid $artistId, string $musicbrainzId, ?Uuid $runId, int $spacingMs, int $graceSeconds): ?int
     {
-        $delay = $this->run($artistId, $this->answerKey($artistId, $musicbrainzId), $spacingMs, 0, $graceSeconds, refusable: true);
+        $delay = $this->run($artistId, $runId, $this->answerKey($artistId, $musicbrainzId), $spacingMs, 0, $graceSeconds, refusable: true);
 
         return $delay < 0 ? null : $delay;
     }
 
-    public function reserveAgain(Uuid $artistId, int $pauseMs, int $spacingMs, int $graceSeconds): int
+    public function reserveAgain(Uuid $artistId, ?Uuid $runId, int $pauseMs, int $spacingMs, int $graceSeconds): int
     {
-        return $this->run($artistId, $this->answerKey($artistId, ''), $spacingMs, max(0, $pauseMs), $graceSeconds, refusable: false);
+        return $this->run($artistId, $runId, $this->answerKey($artistId, ''), $spacingMs, max(0, $pauseMs), $graceSeconds, refusable: false);
     }
 
-    public function clearQueued(Uuid $artistId): void
+    public function clearQueued(Uuid $artistId, ?Uuid $runId): void
     {
-        $key = $this->key('queued', $artistId);
-        $this->redis->borrow(static fn (\Redis $redis): mixed => $redis->del($key));
+        $arguments = [$this->key('queued', $artistId), $runId?->toString() ?? ''];
+        $this->redis->borrow(static fn (\Redis $redis): mixed => $redis->eval(self::CLEAR, $arguments, 1));
     }
 
     public function markAnswered(Uuid $artistId, string $musicbrainzId, int $ttlSeconds): void
@@ -118,30 +137,33 @@ final readonly class RedisQueuedArtistSyncs implements QueuedArtistSyncsInterfac
         return true;
     }
 
-    /** Records the run cancelled and sets the shared due time back to now. */
+    /** Records the run cancelled and sets the shared due times back to now. */
     private function cancel(string $runId, int $ttlSeconds): void
     {
         $cancelled = $this->key('cancelled_run', $runId);
-        $pace = $this->paceKey();
-        $this->redis->borrow(static function (\Redis $redis) use ($cancelled, $pace, $ttlSeconds): void {
+        $paces = [$this->paceKey(), $this->pausedPaceKey()];
+        $this->redis->borrow(static function (\Redis $redis) use ($cancelled, $paces, $ttlSeconds): void {
             $redis->setex($cancelled, $ttlSeconds, '1');
-            $redis->del($pace);
+            $redis->del($paces);
         });
     }
 
-    private function run(Uuid $artistId, string $answerKey, int $spacingMs, int $leastDelayMs, int $graceSeconds, bool $refusable): int
+    private function run(Uuid $artistId, ?Uuid $runId, string $answerKey, int $spacingMs, int $pauseMs, int $graceSeconds, bool $refusable): int
     {
         $arguments = [
             $this->paceKey(),
             $this->key('queued', $artistId),
             $answerKey,
+            $this->pausedPaceKey(),
             (string) max(0, $spacingMs),
-            (string) $leastDelayMs,
+            (string) $pauseMs,
             (string) max(1, $graceSeconds),
             $refusable ? '1' : '0',
+            $runId?->toString() ?? '',
+            $this->key('cancelled_run', ''),
         ];
 
-        return $this->redis->borrow(static fn (\Redis $redis): int => (int) $redis->eval(self::RESERVE, $arguments, 3));
+        return $this->redis->borrow(static fn (\Redis $redis): int => (int) $redis->eval(self::RESERVE, $arguments, 4));
     }
 
     private function answerKey(Uuid $artistId, string $musicbrainzId): string
@@ -153,6 +175,11 @@ final readonly class RedisQueuedArtistSyncs implements QueuedArtistSyncsInterfac
     private function paceKey(): string
     {
         return $this->keyPrefix . ':pace';
+    }
+
+    private function pausedPaceKey(): string
+    {
+        return $this->keyPrefix . ':paused_pace';
     }
 
     private function key(string $kind, Uuid|string $id): string

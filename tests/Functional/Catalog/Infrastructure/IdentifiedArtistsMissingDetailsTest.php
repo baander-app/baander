@@ -52,6 +52,23 @@ final class IdentifiedArtistsMissingDetailsTest extends TestCase
         self::assertArrayNotHasKey($withoutId->getId()->toString(), $found);
     }
 
+    public function testAnEmptyFieldCountsAsMissingOnlyWhileItIsUnlocked(): void
+    {
+        $locked = self::complete(type: 'Group', country: null, lifeSpanEnd: null);
+        $locked->lockField('country');
+        $locked->lockField('lifeSpanEnd');
+        $locked->lockField('biography');
+        $this->store($locked);
+        $partlyLocked = self::complete(type: 'Group', country: null, lifeSpanEnd: null);
+        $partlyLocked->lockField('country');
+        $this->store($partlyLocked);
+
+        $found = $this->walk(1_000);
+
+        self::assertArrayNotHasKey($locked->getId()->toString(), $found);
+        self::assertSame($partlyLocked->getMbid(), $found[$partlyLocked->getId()->toString()] ?? null);
+    }
+
     public function testThePagesFollowEachOtherInIdOrder(): void
     {
         $stored = array_map(fn (): Artist => $this->store(self::complete(country: null)), range(1, 3));
