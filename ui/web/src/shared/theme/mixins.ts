@@ -8,6 +8,16 @@ export const focusVisibleRing = css`
   }
 `;
 
+/**
+ * For text that names something instead of being content to copy: the root of an item that a click
+ * selects or opens, such as a card or a row, and a heading that is no heading element. A click
+ * then puts no text cursor into it.
+ */
+export const noTextSelection = css`
+  -webkit-user-select: none;
+  user-select: none;
+`;
+
 export const interactiveTransition = (
   properties: string[] = ['color', 'background-color', 'border-color', 'opacity', 'box-shadow', 'transform']
 ) => css`

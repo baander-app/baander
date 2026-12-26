@@ -9,7 +9,7 @@ export { ThemeProvider } from './ThemeProvider';
 export { GlobalStyles } from './GlobalStyles';
 
 export {
-  focusVisibleRing, interactiveTransition,
+  focusVisibleRing, noTextSelection, interactiveTransition,
   disabledStyle, ariaInvalidRing, textRole,
 } from './mixins';
 export type { TextRole } from './mixins';

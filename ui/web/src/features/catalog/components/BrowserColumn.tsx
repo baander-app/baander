@@ -3,7 +3,7 @@ import { useRef, useEffect, useCallback } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { Music } from 'lucide-react'
-import { textRole } from '@/shared/theme'
+import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText, ContentTextList } from '@/shared/typography'
 
 export interface BrowserItem {
@@ -28,6 +28,7 @@ const ColumnContainer = styled.div<{ $className?: string }>`
 `
 
 const ColumnHeader = styled.div`
+  ${noTextSelection}
   display: flex;
   height: 2rem;
   flex-shrink: 0;

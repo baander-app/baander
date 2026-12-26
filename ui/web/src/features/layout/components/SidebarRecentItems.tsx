@@ -1,6 +1,6 @@
 import styled from 'styled-components'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
-import { textRole } from '@/shared/theme'
+import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 export interface RecentItem {
@@ -21,6 +21,7 @@ const SectionWrapper = styled.div`
 `
 
 const SectionHeader = styled.div`
+  ${noTextSelection}
   padding: 0.75rem 1rem 0.25rem;
   ${textRole('label')}
   color: var(--color-muted-foreground);
@@ -34,6 +35,7 @@ const EmptyText = styled.p`
 `
 
 const RecentRow = styled.div`
+  ${noTextSelection}
   display: flex;
   align-items: center;
   gap: 0.5rem;

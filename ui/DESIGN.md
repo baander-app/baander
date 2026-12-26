@@ -411,6 +411,11 @@ Selection is a first-class concept. The selected item is:
 - What the context menu targets
 - Visually distinct (accent-colored left border or background tint, NOT full-row highlight)
 
+### Text selection
+Titles, section headings, cards and rows take no text selection: a click selects or opens the
+item and puts no text cursor into its text. Text that someone may want to copy stays selectable,
+such as details, lyrics, log lines, error messages and IDs.
+
 ### Context menus
 Right-click opens the context menu. In the Qt client the Menu key or Shift+F10 opens it for the focused item. Movie cards and rows also show a More button with the same actions for keyboard and touch.
 

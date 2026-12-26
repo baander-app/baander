@@ -103,6 +103,12 @@ export const GlobalStyles = createGlobalStyle`
     cursor: pointer;
   }
 
+  /* Titles name a page, a section or a card; a click on one puts no text cursor into it. */
+  h1, h2, h3, h4, h5, h6, [role="heading"], [data-slot="card-title"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   button, [role="button"], [role="switch"], [role="slider"],
   [role="checkbox"], [role="radio"], [role="link"], a[href], summary, select,
   [type="button"], [type="submit"], [type="reset"] {

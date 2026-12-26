@@ -1,8 +1,9 @@
 import styled, { css } from 'styled-components'
-import { interactiveTransition, textRole } from '@/shared/theme'
+import { interactiveTransition, noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const Row = styled.tr`
+  ${noTextSelection}
   height: 32px;
   cursor: pointer;
   ${interactiveTransition(['color', 'background-color'])}

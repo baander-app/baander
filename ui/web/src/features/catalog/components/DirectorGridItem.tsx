@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import type { DirectorResource } from '@/shared/api-client/gen/endpoints'
 import { ContentText } from '@/shared/typography'
-import { focusVisibleRing, textRole } from '@/shared/theme'
+import { focusVisibleRing, noTextSelection, textRole } from '@/shared/theme'
 
 const Card = styled(Link)`
+  ${noTextSelection}
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);

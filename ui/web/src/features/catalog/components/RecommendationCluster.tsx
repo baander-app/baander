@@ -4,10 +4,11 @@ import { Music } from 'lucide-react'
 import { useSelectionStore } from '../stores/selection-store'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import type { Recommendation, RecommendationCluster } from '../types/recommendation'
-import { focusVisibleRing, textRole } from '@/shared/theme'
+import { focusVisibleRing, noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const RecCard = styled.div<{ $isSelected: boolean }>`
+  ${noTextSelection}
   flex-shrink: 0;
   width: 120px;
   cursor: pointer;

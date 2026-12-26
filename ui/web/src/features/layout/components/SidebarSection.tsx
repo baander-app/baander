@@ -2,10 +2,11 @@ import styled, { css } from 'styled-components'
 import { NavLink, useSearchParams } from 'react-router-dom'
 import type { SidebarItemData } from '../stores/sidebar-store'
 import { getSidebarIcon } from '../schemas/icons'
-import { textRole } from '@/shared/theme'
+import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const SectionHeader = styled.div<{ $isFirst: boolean }>`
+  ${noTextSelection}
   ${textRole('label')}
   color: var(--color-muted-foreground);
   padding: ${({ $isFirst }) =>

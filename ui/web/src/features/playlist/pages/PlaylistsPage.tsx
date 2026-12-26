@@ -3,7 +3,7 @@ import { usePostPlaylistStore, useDeletePlaylistDestroy } from '@/features/playl
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
-import { interactiveTransition, textRole } from '@/shared/theme'
+import { interactiveTransition, noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { usePlaylistIndex } from '../hooks/use-playlist-index'
 import { SmartPlaylistEditor, type SmartRule } from '../components/SmartPlaylistEditor'
@@ -112,6 +112,7 @@ const PlaylistList = styled.div`
 `
 
 const PlaylistItem = styled.div`
+  ${noTextSelection}
   display: flex;
   align-items: center;
   border-radius: var(--radius-md);

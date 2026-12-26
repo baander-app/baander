@@ -2,11 +2,12 @@ import styled, { css } from 'styled-components'
 import { memo } from 'react'
 import { Play } from 'lucide-react'
 import { formatDuration } from '@/shared/utils/format-duration'
-import { textRole } from '@/shared/theme'
+import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type { SongEntry } from '@/features/catalog/types'
 
 const Row = styled.div<{ $isPlaying: boolean; $isFocused: boolean }>`
+  ${noTextSelection}
   position: absolute;
   top: 0;
   left: 0;

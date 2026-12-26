@@ -43,6 +43,16 @@ describe('GlobalStyles', () => {
     expect(declaration(body, 'letter-spacing')).toBe('calc(var(--text-body-tracking) * var(--tracking-scale, 1))');
   });
 
+  it('lets no click put a text cursor into a title', () => {
+    const rule = rules.find(candidate => candidate.selector.includes('[data-slot="card-title"]')
+      && declaration(candidate, 'user-select') !== undefined);
+
+    expect(rule?.selector.split(',').map(selector => selector.trim())).toEqual([
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', '[role="heading"]', '[data-slot="card-title"]',
+    ]);
+    expect(declaration(rule!, 'user-select')).toBe('none');
+  });
+
   it('zeroes the tracking scale for the no-tracking script token', () => {
     expect(declaration(ruleFor('[data-script~="no-tracking"]'), '--tracking-scale')).toBe('0');
   });

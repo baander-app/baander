@@ -1,6 +1,6 @@
 import styled, { css } from 'styled-components'
 import { Card, CardContent } from '@/shared/components/ui/card'
-import { textRole } from '@/shared/theme'
+import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type { Library } from '../api/library-api'
 import { formatRelativeTime } from '@/shared/utils/format-relative-time'
@@ -76,6 +76,7 @@ const HeaderRow = styled.div`
 `
 
 const InfoArea = styled.div`
+  ${noTextSelection}
   min-width: 0;
   flex: 1;
   cursor: pointer;

@@ -4,10 +4,11 @@ import type { RadioStation } from '@/features/radio/api/radio-api'
 import { useRadioPlayback } from '@/features/radio/hooks/use-radio-playback'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { Button } from '@/shared/components/ui/button'
-import { textRole } from '@/shared/theme'
+import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const CardContainer = styled.div<{ $active: boolean }>`
+  ${noTextSelection}
   display: flex;
   align-items: center;
   gap: 0.75rem;
