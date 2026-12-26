@@ -748,10 +748,10 @@ reader its name, role and state. The shared controls carry most of that:
 - A layer over the page that is no popup holds a `TabFence`, which keeps Tab inside it. The fence works only while the
   focus is in the layer, so the layer takes the focus when it opens and gives it back when it closes.
 - `DesktopRouteView` names each page from the `title` of its route, and the page takes the focus when it opens.
-- Page Up, Page Down, Home and End scroll the list or area around the focused control, or the page when nothing in it
-  has the focus. The shell and `DesktopPopup` pass their keys to `DesktopKeys.scrolls(event, scope)`; another layer
-  over the page does the same. An area without controls, such as a long text, sets `readable`, a role and a name,
-  which makes it a Tab stop with a ring that the arrow keys scroll.
+- Up, Down, Page Up, Page Down, Home and End scroll the list or area around the focused control, or the page when
+  nothing in it has the focus. The shell and `DesktopPopup` pass their keys to `DesktopKeys.scrolls(event, scope)`;
+  another layer over the page does the same. An area without controls, such as a long text, sets `readable`, a role
+  and a name, which makes it a Tab stop with a ring that the arrow keys scroll.
 - A popup opens with the focus in its first control, unless its content has taken it. In a `DesktopDialog` that is the
   first control of the content, or the button that goes on; a dialog with `danger` starts on Cancel unless its content
   begins with a field. A field that only shows something, such as a new secret, does not get it. Return in a text
@@ -927,15 +927,16 @@ focused one, and the last one gives the focus back to where it came from. Pages,
 failed, and `success(text)`, `error(text)` and `show(text, kind)` show a text of the client. While the video player is
 open they appear above it, in the top right corner of `DesktopToasts.layer`.
 
-`DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys, and `DesktopShortcutsOverlay` lists them
-(`?` or `F1`). The shell runs a plain key when nothing with focus has accepted it and no text field has focus, so a
-focused button keeps Space. The chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`,
-`Ctrl+,`, `Alt+Left`, `Alt+Right`, `F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new
-shortcut is one entry in `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar,
-the toasts and the sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
-forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads
-`search.music` 200 ms after the last keystroke. An artist or album opens in the Details
-tab, and a song plays with the other results as the queue.
+`DesktopShortcuts` holds the keyboard shortcuts, with the web client's keys except for the volume: it has Ctrl+Up and
+Ctrl+Down, because Up and Down scroll the page. `DesktopShortcutsOverlay` lists them (`?` or `F1`). The shell runs a
+plain key when nothing with focus has accepted it and no text field has focus, so a focused button keeps Space. The
+chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, `Ctrl+,`, `Alt+Left`, `Alt+Right`,
+`F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
+`DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the
+sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
+forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads `search.music`
+200 ms after the last keystroke. An artist or album opens in the Details tab, and a song plays with the other results
+as the queue.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
@@ -1035,6 +1036,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`, `inset` for a row whose list would clip it); singleton for the control that shows the focus, the keys that press, open a menu and move in a list, and `closeForm()` for a form on a page |
 | `InputMode` | singleton whose `keyboard` is true when the last input was a key |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
+| `ArrowPass` | lets the arrow keys, Home and End pass a Qt control that would take them, such as the `ScrollView` of `DesktopScrollArea` |
 | `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid` |
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`, `holdsInput`, `returnAccepts`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |

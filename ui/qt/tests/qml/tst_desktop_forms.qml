@@ -333,6 +333,11 @@ TestCase {
         keyClick(Qt.Key_PageUp);
         compare(view.contentY, 0);
         keyClick(Qt.Key_PageDown, Qt.ControlModifier);
+        keyClick(Qt.Key_Down, Qt.ControlModifier);
+        compare(view.contentY, 0);
+        keyClick(Qt.Key_Down);
+        compare(view.contentY, DesktopTheme.scaled(48));
+        keyClick(Qt.Key_Up);
         compare(view.contentY, 0);
         page.list.itemAtIndex(0).forceActiveFocus();
         keyClick(Qt.Key_PageDown);
@@ -359,8 +364,10 @@ TestCase {
     Component {
         id: longText
         Column {
+            id: textColumn
             property alias button: button
             property alias area: area
+            Keys.onPressed: event => event.accepted = DesktopKeys.scrolls(event, textColumn)
             DesktopButton { id: button; text: "Lyrics" }
             DesktopScrollArea {
                 id: area

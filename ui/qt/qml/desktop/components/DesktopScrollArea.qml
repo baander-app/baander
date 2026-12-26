@@ -6,7 +6,7 @@ import Baander.DesktopTheme
  * Vertically scrolling container. Declare the page content as children, usually a Column
  * with `width: scrollArea.availableWidth`; it scrolls when its height exceeds the view, and to
  * the control that Tab reaches. `readable` makes one without controls, such as a long text, a Tab stop of its own
- * with a focus ring.
+ * with a focus ring. The shell and the popups scroll it by key, as `DesktopKeys.scrolls` tells.
  */
 ScrollView {
     id: root
@@ -24,14 +24,7 @@ ScrollView {
     readonly property alias flickableItem: root.contentItem
 
     activeFocusOnTab: root.readable && root.contentItem.contentHeight > root.height
-    Keys.enabled: root.readable
-    Keys.onUpPressed: root.moveBy(-DesktopTheme.scaled(48))
-    Keys.onDownPressed: root.moveBy(DesktopTheme.scaled(48))
-
-    function moveBy(step) {
-        const view = root.contentItem
-        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, view.contentY + step))
-    }
+    ArrowPass { control: root }
 
     anchors.leftMargin: -root.bleed
     anchors.rightMargin: -root.bleed

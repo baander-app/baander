@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Baander.Desktop.Components
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
 import Baander.Test
@@ -103,9 +104,19 @@ TestCase {
         } });
     }
 
+    /** Around a page or a layer the shell scrolls by key. */
+    Component {
+        id: shellKeys
+        FocusScope {
+            id: keys
+            anchors.fill: parent
+            Keys.onPressed: event => event.accepted = DesktopKeys.scrolls(event, keys)
+        }
+    }
+
     function test_fullscreen_lyrics_overlay_synced_plain_states_and_transport() {
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
-        const overlay = createTemporaryObject(overlayComponent, testCase.Window.window.contentItem, {
+        const overlay = createTemporaryObject(overlayComponent, createTemporaryObject(shellKeys, testCase.Window.window.contentItem), {
             controller: controller, client: createClient()
         });
         wait(0);

@@ -140,7 +140,7 @@ FocusScope {
 
     Keys.onPressed: event => {
         const focused = root.Window.activeFocusItem;
-        event.accepted = DesktopKeys.scrolls(event, root.panelHasFocus() ? contextPanel : routeView);
+        event.accepted = DesktopKeys.scrolls(event, root.scrolledArea());
         if (event.accepted || focused instanceof TextInput || focused instanceof TextEdit) return;
         event.accepted = shortcuts.handle(event);
     }
@@ -248,6 +248,14 @@ FocusScope {
         else if (!open && hadFocus) root.focusInitial();
     }
 
+    /** What the scrolling keys move: the layer over the page, the panel with the focus, or the page. */
+    function scrolledArea() {
+        if (root.shortcutsOpen) return shortcutsOverlay;
+        if (root.lyricsFullscreenOpen) return lyricsOverlay;
+        if (notificationCenter.panelOpen) return notificationsPanel;
+        return root.panelHasFocus() ? contextPanel : routeView;
+    }
+
     function panelHasFocus() { return DesktopKeys.holds(contextPanel, root.Window.activeFocusItem); }
 
     /** Escape closes the panel while it has focus or covers the page. */
@@ -349,13 +357,6 @@ FocusScope {
 
     function changeVolume(step) {
         root.playback.setVolume(root.playback.volume + step);
-    }
-
-    /** Leaves the arrow keys to a focused control, which the user may expect to react to them. */
-    function changeVolumeFromPage(step) {
-        const focused = root.Window.activeFocusItem;
-        if (focused.visible && focused.activeFocusOnTab) return false;
-        root.changeVolume(step);
     }
 
     function clearQueue() {

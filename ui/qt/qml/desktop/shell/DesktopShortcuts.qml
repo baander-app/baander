@@ -1,9 +1,10 @@
 import QtQuick
 
 /**
- * The shell's keyboard shortcuts, with the web client's keys. The help overlay lists `groups`,
- * and `handle()` runs the entry that a key event matches. Entries without `key` or `text` are
- * only listed: window-level `Shortcut` items run them, because they also work in a text field.
+ * The shell's keyboard shortcuts, with the web client's keys but for the volume, which has Ctrl because Up and
+ * Down scroll the page. The help overlay lists `groups`, and `handle()` runs the entry that a key event matches.
+ * Entries without `key` or `text` are only listed: window-level `Shortcut` items run them, because they also work
+ * in a text field.
  *
  * Plain keys arrive as key events that nothing below the shell accepted. As `Shortcut` items they
  * would take Space and the arrow keys away from the focused button, list or text field.
@@ -31,8 +32,10 @@ QtObject {
             { keys: ["M"], label: "Toggle mute", key: Qt.Key_M, run: () => root.shell.playback.toggleMute() }
         ] },
         { title: "Volume", entries: [
-            { keys: ["Up"], label: "Volume up", key: Qt.Key_Up, repeats: true, run: () => root.shell.changeVolumeFromPage(0.05) },
-            { keys: ["Down"], label: "Volume down", key: Qt.Key_Down, repeats: true, run: () => root.shell.changeVolumeFromPage(-0.05) },
+            { keys: ["Ctrl+Up"], label: "Volume up", key: Qt.Key_Up, modifiers: Qt.ControlModifier,
+              repeats: true, run: () => root.shell.changeVolume(0.05) },
+            { keys: ["Ctrl+Down"], label: "Volume down", key: Qt.Key_Down, modifiers: Qt.ControlModifier,
+              repeats: true, run: () => root.shell.changeVolume(-0.05) },
             { keys: ["Shift+Up"], label: "Volume up by a larger step", key: Qt.Key_Up, modifiers: Qt.ShiftModifier,
               repeats: true, run: () => root.shell.changeVolume(0.1) },
             { keys: ["Shift+Down"], label: "Volume down by a larger step", key: Qt.Key_Down, modifiers: Qt.ShiftModifier,
@@ -43,6 +46,7 @@ QtObject {
             { keys: ["Alt+Right"], label: "Go forward" },
             { keys: ["F6", "Shift+F6"], label: "Next or previous part of the window" },
             { keys: ["Arrow keys"], label: "Move inside a grid or list" },
+            { keys: ["Up", "Down"], label: "Scroll the page" },
             { keys: ["Page Up", "Page Down"], label: "Scroll by a page" },
             { keys: ["Home", "End"], label: "Go to the start or the end" },
             { keys: ["G"], label: "Go to the playing track", key: Qt.Key_G, run: () => root.shell.selectPlayingAlbum() }

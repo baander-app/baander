@@ -15,6 +15,8 @@ qt_add_qml_module(desktop_components
     SOURCES
         ../../../src/desktop/arrow_group.cpp
         ../../../src/desktop/arrow_group.h
+        ../../../src/desktop/arrow_pass.cpp
+        ../../../src/desktop/arrow_pass.h
         ../../../src/desktop/client_actions.cpp
         ../../../src/desktop/client_actions.h
         ../../../src/desktop/client_read.cpp

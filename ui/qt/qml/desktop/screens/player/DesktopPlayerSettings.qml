@@ -219,7 +219,7 @@ Column {
     }
 
     Hint {
-        text: "Space or K: play or pause. Left and Right: skip 10 seconds. Up and Down: volume. M: mute. F or F11: full screen. Menu or Shift+F10: menu. Escape: close the panel, cancel Up next, leave full screen or close the player."
+        text: "Space or K: play or pause. Left and Right: skip 10 seconds. Up and Down, with or without Ctrl: volume. M: mute. F or F11: full screen. Menu or Shift+F10: menu. Escape: close the panel, cancel Up next, leave full screen or close the player."
     }
 
     Hint {

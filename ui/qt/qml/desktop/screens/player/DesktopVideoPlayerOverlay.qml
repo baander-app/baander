@@ -819,10 +819,16 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
+        // The keys of the pages, where Up and Down alone scroll.
+        if ((event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            event.accepted = root.handleKey(event.key === Qt.Key_Up ? "volumeUp" : "volumeDown");
+            return;
+        }
         if (event.modifiers & (Qt.AltModifier | Qt.ControlModifier | Qt.MetaModifier)) return;
         const name = DesktopKeys.opensMenu(event) ? "menu" : root.keyName(event.key);
         // Inside a panel the arrows, the letters and the menu key belong to its controls.
-        if (sidePanelItem.activeFocus && ["space", "k", "m", "f", "left", "right", "up", "down", "menu"].indexOf(name) >= 0) {
+        if (sidePanelItem.activeFocus && ["", "space", "k", "m", "f", "left", "right", "up", "down", "menu"].indexOf(name) >= 0) {
+            event.accepted = DesktopKeys.scrolls(event, sidePanelItem);
             return;
         }
         if (name.length > 0 && root.handleKey(name)) event.accepted = true;

@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Baander.DesktopTheme
 
 /** Which control has the keyboard focus, and which keys act on it. */
 QtObject {
@@ -73,19 +74,23 @@ QtObject {
     }
 
     /**
-     * Page Up, Page Down, Home and End scroll the list or area that holds the focus. When none does, the largest one in
-     * `scope` moves. False for another key and when nothing overflows.
+     * Up, Down, Page Up, Page Down, Home and End scroll the list or area that holds the focus. When none does, the
+     * largest one in `scope` moves. False for another key and when nothing overflows. Up and Down stay with a text field.
      */
     function scrolls(event, scope) {
         const pages = event.key === Qt.Key_PageDown ? 1 : event.key === Qt.Key_PageUp ? -1 : 0;
+        const lines = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0;
         const edge = event.key === Qt.Key_Home || event.key === Qt.Key_End;
-        if (pages === 0 && !edge || modified(event)) return false;
-        const view = scrollableAround(scope.Window.activeFocusItem, scope) || largestScrollableIn(scope);
+        if (pages === 0 && lines === 0 && !edge || modified(event)) return false;
+        const focused = scope.Window.activeFocusItem;
+        if (lines !== 0 && (focused instanceof TextInput || focused instanceof TextEdit)) return false;
+        const view = scrollableAround(focused, scope) || largestScrollableIn(scope);
         if (!view) return false;
         const first = view.originY;
         const last = first + view.contentHeight - view.height;
         // A line of the page before stays in sight.
-        const target = edge ? (event.key === Qt.Key_Home ? first : last) : view.contentY + pages * view.height * 0.9;
+        const target = edge ? (event.key === Qt.Key_Home ? first : last)
+            : view.contentY + pages * view.height * 0.9 + lines * DesktopTheme.scaled(48);
         view.contentY = Math.max(first, Math.min(last, target));
         return true;
     }

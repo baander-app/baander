@@ -32,13 +32,23 @@ TestCase {
     function many(count, make) { return Array.from({ length: count }, (_, index) => make(index)) }
     function page(rows) { return { ok: true, status: 200, data: { data: rows, meta: { total: rows.length, limit: 50, offset: 0 } }, error: "" } }
 
+    /** Around a page or a layer the shell scrolls by key. */
+    Component {
+        id: shellKeys
+        FocusScope {
+            id: keys
+            anchors.fill: parent
+            Keys.onPressed: event => event.accepted = DesktopKeys.scrolls(event, keys)
+        }
+    }
+
     function open(component, route, routes) {
         const server = createTemporaryObject(serverComponent, testCase)
         server.routes = routes
         const client = createTemporaryObject(clientComponent, testCase, { server: server })
         tryCompare(client, "current", true)
         const router = createTemporaryObject(routerComponent, testCase, { route: route, entries: [route] })
-        const item = createTemporaryObject(component, testCase.Window.window.contentItem,
+        const item = createTemporaryObject(component, createTemporaryObject(shellKeys, testCase.Window.window.contentItem),
                                            { client: client, auth: server.superAdmin, router: router, width: testCase.width, height: testCase.height })
         return { server: server, client: client, page: item }
     }

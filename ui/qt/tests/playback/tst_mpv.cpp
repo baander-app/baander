@@ -278,7 +278,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
         const QMap<QString, QString> names{{u"LEFT"_s, u"left"_s}, {u"k"_s, u"k"_s}, {u"m"_s, u"m"_s},
                                            {u"f"_s, u"f"_s}, {u"F11"_s, u"f11"_s}, {u"MENU"_s, u"menu"_s},
-                                           {u"Shift+F10"_s, u"menu"_s}, {u"TAB"_s, u"tab"_s}, {u"Shift+TAB"_s, u"tab"_s},
+                                           {u"Shift+F10"_s, u"menu"_s}, {u"Ctrl+UP"_s, u"volumeUp"_s}, {u"Ctrl+DOWN"_s, u"volumeDown"_s},
+                                           {u"TAB"_s, u"tab"_s}, {u"Shift+TAB"_s, u"tab"_s},
                                            {u"MOUSE_MOVE"_s, u"pointer"_s}};
         for (const auto &[key, name] : names.asKeyValueRange()) {
             messageArgs.clear();

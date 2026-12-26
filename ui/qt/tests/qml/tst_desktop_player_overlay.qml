@@ -850,6 +850,10 @@ TestCase {
         fuzzyCompare(engine.lastVolume, 0.85, 0.001);
         keyClick(Qt.Key_Down);
         fuzzyCompare(engine.lastVolume, 0.8, 0.001);
+        keyClick(Qt.Key_Up, Qt.ControlModifier);
+        fuzzyCompare(engine.lastVolume, 0.85, 0.001);
+        keyClick(Qt.Key_Down, Qt.ControlModifier);
+        fuzzyCompare(engine.lastVolume, 0.8, 0.001);
         keyClick(Qt.Key_M);
         compare(engine.lastVolume, 0);
         keyClick(Qt.Key_F);

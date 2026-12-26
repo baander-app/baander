@@ -243,8 +243,8 @@ TestCase {
             { tag: "Ctrl+Left", key: Qt.Key_Left, modifiers: Qt.ControlModifier, read: f => f.engine.previousCount, value: 1 },
             { tag: "Shift+Right", key: Qt.Key_Right, modifiers: Qt.ShiftModifier, read: f => f.engine.position, value: 40 },
             { tag: "Shift+Left", key: Qt.Key_Left, modifiers: Qt.ShiftModifier, read: f => f.engine.position, value: 20 },
-            { tag: "Up", key: Qt.Key_Up, read: f => Math.round(f.engine.volume * 100), value: 55 },
-            { tag: "Down", key: Qt.Key_Down, read: f => Math.round(f.engine.volume * 100), value: 45 },
+            { tag: "Ctrl+Up", key: Qt.Key_Up, modifiers: Qt.ControlModifier, read: f => Math.round(f.engine.volume * 100), value: 55 },
+            { tag: "Ctrl+Down", key: Qt.Key_Down, modifiers: Qt.ControlModifier, read: f => Math.round(f.engine.volume * 100), value: 45 },
             { tag: "Shift+Up", key: Qt.Key_Up, modifiers: Qt.ShiftModifier, read: f => Math.round(f.engine.volume * 100), value: 60 },
             { tag: "Shift+Down", key: Qt.Key_Down, modifiers: Qt.ShiftModifier, read: f => Math.round(f.engine.volume * 100), value: 40 },
             { tag: "Q", key: Qt.Key_Q, read: f => f.shell.activeContextTab, value: "queue" },
@@ -382,8 +382,75 @@ TestCase {
         keyClick(Qt.Key_Space);
         compare(f.engine.nextCount, 1);
         compare(f.engine.state, "paused");
+    }
+
+    Component {
+        id: longContent
+        Flickable {
+            anchors.fill: parent
+            contentHeight: 5000
+        }
+    }
+
+    Component {
+        id: areaWithButton
+        DesktopScrollArea {
+            property alias button: button
+            anchors.fill: parent
+            Column {
+                DesktopButton { id: button; text: "On the page" }
+                Item { width: 1; height: 5000 }
+            }
+        }
+    }
+
+    function test_a_scroll_area_leaves_the_shell_its_arrow_keys() {
+        const f = createShell();
+        const routeView = findChild(f.shell, "desktopRouteView");
+        tryVerify(() => routeView.currentScreen !== null);
+        const area = createTemporaryObject(areaWithButton, routeView.currentScreen);
+        area.button.forceActiveFocus();
+        keyClick(Qt.Key_Right, Qt.ControlModifier);
+        compare(f.engine.nextCount, 1);
+        keyClick(Qt.Key_Up, Qt.ControlModifier);
+        compare(Math.round(f.engine.volume * 100), 55);
+        keyClick(Qt.Key_Down, Qt.ShiftModifier);
+        compare(Math.round(f.engine.volume * 100), 45);
+        compare(area.flickableItem.contentY, 0);
+        keyClick(Qt.Key_Down);
+        compare(area.flickableItem.contentY, DesktopTheme.scaled(48));
+        compare(Math.round(f.engine.volume * 100), 45);
+    }
+
+    function test_up_and_down_scroll_the_page_and_leave_the_volume() {
+        const f = createShell();
+        const routeView = findChild(f.shell, "desktopRouteView");
+        tryVerify(() => routeView.currentScreen !== null);
+        // In place of the page's own area, which may be too short.
+        for (const child of routeView.currentScreen.children) child.visible = false;
+        const page = createTemporaryObject(longContent, routeView.currentScreen);
+        f.shell.focusInitial();
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
+        const line = page.contentY / 2;
+        verify(line > 0);
         keyClick(Qt.Key_Up);
-        compare(f.engine.volume, 0.55);
+        compare(page.contentY, line);
+        // From a button outside the page too, such as the one that was clicked last.
+        f.shell.nowPlayingBar.nextButton.forceActiveFocus();
+        keyClick(Qt.Key_Down);
+        compare(page.contentY, 2 * line);
+        compare(f.engine.volume, 0.5);
+
+        // A text field keeps them, and what lies over the page takes them.
+        f.shell.focusSearch();
+        tryCompare(f.shell.sidebar.searchInput.input, "activeFocus", true);
+        keyClick(Qt.Key_Down);
+        compare(page.contentY, 2 * line);
+        f.shell.openShortcutsHelp();
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_PageDown);
+        compare(page.contentY, 2 * line);
     }
 
     function test_g_shows_the_album_of_the_playing_track() {
