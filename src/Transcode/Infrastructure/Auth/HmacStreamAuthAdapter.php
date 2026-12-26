@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Auth;
 
+use App\Shared\Application\Http\PublicOrigins;
 use App\Transcode\Application\Port\StreamAuthPortInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * HMAC-SHA256 signed URL adapter for stream segment delivery.
@@ -13,6 +15,10 @@ use App\Transcode\Application\Port\StreamAuthPortInterface;
  * Signature payload: "{path}:{expiresAt}[:{clientIp}]". A URL whose expiry lies more
  * than 24 hours ahead is refused.
  * Supports optional IP binding for enhanced security.
+ *
+ * A URL carries the origin PublicOrigins::forRequest() gives the current request, or the primary
+ * origin without one. The signature does not cover the origin, so it holds on every origin the
+ * deployment answers on. Without PublicOrigins a URL is its path.
  */
 final readonly class HmacStreamAuthAdapter implements StreamAuthPortInterface
 {
@@ -21,7 +27,8 @@ final readonly class HmacStreamAuthAdapter implements StreamAuthPortInterface
 
     public function __construct(
         private string $hmacSecret,
-        private string $appDomain = '',
+        private ?PublicOrigins $origins = null,
+        private RequestStack $requests = new RequestStack(),
     ) {
     }
 
@@ -36,14 +43,9 @@ final readonly class HmacStreamAuthAdapter implements StreamAuthPortInterface
         $signature = $this->computeSignature($payload);
 
         $separator = str_contains($path, '?') ? '&' : '?';
-        $url = sprintf('%s%ssig=%s&exp=%d', $path, $separator, $signature, $expiresAt);
-
-        if ($this->appDomain !== '') {
-            $url = rtrim($this->appDomain, '/') . $url;
-        }
 
         return [
-            'url' => $url,
+            'url' => sprintf('%s%s%ssig=%s&exp=%d', $this->origin(), $path, $separator, $signature, $expiresAt),
             'sig' => $signature,
             'exp' => $expiresAt,
         ];
@@ -63,6 +65,13 @@ final readonly class HmacStreamAuthAdapter implements StreamAuthPortInterface
         $expected = $this->computeSignature($payload);
 
         return hash_equals($expected, $signature);
+    }
+
+    private function origin(): string
+    {
+        $request = $this->requests->getCurrentRequest();
+
+        return ($request === null ? $this->origins?->primary : $this->origins?->forRequest($request)) ?? '';
     }
 
     private function buildPayload(string $path, int $expiresAt, ?string $clientIp = null): string

@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\Auth;
 
+use App\Shared\Application\Http\PublicOrigins;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use App\Transcode\Interface\Security\SignedStreamRequest;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 final class HmacStreamAuthAdapterTest extends TestCase
 {
     public function testAbsoluteExpiryAndDomainPrefixPreserveTheSignedResource(): void
     {
-        $signer = new HmacStreamAuthAdapter('expiry-secret', 'https://media.baander.app/');
+        $signer = new HmacStreamAuthAdapter('expiry-secret', new PublicOrigins('https://media.baander.app/'));
         $path = '/api/transcode/job/tracks/video/segment.m4s?index=7&generation=3';
         $expiresAt = time() + 3600;
         $signed = $signer->signUrlUntil($path, $expiresAt);
@@ -27,6 +29,30 @@ final class HmacStreamAuthAdapterTest extends TestCase
         self::assertSame($expiresAt, $validator->validate($request));
         $request->query->set('exp', (string) ($expiresAt + 1));
         self::assertFalse($validator->isValid($request));
+    }
+
+    public function testTheAddressCarriesTheOriginOfTheRequestOnlyWhenItIsListed(): void
+    {
+        $requests = new RequestStack();
+        $signer = new HmacStreamAuthAdapter('expiry-secret', new PublicOrigins('https://media.baander.app', ['http://192.168.1.20:8080']), $requests);
+        $path = '/api/stream/original/track?id=track';
+        $signed = static function (string $origin) use ($signer, $requests, $path): array {
+            $requests->push(Request::create($origin . '/api/stream/delivery', 'POST'));
+            try {
+                return $signer->signUrlUntil($path, 2000000000);
+            } finally {
+                $requests->pop();
+            }
+        };
+
+        $outside = $signer->signUrlUntil($path, 2000000000);
+        $listed = $signed('http://192.168.1.20:8080');
+        $unlisted = $signed('https://unlisted.baander.app');
+
+        self::assertStringStartsWith('http://192.168.1.20:8080' . $path . '&sig=', $listed['url']);
+        self::assertStringStartsWith('https://media.baander.app' . $path . '&sig=', $outside['url']);
+        self::assertSame($outside, $unlisted);
+        self::assertSame($outside['sig'], $listed['sig'], 'A signature holds on every origin the server answers on.');
     }
 
     public function testSigningAPastDeadlineDoesNotRenewIt(): void

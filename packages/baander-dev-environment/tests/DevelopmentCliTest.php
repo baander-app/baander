@@ -339,6 +339,27 @@ final class DevelopmentCliTest extends TestCase
         self::assertFalse($store->load($id)['database_mutation_started']);
     }
 
+    public function testALoopbackPortLastsUntilAStartWithoutTheOption(): void
+    {
+        $root = $this->directory . '/checkout';
+        touch($root . '/.env');
+        $store = new InstanceStateStore($this->directory . '/state');
+        $id = ProcessEnvironment::previewId($root, 'repository');
+        $store->save($id, [
+            'id' => $id, 'kind' => 'preview', 'repository' => 'repository', 'worktree' => $root,
+            'hostname' => $id . '.baander.test', 'project' => 'baander-' . $id, 'phase' => 'ready', 'version' => 1,
+            'docker' => DevelopmentCommandExecutor::target(), 'media' => [], 'libraries' => [],
+        ]);
+        file_put_contents($store->directory($id) . '/env.json', '{}');
+
+        $opened = $this->configure($store, new DevelopmentCommandExecutor(), $root, 'repository', Cli::parse(['up', '--loopback-port', '18080']));
+        self::assertSame(18080, $opened['loopback_port']);
+        self::assertSame(18080, $store->load($id)['loopback_port']);
+
+        $this->configure($store, new DevelopmentCommandExecutor(), $root, 'repository', Cli::parse(['up']));
+        self::assertArrayNotHasKey('loopback_port', $store->load($id));
+    }
+
     public function testCommandEnvironmentPreservesQuotedValuesAndMetacharacters(): void
     {
         putenv("BAANDER_COMMAND=printf '%s' 'quoted value' ';' '\$(touch marker)'");
@@ -462,6 +483,9 @@ final class DevelopmentCliTest extends TestCase
             [['exec', '--command-env', 'A', '--shell-command-env', 'B'], 'Choose'],
             [['reset', '--workers-removed'], 'Unknown'],
             [['update', '--automatic', '--workers-removed'], 'automatic update cannot state'],
+            [['up', '--loopback-port', '80'], '1024 to 65535'],
+            [['up', '--loopback-port', '18080:9501'], '1024 to 65535'],
+            [['up', '--instance', 'persistent', '--loopback-port', '18080'], 'preview'],
         ] as [$arguments, $diagnostic]) {
             try {
                 Cli::parse($arguments);

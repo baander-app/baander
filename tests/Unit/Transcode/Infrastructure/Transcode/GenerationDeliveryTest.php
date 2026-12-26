@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Transcode\Infrastructure\Transcode;
 
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Uuid;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
@@ -27,6 +28,7 @@ use App\Transcode\Application\Port\LiveDeliveryAccessPort;
 use App\Transcode\Interface\Controller\StreamSegmentController;
 use App\Transcode\Interface\Security\SignedStreamRequest;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Tests\Support\PublishedPresentationFixture;
@@ -135,6 +137,32 @@ final class GenerationDeliveryTest extends TestCase
             self::assertFalse($auth->validateUrl(str_replace('/tracks/video/', '/tracks/audio/', parse_url($url, PHP_URL_PATH)) . '?' . http_build_query($query), $signature, $expiry));
             self::assertFalse($auth->validateUrl(parse_url($url, PHP_URL_PATH) . '?' . http_build_query(array_replace($query, ['generation' => 2])), $signature, $expiry));
             self::assertFalse($auth->validateUrl(parse_url($url, PHP_URL_PATH) . '?' . http_build_query(array_replace($query, ['index' => 99])), $signature, $expiry));
+        }
+    }
+
+    public function testManifestsFetchedAtAListedOriginLeadToThatOrigin(): void
+    {
+        mkdir($this->directory . '/subtitles/s2', 0700, true);
+        file_put_contents($this->directory . '/subtitles/s2/full.vtt', 'WEBVTT');
+        $this->job->updateProbeData(['subtitleStreams' => [['index' => 2, 'language' => 'eng', 'codec' => 'subrip']]]);
+        $requests = new RequestStack();
+        $requests->push(Request::create('http://192.168.1.20:8080/api/transcode/video/master.m3u8'));
+        $signer = new HmacStreamAuthAdapter('generation-secret', new PublicOrigins('https://media.baander.app', ['http://192.168.1.20:8080']), $requests);
+        $service = new TranscodeStreamingService($this->jobs, new TranscodeFileStorage(new SegmentFileResolver($this->root)), new ManifestGenerator(), new DashManifestGenerator(), new QualityLadderRenderer(), $signer, $this->ownership, new PublishedPresentationReader());
+        $set = [['jobId' => $this->job->getPublicId()->toString(), 'generation' => 3]];
+        $expiresAt = time() + 3600;
+        $master = $service->getMasterManifest($this->job->getVideoId(), $set, $expiresAt);
+
+        foreach ([
+            '/tracks/video/media.m3u8' => $master,
+            '/subtitles/s2/media.m3u8' => $master,
+            '/tracks/video/segment.m4s' => $service->getMediaManifest($this->job->getPublicId(), MediaTrack::Video, 3, $expiresAt),
+            '/tracks/audio/segment.m4s' => $service->getDashManifest($this->job->getVideoId(), $set, $expiresAt),
+            '/subtitles/s2/full.vtt' => $service->getSubtitleManifest($this->job->getPublicId(), 's2', 3, $expiresAt),
+        ] as $resource => $manifest) {
+            self::assertStringContainsString($resource, $manifest);
+            preg_match_all('~([^"\s>]*)/api/transcode/~', $manifest, $origins);
+            self::assertSame(['http://192.168.1.20:8080'], array_unique($origins[1]), $resource);
         }
     }
 

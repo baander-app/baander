@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\TranscodeRenditionSet;
@@ -248,7 +249,7 @@ foreach (['low' => QualityTier::p360(), 'high' => QualityTier::p720()] as $label
 file_put_contents($directory . '/state.serialized', serialize($state));
 AdaptiveBrowserFixture::writeJson($directory . '/producer-commands.json', $commands);
 $set = TranscodeRenditionSet::encode($pairs);
-$manifest = (new HmacStreamAuthAdapter('disposable-baander-adaptive-fixture', $origin))->signUrl(
+$manifest = (new HmacStreamAuthAdapter('disposable-baander-adaptive-fixture', new PublicOrigins($origin)))->signUrl(
     '/api/transcode/' . $state['videoPublicId'] . '/master.m3u8?' . http_build_query(['set' => $set]))['url'];
 $server = new Process([PHP_BINARY, '-S', '0.0.0.0:18778', __DIR__ . '/AdaptiveBrowserRouter.php'], timeout: null);
 $producers = [];

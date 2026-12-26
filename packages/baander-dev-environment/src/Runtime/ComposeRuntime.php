@@ -250,6 +250,12 @@ class ComposeRuntime
                 $environment,
                 [EnvironmentVariable::BAANDER_DEV_ORIGIN => $origin, EnvironmentVariable::APP_ENV => 'dev', EnvironmentVariable::APP_DEBUG => '1'],
             );
+            if (isset($instance['loopback_port'])) {
+                // Past nginx, which admits only the gateway and names every request HTTPS on the preview's hostname.
+                $address = '127.0.0.1:' . $instance['loopback_port'];
+                $services['app']['ports'] = [$address . ':9501'];
+                $environment['AUTH_EXTRA_ORIGINS'] = implode(',', array_filter([$environment['AUTH_EXTRA_ORIGINS'] ?? '', 'http://' . $address]));
+            }
             $services['app']['environment'] = $environment;
             // Docker Engine on Linux does not define the name that Xdebug's client_host uses.
             $services['app']['extra_hosts'] = ['host.docker.internal:host-gateway'];

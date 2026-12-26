@@ -222,7 +222,7 @@ Every child playlist, initialization file, media fragment and subtitle URL inher
 
 ### Public origins
 
-The origins a deployment answers on: the origin of `APP_URL` and each origin listed in `AUTH_EXTRA_ORIGINS`, such as a LAN address, normalized to `scheme://host[:port]`. The scheme and `Host` a request arrived with never add to them. A DPoP proof may name any of them, passkey ceremonies accept those on the host of `APP_URL` or a subdomain of it, and a response renders the request's origin into its URLs and policies only when the list holds it, otherwise the origin of `APP_URL`. The WebSocket handshake does not use the list and accepts only the origin of `APP_URL`.
+The origins a deployment answers on: the origin of `APP_URL` and each origin listed in `AUTH_EXTRA_ORIGINS`, such as a LAN address, normalized to `scheme://host[:port]`. The scheme and `Host` a request arrived with never add to them. A DPoP proof may name any of them, passkey ceremonies accept those on the host of `APP_URL` or a subdomain of it, and a response renders the request's origin into its URLs and policies only when the list holds it, otherwise the origin of `APP_URL`. A signed media address carries the origin of the request it answers under the same rule. The WebSocket handshake accepts every origin in the list, unless the operator configured a list of its own for it.
 
 ### Super admin continuity
 

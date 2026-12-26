@@ -216,6 +216,29 @@ The browser runner requires an explicit isolated preview URL. It does not provis
 an app or fall back to the persistent instance. See [Testing](../testing/README.md) for the
 separate disposable backend coordinator and frontend suites.
 
+### Reach a preview from an Android emulator
+
+An emulator cannot resolve the preview's hostname and does not trust its certificate.
+Give the preview a port on the host's loopback address, and have `adb` lead the same
+port of the emulator to it. This needs no root, no DNS entry and no certificate:
+
+```bash
+make preview-up OPTIONS="--loopback-port 18080"
+adb reverse tcp:18080 tcp:18080
+```
+
+The app's server address is then `http://127.0.0.1:18080`. Enter it exactly like this:
+the preview lists this one address in `AUTH_EXTRA_ORIGINS`, and it refuses a sign-in made
+to `http://localhost:18080`. Links to media come back with the address the app used.
+
+The port is off by default. It leads to the web server on 9501 without the gateway and
+nginx in between, and Docker publishes it on `127.0.0.1` alone, so no other machine
+reaches it. Choose a port from 1024 to 65535 that nothing else on the host uses; two
+previews need two ports, and a start fails when Docker cannot take the port.
+`make restart` keeps the port. A `make preview-up` without the option closes it. The
+persistent instance does not take the option. Use the URL from `make preview-url` in a
+browser, because the preview's page loads its scripts from that address.
+
 ## Local tooling settings
 
 The optional `tooling` object in `dev.local.json` selects role image references,

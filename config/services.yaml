@@ -1386,7 +1386,8 @@ services:
     App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter:
         arguments:
             $hmacSecret: '%env(STREAM_URL_HMAC_SECRET)%'
-            $appDomain: '%env(APP_URL)%'
+            $origins: '@App\Shared\Application\Http\PublicOrigins'
+            $requests: '@request_stack'
 
     # --- Transcode Cache Decorator ---
     App\Transcode\Application\Port\TranscodeExecutionOwnershipPort:

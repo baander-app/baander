@@ -112,6 +112,9 @@ existing file path inside a mounted volume when you want to manage the preset
 configuration yourself. Set `BAANDER_PULL_IMAGES=false` when the images are already
 present, such as in an air-gapped installation.
 
+[Connecting a Phone or TV](connecting-a-phone-or-tv.md) explains which address to choose for
+other devices and what each choice needs.
+
 Set `BAANDER_ANNOUNCE_AS` to a name, such as `'Living room'`, to let the desktop client
 find the server by searching the local network. This needs a `BAANDER_ORIGIN` that
 other devices can open and a firewall that admits UDP port 41234; see

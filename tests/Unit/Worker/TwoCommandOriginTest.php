@@ -13,6 +13,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\HmacAccessTokenSigningKey;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\TwoCommand\LocalOrigin;
@@ -34,7 +35,7 @@ final class TwoCommandOriginTest extends TestCase
     {
         $path = '/api/transcode/video/master.m3u8';
         self::assertSame('http://127.0.0.1:9501' . $path, LocalOrigin::resolve($path));
-        $signed = (new HmacStreamAuthAdapter('fixture-secret', LocalOrigin::BASE))->signUrl($path);
+        $signed = (new HmacStreamAuthAdapter('fixture-secret', new PublicOrigins(LocalOrigin::BASE)))->signUrl($path);
         self::assertSame($signed['url'], LocalOrigin::resolve($signed['url']));
         self::assertSame(['-max_redirects', '0', '-i', $signed['url']], LocalOrigin::ffmpegInput($signed['url']));
     }

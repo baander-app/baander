@@ -46,6 +46,7 @@ before carrying a command from one environment to another.
 | See how the pieces fit together | [Deployment Topology](getting-started/deployment-topology.md) |
 | Size a host or choose a deployment capability | [System Requirements](getting-started/system-requirements.md) and [Deployment Capability, Size and Runtime](configuration/deployment-profiles.md) |
 | Install an instance and scan its first library | [Installation](getting-started/installation.md) |
+| Reach the server from a phone, a tablet or a TV, at home or away | [Connecting a Phone or TV](getting-started/connecting-a-phone-or-tv.md) |
 | Move music and movies from Plex, Jellyfin or Navidrome | [Migrating to Bånder](getting-started/migrating-to-baander.md) |
 | Change an environment variable or server setting | [Environment Variables](configuration/environment-variables.md) and [Server and User Settings](configuration/server-settings.md) |
 | Configure OAuth lifetimes, rate limits or passkeys | [Authentication and Rate Limiting](configuration/authentication-and-limits.md) |

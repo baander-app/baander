@@ -48,6 +48,7 @@ final class Cli
             'docker-executable' => null,
             'environment-file' => null,
             'adopt' => null,
+            'loopback-port' => null,
             'install-trust' => false,
             'inspect' => false,
             'json' => false,
@@ -89,7 +90,7 @@ final class Cli
         };
         $values = match ($command) {
             'host-setup' => ['share-path'],
-            'up' => ['instance', 'media', 'docker-context', 'docker-host', 'docker-executable', 'environment-file', 'adopt'],
+            'up' => ['instance', 'media', 'docker-context', 'docker-host', 'docker-executable', 'environment-file', 'adopt', 'loopback-port'],
             'exec' => ['instance', 'service', 'user', 'command-env', 'shell-command-env'],
             'logs', 'restart' => ['instance', 'service'], default => ['instance'],
         };
@@ -120,6 +121,13 @@ final class Cli
         }
         if ($command === 'up' && !in_array($options['instance'], [null, 'persistent'], true)) {
             throw new \InvalidArgumentException('The up command accepts only --instance persistent; omit it for a preview.');
+        }
+        if ($options['loopback-port'] !== null) {
+            if ($options['instance'] !== null) {
+                throw new \InvalidArgumentException('Only a preview takes --loopback-port.');
+            }
+            $port = filter_var($options['loopback-port'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1024, 'max_range' => 65535]]);
+            $options['loopback-port'] = $port !== false ? $port : throw new \InvalidArgumentException('--loopback-port takes a port from 1024 to 65535.');
         }
         if (!in_array($options['service'], ['app', 'nginx', 'postgres', 'redis', 'vite'], true)) {
             throw new \InvalidArgumentException('Unknown development service: ' . $options['service']);
@@ -349,6 +357,10 @@ final class Cli
             $instance['tooling'] = $configuration->toArray();
             $instance['media'] = $media;
             $instance['libraries'] = $savedLibraries;
+            unset($instance['loopback_port']);
+            if ($options['loopback-port'] !== null) {
+                $instance['loopback_port'] = $options['loopback-port'];
+            }
             $instance = new InstanceBootstrap($store, $runner, $connections)->configure(
                 $instance,
                 environment: $applicationEnvironment,
@@ -402,6 +414,7 @@ final class Cli
             'Commands: ', implode(', ', self::COMMANDS), "\n",
             "Host: --install-trust --inspect --share-path PATH\n",
             "Up: --instance persistent --media SOURCE[=TARGET] --docker-context NAME --environment-file PATH --adopt PATH\n",
+            "Preview up: --loopback-port PORT\n",
             "Instance commands: --instance ID; status: --json; update: --automatic --retry\n",
             "remove: deletes a preview with its data and refuses the persistent instance\n",
             "reset: --instance ID --delete-data; deletes an instance's data and keeps its address, media mounts and credentials\n",

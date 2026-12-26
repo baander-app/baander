@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Transcode\Infrastructure\Packaging;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -159,7 +160,7 @@ final class ProgressiveMediaPublicationTest extends TestCase
     {
         $unsigned = '/api/transcode/' . str_repeat('V', 21) . '/' . $resource . '?'
             . http_build_query(['set' => str_repeat('J', 21) . '.1']);
-        return (new HmacStreamAuthAdapter('disposable-baander-publication-fixture', $base))->signUrl($unsigned)['url'];
+        return (new HmacStreamAuthAdapter('disposable-baander-publication-fixture', new PublicOrigins($base)))->signUrl($unsigned)['url'];
     }
 
     /** @return list<string> */

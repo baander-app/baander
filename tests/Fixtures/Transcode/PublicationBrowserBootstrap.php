@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -66,7 +67,7 @@ if ($address === false) {
 $port = (int) substr($address, strrpos($address, ':') + 1);
 $origin = 'http://publication.baander.app:' . $port;
 $unsigned = '/api/transcode/' . str_repeat('V', 21) . '/manifest.mpd?set=' . str_repeat('J', 21) . '.1';
-$manifest = (new HmacStreamAuthAdapter('disposable-baander-publication-fixture', $origin))->signUrl($unsigned)['url'];
+$manifest = (new HmacStreamAuthAdapter('disposable-baander-publication-fixture', new PublicOrigins($origin)))->signUrl($unsigned)['url'];
 $server = new Process([PHP_BINARY, '-S', $address, __DIR__ . '/PublicationBrowserRouter.php'], timeout: null);
 $producer = null;
 $stopping = false;

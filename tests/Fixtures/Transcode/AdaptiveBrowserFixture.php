@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -119,7 +120,7 @@ final class AdaptiveBrowserFixture
             }
             return $runtimes;
         });
-        $auth = new HmacStreamAuthAdapter('disposable-baander-adaptive-fixture', $state['origin']);
+        $auth = new HmacStreamAuthAdapter('disposable-baander-adaptive-fixture', new PublicOrigins($state['origin']));
         $streaming = new TranscodeStreamingService($repository, new TranscodeFileStorage(new SegmentFileResolver(self::directory())),
             new ManifestGenerator(), new DashManifestGenerator(), new QualityLadderRenderer(), $auth, $ownership, new PublishedPresentationReader());
         $publicView = $generator->testDouble(TranscodePublicViewInterface::class, false);

@@ -280,6 +280,27 @@ final class DevelopmentRuntimeTest extends TestCase
         self::assertArrayNotHasKey('extra_hosts', $this->runtime->config($this->instance, $this->release)['services']['app']);
     }
 
+    public function testALoopbackPortPublishesTheWebServerOfAPreviewOnTheHostAloneAndListsItsAddress(): void
+    {
+        $preview = array_replace($this->instance, ['kind' => 'preview', 'worktree' => $this->release['source']]);
+        $published = static fn(array $config): array => array_filter(array_map(static fn(array $service): array => $service['ports'] ?? [], $config['services']));
+
+        $closed = $this->runtime->config($preview, $this->release);
+        $open = $this->runtime->config([...$preview, 'loopback_port' => 18080], $this->release);
+
+        self::assertSame([], $published($closed));
+        self::assertArrayNotHasKey('AUTH_EXTRA_ORIGINS', $closed['services']['app']['environment']);
+        self::assertSame(['app' => ['127.0.0.1:18080:9501']], $published($open));
+        self::assertSame('http://127.0.0.1:18080', $open['services']['app']['environment']['AUTH_EXTRA_ORIGINS']);
+        self::assertSame('https://dev.baander.app', $open['services']['app']['environment']['APP_URL']);
+
+        file_put_contents($this->store->directory('persistent') . '/env.json', '{"AUTH_EXTRA_ORIGINS":"https://lan.baander.app"}');
+        self::assertSame(
+            'https://lan.baander.app,http://127.0.0.1:18080',
+            $this->runtime->config([...$preview, 'loopback_port' => 18080], $this->release)['services']['app']['environment']['AUTH_EXTRA_ORIGINS'],
+        );
+    }
+
     public function testWritePersistsComposeOwnershipAndInputIdentityBeforeProvisioning(): void
     {
         $instance = $this->runtime->write($this->instance, $this->release);

@@ -11,6 +11,7 @@ use App\Media\Application\Port\DeliveryDecisionPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Interface\Controller\DeliveryController;
 use App\Media\Interface\Request\DeliveryRequest;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -189,7 +190,7 @@ final class DeliveryControllerTest extends TestCase
         $delivery->method($mediaKind)->willReturn(new DeliveryDecision($kind, url: $path, artifact: $artifact));
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::unrestricted()));
-        $signing = new HmacStreamAuthAdapter('delivery-test-secret', 'https://baander.app');
+        $signing = new HmacStreamAuthAdapter('delivery-test-secret', new PublicOrigins('https://baander.app'));
         $completed = $this->createStub(CompletedVideoDeliveryPort::class);
         $completed->method('grant')->willReturn(true);
         $controller = new DeliveryController($delivery, $scopes, $signing, $completed);

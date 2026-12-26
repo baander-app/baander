@@ -20,6 +20,7 @@ use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\UserLibraryAccessEntity;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Http\BaanderHeader;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -197,7 +198,7 @@ final class SignedDeliveryFirewallTest extends TestCase
         $container->set(EncodePresentationPort::class, $presentations);
         // A media worker accepts every session the fixture admits, so a start does not wait it out.
         $container->set(TranscodeStartupWait::class, $this->acceptingStartup($this->manager->getConnection()));
-        $this->signer = new HmacStreamAuthAdapter('disposable-stream-secret', 'https://baander.app');
+        $this->signer = new HmacStreamAuthAdapter('disposable-stream-secret', new PublicOrigins('https://baander.app'));
         $this->proof = new SignedDpopProof();
         $this->jobId = new PublicId();
         $this->membership = null;
@@ -402,7 +403,7 @@ final class SignedDeliveryFirewallTest extends TestCase
                 'missing' => 'https://baander.app' . $path,
                 'expired' => $this->signedUrl($path, -10),
                 'tampered-expiry' => preg_replace('/exp=[0-9]+/', 'exp=2000000000', $this->signedUrl($path)),
-                'wrong-key' => $this->signedUrl($path, signer: new HmacStreamAuthAdapter('other-secret', 'https://baander.app')),
+                'wrong-key' => $this->signedUrl($path, signer: new HmacStreamAuthAdapter('other-secret', new PublicOrigins('https://baander.app'))),
                 'tampered-path' => str_replace($this->jobId->toString(), (new PublicId())->toString(), str_replace($this->videoId->toString(), (new PublicId())->toString(), $this->signedUrl($path))),
                 'substituted-index' => str_replace('index=0', 'index=1', $this->signedUrl($path)),
                 default => $this->signedUrl($path) . '&extra=changed',
@@ -1165,7 +1166,7 @@ final class SignedDeliveryKernel extends ProductionOAuthKernel
                     $container->removeAlias($id);
                     $container->setDefinition($id, (new Definition())->setSynthetic(true)->setPublic(true));
                 }
-                $container->getDefinition(HmacStreamAuthAdapter::class)->setArgument('$hmacSecret', 'disposable-stream-secret')->setArgument('$appDomain', 'https://baander.app');
+                $container->getDefinition(HmacStreamAuthAdapter::class)->setArgument('$hmacSecret', 'disposable-stream-secret')->setArgument('$origins', new Definition(PublicOrigins::class, ['https://baander.app']));
                 // The suite's kernel-exception probe listens on the dispatcher.
                 $container->setAlias('signed_delivery.event_dispatcher', 'event_dispatcher')->setPublic(true);
             }
