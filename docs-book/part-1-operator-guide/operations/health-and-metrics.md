@@ -225,7 +225,7 @@ Grafana dashboard setup is out of scope for this guide.
 ## Rate Limiter Monitor
 
 Inspect and manage configured rate limiters. Listing them requires `ROLE_ADMIN`;
-clearing them requires `ROLE_SUPER_ADMIN`, and every clear is logged at `notice` with who made it.
+clearing them requires `ROLE_SUPER_ADMIN`, and every clear leaves a [record](../administration/user-management.md#administrator-actions) of who made it.
 
 ### List all rate limiters
 
@@ -363,6 +363,9 @@ deployment again, which gives the level to the web server and the workers:
 | `warning` | Problems Bånder handled, such as a component that became unhealthy, a reached rate limit, a reused refresh token whose sign-in Bånder ended, a passkey that may be cloned, or a file whose tags it cannot read |
 | `notice` | Who cleared a rate limiter, ended a party, removed a member from one or deleted a party room as an administrator |
 | `info` | Who changed a member's setting, one line per web request, and several per background message. These were over 99.9 % of the log of a running instance |
+
+The administrators' actions that the last two levels add are also in the database, whatever
+the level: [Administrator actions](../administration/user-management.md#administrator-actions).
 
 A console command shows its own warnings on the terminal at every level.
 

@@ -60,8 +60,13 @@ reaches every configuration under that limiter name.
 
 The command clears immediately and does not ask for confirmation. The admin API requires `?confirm=true` instead.
 
+Every clear leaves a [record](../administration/user-management.md#administrator-actions) of
+who cleared which limiters. A `--all` run that fails for some limiters records those too, and
+one that cleared none leaves no record. When the record itself cannot be stored, the limiters
+stay cleared and an error in the log names them and the actor.
+
 At the [log level](../operations/health-and-metrics.md#log-level) `notice` or lower, every
-clear writes a `Rate limiter state cleared.` record to the application log, with `actor` and the cleared `limiters` in its context. The command's
+clear also writes a `Rate limiter state cleared.` entry to the application log, with `actor` and the cleared `limiters` in its context. The command's
 actor is `cli`; a clear through the admin API names the super admin by user ID, not by
 email address. A `--all` run that fails for some limiters logs a warning with its
 actor instead, because the others stay cleared.

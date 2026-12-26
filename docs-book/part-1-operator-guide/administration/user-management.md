@@ -116,7 +116,7 @@ The admin API offers the same operations. Users are addressed by public ID:
 | `PUT` | `/api/admin/users/{publicId}/settings/{key}` | `ROLE_SUPER_ADMIN` | Set the user's choice; the body is `{"value": <value>}` |
 | `DELETE` | `/api/admin/users/{publicId}/settings/{key}` | `ROLE_SUPER_ADMIN` | Remove the user's choice |
 
-Super administrators can set every user setting, including any that users cannot change themselves. Each change made through the admin API or the CLI writes a log entry at `info`, which production leaves out unless [`BAANDER_LOG_LEVEL`](../operations/health-and-metrics.md#log-level) says otherwise, with the acting administrator's ID (`cli` for the command), the user's ID, the key, and the old and new stored values.
+Super administrators can set every user setting, including any that users cannot change themselves. Each change made through the admin API or the CLI leaves a [record](#administrator-actions) of who made it, with the key and the old and new stored values.
 
 ## Disabling and Enabling Users
 
@@ -153,6 +153,27 @@ dc exec web php bin/console app:user:delete alice@baander.app
 ```
 
 Deletion cannot be undone. Once it is saved, the web server closes the user's open WebSocket connections; run the command in the web container so it can reach that server. To stop someone from signing in while keeping their account, disable it instead.
+
+## Administrator actions
+
+Baander records six kinds of action when an administrator or a console command takes them:
+
+| Action | The record also names |
+|--------|-----------------------|
+| End a running party | The party and its host |
+| Remove a user from a party | The party, the user, and whether they were a member |
+| Delete a party room | The room and its owner |
+| Clear one or all rate limiters | The limiters, and those that could not be cleared |
+| Change or reset a user's setting | The user, the key, and the old and new stored value |
+| Change a person of the catalog | The person and the operation |
+
+A record says when the action was taken and by whom. An action through an administrator's route or a command is recorded also when the party, the room or the account is the administrator's own; what a host, an owner or a user does through their own routes is not. A party's end, a removal, a room's deletion, a setting and a person change only together with their record.
+
+Super administrators read the records on the **Administrator actions** tab of the admin security area, at `GET /api/admin/actions`, or with [app:admin-action:list](../commands/app-admin-action-list.md). Nobody can change or delete one there. Baander shows a record for one year; a daily job then deletes it.
+
+Deleting an account takes its name out of the records and leaves the rest. An action of a deleted administrator then reads as one of a deleted administrator, not of the console. The records tell honest administrators apart; they prove nothing against one who deletes the account they acted with, or who can change the database.
+
+Other actions, such as disabling an account or changing its roles, are not recorded.
 
 ## OAuth Clients
 

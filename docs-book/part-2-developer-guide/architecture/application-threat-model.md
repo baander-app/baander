@@ -31,7 +31,9 @@ operators with console access, external OAuth clients, notification receivers,
 external metadata providers and an attacker who controls a proxy, DNS answer or
 application-origin script. Console access is full authority. A compromised host,
 malicious administrator or arbitrary application-origin script is not contained by
-ordinary API authorization.
+ordinary API authorization. The [record of administrator actions](../../part-1-operator-guide/administration/user-management.md#administrator-actions)
+names who took six kinds of action for a year. It serves accountability among honest
+administrators and is no evidence against one who deletes the account they acted with.
 
 ## Data flows and trust boundaries
 

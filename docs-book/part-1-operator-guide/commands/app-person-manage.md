@@ -35,3 +35,6 @@ different operator-set values for a field, correct them first or pass
 
 `merge`, `remove-id`, and `unlink-artist` prompt for confirmation. Use
 `--force` for non-interactive execution. The command returns JSON.
+
+Every action except `conflicts` leaves a [record](../administration/user-management.md#administrator-actions)
+with the person's public ID and the action.

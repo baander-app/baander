@@ -48,7 +48,7 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 
 ## Commands & Handlers
 
-Commands and handlers are organized into feature namespaces under `Application/Command/` and `Application/CommandHandler/`: `AppKey/`, `LoginBlock/`, `OAuth/`, `Passkey/`, `Totp/`, and `User/`. Password login is checked by `PasswordAuthenticator` on the API firewall, not by a command. Eight application services under `Application/Service/` are shared by the OAuth handlers: `TokenPairIssuer` mints every new token pair, `TokenChainRevoker` revokes a token chain and closes its WebSocket connections after the commit, `OAuthClientAuthenticator` identifies and authenticates the client of an OAuth request, `PendingDeviceCodeFinder` resolves a user code as the user typed it, `AuthorizationRequestValidator` checks a pushed authorization request when it is pushed and again for the signed-in user, `ClientRevoker` revokes a client together with its tokens, `ChainConnectionCloser` closes the WebSocket connections of a revoked chain, and `IssuanceLockTimeout` bounds the lock waits of a token-issuing transaction. The account handlers share four more: `PasswordChanger` sets a password, `CredentialChangeRevoker` ends the other sessions of a change to a user's sign-in methods ([Credential Changes](auth-account-security.md#credential-changes)), `StepUpVerifier` checks the current password and code, and `SuperAdminContinuity` refuses to delete, disable or demote the only enabled super admin under a transaction-scoped advisory lock.
+Commands and handlers are organized into feature namespaces under `Application/Command/` and `Application/CommandHandler/`: `AdministratorAction/`, `AppKey/`, `LoginBlock/`, `OAuth/`, `Passkey/`, `Totp/`, and `User/`. Password login is checked by `PasswordAuthenticator` on the API firewall, not by a command. Eight application services under `Application/Service/` are shared by the OAuth handlers: `TokenPairIssuer` mints every new token pair, `TokenChainRevoker` revokes a token chain and closes its WebSocket connections after the commit, `OAuthClientAuthenticator` identifies and authenticates the client of an OAuth request, `PendingDeviceCodeFinder` resolves a user code as the user typed it, `AuthorizationRequestValidator` checks a pushed authorization request when it is pushed and again for the signed-in user, `ClientRevoker` revokes a client together with its tokens, `ChainConnectionCloser` closes the WebSocket connections of a revoked chain, and `IssuanceLockTimeout` bounds the lock waits of a token-issuing transaction. The account handlers share four more: `PasswordChanger` sets a password, `CredentialChangeRevoker` ends the other sessions of a change to a user's sign-in methods ([Credential Changes](auth-account-security.md#credential-changes)), `StepUpVerifier` checks the current password and code, and `SuperAdminContinuity` refuses to delete, disable or demote the only enabled super admin under a transaction-scoped advisory lock.
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
@@ -82,6 +82,7 @@ Commands and handlers are organized into feature namespaces under `Application/C
 | `RevokeRegisteredClientCommand` | `RevokeRegisteredClientHandler` | Revoke a device, public or confidential client and its tokens for the admin API and `app:oauth:client:revoke` (OAuth/) |
 | `PurgeExpiredOAuthCodesCommand` | `PurgeExpiredOAuthCodesHandler` | Delete authorization codes, device codes and pushed authorization requests expired more than one hour ago (`app:oauth:purge-codes` and daily schedule; OAuth/) |
 | `PurgeRevokedPersonalAccessClientsCommand` | `PurgeRevokedPersonalAccessClientsHandler` | Delete revoked personal access clients; their tokens and codes cascade (`app:oauth:client:purge-revoked` and daily schedule; OAuth/) |
+| `PurgeAdministratorActionsCommand` | `PurgeAdministratorActionsHandler` | Delete the records of administrator actions that are more than a year old (daily schedule; AdministratorAction/) |
 | `RegisterPasskeyCommand` | `RegisterPasskeyHandler` | Add a WebAuthn passkey; every other session ends (Passkey/) |
 | `DeletePasskeyCommand` | `DeletePasskeyHandler` | Remove one of the user's passkeys after step-up and record `PasskeyDeleted`; every other session ends (Passkey/) |
 | `CreateAppKeyCommand` | `CreateAppKeyHandler` | Make an app key for a music app after step-up, at most 20 per user (AppKey/) |
@@ -99,7 +100,7 @@ Commands and handlers are organized into feature namespaces under `Application/C
 | `DeleteLoginBlockCommand` | `DeleteLoginBlockHandler` | Delete one honeypot login block by `PublicId` (LoginBlock/) |
 | `DeleteAllLoginBlocksCommand` | `DeleteAllLoginBlocksHandler` | Delete all honeypot login blocks (LoginBlock/) |
 
-Six queries serve the OAuth and admin endpoints. `GetAuthorizationRequestQuery` (`GetAuthorizationRequestHandler`) looks a pushed authorization request up for the signed-in user and describes it for the consent page, without using it up. `GetDeviceAuthorizationQuery` (`GetDeviceAuthorizationHandler`) shows the user which client a user code belongs to. `ListPersonalAccessClientsQuery` (`ListPersonalAccessClientsHandler`) lists the current user's personal access clients, and `ListRegisteredClientsQuery` (`ListRegisteredClientsHandler`) lists every client except personal access clients for the admin API and `app:oauth:client:list`. `ListUsersQuery` (`ListUsersHandler`) lists users for `GET /api/admin/users` and `app:user:list`, and `ListLoginBlocksQuery` (`ListLoginBlocksHandler`) lists honeypot login blocks for `GET /api/admin/login-blocks` and `app:login-block:list`.
+Seven queries serve the OAuth and admin endpoints. `ListAdministratorActionsQuery` (`ListAdministratorActionsHandler`) lists the recorded actions of administrators for `GET /api/admin/actions` and `app:admin-action:list`. `GetAuthorizationRequestQuery` (`GetAuthorizationRequestHandler`) looks a pushed authorization request up for the signed-in user and describes it for the consent page, without using it up. `GetDeviceAuthorizationQuery` (`GetDeviceAuthorizationHandler`) shows the user which client a user code belongs to. `ListPersonalAccessClientsQuery` (`ListPersonalAccessClientsHandler`) lists the current user's personal access clients, and `ListRegisteredClientsQuery` (`ListRegisteredClientsHandler`) lists every client except personal access clients for the admin API and `app:oauth:client:list`. `ListUsersQuery` (`ListUsersHandler`) lists users for `GET /api/admin/users` and `app:user:list`, and `ListLoginBlocksQuery` (`ListLoginBlocksHandler`) lists honeypot login blocks for `GET /api/admin/login-blocks` and `app:login-block:list`.
 
 ## Ports
 
@@ -120,6 +121,7 @@ Six queries serve the OAuth and admin endpoints. `GetAuthorizationRequestQuery` 
 | `ClientKeySetProviderInterface` | Serve a `private_key_jwt` client's signing keys from its inline JWK Set or its fetched `jwks_uri` set (`ClientKeySetProvider`) |
 | `AcceptedSigningAlgorithmsInterface` | The JWS algorithms accepted for DPoP proofs and for client assertions, as each verifier lists them; the server metadata publishes them (`AcceptedSigningAlgorithms`) |
 | `ClientAssertionJtiStoreInterface` | Single use of client assertion `jti` values, per client and apart from DPoP proofs; throws `DpopStoreUnavailableException` when the store cannot answer (`RedisClientAssertionJtiStore`) |
+| `AdministratorActionLogInterface` | Reads and purges the records of administrator actions (`AdministratorActionStore`, which also implements Shared's `AdministratorActionsInterface`, through which Party, Catalog, Shared and Auth store them) |
 | `AuthenticatedUserIdentityInterface` | Identity of the user a login authenticator verified |
 | `EmailVerificationTokenRepositoryInterface` | Each user's single outstanding verification token, stored as a SHA-256 hash with the address it verifies and redeemed once |
 | `EmailVerificationDeliveryInterface` | Emails the verification link after the response is sent; never persists or logs the token |
@@ -246,6 +248,14 @@ All routes under `/api/admin/oauth/clients` (controller `AdminOAuthClientControl
 | POST | `/api/admin/oauth/clients/{clientId}/rotate-secret` | Give a `client_secret_post` client a new secret (CLI: `app:oauth:client:rotate-secret`) |
 | POST | `/api/admin/oauth/clients/{clientId}/keys` | Replace a `private_key_jwt` client's keys (CLI: `app:oauth:client:replace-keys`) |
 | POST | `/api/admin/oauth/clients/{clientId}/revoke` | Revoke a client and its access and refresh tokens (CLI: `app:oauth:client:revoke`) |
+
+### Admin — Administrator Actions
+
+Controller `AdminActionController`, gated `ROLE_SUPER_ADMIN`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/admin/actions` | List the administrator actions of the past year (paginated; CLI: `app:admin-action:list`) |
 
 ### Admin — Login Blocks
 

@@ -228,6 +228,10 @@ The origins a deployment answers on: the origin of `APP_URL` and each origin lis
 
 The rule that an install keeps an enabled super admin. Deleting, disabling or demoting the only enabled super admin is refused, from the admin API and the console alike; such changes take turns under one lock, so two super admins who demote each other at once leave one of them a super admin. A disabled super admin does not count, and an install that has no enabled super admin refuses nothing.
 
+### Administrator action
+
+The record of what an administrator, or a console command, did to a party, a party room, a rate limiter, a user's setting or a person of the catalog: who, when, the user it affected and what changed. It is stored with the change itself, read by super admins only and deleted after a year. A deleted account leaves its records without a name.
+
 ### Login block
 
 The record of a sign-in attempt that filled the sign-in form's honeypot field: the client address, email, honeypot value and User-Agent, each cut to 255 characters of valid UTF-8. Recording a block deletes the blocks recorded more than 30 days before it.
