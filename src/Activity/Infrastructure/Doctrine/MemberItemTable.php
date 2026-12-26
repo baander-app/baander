@@ -8,10 +8,10 @@ use App\Activity\Application\Exception\MemberGoneException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\ConstraintViolation;
+use App\Shared\Infrastructure\Doctrine\UniqueConflictRetry;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
  * A table that holds at most one row per catalog item and member, the loves or the ratings of one
@@ -21,9 +21,6 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  */
 final readonly class MemberItemTable
 {
-    /** Each attempt after the first needs another row of the target committed while the move waited. */
-    private const int MOVE_ATTEMPTS = 3;
-
     public function __construct(
         private Connection $connection,
         public string $name,
@@ -100,10 +97,9 @@ final readonly class MemberItemTable
      * Points the rows of $source at $target inside the caller's transaction, before the merge
      * deletes $source. A member with a row of both keeps the one of $target; the others keep theirs.
      *
-     * The delete and the update run in a savepoint. Under READ COMMITTED the delete's snapshot
-     * misses a row of $target that another session has stored and not committed; the update waits
-     * for that session on the primary key and fails once it commits. Rolled back to the savepoint,
-     * the move runs again, and the delete now sees the committed row.
+     * The delete's snapshot misses a row of $target that another session has stored and not
+     * committed, on which the update then fails; run again, the delete sees it
+     * ({@see UniqueConflictRetry}).
      *
      * No statement inserts. An update that leaves user_id as it is queues no foreign-key check of
      * the member, unless this transaction changed the row before, so the move takes no lock on a
@@ -113,24 +109,14 @@ final readonly class MemberItemTable
     public function move(Uuid $source, Uuid $target): void
     {
         $ids = ['source' => $source->toString(), 'target' => $target->toString()];
-        for ($attempt = 1; ; ++$attempt) {
-            try {
-                $this->connection->transactional(function (Connection $connection) use ($ids): void {
-                    $connection->executeStatement(
-                        "DELETE FROM {$this->name} moved WHERE moved.{$this->itemColumn} = :source"
-                        . " AND EXISTS (SELECT 1 FROM {$this->name} kept WHERE kept.{$this->itemColumn} = :target AND kept.user_id = moved.user_id)",
-                        $ids,
-                    );
-                    $connection->executeStatement("UPDATE {$this->name} SET {$this->itemColumn} = :target WHERE {$this->itemColumn} = :source", $ids);
-                });
-
-                return;
-            } catch (UniqueConstraintViolationException $violation) {
-                if ($attempt === self::MOVE_ATTEMPTS || !ConstraintViolation::names($violation, "{$this->name}_pkey")) {
-                    throw $violation;
-                }
-            }
-        }
+        UniqueConflictRetry::run($this->connection, "{$this->name}_pkey", function (Connection $connection) use ($ids): void {
+            $connection->executeStatement(
+                "DELETE FROM {$this->name} moved WHERE moved.{$this->itemColumn} = :source"
+                . " AND EXISTS (SELECT 1 FROM {$this->name} kept WHERE kept.{$this->itemColumn} = :target AND kept.user_id = moved.user_id)",
+                $ids,
+            );
+            $connection->executeStatement("UPDATE {$this->name} SET {$this->itemColumn} = :target WHERE {$this->itemColumn} = :source", $ids);
+        });
     }
 
     /**

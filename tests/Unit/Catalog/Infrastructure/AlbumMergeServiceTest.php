@@ -168,7 +168,7 @@ final class AlbumMergeServiceTest extends TestCase
 
         $sequence = array_filter(
             array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0),
-            static fn (string $call): bool => !str_starts_with($call, 'fold '),
+            static fn (string $call): bool => !str_starts_with($call, 'fold ') && !str_starts_with($call, 'lock '),
         ) |> array_values(...);
         self::assertSame(
             ['move Something', 'flush songs', 'delete Come Together (Remaster)', 'move plays and loves of source to target', 'delete source', 'save target', 'commit'],
@@ -178,9 +178,9 @@ final class AlbumMergeServiceTest extends TestCase
 
     /**
      * Two source songs duplicate one target song, and the song port returns the one with the
-     * higher ID first. Once the moves are written, the playlists of both are folded in one call,
-     * and then each duplicate's lyrics, plays and loves, the lower ID first; only then is
-     * either deleted.
+     * higher ID first. Once the moves are written, the playlists of both are folded in one call and
+     * both are locked for their removal, and then each duplicate's lyrics, plays and loves are
+     * folded, the lower ID first; only then is either deleted.
      */
     public function testEachDuplicateIsFoldedIntoItsKeptSongInIdOrderAfterTheMovesAndBeforeAnyIsDeleted(): void
     {
@@ -197,6 +197,7 @@ final class AlbumMergeServiceTest extends TestCase
                 'move Something',
                 'flush songs',
                 'fold playlist entries of Come Together (Remaster) into Come Together, Come Together (Mono) into Come Together',
+                'lock for removal Come Together (Remaster), Come Together (Mono)',
                 'fold lyrics of Come Together (Remaster) into Come Together',
                 'fold plays and loves of Come Together (Remaster) into Come Together',
                 'fold lyrics of Come Together (Mono) into Come Together',
@@ -205,7 +206,7 @@ final class AlbumMergeServiceTest extends TestCase
                 'delete Come Together (Mono)',
                 'move plays and loves of source to target',
             ],
-            array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0, 10),
+            array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0, 11),
         );
     }
 
@@ -385,6 +386,9 @@ final class AlbumMergeServiceTest extends TestCase
         $songs->method('findIdsByAlbums')->willReturnCallback(fn (): array => array_map(static fn (Song $song): Uuid => $song->getId(), $all()));
         $songs->method('lockInIdOrder')->willReturnCallback(function (): void {
             $this->calls[] = 'lock songs';
+        });
+        $songs->method('lockForRemoval')->willReturnCallback(function (array $ids): void {
+            $this->calls[] = 'lock for removal ' . implode(', ', array_map($this->songNamed(...), $ids));
         });
         $songs->method('findFreshByUuids')->willReturnCallback(function (array $ids) use ($all): array {
             $found = [];

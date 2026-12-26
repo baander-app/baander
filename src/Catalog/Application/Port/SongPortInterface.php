@@ -116,6 +116,17 @@ interface SongPortInterface
     public function lockInIdOrder(array $songIds): void;
 
     /**
+     * Locks the rows of these songs FOR UPDATE, inside the caller's transaction and in ID order,
+     * before the caller deletes them: a play, credit, playlist entry or lyrics stored for one of
+     * the songs meanwhile waits for the transaction and then fails.
+     *
+     * @param list<Uuid> $songIds
+     *
+     * @throws \LogicException outside a transaction, before locking anything
+     */
+    public function lockForRemoval(array $songIds): void;
+
+    /**
      * Locks the song's row FOR SHARE until the caller's transaction ends, so a member's love or
      * rating of it can be stored. A merge or deletion that holds the row, also FOR NO KEY UPDATE as an album
      * merge holds the songs it folds, commits before this returns, and one that comes later waits

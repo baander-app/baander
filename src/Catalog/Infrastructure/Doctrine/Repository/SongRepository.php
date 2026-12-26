@@ -169,16 +169,31 @@ final class SongRepository implements SongRepositoryInterface
 
     public function lockInIdOrder(array $songIds): void
     {
+        // FOR UPDATE would also make the foreign keys of plays and credits wait, which lock the
+        // row FOR KEY SHARE.
+        $this->lockRows($songIds, 'FOR NO KEY UPDATE');
+    }
+
+    public function lockForRemoval(array $songIds): void
+    {
+        $this->lockRows($songIds, 'FOR UPDATE');
+    }
+
+    /**
+     * @param list<Uuid>                       $songIds
+     * @param 'FOR NO KEY UPDATE'|'FOR UPDATE' $strength
+     */
+    private function lockRows(array $songIds, string $strength): void
+    {
         if ($songIds === []) {
             return;
         }
 
-        // SQL because DQL locks rows only FOR UPDATE or FOR SHARE. FOR UPDATE would also make the
-        // foreign keys of plays, loves and credits wait, which lock the row FOR KEY SHARE. The
-        // rows are locked in the order the sort returns them, so writers of the same songs never
-        // wait on each other in a cycle.
+        // SQL, so that no song is loaded, and because DQL has no FOR NO KEY UPDATE. The rows are
+        // locked in the order the sort returns them, so writers of the same songs never wait on
+        // each other in a cycle.
         $this->entityManager->getConnection()->executeQuery(
-            'SELECT id FROM songs WHERE id IN (:ids) ORDER BY id FOR NO KEY UPDATE',
+            "SELECT id FROM songs WHERE id IN (:ids) ORDER BY id {$strength}",
             ['ids' => array_map(static fn (Uuid $id): string => $id->toString(), $songIds)],
             ['ids' => ArrayParameterType::STRING],
         )->free();

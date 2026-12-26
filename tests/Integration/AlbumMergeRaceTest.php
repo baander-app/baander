@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Activity\PlayRace;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\HandChangeRace;
@@ -351,6 +352,137 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /**
+     * A listener of the source's copy plays the target's song for the first time while the merge
+     * runs. The merge's update, which points the copy's row at that song, waits for the play on the
+     * unique index and fails once it commits; the fold runs again from its savepoint and adds the
+     * copy's plays to the row the play stored.
+     */
+    public function testAFirstPlayOfTheKeptSongThatCommitsWhileTheMergeMovesTheCopysPlaysIsAddedToThem(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::play($this->observer, $member, $seed['duplicate'], $seed['source'], count: 3);
+        $this->writer->beginTransaction();
+        self::assertSame(1, $this->record($member, $seed['kept']));
+
+        $merge = $this->mergeThatWaitsToMoveThePlays($seed);
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame([[$seed['kept'], 4]], $this->playsOf($member));
+    }
+
+    public function testTheCopysPlaysMoveWhenTheFirstPlayOfTheKeptSongThatTheMergeWaitedForRollsBack(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::play($this->observer, $member, $seed['duplicate'], $seed['source'], count: 3);
+        $this->writer->beginTransaction();
+        self::assertSame(1, $this->record($member, $seed['kept']));
+
+        $merge = $this->mergeThatWaitsToMoveThePlays($seed);
+        $this->writer->rollBack();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame([[$seed['kept'], 3]], $this->playsOf($member));
+    }
+
+    /**
+     * The merge has folded one duplicate and waits with the next when a member plays the folded one
+     * for the first time. The play waits for the merge, which holds the song FOR UPDATE since before
+     * it read the plays, and is refused once the merge deleted the song. Stored beside the merge,
+     * the play would keep no song.
+     */
+    public function testAFirstPlayOfACopyTheMergeHasFoldedWaitsForTheMergeAndIsRefused(): void
+    {
+        [$seed, $folded, $merge, $mergePid] = $this->mergeHeldAfterItsFirstFold();
+        $member = AlbumMergeRace::member($this->observer);
+
+        $play = $this->startPlay($member, $folded);
+        BlockedLockWait::await($this->observer, $play, $mergePid);
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame(['notFound' => true], $this->finish($play));
+        self::assertSame([], $this->playsOf($member));
+    }
+
+    public function testALaterPlayOfACopyTheMergeHasFoldedIsRefusedAndOneOfTheKeptSongAddsToTheSum(): void
+    {
+        $listener = AlbumMergeRace::member($this->observer);
+        $other = AlbumMergeRace::member($this->observer);
+        [$seed, $folded, $merge, $mergePid] = $this->mergeHeldAfterItsFirstFold(function (string $kept, string $duplicate) use ($listener, $other): void {
+            foreach ([$listener, $other] as $member) {
+                AlbumMergeRace::play($this->observer, $member, $duplicate, $this->albumOf($duplicate), count: 3);
+                AlbumMergeRace::play($this->observer, $member, $kept, $this->albumOf($kept), count: 2);
+            }
+        });
+        $kept = $this->observer->fetchOne('SELECT kept.id FROM songs kept JOIN songs copy ON copy.hash = kept.hash AND copy.id <> kept.id WHERE copy.id = ?', [$folded]);
+
+        $ofTheCopy = $this->startPlay($listener, $folded);
+        BlockedLockWait::await($this->observer, $ofTheCopy, $mergePid);
+        $ofTheKept = $this->startPlay($other, $kept);
+        BlockedLockWait::await($this->observer, $ofTheKept, $mergePid);
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame(['notFound' => true], $this->finish($ofTheCopy));
+        self::assertSame(['plays' => 6], $this->finish($ofTheKept));
+        self::assertSame([[$kept, 5]], $this->playsOf($listener));
+        self::assertSame([[$kept, 6]], $this->playsOf($other));
+    }
+
+    /**
+     * A party records the source's copy for two followers in one transaction: it has locked and
+     * raised the row of the one who played the copy before when the merge comes to lock the plays,
+     * and then stores the first play of the other. The merge holds the song in a mode that insert
+     * passes, so both complete, and both plays count on the target's song.
+     */
+    public function testAPartysPlaysOfTheCopyByAFollowerWithARowAndOneWithoutAreBothFolded(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $listener = AlbumMergeRace::member($this->observer);
+        $newcomer = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::play($this->observer, $listener, $seed['duplicate'], $seed['source'], count: 3);
+        $this->writer->beginTransaction();
+        self::assertSame(4, $this->record($listener, $seed['duplicate']));
+
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+        self::assertSame(1, $this->record($newcomer, $seed['duplicate']));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame([[$seed['kept'], 4]], $this->playsOf($listener));
+        self::assertSame([[$seed['kept'], 1]], $this->playsOf($newcomer));
+    }
+
+    /**
+     * A save holds a playlist with one duplicate when the merge comes to lock the playlists, and
+     * then adds another duplicate, whose key it takes FOR KEY SHARE. The merge holds that song FOR
+     * NO KEY UPDATE until it has the playlists, so the save completes and the merge folds both.
+     */
+    public function testAPlaylistSaveThatAddsASecondCopyWhileTheMergeWaitsForThePlaylistCompletes(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        [$otherKept, $otherCopy] = $this->anotherCopy($seed);
+        $playlist = AlbumMergeRace::playlist($this->observer, (new Uuid())->toString(), [$seed['duplicate'] => 0]);
+        $this->writer->beginTransaction();
+        $this->writer->executeStatement('UPDATE playlists SET persistence_version = persistence_version + 1 WHERE id = ? AND persistence_version = 0', [$playlist]);
+
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+        $this->writer->executeStatement(
+            'INSERT INTO playlist_song (id, playlist_id, song_id, position, created_at, updated_at) VALUES (?, ?, ?, 1, now(), now())',
+            [(new Uuid())->toString(), $playlist, $otherCopy],
+        );
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame([$seed['kept'] => 0, $otherKept => 1], $this->entriesOf($playlist));
+    }
+
+    /**
      * A member who loves the source's copy of the target's song loves that song while the merge
      * runs, and has not committed when the fold moves the love of the copy. The fold's update waits
      * for that love on the primary key and fails once it commits; the fold moves the copy's loves
@@ -531,6 +663,96 @@ final class AlbumMergeRaceTest extends TestCase
         self::assertSame(['notFound' => 'Source album not found.'], $this->finish($second));
         self::assertSame([$seed['moved'] => $seed['target'], $otherSong => $otherTarget], $this->albumsOfSongs([$seed['moved'], $otherSong]));
         self::assertSame('[]', $this->observer->fetchOne('SELECT merged_from::text FROM albums WHERE id = ?', [$otherTarget]), 'The other target records no merge.');
+    }
+
+    /**
+     * Starts the merge while the test session holds an uncommitted first play of the kept song, and
+     * returns it once it waits for that play to move the copy's row there.
+     *
+     * @param array{target: string, source: string} $seed
+     *
+     * @return array{process: resource, output: resource, application: string}
+     */
+    private function mergeThatWaitsToMoveThePlays(array $seed): array
+    {
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        $waiting = BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+        self::assertStringContainsString('UPDATE media_activities', $this->statementOf($waiting['pid']), 'The merge waits to move the plays.');
+
+        return $merge;
+    }
+
+    /**
+     * Starts a merge of an album with two duplicates that has folded the first and waits for the
+     * lyrics of the second, which the test session holds until its transaction ends.
+     *
+     * @param ?\Closure(string, string): void $before runs with the first kept song and its duplicate before the merge starts
+     *
+     * @return array{array<string, string>, string, array{process: resource, output: resource, application: string}, int} the
+     *         seed, the folded duplicate, the merge and its backend process ID
+     */
+    private function mergeHeldAfterItsFirstFold(?\Closure $before = null): array
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $folds = [[$seed['kept'], $seed['duplicate']], $this->anotherCopy($seed)];
+        // The merge folds the duplicates in ID order.
+        usort($folds, static fn (array $one, array $other): int => strcmp($one[1], $other[1]));
+        [[$kept, $folded], [, $next]] = $folds;
+        if ($before !== null) {
+            $before($kept, $folded);
+        }
+        AlbumMergeRace::lyrics($this->observer, $next, 'Here come old flat top');
+        $this->writer->beginTransaction();
+        $this->writer->executeQuery('SELECT id FROM lyrics WHERE song_id = ? FOR UPDATE', [$next])->free();
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        $waiting = BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+        self::assertStringContainsString('DELETE FROM lyrics', $this->statementOf($waiting['pid']), 'The merge waits with its second fold.');
+
+        return [$seed, $folded, $merge, $waiting['pid']];
+    }
+
+    /**
+     * Stores another song of the target and a copy of it from the same file in the source.
+     *
+     * @param array{target: string, source: string} $seed
+     *
+     * @return array{string, string} the target's song and its copy
+     */
+    private function anotherCopy(array $seed): array
+    {
+        return [
+            AlbumMergeRace::insertSong($this->observer, $seed['target'], 'Octopus\'s Garden', 'octopus-' . $this->tag),
+            AlbumMergeRace::insertSong($this->observer, $seed['source'], 'Octopus\'s Garden', 'octopus-' . $this->tag),
+        ];
+    }
+
+    private function albumOf(string $song): string
+    {
+        return $this->albumsOfSongs([$song])[$song];
+    }
+
+    /** Records a play in the test session's transaction, as the player does. */
+    private function record(string $member, string $song): int
+    {
+        return PlayRace::record(ArtistImportIdentityRace::entityManager($this->writer), ['member' => $member, 'song' => $song]);
+    }
+
+    /** @return array{process: resource, output: resource, application: string} */
+    private function startPlay(string $member, string $song): array
+    {
+        $child = PlayRace::start($this->schema, ['member' => $member, 'song' => $song]);
+        $this->children[] = $child;
+
+        return $child;
+    }
+
+    /** @return list<array{?string, int}> the song and count of each of the member's play rows */
+    private function playsOf(string $member): array
+    {
+        return array_map(
+            static fn (array $row): array => [$row[0] === null ? null : (string) $row[0], (int) $row[1]],
+            $this->observer->fetchAllNumeric('SELECT song_id, play_count FROM media_activities WHERE user_id = ? ORDER BY created_at, id', [$member]),
+        );
     }
 
     /** Opens a transaction in the test session that holds the song's row as a writer of it does. */

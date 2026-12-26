@@ -91,14 +91,22 @@ interface SongRepositoryInterface extends Searchable
     /**
      * Locks the rows of these songs, inside the caller's transaction and in ID order, against every
      * other writer of a song until that transaction ends. A play or credit recorded for one of the
-     * songs meanwhile does not wait; a love or rating, which locks its song FOR SHARE first, does. Songs that
-     * no longer exist are skipped. Read the
-     * songs after this call, in statements of their own, to see what a writer that held a lock
-     * first committed.
+     * songs meanwhile does not wait; a love or rating, which locks its song FOR SHARE first, does.
+     * Songs that no longer exist are skipped. Read the songs after this call, in statements of
+     * their own, to see what a writer that held a lock first committed.
      *
      * @param list<Uuid> $songIds
      */
     public function lockInIdOrder(array $songIds): void;
+
+    /**
+     * Locks the rows of these songs FOR UPDATE, inside the caller's transaction and in ID order,
+     * before the caller deletes them: a row stored for one of the songs meanwhile, such as a play,
+     * waits for the transaction and then fails.
+     *
+     * @param list<Uuid> $songIds
+     */
+    public function lockForRemoval(array $songIds): void;
 
     public function getLibraryIdByPublicId(PublicId $publicId): ?Uuid;
 

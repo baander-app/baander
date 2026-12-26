@@ -7,8 +7,7 @@ namespace App\Recommendation\Infrastructure\Doctrine;
 use App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Infrastructure\Doctrine\ConstraintViolation;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use App\Shared\Infrastructure\Doctrine\UniqueConflictRetry;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -26,9 +25,6 @@ final readonly class ArtistRecommendationMerge implements ArtistRecommendationMe
     private const string SAME_RECOMMENDATION = 'kept.name = rec.name AND (kept.user = rec.user OR (kept.user IS NULL AND rec.user IS NULL))';
 
     private const string SAME_RECOMMENDATION_KEY = 'uniq_recommendations_source_target_name_user_id';
-
-    /** Each attempt after the first needs another duplicate committed while the update waited. */
-    private const int MOVE_ATTEMPTS = 3;
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -76,31 +72,18 @@ final readonly class ArtistRecommendationMerge implements ArtistRecommendationMe
     }
 
     /**
-     * Runs one end's delete and update in a nested DBAL transaction, a savepoint inside the
-     * caller's transaction. Under READ COMMITTED the delete's snapshot misses a duplicate that
-     * another session has stored under the target and not committed; the update waits for that
-     * session on the unique key and fails once it commits. Rolled back to the savepoint, the move
-     * runs again, and the delete now sees the committed row and drops the source's copy.
+     * Runs one end's delete and update. The delete's snapshot misses a duplicate that another
+     * session has stored under the target and not committed, on which the update then fails; run
+     * again, the delete sees it and drops the source's copy.
      *
      * @param array<string, string> $ids
      */
     private function move(string $delete, string $update, array $ids): void
     {
-        $connection = $this->entityManager->getConnection();
-        for ($attempt = 1; ; ++$attempt) {
-            try {
-                $connection->transactional(function () use ($delete, $update, $ids): void {
-                    $this->execute($delete, $ids);
-                    $this->execute($update, $ids);
-                });
-
-                return;
-            } catch (UniqueConstraintViolationException $violation) {
-                if ($attempt === self::MOVE_ATTEMPTS || !ConstraintViolation::names($violation, self::SAME_RECOMMENDATION_KEY)) {
-                    throw $violation;
-                }
-            }
-        }
+        UniqueConflictRetry::run($this->entityManager->getConnection(), self::SAME_RECOMMENDATION_KEY, function () use ($delete, $update, $ids): void {
+            $this->execute($delete, $ids);
+            $this->execute($update, $ids);
+        });
     }
 
     /** @param array<string, string|list<string>> $parameters */

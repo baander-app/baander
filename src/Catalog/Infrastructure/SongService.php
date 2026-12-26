@@ -111,11 +111,22 @@ final class SongService implements SongPortInterface
 
     public function lockInIdOrder(array $songIds): void
     {
+        $this->assertTransaction();
+        $this->songRepository->lockInIdOrder($songIds);
+    }
+
+    public function lockForRemoval(array $songIds): void
+    {
+        $this->assertTransaction();
+        $this->songRepository->lockForRemoval($songIds);
+    }
+
+    private function assertTransaction(): void
+    {
         // Outside a transaction the row locks would end with their own statement.
         if (!$this->connection->isTransactionActive()) {
             throw new \LogicException('Lock song rows inside the transaction that writes them.');
         }
-        $this->songRepository->lockInIdOrder($songIds);
     }
 
     public function findByPathsInLibrary(Uuid $libraryId, array $paths): array
