@@ -638,21 +638,17 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **Locks of moves and deletions.** An account deletion deadlocks with `WatchedMarkMove`:
-  the move removes marks and then inserts marks, whose foreign key locks the member's
-  row, while the deletion holds that row and cascades into the marks. A race test on
-  2026-12-26 ended the deletion with 40P01. Locking the rows in the deletion is no way
-  out, because `SetWatchedHandler` and `RecordPartyHistoryHandler` take the marks before
-  the resume positions, and the move and `RecordVideoProgressHandler` the positions
-  first. By reading, those three handlers can meet the deletion in the same way. Of the
-  writers, only the credits report locks the member first (`ViewingMemberLock`). One more
-  order is read in the code and tried by no race test. An item deletion takes
-  a member's plays and loves in index-scan order, and an account deletion locks them in ID
-  order. An album deletion removes its songs in one cascading statement, so whether it
-  locks a love before a play depends on the order of the referential-action triggers.
-  `ArtistMergeRaceTest` covers a love of the merge's target; no race test sets a love of
-  the artist that a merge or deletion removes. `LoveSetRaceTest` covers that case for
-  albums, which takes the same lock.
+- **Locks of deletions.** One order is read in the code and tried by no race test. An
+  item deletion takes a member's plays and loves in index-scan order, and an account
+  deletion locks them in ID order. An album deletion removes its songs in one cascading
+  statement, so whether it locks a love before a play depends on the order of the
+  referential-action triggers. `ArtistMergeRaceTest` covers a love of the merge's target;
+  no race test sets a love of the artist that a merge or deletion removes.
+  `LoveSetRaceTest` covers that case for albums, which takes the same lock. Two playback
+  writers lock neither the account nor the session: a device's rename writes `devices`
+  and then `playback_destinations`, and the end of a companion's association writes
+  `companion_associations` and then `receiver_playback_grants`. Where the cascade of an
+  account deletion reaches the second table first, it can deadlock with them.
 - **Recommendations of a merged artist.** Recommendations have no foreign key to artists.
   A member's own `POST /api/recommendations` that commits after an artist merge moved the
   source's rows keeps naming the deleted artist. The list leaves such a row out, and it
@@ -789,6 +785,8 @@ stays open for its hardware checks. Open:
 - Bånder Audio Core: the client should use the codec library properly (owner, 2026-12-23).
   Not started. A plan first has to record what the client takes from the library today and
   what it should take over.
+- Server diagnostics: the page shows the Redis figures but not the database section, with
+  its count of deadlocks, that the server sends since 2026-12-26.
 - `baander://` links only raise the window. No client reads what a link names yet, so what
   one should open is undecided.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
@@ -834,9 +832,9 @@ stays open for its hardware checks. Open:
   orders; a review or a race test written for the pair has to. A recorder in the backend
   suite could note, for each transaction, the tables whose rows it locks or writes, add
   what foreign keys and cascades lock from the database catalog, and fail on two tables
-  taken both ways unless an inventory gives the reason. It must find the watched-mark
-  order under [Catalog, library and matching](#catalog-library-and-matching). The 164
-  places that open a transaction have not been read for their order as a whole. On
+  taken both ways unless an inventory gives the reason. It must find the
+  order of `WatchedMarkMove` against an account deletion when the move's lock on the
+  members is taken out. The 164 places that open a transaction have not been read for their order as a whole. On
   2026-12-26 `pg_stat_database` of a development instance counted no deadlock in 10.5
   million commits, and nothing shows an administrator that counter.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Activity\Application\CommandHandler;
 
+use App\Tests\Fixtures\Activity\PresentMembers;
 use App\Activity\Application\Command\RecordPartyHistoryCommand;
 use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\CommandHandler\RecordPartyHistoryHandler;
@@ -79,6 +80,18 @@ final class RecordPartyHistoryHandlerTest extends TestCase
         self::assertSame(1, $this->transactions);
     }
 
+    public function testAMemberWhoseAccountIsGoneIsLeftOutAndTheOthersAreRecorded(): void
+    {
+        [$gone, $video] = [Uuid::v7(), Uuid::v7()];
+        $targets = new WatchableTargets([new WatchableTarget('episode', Uuid::v7())], [$video]);
+        $this->owned = [$gone->toString() => $targets, $this->anna->toString() => $targets];
+
+        $this->handle(new RecordPartyHistoryCommand([$gone, $this->anna], $video, null, $this->endedAt), gone: $gone);
+
+        self::assertSame([$this->anna->toString()], array_map(static fn (WatchedMark $mark): string => $mark->getUserId()->toString(), $this->marks));
+        self::assertSame([$this->anna->toString()], array_column($this->cleared, 0));
+    }
+
     public function testAMovieIsMarkedAsAMovie(): void
     {
         $movie = Uuid::v7();
@@ -131,7 +144,7 @@ final class RecordPartyHistoryHandlerTest extends TestCase
         self::assertSame([], $this->askedAboutVideo);
     }
 
-    private function handle(RecordPartyHistoryCommand $command, ?Uuid $song = null, ?Uuid $songLibrary = null): void
+    private function handle(RecordPartyHistoryCommand $command, ?Uuid $song = null, ?Uuid $songLibrary = null, ?Uuid $gone = null): void
     {
         $titles = $this->createStub(WatchableTitlePortInterface::class);
         $titles->method('forVideo')->willReturnCallback(function (Uuid $member, Uuid $video): ?WatchableTargets {
@@ -193,6 +206,7 @@ final class RecordPartyHistoryHandlerTest extends TestCase
 
         $handler = new RecordPartyHistoryHandler(
             $this->settings->userSettings(),
+            new PresentMembers(...array_filter([$gone])),
             $titles,
             $marks,
             $positions,

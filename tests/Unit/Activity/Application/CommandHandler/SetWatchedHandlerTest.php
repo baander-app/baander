@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Activity\Application\CommandHandler;
 
+use App\Tests\Fixtures\Activity\PresentMembers;
 use App\Activity\Application\Command\SetWatchedCommand;
 use App\Activity\Application\CommandHandler\SetWatchedHandler;
 use App\Activity\Domain\Model\WatchedMark;
@@ -111,6 +112,6 @@ final class SetWatchedHandlerTest extends TestCase
             public function run(callable $operation): mixed { return $operation(); }
         };
 
-        return new SetWatchedHandler($this->titles, $this->positions, $this->marks, $transaction, new MockClock($this->now));
+        return new SetWatchedHandler(new PresentMembers(), $this->titles, $this->positions, $this->marks, $transaction, new MockClock($this->now));
     }
 }

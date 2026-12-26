@@ -7,6 +7,7 @@ namespace App\Activity\Application\CommandHandler;
 use App\Activity\Application\Command\RecordVideoProgressCommand;
 use App\Activity\Application\DTO\VideoProgressResult;
 use App\Activity\Application\Settings\ActivitySettingDefinitions;
+use App\Activity\Application\Port\ViewingMemberLockInterface;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Domain\Model\ViewingOrigin;
 use App\Activity\Application\Port\SeriesViewingProgressPortInterface;
@@ -27,6 +28,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class RecordVideoProgressHandler
 {
     public function __construct(
+        private ViewingMemberLockInterface $members,
         private WatchableTitlePortInterface $titles,
         private WatchMembershipPortInterface $parties,
         private ResumePositionRepositoryInterface $positions,
@@ -51,6 +53,9 @@ final readonly class RecordVideoProgressHandler
         }
 
         return $this->transaction->run(function () use ($command, $reportedAt): VideoProgressResult {
+            if (!$this->members->hold($command->memberId)) {
+                throw new NotFoundException('The member no longer exists.');
+            }
             $video = $this->titles->forProgress($command->memberId, $command->videoPublicId, $command->titleKind, $command->titlePublicId)
                 ?? throw new NotFoundException('Video title not found.');
             if ($command->sourceGeneration !== null && !$this->viewingAuthority->accepts(

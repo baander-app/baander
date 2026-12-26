@@ -69,7 +69,16 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     {
         // The account lock also serializes the first insert, before a session row exists. DQL has no
         // advisory lock.
-        $this->connection()->executeQuery('SELECT pg_advisory_xact_lock(hashtextextended(:owner,0))', ['owner' => $userId]);
+        // The same statement then locks the account's row, before any playback row: a new playback row
+        // locks it through its foreign key, and an account deletion that holds it would wait for the
+        // rows this transaction holds.
+        $account = $this->connection()->fetchOne(<<<'SQL'
+            WITH gate AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtextextended(:owner,0)))
+            SELECT 1 FROM gate CROSS JOIN users WHERE users.id = CAST(:owner AS uuid) FOR KEY SHARE OF users
+            SQL, ['owner' => $userId]);
+        if ($account === false) {
+            throw new ConflictException('Playback session is unavailable.');
+        }
         $locked = 'SELECT s FROM ' . ListeningSessionEntity::class . ' s WHERE s.userId = :owner';
         $row = $this->rows($locked, ['owner' => $userId], lock: true)[0] ?? null;
         if ($row === null) {

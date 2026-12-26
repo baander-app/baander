@@ -7,6 +7,7 @@ namespace App\Activity\Application\CommandHandler;
 use App\Activity\Application\Command\RecordPartyHistoryCommand;
 use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\Port\SongPlayRowsInterface;
+use App\Activity\Application\Port\ViewingMemberLockInterface;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
 use App\Activity\Domain\Repository\WatchedMarkRepositoryInterface;
@@ -35,6 +36,7 @@ final readonly class RecordPartyHistoryHandler
 
     public function __construct(
         private UserSettingsContractInterface $settings,
+        private ViewingMemberLockInterface $members,
         private WatchableTitlePortInterface $titles,
         private WatchedMarkRepositoryInterface $marks,
         private ResumePositionRepositoryInterface $positions,
@@ -78,7 +80,7 @@ final readonly class RecordPartyHistoryHandler
 
     private function markWatched(Uuid $member, Uuid $videoId, DateTimeImmutable $endedAt): void
     {
-        $owned = $this->titles->forVideo($member, $videoId);
+        $owned = $this->members->hold($member) ? $this->titles->forVideo($member, $videoId) : null;
         if ($owned === null) {
             return;
         }

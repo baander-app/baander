@@ -54,9 +54,9 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         $grantId = (new Uuid())->toString();
 
         return $this->transactions->run(function () use ($owner, $ownerId, $destinationId, $mediaKind, $mediaPublicId, $delivery, $lifetime, $token, $renewalToken, $grantId): array {
+            $session = $this->sessions->lockSession($ownerId);
             $destination = $this->grants->destination($ownerId, $destinationId)
                 ?? throw new ConflictException('The playback destination was not found.');
-            $session = $this->sessions->lockSession($ownerId);
             $this->assertSessionMedia($session, $mediaKind, $mediaPublicId);
             $this->assertLibraryAccess($owner, $mediaKind, $mediaPublicId);
 
@@ -99,6 +99,8 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         }
 
         return $this->transactions->run(function () use ($owner, $ownerId, $grantId): array {
+            // The cascade of an account deletion reaches the session before its grants.
+            $this->sessions->lockSession($ownerId);
             $grant = $this->grants->find($ownerId, $grantId)
                 ?? throw new ConflictException('The receiver playback grant is unavailable.');
             $now = new \DateTimeImmutable();
@@ -148,7 +150,10 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         }
 
         return $this->transactions->run(function () use ($grantId, $renewalToken): array {
-            $grant = $this->grants->findActiveWithRenewalHash($grantId, hash('sha256', $renewalToken))
+            $hash = hash('sha256', $renewalToken);
+            $this->sessions->lockSession($this->grants->ownerOfRenewal($grantId, $hash)
+                ?? throw new ConflictException('The receiver playback grant is unavailable.'));
+            $grant = $this->grants->findActiveWithRenewalHash($grantId, $hash)
                 ?? throw new ConflictException('The receiver playback grant is unavailable.');
             $now = new \DateTimeImmutable();
             $session = $this->grants->sessionPlayback($grant['user_id'], $grant['session_id'])

@@ -85,6 +85,16 @@ final readonly class ReceiverPlaybackGrantStore implements ReceiverPlaybackGrant
         return $row === null ? null : ['media' => $row['media'], 'desired_state' => $row['desiredState']];
     }
 
+    public function ownerOfRenewal(string $grantId, string $renewalTokenHash): ?string
+    {
+        $owner = $this->entityManager->createQuery(
+            'SELECT g.userId FROM ' . ReceiverPlaybackGrantEntity::class . ' g'
+            . ' WHERE g.id = :id AND g.renewalTokenHash = :hash AND g.revokedAt IS NULL AND g.expiresAt > CURRENT_TIMESTAMP()',
+        )->setParameters(['id' => Uuid::fromString($grantId)->toString(), 'hash' => $renewalTokenHash])->getOneOrNullResult()['userId'] ?? null;
+
+        return $owner === null ? null : (string) $owner;
+    }
+
     public function findActiveWithRenewalHash(string $grantId, string $renewalTokenHash): ?array
     {
         $row = $this->rows(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Tests\Fixtures\Activity\PresentMembers;
 use App\Activity\Application\Command\RecordVideoProgressCommand;
 use App\Activity\Application\Command\VideoProgressAction;
 use App\Activity\Application\CommandHandler\RecordVideoProgressHandler;
@@ -253,7 +254,7 @@ final class PlaybackAdvanceTransactionTest extends TestCase
         $coordinator = new PlaybackCoordinator($store, $transaction, $this->createStub(PlaybackMediaAccessInterface::class), $advance);
         $system = $this->createStub(SystemSettingsPortInterface::class);
         $system->method('get')->willReturn(0);
-        $progress = new RecordVideoProgressHandler($titles, $parties, $positions, $marks, $transaction, new MockClock('+1 hour'), $system, $seriesProgress, new PlaybackViewingStore($this->manager));
+        $progress = new RecordVideoProgressHandler(new PresentMembers(), $titles, $parties, $positions, $marks, $transaction, new MockClock('+1 hour'), $system, $seriesProgress, new PlaybackViewingStore($this->manager));
         $transaction->run(fn () => $positions->record($owner, $video->getId(), 440.0, new \DateTimeImmutable('-1 minute'), true, origin: new ViewingOrigin($placement->getId(), $first->getId())));
         return [$owner, $video, $first, $second, $coordinator, $progress];
     }

@@ -194,7 +194,10 @@ Look for deadlocks before one is reported. The plan and the review of a transact
 locks or writes rows of more than one table name its lock order against every other
 writer of those tables, with the rows that its foreign-key checks and cascades lock. A
 transaction that writes rows belonging to an account locks the account's row before
-them. Each pair that can meet gets a race test with a second session
+them: `FOR KEY SHARE` when it needs none of the rows that an account deletion collects
+before its `DELETE` (rooms, parties, downloads, transcodes, plays, loves, ratings),
+otherwise `FOR SHARE` or `FOR NO KEY UPDATE`, which the deletion waits for before it
+holds anything else. Each pair that can meet gets a race test with a second session
 (`RacesAccountDeletion` and `BlockedLockWait` in `tests/Fixtures`), and the test must
 fail without the lock. [The learning on cascades](docs/solutions/runtime-errors/a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md)
 explains the most frequent pattern.

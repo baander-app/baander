@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Activity\Application\CommandHandler;
 
+use App\Tests\Fixtures\Activity\PresentMembers;
 use App\Activity\Application\Command\RecordVideoProgressCommand;
 use App\Activity\Application\Command\VideoProgressAction;
 use App\Activity\Application\CommandHandler\RecordVideoProgressHandler;
@@ -116,7 +117,7 @@ final class RecordVideoProgressHandlerTest extends TestCase
         $settings->expects(self::once())->method('get')->with(ActivitySettingDefinitions::PROGRESS_CLOCK_SKEW_SECONDS)->willReturn(5);
         $this->positions->expects(self::once())->method('record')
             ->with($this->memberId, $this->videoId, 40.0, $this->now, true, 5)->willReturn(true);
-        $handler = new RecordVideoProgressHandler($this->titles, $this->parties, $this->positions, $this->marks, $transaction, $clock, $settings, $this->seriesProgress, $this->viewingAuthority);
+        $handler = new RecordVideoProgressHandler(new PresentMembers(), $this->titles, $this->parties, $this->positions, $this->marks, $transaction, $clock, $settings, $this->seriesProgress, $this->viewingAuthority);
 
         self::assertTrue($handler(new RecordVideoProgressCommand(
             $this->memberId,
@@ -395,6 +396,6 @@ final class RecordVideoProgressHandlerTest extends TestCase
             public function run(callable $operation): mixed { return $operation(); }
         };
 
-        return new RecordVideoProgressHandler($this->titles, $this->parties, $this->positions, $this->marks, $transaction, new MockClock($this->now), $this->settings, $this->seriesProgress, $this->viewingAuthority);
+        return new RecordVideoProgressHandler(new PresentMembers(), $this->titles, $this->parties, $this->positions, $this->marks, $transaction, new MockClock($this->now), $this->settings, $this->seriesProgress, $this->viewingAuthority);
     }
 }

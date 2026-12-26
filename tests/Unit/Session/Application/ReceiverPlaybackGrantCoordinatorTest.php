@@ -262,6 +262,11 @@ final class FakeGrantStore implements ReceiverPlaybackGrantStoreInterface
         return ['media' => $this->session?->media()?->toArray(), 'desired_state' => $this->session?->desiredState()->value ?? 'stopped'];
     }
 
+    public function ownerOfRenewal(string $grantId, string $renewalTokenHash): ?string
+    {
+        return $this->findActiveWithRenewalHash($grantId, $renewalTokenHash)['user_id'] ?? null;
+    }
+
     public function findActiveWithRenewalHash(string $grantId, string $renewalTokenHash): ?array
     {
         $grant = $this->grants[$grantId] ?? null;

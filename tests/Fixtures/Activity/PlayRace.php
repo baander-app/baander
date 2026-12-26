@@ -66,6 +66,7 @@ final class PlayRace
 
         return new RecordPartyHistoryHandler(
             new PartySettings()->userSettings(),
+            new PresentMembers(),
             $stub(WatchableTitlePortInterface::class),
             $stub(WatchedMarkRepositoryInterface::class),
             $stub(ResumePositionRepositoryInterface::class),

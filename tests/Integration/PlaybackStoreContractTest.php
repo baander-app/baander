@@ -1182,7 +1182,7 @@ final class PlaybackStoreContractTest extends TestCase
             $uses[] = preg_match('/^\$this->connection\(\)->(\w+)\($/', $written, $called) === 1 ? $called[1] : 'held: ' . $written;
         }
         self::assertSame(
-            ['executeQuery', 'executeStatement', 'fetchOne', 'fetchOne', 'fetchOne', 'getTransactionNestingLevel', 'isTransactionActive'],
+            ['fetchOne', 'executeStatement', 'fetchOne', 'fetchOne', 'fetchOne', 'getTransactionNestingLevel', 'isTransactionActive'],
             $uses,
             'Each use of the connection is a call on it where it is obtained.',
         );
@@ -1197,7 +1197,8 @@ final class PlaybackStoreContractTest extends TestCase
         preg_match_all('/connection\(\)\s*->\s*(executeStatement|executeQuery|fetch\w+)\(\s*(?:<<<\'SQL\'\s*)?[\'"]?\s*([A-Z ]+?[a-z_]+)/', $source, $calls, PREG_SET_ORDER);
 
         self::assertSame([
-            ['executeQuery', 'SELECT pg_advisory_xact_lock'],
+            // The advisory lock and the lock on the account's row.
+            ['fetchOne', 'WITH gate'],
             ['executeStatement', 'INSERT INTO listening_sessions'],
             ['fetchOne', 'UPDATE playback_destination_incarnations'],
             ['fetchOne', 'UPDATE playback_destination_incarnations'],

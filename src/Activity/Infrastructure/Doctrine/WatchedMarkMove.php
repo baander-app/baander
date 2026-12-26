@@ -40,6 +40,7 @@ final readonly class WatchedMarkMove implements WatchedMarkMovePortInterface
         foreach ($mergedEpisodes as $merge) {
             $sources[$merge->sourceEpisodeId->toString()] = $merge->sourceEpisodeId;
         }
+        $this->holdMembersOf(array_keys($sources));
         $this->moveViewingIdentity($videos, $retainedEpisodeIds, $mergedEpisodes);
         $mapping = new WatchedMarkMapping($this->marks->findByEpisodeIds(array_values($sources)), $videos, $retainedEpisodeIds, $mergedEpisodes);
         foreach ($mapping->removedMarks as $mark) {
@@ -48,6 +49,22 @@ final readonly class WatchedMarkMove implements WatchedMarkMovePortInterface
         foreach ($mapping->marks as $mark) {
             $this->marks->save($mark);
         }
+    }
+
+    /**
+     * Locks the members whose marks move, as ViewingMemberLock does for one: a new mark locks its
+     * member through the foreign key, and an account deletion that holds the member would then wait
+     * for the rows this move holds.
+     *
+     * @param list<string> $episodeIds
+     */
+    private function holdMembersOf(array $episodeIds): void
+    {
+        $this->connection->executeQuery(
+            'SELECT id FROM users WHERE id IN (SELECT user_id FROM watched_marks WHERE episode_id IN (?)) ORDER BY id FOR KEY SHARE',
+            [$episodeIds],
+            [ArrayParameterType::STRING],
+        )->free();
     }
 
     /**

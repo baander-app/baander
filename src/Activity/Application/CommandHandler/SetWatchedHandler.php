@@ -6,6 +6,7 @@ namespace App\Activity\Application\CommandHandler;
 
 use App\Activity\Application\Command\SetWatchedCommand;
 use App\Activity\Application\DTO\WatchedStateResult;
+use App\Activity\Application\Port\ViewingMemberLockInterface;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
 use App\Activity\Domain\Repository\WatchedMarkRepositoryInterface;
@@ -20,6 +21,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class SetWatchedHandler
 {
     public function __construct(
+        private ViewingMemberLockInterface $members,
         private WatchableTitlePortInterface $titles,
         private ResumePositionRepositoryInterface $positions,
         private WatchedMarkRepositoryInterface $marks,
@@ -35,6 +37,9 @@ final readonly class SetWatchedHandler
         }
 
         return $this->transaction->run(function () use ($command): WatchedStateResult {
+            if (!$this->members->hold($command->memberId)) {
+                throw new NotFoundException('The member no longer exists.');
+            }
             $owned = $this->titles->forMark($command->memberId, $command->kind, $command->publicId)
                 ?? throw new NotFoundException('Video title not found.');
             $now = $this->clock->now();

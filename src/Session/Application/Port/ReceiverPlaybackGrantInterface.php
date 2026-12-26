@@ -19,7 +19,7 @@ interface ReceiverPlaybackGrantInterface
      * Issue a grant for the current playback item on a destination.
      *
      * @param array<string, mixed> $input destinationId, mediaKind, mediaPublicId, delivery and optional lifetimeSeconds
-     * @return array{id:string,token:string,expiresAt:string,mediaKind:string,mediaPublicId:string,destinationId:string,delivery:array<string,mixed>}
+     * @return array{id:string,token:string,renewalToken:string,expiresAt:string,mediaKind:string,mediaPublicId:string,destinationId:string,delivery:array<string,mixed>}
      */
     public function issue(Uuid $owner, array $input): array;
 
