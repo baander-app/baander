@@ -51,6 +51,14 @@ interface LibraryRepositoryInterface
     public function delete(Library $library): void;
 
     /**
+     * Deletes a few of the library's albums with everything that belongs to them, few enough for
+     * a tenth of a second.
+     *
+     * @return bool false when the library has no album left
+     */
+    public function deleteSomeAlbums(Uuid $libraryId): bool;
+
+    /**
      * Claims the library for the scan $claimId until $leaseSeconds from now, by the database
      * clock. One statement that locks the library row: it succeeds while no other live claim
      * holds the library, that is when the library holds no claim, its claim has lapsed, or the

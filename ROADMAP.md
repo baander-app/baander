@@ -709,10 +709,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   that asked waits with it. PgBouncer's `query_timeout` releases the client without the
   server's help. It is set per user, so the web server would need a role and a pool of its
   own, and PostgreSQL more connections.
-- **Deleting a large library in the background.** The request that deletes a library runs
-  every foreign key's deletion in one statement and holds its web worker for that long: 16
-  seconds for 100,000 songs in a disposable database (2026-12-26). A background job that
-  keeps the library hidden meanwhile would free the worker.
 - **Log agent behind a backlog.** Whatever log files a boot leaves are indexed from the
   oldest on, also when the store cannot hold them and drops each record again. On a
   preview with 3.2 GB of debug logs and a full 1 GB store, the agent took half a core,

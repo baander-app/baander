@@ -34,8 +34,11 @@ final class LibraryRepository implements LibraryRepositoryInterface
      */
     private const int IMPORT_LOCK_SEED = 20261010120000;
 
-    /** The foreign keys delete everything the library holds: about 20 seconds for 100,000 songs. */
+    /** For what the foreign keys delete besides the albums, such as the films and series of a large library. */
     private const int DELETE_SECONDS = 900;
+
+    /** About 80 milliseconds of deleting, with twelve songs to an album. */
+    private const int ALBUMS_PER_STEP = 25;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -174,6 +177,14 @@ final class LibraryRepository implements LibraryRepositoryInterface
             ->findBy(['id' => $libraryIds], ['sortOrder' => 'ASC']);
 
         return array_map(fn (LibraryEntity $entity) => $this->toDomain($entity), $entities);
+    }
+
+    public function deleteSomeAlbums(Uuid $libraryId): bool
+    {
+        return $this->entityManager->getConnection()->executeStatement(
+            'DELETE FROM albums WHERE id IN (SELECT id FROM albums WHERE library_id = :library LIMIT ' . self::ALBUMS_PER_STEP . ')',
+            ['library' => $libraryId->toString()],
+        ) > 0;
     }
 
     public function delete(Library $library): void

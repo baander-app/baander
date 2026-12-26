@@ -112,6 +112,11 @@ final class InMemoryLibraryRepository implements LibraryRepositoryInterface
         return [];
     }
 
+    public function deleteSomeAlbums(Uuid $libraryId): bool
+    {
+        return false;
+    }
+
     public function delete(Library $library): void
     {
         unset($this->libraries[$library->getId()->toString()], $this->claims[$library->getId()->toString()]);
