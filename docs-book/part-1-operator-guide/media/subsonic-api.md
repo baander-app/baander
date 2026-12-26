@@ -75,7 +75,7 @@ Album lists support every type the protocol names. `frequent` and `recent` follo
 
 `setRating` gives a song, an album or an artist 1 to 5 stars, and 0 takes them away. Each entry carries the member's own rating as `userRating`. The API sends no `averageRating`: on a server with two members it would tell each what the other rated. Ratings show only in Subsonic clients; the Bånder apps mark items with the heart, which is the protocol's star.
 
-`scrobble` records a play when `submission` is true and does nothing for a now-playing report. A play reported with a `time` keeps that time, so a client that was offline can report its plays later. If one of several reported songs no longer exists, the others still count.
+`scrobble` records a play when `submission` is true and does nothing for a now-playing report. A play reported with a `time` keeps that time, so a client that was offline can report its plays later. Plays that an app reports at the same time all count. If one of several reported songs no longer exists, the others still count.
 
 `getLyricsBySongId` returns a song's lyrics line by line, with times when the lyrics have them. Both lyrics calls use the song's own lyrics first and then the ones stored from LRCLIB; see [Lyrics files](library-management.md#lyrics-files). `getCoverArt` serves the cover the catalog holds for an album or artist; it does not fetch external art.
 

@@ -3272,6 +3272,16 @@
                     "204": {
                         "description": "Not recorded: the song is the current item of a party the user takes part in, which records its plays itself"
                     },
+                    "404": {
+                        "description": "The song, album, artist or movie does not exist or lies outside the libraries of the user",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Not authenticated",
                         "content": {

@@ -249,6 +249,13 @@ final class ActivityController
                 description: 'Not recorded: the song is the current item of a party the user takes part in, which records its plays itself',
             ),
             new OA\Response(
+                response: '404',
+                description: 'The song, album, artist or movie does not exist or lies outside the libraries of the user',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '401',
                 description: 'Not authenticated',
                 content: new OA\MediaType\Json(

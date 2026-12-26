@@ -7,7 +7,7 @@ User activity tracking: play history, members' loves of songs, albums, artists a
 
 ## Concepts
 
-The `MediaActivity` aggregate records a user's plays and skips of a media item; `RecordPlay` logs a play of a song, movie or video through CQRS. Loves are not activities: `LoveStore` keeps each member's loves in one table per kind behind `LovePortInterface`, `RatingStore` does the same for ratings behind `RatingPortInterface`, and each history row reports whether the member loves its song or movie.
+The `MediaActivity` aggregate records a user's plays and skips of a media item, in one row per user and song; `RecordPlay` adds a play of a song or movie to it through CQRS, so that plays that arrive together all count. Loves are not activities: `LoveStore` keeps each member's loves in one table per kind behind `LovePortInterface`, `RatingStore` does the same for ratings behind `RatingPortInterface`, and each history row reports whether the member loves its song or movie.
 
 The aggregate is deliberately simple — it's a log table with Doctrine FKs to both Auth (`UserEntity`) and Catalog (`SongEntity`, `AlbumEntity`, etc.) for query-time joins.
 

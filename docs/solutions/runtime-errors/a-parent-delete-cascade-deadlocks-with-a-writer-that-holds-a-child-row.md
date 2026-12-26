@@ -183,8 +183,8 @@ delete's snapshot misses a love of the target that another session has stored an
 The update then waits for that session's transaction at the primary key and, once it commits, fails
 with 23505 on `<table>_pkey`. `move()` rolls back to the savepoint and runs both statements again;
 the delete now sees the committed love, and the member ends with one love of the target, at the
-other session's time. `move()` makes at most three attempts (`MOVE_ATTEMPTS`), and each retry needs
-another love of the target committed while the move waited. In the worker's red run with a single
+other session's time. `UniqueConflictRetry` in Shared runs the savepoint, at most three times; the
+fold of a song's plays uses it for the unique index on member and song. Each retry needs another love of the target committed while the move waited. In the worker's red run with a single
 attempt, the merge failed with 23505.
 
 ### The deletion and the merges lock plays and loves in one order
@@ -198,6 +198,8 @@ locks the rows it will change in that same order before its first write:
 - `AlbumMergeService` calls `AlbumActivityMergePortInterface::lock()` once it holds the songs. It
   locks the plays of the source album and the plays of either song of a fold whose member played
   the duplicate, in ID order, then the duplicates' song loves and the source's album loves.
+- A party's record of a song (`RecordPartyHistoryHandler`) raises one play row per follower in one
+  transaction and locks them in one statement in ID order first.
 - A match apply calls `ArtistMergePortInterface::lockMemberRows()` for every artist it merges
   or removes, before the first, and `ArtistMergeService::merge()` locks its own source's rows.
 

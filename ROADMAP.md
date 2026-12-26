@@ -644,18 +644,20 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **Artist merges.** Recommendations have no foreign key to artists, so rows stored
-  under the source's key that commit after the move keep naming the deleted artist. A
-  pre-merge play write can overwrite the folded count or lose the source album. Merges
-  and account deletion now take a member's plays and loves in one order; three cases
-  stay unverified: rows inserted after those lock statements fall outside the locks, the
-  recommendation and `watched_marks` moves take no such order, and an item deletion
-  takes a member's plays and loves in index-scan order while account deletion locks them
-  in ID order. An album deletion removes its songs in one cascading statement, so
-  whether it locks a love before a play depends on the order of the referential-action
-  triggers. `ArtistMergeRaceTest` covers a love of the merge's target; no race test sets
-  a love of the artist that a merge or deletion removes. `LoveSetRaceTest` covers that
-  case for albums, which takes the same lock.
+- **Locks of moves and deletions.** Two orders are read in the code and tried by no race
+  test. `WatchedMarkMove` locks the marks of the episodes it moves and then inserts marks,
+  whose foreign key locks the member's row, while an account deletion cascades into the
+  marks without locking them first (`ActivityAccountDeletionLock`). An item deletion takes
+  a member's plays and loves in index-scan order, and an account deletion locks them in ID
+  order. An album deletion removes its songs in one cascading statement, so whether it
+  locks a love before a play depends on the order of the referential-action triggers.
+  `ArtistMergeRaceTest` covers a love of the merge's target; no race test sets a love of
+  the artist that a merge or deletion removes. `LoveSetRaceTest` covers that case for
+  albums, which takes the same lock.
+- **Recommendations of a merged artist.** Recommendations have no foreign key to artists.
+  A member's own `POST /api/recommendations` that commits after an artist merge moved the
+  source's rows keeps naming the deleted artist. The list leaves such a row out, and it
+  still counts toward the member's limit.
 - **Library file identity.** `MusicScanner` and `MovieScanner` identify a catalog item
   across libraries by a 64-bit xxh3 of the whole file, over bytes an outside party
   writes; a reviewer reasoned, without running it, that it admits a same-length second
