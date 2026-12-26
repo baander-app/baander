@@ -300,6 +300,8 @@ FocusScope {
                     topPadding: 4
                     bottomPadding: 24
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: libraryRepeater
                         model: libraryRows
@@ -400,10 +402,13 @@ FocusScope {
                                         size: "sm"
                                         variant: "secondary"
                                         enabled: !library.scanning
+                                        // It is off until the scan ends, and would keep the focus where no key works.
+                                        onEnabledChanged: if (!enabled && focus) detailButton.focus = true
                                         onClicked: root.openScan(library)
                                     }
 
                                     DesktopButton {
+                                        id: detailButton
                                         objectName: "libraryDetailButton-" + String(library.publicId)
                                         text: "Detail"
                                         Accessible.name: text + ": " + String(library.name || "")

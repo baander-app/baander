@@ -189,10 +189,13 @@ FocusScope {
                         delegate: RowLayout {
                             width: parent.width
                             spacing: 8
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: [String(modelData.type || ""), modelData.countText, modelData.sizeText].join(", ")
                             DesktopText {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 text: String(modelData.type || "")
+                                Accessible.ignored: true
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
@@ -201,6 +204,7 @@ FocusScope {
                                 Layout.preferredWidth: DesktopTheme.scaled(110)
                                 horizontalAlignment: Text.AlignRight
                                 text: modelData.countText
+                                Accessible.ignored: true
                                 typeRole: DesktopTheme.text.caption
                                 color: DesktopTheme.color.mutedForeground
                                 elide: Text.ElideRight
@@ -209,6 +213,7 @@ FocusScope {
                                 Layout.preferredWidth: DesktopTheme.scaled(100)
                                 horizontalAlignment: Text.AlignRight
                                 text: modelData.sizeText
+                                Accessible.ignored: true
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight

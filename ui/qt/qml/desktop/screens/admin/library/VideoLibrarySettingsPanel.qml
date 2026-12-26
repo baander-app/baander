@@ -86,6 +86,7 @@ FocusScope {
         held: root.rematchBusy
     }
     DialogActions { id: actions; client: root.client; page: root }
+    DesktopRowModel { id: orderRows; items: root.order.map(provider => ({ id: provider })); keyField: "id" }
 
     function showSaved(answer) {
         root.savedHere = answer;
@@ -105,6 +106,10 @@ FocusScope {
         root.order = next;
         root.notice = "";
         root.saveError = "";
+        // At an end of the list the button that moved the provider there is off, and the focus would be nowhere.
+        const row = providerOrderRepeater.itemAt(destination);
+        if (destination === 0) row.down.forceActiveFocus();
+        else if (destination === next.length - 1) row.up.forceActiveFocus();
     }
 
     function saveOrder() {
@@ -166,6 +171,7 @@ FocusScope {
 
             DesktopText {
                 text: "Video matching"
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.cardForeground
             }
@@ -211,68 +217,77 @@ FocusScope {
                 spacing: 6
                 visible: !root.loading && root.orderError.length === 0
 
-                Repeater {
-                    id: providerOrderRepeater
-                    model: root.order
-                    delegate: Rectangle {
-                        readonly property var providerId: String(modelData)
-                        width: contentColumn.width
-                        height: providerRow.implicitHeight + 16
-                        radius: DesktopTheme.radius.md
-                        color: DesktopTheme.color.background
-                        border.color: DesktopTheme.color.border
-                        border.width: 1
+                Column {
+                    width: parent.width
+                    spacing: 6
 
-                        Row {
-                            id: providerRow
-                            x: 10
-                            y: 8
-                            width: parent.width - 20
-                            spacing: 8
+                    ArrowGroup {}
 
-                            Column {
-                                width: parent.width - upButton.width - downButton.width - 16
-                                spacing: 2
+                    Repeater {
+                        id: providerOrderRepeater
+                        model: orderRows
+                        delegate: Rectangle {
+                            readonly property string providerId: JSON.parse(model.json).id
+                            readonly property alias up: upButton
+                            readonly property alias down: downButton
+                            width: contentColumn.width
+                            height: providerRow.implicitHeight + 16
+                            radius: DesktopTheme.radius.md
+                            color: DesktopTheme.color.background
+                            border.color: DesktopTheme.color.border
+                            border.width: 1
 
-                                DesktopText {
-                                    width: parent.width
-                                    text: (index + 1) + ". " + root.providerLabel(providerId)
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
+                            Row {
+                                id: providerRow
+                                x: 10
+                                y: 8
+                                width: parent.width - 20
+                                spacing: 8
+
+                                Column {
+                                    width: parent.width - upButton.width - downButton.width - 16
+                                    spacing: 2
+
+                                    DesktopText {
+                                        width: parent.width
+                                        text: (index + 1) + ". " + root.providerLabel(providerId)
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    DesktopText {
+                                        width: parent.width
+                                        text: root.providerStatus(providerId)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
-                                DesktopText {
-                                    width: parent.width
-                                    text: root.providerStatus(providerId)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    elide: Text.ElideRight
+                                DesktopButton {
+                                    id: upButton
+                                    objectName: "videoProviderUp-" + index
+                                    text: "Up"
+                                    Accessible.name: text + ": " + root.providerLabel(providerId)
+                                    iconName: "chevron-up"
+                                    size: "sm"
+                                    variant: "outline"
+                                    enabled: index > 0 && !root.busy
+                                    onClicked: root.move(index, -1)
                                 }
-                            }
 
-                            DesktopButton {
-                                id: upButton
-                                objectName: "videoProviderUp-" + index
-                                text: "Up"
-                                Accessible.name: text + ": " + root.providerLabel(providerId)
-                                iconName: "chevron-up"
-                                size: "sm"
-                                variant: "outline"
-                                enabled: index > 0 && !root.busy
-                                onClicked: root.move(index, -1)
-                            }
-
-                            DesktopButton {
-                                id: downButton
-                                objectName: "videoProviderDown-" + index
-                                text: "Down"
-                                Accessible.name: text + ": " + root.providerLabel(providerId)
-                                iconName: "chevron-down"
-                                size: "sm"
-                                variant: "outline"
-                                enabled: index < root.order.length - 1 && !root.busy
-                                onClicked: root.move(index, 1)
+                                DesktopButton {
+                                    id: downButton
+                                    objectName: "videoProviderDown-" + index
+                                    text: "Down"
+                                    Accessible.name: text + ": " + root.providerLabel(providerId)
+                                    iconName: "chevron-down"
+                                    size: "sm"
+                                    variant: "outline"
+                                    enabled: index < root.order.length - 1 && !root.busy
+                                    onClicked: root.move(index, 1)
+                                }
                             }
                         }
                     }

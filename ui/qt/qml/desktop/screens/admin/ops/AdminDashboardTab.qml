@@ -199,6 +199,8 @@ FocusScope {
                 columnSpacing: 12
                 rowSpacing: 12
 
+                ArrowGroup {}
+
                 OpsStatCard {
                     objectName: "dashboardUptimeCard"
                     Layout.fillWidth: true
@@ -260,6 +262,7 @@ FocusScope {
 
             DesktopText {
                 text: "Anomalies"
+                heading: true
                 typeRole: DesktopTheme.text.label
                 color: DesktopTheme.color.mutedForeground
             }
@@ -269,6 +272,8 @@ FocusScope {
                 columns: width >= 620 ? 3 : 1
                 columnSpacing: 12
                 rowSpacing: 12
+
+                ArrowGroup {}
 
                 OpsStatCard {
                     objectName: "dashboardFailedTranscodeCard"
@@ -511,6 +516,8 @@ FocusScope {
                     }
                 }
             }
+
+            Item { width: 1; height: 16 }
         }
     }
 

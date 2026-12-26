@@ -300,6 +300,7 @@ FocusScope {
 
                             DesktopText {
                                 text: "Sync Jobs"
+                                heading: true
                                 typeRole: DesktopTheme.text.subtitle
                                 color: DesktopTheme.color.cardForeground
                             }
@@ -354,6 +355,7 @@ FocusScope {
 
                     DesktopText {
                         text: "Providers"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.cardForeground
                     }
@@ -397,73 +399,80 @@ FocusScope {
                         text: root.providerError
                     }
 
-                    Repeater {
-                        id: providersRepeater
-                        model: providerRows
-                        delegate: Rectangle {
-                            readonly property var provider: JSON.parse(model.json)
-                            width: providersColumn.width
-                            height: providerRow.implicitHeight + 16
-                            radius: DesktopTheme.radius.md
-                            color: DesktopTheme.color.background
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
+                    Column {
+                        width: parent.width
+                        spacing: 8
 
-                            Row {
-                                id: providerRow
-                                x: 10
-                                y: 8
-                                width: parent.width - 20
-                                spacing: 12
+                        ArrowGroup {}
 
-                                Column {
-                                    width: parent.width - providerState.width - 12
-                                    spacing: 2
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: String(provider.name || provider.id || "")
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
-                                    }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: provider.waitText
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        wrapMode: Text.WordWrap
-                                        elide: Text.ElideNone
-                                    }
-                                }
+                        Repeater {
+                            id: providersRepeater
+                            model: providerRows
+                            delegate: Rectangle {
+                                readonly property var provider: JSON.parse(model.json)
+                                width: providersColumn.width
+                                height: providerRow.implicitHeight + 16
+                                radius: DesktopTheme.radius.md
+                                color: DesktopTheme.color.background
+                                border.color: DesktopTheme.color.border
+                                border.width: 1
 
                                 Row {
-                                    id: providerState
-                                    spacing: 10
+                                    id: providerRow
+                                    x: 10
+                                    y: 8
+                                    width: parent.width - 20
+                                    spacing: 12
 
-                                    DesktopText {
-                                        text: provider.configured ? "Configured" : "Not configured"
-                                        typeRole: DesktopTheme.text.caption
-                                        color: provider.configured ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
+                                    Column {
+                                        width: parent.width - providerState.width - 12
+                                        spacing: 2
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: String(provider.name || provider.id || "")
+                                            typeRole: DesktopTheme.text.bodySm
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: provider.waitText
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            wrapMode: Text.WordWrap
+                                            elide: Text.ElideNone
+                                        }
                                     }
 
-                                    DesktopText {
-                                        text: provider.enabled ? "On" : "Off"
-                                        typeRole: DesktopTheme.text.caption
-                                        color: provider.enabled ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
-                                    }
+                                    Row {
+                                        id: providerState
+                                        spacing: 10
 
-                                    DesktopSwitch {
-                                        objectName: "metadataProviderSwitch-" + String(provider.id || "")
-                                        accessibleName: String(provider.name || provider.id || "")
-                                        visible: root.canManageProviders
-                                        checked: provider.enabled === true
-                                        enabled: !root.providerBusy
-                                        onToggled: function(on) {
-                                            // The switch has set `checked` itself; it follows the server's answer again.
-                                            checked = Qt.binding(() => provider.enabled === true);
-                                            root.toggleProvider(provider.id, on);
+                                        DesktopText {
+                                            text: provider.configured ? "Configured" : "Not configured"
+                                            typeRole: DesktopTheme.text.caption
+                                            color: provider.configured ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
+                                        }
+
+                                        DesktopText {
+                                            text: provider.enabled ? "On" : "Off"
+                                            typeRole: DesktopTheme.text.caption
+                                            color: provider.enabled ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
+                                        }
+
+                                        DesktopSwitch {
+                                            objectName: "metadataProviderSwitch-" + String(provider.id || "")
+                                            accessibleName: String(provider.name || provider.id || "")
+                                            visible: root.canManageProviders
+                                            checked: provider.enabled === true
+                                            enabled: !root.providerBusy
+                                            onToggled: function(on) {
+                                                // The switch has set `checked` itself; it follows the server's answer again.
+                                                checked = Qt.binding(() => provider.enabled === true);
+                                                root.toggleProvider(provider.id, on);
+                                            }
                                         }
                                     }
                                 }
@@ -498,6 +507,7 @@ FocusScope {
 
                         DesktopText {
                             text: "Album reviews"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.cardForeground
                         }
@@ -543,55 +553,62 @@ FocusScope {
                             color: DesktopTheme.color.mutedForeground
                         }
 
-                        Repeater {
-                            id: matchReviewRepeater
-                            model: reviewRows
-                            delegate: Rectangle {
-                                readonly property var review: JSON.parse(model.json)
-                                width: albumReviewColumn.width
-                                height: reviewRow.implicitHeight + 16
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.background
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
+                        Column {
+                            width: parent.width
+                            spacing: 8
 
-                                Row {
-                                    id: reviewRow
-                                    x: 10
-                                    y: 8
-                                    width: parent.width - 20
-                                    spacing: 8
+                            ArrowGroup {}
 
-                                    Column {
-                                        width: parent.width - matchButton.width - 8
-                                        spacing: 2
+                            Repeater {
+                                id: matchReviewRepeater
+                                model: reviewRows
+                                delegate: Rectangle {
+                                    readonly property var review: JSON.parse(model.json)
+                                    width: albumReviewColumn.width
+                                    height: reviewRow.implicitHeight + 16
+                                    radius: DesktopTheme.radius.md
+                                    color: DesktopTheme.color.background
+                                    border.color: DesktopTheme.color.border
+                                    border.width: 1
 
-                                        DesktopText {
-                                            width: parent.width
-                                            text: String(review.title || "")
-                                            typeRole: DesktopTheme.text.bodySm
-                                            color: DesktopTheme.color.foreground
-                                            elide: Text.ElideRight
+                                    Row {
+                                        id: reviewRow
+                                        x: 10
+                                        y: 8
+                                        width: parent.width - 20
+                                        spacing: 8
+
+                                        Column {
+                                            width: parent.width - matchButton.width - 8
+                                            spacing: 2
+
+                                            DesktopText {
+                                                width: parent.width
+                                                text: String(review.title || "")
+                                                typeRole: DesktopTheme.text.bodySm
+                                                color: DesktopTheme.color.foreground
+                                                elide: Text.ElideRight
+                                            }
+
+                                            DesktopText {
+                                                width: parent.width
+                                                text: review.detailText + " · " + root.formatTimestamp(review.checkedAt)
+                                                typeRole: DesktopTheme.text.caption
+                                                color: DesktopTheme.color.mutedForeground
+                                                wrapMode: Text.WordWrap
+                                                elide: Text.ElideNone
+                                            }
                                         }
 
-                                        DesktopText {
-                                            width: parent.width
-                                            text: review.detailText + " · " + root.formatTimestamp(review.checkedAt)
-                                            typeRole: DesktopTheme.text.caption
-                                            color: DesktopTheme.color.mutedForeground
-                                            wrapMode: Text.WordWrap
-                                            elide: Text.ElideNone
+                                        DesktopButton {
+                                            id: matchButton
+                                            objectName: "matchAlbumButton-" + String(review.albumPublicId || "")
+                                            text: "Match"
+                                            Accessible.name: text + ": " + String(review.title || "")
+                                            size: "sm"
+                                            variant: "outline"
+                                            onClicked: root.openAlbumMatch(review)
                                         }
-                                    }
-
-                                    DesktopButton {
-                                        id: matchButton
-                                        objectName: "matchAlbumButton-" + String(review.albumPublicId || "")
-                                        text: "Match"
-                                        Accessible.name: text + ": " + String(review.title || "")
-                                        size: "sm"
-                                        variant: "outline"
-                                        onClicked: root.openAlbumMatch(review)
                                     }
                                 }
                             }

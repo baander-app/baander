@@ -43,6 +43,7 @@ Rectangle {
         elide: Text.ElideNone
     }
     component Heading: DesktopText {
+        heading: true
         typeRole: DesktopTheme.text.label
         color: DesktopTheme.color.mutedForeground
     }
@@ -58,6 +59,7 @@ Rectangle {
             height: closeButton.height
             verticalAlignment: Text.AlignVCenter
             text: "Log message"
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.foreground
         }
@@ -80,7 +82,12 @@ Rectangle {
         Row {
             height: closeButton.height
             spacing: 6
-            Heading { anchors.verticalCenter: parent.verticalCenter; text: "View height" }
+            DesktopText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "View height"
+                typeRole: DesktopTheme.text.label
+                color: DesktopTheme.color.mutedForeground
+            }
             DesktopSlider {
                 id: heightSlider
                 objectName: "logsInspectorHeight"
@@ -107,12 +114,19 @@ Rectangle {
     }
 
     DesktopScrollArea {
+        id: details
+        objectName: "logsInspectorDetails"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin: 8
         anchors.bottomMargin: 8
+        readable: true
+        Accessible.role: Accessible.Grouping
+        Accessible.name: "Log message details"
+
+        DesktopFocusRing { parent: details; control: details; inset: true }
 
         Column {
             x: 12

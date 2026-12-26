@@ -195,6 +195,7 @@ FocusScope {
 
             DesktopText {
                 text: "TV intros"
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.cardForeground
             }
@@ -373,62 +374,69 @@ FocusScope {
                         color: DesktopTheme.color.mutedForeground
                     }
 
-                    Repeater {
-                        id: placementRepeater
-                        model: placementRows
-                        delegate: Rectangle {
-                            readonly property var placement: JSON.parse(model.json)
-                            width: contentColumn.width
-                            height: placementRow.implicitHeight + 16
-                            radius: DesktopTheme.radius.md
-                            color: DesktopTheme.color.background
-                            border.color: DesktopTheme.color.border
-                            border.width: 1
+                    Column {
+                        width: parent.width
+                        spacing: 8
 
-                            Row {
-                                id: placementRow
-                                x: 10
-                                y: 8
-                                width: parent.width - 20
-                                spacing: 8
+                        ArrowGroup {}
 
-                                Column {
-                                    width: parent.width - editIntroButton.width - 8
-                                    spacing: 2
+                        Repeater {
+                            id: placementRepeater
+                            model: placementRows
+                            delegate: Rectangle {
+                                readonly property var placement: JSON.parse(model.json)
+                                width: contentColumn.width
+                                height: placementRow.implicitHeight + 16
+                                radius: DesktopTheme.radius.md
+                                color: DesktopTheme.color.background
+                                border.color: DesktopTheme.color.border
+                                border.width: 1
 
-                                    DesktopText {
-                                        width: parent.width
-                                        text: placement.title
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
+                                Row {
+                                    id: placementRow
+                                    x: 10
+                                    y: 8
+                                    width: parent.width - 20
+                                    spacing: 8
+
+                                    Column {
+                                        width: parent.width - editIntroButton.width - 8
+                                        spacing: 2
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: placement.title
+                                            typeRole: DesktopTheme.text.bodySm
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: placement.statusText
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideRight
+                                        }
+
+                                        DesktopText {
+                                            width: parent.width
+                                            text: String(placement.filePath || "")
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideMiddle
+                                        }
                                     }
 
-                                    DesktopText {
-                                        width: parent.width
-                                        text: placement.statusText
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
+                                    DesktopButton {
+                                        id: editIntroButton
+                                        objectName: "introEditButton-" + String(placement.episodeId || "") + "-" + String(placement.placementId || "")
+                                        text: "Edit intro"
+                                        Accessible.name: text + ": " + placement.title
+                                        size: "sm"
+                                        variant: "outline"
+                                        onClicked: root.openCorrection(placement)
                                     }
-
-                                    DesktopText {
-                                        width: parent.width
-                                        text: String(placement.filePath || "")
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideMiddle
-                                    }
-                                }
-
-                                DesktopButton {
-                                    id: editIntroButton
-                                    objectName: "introEditButton-" + String(placement.episodeId || "") + "-" + String(placement.placementId || "")
-                                    text: "Edit intro"
-                                    Accessible.name: text + ": " + placement.title
-                                    size: "sm"
-                                    variant: "outline"
-                                    onClicked: root.openCorrection(placement)
                                 }
                             }
                         }

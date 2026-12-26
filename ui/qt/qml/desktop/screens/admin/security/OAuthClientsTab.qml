@@ -267,6 +267,8 @@ FocusScope {
                     topPadding: 4
                     bottomPadding: 12
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: clientRepeater
                         model: clientRows

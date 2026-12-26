@@ -205,6 +205,7 @@ FocusScope {
                             visible: root.topTracks.length > 0 || tracksRead.empty
                             width: parent.width
                             height: Math.max(120, Math.min(360, fittedHeight))
+                            accessibleName: "Top tracks"
                             columns: ["#", "Track", "Artist", "Plays"]
                             shares: [1, 5, 4, 1.5]
                             rows: root.topTrackRows
@@ -227,6 +228,7 @@ FocusScope {
                             visible: root.topArtists.length > 0 || artistsRead.empty
                             width: parent.width
                             height: Math.max(120, Math.min(360, fittedHeight))
+                            accessibleName: "Top artists"
                             columns: ["#", "Artist", "Plays"]
                             shares: [1, 8, 2]
                             rows: root.topArtistRows

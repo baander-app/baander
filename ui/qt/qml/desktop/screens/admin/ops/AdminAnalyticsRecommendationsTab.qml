@@ -136,6 +136,12 @@ FocusScope {
         detailRead.retry()
     }
 
+    function closeJob() {
+        const row = jobRepeater.itemAt(root.jobs.findIndex(job => String(job.public_id) === root.selectedJobId))
+        focusReturn.leave(detailCard, row ? row.viewButton : null)
+        root.openJob("")
+    }
+
     function jobStatusVariant(status) {
         if (status === "completed") return "success"
         if (status === "failed") return "danger"
@@ -143,6 +149,8 @@ FocusScope {
         if (status === "in_progress") return "warning"
         return "info"
     }
+
+    OpsFocusReturn { id: focusReturn }
 
     DesktopScrollArea {
         anchors.fill: parent
@@ -199,7 +207,9 @@ FocusScope {
             }
 
             DesktopCard {
+                id: activeCard
                 objectName: "recommendationsActiveJobCard"
+                onVisibleChanged: if (!visible) focusReturn.leave(activeCard)
                 width: parent.width
                 visible: root.activeJob !== null
                 title: "Active Job"
@@ -349,6 +359,7 @@ FocusScope {
                                 visible: root.sourceQualityRows.length > 0
                                 width: parent.width
                                 height: Math.max(100, fittedHeight)
+                                accessibleName: "Source quality"
                                 columns: ["Source Type", "Count"]
                                 rows: root.sourceQualityRows
                                 emptyText: "No recommendation sources."
@@ -410,10 +421,14 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 2
+                        ArrowGroup {}
                         Repeater {
+                            id: jobRepeater
                             model: jobRows
                             delegate: Rectangle {
                                 readonly property var job: JSON.parse(model.json)
+                                readonly property alias viewButton: viewButton
+                                readonly property string who: job.modeText + ", " + fmt.dateTime(job.created_at)
                                 objectName: "recommendationJob-" + String(job.public_id)
                                 width: parent.width
                                 height: Math.max(44, jobRow.implicitHeight + 16)
@@ -446,10 +461,11 @@ FocusScope {
                                         elide: Text.ElideRight
                                     }
                                     DesktopButton {
+                                        id: viewButton
                                         objectName: "recommendationJobView-" + String(job.public_id)
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "View"
-                                        Accessible.name: text + ": " + job.modeText
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "ghost"
                                         onClicked: root.openJob(job.public_id)
@@ -459,7 +475,7 @@ FocusScope {
                                         visible: job.canRequeue
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Retry"
-                                        Accessible.name: text + ": " + job.modeText
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "secondary"
                                         onClicked: root.requeueJob(job.public_id)
@@ -469,7 +485,7 @@ FocusScope {
                                         visible: job.canCancel
                                         Layout.alignment: Qt.AlignVCenter
                                         text: "Cancel"
-                                        Accessible.name: text + ": " + job.modeText
+                                        Accessible.name: text + ": " + who
                                         size: "sm"
                                         variant: "destructive"
                                         onClicked: root.askCancel(job.public_id)
@@ -482,6 +498,7 @@ FocusScope {
             }
 
             DesktopCard {
+                id: detailCard
                 objectName: "recommendationsJobDetailCard"
                 width: parent.width
                 visible: root.selectedJobId.length > 0
@@ -553,6 +570,7 @@ FocusScope {
                         }
                         Row {
                             spacing: 8
+                            ArrowGroup {}
                             DesktopButton {
                                 visible: root.selectedJob !== null && root.selectedJob.canCancel
                                 text: "Cancel Job"
@@ -571,7 +589,7 @@ FocusScope {
                                 text: "Close"
                                 size: "sm"
                                 variant: "ghost"
-                                onClicked: root.openJob("")
+                                onClicked: root.closeJob()
                             }
                         }
                     }

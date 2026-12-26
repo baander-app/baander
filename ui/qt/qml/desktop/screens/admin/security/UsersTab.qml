@@ -735,6 +735,8 @@ FocusScope {
                     topPadding: 4
                     bottomPadding: 12
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: userRepeater
                         model: userRows
@@ -1825,6 +1827,7 @@ FocusScope {
                                         text: root.draftOf(setting)
                                         enabled: root.settingsBusyKey.length === 0
                                         onTextChanged: if (text !== root.draftOf(setting)) root.setDraftText(setting.key, text)
+                                        onAccepted: root.submitDraftSetting(setting)
                                     }
 
                                     DesktopButton {

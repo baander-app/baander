@@ -180,4 +180,56 @@ TestCase {
         findChild(page, "schedulerFormCancel").activate()
         tryVerify(() => server.reads(path) === 2)
     }
+
+    /** Opens the form with the button and returns the name field, which has the focus then. */
+    function openForm(page, button) {
+        findChild(page, button).forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        const name = findChild(page, "schedulerFormName")
+        tryVerify(() => name.activeFocus)
+        const place = name.mapToItem(page, 0, 0)
+        verify(place.y >= 0 && place.y + name.height <= page.height, "the form is out of sight")
+        return name
+    }
+
+    function test_escape_closes_the_form_and_return_saves_it_once() {
+        const path = "/api/admin/scheduler/jobs"
+        const saved = { publicId: "s1", name: "Nightly", expression: "0 3 * * *", jobType: "messenger", command: "app:run", status: "active", parameters: {} }
+        const { page, server } = open(overview, "/admin?tab=scheduler", {
+            [path]: [saved], [path + "/s1"]: saved, ["POST " + path]: saved, ["PUT " + path + "/s1"]: saved,
+            [path + "/commands"]: { messenger: { "app:run": { description: "Run", parameters: { limit: { type: "integer", required: false } } } }, console: {} }
+        })
+        const tab = page.tabLoader.item
+        tryVerify(() => tab.commandsData !== null && tab.jobs.length === 1)
+        const create = findChild(page, "schedulerCreateButton")
+        openForm(page, "schedulerCreateButton")
+        keyClick(Qt.Key_Escape)
+        verify(!tab.formOpen)
+        verify(create.activeFocus)
+
+        openForm(page, "schedulerCreateButton").text = "Nightly"
+        const schedule = findChild(page, "schedulerFormExpression")
+        findChild(schedule, "cronModes").select("custom")
+        findChild(schedule, "cronField-hour").text = "3"
+        findChild(page, "schedulerFormCommand").selectIndex(1)
+        server.hold = true
+        for (const field of [findChild(schedule, "cronField-hour"), findChild(page, "schedulerFormDescription")]) {
+            field.focusInput()
+            keyClick(Qt.Key_Return)
+            verify(tab.formSaving)
+        }
+        // What is on its way is not taken back.
+        keyClick(Qt.Key_Escape)
+        verify(tab.formOpen)
+        tryVerify(() => server.held.length > 0)
+        server.release()
+        tryVerify(() => !tab.formOpen)
+        compare(server.calls("POST", path).length, 1)
+        verify(create.activeFocus)
+
+        tryVerify(() => findChild(page, "schedulerEditButton").visible)
+        openForm(page, "schedulerEditButton")
+        keyClick(Qt.Key_Escape)
+        verify(findChild(page, "schedulerEditButton").activeFocus)
+    }
 }

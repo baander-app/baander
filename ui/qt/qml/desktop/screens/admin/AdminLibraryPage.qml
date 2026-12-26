@@ -104,6 +104,7 @@ FocusScope {
                     x: 24
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.title
+                    heading: true
                     typeRole: DesktopTheme.text.title
                     color: DesktopTheme.color.foreground
                 }

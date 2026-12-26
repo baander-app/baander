@@ -11,7 +11,8 @@ namespace baander::desktop {
  * Makes the controls in the item that declares it one Tab stop. The arrow keys go to the nearest control above, below or
  * beside the focused one, Home and End to the first and the last. Tab leaves the group, and comes back to the control
  * that had the focus last. A control that uses an arrow key itself, such as a slider, keeps it. When the focused control
- * goes, as with a row that is removed, the one nearest to its place gets the focus.
+ * goes or hides, as with a row that is removed, the one nearest to its place gets the focus, also when a dialog had it
+ * meanwhile. When none is left, the stop before the group gets it.
  */
 class ArrowGroup : public QObject, public QQmlParserStatus
 {
@@ -61,6 +62,8 @@ private:
     bool view_ = false;
     bool tabbed_ = false;
     bool inside_ = false;
+    /** `last_` gets the focus back when what has it now, such as a dialog, closes. */
+    bool awaited_ = false;
 };
 
 } // namespace baander::desktop

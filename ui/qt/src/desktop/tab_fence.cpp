@@ -6,7 +6,27 @@
 #include <QQuickWindow>
 #include <QSet>
 
+#include <algorithm>
+
 namespace baander::desktop {
+
+TabFence::TabFence(QObject *parent)
+    : QObject(parent)
+{
+    fences_.append(this);
+}
+
+TabFence::~TabFence()
+{
+    fences_.removeOne(this);
+}
+
+bool TabFence::parts(const QQuickItem *from, const QQuickItem *to)
+{
+    return std::ranges::any_of(fences_, [=](const TabFence *fence) {
+        return fence->active_ && fence->scope_ && fence->scope_->isAncestorOf(from) && !fence->scope_->isAncestorOf(to);
+    });
+}
 
 void TabFence::setScope(QQuickItem *scope)
 {

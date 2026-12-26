@@ -24,9 +24,18 @@ ListView {
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+    // Its own keys would go to rows without a tick.
+    keyNavigationEnabled: false
+    highlightFollowsCurrentItem: false
     model: root.entries.length
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
     onEntriesChanged: root.positionViewAtBeginning()
+
+    ArrowGroup {}
+    FocusReveal {
+        view: root
+        margin: DesktopTheme.focus.ringOffset + DesktopTheme.focus.ringWidth
+    }
 
     component Words: DesktopText {
         typeRole: DesktopTheme.text.bodySm
@@ -38,7 +47,6 @@ ListView {
     component Tick: DesktopCheckBox {
         id: tick
         property string key: ""
-        property int row: 0
         objectName: "mbTick-" + key
         checked: root.ticks[key] === true
         onToggled: on => {
@@ -46,7 +54,6 @@ ListView {
             tick.checked = Qt.binding(() => root.ticks[tick.key] === true)
             root.ticked(tick.key, on)
         }
-        onActiveFocusChanged: if (activeFocus) root.positionViewAtIndex(tick.row, ListView.Contain)
     }
 
     component TrackSide: Item {
@@ -87,7 +94,6 @@ ListView {
 
     delegate: Loader {
         id: row
-        readonly property int place: index
         readonly property var entry: root.entries[index] || ({})
         /** An artist action that a credits row no longer allows takes no room. */
         readonly property bool shown: entry.kind === "action" ? root.artistActions.includes(entry.key)
@@ -109,6 +115,7 @@ ListView {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 6
                 text: parent.parent.entry.text
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.foreground
             }
@@ -193,11 +200,11 @@ ListView {
             Tick {
                 id: tick
                 key: change.entry.key
-                row: change.row.place
                 y: 4
                 width: root.wide ? change.row.start - 8 : parent.width
                 text: change.entry.label
                 accessibleName: change.entry.name
+                Accessible.description: "Current: " + change.entry.current + ", MusicBrainz: " + change.entry.proposed
                 enabled: !root.busy && change.entry.tag.length === 0
             }
             DesktopText {
@@ -245,7 +252,6 @@ ListView {
             Tick {
                 id: actionTick
                 key: action.entry.key
-                row: action.parent.place
                 y: 4
                 width: parent.width
                 text: action.entry.text

@@ -30,6 +30,7 @@ DesktopScrollArea {
         DesktopText {
             width: parent.width
             text: sourceGroup.title + " · " + sourceGroup.sources.length + (sourceGroup.sources.length === 1 ? " source" : " sources")
+            heading: true
             typeRole: DesktopTheme.text.caption
             color: DesktopTheme.color.mutedForeground
         }
@@ -61,7 +62,8 @@ DesktopScrollArea {
 
     Column {
         x: 10
-        y: 10
+        topPadding: 10
+        bottomPadding: 10
         width: parent.width - 20
         spacing: 8
 
@@ -71,6 +73,7 @@ DesktopScrollArea {
                 width: parent.width - allButton.width
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Sources" + (root.read.value ? " · " + root.inventory.count : "")
+                heading: true
                 typeRole: DesktopTheme.text.label
                 color: DesktopTheme.color.mutedForeground
             }
@@ -93,12 +96,19 @@ DesktopScrollArea {
             color: DesktopTheme.color.mutedForeground
         }
 
-        Repeater {
-            model: DesktopRowModel { keyField: "title"; items: root.available }
-            delegate: SourceGroup {
-                readonly property var group: JSON.parse(model.json)
-                title: group.title
-                sources: group.sources
+        Column {
+            width: parent.width
+            spacing: 8
+
+            ArrowGroup {}
+
+            Repeater {
+                model: DesktopRowModel { keyField: "title"; items: root.available }
+                delegate: SourceGroup {
+                    readonly property var group: JSON.parse(model.json)
+                    title: group.title
+                    sources: group.sources
+                }
             }
         }
 
@@ -111,15 +121,24 @@ DesktopScrollArea {
             alignment: Text.AlignLeft
             size: "sm"
             variant: "ghost"
+            Accessible.expandable: true
+            Accessible.expanded: root.unavailableOpen
             onClicked: root.unavailableOpen = !root.unavailableOpen
         }
 
-        Repeater {
-            model: DesktopRowModel { keyField: "title"; items: root.unavailableOpen ? root.unavailable : [] }
-            delegate: SourceGroup {
-                readonly property var group: JSON.parse(model.json)
-                title: group.title
-                sources: group.sources
+        Column {
+            width: parent.width
+            spacing: 8
+
+            ArrowGroup {}
+
+            Repeater {
+                model: DesktopRowModel { keyField: "title"; items: root.unavailableOpen ? root.unavailable : [] }
+                delegate: SourceGroup {
+                    readonly property var group: JSON.parse(model.json)
+                    title: group.title
+                    sources: group.sources
+                }
             }
         }
 

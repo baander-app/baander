@@ -16,6 +16,8 @@ DesktopButton {
     text: root.chosen.length > 0 ? root.chosen.length + " selected" : root.allText
     iconName: "chevron-down"
     variant: "outline"
+    Accessible.expandable: true
+    Accessible.expanded: popup.opened
     onClicked: popup.opened ? popup.close() : popup.open()
 
     function pick(value, on) {
@@ -43,6 +45,7 @@ DesktopButton {
                 id: entries
                 width: parent.width
                 spacing: 4
+                ArrowGroup {}
                 Entry {
                     objectName: "checkMenuAll"
                     text: root.allText

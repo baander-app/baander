@@ -85,6 +85,58 @@ TestCase {
         tryCompare(opened(notice).confirmButton, "activeFocus", true);
     }
 
+    function test_a_dialog_opened_again_starts_where_it_did_before() {
+        const dialog = opened(question);
+        tryCompare(dialog.cancelButton, "activeFocus", true);
+        dialog.confirmButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "visible", false);
+        dialog.open();
+        tryCompare(dialog, "opened", true);
+        tryCompare(dialog.cancelButton, "activeFocus", true);
+        dialog.close();
+
+        const entry = opened(form);
+        entry.notes.focusInput();
+        keyClick(Qt.Key_Escape);
+        tryCompare(entry, "visible", false);
+        entry.open();
+        tryCompare(entry, "opened", true);
+        tryCompare(entry.name.input, "activeFocus", true);
+    }
+
+    Component {
+        id: fencedList
+        Column {
+            property alias entries: entries
+            property alias closer: closer
+            FocusScope {
+                id: fenced
+                width: 200
+                height: 120
+                TabFence { scope: fenced; active: true }
+                DesktopButton { id: closer; text: "Close" }
+                Column {
+                    id: entries
+                    y: 40
+                    ArrowGroup {}
+                    DesktopButton { text: "First" }
+                    DesktopButton { text: "Second" }
+                }
+            }
+            DesktopButton { text: "Outside" }
+        }
+    }
+
+    function test_tab_from_a_list_stays_in_a_layer_over_the_page() {
+        const column = create(fencedList);
+        column.entries.children[0].forceActiveFocus();
+        keyClick(Qt.Key_Tab);
+        verify(column.closer.activeFocus);
+        keyClick(Qt.Key_Backtab);
+        verify(DesktopKeys.holds(column.entries, testCase.Window.window.activeFocusItem));
+    }
+
     function test_escape_closes_a_form_from_any_field() {
         for (const field of ["name", "notes"]) {
             const dialog = opened(form);

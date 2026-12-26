@@ -38,13 +38,21 @@ Rectangle {
             alignment: Text.AlignLeft
             size: "sm"
             variant: "ghost"
+            Accessible.expandable: true
+            Accessible.expanded: root.open
             onClicked: root.open = !root.open
         }
 
         DesktopScrollArea {
+            id: details
             width: parent.width
             height: Math.min(160, issues.implicitHeight)
             visible: root.open
+            readable: true
+            Accessible.role: Accessible.Grouping
+            Accessible.name: "Collection issues"
+
+            DesktopFocusRing { parent: details; control: details; inset: true }
 
             Column {
                 id: issues

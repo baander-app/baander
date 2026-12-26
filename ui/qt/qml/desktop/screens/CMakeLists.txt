@@ -191,6 +191,7 @@ qt_add_qml_module(desktop_screens
         admin/ops/OpsBar.qml
         admin/ops/OpsCronField.qml
         admin/ops/OpsCheckMenu.qml
+        admin/ops/OpsFocusReturn.qml
         admin/ops/PartyMemberList.qml
         admin/ops/AdminDashboardTab.qml
         admin/ops/AdminJobsTab.qml

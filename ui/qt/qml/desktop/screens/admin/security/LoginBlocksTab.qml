@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import "../ops"
 
 /** Login blocks tab: paginated blocked honeypot attempts, delete one or clear all (super admin). */
 FocusScope {
@@ -57,6 +58,7 @@ FocusScope {
         held: root.deleteBusy || root.clearBusy
     }
     DialogActions { id: actions; client: root.client; page: root }
+    OpsFocusReturn { id: focusReturn }
     DesktopRowModel { id: blockRows; items: root.blocks }
 
     function reload() { blocksRead.retry(); }
@@ -118,6 +120,7 @@ FocusScope {
                     spacing: 2
                     DesktopText {
                         text: "Login Blocks"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                     }
@@ -132,6 +135,7 @@ FocusScope {
                     id: clearAllButton
                     objectName: "loginBlocksClearAllButton"
                     visible: root.isSuperAdmin && root.total > 0
+                    onVisibleChanged: if (!visible) focusReturn.leave(clearAllButton)
                     text: "Clear All"
                     iconName: "trash"
                     size: "sm"
@@ -192,11 +196,17 @@ FocusScope {
                     topPadding: 4
                     bottomPadding: 12
 
+                    ArrowGroup {}
+
                     Repeater {
                         id: blockRepeater
                         model: blockRows
                         delegate: Rectangle {
                             readonly property var block: JSON.parse(model.json)
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: [["IP address", block.ipAddress], ["Email", block.email], ["Blocked", root.relativeTime(block.createdAt)],
+                                ["Field value", root.truncate(block.fieldValue, 30)], ["User agent", root.truncate(block.userAgent, 40)]]
+                                .filter(cell => cell[1]).map(cell => cell.join(": ")).join(", ")
                             width: parent.width
                             implicitHeight: blockColumn.implicitHeight + 16
                             height: implicitHeight
@@ -222,6 +232,7 @@ FocusScope {
                                         Layout.minimumWidth: 70
                                         Layout.alignment: Qt.AlignVCenter
                                         text: String(block.ipAddress || "")
+                                        Accessible.ignored: true
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
@@ -233,6 +244,7 @@ FocusScope {
                                         Layout.minimumWidth: 80
                                         Layout.alignment: Qt.AlignVCenter
                                         text: block.email && String(block.email).length > 0 ? String(block.email) : "—"
+                                        Accessible.ignored: true
                                         typeRole: DesktopTheme.text.bodySm
                                         color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
@@ -242,6 +254,7 @@ FocusScope {
                                         Layout.preferredWidth: DesktopTheme.scaled(80)
                                         Layout.alignment: Qt.AlignVCenter
                                         text: root.relativeTime(block.createdAt)
+                                        Accessible.ignored: true
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                         elide: Text.ElideRight
@@ -268,6 +281,7 @@ FocusScope {
                                         Layout.minimumWidth: 80
                                         Layout.alignment: Qt.AlignVCenter
                                         text: root.truncate(block.fieldValue, 30)
+                                        Accessible.ignored: true
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.warning
                                         elide: Text.ElideRight
@@ -279,6 +293,7 @@ FocusScope {
                                         Layout.minimumWidth: 80
                                         Layout.alignment: Qt.AlignVCenter
                                         text: root.truncate(block.userAgent, 40)
+                                        Accessible.ignored: true
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                         elide: Text.ElideRight

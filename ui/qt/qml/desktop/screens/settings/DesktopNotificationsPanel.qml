@@ -133,6 +133,7 @@ FocusScope {
                     Layout.minimumWidth: 0
                     Layout.alignment: Qt.AlignVCenter
                     text: "Notifications"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                     elide: Text.ElideRight
@@ -150,6 +151,7 @@ FocusScope {
                     objectName: "desktopNotificationsMarkAll"
                     Layout.alignment: Qt.AlignVCenter
                     visible: root.center ? root.center.badgeCount > 0 : false
+                    onVisibleChanged: if (!visible && root.open && markAllButton.activeFocus) closeButton.forceActiveFocus()
                     text: "Mark all read"
                     variant: "ghost"
                     size: "sm"
@@ -256,120 +258,127 @@ FocusScope {
                         horizontalAlignment: Text.AlignHCenter
                     }
 
-                    Repeater {
-                        id: notificationsRepeater
-                        model: root.center ? root.center.notifications : []
+                    Column {
+                        width: parent.width
+                        spacing: 6
 
-                        delegate: Rectangle {
-                            readonly property var notification: modelData
-                            readonly property bool opens: root.subjectPath(notification).length > 0
-                            objectName: "desktopNotification-" + String(notification.publicId || index)
-                            width: parent.width
-                            height: rowColumn.implicitHeight + 16
-                            radius: DesktopTheme.radius.md
-                            color: notification.isRead ? DesktopTheme.color.secondary : DesktopTheme.color.highlight
-                            border.width: 1
-                            border.color: opener.containsMouse ? DesktopTheme.color.primary : DesktopTheme.color.border
+                        ArrowGroup {}
 
-                            Accessible.role: Accessible.ListItem
-                            Accessible.name: [notification.isRead ? "" : "Unread", titleLabel.text, bodyLabel.text, dateLabel.text]
-                                .filter(part => part.length > 0).join(", ")
+                        Repeater {
+                            id: notificationsRepeater
+                            model: DesktopRowModel { items: root.center ? root.center.notifications : [] }
 
-                            MouseArea {
-                                id: opener
-                                anchors.fill: parent
-                                enabled: opens
-                                hoverEnabled: true
-                                cursorShape: opens ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: root.openSubject(notification)
-                            }
+                            delegate: Rectangle {
+                                readonly property var notification: JSON.parse(model.json)
+                                readonly property bool opens: root.subjectPath(notification).length > 0
+                                objectName: "desktopNotification-" + String(notification.publicId || index)
+                                width: parent.width
+                                height: rowColumn.implicitHeight + 16
+                                radius: DesktopTheme.radius.md
+                                color: notification.isRead ? DesktopTheme.color.secondary : DesktopTheme.color.highlight
+                                border.width: 1
+                                border.color: opener.containsMouse ? DesktopTheme.color.primary : DesktopTheme.color.border
 
-                            Column {
-                                id: rowColumn
-                                x: 10
-                                y: 8
-                                width: parent.width - 20
-                                spacing: 4
+                                Accessible.role: Accessible.ListItem
+                                Accessible.name: [notification.isRead ? "" : "Unread", titleLabel.text, bodyLabel.text, dateLabel.text]
+                                    .filter(part => part.length > 0).join(", ")
 
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 6
+                                MouseArea {
+                                    id: opener
+                                    anchors.fill: parent
+                                    enabled: opens
+                                    hoverEnabled: true
+                                    cursorShape: opens ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.openSubject(notification)
+                                }
 
-                                    Rectangle {
-                                        visible: !notification.isRead
-                                        Layout.alignment: Qt.AlignVCenter
-                                        Layout.preferredWidth: 6
-                                        Layout.preferredHeight: 6
-                                        radius: 3
-                                        color: DesktopTheme.color.primary
+                                Column {
+                                    id: rowColumn
+                                    x: 10
+                                    y: 8
+                                    width: parent.width - 20
+                                    spacing: 4
+
+                                    RowLayout {
+                                        width: parent.width
+                                        spacing: 6
+
+                                        Rectangle {
+                                            visible: !notification.isRead
+                                            Layout.alignment: Qt.AlignVCenter
+                                            Layout.preferredWidth: 6
+                                            Layout.preferredHeight: 6
+                                            radius: 3
+                                            color: DesktopTheme.color.primary
+                                        }
+
+                                        DesktopText {
+                                            id: titleLabel
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.alignment: Qt.AlignVCenter
+                                            text: notification.title
+                                                ? String(notification.title)
+                                                : String(notification.eventType || "Notification")
+                                            typeRole: DesktopTheme.text.bodySm
+                                            fontWeight: notification.isRead ? 400 : 600
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
                                     }
 
                                     DesktopText {
-                                        id: titleLabel
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.alignment: Qt.AlignVCenter
-                                        text: notification.title
-                                            ? String(notification.title)
-                                            : String(notification.eventType || "Notification")
-                                        typeRole: DesktopTheme.text.bodySm
-                                        fontWeight: notification.isRead ? 400 : 600
-                                        color: DesktopTheme.color.foreground
+                                        id: bodyLabel
+                                        width: parent.width
+                                        visible: notification.body !== null && notification.body !== undefined
+                                            && String(notification.body).length > 0
+                                        text: notification.body ? String(notification.body) : ""
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
                                         elide: Text.ElideRight
                                     }
-                                }
 
-                                DesktopText {
-                                    id: bodyLabel
-                                    width: parent.width
-                                    visible: notification.body !== null && notification.body !== undefined
-                                        && String(notification.body).length > 0
-                                    text: notification.body ? String(notification.body) : ""
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                }
-
-                                DesktopText {
-                                    id: dateLabel
-                                    width: parent.width
-                                    text: dates.relative(notification.createdAt)
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                }
-
-                                Row {
-                                    spacing: 6
-
-                                    DesktopButton {
-                                        objectName: "desktopNotificationOpen-" + String(notification.publicId || index)
-                                        visible: opens
-                                        text: notification.category === "party" ? "Join" : "Open"
-                                        Accessible.name: text + ": " + titleLabel.text
-                                        variant: "ghost"
-                                        size: "sm"
-                                        onClicked: root.openSubject(notification)
+                                    DesktopText {
+                                        id: dateLabel
+                                        width: parent.width
+                                        text: dates.relative(notification.createdAt)
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
                                     }
 
-                                    DesktopButton {
-                                        objectName: "desktopNotificationMarkRead-" + String(notification.publicId || index)
-                                        visible: !notification.isRead
-                                        text: "Mark read"
-                                        Accessible.name: text + ": " + titleLabel.text
-                                        variant: "ghost"
-                                        size: "sm"
-                                        onClicked: if (root.center) root.center.markRead(notification.publicId)
-                                    }
+                                    Row {
+                                        spacing: 6
 
-                                    DesktopButton {
-                                        objectName: "desktopNotificationDelete-" + String(notification.publicId || index)
-                                        text: "Delete"
-                                        Accessible.name: text + ": " + titleLabel.text
-                                        variant: "ghost"
-                                        size: "sm"
-                                        onClicked: if (root.center) root.center.deleteNotification(notification.publicId)
+                                        DesktopButton {
+                                            objectName: "desktopNotificationOpen-" + String(notification.publicId || index)
+                                            visible: opens
+                                            text: notification.category === "party" ? "Join" : "Open"
+                                            Accessible.name: text + ": " + titleLabel.text
+                                            variant: "ghost"
+                                            size: "sm"
+                                            onClicked: root.openSubject(notification)
+                                        }
+
+                                        DesktopButton {
+                                            objectName: "desktopNotificationMarkRead-" + String(notification.publicId || index)
+                                            visible: !notification.isRead
+                                            text: "Mark read"
+                                            Accessible.name: text + ": " + titleLabel.text
+                                            variant: "ghost"
+                                            size: "sm"
+                                            onClicked: if (root.center) root.center.markRead(notification.publicId)
+                                        }
+
+                                        DesktopButton {
+                                            objectName: "desktopNotificationDelete-" + String(notification.publicId || index)
+                                            text: "Delete"
+                                            Accessible.name: text + ": " + titleLabel.text
+                                            variant: "ghost"
+                                            size: "sm"
+                                            onClicked: if (root.center) root.center.deleteNotification(notification.publicId)
+                                        }
                                     }
                                 }
                             }

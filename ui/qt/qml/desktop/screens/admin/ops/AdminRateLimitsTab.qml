@@ -120,10 +120,13 @@ FocusScope {
                 width: parent.width
                 height: Math.max(160, fittedHeight)
                 visible: !root.loading && root.loadError.length === 0
+                accessibleName: "Rate limiters"
                 columns: ["Name", "Policy", "Limit", "Interval", "Description"]
                 rows: root.limiterRows
                 emptyText: "No rate limiters configured"
             }
+
+            Item { width: 1; height: 16 }
         }
     }
 

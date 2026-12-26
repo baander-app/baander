@@ -388,6 +388,70 @@ TestCase {
         compare(panel.subjectPath({ eventType: data.eventType, party: data.party }), data.path)
     }
 
+    ScreenReader { id: reader }
+
+    function test_the_list_is_one_tab_stop_and_keeps_the_focus_near_what_changed() {
+        let items = Array.from({ length: 30 }, (_, index) => notification("n" + index, "Message " + index, false))
+        const routes = {
+            "GET /api/notifications/unread-count": () => ok({ count: items.filter(item => !item.isRead).length }),
+            "GET /api/notifications/": () => ok({ data: items, nextCursor: null }),
+            "PATCH /api/notifications/n3/read": () => {
+                items = items.map(item => item.publicId === "n3" ? Object.assign({}, item, { isRead: true }) : item)
+                return ok({ data: { publicId: "n3", isRead: true } })
+            },
+            "PATCH /api/notifications/read-all": () => {
+                items = items.map(item => Object.assign({}, item, { isRead: true }))
+                return ok({ marked: true })
+            }
+        }
+        for (let index = 0; index < 30; ++index) routes["DELETE /api/notifications/n" + index] = () => {
+            items = items.filter(item => item.publicId !== "n" + index)
+            return ok(null, 204)
+        }
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+        api.routes = routes
+        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { client: createClient(api) })
+        const panel = createTemporaryObject(panelComponent, testCase.Window.window.contentItem, { center: center })
+        center.openPanel()
+        tryCompare(panel.notificationsRepeater, "count", 30)
+        tryVerify(() => panel.activeFocus)
+        waitForRendering(panel)
+        const focused = () => reader.read(testCase.Window.window.activeFocusItem).name
+
+        const stops = []
+        for (let presses = 0; presses < 10; ++presses) {
+            keyClick(Qt.Key_Tab)
+            if (stops.indexOf(focused()) >= 0) break
+            stops.push(focused())
+        }
+        compare(stops, ["Mark all read", "Close notifications", "Open: Message 0"])
+
+        findChild(panel, "desktopNotificationOpen-n0").forceActiveFocus()
+        for (let presses = 0; presses < 3; ++presses) keyClick(Qt.Key_Down)
+        keyClick(Qt.Key_Right)
+        compare(focused(), "Mark read: Message 3")
+        keyClick(Qt.Key_Return)
+        // Not to Delete, which moves to the place of the button.
+        tryVerify(() => focused() === "Open: Message 3")
+        keyClick(Qt.Key_Right)
+        compare(focused(), "Delete: Message 3")
+        keyClick(Qt.Key_Return)
+        tryVerify(() => focused().endsWith(": Message 4"))
+
+        panel.markAllButton.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        tryVerify(() => !panel.markAllButton.visible)
+        tryVerify(() => focused() === "Close notifications")
+
+        items = [items[0]]
+        center.refresh()
+        tryCompare(panel.notificationsRepeater, "count", 1)
+        findChild(panel, "desktopNotificationDelete-n0").forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        tryVerify(() => panel.emptyLabel.visible)
+        tryVerify(() => focused() === "Close notifications")
+    }
+
     function test_shell_layout_preferences_load_apply_and_save() {
         let layout = { mode: "compact", activeTab: "lyrics" }
         let version = 3

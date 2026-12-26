@@ -532,6 +532,25 @@ TestCase {
         compare(table.columnWidth(1), 300);
     }
 
+    function test_a_table_row_keeps_the_focus_while_its_values_change() {
+        const rows = first => Array.from({ length: 30 }, (_, index) => [String(first + index), "Row " + index]);
+        const table = create(tableComponent, { width: 400, height: 200, columns: ["Uptime", "Worker"], rows: rows(0) });
+        let clicked = -1;
+        table.rowClicked.connect(index => clicked = index);
+        waitForRendering(table);
+        table.rowsView.itemAtIndex(0).forceActiveFocus();
+        for (let presses = 0; presses < 12; ++presses) keyClick(Qt.Key_Down);
+        const row = table.rowsView.itemAtIndex(12);
+        verify(row.activeFocus);
+        const top = row.mapToItem(table.rowsView, 0, 0).y;
+        verify(top >= 0 && top + row.height <= table.rowsView.height, "row 12 is out of sight");
+        table.rows = rows(100);
+        verify(row.activeFocus);
+        compare(row.Accessible.name, "Uptime: 112, Worker: Row 12");
+        keyClick(Qt.Key_Return);
+        compare(clicked, 12);
+    }
+
     function test_dates_are_short_and_an_unreadable_one_is_empty() {
         const day = new Date(2026, 11, 19, 12);
         compare(DesktopRelativeTime.date(day.toISOString()), day.toLocaleDateString(Qt.locale(), Locale.ShortFormat));

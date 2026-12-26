@@ -161,6 +161,34 @@ TestCase {
         verify(list.contentItem.children.length < 80, list.contentItem.children.length + " delegates")
     }
 
+    function test_the_arrow_keys_go_from_change_to_change() {
+        const long = comparison()
+        long.credits = null
+        long.artistActions = []
+        long.tracks = Array.from({ length: 60 }, (_, i) => {
+            const track = pair("song" + i, 1, i + 1, "Track " + (i + 1))
+            if (i % 25 > 0) track.fields.shift()
+            return track
+        })
+        const { list } = open(long)
+        const window = testCase.Window.window
+        const inSight = () => {
+            const top = window.activeFocusItem.mapToItem(list, 0, 0).y
+            return top >= 0 && top + window.activeFocusItem.height <= list.height
+        }
+        checkBox(list, "year").forceActiveFocus()
+        for (const key of ["genres", "song0:mbid", "song25:mbid", "song50:mbid"]) {
+            keyClick(Qt.Key_Down)
+            compare(window.activeFocusItem.objectName, "mbTick-" + key)
+            verify(inSight(), key + " is out of sight")
+        }
+        keyClick(Qt.Key_Tab)
+        compare(window.activeFocusItem.objectName, "mbComparisonBackButton")
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier)
+        compare(window.activeFocusItem.objectName, "mbTick-song50:mbid")
+        compare(window.activeFocusItem.Accessible.description, "Current: None, MusicBrainz: rec-song50")
+    }
+
     function test_a_late_answer_does_not_show_in_the_dialog_of_another_album() {
         const { server, dialog } = open(comparison())
         server.hold = true

@@ -13,6 +13,8 @@ Flow {
 
     spacing: 4
 
+    ArrowGroup {}
+
     Repeater {
         model: root.presets
         delegate: DesktopButton {

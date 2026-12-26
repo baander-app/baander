@@ -25,6 +25,7 @@ Column {
         objectName: "spanTraceTitle"
         width: parent.width
         text: root.summary ? root.summary.title : ""
+        heading: true
         typeRole: DesktopTheme.text.subtitle
         color: DesktopTheme.color.foreground
         elide: Text.ElideRight

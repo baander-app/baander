@@ -198,10 +198,13 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: root.totalDuplicates > 0 ? "Duplicate Groups" : "No duplicate albums found."
+                    heading: root.totalDuplicates > 0
                     typeRole: root.totalDuplicates > 0 ? DesktopTheme.text.subtitle : DesktopTheme.text.body
                     color: root.totalDuplicates > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
                     horizontalAlignment: root.totalDuplicates > 0 ? Text.AlignLeft : Text.AlignHCenter
                 }
+
+                ArrowGroup {}
 
                 Repeater {
                     id: groupRepeater

@@ -38,6 +38,7 @@ Rectangle {
         anchors.verticalCenter: closeButton.verticalCenter
         width: parent.width - closeButton.width - 32
         text: root.span ? root.span.operation_name : ""
+        heading: true
         typeRole: DesktopTheme.text.subtitle
         color: DesktopTheme.color.foreground
         elide: Text.ElideRight
@@ -55,12 +56,18 @@ Rectangle {
     }
 
     DesktopScrollArea {
+        id: details
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: closeButton.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin: 6
         anchors.bottomMargin: 8
+        readable: true
+        Accessible.role: Accessible.Grouping
+        Accessible.name: "Span details"
+
+        DesktopFocusRing { parent: details; control: details; inset: true }
 
         Column {
             x: 12
@@ -85,6 +92,7 @@ Rectangle {
 
             DesktopText {
                 text: "Attributes"
+                heading: true
                 typeRole: DesktopTheme.text.label
                 color: DesktopTheme.color.mutedForeground
             }

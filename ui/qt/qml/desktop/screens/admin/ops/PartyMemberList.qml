@@ -23,9 +23,12 @@ Column {
         color: DesktopTheme.color.mutedForeground
     }
 
+    DesktopRowModel { id: memberRows; items: root.members; keyField: "userId" }
+
     Repeater {
-        model: root.members
+        model: memberRows
         delegate: Rectangle {
+            readonly property var member: JSON.parse(model.json)
             width: root.width
             height: DesktopTheme.scaled(38)
             radius: DesktopTheme.radius.md
@@ -40,7 +43,7 @@ Column {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 40
                     Layout.alignment: Qt.AlignVCenter
-                    text: String(modelData.name || "")
+                    text: String(member.name || "")
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.foreground
                     elide: Text.ElideRight
@@ -48,20 +51,20 @@ Column {
                 DesktopText {
                     Layout.preferredWidth: DesktopTheme.scaled(140)
                     Layout.alignment: Qt.AlignVCenter
-                    text: modelData.text
+                    text: member.text
                     typeRole: DesktopTheme.text.caption
                     color: DesktopTheme.color.mutedForeground
                     elide: Text.ElideRight
                 }
                 DesktopButton {
-                    objectName: "partyRemoveMember-" + String(modelData.userId)
+                    objectName: "partyRemoveMember-" + String(member.userId)
                     Layout.alignment: Qt.AlignVCenter
                     text: "Remove"
-                    Accessible.name: text + ": " + String(modelData.name || "")
+                    Accessible.name: text + ": " + String(member.name || "")
                     size: "sm"
                     variant: "ghost"
                     onClicked: root.removeMemberRequested(String(root.party ? root.party.publicId : ""),
-                        String(modelData.userId || ""), String(modelData.name || ""))
+                        String(member.userId || ""), String(member.name || ""))
                 }
             }
         }

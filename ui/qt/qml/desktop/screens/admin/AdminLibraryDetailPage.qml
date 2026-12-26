@@ -180,6 +180,7 @@ FocusScope {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 text: root.library ? String(root.library.name || "") : "Library"
+                                heading: true
                                 typeRole: DesktopTheme.text.title
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
@@ -297,6 +298,7 @@ FocusScope {
 
                         DesktopText {
                             text: "Statistics"
+                            heading: true
                             typeRole: DesktopTheme.text.label
                             color: DesktopTheme.color.mutedForeground
                         }
@@ -381,6 +383,7 @@ FocusScope {
 
                         DesktopText {
                             text: "Details"
+                            heading: true
                             typeRole: DesktopTheme.text.label
                             color: DesktopTheme.color.mutedForeground
                         }

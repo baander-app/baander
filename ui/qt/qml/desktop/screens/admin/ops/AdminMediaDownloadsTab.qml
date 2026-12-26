@@ -111,60 +111,67 @@ FocusScope {
                     width: parent.width
                     spacing: 10
 
-                    Repeater {
-                        model: downloadRows
-                        delegate: RowLayout {
-                            id: row
-                            readonly property var download: JSON.parse(model.json)
-                            readonly property string title: String(download.title || "—")
+                    Column {
+                        width: parent.width
+                        spacing: 10
 
-                            objectName: "downloadRow-" + String(download.id || "")
-                            width: parent.width
-                            spacing: 12
+                        ArrowGroup {}
 
-                            Column {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                spacing: 2
+                        Repeater {
+                            model: downloadRows
+                            delegate: RowLayout {
+                                id: row
+                                readonly property var download: JSON.parse(model.json)
+                                readonly property string title: String(download.title || "—")
 
-                                DesktopText {
-                                    objectName: "downloadTitle"
-                                    width: parent.width
-                                    text: row.title
-                                    textFormat: Text.PlainText
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
+                                objectName: "downloadRow-" + String(download.id || "")
+                                width: parent.width
+                                spacing: 12
+
+                                Column {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 2
+
+                                    DesktopText {
+                                        objectName: "downloadTitle"
+                                        width: parent.width
+                                        text: row.title
+                                        textFormat: Text.PlainText
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                    }
+                                    DesktopText {
+                                        objectName: "downloadOwner"
+                                        width: parent.width
+                                        text: row.download.ownerText
+                                        textFormat: Text.PlainText
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                        fit: "wrap"
+                                    }
+                                    DesktopText {
+                                        objectName: "downloadState"
+                                        width: parent.width
+                                        text: row.download.stateText
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.foreground
+                                        fit: "wrap"
+                                    }
                                 }
-                                DesktopText {
-                                    objectName: "downloadOwner"
-                                    width: parent.width
-                                    text: row.download.ownerText
-                                    textFormat: Text.PlainText
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.mutedForeground
-                                    fit: "wrap"
-                                }
-                                DesktopText {
-                                    objectName: "downloadState"
-                                    width: parent.width
-                                    text: row.download.stateText
-                                    typeRole: DesktopTheme.text.caption
-                                    color: DesktopTheme.color.foreground
-                                    fit: "wrap"
-                                }
-                            }
 
-                            DesktopButton {
-                                objectName: "downloadDiscard-" + String(row.download.id || "")
-                                Layout.alignment: Qt.AlignVCenter
-                                visible: row.download.canDiscard
-                                enabled: !root.discarding
-                                text: root.discarding && root.discardTarget && root.discardTarget.id === row.download.id
-                                    ? "Discarding…" : "Discard"
-                                size: "sm"
-                                variant: "secondary"
-                                Accessible.name: "Discard the download of " + row.title
-                                onClicked: root.askDiscard(row.download)
+                                DesktopButton {
+                                    objectName: "downloadDiscard-" + String(row.download.id || "")
+                                    Layout.alignment: Qt.AlignVCenter
+                                    visible: row.download.canDiscard
+                                    enabled: !root.discarding
+                                    text: root.discarding && root.discardTarget && root.discardTarget.id === row.download.id
+                                        ? "Discarding…" : "Discard"
+                                    size: "sm"
+                                    variant: "secondary"
+                                    Accessible.name: "Discard the download of " + row.title
+                                    onClicked: root.askDiscard(row.download)
+                                }
                             }
                         }
                     }

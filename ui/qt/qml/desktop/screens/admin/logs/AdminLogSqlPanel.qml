@@ -110,6 +110,7 @@ DesktopScrollArea {
                 objectName: "logsSqlResults"
                 width: parent.width
                 height: Math.max(160, Math.min(360, fittedHeight))
+                accessibleName: "Query results"
                 columns: root.result ? root.result.columns || [] : []
                 rows: root.rows
                 emptyText: "No rows returned."

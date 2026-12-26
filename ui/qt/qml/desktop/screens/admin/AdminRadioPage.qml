@@ -173,6 +173,7 @@ OpsPage {
                 width: parent.width
                 visible: !root.loading && root.loadError.length === 0
                 height: Math.max(180, Math.min(560, fittedHeight))
+                accessibleName: "Radio stations"
                 columns: ["Name", "Country", "Genre", "Bitrate", "Streams", "Checked"]
                 rows: root.stationRows
                 emptyText: root.filtersActive ? "No stations match filters." : "No radio stations configured."

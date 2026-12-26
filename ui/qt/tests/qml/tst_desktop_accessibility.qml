@@ -152,6 +152,157 @@ TestCase {
         verify(focused() !== "Admit: Fay" && focused() !== "Decline: Fay", "a new row takes no focus");
     }
 
+    Component {
+        id: requestsBelow
+        FocusScope {
+            id: page
+            property var names: ["Ada", "Bo", "Cy"]
+            property string answered: ""
+            property alias above: above
+            readonly property alias rows: rows
+            width: 400
+            height: 300
+            DesktopButton { id: above; text: "Refresh" }
+            Column {
+                y: 50
+                visible: page.names.length > 0
+                ArrowGroup {}
+                Repeater {
+                    id: rows
+                    model: DesktopRowModel { items: page.names.map(name => ({ publicId: name })) }
+                    Row {
+                        readonly property string name: JSON.parse(model.json).publicId
+                        DesktopButton { text: "Open"; Accessible.name: text + ": " + parent.name }
+                        DesktopButton { text: "Read"; Accessible.name: text + ": " + parent.name; visible: page.answered !== parent.name }
+                        DesktopButton { text: "Delete"; Accessible.name: text + ": " + parent.name }
+                    }
+                }
+            }
+        }
+    }
+
+    function test_the_control_above_gets_the_focus_when_the_last_row_goes() {
+        const page = create(requestsBelow, { names: ["Ada"] });
+        waitForRendering(page);
+        page.rows.itemAt(0).children[2].forceActiveFocus();
+        page.names = [];
+        tryVerify(() => page.above.activeFocus);
+    }
+
+    function test_a_row_that_goes_behind_a_dialog_leaves_the_focus_to_the_next() {
+        const page = create(requestsBelow);
+        const confirm = create(dialog);
+        const focused = () => String(testCase.Window.window.activeFocusItem.Accessible.name);
+        waitForRendering(page);
+        page.rows.itemAt(1).children[2].forceActiveFocus();
+        confirm.open();
+        tryVerify(() => confirm.opened && confirm.contentItem.Window.activeFocusItem === confirm.confirmButton);
+        page.names = ["Ada", "Cy"];
+        wait(20);
+        confirm.close();
+        tryVerify(() => focused() === "Delete: Cy");
+    }
+
+    function test_a_control_that_hides_leaves_the_focus_to_the_one_before_it() {
+        const page = create(requestsBelow);
+        const focused = () => String(testCase.Window.window.activeFocusItem.Accessible.name);
+        waitForRendering(page);
+        page.rows.itemAt(1).children[1].forceActiveFocus();
+        page.answered = "Bo";
+        // The one after it moves to its place, and Return would delete the row.
+        tryVerify(() => focused() === "Open: Bo");
+    }
+
+    Component {
+        id: ticks
+        Item {
+            property alias list: list
+            property alias above: above
+            property int rows: 60
+            width: 300
+            height: 260
+            DesktopButton { id: above; text: "Back" }
+            ListView {
+                id: list
+                y: 60
+                width: 300
+                height: 200
+                clip: true
+                // Its own would go on to the rows below the last control.
+                keyNavigationEnabled: false
+                highlightFollowsCurrentItem: false
+                model: parent.rows
+                delegate: Item {
+                    width: 300
+                    height: 30
+                    DesktopButton { visible: index % 25 === 3; text: "Row " + index }
+                }
+                ArrowGroup {}
+                FocusReveal { view: list }
+            }
+        }
+    }
+
+    function test_the_arrow_keys_pass_rows_without_a_control() {
+        const page = create(ticks);
+        const focused = () => String(testCase.Window.window.activeFocusItem.Accessible.name);
+        waitForRendering(page);
+        page.above.forceActiveFocus();
+        keyClick(Qt.Key_Tab);
+        compare(focused(), "Row 3");
+        for (const name of ["Row 28", "Row 53", "Row 53"]) {
+            keyClick(Qt.Key_Down);
+            compare(focused(), name);
+            const top = testCase.Window.window.activeFocusItem.mapToItem(page.list, 0, 0).y;
+            verify(top >= 0 && top <= 170, name + " is out of sight");
+        }
+        keyClick(Qt.Key_Up);
+        compare(focused(), "Row 28");
+        page.rows = 0;
+        tryVerify(() => page.above.activeFocus);
+    }
+
+    Component {
+        id: listOnPage
+        DesktopScrollArea {
+            property alias list: inner.listView
+            width: 300
+            height: 200
+            Column {
+                width: parent.width
+                Repeater { model: 6; DesktopButton { text: "Above " + index } }
+                DesktopListView {
+                    id: inner
+                    width: 280
+                    height: 300
+                    model: 40
+                    delegate: DesktopButton { text: "Row " + index }
+                }
+            }
+        }
+    }
+
+    function test_a_page_shows_the_control_that_a_list_in_it_scrolls_to() {
+        const page = create(listOnPage);
+        const seen = () => {
+            const item = testCase.Window.window.activeFocusItem;
+            const y = item.mapToItem(page, 0, 0).y;
+            const inList = item.mapToItem(page.list, 0, 0).y;
+            return y >= 0 && y + item.height <= page.height && inList >= 0 && inList + item.height <= page.list.height;
+        };
+        waitForRendering(page);
+        page.list.itemAtIndex(0).forceActiveFocus();
+        for (const key of [Qt.Key_End, Qt.Key_Up, Qt.Key_Home, Qt.Key_Down, Qt.Key_End]) {
+            keyClick(key);
+            verify(seen(), testCase.Window.window.activeFocusItem.text + " is out of sight");
+        }
+        page.list.positionViewAtBeginning();
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        keyClick(Qt.Key_Tab);
+        compare(testCase.Window.window.activeFocusItem.text, "Row 39");
+        verify(seen(), "Tab does not show the row it comes back to");
+    }
+
     function test_only_the_control_that_gets_the_keys_has_a_ring() {
         const card = create(cardWithButton);
         keyClick(Qt.Key_F20);

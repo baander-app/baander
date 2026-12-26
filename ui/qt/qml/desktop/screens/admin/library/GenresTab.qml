@@ -265,7 +265,14 @@ FocusScope {
                 bottomMargin: 24
                 boundsBehavior: Flickable.StopAtBounds
                 model: genreRows
+                highlightFollowsCurrentItem: false
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                ArrowGroup {}
+                FocusReveal {
+                    view: genreList
+                    margin: DesktopTheme.focus.ringOffset + DesktopTheme.focus.ringWidth
+                }
 
                 delegate: Rectangle {
                     readonly property var entry: JSON.parse(model.json)
@@ -471,6 +478,7 @@ FocusScope {
                     placeholderText: "song public ID"
                     text: root.manageSongId
                     onTextChanged: if (text !== root.manageSongId) root.manageSongId = text
+                    onAccepted: if (!actions.busy) root.addSong()
                 }
 
                 Row {
@@ -496,6 +504,7 @@ FocusScope {
                     placeholderText: "album public ID"
                     text: root.manageAlbumId
                     onTextChanged: if (text !== root.manageAlbumId) root.manageAlbumId = text
+                    onAccepted: if (!actions.busy) root.addAlbum()
                 }
 
                 Row {

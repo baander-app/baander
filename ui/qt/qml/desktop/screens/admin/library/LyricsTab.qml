@@ -149,6 +149,7 @@ FocusScope {
 
                         DesktopText {
                             text: "Coverage"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.cardForeground
                         }
@@ -214,6 +215,7 @@ FocusScope {
                             DesktopText {
                                 visible: root.coverage !== null && root.coverage.sources.length > 0
                                 text: "By source"
+                                heading: true
                                 typeRole: DesktopTheme.text.label
                                 color: DesktopTheme.color.mutedForeground
                             }
@@ -246,6 +248,7 @@ FocusScope {
 
                         DesktopText {
                             text: "Sync Status"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.cardForeground
                         }
@@ -288,6 +291,7 @@ FocusScope {
 
                             DesktopText {
                                 text: "Latest run"
+                                heading: true
                                 typeRole: DesktopTheme.text.label
                                 color: DesktopTheme.color.mutedForeground
                             }

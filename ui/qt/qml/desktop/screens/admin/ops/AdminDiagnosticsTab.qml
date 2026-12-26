@@ -167,6 +167,7 @@ FocusScope {
                         visible: root.stats !== null && !root.statsLoading && root.statsError.length === 0
                         width: parent.width
                         height: Math.max(120, fittedHeight)
+                        accessibleName: "Workers"
                         columns: ["Worker", "PID", "Uptime", "Memory / peak", "Real / peak", "Coroutines / peak"]
                         rows: root.workerRows
                         emptyText: "No worker answered"
@@ -175,7 +176,7 @@ FocusScope {
                         width: parent.width
                         visible: root.stats !== null && !root.statsLoading && root.statsError.length === 0
                         spacing: 4
-                        DesktopText { text: "Redis"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                        DesktopText { text: "Redis"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
                         DesktopText {
                             width: parent.width
                             text: root.stats ? root.stats.redisText : ""
@@ -219,6 +220,7 @@ FocusScope {
                         visible: root.coroutines !== null && !root.coroutinesLoading && root.coroutinesError.length === 0
                         width: parent.width
                         height: Math.max(120, fittedHeight)
+                        accessibleName: "Coroutines"
                         columns: ["Worker", "Coroutines", "Peak", "Active CIDs", "Channels"]
                         rows: root.coroutineRows
                         emptyText: "No worker answered"
@@ -286,6 +288,7 @@ FocusScope {
                         visible: !root.spansLoading && root.spansError.length === 0
                         width: parent.width
                         height: Math.max(120, fittedHeight)
+                        accessibleName: "Recent spans"
                         columns: ["Service", "Operation", "Duration", "Status", "Started"]
                         rows: root.spanRows.slice(0, 10)
                         emptyText: "No spans recorded"

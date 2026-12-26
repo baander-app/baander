@@ -26,6 +26,9 @@ FocusScope {
     readonly property alias detailError: detailRead.errorMessage
 
     property bool formOpen: false
+    property bool formSaving: false
+    /** The button that opened the form. */
+    property Item formOpener: null
     property bool formEditing: false
     property string editingJobId: ""
     property string formJobType: "messenger"
@@ -74,7 +77,10 @@ FocusScope {
         detailRead.retry()
     }
 
-    function closeDetail() { root.openJob("") }
+    function closeDetail() {
+        focusReturn.leave(detailCard, jobRepeater.itemAt(root.jobs.findIndex(job => job.publicId === root.selectedJobId)))
+        root.openJob("")
+    }
 
     function commandsFor(jobType) {
         return root.commandsData ? root.commandsData[jobType] || [] : []
@@ -97,8 +103,18 @@ FocusScope {
         root.formParamSchema = definition ? definition.parameters : []
     }
 
-    function startCreate() {
+    function showForm(opener) {
         root.formOpen = true
+        root.formOpener = opener
+        // The form has no place on the page until it is laid out.
+        Qt.callLater(() => {
+            formCard.parent.ensurePolished()
+            focusReturn.focusByTab(formName, Qt.TabFocusReason)
+        })
+    }
+
+    function startCreate() {
+        root.showForm(createButton)
         root.formEditing = false
         root.editingJobId = ""
         formName.text = ""
@@ -111,13 +127,12 @@ FocusScope {
         formTypeField.value = "messenger"
         formCommandField.value = ""
         root.updateParamSchema()
-        Qt.callLater(function() { formName.focusInput() })
     }
 
     function startEdit() {
         if (!root.selectedJob) return
         const job = root.selectedJob
-        root.formOpen = true
+        root.showForm(editButton)
         root.formEditing = true
         root.editingJobId = String(job.publicId || "")
         formName.text = String(job.name || "")
@@ -142,6 +157,8 @@ FocusScope {
     }
 
     function saveForm() {
+        if (root.formSaving) return
+        root.formSaving = true
         root.formError = ""
         const job = Object.assign(root.formEditing ? { id: root.editingJobId } : {}, {
             name: formName.text,
@@ -156,6 +173,7 @@ FocusScope {
             }))
         })
         actions.call(root.formEditing ? "adminScheduler.update" : "adminScheduler.create", job, function(answer) {
+            root.formSaving = false
             if (!answer.ok) {
                 root.formError = answer.code === "invalid_job" ? answer.error
                     : (root.formEditing ? "Failed to update job: " : "Failed to create job: ") + answer.error
@@ -170,6 +188,8 @@ FocusScope {
     }
 
     function cancelForm() {
+        if (root.formSaving) return
+        focusReturn.leave(formCard, root.formOpener)
         root.formOpen = false
         root.formEditing = false
         root.editingJobId = ""
@@ -221,6 +241,8 @@ FocusScope {
         })
     }
 
+    OpsFocusReturn { id: focusReturn }
+
     DesktopScrollArea {
         anchors.fill: parent
 
@@ -233,6 +255,7 @@ FocusScope {
             Row {
                 spacing: 8
                 DesktopButton {
+                    id: createButton
                     objectName: "schedulerCreateButton"
                     text: "Create Job"
                     size: "sm"
@@ -258,7 +281,9 @@ FocusScope {
             }
 
             DesktopCard {
+                id: formCard
                 objectName: "schedulerFormCard"
+                Keys.onEscapePressed: root.cancelForm()
                 visible: root.formOpen
                 width: parent.width
                 title: root.formEditing ? "Edit scheduled job" : "Create scheduled job"
@@ -280,6 +305,7 @@ FocusScope {
                         width: parent.width
                         label: "Name"
                         placeholderText: "Job name"
+                        onAccepted: root.saveForm()
                     }
 
                     OpsCronField {
@@ -287,6 +313,7 @@ FocusScope {
                         client: root.client
                         objectName: "schedulerFormExpression"
                         width: parent.width
+                        onAccepted: root.saveForm()
                     }
 
                     Flow {
@@ -338,6 +365,7 @@ FocusScope {
                         objectName: "schedulerFormDescription"
                         width: parent.width
                         label: "Description (optional)"
+                        onAccepted: root.saveForm()
                     }
 
                     Column {
@@ -346,6 +374,7 @@ FocusScope {
                         visible: root.formParamSchema.length > 0
                         DesktopText {
                             text: "Parameters"
+                            heading: true
                             typeRole: DesktopTheme.text.label
                             color: DesktopTheme.color.mutedForeground
                         }
@@ -366,6 +395,7 @@ FocusScope {
                                     text: root.initialParamValue(modelData)
                                     placeholderText: modelData.default !== null && modelData.default !== undefined
                                         ? String(modelData.default) : ""
+                                    onAccepted: root.saveForm()
                                 }
                             }
                         }
@@ -378,6 +408,7 @@ FocusScope {
                             text: root.formEditing ? "Save Changes" : "Create Job"
                             size: "sm"
                             variant: "primary"
+                            enabled: !root.formSaving
                             onClicked: root.saveForm()
                         }
                         DesktopButton {
@@ -385,6 +416,7 @@ FocusScope {
                             text: "Cancel"
                             size: "sm"
                             variant: "ghost"
+                            enabled: !root.formSaving
                             onClicked: root.cancelForm()
                         }
                     }
@@ -412,7 +444,9 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 2
+                        ArrowGroup {}
                         Repeater {
+                            id: jobRepeater
                             model: jobRows
                             delegate: DesktopListRow {
                                 readonly property var job: JSON.parse(model.json)
@@ -431,6 +465,7 @@ FocusScope {
             }
 
             DesktopCard {
+                id: detailCard
                 objectName: "schedulerDetailCard"
                 width: parent.width
                 visible: root.selectedJobId.length > 0
@@ -492,7 +527,9 @@ FocusScope {
                         Flow {
                             width: parent.width
                             spacing: 8
+                            ArrowGroup {}
                             DesktopButton {
+                                id: editButton
                                 objectName: "schedulerEditButton"
                                 text: "Edit"
                                 size: "sm"

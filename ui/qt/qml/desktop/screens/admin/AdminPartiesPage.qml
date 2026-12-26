@@ -123,6 +123,7 @@ OpsPage {
 
                 DesktopText {
                     text: "Running parties"
+                    heading: true
                     typeRole: DesktopTheme.text.subtitle
                     color: DesktopTheme.color.foreground
                 }
@@ -151,101 +152,109 @@ OpsPage {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                Repeater {
-                    model: partyRows
-                    delegate: DesktopCard {
-                        id: partyCard
-                        readonly property var party: JSON.parse(model.json)
-                        objectName: "partyCard-" + String(party.publicId)
-                        width: parent.width
-                        title: party.kindText
+                Column {
+                    width: parent.width
+                    spacing: 8
 
-                        Column {
+                    ArrowGroup {}
+
+                    Repeater {
+                        model: partyRows
+                        delegate: DesktopCard {
+                            id: partyCard
+                            readonly property var party: JSON.parse(model.json)
+                            objectName: "partyCard-" + String(party.publicId)
                             width: parent.width
-                            spacing: 8
+                            title: party.kindText
 
-                            RowLayout {
+                            Column {
                                 width: parent.width
-                                spacing: 10
-                                Column {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    spacing: 2
-                                    DesktopText {
-                                        width: parent.width
-                                        text: party.currentItem ? String(party.currentItem.title || "") : "Nothing playing"
-                                        typeRole: DesktopTheme.text.subtitle
-                                        color: DesktopTheme.color.foreground
-                                        elide: Text.ElideRight
+                                spacing: 8
+
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 10
+                                    Column {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 2
+                                        DesktopText {
+                                            width: parent.width
+                                            text: party.currentItem ? String(party.currentItem.title || "") : "Nothing playing"
+                                            typeRole: DesktopTheme.text.subtitle
+                                            color: DesktopTheme.color.foreground
+                                            elide: Text.ElideRight
+                                        }
+                                        DesktopText {
+                                            width: parent.width
+                                            visible: party.currentItem && party.currentItem.subtitle
+                                            text: party.currentItem && party.currentItem.subtitle ? String(party.currentItem.subtitle) : ""
+                                            typeRole: DesktopTheme.text.bodySm
+                                            color: DesktopTheme.color.mutedForeground
+                                            elide: Text.ElideRight
+                                        }
                                     }
-                                    DesktopText {
-                                        width: parent.width
-                                        visible: party.currentItem && party.currentItem.subtitle
-                                        text: party.currentItem && party.currentItem.subtitle ? String(party.currentItem.subtitle) : ""
-                                        typeRole: DesktopTheme.text.bodySm
-                                        color: DesktopTheme.color.mutedForeground
-                                        elide: Text.ElideRight
+                                    DesktopButton {
+                                        objectName: "partyEndButton-" + String(party.publicId)
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: "End Party"
+                                        Accessible.name: text + ": " + String(party.currentItem ? party.currentItem.title || "" : "nothing playing")
+                                        size: "sm"
+                                        variant: "destructive"
+                                        onClicked: root.askEndParty(party)
                                     }
                                 }
-                                DesktopButton {
-                                    objectName: "partyEndButton-" + String(party.publicId)
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: "End Party"
-                                    Accessible.name: text + ": " + String(party.currentItem ? party.currentItem.title || "" : "nothing playing")
-                                    size: "sm"
-                                    variant: "destructive"
-                                    onClicked: root.askEndParty(party)
-                                }
-                            }
 
-                            Grid {
-                                id: statsGrid
-                                width: parent.width
-                                columns: width >= 520 ? 3 : 2
-                                columnSpacing: 16
-                                rowSpacing: 6
-                                OpsKeyValue {
-                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
-                                    label: "Host"
-                                    value: party.hostName ? String(party.hostName) : "No host"
+                                Grid {
+                                    id: statsGrid
+                                    width: parent.width
+                                    columns: width >= 520 ? 3 : 2
+                                    columnSpacing: 16
+                                    rowSpacing: 6
+                                    OpsKeyValue {
+                                        width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
+                                        label: "Host"
+                                        value: party.hostName ? String(party.hostName) : "No host"
+                                    }
+                                    OpsKeyValue {
+                                        width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
+                                        label: "Room"
+                                        value: party.roomName ? String(party.roomName) : "No room"
+                                    }
+                                    OpsKeyValue {
+                                        width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
+                                        label: "Playback"
+                                        value: party.playbackText
+                                    }
+                                    OpsKeyValue {
+                                        width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
+                                        label: "Running time"
+                                        value: party.runningText
+                                    }
+                                    OpsKeyValue {
+                                        width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
+                                        label: "Members"
+                                        value: party.membersText
+                                    }
+                                    OpsKeyValue {
+                                        width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
+                                        label: "Transcode slots"
+                                        value: String(party.transcodeSlotsInUse)
+                                    }
                                 }
-                                OpsKeyValue {
-                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
-                                    label: "Room"
-                                    value: party.roomName ? String(party.roomName) : "No room"
-                                }
-                                OpsKeyValue {
-                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
-                                    label: "Playback"
-                                    value: party.playbackText
-                                }
-                                OpsKeyValue {
-                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
-                                    label: "Running time"
-                                    value: party.runningText
-                                }
-                                OpsKeyValue {
-                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
-                                    label: "Members"
-                                    value: party.membersText
-                                }
-                                OpsKeyValue {
-                                    width: (statsGrid.width - statsGrid.columnSpacing * (statsGrid.columns - 1)) / statsGrid.columns
-                                    label: "Transcode slots"
-                                    value: String(party.transcodeSlotsInUse)
-                                }
-                            }
 
-                            DesktopText {
-                                text: "Members"
-                                typeRole: DesktopTheme.text.label
-                                color: DesktopTheme.color.mutedForeground
-                            }
+                                DesktopText {
+                                    text: "Members"
+                                    heading: true
+                                    typeRole: DesktopTheme.text.label
+                                    color: DesktopTheme.color.mutedForeground
+                                }
 
-                            PartyMemberList {
-                                party: partyCard.party
-                                onRemoveMemberRequested: function(partyId, userId, memberName) {
-                                    root.askRemoveMember(partyId, userId, memberName)
+                                PartyMemberList {
+                                    party: partyCard.party
+                                    onRemoveMemberRequested: function(partyId, userId, memberName) {
+                                        root.askRemoveMember(partyId, userId, memberName)
+                                    }
                                 }
                             }
                         }
@@ -260,6 +269,7 @@ OpsPage {
 
                 DesktopText {
                     text: "Party rooms"
+                    heading: true
                     typeRole: DesktopTheme.text.subtitle
                     color: DesktopTheme.color.foreground
                 }
@@ -294,61 +304,68 @@ OpsPage {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                Repeater {
-                    model: roomRows
-                    delegate: Rectangle {
-                        readonly property var room: JSON.parse(model.json)
-                        objectName: "partyRoomRow-" + String(room.publicId)
-                        width: parent.width
-                        implicitHeight: roomColumn.implicitHeight + 16
-                        height: implicitHeight
-                        radius: DesktopTheme.radius.md
-                        color: DesktopTheme.color.card
-                        border.width: 1
-                        border.color: DesktopTheme.color.border
+                Column {
+                    width: parent.width
+                    spacing: 8
 
-                        Column {
-                            id: roomColumn
-                            x: 12
-                            y: 8
-                            width: parent.width - 20
-                            spacing: 4
+                    ArrowGroup {}
 
-                            RowLayout {
-                                width: parent.width
-                                spacing: 8
+                    Repeater {
+                        model: roomRows
+                        delegate: Rectangle {
+                            readonly property var room: JSON.parse(model.json)
+                            objectName: "partyRoomRow-" + String(room.publicId)
+                            width: parent.width
+                            implicitHeight: roomColumn.implicitHeight + 16
+                            height: implicitHeight
+                            radius: DesktopTheme.radius.md
+                            color: DesktopTheme.color.card
+                            border.width: 1
+                            border.color: DesktopTheme.color.border
+
+                            Column {
+                                id: roomColumn
+                                x: 12
+                                y: 8
+                                width: parent.width - 20
+                                spacing: 4
+
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 8
+                                    DesktopText {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 40
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: String(room.name || "")
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
+                                    DesktopText {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: room.runningPartyId ? "Party running" : "Waiting"
+                                        typeRole: DesktopTheme.text.caption
+                                        color: room.runningPartyId ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
+                                    }
+                                    DesktopButton {
+                                        objectName: "partyRoomDelete-" + String(room.publicId)
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: "Delete Room"
+                                        Accessible.name: text + ": " + String(room.name || "")
+                                        size: "sm"
+                                        variant: "destructive"
+                                        onClicked: root.askDeleteRoom(room)
+                                    }
+                                }
+
                                 DesktopText {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 40
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: String(room.name || "")
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
+                                    width: parent.width
+                                    text: "Owner: " + String(room.ownerName || "—")
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
                                     elide: Text.ElideRight
                                 }
-                                DesktopText {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: room.runningPartyId ? "Party running" : "Waiting"
-                                    typeRole: DesktopTheme.text.caption
-                                    color: room.runningPartyId ? DesktopTheme.color.success : DesktopTheme.color.mutedForeground
-                                }
-                                DesktopButton {
-                                    objectName: "partyRoomDelete-" + String(room.publicId)
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: "Delete Room"
-                                    Accessible.name: text + ": " + String(room.name || "")
-                                    size: "sm"
-                                    variant: "destructive"
-                                    onClicked: root.askDeleteRoom(room)
-                                }
-                            }
-
-                            DesktopText {
-                                width: parent.width
-                                text: "Owner: " + String(room.ownerName || "—")
-                                typeRole: DesktopTheme.text.caption
-                                color: DesktopTheme.color.mutedForeground
-                                elide: Text.ElideRight
                             }
                         }
                     }

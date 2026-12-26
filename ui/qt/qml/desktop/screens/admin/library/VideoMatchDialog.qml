@@ -232,6 +232,7 @@ DesktopDialog {
                 DesktopText {
                     width: parent.width
                     text: root.review ? String(root.review.title || "") : ""
+                    heading: true
                     typeRole: DesktopTheme.text.subtitle
                     color: DesktopTheme.color.foreground
                     wrapMode: Text.WordWrap
@@ -321,6 +322,7 @@ DesktopDialog {
                             label: "Search title"
                             text: root.query
                             onTextChanged: if (text !== root.query) root.query = text
+                            onAccepted: if (searchButton.enabled) root.searchCandidates()
                         }
 
                         DesktopButton {
@@ -363,68 +365,76 @@ DesktopDialog {
                         elide: Text.ElideNone
                     }
 
-                    Repeater {
-                        model: root.candidates ? root.candidates.providers : []
-                        delegate: Column {
-                            id: providerDelegate
-                            readonly property var providerEntry: modelData
-                            width: parent.width
-                            spacing: 6
+                    Column {
+                        width: parent.width
+                        spacing: 8
 
-                            DesktopText {
-                                text: providerEntry.label
-                                typeRole: DesktopTheme.text.body
-                                color: DesktopTheme.color.foreground
-                            }
+                        ArrowGroup {}
 
-                            DesktopErrorText {
+                        Repeater {
+                            model: root.candidates ? root.candidates.providers : []
+                            delegate: Column {
+                                id: providerDelegate
+                                readonly property var providerEntry: modelData
                                 width: parent.width
-                                visible: text.length > 0
-                                text: providerEntry.problem || ""
-                            }
+                                spacing: 6
 
-                            DesktopText {
-                                width: parent.width
-                                visible: !providerEntry.problem && providerEntry.candidates.length === 0
-                                text: "No matching titles found."
-                                typeRole: DesktopTheme.text.bodySm
-                                color: DesktopTheme.color.mutedForeground
-                            }
+                                DesktopText {
+                                    text: providerEntry.label
+                                    heading: true
+                                    typeRole: DesktopTheme.text.body
+                                    color: DesktopTheme.color.foreground
+                                }
 
-                            Repeater {
-                                model: providerDelegate.providerEntry.candidates
-                                delegate: Rectangle {
+                                DesktopErrorText {
                                     width: parent.width
-                                    height: candidateRow.implicitHeight + 16
-                                    radius: DesktopTheme.radius.md
-                                    color: DesktopTheme.color.card
-                                    border.color: DesktopTheme.color.border
-                                    border.width: 1
+                                    visible: text.length > 0
+                                    text: providerEntry.problem || ""
+                                }
 
-                                    Row {
-                                        id: candidateRow
-                                        x: 8
-                                        y: 8
-                                        width: parent.width - 16
-                                        spacing: 8
+                                DesktopText {
+                                    width: parent.width
+                                    visible: !providerEntry.problem && providerEntry.candidates.length === 0
+                                    text: "No matching titles found."
+                                    typeRole: DesktopTheme.text.bodySm
+                                    color: DesktopTheme.color.mutedForeground
+                                }
 
-                                        DesktopText {
-                                            width: parent.width - applyButton.width - 8
-                                            text: modelData.text
-                                            typeRole: DesktopTheme.text.bodySm
-                                            color: DesktopTheme.color.foreground
-                                            elide: Text.ElideRight
-                                        }
+                                Repeater {
+                                    model: providerDelegate.providerEntry.candidates
+                                    delegate: Rectangle {
+                                        width: parent.width
+                                        height: candidateRow.implicitHeight + 16
+                                        radius: DesktopTheme.radius.md
+                                        color: DesktopTheme.color.card
+                                        border.color: DesktopTheme.color.border
+                                        border.width: 1
 
-                                        DesktopButton {
-                                            id: applyButton
-                                            objectName: "videoMatchApplyCandidateButton-" + String(modelData.id || "")
-                                            text: root.applyBusy ? "Applying…" : "Apply match"
-                                            Accessible.name: text + ": " + modelData.text
-                                            size: "sm"
-                                            variant: "outline"
-                                            enabled: !root.applyBusy && !root.candidatesLoading
-                                            onClicked: root.applyCandidate(providerDelegate.providerEntry.provider, modelData.id)
+                                        Row {
+                                            id: candidateRow
+                                            x: 8
+                                            y: 8
+                                            width: parent.width - 16
+                                            spacing: 8
+
+                                            DesktopText {
+                                                width: parent.width - applyButton.width - 8
+                                                text: modelData.text
+                                                typeRole: DesktopTheme.text.bodySm
+                                                color: DesktopTheme.color.foreground
+                                                elide: Text.ElideRight
+                                            }
+
+                                            DesktopButton {
+                                                id: applyButton
+                                                objectName: "videoMatchApplyCandidateButton-" + String(modelData.id || "")
+                                                text: root.applyBusy ? "Applying…" : "Apply match"
+                                                Accessible.name: text + ": " + modelData.text
+                                                size: "sm"
+                                                variant: "outline"
+                                                enabled: !root.applyBusy && !root.candidatesLoading
+                                                onClicked: root.applyCandidate(providerDelegate.providerEntry.provider, modelData.id)
+                                            }
                                         }
                                     }
                                 }
@@ -550,42 +560,49 @@ DesktopDialog {
                             color: DesktopTheme.color.mutedForeground
                         }
 
-                        Repeater {
-                            model: fileRows
-                            delegate: Rectangle {
-                                readonly property var fileEntry: JSON.parse(model.json)
-                                width: parent.width
-                                height: fileRow.implicitHeight + 16
-                                radius: DesktopTheme.radius.md
-                                color: DesktopTheme.color.card
-                                border.color: DesktopTheme.color.border
-                                border.width: 1
+                        Column {
+                            width: parent.width
+                            spacing: 8
 
-                                Row {
-                                    id: fileRow
-                                    x: 8
-                                    y: 8
-                                    width: parent.width - 16
-                                    spacing: 8
+                            ArrowGroup {}
 
-                                    DesktopText {
-                                        width: parent.width - fileButton.width - 8
-                                        text: String(fileEntry.path || "")
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.foreground
-                                        wrapMode: Text.WrapAnywhere
-                                        elide: Text.ElideNone
-                                    }
+                            Repeater {
+                                model: fileRows
+                                delegate: Rectangle {
+                                    readonly property var fileEntry: JSON.parse(model.json)
+                                    width: parent.width
+                                    height: fileRow.implicitHeight + 16
+                                    radius: DesktopTheme.radius.md
+                                    color: DesktopTheme.color.card
+                                    border.color: DesktopTheme.color.border
+                                    border.width: 1
 
-                                    DesktopButton {
-                                        id: fileButton
-                                        objectName: "videoMatchAssignFileButton-" + String(fileEntry.publicId || "")
-                                        text: fileEntry.publicId === root.shownFileId ? "Edit assignment" : "Assign"
-                                        Accessible.name: text + ": " + String(fileEntry.path || "")
-                                        size: "sm"
-                                        variant: "outline"
-                                        enabled: !root.assignmentBusy
-                                        onClicked: root.selectFile(fileEntry)
+                                    Row {
+                                        id: fileRow
+                                        x: 8
+                                        y: 8
+                                        width: parent.width - 16
+                                        spacing: 8
+
+                                        DesktopText {
+                                            width: parent.width - fileButton.width - 8
+                                            text: String(fileEntry.path || "")
+                                            typeRole: DesktopTheme.text.caption
+                                            color: DesktopTheme.color.foreground
+                                            wrapMode: Text.WrapAnywhere
+                                            elide: Text.ElideNone
+                                        }
+
+                                        DesktopButton {
+                                            id: fileButton
+                                            objectName: "videoMatchAssignFileButton-" + String(fileEntry.publicId || "")
+                                            text: fileEntry.publicId === root.shownFileId ? "Edit assignment" : "Assign"
+                                            Accessible.name: text + ": " + String(fileEntry.path || "")
+                                            size: "sm"
+                                            variant: "outline"
+                                            enabled: !root.assignmentBusy
+                                            onClicked: root.selectFile(fileEntry)
+                                        }
                                     }
                                 }
                             }
@@ -700,15 +717,22 @@ DesktopDialog {
                                 color: DesktopTheme.color.mutedForeground
                             }
 
-                            Repeater {
-                                model: episodeRows
-                                delegate: DesktopCheckBox {
-                                    readonly property var episodeEntry: JSON.parse(model.json)
-                                    width: parent.width
-                                    text: episodeEntry.label
-                                    checked: root.episodeSelected(episodeEntry.publicId)
-                                    enabled: !root.assignmentBusy
-                                    onToggled: function(checked) { root.toggleEpisode(episodeEntry.publicId, checked) }
+                            Column {
+                                width: parent.width
+                                spacing: 6
+
+                                ArrowGroup {}
+
+                                Repeater {
+                                    model: episodeRows
+                                    delegate: DesktopCheckBox {
+                                        readonly property var episodeEntry: JSON.parse(model.json)
+                                        width: parent.width
+                                        text: episodeEntry.label
+                                        checked: root.episodeSelected(episodeEntry.publicId)
+                                        enabled: !root.assignmentBusy
+                                        onToggled: function(checked) { root.toggleEpisode(episodeEntry.publicId, checked) }
+                                    }
                                 }
                             }
 

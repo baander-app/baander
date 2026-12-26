@@ -65,6 +65,7 @@ FocusScope {
         DesktopText {
             Layout.fillWidth: true
             text: "Video reviews"
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.foreground
             elide: Text.ElideRight
@@ -221,6 +222,8 @@ FocusScope {
                 width: parent.width
                 spacing: 6
                 bottomPadding: 12
+
+                ArrowGroup {}
 
                 Repeater {
                     id: reviewRepeater

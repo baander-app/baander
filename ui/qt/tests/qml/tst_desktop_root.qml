@@ -337,7 +337,8 @@ TestCase {
         const row = () => findChild(panel, "desktopNotification-n1");
 
         f.shell.notificationCenter.openPanel();
-        tryVerify(() => row() !== null);
+        // Laid out as well, since a click goes to nothing in a column that has no height yet.
+        tryVerify(() => row() !== null && row().parent.height > 0);
         refuse = true;
         mouseClick(row(), row().width / 2, 12);
         tryVerify(() => f.shell.notificationCenter.actionError.length > 0);

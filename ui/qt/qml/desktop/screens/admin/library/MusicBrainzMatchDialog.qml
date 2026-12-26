@@ -150,60 +150,67 @@ DesktopDialog {
                     elide: Text.ElideNone
                 }
 
-                Repeater {
-                    model: root.candidateEntries
-                    delegate: Rectangle {
-                        readonly property var entry: modelData
-                        width: parent.width
-                        height: entryColumn.implicitHeight + 18
-                        radius: DesktopTheme.radius.md
-                        color: DesktopTheme.color.card
-                        border.color: DesktopTheme.color.border
-                        border.width: 1
+                Column {
+                    width: parent.width
+                    spacing: 8
 
-                        Column {
-                            id: entryColumn
-                            x: 10
-                            y: 9
-                            width: parent.width - 20
-                            spacing: 4
+                    ArrowGroup {}
 
-                            Row {
-                                width: parent.width
-                                spacing: 8
+                    Repeater {
+                        model: root.candidateEntries
+                        delegate: Rectangle {
+                            readonly property var entry: modelData
+                            width: parent.width
+                            height: entryColumn.implicitHeight + 18
+                            radius: DesktopTheme.radius.md
+                            color: DesktopTheme.color.card
+                            border.color: DesktopTheme.color.border
+                            border.width: 1
 
-                                DesktopText {
-                                    width: parent.width - scoreText.width - pickButton.width - 16
-                                    text: entry.text
-                                    typeRole: DesktopTheme.text.bodySm
-                                    color: DesktopTheme.color.foreground
-                                    elide: Text.ElideRight
+                            Column {
+                                id: entryColumn
+                                x: 10
+                                y: 9
+                                width: parent.width - 20
+                                spacing: 4
+
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+
+                                    DesktopText {
+                                        width: parent.width - scoreText.width - pickButton.width - 16
+                                        text: entry.text
+                                        typeRole: DesktopTheme.text.bodySm
+                                        color: DesktopTheme.color.foreground
+                                        elide: Text.ElideRight
+                                    }
+                                    DesktopText {
+                                        id: scoreText
+                                        text: "Score " + entry.score
+                                        typeRole: DesktopTheme.text.caption
+                                        color: DesktopTheme.color.mutedForeground
+                                    }
+                                    DesktopButton {
+                                        id: pickButton
+                                        text: "Compare"
+                                        Accessible.name: text + ": " + entry.text
+                                        size: "sm"
+                                        variant: "outline"
+                                        enabled: !root.candidatesLoading
+                                        onClicked: root.pickCandidate(entry.id)
+                                    }
                                 }
+
                                 DesktopText {
-                                    id: scoreText
-                                    text: "Score " + entry.score
+                                    width: parent.width
+                                    visible: entry.details.length > 0
+                                    text: entry.details
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
+                                    wrapMode: Text.WordWrap
+                                    elide: Text.ElideNone
                                 }
-                                DesktopButton {
-                                    id: pickButton
-                                    text: "Compare"
-                                    Accessible.name: text + ": " + entry.text
-                                    size: "sm"
-                                    variant: "outline"
-                                    enabled: !root.candidatesLoading
-                                    onClicked: root.pickCandidate(entry.id)
-                                }
-                            }
-
-                            DesktopText {
-                                width: parent.width
-                                visible: entry.details.length > 0
-                                text: entry.details
-                                typeRole: DesktopTheme.text.caption
-                                color: DesktopTheme.color.mutedForeground
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
                             }
                         }
                     }

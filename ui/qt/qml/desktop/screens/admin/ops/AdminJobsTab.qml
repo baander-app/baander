@@ -104,7 +104,10 @@ FocusScope {
         detailRead.retry()
     }
 
-    function closeJob() { root.openJob("") }
+    function closeJob() {
+        focusReturn.leave(jobCard, jobRepeater.itemAt(root.jobs.findIndex(job => job.jobId === root.selectedJobId)))
+        root.openJob("")
+    }
 
     /** After an action on a job, or on the queue of failed messages. */
     function refreshJobs() {
@@ -113,6 +116,12 @@ FocusScope {
 
     function refreshTransport() {
         for (const read of [transportRead, failedRead, failedDetailRead]) read.refresh()
+    }
+
+    function closeFailed() {
+        const row = failedRepeater.itemAt(root.failedItems.findIndex(failure => String(failure.id) === root.selectedFailedId))
+        focusReturn.leave(failedCard, row ? row.viewButton : null)
+        root.openFailed("")
     }
 
     function openFailed(id) {
@@ -223,7 +232,7 @@ FocusScope {
             }
             root.actionKind = "success"
             root.actionMessage = "Failed item " + String(id) + " deleted."
-            if (root.selectedFailedId === String(id)) root.openFailed("")
+            if (root.selectedFailedId === String(id)) root.closeFailed()
             root.refreshTransport()
         })
     }
@@ -238,12 +247,15 @@ FocusScope {
             }
             root.actionKind = "success"
             root.actionMessage = "Flushed " + String(answer.value.flushed || 0) + " failed message(s)."
-            root.openFailed("")
+            root.closeFailed()
             root.refreshTransport()
         })
     }
 
+    OpsFocusReturn { id: focusReturn }
+
     component ChartTitle: DesktopText {
+        heading: true
         typeRole: DesktopTheme.text.label
         color: DesktopTheme.color.mutedForeground
     }
@@ -383,7 +395,9 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 2
+                        ArrowGroup {}
                         Repeater {
+                            id: jobRepeater
                             model: jobRows
                             delegate: DesktopListRow {
                                 readonly property var job: JSON.parse(model.json)
@@ -418,6 +432,7 @@ FocusScope {
             }
 
             DesktopCard {
+                id: jobCard
                 objectName: "jobsDetailCard"
                 width: parent.width
                 visible: root.selectedJobId.length > 0
@@ -479,6 +494,7 @@ FocusScope {
 
                         Row {
                             spacing: 8
+                            ArrowGroup {}
                             DesktopButton {
                                 objectName: "jobsRetryButton"
                                 visible: root.jobDetail !== null && root.jobDetail.canRetry
@@ -736,7 +752,9 @@ FocusScope {
                         spacing: 8
                         visible: root.transport !== null && root.transport.failedCount > 0
                         DesktopButton {
+                            id: flushButton
                             objectName: "jobsFlushFailed"
+                            onVisibleChanged: if (!visible) focusReturn.leave(flushButton)
                             text: "Flush Failed Queue"
                             size: "sm"
                             variant: "destructive"
@@ -767,10 +785,13 @@ FocusScope {
                     Column {
                         width: parent.width
                         spacing: 2
+                        ArrowGroup {}
                         Repeater {
+                            id: failedRepeater
                             model: failedRows
                             delegate: Rectangle {
                                 readonly property var failure: JSON.parse(model.json)
+                                readonly property alias viewButton: viewButton
                                 width: parent.width
                                 implicitHeight: failedContent.implicitHeight + 16
                                 height: implicitHeight
@@ -808,6 +829,7 @@ FocusScope {
                                     Row {
                                         spacing: 6
                                         DesktopButton {
+                                            id: viewButton
                                             objectName: "failedItemView-" + String(failure.id)
                                             text: "View"
                                             Accessible.name: text + ": " + failure.title
@@ -838,6 +860,7 @@ FocusScope {
                         }
                     }
                     DesktopCard {
+                        id: failedCard
                         objectName: "failedItemDetailCard"
                         width: parent.width
                         visible: root.selectedFailedId.length > 0
@@ -858,6 +881,7 @@ FocusScope {
                                 OpsKeyValue { width: parent.width; label: "Retry count"; value: root.selectedFailed ? String(root.selectedFailed.retryCount) : "" }
                                 Row {
                                     spacing: 8
+                                    ArrowGroup {}
                                     DesktopButton {
                                         text: "Retry"
                                         size: "sm"
@@ -875,7 +899,7 @@ FocusScope {
                                         text: "Close"
                                         size: "sm"
                                         variant: "ghost"
-                                        onClicked: root.openFailed("")
+                                        onClicked: root.closeFailed()
                                     }
                                 }
                             }

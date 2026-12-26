@@ -9,6 +9,9 @@ Column {
     /** The expression. One that is no list of five fields stays as it is until a field is edited. */
     property string text: ""
 
+    /** Return in one of the fields. */
+    signal accepted()
+
     readonly property var presets: [
         { label: "Every minute", expression: "* * * * *" },
         { label: "Every 5 min", expression: "*/5 * * * *" },
@@ -61,6 +64,7 @@ Column {
         width: parent.width
         visible: modes.currentKey === "presets"
         spacing: 6
+        ArrowGroup {}
         Repeater {
             model: root.presets
             delegate: DesktopButton {
@@ -87,6 +91,7 @@ Column {
                 width: (root.width - 4 * parent.spacing) / 5
                 label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                 Component.onCompleted: field.text = root.fields[index]
+                onAccepted: root.accepted()
                 onTextChanged: if (field.text.trim() !== root.fields[index]) root.setField(index, field.text)
 
                 Connections {
