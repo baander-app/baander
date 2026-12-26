@@ -844,12 +844,63 @@ SH;
         self::assertSame('baander-app/baander-postgres', self::interpolate($workflow['env']['POSTGRES_IMAGE'], self::context(self::GITHUB)));
         self::assertSame('baander/baander-postgres', self::interpolate($workflow['env']['POSTGRES_IMAGE'], self::context(self::FORGEJO)));
         $resolve = $this->step($workflow['jobs']['build'], 'Resolve PostgreSQL image')['run'];
-        self::assertStringContainsString('docker pull "$REGISTRY/$POSTGRES_IMAGE:latest"', $resolve);
+        self::assertStringContainsString('docker pull "$REGISTRY/$POSTGRES_IMAGE:$tag"', $resolve);
         self::assertStringContainsString('"$REGISTRY/$POSTGRES_IMAGE@sha256:"', $resolve);
         $gate = $workflow['jobs']['quality-gate'];
         self::assertSame('${{ needs.build.outputs.postgres-image }}', $gate['env']['POSTGRES_REFERENCE']);
         self::assertSame('docker pull "$POSTGRES_REFERENCE"', $this->step($gate, 'Pull PostgreSQL image')['run']);
         self::assertStringNotContainsString('$POSTGRES_IMAGE', Yaml::dump($gate, 99));
+    }
+
+    /** @return iterable<string, array{string, bool, string}> the changed file, whether the run names the commit before the push, and the tag it pulls */
+    public static function databaseImagePushes(): iterable
+    {
+        yield 'a push that changes the image waits for its own' => ['docker/postgres/pooler/pgbouncer.ini', true, 'commit'];
+        yield 'any other push' => ['src/Kernel.php', true, 'latest'];
+        yield 'a run that is no push' => ['docker/postgres/pooler/pgbouncer.ini', false, 'latest'];
+    }
+
+    #[DataProvider('databaseImagePushes')]
+    public function testCiTestsAPushThatChangesTheDatabaseImageAgainstThatImage(string $changed, bool $push, string $expected): void
+    {
+        $root = sys_get_temp_dir() . '/baander-postgres-resolution-' . bin2hex(random_bytes(6));
+        $script = $this->step($this->workflow('ci.yaml')['jobs']['build'], 'Resolve PostgreSQL image')['run'];
+        $filesystem = new Filesystem();
+        try {
+            // The first pull of the commit's tag fails, as before the image is published.
+            $filesystem->dumpFile($root . '/bin/docker', <<<'SH'
+                #!/bin/sh
+                if [ "$1" = pull ]; then
+                    echo "$2" >> "$PULLS"
+                    case "$2" in *:latest) exit 0 ;; esac
+                    [ "$(wc -l < "$PULLS")" -gt 1 ]
+                    exit
+                fi
+                echo 'registry.baander.app/baander-postgres@sha256:0123'
+                SH);
+            $filesystem->dumpFile($root . '/bin/sleep', "#!/bin/sh\n");
+            $filesystem->chmod([$root . '/bin/docker', $root . '/bin/sleep'], 0755);
+            $git = static fn (string ...$arguments): string => trim((new Process(['git', '-c', 'user.name=ci', '-c', 'user.email=ci@baander.app', ...$arguments], $root . '/checkout'))->mustRun()->getOutput());
+            $filesystem->mkdir($root . '/checkout');
+            $git('init', '-q');
+            $git('commit', '-q', '--allow-empty', '-m', 'before');
+            $before = $git('rev-parse', 'HEAD');
+            $filesystem->dumpFile($root . '/checkout/' . $changed, 'changed');
+            $git('add', '.');
+            $git('commit', '-q', '-m', 'after');
+
+            (new Process(['sh', '-e', '-c', $script], $root . '/checkout', [
+                'PATH' => $root . '/bin:' . getenv('PATH'), 'PULLS' => $root . '/pulls', 'GITHUB_OUTPUT' => $root . '/output',
+                'REGISTRY' => 'registry.baander.app', 'POSTGRES_IMAGE' => 'baander-postgres', 'PUSHED_FROM' => $push ? $before : '',
+            ]))->mustRun();
+
+            $tag = $expected === 'commit' ? $git('rev-parse', 'HEAD') : $expected;
+            $pulls = file($root . '/pulls', FILE_IGNORE_NEW_LINES);
+            self::assertSame(array_fill(0, $expected === 'commit' ? 2 : 1, 'registry.baander.app/baander-postgres:' . $tag), $pulls);
+            self::assertStringEqualsFile($root . '/output', "reference=registry.baander.app/baander-postgres@sha256:0123\n");
+        } finally {
+            $filesystem->remove($root);
+        }
     }
 
     public function testCiPullsTheExternalFixtureImagesBeforeTheFixtureLanes(): void

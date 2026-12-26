@@ -166,10 +166,25 @@ jobs:
             -   name: Resolve PostgreSQL image
                 # Every consumer job tests against this digest, so a :latest that moves
                 # during the run or before a re-run cannot split the run across two images.
+                # A push that changes the image publishes it beside this run, under the
+                # commit's own tag. A Forgejo with one runner would wait for itself.
                 id: postgres
+                env:
+                    PUSHED_FROM: ${{ github.server_url == 'https://github.com' && github.event_name == 'push' && github.event.before || '' }}
                 run: |
-                    docker pull "$REGISTRY/$POSTGRES_IMAGE:latest"
-                    reference=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REGISTRY/$POSTGRES_IMAGE:latest" | grep -F "$REGISTRY/$POSTGRES_IMAGE@sha256:" | head -n 1)
+                    tag=latest
+                    waits=0
+                    if [ -n "$PUSHED_FROM" ] && git cat-file -e "$PUSHED_FROM^{commit}" 2>/dev/null \
+                        && ! git diff --quiet "$PUSHED_FROM" HEAD -- docker/postgres .github/workflows/postgres.yaml; then
+                        tag=$(git rev-parse HEAD)
+                        waits=60
+                    fi
+                    until docker pull "$REGISTRY/$POSTGRES_IMAGE:$tag"; do
+                        [ "$waits" -gt 0 ] || exit 1
+                        waits=$((waits - 1))
+                        sleep 15
+                    done
+                    reference=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REGISTRY/$POSTGRES_IMAGE:$tag" | grep -F "$REGISTRY/$POSTGRES_IMAGE@sha256:" | head -n 1)
                     test -n "$reference"
                     echo "reference=$reference" >> "$GITHUB_OUTPUT"
 
