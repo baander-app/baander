@@ -256,9 +256,9 @@ describe('browser playback coordination', () => {
   })
 
   it.each([
-    ['declined_at_destination', 'The TV declined.'],
-    ['destination_busy', 'The TV is busy.'],
-  ])('tells the sender why a TV refused its send: %s', async (reason, message) => {
+    ['declined_at_destination', 'The destination declined.'],
+    ['destination_busy', 'The destination is busy.'],
+  ])('tells the sender why a destination refused its send: %s', async (reason, message) => {
     const h = harness()
     cleanup.push(h.stop)
     const state = snapshot({ endpoint, activeIncarnationId: 'source' })

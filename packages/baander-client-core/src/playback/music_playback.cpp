@@ -322,7 +322,9 @@ void MusicPlayback::showQueue(Json::Array tracks, int index)
         changingQueue_ = true;
         queue_->replace(std::move(tracks), index);
         changingQueue_ = false;
-        queue_->setOrder(std::move(order), repeat());
+        // A queue that was started for another device has no order yet.
+        if (isShuffled() == order.empty()) reshuffle();
+        else queue_->setOrder(std::move(order), repeat());
         return;
     }
     // Another queue did not come from the playlist or album this one is named after.

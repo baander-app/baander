@@ -424,6 +424,29 @@ TEST_CASE("a player that cannot start says why")
     }
 }
 
+TEST_CASE("a device without a picture starts no film and goes on with its music")
+{
+    bool local = false;
+    SUBCASE("of the listener") { local = true; }
+    SUBCASE("that a household shares") {}
+    CommandFixture f(local);
+    f.commands.setShowsPicture(false);
+    REQUIRE(f.execute("start", f.song({"s1", "s2"}, 0)).state() == "playing");
+    CHECK(f.prepare(f.movie()).reason() == "destination_busy");
+    for (const char *type : {"load", "start", "advance"}) CHECK(f.execute(type, f.movie()).reason() == "destination_busy");
+    CHECK(f.music.state() == MusicState::Playing);
+    CHECK(f.queued() == Strings{"s1", "s2"});
+    CHECK(f.prepare(f.song({"s1", "s2"}, 1)).reason().empty());
+    CHECK(f.execute("load", f.song({"s1", "s2"}, 1)).state() == "playing");
+
+    f.commands.setShowsPicture(true);
+    REQUIRE(f.execute("load", f.movie()).state() == "playing");
+    REQUIRE(f.execute("pause").state() == "paused");
+    f.commands.setShowsPicture(false);
+    CHECK(f.execute("play", f.movie()).reason() == "destination_busy");
+    CHECK(f.video.state() == VideoState::Paused);
+}
+
 TEST_CASE("the next start ends the one before it")
 {
     CommandFixture f(true);

@@ -1771,7 +1771,16 @@
       "request": [
         "requestId",
         "expectedRevision",
-        "targetIncarnationId"
+        "targetIncarnationId",
+        "media.kind",
+        "media.publicId",
+        "media.viewing.titleKind",
+        "media.viewing.titleId",
+        "media.selectedSubtitleKey",
+        "queue",
+        "currentTrackIndex",
+        "position",
+        "desiredState"
       ],
       "responses": {
         "200": [

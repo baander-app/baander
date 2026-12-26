@@ -198,12 +198,25 @@ command ledger.
    when its target's registration lapses or is retired, so a closed or crashed tab
    does not hold the session for the whole 120 seconds. A tab whose listener leaves
    the title page before playback starts refuses its own prepare, which fails the
-   transfer. A TV refuses a prepare with one of two reasons of its own:
-   `declined_at_destination` when the send was not accepted at the TV, and
-   `destination_busy` when the TV was already asking about another send. The
-   sender reads the reason in the transfer's result, and the web client's playback
-   destination control then reads "The TV declined." or "The TV is busy." until its
-   menu is opened again.
+   transfer. A destination refuses a prepare with one of two reasons of its own:
+   `declined_at_destination` when nobody accepted the send at a TV, and
+   `destination_busy` when a TV was already asking about another send, when nobody
+   can see the TV, and when a phone that shows no picture is sent a video. The
+   phone refuses the `load` of a video the same way. The sender reads the reason in
+   the transfer's result, and the web client's playback destination control then
+   reads "The destination declined." or "The destination is busy." until its menu
+   is opened again.
+   A transfer can bring the title that its target starts: the media, and optionally
+   its queue, index, position and whether it plays or waits. The rules of a load
+   decide whether the member and the target can play it. `prepare` and `start` carry
+   the title to the target. The session keeps what it holds, its source is asked to
+   quiesce that, and the title replaces it in the transaction that commits the
+   transfer. A refused or expired start therefore leaves nothing to restore. The
+   active runner can be the target too. It is then prepared like any other, nobody
+   is asked to quiesce, and a refusal leaves its own playback as it was. A phone
+   plays what its listener chooses at once when the session's runner is not playing,
+   and then sends this request with itself as the target. It answers `prepare` and
+   `start` for what it already plays, and the earlier runner is asked to quiesce.
    The web client reads a transfer's state again, under the same request identity,
    whenever the session revision changes. A read that the network dropped or that
    timed out settles nothing: the client reads again after one second, and gives

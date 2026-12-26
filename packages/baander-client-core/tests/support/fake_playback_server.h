@@ -166,24 +166,40 @@ public:
         push();
     }
 
-    /** Another device moves the session to the client, or from it. */
-    void beginTransfer(const std::string &target, std::string requestId = {})
+    /**
+     * Another device moves the session to the client, or from it. A `title`, with `media` and what a load has
+     * besides, is what the target starts then; the session holds it once the target has started it.
+     */
+    void beginTransfer(const std::string &target, std::string requestId = {}, const Json &title = {})
     {
         if (requestId.empty()) requestId = newId("request");
+        title_ = {};
+        if (title["media"].isObject()) {
+            title_ = Json::object({
+                {"media", title["media"]},
+                {"queue", title["queue"].isArray() ? title["queue"] : queue},
+                {"currentTrackIndex", title["currentTrackIndex"].integer(title["queue"].isArray() ? 0 : index)},
+                {"position", title["position"].number()},
+                {"desiredState", title["desiredState"].string("playing")},
+            });
+        }
         transfer = Json::object({
             {"attemptId", newId("attempt")},
             {"state", "preparing"},
-            {"sourceIncarnationId", orNull(active)},
+            {"sourceIncarnationId", orNull(active == target ? std::string() : active)},
             {"targetIncarnationId", target},
-            {"position", position},
-            {"desiredState", desired == "stopped" ? "paused" : desired},
+            {"position", title_.empty() ? Json(position) : title_["position"]},
+            {"desiredState", !title_.empty() ? title_["desiredState"].string() : desired == "stopped" ? "paused" : desired},
         });
         transferRequest_ = requestId;
         transferResults_[requestId] = Json::object({{"requestId", requestId}, {"state", "preparing"}});
         ++revision;
-        order(target, "prepare", transfer["attemptId"].string(), requestId);
+        order(target, "prepare", transfer["attemptId"].string(), requestId, title_);
         push();
     }
+
+    /** Another device loads a title on the one that plays. */
+    void load(Json title) { carryOut(title.set("action", "load"), newId("request")); }
 
     /** Another device stops the session. */
     void orderStop()
@@ -476,7 +492,7 @@ private:
             const std::string source = transfer["sourceIncarnationId"].string();
             const auto start = [&] {
                 transfer.set("state", "starting");
-                order(target, "start", attempt, request, Json::object({{"desiredState", transfer["desiredState"]}}));
+                order(target, "start", attempt, request, title_.empty() ? Json::object({{"desiredState", transfer["desiredState"]}}) : title_);
             };
             if (rejected || type == "stop") {
                 setTransferResult("failed", reason);
@@ -494,6 +510,11 @@ private:
                 start();
             } else if (type == "start") {
                 active = target;
+                if (!title_.empty()) {
+                    media = title_["media"];
+                    queue = title_["queue"];
+                    index = static_cast<int>(title_["currentTrackIndex"].integer());
+                }
                 desired = observed = transfer["desiredState"].string();
                 position = at;
                 setTransferResult("committed");
@@ -675,7 +696,7 @@ private:
         if (path == "/api/session/transfer") {
             if (transferResults_.contains(request)) return result("transferResult", transferResults_);
             if (stale) return conflict;
-            beginTransfer(body["targetIncarnationId"].string(), request);
+            beginTransfer(body["targetIncarnationId"].string(), request, body);
             return result("transferResult", transferResults_);
         }
         if (path == "/api/session/reconcile") {
@@ -732,6 +753,7 @@ private:
     std::map<std::string, Json> controlResults_;
     std::map<std::string, Json> transferResults_;
     std::string transferRequest_;
+    Json title_;
     int ids_ = 0;
 };
 

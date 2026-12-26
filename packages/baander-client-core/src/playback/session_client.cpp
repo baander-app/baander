@@ -71,6 +71,12 @@ std::pair<std::string, std::int64_t> subtitlesOf(const Json &video)
     return {video["selectedSubtitleKey"].string("off"), video["subtitleOffsetMs"].integer()};
 }
 
+/** Whether the listener picked something new, unlike music that goes on or comes back. */
+bool isChoice(const PlaybackIntent &intent)
+{
+    return intent.action == PlaybackIntent::Action::Load && !intent.keepState && !intent.comesBack;
+}
+
 /** Whether the destination is one the server lets go on the listener's word. */
 bool answersForItsPlayer(const Json &destination)
 {
@@ -78,19 +84,28 @@ bool answersForItsPlayer(const Json &destination)
     return kind == "browser" || kind == "tv" || kind == "mobile";
 }
 
-std::string controlFailure(std::string_view outcome)
+/** Why a destination refused, or `otherwise` for a reason that has no sentence of its own. */
+std::string refusalText(std::string_view reason, const char *otherwise)
+{
+    if (reason == "declined_at_destination") return "The destination declined.";
+    if (reason == "destination_busy") return "The destination is busy.";
+    if (reason == "media_unavailable") return "The destination cannot reach this title.";
+    return otherwise;
+}
+
+std::string controlFailure(std::string_view outcome, std::string_view reason)
 {
     if (outcome == "superseded") return "The playback request was superseded.";
     if (outcome == "never_effective") return kUnanswered;
-    return "The destination rejected the playback request.";
+    return refusalText(reason, "The destination rejected the playback request.");
 }
 
-std::string transferFailure(std::string_view reason)
+/** Adds the title of an intent to a request that starts it. */
+Json withTitle(Json body, const PlaybackIntent &intent, const Json &media, double position, const char *state)
 {
-    if (reason == "declined_at_destination") return "The TV declined.";
-    if (reason == "destination_busy") return "The destination is busy.";
-    if (reason == "media_unavailable") return "The destination cannot reach this title.";
-    return "The playback transfer failed or was superseded.";
+    body.set("media", media).set("position", position).set("desiredState", state);
+    if (!intent.tracks.empty()) body.set("queue", idsOf(intent.tracks)).set("currentTrackIndex", intent.index);
+    return body;
 }
 
 /** Whether the server may have carried out the request without this client hearing how. */
@@ -184,6 +199,7 @@ PlaybackSessionClient::PlaybackSessionClient(Loop &loop, Log &log, PlaybackAutho
     , songs_(songs)
     , store_(store)
     , timings_(timings)
+    , isCarried_(device.kind == "mobile")
     , sessionPlayer_(std::make_unique<SessionPlayer>(*this))
     , endpoint_(loop)
     , retryTimer_(loop, [this] { act([this] { pollRunning(); }); })
@@ -404,11 +420,28 @@ std::string PlaybackSessionClient::remoteKind() const
 
 bool PlaybackSessionClient::isPlaying() const
 {
-    if (!remote_) return false;
+    return remote_ && otherPlays();
+}
+
+bool PlaybackSessionClient::otherPlays() const
+{
+    if (!activeIsOther()) return false;
     const Json &active = destination(activeIncarnation());
     if (!active["available"].boolean()) return false;
     const std::string observed = active["observedState"].string();
     return observed == "playing" || (observed == "unknown" && session()["desiredState"].string() == "playing");
+}
+
+bool PlaybackSessionClient::mayTakeOver() const
+{
+    // The person has a phone with them, and may be far from a device that is only paused.
+    return isCarried_ && activeIsOther() && !isUnconfirmed() && !otherPlays();
+}
+
+const Json &PlaybackSessionClient::requestedTitle() const
+{
+    static const Json none;
+    return running_ && running_->operation.kind == Operation::Kind::Transfer ? running_->body["media"] : none;
 }
 
 double PlaybackSessionClient::position() const
@@ -532,7 +565,9 @@ void PlaybackSessionClient::updateOwner()
     if (remote_) {
         showMirror(false);
     } else if (std::exchange(mirroring_, false)) {
-        const bool arrived = (arriving || activeIsOurs()) && isSong(session()["media"]);
+        // A title that was asked for here is the session's only once it plays.
+        const Json &asked = requestedTitle();
+        const bool arrived = (arriving || activeIsOurs()) && isSong(asked.isObject() ? asked : session()["media"]);
         notify([this, keep = arrived || (here.loaded && isSong(here.media))] { mirrorEnded(keep); });
     }
 }
@@ -657,6 +692,13 @@ void PlaybackSessionClient::refuse(const PlaybackIntent &intent, const std::stri
 
 bool PlaybackSessionClient::take(const PlaybackIntent &intent)
 {
+    if (isChoice(intent) && transfer().empty() && mayTakeOver()) {
+        act([&] {
+            message_.clear();
+            changed_ = true;
+        });
+        return false;
+    }
     // Only this device can play it, so it starts here and the other device pauses.
     if (intent.start) {
         PlaybackIntent pause;
@@ -676,6 +718,7 @@ void PlaybackSessionClient::control(const PlaybackIntent &intent)
     if (isUnconfirmed()) return refuse(intent, kUnconfirmed);
 
     message_.clear();
+    if (choosesHere_ && isChoice(intent)) return enqueueStart({}, intent);
     songs_.remember(intent.tracks);
     // The queue holds no videos, so one that plays goes on.
     if (intent.action == Action::Queue && intent.tracks.empty() && remoteKind() != "video") sendControl(named("stop"));
@@ -707,10 +750,7 @@ void PlaybackSessionClient::sendControl(const Json &body)
 Json PlaybackSessionClient::controlBody(const PlaybackIntent &intent) const
 {
     const auto load = [&intent](const Json &media, double position, const char *state) {
-        Json body = named("load");
-        body.set("media", media).set("position", position).set("desiredState", state);
-        if (!intent.tracks.empty()) body.set("queue", idsOf(intent.tracks)).set("currentTrackIndex", intent.index);
-        return body;
+        return withTitle(named("load"), intent, media, position, state);
     };
     const auto seek = [](double position) { return named("seek").set("position", std::max(0.0, position)); };
 
@@ -750,8 +790,10 @@ bool PlaybackSessionClient::mayMove()
 {
     message_.clear();
     changed_ = true;
+    // While the session hears what plays here instead of on an idle device, the next request waits for that.
+    const bool publishes = requestedTitle().isObject() && running_->operation.publication && transferState() != "uncertain";
     if (!isConnected()) fail(kConnectionLost);
-    else if (!transfer().empty()) fail(transferState() == "uncertain" ? kUncertain : kMoving);
+    else if (!transfer().empty() && !publishes) fail(transferState() == "uncertain" ? kUncertain : kMoving);
     else return true;
     return false;
 }
@@ -764,6 +806,7 @@ void PlaybackSessionClient::transferTo(const std::string &incarnationId)
         const PlaybackContent here = content();
         const auto move = [this, incarnationId] { enqueueTransfer(incarnationId, false); };
         if (here.loaded && activeIsOther() && !remote_) {
+            if (mayTakeOver()) return publishTakeover(false, move);
             return fail("Another device is playing too. Stop playback on one of them first.");
         }
         if (remote_ || here.media.empty() || (activeIsOurs() && sessionHolds(here))) return move();
@@ -780,6 +823,23 @@ void PlaybackSessionClient::transferTo(const std::string &incarnationId)
             },
         });
     });
+}
+
+void PlaybackSessionClient::startOn(const std::string &incarnationId, const PlaybackIntent &title)
+{
+    act([&] {
+        if (!mayMove()) return;
+        // The device that may still be playing would be asked to stop and could not answer.
+        if (isUnconfirmed()) return fail(kUnconfirmed);
+        enqueueStart(incarnationId, title);
+    });
+}
+
+void PlaybackSessionClient::startHere(const std::function<void()> &start)
+{
+    auto end = scope_.callback([this, before = std::exchange(choosesHere_, true)] { choosesHere_ = before; });
+    start();
+    end();
 }
 
 void PlaybackSessionClient::playHere()
@@ -895,8 +955,9 @@ void PlaybackSessionClient::publish()
         if (activeIsOurs() && session()["observedState"].string() != "stopped") endpoint_.sendObserve();
         return;
     }
-    if (observed == "unknown" || activeIsOther()) return;
     const bool playing = observed == "playing";
+    if (playing && mayTakeOver() && !wasJustRefused(loadBody(here))) return publishTakeover(true);
+    if (observed == "unknown" || activeIsOther()) return;
     if (!activeIsOurs()) {
         if (playing && !wasJustRefused(loadBody(here))) publishStart(true);
         return;
@@ -990,13 +1051,35 @@ void PlaybackSessionClient::publishStart(bool silent, std::function<void()> then
     });
 }
 
+void PlaybackSessionClient::publishTakeover(bool silent, std::function<void()> then)
+{
+    const Json told = loadBody(content());
+    enqueue({
+        .kind = Operation::Kind::Transfer,
+        .publication = true,
+        .silent = silent,
+        .body = [this] {
+            const PlaybackContent now = content();
+            if (!now.loaded || (activeIsOurs() && sessionHolds(now))) return Json();
+            Json body = loadBody(now);
+            body.remove("action");
+            return body.set("targetIncarnationId", ownIncarnation());
+        },
+        .done = [this, told, then = std::move(then)](bool committed) {
+            if (!committed) rememberRefusal(told);
+            else if (then) then();
+        },
+    });
+}
+
 bool PlaybackSessionClient::isPublication(const PlaybackCommand &command) const
 {
     if (!running_ || !running_->operation.publication) return false;
     if (running_->operation.kind == Operation::Kind::Control) return command.attemptId == running_->body["requestId"].string();
-    return command.attemptId == transfer()["attemptId"].string()
-           && endpoint_.ownsIncarnation(transfer()["targetIncarnationId"].string())
-           && !transfer()["sourceIncarnationId"].isString();
+    // Without a title of its own a transfer from another device starts what that one played.
+    const bool isAboutHere = requestedTitle().isObject() || !transfer()["sourceIncarnationId"].isString();
+    return isAboutHere && command.attemptId == transfer()["attemptId"].string()
+           && endpoint_.ownsIncarnation(transfer()["targetIncarnationId"].string());
 }
 
 // Requests
@@ -1008,6 +1091,26 @@ void PlaybackSessionClient::enqueueTransfer(const std::string &incarnationId, bo
         .silent = silent,
         .body = [this, incarnationId] {
             return Json::object({{"targetIncarnationId", incarnationId.empty() ? ownIncarnation() : incarnationId}});
+        },
+    });
+}
+
+void PlaybackSessionClient::enqueueStart(const std::string &incarnationId, const PlaybackIntent &title)
+{
+    songs_.remember(title.tracks);
+    enqueue({
+        .kind = Operation::Kind::Transfer,
+        .body = [this, incarnationId, title] {
+            const std::string &target = incarnationId.empty() ? ownIncarnation() : incarnationId;
+            return withTitle(Json::object({{"targetIncarnationId", target}}), title, title.media, std::max(0.0, title.value), "playing");
+        },
+        .done = [this](bool ok) {
+            // What the listener chose here is still shown in place of the other device's queue.
+            if (!ok && remote_) showMirror(true);
+            if (!ok || !activeIsOther() || !content().busy) return;
+            // Radio is not the session's, so nobody asked it to stop, and it would go on beside the title.
+            sessionPlaysHere_ = true;
+            update();
         },
     });
 }
@@ -1091,14 +1194,16 @@ void PlaybackSessionClient::conclude(const Json &answer)
         const std::string state = result["state"].string();
         ok = state == "committed";
         ended = ok || state == "failed" || state == "uncertain";
-        message = state == "uncertain" ? kUncertain : transferFailure(result["rejectionReason"].string());
+        message = state == "uncertain" ? kUncertain
+                                         : refusalText(result["rejectionReason"].string(), "The playback transfer failed or was superseded.");
     } else if (running_->operation.kind != Operation::Kind::Reconcile) {
         static constexpr std::array<std::string_view, 6> kSuccesses{
             "retained", "applied", "playing", "paused", "stopped", "overridden"};
-        const std::string outcome = answer["requestResult"]["outcome"].string();
+        const Json &result = answer["requestResult"];
+        const std::string outcome = result["outcome"].string();
         ok = std::ranges::contains(kSuccesses, outcome);
         ended = !outcome.empty();
-        message = controlFailure(outcome);
+        message = controlFailure(outcome, result["rejectionReason"].string());
     }
     if (ended) return finish(ok, message);
     running_->requesting = false;

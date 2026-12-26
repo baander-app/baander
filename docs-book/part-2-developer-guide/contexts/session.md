@@ -55,7 +55,7 @@ Endpoint-authenticated operations take the endpoint capability token in the `X-B
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/api/session/endpoints` | Register a fresh playback endpoint incarnation for a tab and connection, optionally naming the registering page (`pageId`) |
-| POST | `/api/session/transfer` | Begin an acknowledged playback transfer between incarnations |
+| POST | `/api/session/transfer` | Begin an acknowledged playback transfer between incarnations, of what the session holds or of a title that the request brings |
 | POST | `/api/session/ack` | Acknowledge an owned endpoint command (`X-Baander-Playback-Endpoint` required) |
 | POST | `/api/session/observe` | Renew endpoint presence and report observed playback state (`X-Baander-Playback-Endpoint` required) |
 | POST | `/api/session/control` | Control the committed playback runner (`load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`) |

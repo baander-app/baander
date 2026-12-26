@@ -49,4 +49,12 @@ void addPauseNames(Registry &names, std::function<void(std::function<void()> don
     });
 }
 
+void addPictureName(Registry &names, std::function<void(bool shown)> show)
+{
+    names.addAction("live.picture", [show = std::move(show)](const NamedCall &call) {
+        show(call.parameters["shown"].boolean(true));
+        return NamedReply{};
+    });
+}
+
 } // namespace baander::client

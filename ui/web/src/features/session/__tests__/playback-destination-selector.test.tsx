@@ -148,9 +148,9 @@ describe('a send to a TV', () => {
   }
 
   it.each([
-    ['declined_at_destination', 'The TV declined.'],
-    ['destination_busy', 'The TV is busy.'],
-  ])('says why the TV refused the send in the control until the menu opens again: %s', async (reason, message) => {
+    ['declined_at_destination', 'The destination declined.'],
+    ['destination_busy', 'The destination is busy.'],
+  ])('says why the destination refused the send in the control until the menu opens again: %s', async (reason, message) => {
     const transfer = vi.fn(async () => { throw new MediaCompatibilityError(reason) })
     const button = renderWithTv(transfer)
     fireEvent.keyDown(button, { key: 'ArrowDown' })
@@ -173,8 +173,8 @@ describe('a send to a TV', () => {
 
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Living room TV' }))
 
-    await waitFor(() => expect(button).toHaveAccessibleDescription('The TV is busy.'))
-    expect(screen.getByRole('status')).toHaveTextContent('The TV is busy.')
+    await waitFor(() => expect(button).toHaveAccessibleDescription('The destination is busy.'))
+    expect(screen.getByRole('status')).toHaveTextContent('The destination is busy.')
   })
 })
 

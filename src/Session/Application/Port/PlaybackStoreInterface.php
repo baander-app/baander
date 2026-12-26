@@ -36,6 +36,13 @@ interface PlaybackStoreInterface
     public function currentTransfer(string $sessionId): ?array;
     /** @param array<string,mixed> $transfer */
     public function saveTransfer(array $transfer): void;
+    /**
+     * The title that the request of a transfer brought, as the target was asked to prepare it; null
+     * for a transfer of what the session holds.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function transferredTitle(string $sessionId, string $requestId): ?array;
     /** @param array<string,mixed> $command */
     public function insertCommand(array $command): void;
     /** @return array<string,mixed> */

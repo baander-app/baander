@@ -587,6 +587,24 @@ TEST_CASE("showing the same queue again keeps the order it is shuffled in")
     CHECK(f.queue.state().shuffleOrder == order);
 }
 
+TEST_CASE("a queue started for another device is shuffled as one that starts here is")
+{
+    PlaybackAuthority authority;
+    Fixture f;
+    f.playback->setAuthority(&authority);
+    f.playback->toggleShuffle();
+    authority.take(PlaybackOwner::Remote, [](const PlaybackIntent &) { return true; });
+    f.queue.start("album-1", "Arrival", songs({"a", "b", "c", "d", "e"}), 2);
+    SUBCASE("which plays it") { f.playback->mirrorQueue(songs({"a", "b", "c", "d", "e"}), 2, true); }
+    SUBCASE("before this one takes it over")
+    {
+        authority.release(PlaybackOwner::Remote);
+        CHECK(f.playback->startQueue(songs({"a", "b", "c", "d", "e"}), 2, 0, false));
+    }
+    CHECK(f.queue.state().shuffleOrder.size() == 5);
+    CHECK(f.queue.state().sourceTitle == "Arrival");
+}
+
 TEST_CASE("a queue that comes from another device goes on there and is no new play")
 {
     Fixture f;

@@ -34,8 +34,8 @@ namespace baander::client {
  * member ends, their calls and watches fail with `member_changed`, so nothing of theirs comes after that. A
  * watch does not go over to the next member by itself, because its parameters name what the earlier one had.
  *
- * Nobody uses the device at first. `server.set` with `address` is the one name for the server, `live.pause`
- * and `live.resume` hold for whoever has their turn, and addMemberNames() has the others.
+ * Nobody uses the device at first. `server.set` with `address` is the one name for the server, `live.pause`,
+ * `live.resume` and `live.picture` hold for whoever has their turn, and addMemberNames() has the others.
  *
  * An app with a player plays for the member who uses the device, and every member can send playback to it. There
  * is one player, so its states belong to the device and stay through a switch, which empties them: `playback`,

@@ -302,11 +302,11 @@ TestCase {
         const host = createTemporaryObject(toastHostComponent, testCase);
         const before = DesktopToasts.host;
         DesktopToasts.host = host;
-        session.failed("The TV declined.");
-        compare(host.messages, ["error: The TV declined."]);
+        session.failed("The destination declined.");
+        compare(host.messages, ["error: The destination declined."]);
         openMenu();
-        session.message = "The TV declined.";
-        session.failed("The TV declined.");
+        session.message = "The destination declined.";
+        session.failed("The destination declined.");
         compare(host.messages.length, 1);
         verify(entry("playbackDestinationMessage").visible);
         DesktopToasts.host = before;

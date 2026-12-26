@@ -26,6 +26,7 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
         live_.pause();
         done();
     }, [this] { live_.resume(); });
+    if (player_.plays()) addPictureName(names, [this](bool shown) { player_.commands().setShowsPicture(shown); });
     addServerNames(names, services.loop, session_, updates_, &player_.parties());
     addPlaybackNames(names, services.loop, player_);
 

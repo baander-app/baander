@@ -2263,11 +2263,96 @@ export interface RegisterPlaybackEndpointRequest {
   pageId?: string | null;
 }
 
+/**
+ * Whether the media plays or waits at its position. It plays without this member.
+ * @nullable
+ */
+export type TransferPlaybackRequestDesiredState = typeof TransferPlaybackRequestDesiredState[keyof typeof TransferPlaybackRequestDesiredState] | null;
+
+
+export const TransferPlaybackRequestDesiredState = {
+  playing: 'playing',
+  paused: 'paused',
+} as const;
+
+export type PlaybackMediaResourceKind = typeof PlaybackMediaResourceKind[keyof typeof PlaybackMediaResourceKind];
+
+
+export const PlaybackMediaResourceKind = {
+  song: 'song',
+  video: 'video',
+} as const;
+
+export type PlaybackViewingContextResourceTitleKind = typeof PlaybackViewingContextResourceTitleKind[keyof typeof PlaybackViewingContextResourceTitleKind];
+
+
+export const PlaybackViewingContextResourceTitleKind = {
+  episode: 'episode',
+  movie: 'movie',
+  extra: 'extra',
+} as const;
+
+export interface PlaybackViewingContextResource {
+  titleKind: PlaybackViewingContextResourceTitleKind;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  titleId: string;
+}
+
+export interface PlaybackMediaResource {
+  kind: PlaybackMediaResourceKind;
+  publicId: string;
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
+  /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  subtitleOffsetMs?: number;
+  /** @nullable */
+  selectedSubtitleRevision?: string | null;
+  viewing?: PlaybackViewingContextResource;
+}
+
 export interface TransferPlaybackRequest {
   requestId: string;
   /** @minimum 0 */
   expectedRevision: number;
   targetIncarnationId: string;
+  /**
+     * What the target starts. Without it the target takes over what the session holds. The session names the new title only once the target has started it, so a refused transfer leaves it as it was.
+     * @nullable
+     */
+  media?: PlaybackMediaResource | null;
+  /**
+     * The queue that comes with the media. Without it the session keeps its own.
+     * @maxItems 10000
+     * @nullable
+     * @items.minLength 21
+     * @items.maxLength 21
+     * @items.pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  queue?: string[] | null;
+  /**
+     * The place of the media in the queue.
+     * @minimum 0
+     * @nullable
+     */
+  currentTrackIndex?: number | null;
+  /**
+     * Where the media begins, in seconds.
+     * @minimum 0
+     * @nullable
+     */
+  position?: number | null;
+  /**
+     * Whether the media plays or waits at its position. It plays without this member.
+     * @nullable
+     */
+  desiredState?: TransferPlaybackRequestDesiredState;
 }
 
 export type AcknowledgePlaybackRequestOutcome = typeof AcknowledgePlaybackRequestOutcome[keyof typeof AcknowledgePlaybackRequestOutcome];
@@ -2390,48 +2475,6 @@ export const ControlPlaybackRequestDesiredState = {
   paused: 'paused',
   stopped: 'stopped',
 } as const;
-
-export type PlaybackMediaResourceKind = typeof PlaybackMediaResourceKind[keyof typeof PlaybackMediaResourceKind];
-
-
-export const PlaybackMediaResourceKind = {
-  song: 'song',
-  video: 'video',
-} as const;
-
-export type PlaybackViewingContextResourceTitleKind = typeof PlaybackViewingContextResourceTitleKind[keyof typeof PlaybackViewingContextResourceTitleKind];
-
-
-export const PlaybackViewingContextResourceTitleKind = {
-  episode: 'episode',
-  movie: 'movie',
-  extra: 'extra',
-} as const;
-
-export interface PlaybackViewingContextResource {
-  titleKind: PlaybackViewingContextResourceTitleKind;
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  titleId: string;
-}
-
-export interface PlaybackMediaResource {
-  kind: PlaybackMediaResourceKind;
-  publicId: string;
-  /** @nullable */
-  selectedSubtitleKey?: string | null;
-  /**
-     * @minimum -10000
-     * @maximum 10000
-     */
-  subtitleOffsetMs?: number;
-  /** @nullable */
-  selectedSubtitleRevision?: string | null;
-  viewing?: PlaybackViewingContextResource;
-}
 
 export interface ControlPlaybackRequest {
   requestId: string;

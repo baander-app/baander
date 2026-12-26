@@ -134,6 +134,10 @@ seconds is a no. While the question is open, and after a yes until the title is 
 other send is refused as busy. The question ends by itself when the server gives the transfer up or the
 sender's sign-in ends.
 
+While the app of the shared device is hidden and its music goes on, nobody would see a film or the
+question. `HouseholdPlayback::setShowsPicture(false)` refuses every send as busy then, and an open
+question too.
+
 When an accepted send does not play, `failure()` says so. It also holds what the send interrupted, if
 something played. `resume()` gives the device back to that member and emits `resumed`, and
 `HouseholdPlayback` then goes on with the film, or with the queue and its song, at the last position. A
@@ -158,7 +162,8 @@ decide between them:
   knows whose playback it is: `setAccount()` ends what the account before was playing and reports it
   to that account.
 - `PlaybackCommands` carries out what the account's playback session asks of this device, and refuses
-  what this device cannot play before anything stops.
+  what this device cannot play before anything stops. A film counts as that while the app shows no
+  picture, as on a phone in a pocket.
 - `DevicePartyPlayer` plays the item of a party beside the listener's own queue.
 - `NowPlaying` describes what plays, here or on another device: its kind, title, subtitle, cover and
   times, and whether it can be skipped or moved in. The player bar, the full-screen page and the

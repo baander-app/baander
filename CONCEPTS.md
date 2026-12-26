@@ -853,7 +853,7 @@ unavailable.
 
 The Bånder client or external receiver selected to play a listener's media.
 An external receiver may use AirPlay, Chromecast or DLNA; it is not necessarily a registered Bånder device.
-A registered Bånder destination is a browser tab, of kind `browser`, a TV in the native client's 10-foot mode, of kind `tv`, or a phone or tablet, of kind `mobile`; the session treats the three kinds alike. A TV can refuse a send as declined at the TV (`declined_at_destination`) or as busy with another send (`destination_busy`), and the sender is told which.
+A registered Bånder destination is a browser tab, of kind `browser`, a TV in the native client's 10-foot mode, of kind `tv`, or a phone or tablet, of kind `mobile`; the session treats the three kinds alike. A TV can refuse a send as declined at the TV (`declined_at_destination`) or as busy (`destination_busy`), with another send or because nobody can see it. A phone that shows no picture refuses films as busy and takes music. The sender is told which.
 
 ### Local casting companion
 

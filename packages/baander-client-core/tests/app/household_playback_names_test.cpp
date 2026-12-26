@@ -642,12 +642,55 @@ TEST_CASE("an app that sleeps or ends tells the server of every member first")
     CHECK(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
 }
 
+TEST_CASE("a television that nobody sees refuses every send as busy")
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    REQUIRE(app.call("queue.start", App::album()) == "done");
+    REQUIRE(app.plays("The song-1"));
+    const auto refused = [&app](const std::string &id) {
+        const auto answers = app.servers.of(id).said("session.ack");
+        return answers.empty() ? std::string() : answers.back()["rejectionReason"].string();
+    };
+    SUBCASE("before one comes") { REQUIRE(app.call("live.picture", Json::object({{"shown", false}})) == "done"); }
+    SUBCASE("also one that waits for an answer")
+    {
+        app.send("c");
+        REQUIRE_FALSE(app.get("members.send")["question"].isNull());
+        REQUIRE(app.call("live.picture", Json::object({{"shown", false}})) == "done");
+        CHECK(refused("c") == "destination_busy");
+        CHECK(app.get("members.send")["question"].isNull());
+    }
+    for (const char *id : {"a", "b"}) {
+        CAPTURE(id);
+        for (const Json &what : {kSong, kMovie}) {
+            app.send(id, what);
+            CHECK(refused(id) == "destination_busy");
+            CHECK(app.servers.of(id).transfer.empty());
+        }
+    }
+    CHECK(app.get("members.send")["question"].isNull());
+    CHECK(app.activeMember() == "a");
+    CHECK(app.plays("The song-1"));
+
+    // Waking does not bring the picture back by itself.
+    REQUIRE(app.call("live.pause") == "done");
+    REQUIRE(app.call("live.resume") == "done");
+    app.clock.settle();
+    app.send("a");
+    CHECK(refused("a") == "destination_busy");
+    CHECK_FALSE(app.playsFor("a"));
+    REQUIRE(app.call("live.picture", Json::object({{"shown", true}})) == "done");
+    app.send("a");
+    CHECK(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
+}
+
 TEST_CASE("an app without a player is no destination and has no names for one")
 {
     App app(false);
     REQUIRE(app.call("members.choose", App::member("a")) == "done");
     for (const char *name : {"playback", "playback.position", "queue", "video", "members.send", "together", "playback.play", "queue.start",
-                             "video.open", "video.close", "members.acceptSend", "members.leavePlayer", "together.start"}) {
+                             "video.open", "video.close", "live.picture", "members.acceptSend", "members.leavePlayer", "together.start"}) {
         CHECK_MESSAGE(app.call(name, App::film()) == "unknown_name", name);
     }
     CHECK(app.servers.of("a").client() == nullptr);
@@ -660,7 +703,7 @@ TEST_CASE("a television has no names for the playback and the parties of one per
 {
     App app;
     REQUIRE(app.call("members.choose", App::member("a")) == "done");
-    for (const char *name : {"playback.devices", "playback.moveTo", "playback.checkDevice", "playback.playHere", "playback.playHereAnyway",
+    for (const char *name : {"playback.devices", "playback.moveTo", "playback.startOn", "playback.checkDevice", "playback.playHere", "playback.playHereAnyway",
                              "playback.retryRecovery", "party.playback", "party.messages", "party.playHere", "party.resolveStart"}) {
         CHECK_MESSAGE(app.call(name) == "unknown_name", name);
     }

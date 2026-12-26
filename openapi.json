@@ -41667,6 +41667,56 @@
                     },
                     "targetIncarnationId": {
                         "type": "string"
+                    },
+                    "media": {
+                        "type": "object",
+                        "description": "What the target starts. Without it the target takes over what the session holds. The session names the new title only once the target has started it, so a refused transfer leaves it as it was.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlaybackMediaResource"
+                            }
+                        ],
+                        "default": null
+                    },
+                    "queue": {
+                        "type": "array",
+                        "description": "The queue that comes with the media. Without it the session keeps its own.",
+                        "nullable": true,
+                        "items": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        },
+                        "maxItems": 10000,
+                        "default": null
+                    },
+                    "currentTrackIndex": {
+                        "type": "integer",
+                        "description": "The place of the media in the queue.",
+                        "nullable": true,
+                        "minimum": 0,
+                        "default": null
+                    },
+                    "position": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "Where the media begins, in seconds.",
+                        "nullable": true,
+                        "minimum": 0,
+                        "default": null
+                    },
+                    "desiredState": {
+                        "type": "string",
+                        "description": "Whether the media plays or waits at its position. It plays without this member.",
+                        "nullable": true,
+                        "enum": [
+                            "playing",
+                            "paused",
+                            null
+                        ],
+                        "default": null
                     }
                 },
                 "required": [

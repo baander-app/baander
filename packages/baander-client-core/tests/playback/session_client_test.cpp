@@ -71,7 +71,7 @@ struct Mirror
 /** One run of the app on the device whose entries are in the world's storage. */
 struct Program
 {
-    explicit Program(World &in, PlaybackSessionTimings timings = {})
+    explicit Program(World &in, PlaybackSessionTimings timings = {}, std::string kind = "browser")
         : world(in)
         , lock(in.locked)
         , store(in.clock.loop, in.storage, log, lock, kDevice)
@@ -82,7 +82,7 @@ struct Program
         songs.setApiClient(&api);
         const PlaybackDevice device{.id = kDevice,
                                     .name = "Study",
-                                    .kind = "browser",
+                                    .kind = std::move(kind),
                                     .capabilities = {"song", "video", "volume"},
                                     .pageId = in.clock.loop.uuid()};
         session = std::make_unique<PlaybackSessionClient>(in.clock.loop, log, authority, player, songs, store, device, timings);
@@ -161,6 +161,17 @@ Json::Array tracks(const Strings &ids)
     Json::Array result;
     for (const std::string &id : ids) result.push_back(Json::object({{"publicId", id}, {"title", "Title " + id}}));
     return result;
+}
+
+PlaybackIntent album(const Strings &ids, int index = 0)
+{
+    return {.action = Action::Load, .media = FakePlaybackServer::song(ids.at(static_cast<std::size_t>(index))), .tracks = tracks(ids), .index = index};
+}
+
+PlaybackIntent film(double position = 0)
+{
+    const Json viewing = Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}});
+    return {.action = Action::Load, .media = Json::object({{"kind", "video"}, {"publicId", "video-1"}, {"viewing", viewing}}), .value = position};
 }
 
 /** Refuses requests to this path. */
@@ -347,7 +358,7 @@ TEST_CASE("a refused transfer leaves playback here as it was")
     SUBCASE("by a person there")
     {
         world.server.answerFor("TV", false, "declined_at_destination");
-        expected = "The TV declined.";
+        expected = "The destination declined.";
     }
     SUBCASE("for what it plays")
     {
@@ -528,6 +539,316 @@ TEST_CASE("playback started without the server stays here")
     CHECK(world.server.device("Kitchen").observed == "playing");
     program.session->transferTo(program.incarnationOf("Kitchen"));
     CHECK(program.failures == Strings{"Another device is playing too. Stop playback on one of them first."});
+}
+
+// Starting a title on a device
+
+TEST_CASE("a film started on another device is never loaded here")
+{
+    World world;
+    world.server.addDevice("TV", "tv");
+    Program program(world, {}, "mobile");
+    REQUIRE(program.join());
+    SUBCASE("while nothing plays") {}
+    SUBCASE("while this device plays music")
+    {
+        program.player.listenerPlays({"a"}, 0, 5);
+        REQUIRE(program.untilPublished());
+    }
+    SUBCASE("while this device plays what the session has no part in")
+    {
+        program.player.held = {.busy = true};
+        program.player.listenerSets("playing");
+    }
+    SUBCASE("while a third device plays")
+    {
+        world.server.addDevice("Kitchen");
+        world.server.playOn("Kitchen", {"a"}, 0, 5);
+        REQUIRE(program.untilRemote());
+    }
+    SUBCASE("while the television plays already")
+    {
+        world.server.playOn("TV", {"a"}, 0, 5);
+        REQUIRE(program.untilRemote());
+    }
+    program.session->startOn(program.incarnationOf("TV"), film(600));
+    CHECK(program.session->isBusy());
+
+    REQUIRE(program.until([&] { return program.session->activeName() == "TV" && program.session->remoteKind() == "video" && !program.session->isBusy(); }));
+    CHECK(world.server.media == film().media);
+    CHECK(world.server.device("TV").observed == "playing");
+    CHECK(program.session->position() == doctest::Approx(600));
+    CHECK(std::ranges::none_of(program.player.calls, [](const std::string &call) { return call == "prepare" || call == "start" || call == "load"; }));
+    CHECK(program.player.state.state == "stopped");
+    for (const FakePlaybackServer::Endpoint &endpoint : world.server.endpoints) {
+        if (endpoint.name != "TV") CHECK(endpoint.observed != "playing");
+    }
+    CHECK(program.failures.empty());
+
+    CHECK(program.offer(Action::Pause));
+    CHECK(program.until([&] { return world.server.device("TV").observed == "paused"; }));
+}
+
+TEST_CASE("a refused start leaves what plays as it was")
+{
+    World world;
+    world.server.addDevice("TV", "tv").silent = true;
+    Program program(world, {}, "mobile");
+    REQUIRE(program.join());
+    std::string playing = "TV";
+    SUBCASE("on the television itself")
+    {
+        world.server.playOn("TV", {"a", "b"}, 1, 5);
+        REQUIRE(program.untilRemote());
+    }
+    SUBCASE("on this device")
+    {
+        program.player.listenerPlays({"a", "b"}, 1, 5);
+        REQUIRE(program.untilPublished());
+        playing = "Study";
+    }
+    program.session->startOn(program.incarnationOf("TV"), film());
+    REQUIRE(program.until([&] { return world.server.hasCommandFor("TV", "prepare"); }));
+    world.server.answerFor("TV", false, "declined_at_destination");
+
+    CHECK(program.until([&] { return !program.failures.empty(); }));
+    CHECK(program.failures == Strings{"The destination declined."});
+    CHECK(program.session->message() == "The destination declined.");
+    CHECK(world.server.media == FakePlaybackServer::song("b"));
+    CHECK(world.server.observed == "playing");
+    CHECK((playing == "TV" ? program.session->activeName() == "TV" : world.server.clientIsActive()));
+    CHECK(program.player.calls.empty());
+}
+
+TEST_CASE("a title is not started beside a device that may still be playing")
+{
+    World world;
+    world.server.addDevice("TV", "tv");
+    world.server.addDevice("Kitchen");
+    world.server.playOn("Kitchen", {"a"}, 0, 5);
+    Program program(world, {}, "mobile");
+    REQUIRE(program.join());
+    world.server.setAvailable("Kitchen", false);
+    REQUIRE(program.until([&] { return program.session->isUnconfirmed(); }));
+    program.session->startOn(program.incarnationOf("TV"), film());
+    REQUIRE(program.failures.size() == 1);
+    CHECK(program.failures.front().starts_with("Previous playback is unconfirmed."));
+    CHECK(world.server.bodies("/api/session/transfer").empty());
+}
+
+TEST_CASE("what is chosen on a phone plays there at once unless another device is playing")
+{
+    World world;
+    world.server.addDevice("Desktop");
+    std::string kind = "mobile";
+    std::string state = "paused";
+    bool here = false;
+    PlaybackIntent chosen = album({"c", "d"}, 1);
+    SUBCASE("beside one that is paused") { here = true; }
+    SUBCASE("beside one that has stopped")
+    {
+        state = "stopped";
+        here = true;
+    }
+    SUBCASE("beside one that plays") { state = "playing"; }
+    SUBCASE("while a desktop app leaves it to one that is paused") { kind = "browser"; }
+    SUBCASE("while the song after a removed one stays with the queue") { chosen.keepState = true; }
+    SUBCASE("while a cleared queue comes back where it was") { chosen.comesBack = true; }
+    world.server.playOn("Desktop", {"a", "b"}, 0, 5, state);
+    Program program(world, {}, kind);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+
+    CHECK(program.authority.offer(chosen) == !here);
+    if (here) {
+        program.player.listenerPlays({"c", "d"}, 1);
+        CHECK_FALSE(program.session->isRemote());
+        // The queue that the listener chose is this device's own.
+        CHECK(program.mirrorEnds == std::vector<bool>{true});
+    }
+    REQUIRE(program.until([&] { return world.server.media == FakePlaybackServer::song("d") && !program.session->isBusy(); }));
+    CHECK(world.server.index == 1);
+    CHECK(program.session->activeName() == (here ? "" : "Desktop"));
+    CHECK(program.player.calls.empty());
+    CHECK(program.failures.empty());
+    if (!here) return;
+
+    REQUIRE(program.untilPublished());
+    CHECK(world.server.queue == Json::array({"c", "d"}));
+    CHECK(world.server.desired == "playing");
+    CHECK(world.server.actions().empty());
+    program.session->transferTo(program.incarnationOf("Desktop"));
+    CHECK(program.until([&] { return program.session->activeName() == "Desktop" && world.server.device("Desktop").observed == "playing"; }));
+    CHECK(world.server.media == FakePlaybackServer::song("d"));
+    CHECK(program.player.state.state == "stopped");
+}
+
+TEST_CASE("playback of a phone beside a device that is not playing")
+{
+    World world;
+    world.server.addDevice("Desktop");
+    world.server.playOn("Desktop", {"a"}, 0, 5, "paused");
+    Program program(world, {}, "mobile");
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+
+    SUBCASE("moves as soon as it has begun")
+    {
+        CHECK_FALSE(program.authority.offer(album({"c"})));
+        program.player.listenerPlays({"c"}, 0, 7);
+        program.session->transferTo(program.incarnationOf("Desktop"));
+        CHECK(program.until([&] { return program.session->activeName() == "Desktop" && world.server.device("Desktop").observed == "playing"; }));
+        CHECK(world.server.media == FakePlaybackServer::song("c"));
+        CHECK(world.server.position == 7);
+        CHECK(program.player.calls == Strings{"quiesce", "stop", "drop"});
+        CHECK(program.failures.empty());
+    }
+    SUBCASE("moves while the session still hears of it")
+    {
+        world.server.addDevice("TV", "tv");
+        world.server.device("Desktop").silent = true;
+        world.clock.settle();
+        CHECK_FALSE(program.authority.offer(album({"c"})));
+        program.player.listenerPlays({"c"}, 0);
+        REQUIRE(program.until([&] { return world.server.hasCommandFor("Desktop", "quiesce"); }));
+        SUBCASE("as it is") { program.session->transferTo(program.incarnationOf("TV")); }
+        SUBCASE("for another title") { program.session->startOn(program.incarnationOf("TV"), album({"d"})); }
+        world.server.answerFor("Desktop");
+        CHECK(program.until([&] { return program.session->activeName() == "TV" && world.server.device("TV").observed == "playing"; }));
+        CHECK(program.player.calls == Strings{"quiesce", "stop", "drop"});
+        CHECK(program.failures.empty());
+    }
+    SUBCASE("goes on when that device does not answer")
+    {
+        world.server.device("Desktop").silent = true;
+        CHECK_FALSE(program.authority.offer(album({"c"})));
+        program.player.listenerPlays({"c"}, 0);
+        REQUIRE(program.until([&] { return world.server.hasCommandFor("Desktop", "quiesce"); }));
+        world.server.answerFor("Desktop", false);
+        REQUIRE(program.until([&] { return world.server.transfer.empty(); }));
+        world.clock.advance(5s);
+        CHECK(program.player.state.state == "playing");
+        CHECK(program.player.calls == Strings{"drop"});
+        CHECK_FALSE(program.session->isRemote());
+        // Nobody asked for the publication, so nobody hears of it.
+        CHECK(program.failures.empty());
+        CHECK(world.server.media == FakePlaybackServer::song("a"));
+    }
+    SUBCASE("begins without a connection and is published with the next one")
+    {
+        world.server.dropSockets();
+        world.clock.settle();
+        REQUIRE_FALSE(program.session->isConnected());
+        CHECK_FALSE(program.authority.offer(album({"c"})));
+        program.player.listenerPlays({"c"}, 0);
+        CHECK(program.until([&] { return world.server.clientIsActive() && world.server.media == FakePlaybackServer::song("c"); }));
+        CHECK(program.player.state.state == "playing");
+    }
+    SUBCASE("does not take the session from one that has begun to play meanwhile")
+    {
+        world.server.dropSockets();
+        world.clock.settle();
+        CHECK_FALSE(program.authority.offer(album({"c"})));
+        program.player.listenerPlays({"c"}, 0);
+        world.server.playOn("Desktop", {"a"}, 0, 5);
+        REQUIRE(program.until([&] { return program.session->isConnected(); }));
+        world.clock.advance(5s);
+        CHECK(world.server.device("Desktop").observed == "playing");
+        CHECK(world.server.media == FakePlaybackServer::song("a"));
+        CHECK(program.player.state.state == "playing");
+    }
+}
+
+TEST_CASE("a title named for this device while another one plays")
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    PlaybackIntent chosen = album({"c"});
+    bool keeps = true;
+    SUBCASE("is music, whose queue stays when a film played there")
+    {
+        world.server.playOn("Kitchen", {"video-9"}, 0, 5);
+        world.server.queue = Json::array();
+        world.server.media = Json::object({{"kind", "video"}, {"publicId", "video-9"}});
+    }
+    SUBCASE("is a film, which brings back the earlier queue")
+    {
+        world.server.playOn("Kitchen", {"a"}, 0, 5);
+        chosen = film();
+        keeps = false;
+    }
+    Program program(world, {}, "mobile");
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    program.session->startHere([&] { CHECK(program.authority.offer(chosen)); });
+    REQUIRE(program.until([&] { return world.server.clientIsActive(); }));
+    CHECK(world.server.device("Kitchen").observed == "paused");
+    CHECK(program.player.held.media == chosen.media);
+    CHECK(program.mirrorEnds == std::vector<bool>{keeps});
+}
+
+TEST_CASE("a title that does not start on this device leaves the other device's queue shown")
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    world.server.playOn("Kitchen", {"a", "b"}, 0, 5);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.until([&] { return program.mirrors.size() == 1; }));
+    program.player.refusal = "media_unavailable";
+    program.session->startHere([&] { CHECK(program.authority.offer(album({"c"}))); });
+    CHECK(program.until([&] { return !program.failures.empty(); }));
+    CHECK(program.failures == Strings{"The destination cannot reach this title."});
+    CHECK(program.session->isRemote());
+    CHECK(world.server.device("Kitchen").observed == "playing");
+    REQUIRE(program.mirrors.size() == 2);
+    CHECK(program.mirrors.back() == program.mirrors.front());
+}
+
+TEST_CASE("this device can be named for a title while another one plays")
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    world.server.playOn("Kitchen", {"a"}, 0, 5);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    program.session->startHere([&] { CHECK(program.authority.offer(album({"c"}))); });
+    CHECK(program.until([&] { return world.server.clientIsActive() && !program.session->isBusy(); }));
+    CHECK(world.server.device("Kitchen").observed == "paused");
+    CHECK(program.player.held.media == FakePlaybackServer::song("c"));
+
+    // It holds for that start only.
+    world.server.playOn("Kitchen", {"a"}, 0, 5);
+    REQUIRE(program.untilRemote());
+    CHECK(program.authority.offer(album({"d"})));
+    CHECK(program.until([&] { return world.server.media == FakePlaybackServer::song("d") && !program.session->isBusy(); }));
+    CHECK(program.session->activeName() == "Kitchen");
+}
+
+TEST_CASE("a refused control says why the other device refused")
+{
+    World world;
+    world.server.addDevice("Phone", "mobile").silent = true;
+    world.server.playOn("Phone", {"a"}, 0, 5);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    CHECK(program.authority.offer(film()));
+    REQUIRE(program.until([&] { return world.server.hasCommandFor("Phone", "load"); }));
+    std::string expected;
+    SUBCASE("when it names a reason")
+    {
+        world.server.answerFor("Phone", false, "destination_busy");
+        expected = "The destination is busy.";
+    }
+    SUBCASE("when it names none")
+    {
+        world.server.answerFor("Phone", false, "unknown");
+        expected = "The destination rejected the playback request.";
+    }
+    CHECK(program.until([&] { return !program.failures.empty(); }));
+    CHECK(program.failures == Strings{expected});
 }
 
 // Another device plays

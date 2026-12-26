@@ -2,8 +2,10 @@
 
 #include "baander/client/media/queue_navigation.h"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +13,8 @@
 namespace baander::client {
 
 namespace {
+
+constexpr const char *kNothingToPlay = "There is nothing to play.";
 
 Json devicesOf(const PlaybackSessionClient &session)
 {
@@ -132,6 +136,37 @@ struct Wishes
     }
 };
 
+/** What `queue.start` is given. False when there is nothing to play. */
+bool startQueue(PlaybackQueue &queue, const Json &given)
+{
+    return queue.start(given["sourceId"].string(), given["name"].string(), given["tracks"].items(), static_cast<int>(given["index"].integer()));
+}
+
+/** What `video.open` is given. */
+std::optional<VideoRequest> videoFrom(const Json &given)
+{
+    const std::string video = given["videoId"].string();
+    if (video.empty()) return std::nullopt;
+    return videoOf(video, given["titleKind"].string(), given["titleId"].string(), given["title"].string(), given["position"].number());
+}
+
+/** The start of what either of them is given, for another device. */
+std::optional<PlaybackIntent> startOf(const Json &given)
+{
+    PlaybackIntent start;
+    start.action = PlaybackIntent::Action::Load;
+    if (const auto video = videoFrom(given)) {
+        start.media = videoMedia(video->videoId, video->titleKind, video->titleId);
+        start.value = video->startPosition;
+        return start;
+    }
+    start.tracks = given["tracks"].items();
+    if (start.tracks.empty()) return std::nullopt;
+    start.index = std::clamp(static_cast<int>(given["index"].integer()), 0, static_cast<int>(start.tracks.size()) - 1);
+    start.media = Json::object({{"kind", "song"}, {"publicId", start.tracks[static_cast<std::size_t>(start.index)]["publicId"]}});
+    return start;
+}
+
 int indexOf(const Json &parameters, std::string_view name)
 {
     return static_cast<int>(parameters[name].integer(-1));
@@ -161,10 +196,7 @@ void addMusic(const Wishes &wishes, const DevicePlayers &players, NowPlaying &pl
     constexpr const char *kNotNow = "The queue cannot be changed now.";
     MusicPlayback &music = players.music;
     // A start that another device or a party takes over leaves the queue of this device as it is.
-    wishes.addRefusable("queue.start", "There is nothing to play.", [&queue = players.queue](const Json &given) {
-        return queue.start(given["sourceId"].string(), given["name"].string(), given["tracks"].items(),
-                           static_cast<int>(given["index"].integer()));
-    });
+    wishes.addRefusable("queue.start", kNothingToPlay, [&queue = players.queue](const Json &given) { return startQueue(queue, given); });
     wishes.addRefusable("queue.add", kNotNow, [&music](const Json &given) {
         const Json::Array &tracks = given["tracks"].items();
         return given["next"].boolean() ? music.insertAfterCurrent(tracks) : music.addToQueue(tracks).has_value();
@@ -187,10 +219,9 @@ void addVideo(const Wishes &wishes, DevicePlayer &player, const VideoDoor &door)
 {
     PlaybackCoordinator &coordinator = player.coordinator();
     wishes.addRefusable("video.open", "The video to play is missing.", [open = door.open](const Json &given) {
-        const std::string video = given["videoId"].string();
-        if (video.empty()) return false;
-        open(videoOf(video, given["titleKind"].string(), given["titleId"].string(), given["title"].string(), given["position"].number()));
-        return true;
+        const auto video = videoFrom(given);
+        if (video) open(*video);
+        return video.has_value();
     });
     wishes.names.addAction("video.close", [close = door.close](const NamedCall &) -> NamedOutcome {
         if (const auto refused = close()) return std::unexpected(*refused);
@@ -213,6 +244,20 @@ void addSession(const Wishes &wishes, Loop &loop, DevicePlayer &player)
     PlaybackSessionClient &session = player.session();
     wishes.names.addState("playback.devices", loop, [&session] { return devicesOf(session); }, session.changed);
     wishes.add("playback.moveTo", [&session](const Json &given) { session.transferTo(given["device"].string()); });
+    wishes.addRefusable("playback.startOn", kNothingToPlay, [&session, &player](const Json &given) {
+        const auto start = startOf(given);
+        const std::string device = given["device"].string();
+        if (!start) return false;
+        if (!player.plays() || !session.isThisDevice(device)) {
+            session.startOn(device, *start);
+            return true;
+        }
+        session.startHere([&] {
+            if (const auto video = videoFrom(given)) player.coordinator().playVideo(*video);
+            else startQueue(player.players().queue, given);
+        });
+        return true;
+    });
     wishes.add("playback.checkDevice", [&session] { session.checkDestination(); });
     if (!player.plays()) return;
     wishes.add("playback.playHere", [&session] { session.playHere(); });

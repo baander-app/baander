@@ -66,6 +66,30 @@ final class PlaybackRequestValidationTest extends TestCase
         }
     }
 
+    public function testATransferMayBringATitleAndNamesOnlyWhatItBrings(): void
+    {
+        $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+        $uuid = new Uuid()->toString();
+        $song = new PublicId()->toString();
+        $title = ['media' => ['kind' => 'song', 'publicId' => $song], 'queue' => [$song], 'currentTrackIndex' => 0, 'position' => 0.0, 'desiredState' => 'paused'];
+        $plain = ['requestId' => $uuid, 'expectedRevision' => 3, 'targetIncarnationId' => $uuid];
+
+        self::assertSame($plain, new TransferPlaybackRequest($uuid, 3, $uuid)->toArray());
+        $accepted = new TransferPlaybackRequest($uuid, 3, $uuid, ...$title);
+        self::assertCount(0, $validator->validate($accepted));
+        self::assertEquals($plain + $title, $accepted->toArray());
+        foreach ([
+            new TransferPlaybackRequest($uuid, 3, $uuid, media: ['kind' => 'radio', 'publicId' => $song]),
+            new TransferPlaybackRequest($uuid, 3, $uuid, queue: ['short']),
+            new TransferPlaybackRequest($uuid, 3, $uuid, queue: array_fill(0, ControlPlaybackRequest::MAX_QUEUE + 1, $song)),
+            new TransferPlaybackRequest($uuid, 3, $uuid, currentTrackIndex: -1),
+            new TransferPlaybackRequest($uuid, 3, $uuid, position: -0.5),
+            new TransferPlaybackRequest($uuid, 3, $uuid, desiredState: 'stopped'),
+        ] as $case => $refused) {
+            self::assertNotCount(0, $validator->validate($refused), 'Case ' . $case);
+        }
+    }
+
     public function testAcknowledgementAcceptsOnlyTerminalCompatibilityReasons(): void
     {
         $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();

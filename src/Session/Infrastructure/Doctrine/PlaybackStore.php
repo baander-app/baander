@@ -425,6 +425,16 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         return $row === null ? null : self::columns($row[0]) + ['target_available' => (bool) $row['target_available']];
     }
 
+    public function transferredTitle(string $sessionId, string $requestId): ?array
+    {
+        $payload = $this->rows(
+            'SELECT c.payload FROM ' . PlaybackCommandEntity::class . " c WHERE c.sessionId = :session AND c.requestId = :request AND c.type = 'prepare'",
+            ['session' => $sessionId, 'request' => $requestId],
+            limit: 1,
+        )[0]['payload'] ?? null;
+        return ($payload['startsTitle'] ?? false) === true ? $payload : null;
+    }
+
     /**
      * The caller holds the account lock that lockSession() takes, in a transaction that is still
      * open: a transfer the update does not find is inserted by a second statement.

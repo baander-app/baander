@@ -90,10 +90,21 @@ void HouseholdPlayback::setOn(bool on)
     parts_.players.videoSession.setWatchTogether(on ? &parts_.reporter : nullptr);
     page_ = {};
     auto step = scope_.callback([](const auto &work) { work(); });
-    step([this] { parts_.sends.setReceiving(on_); });
+    step([this] { followReceiving(); });
     step([this] { parts_.access.clear(); });
     if (on) step([this] { followMember(); });
     step([this] { followPlayers(); });
+}
+
+void HouseholdPlayback::setShowsPicture(bool shows)
+{
+    showsPicture_ = shows;
+    followReceiving();
+}
+
+void HouseholdPlayback::followReceiving()
+{
+    parts_.sends.setReceiving(on_ && showsPicture_);
 }
 
 // What plays
@@ -232,7 +243,7 @@ void HouseholdPlayback::suspend(std::function<void()> done)
 
 void HouseholdPlayback::resume()
 {
-    parts_.sends.setReceiving(on_);
+    followReceiving();
     parts_.sessions.start();
 }
 

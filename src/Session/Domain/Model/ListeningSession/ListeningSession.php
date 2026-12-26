@@ -191,6 +191,20 @@ final class ListeningSession
         $this->state->observedState = ObservedPlaybackState::Paused;
     }
 
+    /**
+     * The target of a transfer has started a title that the request brought. Its destination, state and
+     * position follow with the commit.
+     *
+     * @param list<string> $queue
+     */
+    public function takeTitle(PlaybackMedia $media, array $queue, int $index): void
+    {
+        $this->state->media = $media;
+        $this->state->queue = $queue;
+        $this->state->currentTrackIndex = $index;
+        $this->beginViewing();
+    }
+
     public function commitDestination(Uuid $incarnationId, Uuid $destinationId, PlaybackState $desired, float $position): void
     {
         $this->state->activeIncarnationId = $incarnationId;

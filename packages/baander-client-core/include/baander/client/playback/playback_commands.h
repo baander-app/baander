@@ -36,6 +36,8 @@ public:
     void setLocalPlayback(bool local) { local_ = local; }
     /** For the titles of videos. The client stays alive until it is replaced. */
     void setApiClient(ApiClient *api) { api_ = api; }
+    /** Without a picture, as on a phone in a pocket, no video starts. Music does. */
+    void setShowsPicture(bool shows) { showsPicture_ = shows; }
 
     void prepare(const PlaybackCommand &command, Done done) override;
     void quiesce(Done done) override;
@@ -72,6 +74,8 @@ private:
     std::optional<double> volume() const;
     Json heldVideo() const;
 
+    /** Why this device cannot start the media now. */
+    std::optional<std::string> refusalOf(const Json &media) const;
     void begin(Kind kind, bool paused, Done done);
     /** Ends the start under way as superseded. */
     void supersede();
@@ -100,6 +104,7 @@ private:
     const DevicePlayers players_;
     ApiClient *api_ = nullptr;
     bool local_ = false;
+    bool showsPicture_ = true;
     /** What a command started last, on a device that plays only what it is sent. */
     Kind started_ = Kind::Nothing;
     std::optional<Start> start_;

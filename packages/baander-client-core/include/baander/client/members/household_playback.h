@@ -58,6 +58,8 @@ public:
 
     /** While it is off, nobody can send anything here and the coordinator gets its account from somebody else. */
     void setOn(bool on);
+    /** While the app shows no picture, every send is refused as busy: nobody would see it or the question about it. */
+    void setShowsPicture(bool shows);
 
     /** Calls `start` once it is known which members of a group can see the title, at once without a group. */
     void beforeStart(const VideoRequest &title, std::function<void()> start);
@@ -93,6 +95,7 @@ private:
     };
 
     void givePlayer(const std::string &memberId);
+    void followReceiving();
     /** Plays for the member who uses the device, with the session they have now. */
     void followMember();
     void followPlayers();
@@ -102,6 +105,7 @@ private:
     const Parts parts_;
     GatedPlaybackAdapter player_;
     bool on_ = true;
+    bool showsPicture_ = true;
     /** Of the coordinator's account, whose client it keeps alive. */
     std::shared_ptr<MemberLiveSession> session_;
     Page page_;

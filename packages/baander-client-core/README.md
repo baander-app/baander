@@ -71,14 +71,15 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 An app creates either the client of one person or the client of a device that a household shares.
 `session` and the operations that begin with `session.` belong to the first, and the names that
 begin with `members` or `together` to the second. Both have all others, except that a shared device has
-no `playback.devices`, `playback.moveTo`, `playback.checkDevice`, `playback.playHere`,
-`playback.playHereAnyway`, `playback.retryRecovery`, `party.playback`, `party.messages`,
-`party.playHere` and `party.resolveStart`. Without a player the first client has no names that play
-on the device, and the second none that begin with `playback`, `queue`, `video` or `together`, nor
-`radio.play`, `radio.stop`, `members.send` and the operations on a send.
+no `playback.devices`, `playback.moveTo`, `playback.startOn`, `playback.checkDevice`,
+`playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery`, `party.playback`,
+`party.messages`, `party.playHere` and `party.resolveStart`. Without a player the first client has no
+`live.picture` and no names that play on the device, and the second none that begin with `playback`,
+`queue`, `video` or `together`, nor `live.picture`, `radio.play`, `radio.stop`, `members.send` and the
+operations on a send.
 
 On a shared device `server.set`, `server.check`, `servers.nearby`, `servers.receive`, `live.pause`,
-`live.resume`, the names that begin with `members` or `together`, and the states `playback`,
+`live.resume`, `live.picture`, the names that begin with `members` or `together`, and the states `playback`,
 `playback.position`, `playback.unavailableSettings`, `queue` and `video` belong to the device. A watch
 of them goes on when the member changes. All others, the operations on what plays among them, belong to
 the member who uses the device. They fail with `no_active_member` while nobody does. When that member's
@@ -352,9 +353,11 @@ again after a failure.
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
 | `live.pause`, `live.resume` | | nothing. An app calls them when the system puts it to sleep and wakes it. In a household `live.pause` answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too |
+| `live.picture` | `shown`, whether a film can be seen on this device | nothing. An app says no when it is hidden and goes on with its music. A phone then refuses films from other devices as busy and takes music, and a shared device refuses everything that is sent. It is yes from the start, and holds through `live.pause` and `live.resume` |
 | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
 | `playback.seek`, `playback.setVolume` | `position` in seconds; `volume` from 0 to 1 | nothing |
 | `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |
+| `playback.startOn` | `device`, an `id` of `playback.devices`, and a title: what `queue.start` or `video.open` is given | nothing. The title starts on that device and is never loaded on this one, also while this one or a third one plays, which then stops. When the device refuses, everything goes on as it was, and `message` in `playback.devices` says why. With this device's own `id` the title plays here, also while another one is playing |
 | `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery` | | nothing. The second one ends the hold of a device that is gone |
 | `queue.start` | what `music.tracks` answers | nothing |
 | `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
@@ -511,11 +514,14 @@ again after a failure.
 
 An app without a player is a remote control. It has the states `playback`, `playback.position`,
 `playback.devices` and `queue`, and of the operations `playback.play`, `pause`, `toggle`, `next`, `previous`,
-`seek`, `setVolume`, `moveTo` and `checkDevice`, and `queue.playAt`. The other names of playing are unknown to it. An
-operation that cannot be carried out now fails with `not_possible`.
+`seek`, `setVolume`, `moveTo`, `startOn` and `checkDevice`, and `queue.playAt`. The other names of playing are
+unknown to it. An operation that cannot be carried out now fails with `not_possible`.
 
 A device of the kind `mobile` plays at its own volume. Its player stays at full level, whatever the volume and
 the mute of the account are, and `playback.setVolume` changes the volume only while another device plays.
+What the person chooses on it, with `queue.start`, `queue.playAt` or `video.open`, plays there unless another
+device is playing. On a device of any other kind it goes to the one that has the account's playback, also when
+that one is paused.
 
 A song that the server refuses for itself is skipped: one that this device cannot play and the server does not
 convert, or one whose file or access to it is missing. Once another song plays, `message` of `playback` names

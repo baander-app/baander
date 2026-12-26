@@ -103,6 +103,13 @@ public:
 
     /** Moves playback to a destination. What is loaded here goes on until that one is ready. */
     void transferTo(const std::string &incarnationId);
+    /**
+     * Starts a title, a Load, on a destination. What plays elsewhere stops once that one is ready, and nothing
+     * but the destination ever loads the title. A refusal leaves everything as it is.
+     */
+    void startOn(const std::string &incarnationId, const PlaybackIntent &title);
+    /** Whatever the listener starts within `start` plays on this device, also while another one is playing. */
+    void startHere(const std::function<void()> &start);
     /** Moves playback here, from another device or from a session that no device runs. */
     void playHere();
     /** Asks an uncertain destination to stop. */
@@ -113,6 +120,7 @@ public:
 
     /** This installation's endpoint, the same in every run unless another process has it. */
     const std::string &endpointId() const { return endpoint_.endpointId(); }
+    bool isThisDevice(std::string_view incarnationId) const { return !incarnationId.empty() && incarnationId == ownIncarnation(); }
     /** The session knows this device, so it can play elsewhere and be played on. */
     bool isConnected() const { return endpoint_.isRegistered(); }
     /** The devices that are there now, this one first. */
@@ -211,6 +219,10 @@ private:
     const Json &destination(std::string_view incarnationId) const;
     bool activeIsOurs() const;
     bool activeIsOther() const;
+    /** Another device has the session and plays, whatever this one does. */
+    bool otherPlays() const;
+    /** This is a phone or tablet, and the device that has the session is there and is not playing. */
+    bool mayTakeOver() const;
     /** Whether the session names the same media, queue and queue position. */
     bool sessionHolds(const PlaybackContent &content) const;
 
@@ -243,6 +255,8 @@ private:
     void publish();
     /** Makes this device the session's runner for what is loaded here. */
     void publishStart(bool silent, std::function<void()> then = {});
+    /** The same beside a device that has the session and is not playing, which lets go of what it holds. */
+    void publishTakeover(bool silent, std::function<void()> then = {});
     void enqueuePublication(const Json &body);
     /** Tells the session that the queue here was cleared, or came back. False when neither happened. */
     bool publishQueue();
@@ -256,6 +270,10 @@ private:
     void enqueue(Operation operation);
     /** An empty target is this device. */
     void enqueueTransfer(const std::string &incarnationId, bool silent);
+    /** The same for a title that the session does not hold yet. */
+    void enqueueStart(const std::string &incarnationId, const PlaybackIntent &title);
+    /** The title that the running transfer brings; null without one. */
+    const Json &requestedTitle() const;
     void startNext();
     /** Builds the running request from the session as it is now. False when there is nothing to ask. */
     bool build();
@@ -279,6 +297,8 @@ private:
     SongLookup &songs_;
     RecoveryStore &store_;
     PlaybackSessionTimings timings_;
+    /** A phone or tablet, which plays what its person chooses unless another device is playing. */
+    const bool isCarried_;
     std::unique_ptr<SessionPlayer> sessionPlayer_;
     PlaybackEndpointClient endpoint_;
 
@@ -302,6 +322,8 @@ private:
     bool remote_ = false;
     /** The authority is this client's: another device plays, or a transfer away from here is open. */
     bool holding_ = false;
+    /** The listener named this device for what they are starting. */
+    bool choosesHere_ = false;
     /** What the player plays is, or was, the session's own playback. */
     bool sessionPlaysHere_ = false;
     /** The session's queue while it is the one of this device, so that a change here is one of the session's; null otherwise. */

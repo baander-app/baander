@@ -101,27 +101,33 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     if (!$target['available']) {
                         throw new ConflictException('The destination is unavailable.');
                     }
-                    PlaybackTransferMedia::authorize($session, $target['capabilities'], $this->mediaAccess);
-                    if ($session->media()?->selectedSubtitleKey !== null) {
+                    $started = $this->startedTitle($userId, $session, $input);
+                    PlaybackTransferMedia::authorize($started ?? $session, $target['capabilities'], $this->mediaAccess);
+                    if ($started === null && $session->media()?->selectedSubtitleKey !== null) {
                         $this->subtitleMedia($userId, $session->media());
                     }
 
                     $sourceId = $session->activeIncarnationId()?->toString();
-                    if ($sourceId !== null) {
-                        if ($this->goneAndStopped($this->store->endpoint($owner, $sourceId))) {
-                            $sourceId = null;
-                        }
-                    }
+                    $desired = ($started ?? $session)->desiredState()->value;
                     $transfer = ['id' => (new Uuid())->toString(), 'session_id' => $session->getId()->toString(), 'user_id' => $owner,
                         'request_id' => $requestId, 'request_digest' => PlaybackRequestIdentity::digest($operation, $input), 'source_incarnation_id' => $sourceId,
-                        'target_incarnation_id' => $target['id'], 'desired_state' => $session->desiredState()->value];
-                    if ($session->activeIncarnationId()?->toString() === $target['id']) {
+                        'target_incarnation_id' => $target['id'], 'desired_state' => $desired];
+                    if ($sourceId === $target['id'] && $started === null) {
                         $transfer += ['state' => 'committed', 'position' => $session->getPosition(), 'revision' => $session->revision()];
                         $this->store->saveTransfer($transfer);
                         break;
                     }
+                    // A runner that starts another title is asked as any target is, and nobody else has to stop.
+                    if ($sourceId === $target['id'] || ($sourceId !== null && $this->goneAndStopped($this->store->endpoint($owner, $sourceId)))) {
+                        $transfer['source_incarnation_id'] = null;
+                    }
                     $session->selectDestination(Uuid::fromString($target['destination_id']));
-                    $this->persistTransfer($session, $transfer, PlaybackTransfer::begin($transfer['id'], $transfer['source_incarnation_id'], $target['id'], $session->desiredState()->value, (float) $session->getPosition()));
+                    $this->persistTransfer(
+                        $session,
+                        $transfer,
+                        PlaybackTransfer::begin($transfer['id'], $transfer['source_incarnation_id'], $target['id'], $desired, (float) ($started ?? $session)->getPosition()),
+                        $started === null ? null : ['startsTitle' => true] + self::contents($started),
+                    );
                     break;
                 case PlaybackOperation::Acknowledge:
                     $this->acknowledge($session, $input, $endpoint, $transfer);
@@ -209,11 +215,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         if ($session->media() !== null) {
                             $this->assertPlayable($userId, $session->media());
                         }
-                        if ($session->getQueue() !== $previousQueue) {
-                            foreach ($session->getQueue() as $queuedId) {
-                                $this->assertPlayable($userId, new PlaybackMedia('song', PublicId::fromString($queuedId)));
-                            }
-                        }
+                        $this->assertQueuePlayable($userId, $session, $previousQueue);
                     }
                     if ($session->activeIncarnationId()?->toString() !== null) {
                         $runner = $this->store->endpoint($owner, $session->activeIncarnationId()->toString());
@@ -494,7 +496,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         if ($preserveTarget || !($source || $target || ($transfer === null && $active))) {
             return false;
         }
-        $targetPreparing = $target && $transfer['state'] === 'preparing';
+        $targetPreparing = $target && !$active && $transfer['state'] === 'preparing';
         if ($transfer !== null) {
             $this->store->cancelCommands($transfer['id']);
             $transfer['state'] = 'failed';
@@ -842,10 +844,16 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             if ($outcome === 'quiesced') {
                 $session->confirmQuiescence($model->position());
             }
+            $title = $this->store->transferredTitle($transfer['session_id'], $transfer['request_id']);
             if ($model->state() === 'committed') {
                 $target = $this->store->endpoint($session->getUserId()->toString(), $transfer['target_incarnation_id']);
-                $session->commitDestination(Uuid::fromString($transfer['target_incarnation_id']), Uuid::fromString($target['destination_id']), PlaybackState::from($transfer['desired_state']), $model->position());
-                $this->store->observe($target['id'], $transfer['desired_state'], $model->position());
+                $position = $model->position();
+                if ($title !== null) {
+                    $position = (float) $title['position'];
+                    $session->takeTitle(PlaybackMedia::fromArray($title['media']), $title['queue'], $title['currentTrackIndex']);
+                }
+                $session->commitDestination(Uuid::fromString($transfer['target_incarnation_id']), Uuid::fromString($target['destination_id']), PlaybackState::from($transfer['desired_state']), $position);
+                $this->store->observe($target['id'], $transfer['desired_state'], $position);
             }
             if ($model->state() === 'uncertain') {
                 $session->retainUncertainRunner();
@@ -854,7 +862,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                 $this->fallBackToRunner($session);
             }
             $this->store->acknowledgeCommand($command['id'], $outcome, $rejectionReason);
-            $this->persistTransfer($session, $transfer, $model);
+            $this->persistTransfer($session, $transfer, $model, $title);
             return;
         }
         if ($command['type'] === 'advance') {
@@ -907,15 +915,24 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         $session->advanceRevision();
     }
 
-    /** @param array<string,mixed> $transfer */
-    private function persistTransfer(ListeningSession $session, array $transfer, PlaybackTransfer $model): void
+    /**
+     * @param array<string,mixed> $transfer
+     * @param array<string,mixed>|null $title What the target starts instead of what the session holds.
+     */
+    private function persistTransfer(ListeningSession $session, array $transfer, PlaybackTransfer $model, ?array $title = null): void
     {
+        $position = (float) ($title['position'] ?? $model->position());
         $transfer['state'] = $model->state();
-        $transfer['position'] = $model->position();
+        $transfer['position'] = $position;
         $transfer['revision'] = $session->revision();
         $this->store->saveTransfer($transfer);
         if ($model->command() !== null) {
-            $payload = ['position' => $model->position(), 'desiredState' => $model->desiredState];
+            $payload = match (true) {
+                $title === null => ['position' => $position, 'desiredState' => $model->desiredState],
+                // The source answers for what it plays itself, and only the target learns of the title.
+                $model->command() === 'quiesce' => [],
+                default => $title,
+            };
             $this->enqueue($session, $transfer['id'], $transfer['request_id'], $model->commandEndpoint(), $model->command(), $transfer['request_digest'], null, $payload);
         }
     }
@@ -927,8 +944,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         $this->store->insertCommand(['id' => $id ?? (new Uuid())->toString(), 'session_id' => $session->getId()->toString(), 'user_id' => $session->getUserId()->toString(),
             'attempt_id' => $attemptId, 'request_id' => $requestId, 'request_digest' => $requestDigest, 'incarnation_id' => $incarnationId, 'epoch' => $endpoint === null ? null : (int) $endpoint['epoch'],
             'revision' => $session->revision(), 'type' => $type,
-            'payload' => $extra + ['media' => $session->media()?->toArray(), 'queue' => $session->getQueue(), 'currentTrackIndex' => (int) $session->getCurrentTrackIndex(),
-                'position' => (float) $session->getPosition(), 'desiredState' => $session->desiredState()->value,
+            'payload' => $extra + self::contents($session) + [
                 'subtitleRendererSupported' => $endpoint !== null && in_array('subtitle-rendering', $endpoint['capabilities'] ?? [], true)]]);
     }
 
@@ -985,6 +1001,58 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         } else {
             $this->mediaAccess->assertVideoAccess($owner, $media->publicId);
         }
+    }
+
+    /** @param list<string> $previousQueue Whose songs were checked when they came. */
+    private function assertQueuePlayable(Uuid $owner, ListeningSession $session, array $previousQueue): void
+    {
+        if ($session->getQueue() === $previousQueue) {
+            return;
+        }
+        foreach ($session->getQueue() as $queuedId) {
+            $this->assertPlayable($owner, new PlaybackMedia('song', PublicId::fromString($queuedId)));
+        }
+    }
+
+    /**
+     * The session as it will be once the target of a transfer has started the title that the request
+     * brings, or null for a transfer of what the session holds. The rules of a load decide whether it
+     * can be. The session itself keeps what it holds until then, so a refused transfer leaves nothing
+     * to restore, and its source goes on answering for its own title.
+     *
+     * @param array<string,mixed> $input
+     */
+    private function startedTitle(Uuid $userId, ListeningSession $session, array $input): ?ListeningSession
+    {
+        $media = PlaybackMedia::fromInput($input['media'] ?? null);
+        if ($media === null) {
+            if (array_any(['queue', 'currentTrackIndex', 'position', 'desiredState'], static fn(string $field): bool => isset($input[$field]))) {
+                throw new InvalidArgumentException('A transfer takes a queue, a position or a state only together with media.');
+            }
+            return null;
+        }
+        $desired = PlaybackState::tryFrom($input['desiredState'] ?? 'playing');
+        if ($desired === null || $desired === PlaybackState::Stopped) {
+            throw new InvalidArgumentException('A transfer starts its media playing or paused.');
+        }
+        $started = ListeningSession::reconstitute(clone $session->getState());
+        $started->control(
+            'load',
+            $this->subtitleMedia($userId, $media),
+            $input['queue'] ?? null,
+            $input['currentTrackIndex'] ?? null,
+            isset($input['position']) ? $this->position($input) : null,
+            $desired,
+        );
+        $this->assertQueuePlayable($userId, $started, $session->getQueue());
+        return $started;
+    }
+
+    /** @return array{media:?array<string,mixed>,queue:array<array-key,mixed>,currentTrackIndex:int,position:float,desiredState:string} What a command says about the session. */
+    private static function contents(ListeningSession $session): array
+    {
+        return ['media' => $session->media()?->toArray(), 'queue' => $session->getQueue(), 'currentTrackIndex' => $session->getCurrentTrackIndex(),
+            'position' => $session->getPosition(), 'desiredState' => $session->desiredState()->value];
     }
 
     /** @param array<string,mixed> $input */

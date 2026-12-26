@@ -116,6 +116,15 @@ struct App : FakeMedia
     {
         return Json::object({{"videoId", "video-1"}, {"titleKind", "movie"}, {"titleId", "movie-1"}, {"title", "Heat"}});
     }
+    /** What `playback.startOn` is given for a title on the device of this name. */
+    Json on(std::string_view device, Json title)
+    {
+        const Json devices = get("playback.devices")["devices"];
+        const auto &all = devices.items();
+        const auto found = std::ranges::find_if(all, [&](const Json &one) { return one["name"].string() == device; });
+        REQUIRE(found != all.end());
+        return title.set("device", (*found)["id"]);
+    }
 
     ManualLoop clock;
     FakePlaybackServer server{clock.loop};
@@ -330,6 +339,119 @@ TEST_CASE("playback moves to another device and back")
     app.call("playback.playHere");
     REQUIRE(app.reaches("playback", "remote", false));
     CHECK(app.plays("The song-1"));
+}
+
+TEST_CASE("a title is started on another device from its page")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Bedroom", "tv");
+    REQUIRE(app.clock.advanceUntil([&] { return app.get("playback.devices")["devices"].size() == 2; }));
+    CHECK(app.call("playback.startOn", app.on("Bedroom", Json::object())) == "not_possible");
+    CHECK(app.call("playback.startOn", app.on("Bedroom", app.film().set("position", 600))).empty());
+    REQUIRE(app.reaches("playback", "remote", true));
+    REQUIRE(app.reaches("playback", "title", "Arrival"));
+    CHECK(app.get("playback")["kind"] == Json("video"));
+    CHECK(app.get("playback")["canSkip"] == Json(false));
+    CHECK(app.get("playback.devices")["activeName"] == Json("Bedroom"));
+    CHECK(app.server.media == Json::object({{"kind", "video"}, {"publicId", "video-1"},
+                                            {"viewing", Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}})}}));
+    CHECK(app.server.position == 600);
+    CHECK(app.get("video")["open"] == Json(false));
+
+    CHECK(app.call("playback.startOn", app.on("Bedroom", app.album({"song-1", "song-2"}).set("index", 1))).empty());
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.media == FakePlaybackServer::song("song-2"); }));
+    CHECK(app.server.queue == Json::array({"song-1", "song-2"}));
+    CHECK(app.server.index == 1);
+    REQUIRE(app.reaches("playback", "title", "The song-2"));
+    CHECK(app.player.opens.empty());
+}
+
+TEST_CASE("an album chosen on a phone plays there beside a paused device and keeps its name")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Desktop");
+    app.server.playOn("Desktop", {"song-9"}, 0, 30, "paused");
+    REQUIRE(app.reaches("playback", "remote", true));
+    app.call("queue.toggleShuffle");
+    CHECK(app.call("queue.start", app.album({"song-1", "song-2", "song-3"})).empty());
+    REQUIRE(app.plays("The song-1"));
+    CHECK(app.get("playback")["remote"] == Json(false));
+    CHECK(app.get("queue")["name"] == Json("Arrival"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive(); }));
+    CHECK(app.server.media == FakePlaybackServer::song("song-1"));
+    CHECK(app.player.opens.size() == 1);
+    CHECK(app.get("queue")["shuffled"] == Json(true));
+
+    app.call("playback.moveTo", app.on("Desktop", Json::object()));
+    REQUIRE(app.reaches("playback.devices", "activeName", "Desktop"));
+    app.call("playback.pause");
+    REQUIRE(app.reaches("playback", "playing", false));
+    CHECK(app.call("video.open", app.film()).empty());
+    REQUIRE(app.clock.advanceUntil([&] { return app.get("video")["state"] == Json("playing"); }));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.media["publicId"].string() == "video-1"; }));
+    CHECK(app.get("queue")["name"] == Json("Arrival"));
+}
+
+TEST_CASE("this device named for a title takes over from another one and keeps the name of the queue")
+{
+    App app;
+    app.server.addDevice("Kitchen");
+    SUBCASE("while the other one plays")
+    {
+        app.server.playOn("Kitchen", {"song-9"}, 0, 30);
+        REQUIRE(app.reaches("playback", "remote", true));
+    }
+    SUBCASE("while nothing plays") {}
+    CHECK(app.call("playback.startOn", app.on("Living room", app.album({"song-1", "song-2"}))).empty());
+    REQUIRE(app.reaches("playback", "remote", false));
+    REQUIRE(app.plays("The song-1"));
+    CHECK(app.get("queue")["name"] == Json("Arrival"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive(); }));
+    CHECK(app.server.device("Kitchen").observed != "playing");
+    app.server.playOn("Kitchen", {"song-9"}, 0, 30);
+    REQUIRE(app.reaches("playback", "remote", true));
+    CHECK(app.call("playback.startOn", app.on("Living room", app.film())).empty());
+    REQUIRE(app.reaches("playback", "remote", false));
+    REQUIRE(app.clock.advanceUntil([&] { return app.get("video")["state"] == Json("playing"); }));
+}
+
+TEST_CASE("a phone that shows no picture takes music and refuses films")
+{
+    App app(true, "jam", "mobile");
+    const Json film = Json::object({{"media", Json::object({{"kind", "video"}, {"publicId", "video-1"}})}});
+    const Json song = Json::object({{"media", FakePlaybackServer::song("song-7")}, {"queue", Json::array({"song-7"})}, {"currentTrackIndex", 0}});
+    CHECK(app.call("live.picture", Json::object({{"shown", false}})).empty());
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    const auto refused = [&] {
+        const Json last = app.server.said("session.ack").back();
+        return last["outcome"].string() == "rejected" ? last["rejectionReason"].string() : std::string();
+    };
+
+    SUBCASE("which another device moves to it")
+    {
+        app.server.beginTransfer(app.server.client()->incarnationId, {}, film);
+        REQUIRE(app.clock.advanceUntil([&] { return app.server.transfer.empty(); }));
+        CHECK(refused() == "destination_busy");
+    }
+    SUBCASE("which another device starts in place of the music")
+    {
+        app.server.load(film);
+        app.clock.settle();
+        CHECK(refused() == "destination_busy");
+        // The session is told again what plays.
+        CHECK(app.clock.advanceUntil([&] { return app.server.media == FakePlaybackServer::song("song-1") && app.server.observed == "playing"; }));
+    }
+    CHECK(app.get("playback")["title"] == Json("The song-1"));
+    CHECK(app.get("playback")["playing"] == Json(true));
+    CHECK(app.get("video")["open"] == Json(false));
+
+    app.server.beginTransfer(app.server.client()->incarnationId, {}, song);
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.media == FakePlaybackServer::song("song-7") && app.server.clientIsActive(); }));
+    CHECK(app.call("live.picture", Json::object({{"shown", true}})).empty());
+    app.server.beginTransfer(app.server.client()->incarnationId, {}, film);
+    CHECK(app.clock.advanceUntil([&] { return app.get("video")["state"] == Json("playing"); }));
 }
 
 TEST_CASE("the devices say when the server is too old for this one")

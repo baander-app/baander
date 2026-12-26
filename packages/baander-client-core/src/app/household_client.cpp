@@ -207,6 +207,10 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
     };
     addMemberNames(names, rules);
     if (playback_) {
+        addPictureName(names, [this](bool shown) {
+            playback_->player.commands().setShowsPicture(shown);
+            playback_->household.setShowsPicture(shown);
+        });
         addPlayingStates(names, loop_, playback_->player);
         addHouseholdPlaybackNames(names, rules, {
             .playback = playback_->household, .sends = playback_->sends, .group = playback_->group, .access = playback_->access,

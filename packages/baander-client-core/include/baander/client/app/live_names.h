@@ -18,4 +18,7 @@ void addLiveStates(Registry &names, Loop &loop, LiveUpdates &updates);
 /** `live.pause` and `live.resume`, for an app that is suspended. The first one answers when `pause` calls what it gets. */
 void addPauseNames(Registry &names, std::function<void(std::function<void()> done)> pause, std::function<void()> resume);
 
+/** `live.picture`, for an app with a player that goes on while nobody sees it: whether a film can be `shown`. */
+void addPictureName(Registry &names, std::function<void(bool shown)> show);
+
 } // namespace baander::client

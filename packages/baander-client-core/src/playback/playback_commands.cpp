@@ -16,6 +16,7 @@ constexpr milliseconds kLongestSongStart{15'000};
 constexpr milliseconds kLongestVideoStart{30'000};
 
 constexpr const char *kMediaUnavailable = "media_unavailable";
+constexpr const char *kBusy = "destination_busy";
 constexpr const char *kPlaying = "playing";
 constexpr const char *kPaused = "paused";
 constexpr const char *kStopped = "stopped";
@@ -238,6 +239,13 @@ void PlaybackCommands::check()
     }
 }
 
+std::optional<std::string> PlaybackCommands::refusalOf(const Json &media) const
+{
+    if (!isPlayable(media)) return kMediaUnavailable;
+    if (media["kind"].string() == "video" && !showsPicture_) return kBusy;
+    return std::nullopt;
+}
+
 // The steps of a transfer
 
 void PlaybackCommands::prepare(const PlaybackCommand &command, Done done)
@@ -249,7 +257,7 @@ void PlaybackCommands::prepare(const PlaybackCommand &command, Done done)
         nothing.position = positionOf(command.payload);
         return done(nothing);
     }
-    if (!isPlayable(media)) return done(refused(kMediaUnavailable));
+    if (const auto refusal = refusalOf(media)) return done(refused(*refusal));
     if (!local_) {
         if (started_ != Kind::Nothing) return done(observe());
         return done(PlaybackObservation{.state = kStopped, .position = positionOf(command.payload), .volume = {}});
@@ -345,6 +353,7 @@ void PlaybackCommands::play(const Json &payload, Done done)
         if (local_ && !payload["media"]["kind"].string().empty()) return startMedia(payload, false, std::move(done));
         return done(refused());
     }
+    if (kind == Kind::Video && !showsPicture_) return done(refused(kBusy));
     begin(kind, false, std::move(done));
     if (kind == Kind::Video) {
         if (players_.video.state() == VideoState::Paused) players_.video.resume();
@@ -375,7 +384,7 @@ void PlaybackCommands::start(const Json &payload, Done done)
 void PlaybackCommands::startMedia(const Json &payload, bool paused, Done done)
 {
     const Json &media = payload["media"];
-    if (!isPlayable(media)) return done(refused(kMediaUnavailable));
+    if (const auto refusal = refusalOf(media)) return done(refused(*refusal));
     const bool isSong = media["kind"].string() == "song";
     begin(isSong ? Kind::Song : Kind::Video, paused, std::move(done));
     if (isSong) startSong(payload);
