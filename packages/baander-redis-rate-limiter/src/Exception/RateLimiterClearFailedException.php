@@ -16,7 +16,7 @@ final class RateLimiterClearFailedException extends RuntimeException
         public readonly array $failed,
         public readonly array $cleared,
     ) {
-        parent::__construct(sprintf('Failed to clear the state of rate limiter(s): %s', implode(', ', $failed)));
+        parent::__construct('Failed to clear the state of rate limiter(s): ' . implode(', ', $failed));
     }
 
     /**

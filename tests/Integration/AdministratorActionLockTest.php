@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Service\AdminUserSettings;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Infrastructure\Doctrine\AdministratorActionStore;
@@ -72,7 +73,7 @@ final class AdministratorActionLockTest extends TestCase
 
         $deletion = null;
         $seen = [];
-        $settings = $this->settings($this->before(function () use ($member, $party, &$deletion, &$seen): void {
+        $settings = $this->settings($this->store(beforeRecord: function () use ($member, $party, &$deletion, &$seen): void {
             $deletion = $this->start('delete', $member['email']);
             $seen = [$this->awaitWait($deletion), $this->isLocked('party_sessions', $party)];
         }));
@@ -99,7 +100,7 @@ final class AdministratorActionLockTest extends TestCase
         $deletion = null;
         $wait = null;
         $rooms = new PartyRoomRepository($this->manager);
-        $actions = $this->before(function () use ($administrator, &$deletion, &$wait): void {
+        $actions = $this->store(beforeRecord: function () use ($administrator, &$deletion, &$wait): void {
             $deletion = $this->start('delete', $administrator['email']);
             $wait = $this->awaitWait($deletion);
         });
@@ -121,13 +122,11 @@ final class AdministratorActionLockTest extends TestCase
 
         $deletion = null;
         $wait = null;
-        $actions = $this->before(function () use ($host, &$deletion, &$wait): void {
+        $actions = $this->store(beforeRecord: function () use ($host, &$deletion, &$wait): void {
             $deletion = $this->start('delete', $host['email']);
             $wait = $this->awaitWait($deletion);
         });
-        new EndPartySessionHandler(PartyDeletionRace::timelines($this->manager, PartyCreationRace::transaction($this->manager, null)), $actions, new NullLogger())(
-            new EndPartySessionCommand($party, $administrator['id'], byAdministrator: true),
-        );
+        $this->end($party, $administrator['id'], $actions);
 
         self::assertNotNull($deletion);
         self::assertSame(['done' => true], $this->finish($deletion));
@@ -153,39 +152,71 @@ final class AdministratorActionLockTest extends TestCase
     public function testAChangeThatFailsAfterItsRecordLeavesNeither(): void
     {
         $member = $this->user('Member');
-        $store = $this->store();
-        $failing = new class ($store) implements AdministratorActionsInterface {
-            public function __construct(private readonly AdministratorActionStore $store)
-            {
-            }
+        $failing = $this->store(afterRecord: static fn () => throw new \RuntimeException('The rest of the transaction failed.'));
 
-            public function holdAccounts(string $actor, Uuid $affectedUser): void
-            {
-                $this->store->holdAccounts($actor, $affectedUser);
-            }
+        $this->assertFails(fn () => $this->settings($failing)->set(Actor::CLI, $member['publicId'], PartySettingDefinitions::MAY_HOST, false));
 
-            public function record(AdministratorAction $action, string $actor, ?Uuid $affectedUser = null, ?PublicId $subject = null, array $details = []): void
-            {
-                $this->store->record($action, $actor, $affectedUser, $subject, $details);
-                throw new \RuntimeException('The rest of the transaction failed.');
+        self::assertSame([], $this->records());
+        self::assertSame(0, $this->settingsOf($member['id']));
+    }
+
+    public function testAPartysEndThatFailsAfterItsRecordLeavesThePartyRunningWithoutOne(): void
+    {
+        $party = $this->runningParty($this->user('Host')['id']);
+        $failing = $this->store(afterRecord: static fn () => throw new \RuntimeException('The rest of the transaction failed.'));
+
+        $this->assertFails(fn () => $this->end($party, null, $failing));
+
+        self::assertSame([], $this->records());
+        self::assertNull($this->observer->fetchOne('SELECT ended_at FROM party_sessions WHERE id = ?', [$party->toString()]));
+    }
+
+    /** Otherwise both could read the same old value, and the later record would name one it did not replace. */
+    public function testChangesForOneUserTakeTurns(): void
+    {
+        $member = $this->user('Member');
+        $refusal = null;
+        $actions = $this->store(beforeRecord: function () use ($member, &$refusal): void {
+            $this->gate->executeStatement("SET lock_timeout = '200ms'");
+            $this->gate->beginTransaction();
+            try {
+                new AdministratorActionStore($this->gate)->holdAccounts(Actor::CLI, $member['id']);
+            } catch (DriverException $refused) {
+                $refusal = $refused->getSQLState();
+            } finally {
+                $this->gate->rollBack();
             }
-        };
+        });
+
+        $this->settings($actions)->set(Actor::CLI, $member['publicId'], PartySettingDefinitions::MAY_HOST, false);
+
+        self::assertSame('55P03', $refusal, 'A second change waits for the first one.');
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAChangeForAMemberWhoseAccountWasJustDeletedIsRefused(bool $set): void
+    {
+        $member = $this->user('Member');
+        $settings = $this->settings($this->store(beforeHold: function () use ($member): void {
+            $this->gate->executeStatement('DELETE FROM users WHERE id = ?', [$member['id']->toString()]);
+        }));
 
         try {
-            $this->settings($failing)->set(Actor::CLI, $member['publicId'], PartySettingDefinitions::MAY_HOST, false);
-            self::fail('The failure must reach the caller.');
-        } catch (\RuntimeException $failure) {
-            self::assertSame('The rest of the transaction failed.', $failure->getMessage());
+            $set
+                ? $settings->set(Actor::CLI, $member['publicId'], PartySettingDefinitions::MAY_HOST, false)
+                : $settings->reset(Actor::CLI, $member['publicId'], PartySettingDefinitions::MAY_HOST);
+            self::fail('A change for a deleted account must be refused.');
+        } catch (UserNotFoundException) {
         }
 
         self::assertSame([], $this->records());
-        self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM user_settings WHERE user_id = ?', [$member['id']->toString()]));
     }
 
     /** An account deletion holds the records that name the account until it commits. */
     public function testThePurgeSkipsARecordThatAnotherSessionHolds(): void
     {
-        $store = $this->store();
+        $store = new AdministratorActionStore($this->writer);
         $this->writer->transactional(static fn () => $store->record(AdministratorAction::PartyEnded, Actor::CLI));
         $this->writer->executeStatement("UPDATE administrator_actions SET occurred_at = now() - INTERVAL '2 years'");
         $this->gate->beginTransaction();
@@ -198,35 +229,69 @@ final class AdministratorActionLockTest extends TestCase
         self::assertSame(1, $store->purgeExpired());
     }
 
-    private function store(): AdministratorActionStore
-    {
-        return new AdministratorActionStore($this->writer);
-    }
-
     /**
-     * The store, which runs the step before it records an action.
+     * The store, which runs the given steps around its own.
      *
-     * @param \Closure(): void $step
+     * @param (\Closure(): void)|null $beforeHold
+     * @param (\Closure(): void)|null $beforeRecord
+     * @param (\Closure(): void)|null $afterRecord
      */
-    private function before(\Closure $step): AdministratorActionsInterface
+    private function store(?\Closure $beforeHold = null, ?\Closure $beforeRecord = null, ?\Closure $afterRecord = null): AdministratorActionsInterface
     {
-        return new class ($this->store(), $step) implements AdministratorActionsInterface {
-            /** @param \Closure(): void $step */
-            public function __construct(private readonly AdministratorActionStore $store, private readonly \Closure $step)
-            {
+        $nothing = static function (): void {
+        };
+
+        return new class (new AdministratorActionStore($this->writer), $beforeHold ?? $nothing, $beforeRecord ?? $nothing, $afterRecord ?? $nothing) implements AdministratorActionsInterface {
+            /**
+             * @param \Closure(): void $beforeHold
+             * @param \Closure(): void $beforeRecord
+             * @param \Closure(): void $afterRecord
+             */
+            public function __construct(
+                private readonly AdministratorActionStore $store,
+                private readonly \Closure $beforeHold,
+                private readonly \Closure $beforeRecord,
+                private readonly \Closure $afterRecord,
+            ) {
             }
 
-            public function holdAccounts(string $actor, Uuid $affectedUser): void
+            public function holdAccounts(string $actor, Uuid $affectedUser): bool
             {
-                $this->store->holdAccounts($actor, $affectedUser);
+                ($this->beforeHold)();
+
+                return $this->store->holdAccounts($actor, $affectedUser);
             }
 
             public function record(AdministratorAction $action, string $actor, ?Uuid $affectedUser = null, ?PublicId $subject = null, array $details = []): void
             {
-                ($this->step)();
+                ($this->beforeRecord)();
                 $this->store->record($action, $actor, $affectedUser, $subject, $details);
+                ($this->afterRecord)();
             }
         };
+    }
+
+    /** @param \Closure(): mixed $change */
+    private function assertFails(\Closure $change): void
+    {
+        try {
+            $change();
+            self::fail('The failure must reach the caller.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame('The rest of the transaction failed.', $failure->getMessage());
+        }
+    }
+
+    private function end(Uuid $party, ?Uuid $administrator, AdministratorActionsInterface $actions): void
+    {
+        new EndPartySessionHandler(PartyDeletionRace::timelines($this->manager, PartyCreationRace::transaction($this->manager, null)), $actions, new NullLogger())(
+            new EndPartySessionCommand($party, $administrator, byAdministrator: true),
+        );
+    }
+
+    private function settingsOf(Uuid $user): int
+    {
+        return (int) $this->observer->fetchOne('SELECT count(*) FROM user_settings WHERE user_id = ?', [$user->toString()]);
     }
 
     private function settings(AdministratorActionsInterface $actions): AdminUserSettings

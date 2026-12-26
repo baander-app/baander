@@ -19,10 +19,6 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-/**
- * The recorded actions of administrators, for super admins. `app:admin-action:list` dispatches the
- * same query.
- */
 #[OA\Tag(name: 'Admin / Administrator Actions', description: 'Who ended a party, changed a setting and the like')]
 #[Route('/api/admin/actions', name: 'admin_actions_')]
 #[IsGranted('ROLE_SUPER_ADMIN')]
@@ -46,8 +42,8 @@ final class AdminActionController
                 schema: new OA\Schema(
                     type: 'integer',
                     minimum: 1,
-                    maximum: 100,
-                    default: 50,
+                    maximum: ListAdministratorActionsQuery::MAX_LIMIT,
+                    default: ListAdministratorActionsQuery::DEFAULT_LIMIT,
                 ),
             ),
             new OA\Parameter(

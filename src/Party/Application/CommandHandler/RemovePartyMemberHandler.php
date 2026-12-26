@@ -59,7 +59,7 @@ final readonly class RemovePartyMemberHandler
 
         if ($command->byAdministrator) {
             $this->logger->notice('An administrator removed a user from a party.', [
-                'actor' => self::administrator($command),
+                'actor' => Actor::orConsole($command->actorUserId),
                 'party' => $turn->session->getPublicId()->toString(),
                 'user' => $command->userPublicId->toString(),
                 'member' => $turn->outcome === true,
@@ -73,7 +73,7 @@ final readonly class RemovePartyMemberHandler
         if ($command->byAdministrator) {
             $userId = $this->guestList->named($command->userPublicId);
             $member = $this->guestList->remove($timeline, $userId, BarSource::RemovedByAdministrator, $now);
-            $this->actions->record(AdministratorAction::PartyMemberRemoved, self::administrator($command), $userId, $timeline->session()->getPublicId(), ['member' => $member]);
+            $this->actions->record(AdministratorAction::PartyMemberRemoved, Actor::orConsole($command->actorUserId), $userId, $timeline->session()->getPublicId(), ['member' => $member]);
 
             return $member;
         }
@@ -89,10 +89,5 @@ final readonly class RemovePartyMemberHandler
         }
 
         return $this->guestList->remove($timeline, $userId, BarSource::RemovedByHost, $now);
-    }
-
-    private static function administrator(RemovePartyMemberCommand $command): string
-    {
-        return $command->actorUserId?->toString() ?? Actor::CLI;
     }
 }

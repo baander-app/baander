@@ -5,7 +5,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { customInstance } from '@/shared/api-client/axios-instance'
 import type { AdministratorActionResource } from '@/shared/api-client/gen/endpoints'
+import { OwnedQueryClient } from '@/shared/live/query-client'
+import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
+import type { LiveRecoveryEvent, LiveSnapshot } from '@/shared/live/recovery'
 import { render } from '../../../../../tests/test-utils'
+import { adminLiveDescriptors } from '../../live-descriptors'
 import { AdminSecurityPage } from '../AdminSecurityPage'
 import { AdministratorActionsPage } from '../AdministratorActionsPage'
 
@@ -60,14 +64,56 @@ beforeEach(() => {
   })
 })
 
+const resources: Array<() => void> = []
+
 afterEach(() => {
   cleanup()
+  resources.splice(0).reverse().forEach((release) => release())
   vi.clearAllMocks()
 })
 
-function renderPage(page = <AdministratorActionsPage />, address = '/admin/security') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+/** The app's client, whose coordinator decides when a mounted list is read again. */
+function liveClient(): QueryClient {
+  const client = new OwnedQueryClient()
+  const snapshot: LiveSnapshot = {
+    status: 'current',
+    authorityReady: true,
+    families: ['admin-security'],
+    authorizationFingerprint: 'a'.repeat(16),
+    health: { state: 'current', oldestPendingAgeMs: null },
+  }
+  let emit: (event: LiveRecoveryEvent) => void = () => undefined
+  const coordinator = new LiveQueryCoordinator(client, {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    subscribeEvents: (listener: typeof emit) => {
+      emit = listener
 
+      return () => undefined
+    },
+    completeRecovery: vi.fn(),
+    resourceReadFailed: vi.fn(),
+  }, adminLiveDescriptors)
+  client.setCoordinator(coordinator)
+  resources.push(() => client.dispose(), client.attach(), coordinator.start())
+  emit({
+    type: 'baseline',
+    authority: {
+      version: 1,
+      families: [...snapshot.families],
+      authorizationFingerprint: snapshot.authorizationFingerprint!,
+      health: snapshot.health,
+    },
+  })
+
+  return client
+}
+
+function renderPage(
+  page = <AdministratorActionsPage />,
+  address = '/admin/security',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[address]}>{page}</MemoryRouter>
@@ -163,6 +209,18 @@ describe('the administrator actions', () => {
     expect(await screen.findByText('1–25 of 26')).toBeInTheDocument()
   })
 
+  it('goes back to the last page when the one it asks for is gone', async () => {
+    rows = Array.from({ length: 26 }, () => action({}))
+    renderPage()
+    expect(await sentences()).toHaveLength(25)
+
+    rows = rows.slice(0, 25)
+    await userEvent.click(screen.getByRole('button', { name: 'Older' }))
+
+    await waitFor(async () => expect(await sentences()).toHaveLength(25))
+    expect(screen.queryByRole('button', { name: 'Older' })).not.toBeInTheDocument()
+  })
+
   it('says that nothing happened, and offers another try after a failure', async () => {
     request.mockRejectedValueOnce(new Error('The server is away.'))
     renderPage()
@@ -175,7 +233,7 @@ describe('the administrator actions', () => {
 
 describe('the tab of the security page', () => {
   it('opens for a super admin and reads the list again each time', async () => {
-    renderPage(<AdminSecurityPage />)
+    renderPage(<AdminSecurityPage />, '/admin/security', liveClient())
     expect(screen.getByText('The users')).toBeInTheDocument()
     expect(request).not.toHaveBeenCalled()
 

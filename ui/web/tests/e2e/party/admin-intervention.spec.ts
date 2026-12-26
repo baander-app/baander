@@ -13,7 +13,7 @@ import {
 const REMOVED_BY_ADMINISTRATOR = 'An administrator removed you from the party. Ask an administrator before you join again.'
 const ENDED_BY_ADMINISTRATOR = 'An administrator ended the party.'
 
-test('a super admin removes a member and ends a party, and the members are told @firefox', async ({ playwright, browserName, headless, baseURL }, testInfo) => {
+test('a super admin removes a member and ends a party, the members are told, and the record names both actions @firefox', async ({ playwright, browserName, headless, baseURL }, testInfo) => {
   test.setTimeout(300_000)
   const run = await PartyRun.start(playwright[browserName], headless, baseURL, {
     people: [{ name: 'Anna' }, { name: 'Ben' }, { name: 'Cleo' }],
@@ -53,6 +53,11 @@ test('a super admin removes a member and ends a party, and the members are told 
       await expect(member.page.getByText(ENDED_BY_ADMINISTRATOR, { exact: true }).first()).toBeVisible()
       await expect(member.page.getByText('What played', { exact: true }).first()).toBeVisible()
     }
+
+    await admin.page.goto('/admin/security?tab=actions')
+    const actions = admin.page.getByRole('list', { name: 'Administrator actions' }).getByRole('listitem')
+    await expect(actions.filter({ hasText: `ended a party that ${anna.user.name} hosted.` })).toHaveCount(1)
+    await expect(actions.filter({ hasText: `removed ${ben.user.name} from a party.` })).toHaveCount(1)
   } finally {
     await recorder?.stop()
     await run.close(testInfo)

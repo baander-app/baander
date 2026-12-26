@@ -34,6 +34,7 @@ const ActionRow = styled.li`
 `
 
 const Sentence = styled.p`
+  margin: 0;
   ${textRole('body')}
   overflow-wrap: anywhere;
 `
@@ -68,11 +69,13 @@ const ErrorBlock = styled.div`
 `
 
 const ErrorText = styled.p`
+  margin: 0;
   ${textRole('body')}
   color: var(--color-destructive);
 `
 
 const EmptyText = styled.p`
+  margin: 0;
   ${textRole('body')}
   color: var(--color-muted-foreground);
 `
@@ -90,16 +93,27 @@ const PaginationButtons = styled.div`
   gap: 0.5rem;
 `
 
-/** What administrators did in the past year, for super admins. The list is read when it opens. */
 export function AdministratorActionsPage() {
   const { t } = useTranslation()
   const language = useInterfaceLanguage()
   const [page, setPage] = useState(0)
   const actions = useGetAdminActionsList(
     { limit: PAGE_SIZE, offset: page * PAGE_SIZE },
-    { query: { staleTime: 0 } },
+    {
+      query: {
+        // The live client never rereads a kept list when the tab opens again, so none is kept.
+        gcTime: 0,
+      },
+    },
   )
   const total = actions.data?.meta.total ?? 0
+  const lastPage = Math.max(Math.ceil(total / PAGE_SIZE) - 1, 0)
+
+  // Records past the year leave the list, so the page can be gone when it is read.
+  if (actions.data !== undefined && page > lastPage) {
+    setPage(lastPage)
+  }
+
 
   return (
     <Container>

@@ -20,14 +20,17 @@ use App\Shared\Domain\Model\Uuid;
 interface AdministratorActionsInterface
 {
     /**
-     * Locks the rows of both accounts FOR SHARE, in ID order. That waits for an account deletion
-     * in progress and holds back the next one before it has locked anything else.
+     * Locks the rows of both accounts FOR NO KEY UPDATE, in ID order. That waits for an account
+     * deletion in progress and holds back the next one before it has locked anything else, and it
+     * lets the actions that affect one user take turns.
      *
      * @param string $actor the administrator's user ID, or {@see Actor::CLI}
      *
+     * @return bool whether the affected user's account exists once the locks are held
+     *
      * @throws \LogicException without an open transaction
      */
-    public function holdAccounts(string $actor, Uuid $affectedUser): void;
+    public function holdAccounts(string $actor, Uuid $affectedUser): bool;
 
     /**
      * An account that no longer exists is left out of the record.

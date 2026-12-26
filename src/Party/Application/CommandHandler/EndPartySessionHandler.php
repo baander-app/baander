@@ -51,7 +51,7 @@ final readonly class EndPartySessionHandler
 
         if ($command->isByAdministrator() && $turn->outcome === true) {
             $this->logger->notice('An administrator ended a party.', [
-                'actor' => self::administrator($command),
+                'actor' => Actor::orConsole($command->getUserId()),
                 'party' => $turn->session->getPublicId()->toString(),
             ]);
         }
@@ -69,15 +69,10 @@ final readonly class EndPartySessionHandler
         }
 
         if ($running) {
-            $this->actions->record(AdministratorAction::PartyEnded, self::administrator($command), $session->getHostUserId(), $session->getPublicId());
+            $this->actions->record(AdministratorAction::PartyEnded, Actor::orConsole($command->getUserId()), $session->getHostUserId(), $session->getPublicId());
         }
         $timeline->endByAdministrator($now);
 
         return $running;
-    }
-
-    private static function administrator(EndPartySessionCommand $command): string
-    {
-        return $command->getUserId()?->toString() ?? Actor::CLI;
     }
 }

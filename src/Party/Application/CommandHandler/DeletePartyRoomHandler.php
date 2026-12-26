@@ -44,7 +44,7 @@ final readonly class DeletePartyRoomHandler
     public function __invoke(DeletePartyRoomCommand $command): void
     {
         if ($command->byAdministrator) {
-            $this->deleteAsAdministrator($command->roomId, $command->actorUserId?->toString() ?? Actor::CLI);
+            $this->deleteAsAdministrator($command->roomId, Actor::orConsole($command->actorUserId));
 
             return;
         }

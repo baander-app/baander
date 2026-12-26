@@ -18,8 +18,9 @@ final class CollectedAdministratorActions implements AdministratorActionsInterfa
     public ?\Throwable $failure = null;
 
     #[\Override]
-    public function holdAccounts(string $actor, Uuid $affectedUser): void
+    public function holdAccounts(string $actor, Uuid $affectedUser): bool
     {
+        return true;
     }
 
     #[\Override]

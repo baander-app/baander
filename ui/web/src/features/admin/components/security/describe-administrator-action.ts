@@ -39,7 +39,6 @@ function describeClearedLimiters(t: TFunction, action: AdministratorActionResour
     : `${sentence} ${t('admin.actions.limitersFailed', { names: failed.join(', ') })}`
 }
 
-/** One sentence that says who did what to whom. */
 export function describeAdministratorAction(t: TFunction, action: AdministratorActionResource): string {
   const { details } = action
   const actor = actorName(t, action)

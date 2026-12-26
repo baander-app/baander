@@ -31,8 +31,7 @@ final class Version20261226154500 extends AbstractMigration
                 CONSTRAINT administrator_actions_pkey PRIMARY KEY (id),
                 CONSTRAINT chk_administrator_actions_action CHECK (action IN (
                     'party_ended', 'party_member_removed', 'party_room_deleted',
-                    'rate_limiters_cleared', 'user_setting_changed', 'person_changed'
-                )),
+                    'rate_limiters_cleared', 'user_setting_changed', 'person_changed')),
                 CONSTRAINT chk_administrator_actions_console_has_no_account CHECK (NOT by_console OR actor_user_id IS NULL),
                 CONSTRAINT chk_administrator_actions_details_object CHECK (jsonb_typeof(details) = 'object'),
                 CONSTRAINT fk_administrator_actions_actor_user_id FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL,

@@ -30,13 +30,15 @@ final readonly class AdministratorActionStore implements AdministratorActionsInt
     }
 
     #[\Override]
-    public function holdAccounts(string $actor, Uuid $affectedUser): void
+    public function holdAccounts(string $actor, Uuid $affectedUser): bool
     {
         $this->requireTransaction();
-        $this->connection->executeQuery(
-            'SELECT id FROM users WHERE id IN (CAST(:actor AS uuid), CAST(:affected AS uuid)) ORDER BY id FOR SHARE',
+        $held = $this->connection->fetchFirstColumn(
+            'SELECT id FROM users WHERE id IN (CAST(:actor AS uuid), CAST(:affected AS uuid)) ORDER BY id FOR NO KEY UPDATE',
             ['actor' => self::administrator($actor), 'affected' => $affectedUser->toString()],
-        )->free();
+        );
+
+        return in_array($affectedUser->toString(), $held, true);
     }
 
     #[\Override]
@@ -121,7 +123,6 @@ final readonly class AdministratorActionStore implements AdministratorActionsInt
         );
     }
 
-    /** The administrator's user ID, or null for the console. */
     private static function administrator(string $actor): ?string
     {
         return $actor === Actor::CLI ? null : Uuid::fromString($actor)->toString();

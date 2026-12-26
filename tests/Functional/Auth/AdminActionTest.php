@@ -10,15 +10,17 @@ use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\AdministratorActionsInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Functional\ReadsAdministratorActions;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
-/** Super admins read the recorded actions at the API, and `app:admin-action:list` prints the same. */
 final class AdminActionTest extends TestCase
 {
+    use ReadsAdministratorActions;
+
     private const string PATH = '/api/admin/actions';
 
     public function testASuperAdminReadsTheActionsNewestFirstAndTheConsolePrintsTheSame(): void
@@ -90,6 +92,19 @@ final class AdminActionTest extends TestCase
         self::assertStringNotContainsString("\033]", $table->getDisplay(), 'An OSC sequence reached the terminal.');
         self::assertStringContainsString('console', $table->getDisplay());
         self::assertStringContainsString('deleted account', $table->getDisplay());
+    }
+
+    public function testAChangedPersonOfTheCatalogIsRecordedAsTheConsoles(): void
+    {
+        self::assertNotNull(static::$kernel);
+        $person = new CommandTester(new Application(static::$kernel)->find('app:person:manage'));
+        self::assertSame(Command::SUCCESS, $person->execute(['action' => 'create', '--fields' => '{"name":"Alex Fields"}']), $person->getDisplay());
+
+        $publicId = json_decode($person->getDisplay(), true, flags: JSON_THROW_ON_ERROR)['publicId'];
+        self::assertSame(
+            [['action' => 'person_changed', 'actor' => 'console', 'affected' => null, 'subject' => $publicId, 'details' => ['operation' => 'create']]],
+            $this->administratorActions(),
+        );
     }
 
     public function testAnEmptyListSaysSo(): void

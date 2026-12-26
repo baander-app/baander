@@ -71,9 +71,7 @@ final readonly class AdminUserSettings
      */
     public function set(string $actorId, string $user, string $key, mixed $value): UserSettingView
     {
-        $userId = $this->userId($user);
-
-        return $this->change('An administrator changed a user setting.', $actorId, $userId, $key, fn () => $this->settings->set($userId, $key, $value));
+        return $this->change('An administrator changed a user setting.', $actorId, $user, $key, fn (string $userId) => $this->settings->set($userId, $key, $value));
     }
 
     /**
@@ -85,9 +83,7 @@ final readonly class AdminUserSettings
      */
     public function reset(string $actorId, string $user, string $key): UserSettingView
     {
-        $userId = $this->userId($user);
-
-        return $this->change('An administrator reset a user setting.', $actorId, $userId, $key, fn () => $this->settings->reset($userId, $key));
+        return $this->change('An administrator reset a user setting.', $actorId, $user, $key, fn (string $userId) => $this->settings->reset($userId, $key));
     }
 
     /**
@@ -99,19 +95,21 @@ final readonly class AdminUserSettings
     }
 
     /**
-     * Logs and records the stored values; null means the user had or has no choice.
-     *
-     * @param Closure(): void $write
+     * @param string                $user  the user's email address or public ID
+     * @param Closure(string): void $write takes the user's ID
      */
-    private function change(string $message, string $actorId, string $userId, string $key, Closure $write): UserSettingView
+    private function change(string $message, string $actorId, string $user, string $key, Closure $write): UserSettingView
     {
-        [$before, $after] = $this->transaction->run(function () use ($actorId, $userId, $key, $write): array {
+        $userId = $this->userId($user);
+        [$before, $after] = $this->transaction->run(function () use ($actorId, $user, $userId, $key, $write): array {
             $member = Uuid::fromString($userId);
             // Before the setting's row and the member's downloads, which the deletion of their account
             // reaches after it has locked the account.
-            $this->actions->holdAccounts($actorId, $member);
+            if (!$this->actions->holdAccounts($actorId, $member)) {
+                throw UserNotFoundException::forIdentifier($user);
+            }
             $before = $this->settings->setting($userId, $key);
-            $write();
+            $write($userId);
             $after = $this->settings->setting($userId, $key);
             $this->actions->record(AdministratorAction::UserSettingChanged, $actorId, $member, details: [
                 'key' => $after->key,
