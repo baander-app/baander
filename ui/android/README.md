@@ -12,7 +12,7 @@ draws, navigates and supplies what Android offers.
 | Module | Scope |
 |---|---|
 | `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; platform services and screens |
-| `design` | theme, icons and controls in Bånder's design language; empty so far |
+| `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | the player, the playback service and what the device can decode; empty so far |
 
 The Kotlin layer of the client core belongs beside the core, in `packages/baander-client-core/kotlin`.
@@ -73,12 +73,41 @@ then fails on the next machine. Gradle adds the new checksums and keeps the old 
 nothing uses any more. The file was written on Linux; a build on macOS or Windows needs the checksum of its own
 `aapt2`.
 
+## Design
+
+`design` holds every control of the app on Compose foundation. [`ui/DESIGN.md`](../DESIGN.md#phone-tablet-and-tv-apps)
+has the rules for phones, tablets and TVs. `BaanderTheme` goes around the content of each window and gives it the
+colors, the text sizes and the form of the device.
+
+What the project has already comes from there and has no second copy here:
+
+- **Colors, text sizes and measures** are in `ui/design-tokens/build/android/Theme.kt`, which the module compiles from
+  that folder. Run `node build.mjs` in `ui/design-tokens` after a change of the tokens.
+- **Fonts** are the variable `Geist.woff2` and `GeistMono.woff2` of `ui/qt/fonts`. Android loads no WOFF2, so the build
+  turns them into TrueType with `buildSrc/src/main/java/app/baander/fonts/Woff2.java`. Other scripts use the fonts of
+  the device.
+- **Icons** are Lucide's. `node ui/android/scripts/generate-lucide-icons.mjs` writes `Lucide.kt` from the web client's
+  installed `lucide-react`. The script lists the icons in use.
+
+### Screenshots
+
+The tests of `design` run on the host. Robolectric draws the controls with Android's own graphics code, and Roborazzi
+compares them with the pictures in `design/src/test/screenshots`: each group of controls in dark and light, at 100 and
+200 percent text, without and with focus. `check` fails when a picture differs, and `design/build/outputs/roborazzi`
+then holds the old and the new one side by side.
+
+After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
+
+```sh
+./gradlew :design:recordRoborazziDebug
+```
+
 ## No Material
 
 Every control is Bånder's own, so the app contains no Material components. The build fails when a compile or runtime
-classpath holds `androidx.compose.material*` or `androidx.tv:tv-material`, also when another library brings them
-along, and names the library and the module. The rule includes `androidx.compose.material3.adaptive`, which this app
-does not use.
+classpath holds `androidx.compose.material*`, `androidx.tv:tv-material` or `com.google.android.material`, also when
+another library brings them along, and names the library and the module. The rule includes
+`androidx.compose.material3.adaptive`, which this app does not use.
 
 ## CI
 

@@ -1,0 +1,286 @@
+package app.baander.design
+
+import android.view.inspector.WindowInspector
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.Interaction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** The controls of one group, for one screenshot in each look and at each text size. */
+enum class Sample(val form: Form, val content: @Composable () -> Unit) {
+    Type(Form.Phone, { TypeSample() }),
+    TypeOnATablet(Form.Tablet, { TypeSample() }),
+    Buttons(Form.Phone, { WithoutAndWithFocus { ButtonSample() } }),
+    Fields(Form.Phone, { WithoutAndWithFocus { FieldSample() } }),
+    Navigation(Form.Phone, { WithoutAndWithFocus { NavigationSample() } }),
+    Choices(Form.Phone, { WithoutAndWithFocus { ChoiceSample() } }),
+    Rows(Form.Phone, { WithoutAndWithFocus { RowSample() } }),
+    Cards(Form.Phone, { WithoutAndWithFocus { CardSample() } }),
+    Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
+    Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
+    Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
+    PressedAndHovered(Form.Phone, { PressedAndHoveredSample() }),
+    OnATv(Form.Tv, { WithoutAndWithFocus { TvSample() } }),
+}
+
+/** Gives the topmost window the focus, as Android does. Robolectric forgets it when the screen or the text size changes. */
+fun ComposeTestRule.focusTopWindow() = runOnIdle {
+    val windows = WindowInspector.getGlobalWindowViews()
+    for (window in windows) {
+        val hasFocus = ClassParameter.from(Boolean::class.javaPrimitiveType, window == windows.last())
+        ReflectionHelpers.callInstanceMethod<Unit>(window.viewTreeObserver, "dispatchOnWindowFocusChange", hasFocus)
+    }
+}
+
+/** Shows controls in one state without a finger, a key or a pointer. */
+private class Held(interaction: Interaction) : MutableInteractionSource {
+    override val interactions: Flow<Interaction> = flowOf(interaction)
+    override suspend fun emit(interaction: Interaction) = Unit
+    override fun tryEmit(interaction: Interaction) = true
+}
+
+@Composable
+fun WhileHeld(interaction: Interaction, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalInteractions provides { Held(interaction) }, content = content)
+}
+
+/** A control that is not available never has the focus. */
+@Composable
+private fun NotFocused(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalInteractions provides ::MutableInteractionSource, content = content)
+}
+
+@Composable
+private fun WithoutAndWithFocus(content: @Composable () -> Unit) {
+    Row(Modifier.padding(8.dp), Arrangement.spacedBy(24.dp)) {
+        Box(Modifier.width(380.dp)) { content() }
+        WhileHeld(FocusInteraction.Focus()) { Box(Modifier.width(380.dp)) { content() } }
+    }
+}
+
+@Composable
+private fun Stack(content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
+}
+
+/** A sun over the sea in place of artwork. */
+@Composable
+fun Cover(sky: Color = Color(0xFF1F2A4D)) {
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(sky)
+        drawCircle(Color(0xFFF57C3A), size.minDimension * 0.28f, center)
+        drawRect(Color(0xFF4A3B74), Offset(0f, size.height * 0.6f), Size(size.width, size.height * 0.4f))
+    }
+}
+
+@Composable
+private fun TypeSample() {
+    Column(Modifier.width(560.dp).padding(8.dp), Arrangement.spacedBy(8.dp)) {
+        for (role in TextRole.entries) Text("${role.name}: Bånder 0123", role)
+        for (weight in listOf(400, 500, 600, 700)) Text("Weight $weight", TextRole.Body, weight = weight)
+        Text("Low Tide Radio by Northbound Static, a title that has no room on one line", TextRole.Body, Modifier.width(320.dp), cut = true)
+        Text("Жёлтый Đường Łódź Ærø", TextRole.Body)
+        Text("ภูเขาที่นี่ and 夜の海 share a line", TextRole.Title)
+        Text("မြန်မာ ၁၂၃", TextRole.Body)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (icon in Lucide.entries.take(14)) Icon(icon)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (icon in Lucide.entries.drop(14)) Icon(icon)
+        }
+    }
+}
+
+@Composable
+private fun ButtonSample() = Stack {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button("Play", {}, kind = ButtonKind.Primary, icon = Lucide.Play)
+        Button("Shuffle", {})
+        Button("Sign out", {}, kind = ButtonKind.Destructive)
+        NotFocused { Button("Not available", {}, enabled = false) }
+        Button("Another server", {}, kind = ButtonKind.Link)
+    }
+    Button("Type an address instead of choosing a server that was found", {}, Modifier.fillMaxWidth(), role = TextRole.Body)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconButton(Lucide.Shuffle, "Shuffle", {}, on = false)
+        IconButton(Lucide.Shuffle, "Shuffle", {}, on = true)
+        IconButton(Lucide.Star, "Favorite", {}, on = true, solid = true)
+        IconButton(Lucide.Monitor, "Play on another device", {})
+        NotFocused { IconButton(Lucide.SkipForward, "Next", {}, enabled = false) }
+        PlayButton(playing = true, {})
+        PlayButton(playing = false, {}, large = false)
+    }
+}
+
+@Composable
+private fun FieldSample() = Stack {
+    Field(rememberTextFieldState(), "Search", showLabel = false, placeholder = "Search your library", icon = Lucide.Search)
+    Field(rememberTextFieldState("harb"), "Search", showLabel = false, icon = Lucide.Search)
+    Field(rememberTextFieldState("martin@baander.app"), "Email")
+    PasswordField(rememberTextFieldState("correct horse"), "Password")
+    Field(rememberTextFieldState("482 1"), "Code", error = "That code was not accepted. Wait for the next code and try again.")
+}
+
+@Composable
+private fun NavigationSample() = Stack {
+    Tabs(listOf("Home", "Albums", "Artists", "Songs", "Playlists", "Genres"), 1, {})
+    BottomWords(listOf("Music", "Movies", "TV", "Radio", "Search"), 0, {})
+    Column(Modifier.width(208.dp)) {
+        SidebarEntry("Search", {}, icon = Lucide.Search)
+        SidebarEntry("Music", {}, level = SidebarLevel.OpenKind)
+        SidebarEntry("Home", {}, level = SidebarLevel.Section, isCurrent = true)
+        SidebarEntry("Albums", {}, level = SidebarLevel.Section)
+        SidebarEntry("Movies", {})
+    }
+}
+
+@Composable
+private fun ChoiceSample() = Stack {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Switch(false, {}, "Off")
+        Switch(true, {}, "On")
+    }
+    Column {
+        SwitchRow("Limit on mobile data", true, {}, subtitle = "720p for video, 160 kbps for music")
+        SettingRow("Equalizer", {}, subtitle = "On, profile Living room")
+        SettingRow("Study", {}, subtitle = "http://192.168.1.20:8080", icon = Lucide.Server)
+        SettingRow("Sign out", {}, opens = false)
+    }
+    Column {
+        RadioRow("English subtitles", true, {})
+        RadioRow("Danish subtitles", false, {})
+        CheckRow("Living room TV", true, {}, subtitle = "Android TV")
+        CheckRow("Study", false, {}, subtitle = "Desktop app")
+    }
+}
+
+@Composable
+private fun RowSample() = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    ListRow("Late Bloom", {}, subtitle = "Juno Vale", time = "3:25") { Cover() }
+    ListRow("Glass Harbour", {}, subtitle = "Mira Solberg", time = "4:03", isPlaying = true) { Cover() }
+    ListRow("Keeper of the Small Light and Other Lights", {}, subtitle = "Mira Solberg", time = "4:22", isSelected = true) { Cover() }
+    ListRow("Mooring Lines", {}, number = "6", time = "4:27")
+    ListRow("Salt on the Windowpane", {}, number = "7", time = "3:40", isPlaying = true)
+    ListRow("The Lamp Keeper", {}, subtitle = "2019", shape = ArtworkShape.Poster) { Cover() }
+    ListRow("5. The Long Mole", {}, subtitle = "50 min", shape = ArtworkShape.Wide) { Cover() }
+}
+
+@Composable
+private fun CardSample() = Stack {
+    Shelf("Recently played", onOpen = {}) {
+        item { Card("Low Tide Radio", {}, Modifier.width(ArtworkShape.Square.shelfWidth), "Northbound Static") { Cover() } }
+        item { Card("Glass Harbour", {}, Modifier.width(ArtworkShape.Square.shelfWidth), "Mira Solberg") { Cover(Color(0xFF1F8A9B)) } }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Card("The Lamp Keeper", {}, Modifier.width(ArtworkShape.Poster.shelfWidth), "2019", ArtworkShape.Poster) { Cover() }
+        Card("Slack Water", {}, Modifier.width(ArtworkShape.Wide.shelfWidth), "1 h 5 min left", ArtworkShape.Wide, 0.4f) { Cover() }
+    }
+}
+
+@Composable
+private fun PlayerSample() = Stack {
+    Well(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
+            Text("Glass Harbour", TextRole.Subtitle)
+            Text("Mira Solberg", TextRole.BodySm, color = BaanderTheme.colors.wellSecondaryText)
+            SeekBar(61.seconds, 243.seconds, {})
+        }
+    }
+    // A second surface that asks for the well while the first one is still there.
+    BaanderTheme(mood = Mood.Dark) {
+        Well(Modifier.fillMaxWidth()) { SeekBar(64.minutes, 112.minutes, {}, Modifier.padding(horizontal = 14.dp)) }
+    }
+}
+
+@Composable
+private fun MenuSample() {
+    MenuSurface(
+        listOf(
+            MenuItem("Play next", Lucide.Play) {},
+            MenuItem("Add to queue", Lucide.Plus) {},
+            MenuItem("Add to playlist…") {},
+            MenuItem("Remove from this playlist", isDestructive = true) {},
+            MenuItem("Go to artist") {},
+        ),
+        Modifier.padding(28.dp),
+    ) {}
+}
+
+@Composable
+private fun MessageSample() = Stack {
+    Notice("Music plays as the original over mobile data. Your server does not convert music.", action = "OK")
+    Notice("The server cannot be reached.", isError = true, action = "Try again")
+    Skeleton()
+    EmptyState("You have no favorites yet.", action = "Browse albums")
+    ErrorState("The server cannot be reached.", "Try again", {}, Modifier.fillMaxWidth(), "Another server")
+}
+
+@Composable
+private fun PressedAndHoveredSample() {
+    Row(Modifier.padding(8.dp), Arrangement.spacedBy(24.dp)) {
+        for (interaction in listOf(PressInteraction.Press(Offset.Zero), HoverInteraction.Enter())) {
+            WhileHeld(interaction) {
+                Column(Modifier.width(380.dp), Arrangement.spacedBy(12.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (kind in ButtonKind.entries) Button(kind.name, {}, kind = kind)
+                        IconButton(Lucide.Shuffle, "Shuffle", {}, on = false)
+                        IconButton(Lucide.Shuffle, "Shuffle", {}, on = true)
+                        PlayButton(playing = true, {})
+                    }
+                    Tabs(listOf("Home", "Albums"), 0, {})
+                    SidebarEntry("Movies", {})
+                    ListRow("Late Bloom", {}, subtitle = "Juno Vale", time = "3:25")
+                    ListRow("Glass Harbour", {}, subtitle = "Mira Solberg", time = "4:03", isPlaying = true)
+                    RadioRow("English subtitles", true, {})
+                    Card("Low Tide Radio", {}, Modifier.width(148.dp), "Northbound Static") { Cover() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvSample() = Stack {
+    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        TvRail(listOf("Music", "Movies", "TV"), 0, {})
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button("Resume", {}, kind = ButtonKind.Primary, icon = Lucide.Play)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconButton(Lucide.SkipBack, "Previous", {})
+                IconButton(Lucide.Shuffle, "Shuffle", {}, on = true)
+            }
+        }
+    }
+    Field(rememberTextFieldState("harb"), "Search", showLabel = false, icon = Lucide.Search)
+    Row(Modifier.padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.Top) {
+        TvTile("Glass Harbour", {}, subtitle = "Mira Solberg") { Cover(Color(0xFF1F8A9B)) }
+        TvTile("Harbour Watch", {}, subtitle = "Episode 4: Slack Water", shape = ArtworkShape.Wide) { Cover() }
+    }
+}

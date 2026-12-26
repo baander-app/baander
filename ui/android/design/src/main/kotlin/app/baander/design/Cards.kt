@@ -1,0 +1,210 @@
+package app.baander.design
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.snapFlingBehavior
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.animation.rememberSplineBasedDecay
+
+/** An album, a film or another item with its artwork. [progress] shows how much of it was seen, from 0 to 1. */
+@Composable
+fun Card(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    shape: ArtworkShape = ArtworkShape.Square,
+    progress: Float? = null,
+    menu: (() -> List<MenuItem>)? = null,
+    artwork: @Composable BoxScope.() -> Unit,
+) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    val itemMenu = rememberItemMenu(menu)
+    val sides = if (shape == ArtworkShape.Poster) 10.dp else 12.dp
+    Column(
+        modifier
+            .item(interactions, onClick, itemMenu)
+            // The artwork is what a pointer is after, so the card does not change under it.
+            .states(interactions, Look.of(colors, rest = colors.card).copy(hover = colors.card), Radius.Lg)
+            .clip(RoundedCornerShape(Radius.Lg)),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).background(colors.muted), content = artwork)
+        if (progress != null) {
+            Box(Modifier.fillMaxWidth().height(3.dp).background(colors.secondary)) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(colors.primary))
+            }
+        }
+        Column(Modifier.padding(start = sides, top = 8.dp, end = sides, bottom = sides)) {
+            Text(title, TextRole.BodySm, color = colors.cardForeground, weight = 500, cut = true)
+            if (subtitle != null) {
+                val quiet = if (interactions.isFilled()) colors.stateMutedForeground else colors.mutedForeground
+                Text(subtitle, TextRole.Caption, color = quiet, cut = true)
+            }
+            itemMenu?.Show()
+        }
+    }
+}
+
+/** How wide a card of this shape is in a [Shelf]. */
+val ArtworkShape.shelfWidth: Dp
+    @Composable get() = when (BaanderTheme.form) {
+        Form.Phone -> when (this) {
+            ArtworkShape.Square -> 148.dp
+            ArtworkShape.Poster -> 116.dp
+            ArtworkShape.Wide -> 248.dp
+        }
+        Form.Tablet -> when (this) {
+            ArtworkShape.Square -> 168.dp
+            ArtworkShape.Poster -> 132.dp
+            ArtworkShape.Wide -> 272.dp
+        }
+        // Covers and stills in one row of a TV have the same height.
+        Form.Tv -> if (this == ArtworkShape.Wide) Tv.TileWidth * ratio else Tv.TileWidth
+    }
+
+/** A row of items that scrolls sideways under its title. With [onOpen] the title leads to all of them. */
+@Composable
+fun Shelf(
+    title: String,
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+    state: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    val isTv = BaanderTheme.form == Form.Tv
+    Column(modifier) {
+        SectionTitle(title, Modifier.padding(horizontal = BaanderTheme.pageMargin), onOpen)
+        LazyRow(
+            state = state,
+            // A focused tile grows and has its ring outside.
+            contentPadding = PaddingValues(horizontal = BaanderTheme.pageMargin, vertical = if (isTv) 12.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            flingBehavior = rememberShelfFling(state),
+            content = content,
+        )
+    }
+}
+
+/** Comes to rest with an item at the margin. */
+@Composable
+private fun rememberShelfFling(state: LazyListState): FlingBehavior {
+    val decay = rememberSplineBasedDecay<Float>()
+    return remember(state, decay) { snapFlingBehavior(SnapLayoutInfoProvider(state, SnapPosition.Start), decay, easeOut()) }
+}
+
+/** The title of a part of a page, 48 dp high. It leads to a page of its own with [onOpen]. */
+@Composable
+fun SectionTitle(title: String, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    val press = if (onOpen == null) {
+        Modifier
+    } else {
+        Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onOpen).states(interactions, Look.of(colors))
+    }
+    Row(
+        modifier.defaultMinSize(minHeight = TouchSize).then(press),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, TextRole.Title, heading = true)
+        if (onOpen != null) Icon(Lucide.ChevronRight, size = 18.dp, color = colors.mutedForeground)
+    }
+}
+
+/** A page of cards, as many in a row as fit at their least width. */
+@Composable
+fun CardGrid(
+    shape: ArtworkShape,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
+    content: LazyGridScope.() -> Unit,
+) {
+    val leastWidth = when (shape) {
+        ArtworkShape.Square -> 156.dp
+        ArtworkShape.Poster -> if (BaanderTheme.form == Form.Phone) 108.dp else 132.dp
+        ArtworkShape.Wide -> 248.dp
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(leastWidth),
+        modifier,
+        state,
+        contentPadding = PaddingValues(start = BaanderTheme.pageMargin, top = 8.dp, end = BaanderTheme.pageMargin, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        content = content,
+    )
+}
+
+/** An item on a TV. The focused one grows and has the ring right around its artwork and text. */
+@Composable
+fun TvTile(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    shape: ArtworkShape = ArtworkShape.Square,
+    menu: (() -> List<MenuItem>)? = null,
+    artwork: @Composable BoxScope.() -> Unit,
+) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    val itemMenu = rememberItemMenu(menu)
+    val isFocused by interactions.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (isFocused) Tv.FocusScale else 1f, easeOut(), label = "tile")
+    Column(
+        modifier
+            .width(shape.shelfWidth)
+            .item(interactions, onClick, itemMenu)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .states(interactions, Look.of(colors), Radius.Lg, ringOffset = 0.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(shape.ratio).clip(RoundedCornerShape(Radius.Lg)).background(colors.muted),
+            content = artwork,
+        )
+        Text(title, TextRole.BodySm, Modifier.padding(top = 7.dp), weight = 500, cut = true)
+        if (subtitle != null) Text(subtitle, TextRole.Caption, color = colors.mutedForeground, cut = true)
+        itemMenu?.Show()
+    }
+}

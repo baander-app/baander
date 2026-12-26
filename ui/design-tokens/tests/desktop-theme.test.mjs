@@ -108,7 +108,7 @@ test('focus and layout metrics fit a resizable desktop window', () => {
 test('stale checking covers DesktopTheme.qml too and never writes', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {
-    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
+    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs', 'kotlin.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
     const before = readFileSync(join(directory, 'build/qml/DesktopTheme.qml'), 'utf8');
     const path = join(directory, 'tokens/base/spacing.json');
     const spacing = JSON.parse(readFileSync(path, 'utf8'));

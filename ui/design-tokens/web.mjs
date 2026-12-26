@@ -11,7 +11,7 @@ export function contrast(first, second) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
-function mix(first, second, amount) {
+export function mix(first, second, amount) {
   const channels = color => color.match(/[a-f\d]{2}/gi).map(value => parseInt(value, 16));
   const end = channels(second);
   return '#' + channels(first).map((value, i) =>

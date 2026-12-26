@@ -25,7 +25,7 @@ This guide assigns one icon to each concept in the Baander frontend and, more im
 3. **Overlay menus:** use icons for destructive, primary, or disambiguating actions.
 4. **Static menus:** prefer text labels. Add icons only where space is genuinely scarce.
 5. **Look up the concept in Assigned icons below** before importing a new Lucide icon; it may already have one.
-6. **Import from `lucide-react` directly.** No wrapper components.
+6. **Import from `lucide-react` directly.** No wrapper components. The Android app draws the same icons from the names listed in `ui/android/scripts/generate-lucide-icons.mjs`.
 
 ---
 
@@ -66,6 +66,9 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Skip next | `SkipForward` |
 | Skip previous | `SkipBack` |
 | Shuffle | `Shuffle` |
+| Repeat | `Repeat` |
+| Back 10 seconds | `RotateCcw` |
+| Forward 10 seconds | `RotateCw` |
 | Stop (radio) | `Square` |
 | Volume (on) | `Volume2` |
 | Volume (muted) | `VolumeX` |
@@ -122,6 +125,12 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Info | `Info` | Context panel tab |
 | Playlist/queue | `ListMusic` | Context panel tab |
 | Lyrics | `FileText` | Context panel tab |
+| Sound and subtitles | `Captions` | Video player of the Android app |
+| Quality | `Settings` | Video player of the Android app |
+| From the full screen to the page | `Smartphone` | Video player of the Android app |
+| Show password | `Eye` | Password field of the Android app |
+| Server | `Server` | List of servers in the Android app |
+| No connection | `WifiOff` | Notices of the Android app |
 | Fullscreen | `Maximize2` | Lyrics overlay |
 | Exit fullscreen | `Minimize` | Lyrics overlay |
 | Missing image | `ImageOff` | Fallback |
@@ -156,3 +165,4 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 3. For an overlay menu, an icon fits, within the limit of 3 per menu.
 4. For a static menu, strongly prefer text only: do not add an icon.
 5. For a concept that is truly new, add it to the right table above, and to `icons.ts` if the sidebar uses it.
+6. For the Android app, add the Lucide name to `ui/android/scripts/generate-lucide-icons.mjs` and run the script.

@@ -1,0 +1,11 @@
+{
+  "fade": 0.85,
+  "lift": 0.01,
+  "secondaryText": 0.85,
+  "edgeOffset": 1,
+  "edgeBlur": 2,
+  "lipOffset": 1,
+  "handoff": 120,
+  "dark": { "depth": 0.2, "edge": 0.75, "lip": 0.08 },
+  "light": { "depth": 0.04, "edge": 0.16, "lip": 0.8 }
+}

@@ -1,0 +1,252 @@
+package app.baander.design
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+
+/** The form of an item's artwork: a cover, a poster or a still. */
+enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize) {
+    Square(1f, DpSize(44.dp, 44.dp)),
+    Poster(2f / 3f, DpSize(36.dp, 54.dp)),
+    Wide(16f / 9f, DpSize(96.dp, 54.dp)),
+}
+
+/**
+ * A song, an episode or another item in a list. [number] is its place on an album and [time] its length. Holding the
+ * row, or the Menu key, opens [menu].
+ */
+@Composable
+fun ListRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    number: String? = null,
+    time: String? = null,
+    isPlaying: Boolean = false,
+    isSelected: Boolean = false,
+    menu: (() -> List<MenuItem>)? = null,
+    shape: ArtworkShape = ArtworkShape.Square,
+    artwork: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    val isFilled = interactions.isFilled(isSelected)
+    val quiet = if (isFilled) colors.stateMutedForeground else colors.mutedForeground
+    val accent = if (isFilled) colors.stateAccentText else colors.accentText
+    val playing = stringResource(R.string.design_playing)
+    val itemMenu = rememberItemMenu(menu)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .item(interactions, onClick, itemMenu)
+            .semantics { if (isPlaying) stateDescription = playing }
+            .states(interactions, Look.of(colors, isSelected = isSelected))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            number == null -> Unit
+            isPlaying -> PlayingBars(accent, Modifier.width(24.dp))
+            else -> Text(number, TextRole.MonoSm, Modifier.widthIn(min = 24.dp), quiet, align = TextAlign.End)
+        }
+        if (artwork != null) {
+            Box(Modifier.size(shape.rowSize).clip(RoundedCornerShape(Radius.Sm)).background(colors.muted), content = artwork)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = true)
+            if (subtitle != null) Text(subtitle, TextRole.BodySm, color = quiet, cut = true)
+            itemMenu?.Show()
+        }
+        if (time != null) Text(time, TextRole.MonoSm, color = quiet)
+    }
+}
+
+/** Marks the song that plays where its number would stand. */
+@Composable
+private fun PlayingBars(color: Color, modifier: Modifier) {
+    Row(modifier.height(14.dp), Arrangement.spacedBy(2.dp, Alignment.End), Alignment.Bottom) {
+        for (height in listOf(0.4f, 1f, 0.65f)) Box(Modifier.width(3.dp).fillMaxHeight(height).background(color))
+    }
+}
+
+/** A line of the settings that leads to a page, or does something at once when [opens] is false. */
+@Composable
+fun SettingRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: Lucide? = null,
+    opens: Boolean = true,
+) {
+    val interactions = rememberInteractions()
+    val press = Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+    SettingFrame(title, subtitle, icon, interactions, modifier, press) {
+        if (opens) Icon(Lucide.ChevronRight)
+    }
+}
+
+/** A setting that is on or off. The whole row switches it. */
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
+    val interactions = rememberInteractions()
+    val press = Modifier.toggleable(checked, interactions, indication = null, role = Role.Switch, onValueChange = onCheckedChange)
+    SettingFrame(title, subtitle, icon = null, interactions, modifier, press) { SwitchMark(checked) }
+}
+
+@Composable
+private fun SettingFrame(
+    title: String,
+    subtitle: String?,
+    icon: Lucide?,
+    interactions: InteractionSource,
+    modifier: Modifier,
+    press: Modifier,
+    end: @Composable RowScope.() -> Unit,
+) {
+    val colors = BaanderTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 60.dp)
+            .then(press)
+            .states(interactions, Look.of(colors))
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, TextRole.Body)
+            if (subtitle != null) {
+                Text(subtitle, TextRole.BodySm, color = if (interactions.isFilled()) colors.stateMutedForeground else colors.mutedForeground)
+            }
+        }
+        end()
+    }
+}
+
+/** A switch without a text beside it, so [label] is its name for a screen reader. */
+@Composable
+fun Switch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
+    val interactions = rememberInteractions()
+    Box(
+        modifier
+            .toggleable(checked, interactions, indication = null, role = Role.Switch, onValueChange = onCheckedChange)
+            .semantics { contentDescription = label },
+    ) {
+        SwitchMark(checked, Modifier.states(interactions, Look.of(BaanderTheme.colors), radius = 16.dp))
+    }
+}
+
+@Composable
+private fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
+    val colors = BaanderTheme.colors
+    val moved by animateFloatAsState(if (checked) 1f else 0f, easeOut(), label = "switch")
+    Box(
+        modifier.size(52.dp, 32.dp).drawBehind {
+            val line = 1.dp.toPx()
+            drawRoundRect(if (checked) colors.primary else colors.secondary, cornerRadius = CornerRadius(size.height / 2))
+            inset(line / 2) {
+                val edge = if (checked) colors.primary else colors.inputBoundary
+                drawRoundRect(edge, cornerRadius = CornerRadius(size.height / 2), style = Stroke(line))
+            }
+            val radius = 11.dp.toPx()
+            drawCircle(
+                if (checked) colors.primaryForeground else colors.mutedForeground,
+                radius,
+                Offset(5.dp.toPx() + radius + moved * 20.dp.toPx(), center.y),
+            )
+        },
+    )
+}
+
+/** One of several options, of which one is chosen. */
+@Composable
+fun RadioRow(label: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+    val interactions = rememberInteractions()
+    val press = Modifier.selectable(isChosen, interactions, indication = null, role = Role.RadioButton, onClick = onChoose)
+    OptionFrame(label, subtitle, isChosen, interactions, modifier.then(press))
+}
+
+/** One of several options, of which any number is chosen. */
+@Composable
+fun CheckRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
+    val interactions = rememberInteractions()
+    val press = Modifier.toggleable(checked, interactions, indication = null, role = Role.Checkbox, onValueChange = onCheckedChange)
+    OptionFrame(label, subtitle, checked, interactions, modifier.then(press))
+}
+
+@Composable
+private fun OptionFrame(label: String, subtitle: String?, isChosen: Boolean, interactions: MutableInteractionSource, modifier: Modifier) {
+    val colors = BaanderTheme.colors
+    val quiet = if (interactions.isFilled(isChosen)) colors.stateMutedForeground else colors.mutedForeground
+    Row(
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = if (subtitle == null) TouchSize else 60.dp)
+            .states(interactions, Look.of(colors, isSelected = isChosen))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, TextRole.Body)
+            if (subtitle != null) Text(subtitle, TextRole.BodySm, color = quiet)
+        }
+        if (isChosen) Icon(Lucide.Check)
+    }
+}

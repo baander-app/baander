@@ -82,6 +82,14 @@ notices belonging to bundled or installed dependencies.
   Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP, Noto Sans KR and Noto Sans
   Mono under the SIL Open Font License 1.1. Their copyright notices and the license
   text are in [Noto-OFL.txt](public/licenses/Noto-OFL.txt).
+- The Android app bundles Geist and Geist Mono under the SIL Open Font License 1.1, which
+  its build converts from WOFF2 to TrueType without changing an outline, and icons of
+  Lucide under the ISC License, some of them MIT-licensed icons of Feather. The app
+  carries both texts, [Geist-OFL.txt](ui/android/design/src/main/assets/licenses/Geist-OFL.txt)
+  and [Lucide-LICENSE.txt](ui/android/design/src/main/assets/licenses/Lucide-LICENSE.txt).
+  It contains AndroidX with Jetpack Compose, the Kotlin standard library and Kotlin's
+  coroutines, all Apache-2.0. The build alone uses Google's Brotli decoder 0.1.2 (MIT), and
+  its tests use Robolectric (MIT) and Roborazzi (Apache-2.0).
 
 The [application inventory procedure](docs-book/part-2-developer-guide/contributing/packaged-inventory.md)
 collects installed Debian and Composer packages, native build evidence, copied

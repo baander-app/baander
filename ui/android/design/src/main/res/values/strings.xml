@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What a screen reader offers for pressing and holding an item. -->
+    <string name="design_open_menu">Open menu</string>
+    <string name="design_pause">Pause</string>
+    <string name="design_play">Play</string>
+    <!-- The state of a song's row in a list. -->
+    <string name="design_playing">Playing</string>
+    <!-- Where a song or film is, such as "1:01 of 4:03". -->
+    <string name="design_position_of">%1$s of %2$s</string>
+    <string name="design_position">Position</string>
+    <string name="design_show_password">Show password</string>
+</resources>

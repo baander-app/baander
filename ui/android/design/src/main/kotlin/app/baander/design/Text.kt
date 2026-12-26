@@ -1,0 +1,129 @@
+package app.baander.design
+
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+/** The variable font [resource] with the four weights of the type roles. Android falls back to its own fonts for other scripts. */
+private fun family(resource: Int) = FontFamily(
+    listOf(400, 500, 600, 700).map { weight ->
+        Font(resource, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+    },
+)
+
+private val Geist = family(R.font.geist)
+private val GeistMono = family(R.font.geist_mono)
+
+/** Centers a line in its height, as a browser does. */
+private val CenteredLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
+/** Text in one of the type roles. [cut] keeps it on one line, which ends in an ellipsis when it is too long. */
+@Composable
+fun Text(
+    text: String,
+    role: TextRole,
+    modifier: Modifier = Modifier,
+    color: Color = BaanderTheme.colors.foreground,
+    weight: Int = role.weight,
+    align: TextAlign = TextAlign.Unspecified,
+    cut: Boolean = false,
+    heading: Boolean = false,
+) {
+    val shown = if (role.uppercase) text.uppercase() else text
+    val rules = remember(text) { scriptRules(text) }
+    BasicText(
+        text = shown,
+        modifier = if (heading) modifier.semantics { heading() } else modifier,
+        style = role.style(rules).copy(color = color, fontWeight = FontWeight(weight), textAlign = align),
+        maxLines = if (cut) 1 else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** A typed value has no language, so a field gives every script the same room. */
+@Composable
+internal fun inputStyle(): TextStyle {
+    val role = TextRole.Body
+    val size = role.currentSize
+    return role.style(ScriptRules.None).copy(letterSpacing = 0.em, lineHeight = size * 2f, color = BaanderTheme.colors.foreground)
+}
+
+private val TextRole.currentSize: TextUnit
+    @Composable @ReadOnlyComposable get() = if (BaanderTheme.form == Form.Phone) phoneSize else size
+
+@Composable
+private fun TextRole.style(rules: ScriptRules): TextStyle {
+    val roleSize = currentSize
+    val roleLineHeight = if (BaanderTheme.form == Form.Phone) phoneLineHeight else lineHeight
+    val size = if (rules.isBurmese) (roleSize.value + 2).sp else roleSize
+    val lineHeight = maxOf(roleLineHeight.value / roleSize.value, rules.lineHeight)
+    return TextStyle(
+        fontFamily = if (mono) GeistMono else Geist,
+        fontWeight = FontWeight(weight),
+        fontSize = size,
+        lineHeight = size * lineHeight,
+        letterSpacing = if (rules.tracked) tracking else 0.em,
+        fontFeatureSettings = if (mono) "tnum" else null,
+        lineHeightStyle = CenteredLines,
+        lineBreak = LineBreak.Simple.copy(strictness = LineBreak.Strictness.Strict),
+    )
+}
+
+/**
+ * What the scripts in a text ask of its role: the least line height as a multiple of the size, whether the role keeps
+ * its tracking, and whether the whole text is Burmese, which is set 2 sp larger.
+ */
+internal data class ScriptRules(val lineHeight: Float, val tracked: Boolean, val isBurmese: Boolean) {
+    companion object {
+        val None = ScriptRules(lineHeight = 0f, tracked = true, isBurmese = false)
+    }
+}
+
+/** Thai, the first of the scripts with a rule, starts here. */
+private const val FirstSpecial = '\u0E00'
+
+internal fun scriptRules(text: String): ScriptRules {
+    if (text.all { it < FirstSpecial }) return ScriptRules.None
+    val scripts = text.codePoints().toArray().filterNot(::isNeutral).map(Character.UnicodeScript::of).toSet()
+    val lineHeight = when {
+        Character.UnicodeScript.MYANMAR in scripts -> 2f
+        Character.UnicodeScript.THAI in scripts -> 1.8f
+        scripts.any(EastAsian::contains) -> 1.6f
+        else -> return ScriptRules.None
+    }
+    return ScriptRules(lineHeight, tracked = false, isBurmese = scripts.singleOrNull() == Character.UnicodeScript.MYANMAR)
+}
+
+private val EastAsian = setOf(
+    Character.UnicodeScript.HAN,
+    Character.UnicodeScript.HANGUL,
+    Character.UnicodeScript.HIRAGANA,
+    Character.UnicodeScript.KATAKANA,
+)
+
+/** Digits, spaces, punctuation and invisible joiners belong to the script around them. */
+private fun isNeutral(codePoint: Int): Boolean = when (Character.getType(codePoint).toByte()) {
+    Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
+    Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+    Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION,
+    Character.SPACE_SEPARATOR, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.CONTROL, Character.FORMAT,
+    -> true
+    else -> false
+}

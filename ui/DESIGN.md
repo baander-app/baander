@@ -327,7 +327,8 @@ under `ui/design-tokens/`: `tokens/base/`, `tokens/mood/moods.json`, and
 Run `yarn --cwd ui/design-tokens build` after changing those inputs. The generator
 resolves one table of 32 mood/accent combinations and emits both
 `ui/design-tokens/build/web/theme.css` and `theme.ts`. Do not edit generated files.
-The same table supplies the Qt palettes in `ui/design-tokens/build/qml/`.
+The same table supplies the Qt palettes in `ui/design-tokens/build/qml/` and the Android
+theme in `ui/design-tokens/build/android/`.
 
 `ui/web/src/index.css` imports the generated CSS; the root's `data-theme` and
 `data-accent` select its colors. `resolveTheme` looks up the same generated table
@@ -604,6 +605,89 @@ View mode preference persists across sessions (Zustand + localStorage).
 - **Compact header**: Avatar (first letter or photo), name, album count, Play/Shuffle buttons.
 - **Discography**: Albums in grid or list, respecting user's view mode preference.
 - **No `<a href>`** — always use React Router `<Link>` or `useNavigate()`.
+
+---
+
+## Phone, tablet and TV apps
+
+The native apps follow the colors, type roles, spacing, radii, motion and writing rules
+of this document, and no platform's own style. They have no Material components, no
+ripple and no elevation, and they take no colors from the wallpaper. What the system
+draws itself, such as a permission prompt or the text cursor's menu, keeps the system's
+look. The Android app takes its values from the generated
+`ui/design-tokens/build/android/Theme.kt` and its controls from `ui/android/design`.
+
+A window narrower than 768 dp has the phone's layout and the phone's text sizes, and a
+wider one the tablet's. A device that the system calls a TV has the TV's.
+
+### Controls for touch and remote
+
+- A press changes the shade of the surface through the state fills. Focus draws a ring
+  of 2 dp that leaves 2 dp free. Nothing ripples, glows or bounces, and a list stops at
+  its end without stretching.
+- Everything that a finger presses takes presses on at least 48 dp in both directions.
+- Every control works by touch, by keyboard, by remote and with a screen reader. An
+  icon-only control has a name, and a state that shows as a color is also spoken.
+- Pressing and holding a song, a cover or a poster opens its menu under the finger. The
+  Menu key and Shift+F10 open the menu of the focused item.
+- Text follows the person's text size up to 200 %, and the layout gives it room. Labels
+  wrap, names in cards and rows end in an ellipsis, and icons and artwork keep their size.
+- A question stands in a sheet: along the bottom of a phone, at the lower right of a
+  tablet and in the middle of a TV. Back gives the answer that changes nothing, and that
+  answer has the focus first.
+- A notice lies above the player and says its news once.
+- Placeholders hold still while content loads, because a pulse takes longer than the
+  120ms that a motion may.
+- The Android app bundles Geist and Geist Mono. Text in other scripts uses the system's
+  Noto fonts for now.
+
+### Phone
+
+- Music, Movies, TV, Radio and Search stand along the bottom of every page as words
+  without icons. A line under the word marks the open one. A kind of media that the app
+  does not offer to the account has no entry.
+- The words share one row while all of them fit. When a large text size leaves too little
+  room they take two rows. No word is cut, shrunk or replaced by an icon.
+- A kind's sections, such as Albums and Artists, are tabs under its title. A kind opens
+  at the section last shown in it. An open detail page is not remembered.
+- While music or a station is loaded, a slim player strip lies above the words on every
+  page, with artwork, title, play and next. A tap or an upward swipe opens the page with
+  the artwork, the queue and the lyrics, and a downward swipe closes it. Without anything
+  loaded there is no strip.
+- The strip also shows what plays on another device of the person, with that device's name
+  in place of the artist.
+- A swipe from either edge goes back.
+
+### Tablet
+
+- A sidebar holds search, the kinds and the sections of the open kind. The page stands
+  beside it, then a side panel with the queue or the lyrics that can be closed. The music
+  console lies along the bottom.
+- On an upright tablet the panel lies over the page and starts closed.
+- The open kind, section, page and position stay when a window is folded, turned or
+  resized.
+
+### Video player
+
+- The player is dark in every mood, and text over the picture lies on a `card`.
+- On a phone held upright the film stands on its page: a bar with Back and the device
+  button, the picture, then the title, the position in the well, five transport buttons,
+  sound and subtitles, quality, "Fill the screen" and the next episodes.
+- On a turned phone the picture fills the screen. A tap shows a title bar and one console.
+- On a tablet the picture has the console below it and a side panel with the title, the
+  text and the next episodes beside it, so nothing lies over the film.
+
+### TV
+
+- A TV is always dark. A rail with the places stands at the left and the open page beside
+  it, inside the safe area of the TV canvas.
+- Every function is reachable with the arrow keys, OK, Back and play/pause.
+- Exactly one element has the focus, and it shows it. A focused tile also grows by the
+  focus scale of the design tokens, and nothing else changes its size.
+- Focus that enters the rail lands on the open entry, whichever entry is nearest.
+- Back returns to the previous page and to the element that had the focus there.
+- A menu, sheet or question takes the focus to its first control. When it closes, the
+  element that had the focus gets it back.
 
 ---
 

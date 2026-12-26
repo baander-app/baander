@@ -1,6 +1,7 @@
 import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { generateWeb } from './web.mjs';
 import { generateQml, generateDesktopQml } from './qml.mjs';
+import { generateKotlin } from './kotlin.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -204,8 +205,15 @@ writeOut('rn/theme.ts', objLines.join('\n'));
 
 console.log('\n QML:');
 
-writeOut('qml/Theme.qml', generateQml(resolvedBase, web.themes.dark.violet.colors, readJson('tokens/tv/scale.json')));
+const tvScale = readJson('tokens/tv/scale.json');
+writeOut('qml/Theme.qml', generateQml(resolvedBase, web.themes.dark.violet.colors, tvScale));
 writeOut('qml/DesktopTheme.qml', generateDesktopQml(resolvedBase, web.themes, accentPalette.accent));
+
+// ── Kotlin: the Android client's theme ───────────────────────────────
+
+console.log('\n Kotlin:');
+
+writeOut('android/Theme.kt', generateKotlin(resolvedBase, web.themes, accentPalette.accent, tvScale, readJson('tokens/well.json')));
 
 if (stale) process.exitCode = 1;
 else console.log(check ? 'Design tokens are current.' : '\n Design tokens built successfully\n');

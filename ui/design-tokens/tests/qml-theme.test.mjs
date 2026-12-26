@@ -114,10 +114,10 @@ test('posters are 2:3, squares 1:1 and wide tiles 16:9 spanning two columns', ()
   assert.equal(tile.wideWidth, 2 * tile.posterWidth + tile.gap);
 });
 
-test('the stale check covers the QML output and leaves the web and RN outputs alone', () => {
+test('the stale check covers the QML output, and a TV token leaves the web and RN outputs alone', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {
-    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
+    for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs', 'kotlin.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });
     const current = spawnSync(process.execPath, ['build.mjs', '--check'], { cwd: directory, encoding: 'utf8' });
     assert.equal(current.status, 0, current.stderr);
     const path = join(directory, 'tokens/tv/scale.json');
@@ -126,7 +126,7 @@ test('the stale check covers the QML output and leaves the web and RN outputs al
     writeFileSync(path, JSON.stringify(scale));
     const stale = spawnSync(process.execPath, ['build.mjs', '--check'], { cwd: directory, encoding: 'utf8' });
     assert.equal(stale.status, 1);
-    assert.equal(stale.stderr, 'Stale generated output: qml/Theme.qml\n');
+    assert.equal(stale.stderr, 'Stale generated output: qml/Theme.qml\nStale generated output: android/Theme.kt\n');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -1,0 +1,157 @@
+package app.baander.design
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+
+/**
+ * Choices or details over the page: along the bottom of a phone, at the lower right of a tablet and in the middle of a
+ * TV. Back and a press beside it close it.
+ */
+@Composable
+fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Overlay(title, onDismiss) {
+        val isTv = BaanderTheme.form == Form.Tv
+        val inset = if (isTv) 0.dp else 12.dp
+        Text(
+            title,
+            if (isTv) TextRole.TitleLg else TextRole.Title,
+            Modifier.padding(start = inset, top = if (isTv) 0.dp else 4.dp, end = inset, bottom = 8.dp),
+            heading = true,
+        )
+        content()
+    }
+}
+
+/**
+ * A question that has to be answered before something happens. [onDecline] leaves everything as it is, so it also
+ * follows from Back, and it has the focus first.
+ */
+@Composable
+fun Question(
+    title: String,
+    text: String,
+    accept: String,
+    onAccept: () -> Unit,
+    decline: String,
+    onDecline: () -> Unit,
+) {
+    Sheet(title, onDecline) {
+        val isTv = BaanderTheme.form == Form.Tv
+        val inset = if (isTv) 0.dp else 12.dp
+        val gap = if (isTv) 20.dp else 16.dp
+        Text(text, TextRole.Body, Modifier.padding(start = inset, end = inset, bottom = gap), color = BaanderTheme.colors.mutedForeground)
+        val spacing = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = if (isTv) 0.dp else 4.dp), spacing) {
+            val width = if (isTv) Modifier else Modifier.weight(1f)
+            Button(decline, onDecline, width, role = TextRole.Body)
+            Button(accept, onAccept, width, ButtonKind.Primary, role = TextRole.Body)
+        }
+    }
+}
+
+@Composable
+private fun Overlay(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val isTv = BaanderTheme.form == Form.Tv
+    val properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, scrimAlpha = 0f)
+    Dialog(onDismiss, properties) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        SideEffect { window.setWindowAnimations(0) }
+        val shown = remember { Animatable(0f) }
+        LaunchedEffect(shown) { shown.animateTo(1f, easeOut()) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = shown.value }
+                .background(if (isTv) BaanderTheme.colors.background.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.5f))
+                .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+            contentAlignment = when (BaanderTheme.form) {
+                Form.Phone -> Alignment.BottomCenter
+                Form.Tablet -> Alignment.BottomEnd
+                Form.Tv -> Alignment.Center
+            },
+        ) {
+            val place = when (BaanderTheme.form) {
+                Form.Phone -> Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 4.dp).fillMaxWidth()
+                Form.Tablet -> Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp).width(360.dp)
+                Form.Tv -> Modifier.width(480.dp)
+            }
+            val inside = if (isTv) Modifier.padding(28.dp) else Modifier.padding(start = 8.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)
+            Column(
+                place
+                    .graphicsLayer { translationY = (1f - shown.value) * 16.dp.toPx() }
+                    .semantics { paneTitle = title }
+                    // A press on the sheet is not one beside it.
+                    .pointerInput(Unit) { detectTapGestures {} }
+                    .overlaySurface(RoundedCornerShape(Radius.Xl))
+                    .verticalScroll(rememberScrollState())
+                    .then(inside),
+                content = content,
+            )
+        }
+    }
+}
+
+/** News that a person has to read, above the player strip. A screen reader reads it when it appears. */
+@Composable
+fun Notice(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: Lucide = Lucide.TriangleAlert,
+    isError: Boolean = false,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    val colors = BaanderTheme.colors
+    val shape = RoundedCornerShape(Radius.Lg)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .background(colors.card, shape)
+            .edge(colors.border, shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, color = if (isError) colors.destructive else colors.accentText)
+        Text(text, TextRole.BodySm, Modifier.weight(1f), colors.cardForeground)
+        if (action != null) SmallButton(action, onAction)
+    }
+}
