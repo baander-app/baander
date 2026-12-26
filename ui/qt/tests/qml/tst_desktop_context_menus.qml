@@ -231,6 +231,30 @@ TestCase {
         }
     }
 
+    function test_a_submenu_opens_under_the_pointer_and_closes_beside_it() {
+        const menu = createTemporaryObject(menuComponent, testCase.Window.window.contentItem, {
+            model: [{ id: "play", label: "Play" }, { id: "add", label: "Add to Playlist", submenu: [{ id: "p1", label: "Chill" }] }]
+        });
+        menu.showAt(20, 20);
+        tryCompare(menu, "opened", true);
+        const entryAt = index => menu.listView.itemAtIndex(index);
+        tryVerify(() => entryAt(1) !== null);
+        mouseMove(entryAt(1), 20, 8);
+        tryCompare(menu, "submenuOpen", true);
+        compare(menu.listView.currentIndex, 1);
+        tryVerify(() => menu.submenuListView.itemAtIndex(0) !== null);
+        // Across another entry into the submenu, which stays.
+        mouseMove(entryAt(0), 200, 8);
+        mouseMove(menu.submenuListView.itemAtIndex(0), 20, 8);
+        wait(200);
+        compare(menu.submenuOpen, true);
+        compare(menu.listView.currentIndex, 1);
+        mouseMove(entryAt(0), 20, 8);
+        tryCompare(menu, "submenuOpen", false);
+        compare(menu.listView.currentIndex, 0);
+        menu.close();
+    }
+
     function test_desktop_menu_submenu_opens_and_triggers_leaf() {
         const menu = createTemporaryObject(menuComponent, testCase.Window.window.contentItem, {
             model: [

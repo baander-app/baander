@@ -291,9 +291,24 @@ DesktopPopup {
         return entryDelegate
     }
 
+    // The way to an open submenu can lead across other entries.
+    Timer {
+        id: submenuPause
+        interval: 150
+        onTriggered: {
+            if (!root.opened || list.currentIndex < 0) return
+            if (root.entrySubmenu(root.model[list.currentIndex]).length > 0) {
+                if (!root.submenuOpen || root.submenuIndex !== list.currentIndex) root.openSubmenu(list.currentIndex)
+            } else if (root.submenuOpen) {
+                root.closeSubmenu()
+            }
+        }
+    }
+
     Component {
         id: entryDelegate
         Item {
+            id: entryItem
             readonly property var item: root.entry(modelData)
             readonly property bool isSeparator: item.separator === true
             readonly property bool isEnabled: root.entryEnabled(modelData)
@@ -392,13 +407,14 @@ DesktopPopup {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onEntered: {
-                        ListView.view.currentIndex = index
-                        if (parent.parent.isSubmenuList) {
+                        entryItem.ListView.view.currentIndex = index
+                        if (entryItem.isSubmenuList) {
+                            submenuPause.stop()
                             root.submenuCurrentIndex = index
-                            return
+                            list.currentIndex = root.submenuIndex
+                        } else {
+                            submenuPause.restart()
                         }
-                        if (parent.parent.hasSubmenu) root.openSubmenu(index)
-                        else if (root.submenuOpen) root.closeSubmenu()
                     }
                     onClicked: {
                         if (parent.parent.isSubmenuList) root.triggerSubmenuIndex(index)
