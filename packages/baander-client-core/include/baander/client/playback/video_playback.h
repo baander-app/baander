@@ -16,6 +16,7 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,8 @@ struct VideoSubtitle
     std::string title;
     std::string language;
     std::vector<std::string> fontKeys;
+    /** In FFmpeg's names. */
+    std::string codec{};
     /** False for one that consists of pictures, which no file beside the stream can hold. */
     bool isText = true;
 
@@ -192,6 +195,8 @@ public:
     void setApiClient(ApiClient *api);
     /** Whom playback answers to; without one, to its viewer. */
     void setAuthority(PlaybackAuthority *authority);
+    /** What the server knows of the tracks in the file, for a player that finds a chosen one by it. It holds until the next call. */
+    void setFileTracks(std::vector<AudioTrack> audio, std::vector<SubtitleTrack> subtitles);
 
     void play(VideoRequest request);
     /**
@@ -223,7 +228,10 @@ public:
      * quality cannot be changed now.
      */
     bool selectQuality(const std::string &tier);
-    /** Plays the stream with this FFmpeg index. False when what is open has no such stream. */
+    /**
+     * Plays the stream with this FFmpeg index. False when what is open has no such stream and the server
+     * makes none with it either.
+     */
     bool selectAudio(int stream);
     bool selectSubtitle(VideoSubtitle subtitle);
     /** Moves the subtitles against the picture, within ten seconds; positive is later. */
@@ -307,6 +315,8 @@ private:
         int audioOffsetMs = 0;
         std::string subtitleKey;
         int subtitleOffsetMs = 0;
+        /** The player was to find both in the video's file. */
+        bool inFile = false;
     };
 
     void endUpdate();
@@ -344,15 +354,19 @@ private:
     bool isRenewing() const { return renewing_ || asking_; }
     /** The subtitle is part of the picture. */
     bool drawsSubtitle() const;
+    /** The player chooses tracks in a file, and did not fail to find the chosen ones in this video's. */
+    bool findsTracks() const;
     /**
      * The player can choose among the tracks of the video's file. A stream that the server made of it, also
      * one that it kept, has one picture and one sound, and numbers them its own way.
      */
-    bool playsFileTracks() const { return abilities_.trackSelection && (!delivery_ || delivery_->kind == DeliveryKind::Original); }
-    /** The subtitle is read beside the stream: a file of its own, or a text that the stream leaves out. */
+    bool playsFileTracks() const { return findsTracks() && (!delivery_ || delivery_->kind == DeliveryKind::Original); }
+    /** The subtitle is read beside the stream: a file of its own, or a text that the stream lacks or the player does not read there. */
     bool comesAsFile() const;
     /** The subtitle can only be shown in the picture. */
-    bool needsDrawing() const { return !request_.subtitle.isText && !playsFileTracks(); }
+    bool needsDrawing() const;
+    /** The player can draw the subtitle as it is meant, if it is a text. */
+    bool rendersSubtitle() const;
     /** What the stream has in it that is no longer the viewer's choice, and that this player cannot change. */
     VideoWait::Changed outdated() const;
     void renewOutdated();
@@ -367,6 +381,10 @@ private:
     bool hasExpired() const { return expires_ && now() >= *expires_; }
 
     void selectTracks();
+    /** Has the player play a stream of the file, and notes one that it does not find there. */
+    bool selectTrack(TrackKind kind, int stream);
+    /** Shows none of the subtitles in the file. */
+    void hideFileSubtitles() { player_.selectTrack(item_, {.kind = TrackKind::Subtitle}); }
     /** `bound` refuses another revision than the one that was listed. */
     void loadSubtitle(const std::string &key, bool bound);
     void showSubtitle();
@@ -424,6 +442,10 @@ private:
     double bufferedUntil_ = 0;
     std::optional<VideoWait> wait_;
     std::optional<ItemContents> contents_;
+    std::vector<AudioTrack> fileAudio_;
+    std::vector<SubtitleTrack> fileSubtitles_;
+    /** The streams of the video's file that the player did not find there. The server makes a stream with them. */
+    std::set<int> notFound_;
     double frameRate_ = 0;
     bool hdr_ = false;
     bool passthrough_ = false;
@@ -438,6 +460,8 @@ private:
     /** The viewer has seen something of this video. */
     bool seen_ = false;
     bool tracksPending_ = false;
+    /** The player has read the tracks of the item. */
+    bool tracksRead_ = false;
     std::optional<WallTime> expires_;
 
     Cursor next_;

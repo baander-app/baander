@@ -205,6 +205,46 @@ struct BaanderClientTests {
         withExtendedLifetime(client) {}
     }
 
+    @Test func decodedSamplesAreMeasured() throws {
+        let loudness = try #require(Loudness.measured(sampleRate: 48_000, channels: 2, from: tone))
+        #expect(abs(loudness.integratedLUFS + 6) < 0.2)
+        #expect(loudness.sampleRate == 48_000)
+        #expect(loudness.channels == 2)
+        let broken = Loudness.measured(sampleRate: 48_000, channels: 2, from: { _ = tone($0); return false })
+        #expect(broken == nil)
+        let silent = Loudness.measured(sampleRate: 48_000, channels: 2, from: { _ in true })
+        #expect(silent == nil)
+    }
+
+    @Test func aSongThatIsTooLoudPlaysQuieterOnceItIsMeasured() async throws {
+        let player = FakePlayer()
+        let meter = FakeLoudnessMeter()
+        services.player = player
+        services.loudnessMeter = meter
+        services.device.music = PlayableMedia(containers: ["flac"], audioCodecs: ["flac"], transports: ["file"])
+        let client = try await signedIn()
+        let answered = services.network.respond
+        services.network.respond = {
+            $0.url.contains("/api/stream/delivery")
+                ? (200, [HTTPHeader("Content-Type", "application/json")],
+                   Data(#"{"kind":"original","url":"https://media.baander.app/song-1"}"#.utf8)) : answered($0)
+        }
+        try await until("the settings of the sound") { services.network.isAsked("/api/user/audio-preferences") }
+        let settings = try #require(services.network.requests.last { $0.url.contains("/api/user/audio-preferences") })
+        let preferences = try #require(services.network.open[settings.id])
+        preferences.head(status: 200, headers: [HTTPHeader("Content-Type", "application/json")])
+        preferences.body(Data(#"{"data":{"payload":{"enabled":false,"normalizationEnabled":true},"version":1}}"#.utf8))
+        preferences.done()
+        try await client.perform("queue.start", Queue())
+        try await until("a measurement") { !meter.asked.isEmpty }
+        #expect(meter.asked.first?.address == "https://media.baander.app/song-1")
+        #expect(player.item?.isVideo == false)
+        #expect(player.level == 1)
+        meter.asked.first?.answer.measured(Loudness.measured(sampleRate: 48_000, channels: 2, from: tone))
+        try await until("the lower level") { player.level < 0.5 }
+        withExtendedLifetime(client) {}
+    }
+
     @Test func aCancelledCallEndsItsRequest() async throws {
         let client = try await signedIn()
         services.network.respond = { _ in nil }
@@ -231,4 +271,14 @@ struct BaanderClientTests {
         #expect(services.network.requests.count == count)
         #expect(services.lines.isEmpty)
     }
+}
+
+/// Half a second of a tone at half of full scale, in stereo.
+private func tone(_ sink: SampleSink) -> Bool {
+    let samples = (0..<24_000).flatMap { frame in
+        let value = Float(0.5 * sin(2 * Double.pi * 997 * Double(frame) / 48_000))
+        return [value, value]
+    }
+    samples.withUnsafeBufferPointer { sink.write($0) }
+    return true
 }

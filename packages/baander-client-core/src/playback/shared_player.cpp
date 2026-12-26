@@ -143,9 +143,9 @@ bool SharedPlayer::Part::isExact(ItemId id) const
     return isActive() && player()->isExact(outer(id));
 }
 
-bool SharedPlayer::Part::selectTrack(ItemId id, TrackKind kind, std::optional<int> stream)
+bool SharedPlayer::Part::selectTrack(ItemId id, const TrackChoice &choice)
 {
-    return isActive() && player()->selectTrack(outer(id), kind, stream);
+    return isActive() && player()->selectTrack(outer(id), choice);
 }
 
 bool SharedPlayer::Part::showSubtitleFile(ItemId id, const SubtitleFile &file)

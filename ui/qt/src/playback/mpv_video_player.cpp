@@ -101,7 +101,7 @@ MpvVideoPlayer::~MpvVideoPlayer() = default;
 client::PlayerAbilities MpvVideoPlayer::abilities() const
 {
     client::PlayerAbilities abilities;
-    abilities.audioDelay = abilities.trackSelection = abilities.subtitles = true;
+    abilities.audioDelay = abilities.trackSelection = abilities.subtitles = abilities.styledSubtitles = true;
     return abilities;
 }
 
@@ -301,14 +301,14 @@ QVariantList MpvVideoPlayer::chapters() const
     return backend_ ? backend_->property(QStringLiteral("chapter-list")).toList() : QVariantList();
 }
 
-bool MpvVideoPlayer::selectTrack(client::ItemId id, client::TrackKind kind, std::optional<int> stream)
+bool MpvVideoPlayer::selectTrack(client::ItemId id, const client::TrackChoice &choice)
 {
     if (!isCurrent(id) || !opened_) return false;
     const Command command(commanded_, true);
-    if (!stream) return kind == client::TrackKind::Subtitle && backend_->selectSubtitleTrack(-1);
-    const QString type = kind == client::TrackKind::Video ? QStringLiteral("video")
-        : kind == client::TrackKind::Audio ? QStringLiteral("audio") : QStringLiteral("sub");
-    return backend_->selectTrackByStreamIndex(type, *stream);
+    if (!choice.stream) return choice.kind == client::TrackKind::Subtitle && backend_->selectSubtitleTrack(-1);
+    const QString type = choice.kind == client::TrackKind::Video ? QStringLiteral("video")
+        : choice.kind == client::TrackKind::Audio ? QStringLiteral("audio") : QStringLiteral("sub");
+    return backend_->selectTrackByStreamIndex(type, *choice.stream);
 }
 
 bool MpvVideoPlayer::showSubtitleFile(client::ItemId id, const client::SubtitleFile &file)

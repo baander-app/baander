@@ -257,7 +257,7 @@ public:
     /**
      * The settings this player cannot carry out, under the names of the processing order, and
      * `crossfade`. Loudness normalisation and master gain are left to a player without processing as
-     * one gain that never goes above the original.
+     * one gain that never goes above the original. `normalization` is among them without a meter.
      */
     std::vector<std::string> unavailableSettings() const;
 

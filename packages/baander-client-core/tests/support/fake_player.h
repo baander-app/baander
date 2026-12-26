@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -141,12 +142,14 @@ public:
         if (Item *item = find(id)) item->audioDelay = seconds;
     }
 
-    bool selectTrack(ItemId id, TrackKind kind, std::optional<int> stream) override
+    bool selectTrack(ItemId id, const TrackChoice &choice) override
     {
+        const auto [kind, stream] = std::pair(choice.kind, choice.stream);
         require(kind == TrackKind::Subtitle ? has.subtitles : has.trackSelection);
         Item *item = find(id);
         if (item == nullptr || !knowsTracks || !takesCommands(*item)) return false;
-        if (stream && item->streams && !std::ranges::contains((*item->streams)[kind], *stream)) return false;
+        choices.push_back(choice);
+        if (stream && (unclear.contains(*stream) || (item->streams && !std::ranges::contains((*item->streams)[kind], *stream)))) return false;
         item->tracks[kind] = stream;
         if (kind == TrackKind::Subtitle) item->showsSubtitleFile = false;
         return true;
@@ -246,7 +249,8 @@ public:
     static PlayerAbilities allAbilities()
     {
         return {.followingItems = true, .gapless = true, .secondItem = true, .processing = true,
-                .exclusiveOutput = true, .audioDelay = true, .outputs = true, .analysis = true, .trackSelection = true, .subtitles = true};
+                .exclusiveOutput = true, .audioDelay = true, .outputs = true, .analysis = true, .trackSelection = true, .subtitles = true,
+                .styledSubtitles = true};
     }
 
     PlayerAbilities has = allAbilities();
@@ -262,6 +266,8 @@ public:
      * this says, refuses all others, and takes no seek and no choice of a track before the item has started.
      */
     std::function<Streams(const PlayerItem &)> streamsOf;
+    /** The streams of a file that this player cannot tell from others. */
+    std::set<int> unclear;
     /** What it reports after a subtitle file was added. */
     ItemContents contents;
 
@@ -279,6 +285,8 @@ public:
     /** Everything open() was called with. */
     std::vector<PlayerItem> opens;
     std::vector<double> seeks;
+    /** Every choice of a stream that came once the item knew its streams. */
+    std::vector<TrackChoice> choices;
 
 private:
     Item newItem(const PlayerItem &item) const

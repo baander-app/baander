@@ -8,7 +8,8 @@
  * The core works inside baander_client_run() only, which the app calls when wake_at() asked for it.
  * Every other function takes a note and returns, so an app may call it from inside a callback.
  *
- * All functions of a client are called on one thread, and the core calls the app back on it.
+ * All functions of a client are called on one thread, and the core calls the app back on it. Only
+ * baander_measure_loudness(), which belongs to no client, may be called on any thread.
  *
  * Text is UTF-8. Text and bytes come with their size and without a zero at the end. What the core
  * passes to a callback is valid until the callback returns, and the core copies what it is given.
@@ -24,7 +25,7 @@ extern "C" {
 #endif
 
 /** Grows when an app has to change with this header. */
-#define BAANDER_CLIENT_INTERFACE 1
+#define BAANDER_CLIENT_INTERFACE 2
 int32_t baander_client_interface(void);
 
 typedef struct baander_client baander_client;
@@ -120,7 +121,14 @@ enum
      * `select_track` for subtitles, `show_subtitle_file`, `hide_subtitle_file` and `set_subtitle_delay`.
      * Without them the server draws the subtitle into the picture.
      */
-    BAANDER_PLAYER_SUBTITLES = 512
+    BAANDER_PLAYER_SUBTITLES = 512,
+    /**
+     * With BAANDER_PLAYER_SUBTITLES: the player draws `ass` files with their styles and fonts, and it reads the
+     * texts inside the file of a video. Without it `show_subtitle_file` gets every text as `vtt`, also one from
+     * inside the file, and the server draws those in ASS and SSA into the picture. Subtitles that are pictures
+     * come from the file through `select_track` in both cases.
+     */
+    BAANDER_PLAYER_STYLED_SUBTITLES = 1024
 };
 
 /** One step of the processing between a decoder and the output, and what its `values` are in order. */
@@ -166,6 +174,8 @@ typedef struct baander_player_item
     int32_t loops;
     /** 1 for an item that shows its last picture after its end, where `seek` and `set_paused` go on with it. */
     int32_t stays_at_end;
+    /** 1 for a video, 0 for music and radio. */
+    int32_t video;
 } baander_player_item;
 
 /** A stream in the file of an item. */
@@ -175,6 +185,28 @@ enum
     BAANDER_TRACK_AUDIO = 1,
     BAANDER_TRACK_SUBTITLE = 2
 };
+
+/** The stream that an item is to play, with what tells it from the others of its kind in the file. */
+typedef struct baander_track_choice
+{
+    size_t size;
+    /** BAANDER_TRACK_VIDEO, BAANDER_TRACK_AUDIO or BAANDER_TRACK_SUBTITLE */
+    int32_t kind;
+    /** Its FFmpeg index in the file, or a negative number for no subtitles. */
+    int32_t stream;
+    /**
+     * How many streams of its kind come before it in the file, and how many there are. Tracks that the player
+     * cannot read count too. With a count of 0 nothing but the index is known, as of a stream of pictures.
+     */
+    int32_t place;
+    int32_t count;
+    /** In FFmpeg's names. */
+    baander_bytes codec;
+    /** As the server lists it: `eng` or `en`, and `und` or nothing when the file does not say. */
+    baander_bytes language;
+    /** The channels of a sound, 0 when unknown. */
+    int32_t channels;
+} baander_track_choice;
 
 typedef struct baander_subtitle_font
 {
@@ -245,10 +277,13 @@ typedef struct baander_player
     /** Plays the sound this much later than the picture; negative for earlier. */
     void (*set_audio_delay)(void *context, int64_t item, double seconds);
     /**
-     * Plays the stream with this FFmpeg index in the file, or shows no subtitles for a negative one. 0 when
-     * the file has no such stream, or the player has not read its streams yet.
+     * Plays this stream of the file, or shows no subtitles. A player that does not know FFmpeg's indexes finds
+     * it by the rest of the choice. 0 when the file has no such stream, when more than one could be meant, or
+     * when the player has not read the streams yet. Once baander_client_player_contents() has named tracks of
+     * the item, a sound or a subtitle of pictures that gets 0 comes from the server, in a stream that the core
+     * opens in place of the file.
      */
-    int32_t (*select_track)(void *context, int64_t item, int32_t kind, int32_t stream);
+    int32_t (*select_track)(void *context, int64_t item, const baander_track_choice *track);
     /** Shows this subtitle in place of any other; 0 when that failed. */
     int32_t (*show_subtitle_file)(void *context, int64_t item, const baander_subtitle_file *file);
     /** Takes the file of `show_subtitle_file` away, if there is one. */
@@ -297,8 +332,8 @@ typedef struct baander_event
 #define BAANDER_NEVER INT64_MAX
 
 /**
- * What the app does for the core. Only `log`, `release` and `player` may be null, and `http_receive`
- * without a player.
+ * What the app does for the core. Only `log`, `release`, `player` and `measure_loudness` may be null, and
+ * `http_receive` without a player.
  *
  * Requests, connections and open keys have ids that the core chooses and uses once.
  */
@@ -380,6 +415,13 @@ typedef struct baander_platform
      * so a player without them plays nothing.
      */
     baander_bytes device;
+    /**
+     * Has the media at this address decoded away from the client's thread and measured with
+     * baander_measure_loudness(), one after the other. The address may be signed, so it goes into no log.
+     * Followed by baander_client_loudness_measured(), which it may already call itself. Null for an app that
+     * cannot measure: loudness normalization is then among the settings without effect.
+     */
+    void (*measure_loudness)(void *context, int64_t measurement, baander_bytes url);
 } baander_platform;
 
 /**
@@ -431,7 +473,7 @@ baander_client *baander_client_create_for_household(const baander_platform *plat
 
 /**
  * Ends the client: cancels its requests, closes its connections and keys, and releases the context. What
- * the player plays and its buffers are the app's to end then.
+ * the player plays, its buffers and the measurements are the app's to end then.
  * The client must not be used after that. Inside a callback, the release follows when the outermost
  * function of the client that is running returns.
  */
@@ -573,7 +615,7 @@ typedef struct baander_track
 {
     /** BAANDER_TRACK_AUDIO or BAANDER_TRACK_SUBTITLE */
     int32_t kind;
-    /** Its FFmpeg index in the file. */
+    /** Its FFmpeg index in the file, negative when the player does not know it. */
     int32_t stream;
     baander_bytes language;
     baander_bytes title;
@@ -595,6 +637,45 @@ typedef struct baander_chapter
 /** All tracks and chapters of the item's file, again whenever they change. */
 int32_t baander_client_player_contents(baander_client *client, int64_t item, const baander_track *tracks, size_t track_count,
                                        const baander_chapter *chapters, size_t chapter_count);
+
+/** How loud a whole track is, by ITU-R BS.1770-4. */
+typedef struct baander_loudness
+{
+    /** sizeof(baander_loudness), which the app also sets before it asks for a measurement. */
+    size_t size;
+    double integrated_lufs;
+    double sample_peak_dbfs;
+    double true_peak_dbtp;
+    int32_t sample_rate;
+    int32_t channels;
+} baander_loudness;
+
+/** Takes decoded samples. */
+typedef struct baander_sample_sink baander_sample_sink;
+/**
+ * Adds samples at full scale 1.0, interleaved in the order L, R, C, LFE, Ls, Rs. The count is of single
+ * values and makes whole frames. Allowed only inside the source that got the sink.
+ */
+void baander_sample_sink_write(baander_sample_sink *sink, const float *samples, size_t count);
+
+/**
+ * Measures the samples that the source writes to its sink in parts of any length. The source answers 1 at the
+ * end of the media and 0 when it could not read all of it. BAANDER_FAILED for such a source, for less than
+ * 400 ms, and for a sample rate or a number of channels that the meter does not take. It takes six channels at
+ * most, and the app mixes wider sound down to stereo.
+ *
+ * This needs no client. It keeps nothing, so any thread may call it, several at once too, and the source runs on
+ * the same one.
+ */
+int32_t baander_measure_loudness(int32_t sample_rate, int32_t channels, int32_t (*source)(void *context, baander_sample_sink *sink),
+                                 void *context, baander_loudness *loudness);
+
+/**
+ * The answer to `measure_loudness`, on the client's thread like every function of a client. Null for media that
+ * could not be measured, or not now: the core asks again when the track starts the next time. BAANDER_MISSING for
+ * a measurement that has its answer already.
+ */
+int32_t baander_client_loudness_measured(baander_client *client, int64_t measurement, const baander_loudness *loudness);
 
 #ifdef __cplusplus
 }

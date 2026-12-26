@@ -66,6 +66,30 @@ public struct SocketEvents {
     }
 }
 
+/// Takes what became of one measurement. It does nothing any more once the client is gone.
+@MainActor
+public struct LoudnessAnswer {
+    weak var core: Core?
+    let id: Int64
+
+    /// Nil for media that could not be measured, or not now: the core asks again when the song starts the next time.
+    public func measured(_ loudness: Loudness?) {
+        guard let client = core?.client else { return }
+        guard let loudness else {
+            _ = baander_client_loudness_measured(client, id, nil)
+            return
+        }
+        var table = baander_loudness()
+        table.size = MemoryLayout<baander_loudness>.size
+        table.integrated_lufs = loudness.integratedLUFS
+        table.sample_peak_dbfs = loudness.samplePeakDBFS
+        table.true_peak_dbtp = loudness.truePeakDBTP
+        table.sample_rate = Int32(loudness.sampleRate)
+        table.channels = Int32(loudness.channels)
+        _ = baander_client_loudness_measured(client, id, &table)
+    }
+}
+
 // MARK: - Bytes
 
 extension Data {

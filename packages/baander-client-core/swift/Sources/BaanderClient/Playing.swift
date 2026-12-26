@@ -60,6 +60,8 @@ public struct PlayerItem: Sendable, Equatable {
     public let loops: Bool
     /// It shows its last picture after its end, where `seek` and `setPaused` go on with it.
     public let staysAtEnd: Bool
+    /// It is a video, and neither music nor radio.
+    public let isVideo: Bool
 }
 
 /// Takes what the player reports about one item. It does nothing any more once the client is gone.
@@ -151,7 +153,8 @@ nonisolated func playerCallbacks() -> baander_player {
             level: item.level,
             frameRate: item.frame_rate > 0 ? item.frame_rate : nil,
             loops: item.loops != 0,
-            staysAtEnd: item.stays_at_end != 0
+            staysAtEnd: item.stays_at_end != 0,
+            isVideo: item.video != 0
         )
         let buffer = item.buffer != 0 ? item.buffer : nil
         return answer(output) { () throws(ServiceError) in

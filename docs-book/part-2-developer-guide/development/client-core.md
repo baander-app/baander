@@ -48,7 +48,8 @@ after the next item was opened changes nothing.
 another, two at once, or the equalizer. The core reads it once and asks for nothing that is
 missing. Without following items it opens the next one after the end. Without processing it
 passes the loudness on as one gain, and `MusicPlayback::unavailableSettings()` names the
-settings that have no effect. A player for a new platform can therefore start with few abilities.
+settings that have no effect; without a `LoudnessMeter` these include `normalization`. A player
+for a new platform can therefore start with few abilities.
 
 Media that needs the member's credentials for each request, such as a track the server
 encodes, has no address for the player. The item names a buffer instead. The player asks for
@@ -65,9 +66,21 @@ A video uses the same interface. The player reports the tracks and chapters it f
 file, whether it waits for data, and whether the picture is HDR. The core chooses the tracks of
 an original file by their stream index and hands over a subtitle file as bytes with a name and
 its fonts. A stream that the server made has one picture and one sound, numbered its own way,
-so another sound needs another stream. A player that shows no subtitles gets a stream with the
-subtitle in its picture. The core asks for such streams again at the same position when the
-sound, the subtitle or its timing changes, and when the member's API client is replaced.
+so another sound needs another stream. The core asks for such streams again at the same position
+when the sound, the subtitle or its timing changes, and when the member's API client is replaced.
+
+Not every player knows FFmpeg's stream indexes. A `TrackChoice` therefore also has the place of
+the stream among those of its kind, their number, the codec, the language and the channels. The
+player refuses a choice that could mean two streams. When it has reported its tracks and refuses a
+sound or a subtitle of pictures, the core asks the server for a stream with that one.
+
+What a player does with subtitles decides how they reach it:
+
+| Subtitle | `subtitles` and `styledSubtitles` | `subtitles` only | neither |
+|---|---|---|---|
+| Text without styles | from the original file, or as a WebVTT file | as a WebVTT file | in the picture |
+| ASS and SSA | from the original file, or as an ASS file with its fonts | in the picture | in the picture |
+| Pictures, such as PGS | from the original file, otherwise in the picture | the same | in the picture |
 
 The core does not know where the picture goes. The screen, its refresh rate and the window or
 render context are the app's.
@@ -370,7 +383,9 @@ Each value or failure arrives as an event with the id that the call returned. An
 carry bytes beside its JSON, such as a cover.
 
 The table's `device` says in JSON how the account's other devices name this one, and what its
-player can play.
+player can play. For loudness normalization the app fills in `measure_loudness`: it decodes a song on
+a thread of its own, passes the samples to `baander_measure_loudness()`, which any thread may call, and
+reports the result with `baander_client_loudness_measured()`.
 
 - The core works inside `baander_client_run()` only. Every other function takes a note and
   asks for a wake-up, so an app may call it from inside a callback.
@@ -415,7 +430,7 @@ An app that plays has a `MediaPlaying`, and its `DeviceDescription` says what th
 protocol has what every player does and none of the `PlayerAbilities`: the core opens each item after
 the end of the one before it, and the server makes streams with the chosen sound and subtitles. The
 package passes the body of a request on to the buffer that it fills, so `Networking` has nothing to
-do for it.
+do for it. A `LoudnessMeasuring` beside it decodes songs, and `Loudness.measured` measures them.
 
 The Swift layer holds no rule. `swift test` runs its tests on macOS, and also on Linux with
 GCC 14's standard library installed.

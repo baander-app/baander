@@ -9,6 +9,7 @@
 #include "baander/client/party/party_playback.h"
 #include "baander/client/platform/installation_lock.h"
 #include "baander/client/platform/log.h"
+#include "baander/client/platform/loudness_meter.h"
 #include "baander/client/platform/player.h"
 #include "baander/client/platform/storage.h"
 #include "baander/client/playback/device_party_player.h"
@@ -38,6 +39,8 @@ public:
         Log &log;
         /** Null for an app that plays nothing. */
         Player *player;
+        /** Null for an app that cannot measure. */
+        LoudnessMeter *loudnessMeter;
         AppDevice device;
     };
 

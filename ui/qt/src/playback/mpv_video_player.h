@@ -71,7 +71,7 @@ public:
     /** A video has the player's volume. */
     void setLevel(client::ItemId, double) override {}
     void setAudioDelay(client::ItemId id, double seconds) override;
-    bool selectTrack(client::ItemId id, client::TrackKind kind, std::optional<int> stream) override;
+    bool selectTrack(client::ItemId id, const client::TrackChoice &choice) override;
     bool showSubtitleFile(client::ItemId id, const client::SubtitleFile &file) override;
     void hideSubtitleFile(client::ItemId id) override;
     void setSubtitleDelay(client::ItemId id, double seconds) override;

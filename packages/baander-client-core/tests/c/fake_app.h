@@ -12,6 +12,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace baander::client::test {
@@ -62,6 +63,7 @@ struct FakeApp
         double frameRate = 0;
         bool loops = false;
         bool staysAtEnd = false;
+        bool video = false;
         /** The last subtitle file: its name, its bytes and those of its fonts. */
         std::vector<std::string> subtitle{};
     };
@@ -184,7 +186,7 @@ struct FakeApp
         player.size = sizeof(player);
         player.abilities = BAANDER_PLAYER_FOLLOWING_ITEMS | BAANDER_PLAYER_GAPLESS | BAANDER_PLAYER_SECOND_ITEM | BAANDER_PLAYER_PROCESSING
             | BAANDER_PLAYER_EXCLUSIVE_OUTPUT | BAANDER_PLAYER_AUDIO_DELAY | BAANDER_PLAYER_OUTPUTS | BAANDER_PLAYER_ANALYSIS
-            | BAANDER_PLAYER_TRACK_SELECTION | BAANDER_PLAYER_SUBTITLES;
+            | BAANDER_PLAYER_TRACK_SELECTION | BAANDER_PLAYER_SUBTITLES | BAANDER_PLAYER_STYLED_SUBTITLES;
         player.prepare = [](void *context, baander_output *output) {
             FakeApp &app = self(context);
             app.did("prepare");
@@ -223,8 +225,12 @@ struct FakeApp
             self(context).items[item].sound.assign(sound, sound + count);
         };
         player.set_audio_delay = [](void *context, std::int64_t item, double seconds) { self(context).did("set_audio_delay", item, seconds); };
-        player.select_track = [](void *context, std::int64_t item, std::int32_t kind, std::int32_t stream) {
-            return self(context).did("select_track " + std::to_string(kind), item, stream), std::int32_t(stream < 9);
+        player.select_track = [](void *context, std::int64_t item, const baander_track_choice *track) {
+            FakeApp &app = self(context);
+            app.did("select_track " + std::to_string(track->kind), item, track->stream);
+            app.choice = std::to_string(track->place) + " of " + std::to_string(track->count) + ' ' + text(track->codec) + ' '
+                + text(track->language) + ' ' + std::to_string(track->channels);
+            return std::int32_t(track->size == sizeof(baander_track_choice) && track->stream < 9);
         };
         player.show_subtitle_file = [](void *context, std::int64_t item, const baander_subtitle_file *file) {
             self(context).did("show_subtitle_file", item, static_cast<double>(file->font_count));
@@ -247,6 +253,10 @@ struct FakeApp
         player.end_buffer = [](void *context, std::int64_t buffer, std::int32_t whole) { self(context).did("end_buffer", buffer, whole); };
         player.drop_buffer = [](void *context, std::int64_t buffer) { self(context).did("drop_buffer", buffer); };
         platform.player = &player;
+        platform.measure_loudness = [](void *context, std::int64_t id, baander_bytes url) {
+            self(context).calls++;
+            self(context).measuring.emplace_back(id, text(url));
+        };
     }
     FakeApp(const FakeApp &) = delete;
     FakeApp &operator=(const FakeApp &) = delete;
@@ -336,6 +346,10 @@ struct FakeApp
     std::vector<Command> commands;
     std::map<std::int64_t, Item> items;
     std::string playerFailure;
+    /** What the last choice of a stream said besides its index. */
+    std::string choice;
+    /** The media to measure, by the number of the measurement. */
+    std::vector<std::pair<std::int64_t, std::string>> measuring;
 
 private:
     void did(std::string name, std::int64_t id = 0, double value = 0)
@@ -347,7 +361,8 @@ private:
     {
         return items[item->id] = {.url = text(item->url), .buffer = item->buffer, .start = item->start, .level = item->level,
                                   .sound = {item->sound, item->sound + item->sound_count}, .paused = false,
-                                  .frameRate = item->frame_rate, .loops = item->loops != 0, .staysAtEnd = item->stays_at_end != 0};
+                                  .frameRate = item->frame_rate, .loops = item->loops != 0, .staysAtEnd = item->stays_at_end != 0,
+                                  .video = item->video != 0};
     }
     std::int32_t failed(baander_output *output)
     {

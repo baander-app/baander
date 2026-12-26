@@ -4,9 +4,11 @@
 
 #include "baander/client/app/device_player.h"
 #include "baander/client/base/loop.h"
+#include "baander/client/base/scope.h"
 #include "baander/client/platform/http.h"
 #include "baander/client/platform/keys.h"
 #include "baander/client/platform/log.h"
+#include "baander/client/platform/loudness_meter.h"
 #include "baander/client/platform/storage.h"
 #include "baander/client/platform/web_socket.h"
 
@@ -149,6 +151,23 @@ public:
 
 private:
     Platform &platform_;
+};
+
+class PlatformLoudnessMeter final : public LoudnessMeter
+{
+public:
+    /** The platform has a `measure_loudness`. */
+    PlatformLoudnessMeter(Platform &platform, Loop &loop) : platform_(platform), loop_(loop) {}
+
+    void measure(std::string url, Callback done) override;
+    /** False for a measurement that has ended. Its callback comes in the loop's next run. */
+    bool measured(std::int64_t id, const std::optional<Loudness> &loudness);
+
+private:
+    Platform &platform_;
+    Loop &loop_;
+    std::map<std::int64_t, Callback> open_;
+    Scope scope_;
 };
 
 class PlatformKeyStore final : public KeyStore

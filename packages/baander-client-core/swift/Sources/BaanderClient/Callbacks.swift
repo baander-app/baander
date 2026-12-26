@@ -121,6 +121,10 @@ nonisolated func callbacks() -> baander_platform {
             return Data()
         }
     }
+    platform.measure_loudness = { context, id, url in
+        let address = String(url)
+        on(context) { $0.measure(address, as: id) }
+    }
     return platform
 }
 

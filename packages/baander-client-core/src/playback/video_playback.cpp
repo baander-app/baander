@@ -36,6 +36,30 @@ double secondsOf(int offsetMs)
     return offsetMs / 1000.0;
 }
 
+/** The styles of these formats are lost in a renderer of plain text. */
+bool isStyled(std::string_view codec)
+{
+    return codec == "ass" || codec == "ssa";
+}
+
+/** The stream with its place among those of its kind. A file beside the video has no index and does not count. */
+template<class Track>
+TrackChoice choiceAmong(const std::vector<Track> &tracks, TrackKind kind, int stream)
+{
+    TrackChoice choice{.kind = kind, .stream = stream};
+    const auto found = std::ranges::find(tracks, choice.stream, &Track::index);
+    if (found == tracks.end()) return choice;
+    for (const Track &track : tracks) {
+        if (!track.index) continue;
+        ++choice.count;
+        if (*track.index < stream) ++choice.place;
+    }
+    choice.codec = found->codec;
+    choice.language = found->language;
+    if constexpr (requires { found->channels; }) choice.channels = found->channels;
+    return choice;
+}
+
 } // namespace
 
 VideoRequest videoOf(std::string videoId, std::string titleKind, std::string titleId, std::string title, double start)
@@ -104,7 +128,6 @@ VideoPlayback::VideoPlayback(Loop &loop, Player &player, ViewingProgress &progre
     })
     , encoded_(loop, sessionEvents())
 {
-    capabilities_.selectsTracksInFile = abilities_.trackSelection;
     player_.setHandlers(handlers());
 }
 
@@ -190,6 +213,12 @@ void VideoPlayback::setAuthority(PlaybackAuthority *authority)
     authority_ = authority == nullptr ? &nobody_ : authority;
 }
 
+void VideoPlayback::setFileTracks(std::vector<AudioTrack> audio, std::vector<SubtitleTrack> subtitles)
+{
+    fileAudio_ = std::move(audio);
+    fileSubtitles_ = std::move(subtitles);
+}
+
 // What the viewer asks for.
 
 void VideoPlayback::play(VideoRequest request)
@@ -246,7 +275,7 @@ void VideoPlayback::playPresentation(const std::string &source, bool loops, int 
     if (!player_.prepare()) return presentationOver(true);
     setState(VideoState::Loading);
     item_ = ++lastItem_;
-    if (!player_.open({.id = item_, .url = source, .loops = loops, .staysAtEnd = true}, false)) presentationOver(true);
+    if (!player_.open({.id = item_, .url = source, .loops = loops, .staysAtEnd = true, .isVideo = true}, false)) presentationOver(true);
 }
 
 void VideoPlayback::pause()
@@ -389,6 +418,7 @@ void VideoPlayback::begin()
     errorMessage_.clear();
     errorReason_.clear();
     contents_.reset();
+    notFound_.clear();
     frameRate_ = 0;
     hdr_ = passthrough_ = false;
     duration_ = 0;
@@ -407,7 +437,7 @@ void VideoPlayback::close()
     expires_.reset();
     clearSubtitle();
     if (item_ != 0) player_.close(std::exchange(item_, 0));
-    asking_ = renewing_ = held_ = loaded_ = tracksPending_ = false;
+    asking_ = renewing_ = held_ = loaded_ = tracksPending_ = tracksRead_ = false;
     setBuffered(0);
 }
 
@@ -415,7 +445,8 @@ void VideoPlayback::askDelivery()
 {
     if (api_ == nullptr) return fail(kNoClient);
     asking_ = true;
-    asked_ = {request_.audioStreamIndex, request_.audioOffsetMs, request_.subtitle.key, request_.subtitleOffsetMs};
+    asked_ = {request_.audioStreamIndex, request_.audioOffsetMs, request_.subtitle.key, request_.subtitleOffsetMs, findsTracks()};
+    capabilities_.selectsTracksInFile = asked_.inFile;
     const DeliveryRequest request{
         .id = request_.videoId,
         .requestId = request_.requestId,
@@ -427,7 +458,7 @@ void VideoPlayback::askDelivery()
         .selectedSubtitleKey = request_.subtitle.key,
         .selectedSubtitleRevision = request_.subtitle.revision,
         .subtitleOffsetMs = request_.subtitleOffsetMs,
-        .subtitleRendererSupported = request_.subtitleRendererSupported && abilities_.subtitles,
+        .subtitleRendererSupported = request_.subtitleRendererSupported && rendersSubtitle(),
         .party = request_.party,
     };
     delivering_.restart();
@@ -462,15 +493,17 @@ void VideoPlayback::deliver(const Delivery &delivery)
 
 void VideoPlayback::openSession()
 {
+    // The server draws whatever subtitle a session names, also one that this player shows itself.
+    const bool isDrawn = delivery_->subtitleDelivery == kDrawnIn;
     encoded_.open({
         .videoId = request_.videoId,
         .requestId = request_.requestId,
         .transport = delivery_->selection ? delivery_->selection->transport : "hls",
         .audioStreamIndex = asked_.audio,
         .audioOffsetMs = abilities_.audioDelay ? 0 : asked_.audioOffsetMs,
-        .selectedSubtitleKey = request_.subtitle.key,
-        .selectedSubtitleRevision = request_.subtitle.revision,
-        .subtitleOffsetMs = asked_.subtitleOffsetMs,
+        .selectedSubtitleKey = isDrawn ? request_.subtitle.key : std::string(),
+        .selectedSubtitleRevision = isDrawn ? request_.subtitle.revision : std::string(),
+        .subtitleOffsetMs = isDrawn ? asked_.subtitleOffsetMs : 0,
         .qualityTier = request_.discTitle ? "source" : request_.qualityTier,
         .party = request_.party,
         .position = next_.position,
@@ -510,7 +543,7 @@ void VideoPlayback::load(const std::string &url, std::optional<WallTime> expires
     expires_ = expires;
     scheduleExpiryCheck();
     clearSubtitle();
-    held_ = loaded_ = renewing_ = false;
+    held_ = loaded_ = renewing_ = tracksRead_ = false;
     mediaStart_ = mediaStart;
     streamStart_ = next_.position;
     tracksPending_ = true;
@@ -520,7 +553,7 @@ void VideoPlayback::load(const std::string &url, std::optional<WallTime> expires
     setState(paused_ ? VideoState::Paused : VideoState::Loading);
     item_ = ++lastItem_;
     const PlayerItem item{.id = item_, .url = url, .start = std::max(0.0, position_ - mediaStart_),
-                          .frameRate = request_.frameRate, .staysAtEnd = true};
+                          .frameRate = request_.frameRate, .staysAtEnd = true, .isVideo = true};
     if (const auto opened = player_.open(item, paused_); !opened) {
         return fail(playsLocalFile() ? kFileCannotPlay : opened.error().empty() ? kCannotPlay : opened.error());
     }
@@ -543,16 +576,36 @@ bool VideoPlayback::drawsSubtitle() const
     return !abilities_.subtitles || (delivery_ && delivery_->subtitleDelivery == kDrawnIn);
 }
 
+bool VideoPlayback::rendersSubtitle() const
+{
+    return abilities_.subtitles && (abilities_.styledSubtitles || !isStyled(request_.subtitle.codec));
+}
+
+bool VideoPlayback::needsDrawing() const
+{
+    if (!request_.subtitle.isText) return !playsFileTracks();
+    return !rendersSubtitle() && !playsLocalFile();
+}
+
+bool VideoPlayback::findsTracks() const
+{
+    const auto isLost = [this](const std::optional<int> &stream) { return stream && notFound_.contains(*stream); };
+    return abilities_.trackSelection && !isLost(request_.audioStreamIndex) && !isLost(request_.subtitle.stream);
+}
+
 bool VideoPlayback::comesAsFile() const
 {
     const VideoSubtitle &subtitle = request_.subtitle;
-    return isSidecarSubtitleKey(subtitle.key) || (!subtitle.key.empty() && subtitle.isText && !playsFileTracks());
+    if (isSidecarSubtitleKey(subtitle.key)) return true;
+    const bool isReadInFile = playsFileTracks() && (abilities_.styledSubtitles || playsLocalFile());
+    return !subtitle.key.empty() && subtitle.isText && !isReadInFile;
 }
 
 VideoWait::Changed VideoPlayback::outdated() const
 {
     using enum VideoWait::Changed;
     if (!delivery_) return Nothing;
+    if (asked_.inFile && !findsTracks()) return notFound_.contains(request_.audioStreamIndex.value_or(-1)) ? Audio : Subtitles;
     const std::optional<int> chosenByServer = delivery_->selection ? delivery_->selection->audioStreamIndex : std::nullopt;
     const std::optional<int> audio = asked_.audio ? asked_.audio : chosenByServer;
     if (!playsFileTracks() && request_.audioStreamIndex && audio != request_.audioStreamIndex) return Audio;
@@ -722,8 +775,11 @@ void VideoPlayback::contentsFound(ItemId id, const ItemContents &contents)
 {
     if (!isCurrent(id)) return;
     contents_ = contents;
+    // A player can report a file before it has read the tracks.
+    tracksRead_ = !contents.audioTracks.empty() || !contents.subtitleTracks.empty();
     change_.contents = true;
     selectTracks();
+    renewOutdated();
 }
 
 // Quality, tracks and their timing.
@@ -745,13 +801,16 @@ bool VideoPlayback::selectAudio(int stream)
 {
     if (stream < 0) return false;
     const Update update(*this);
+    const std::optional<int> before = std::exchange(request_.audioStreamIndex, stream);
     if (playsFileTracks()) {
         // Before the file is open the choice waits for started().
         if (!isShown()) tracksPending_ = true;
-        else if (!player_.selectTrack(item_, TrackKind::Audio, stream)) return false;
+        else if (!selectTrack(TrackKind::Audio, stream) && findsTracks()) {
+            request_.audioStreamIndex = before;
+            return false;
+        }
         if (delivery_ && delivery_->selection) delivery_->selection->audioStreamIndex.reset();
     }
-    request_.audioStreamIndex = stream;
     renewOutdated();
     return true;
 }
@@ -776,8 +835,12 @@ bool VideoPlayback::selectSubtitle(VideoSubtitle subtitle)
     change_.delivery = true;
     clearSubtitle();
     const int stream = comesAsFile() ? -1 : request_.subtitle.stream.value_or(-1);
-    if (stream >= 0) return player_.selectTrack(item_, TrackKind::Subtitle, stream);
-    player_.selectTrack(item_, TrackKind::Subtitle, {});
+    if (stream >= 0) {
+        if (selectTrack(TrackKind::Subtitle, stream)) return true;
+        renewOutdated();
+        return !findsTracks();
+    }
+    hideFileSubtitles();
     if (comesAsFile()) loadSubtitle(request_.subtitle.key, false);
     return true;
 }
@@ -828,26 +891,37 @@ void VideoPlayback::setSpeed(double speed)
     player_.setSpeed(speed);
 }
 
+bool VideoPlayback::selectTrack(TrackKind kind, int stream)
+{
+    TrackChoice choice{.kind = kind, .stream = stream};
+    if (kind == TrackKind::Audio) choice = choiceAmong(fileAudio_, kind, stream);
+    else if (kind == TrackKind::Subtitle) choice = choiceAmong(fileSubtitles_, kind, stream);
+    if (player_.selectTrack(item_, choice)) return true;
+    const bool isServed = kind == TrackKind::Audio || (kind == TrackKind::Subtitle && !request_.subtitle.isText);
+    if (tracksRead_ && isServed && !playsLocalFile()) notFound_.insert(stream);
+    return false;
+}
+
 void VideoPlayback::selectTracks()
 {
     if (!tracksPending_) return;
     bool found = true;
-    const auto select = [this, &found](TrackKind kind, std::optional<int> stream) {
-        if (!player_.selectTrack(item_, kind, stream)) found = false;
+    const auto select = [this, &found](TrackKind kind, int stream) {
+        if (!selectTrack(kind, stream)) found = false;
     };
     const std::optional<StreamSelection> selection = delivery_ ? delivery_->selection : std::nullopt;
     if (playsFileTracks()) {
-        if (selection && selection->videoStreamIndex) select(TrackKind::Video, selection->videoStreamIndex);
+        if (selection && selection->videoStreamIndex) select(TrackKind::Video, *selection->videoStreamIndex);
         const auto audio = selection && selection->audioStreamIndex ? selection->audioStreamIndex : request_.audioStreamIndex;
-        if (audio) select(TrackKind::Audio, audio);
+        if (audio) select(TrackKind::Audio, *audio);
     }
     if (abilities_.subtitles && !subtitleFileShown_) {
         const std::string how = delivery_ ? delivery_->subtitleDelivery : std::string();
         const std::optional<int> stream = request_.subtitle.stream;
         // A subtitle file selects itself once it is there. Until then the file's own subtitles stay off.
-        if (how == kDrawnIn || how == kNoSubtitle || comesAsFile()) player_.selectTrack(item_, TrackKind::Subtitle, {});
-        else if (stream && *stream < 0) player_.selectTrack(item_, TrackKind::Subtitle, {});
-        else if (stream) select(TrackKind::Subtitle, stream);
+        if (how == kDrawnIn || how == kNoSubtitle || comesAsFile()) hideFileSubtitles();
+        else if (stream && *stream < 0) hideFileSubtitles();
+        else if (stream) select(TrackKind::Subtitle, *stream);
     }
     tracksPending_ = !found;
 }

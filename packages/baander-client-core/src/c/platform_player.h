@@ -47,7 +47,7 @@ public:
     void setLevel(ItemId id, double level) override;
     void setSound(ItemId id, const std::vector<SoundStage> &sound) override;
     void setAudioDelay(ItemId id, double seconds) override;
-    bool selectTrack(ItemId id, TrackKind kind, std::optional<int> stream) override;
+    bool selectTrack(ItemId id, const TrackChoice &choice) override;
     bool showSubtitleFile(ItemId id, const SubtitleFile &file) override;
     void hideSubtitleFile(ItemId id) override;
     void setSubtitleDelay(ItemId id, double seconds) override;

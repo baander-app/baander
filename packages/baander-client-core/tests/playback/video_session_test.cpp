@@ -433,6 +433,27 @@ TEST_CASE("without external subtitles a subtitle chosen during the film comes in
     CHECK(f.session.subtitleKey() == "s-da");
 }
 
+TEST_CASE("the player learns what the listing says of a track that is chosen")
+{
+    PlayerAbilities abilities = FakePlayer::allAbilities();
+    abilities.styledSubtitles = false;
+    Fixture f(abilities);
+    Json styled = subtitleTrack("s4", 4, "dan");
+    styled.set("codec", "ass");
+    f.inform("video-1", information({audioTrack("a-en", 1, "eng", true), audioTrack("a-da", 2, "dan")}, {subtitleTrack("s-en", 3, "eng"), styled}));
+    f.openTo(20);
+    REQUIRE(f.session.selectAudio("a-da"));
+    CHECK(f.player.choices.back() == TrackChoice{.kind = TrackKind::Audio, .stream = 2, .place = 1, .count = 2, .codec = "aac", .language = "dan", .channels = 2});
+
+    f.kind = "encoded";
+    f.delivery.set("subtitleDelivery", "burn-in");
+    REQUIRE(f.session.selectSubtitle("s4"));
+    f.run();
+    REQUIRE(f.deliveries.size() == 2);
+    CHECK_FALSE(f.deliveries[1]["subtitleRendererSupported"].boolean(true));
+    CHECK(f.session.subtitleKey() == "s4");
+}
+
 TEST_CASE("the delivery is named by what the server does with the file")
 {
     Fixture f;

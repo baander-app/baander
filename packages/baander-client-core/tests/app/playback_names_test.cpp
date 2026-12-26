@@ -210,7 +210,8 @@ TEST_CASE("a telephone plays at its own volume and changes that of another devic
     CHECK(app.player.volume == 1);
     CHECK_FALSE(app.player.muted);
     CHECK(app.get("playback")["volume"] == Json(1.0));
-    CHECK(app.get("playback.unavailableSettings") == Json::object({{"settings", Json::array({"loudness"})}}));
+    // This app measures no loudness.
+    CHECK(app.get("playback.unavailableSettings") == Json::object({{"settings", Json::array({"loudness", "normalization"})}}));
     CHECK(std::ranges::none_of(app.server.requests, [](const FakePlaybackServer::Request &request) {
         return request.path == "/api/user/player-preferences/" && request.method == "PUT";
     }));

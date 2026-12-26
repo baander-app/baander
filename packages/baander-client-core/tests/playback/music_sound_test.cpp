@@ -73,6 +73,7 @@ TEST_CASE("without a setting that changes the sound the output is taken for this
     f.start(songs({"a", "b"}));
     CHECK(f.playback->sound().empty());
     CHECK(f.player.current().sound.empty());
+    CHECK_FALSE(f.player.current().isVideo);
     CHECK(f.player.exclusive);
     CHECK(f.playback->isExact());
     CHECK_FALSE(f.playback->canAnalyse());
@@ -207,6 +208,13 @@ TEST_CASE("a player without processing gets the loudness as one gain, and the se
     Fixture telephone;
     telephone.playback->setLocalPlayback(true, "mobile");
     CHECK(telephone.playback->unavailableSettings() == Ids{"loudness"});
+}
+
+TEST_CASE("normalization has no effect in an app that measures nothing")
+{
+    Fixture f;
+    f.playback->setLoudnessMeter(nullptr);
+    CHECK(f.playback->unavailableSettings() == Ids{"normalization"});
 }
 
 TEST_CASE("the rate of the media sets the filters while it is not measured")

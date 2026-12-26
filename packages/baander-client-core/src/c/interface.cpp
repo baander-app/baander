@@ -5,6 +5,7 @@
 #include <exception>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -108,7 +109,26 @@ SubtitleTrack subtitleTrackOf(const baander_track &track)
     };
 }
 
+/** Nothing for a table that is smaller than the core's. */
+std::optional<Loudness> loudnessOf(const baander_loudness *given)
+{
+    if (given == nullptr || given->size < sizeof(baander_loudness)) return std::nullopt;
+    return Loudness{
+        .integratedLufs = given->integrated_lufs,
+        .samplePeakDbfs = given->sample_peak_dbfs,
+        .truePeakDbtp = given->true_peak_dbtp,
+        .sampleRate = given->sample_rate,
+        .channels = given->channels,
+        .sampleFormat = {},
+    };
+}
+
 } // namespace
+
+struct baander_sample_sink
+{
+    const SampleSink &take;
+};
 
 extern "C" {
 
@@ -246,6 +266,42 @@ int32_t baander_client_player_contents(baander_client *client, int64_t item, con
         }
         client->player()->reportContents(item, std::move(contents));
         return taken(true);
+    });
+}
+
+void baander_sample_sink_write(baander_sample_sink *sink, const float *samples, size_t count)
+{
+    sink->take(std::span(samples, count));
+}
+
+int32_t baander_measure_loudness(int32_t sample_rate, int32_t channels, int32_t (*source)(void *context, baander_sample_sink *sink),
+                                 void *context, baander_loudness *loudness)
+{
+    if (source == nullptr || loudness == nullptr || loudness->size < sizeof(baander_loudness)) return BAANDER_FAILED;
+    try {
+        const auto measured = measureLoudness(sample_rate, channels, [source, context](const SampleSink &take) {
+            baander_sample_sink sink{take};
+            return source(context, &sink) != 0;
+        });
+        if (!measured) return BAANDER_FAILED;
+        *loudness = {
+            .size = sizeof(baander_loudness),
+            .integrated_lufs = measured->integratedLufs,
+            .sample_peak_dbfs = measured->samplePeakDbfs,
+            .true_peak_dbtp = measured->truePeakDbtp,
+            .sample_rate = measured->sampleRate,
+            .channels = measured->channels,
+        };
+        return BAANDER_DONE;
+    } catch (...) {
+        return BAANDER_FAILED;
+    }
+}
+
+int32_t baander_client_loudness_measured(baander_client *client, int64_t measurement, const baander_loudness *loudness)
+{
+    return entered(client, int32_t(BAANDER_MISSING), [&] {
+        return taken(client->loudnessMeter() && client->loudnessMeter()->measured(measurement, loudnessOf(loudness)));
     });
 }
 

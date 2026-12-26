@@ -6,6 +6,7 @@
 #include "baander/client/platform/http.h"
 #include "baander/client/platform/keys.h"
 #include "baander/client/platform/log.h"
+#include "baander/client/platform/loudness_meter.h"
 #include "baander/client/platform/player.h"
 #include "baander/client/platform/storage.h"
 #include "baander/client/platform/web_socket.h"
@@ -42,6 +43,8 @@ struct ClientServices
     Log &log;
     /** Null for an app that plays nothing. */
     Player *player = nullptr;
+    /** Null for an app that cannot measure, whose music gets no loudness normalization. */
+    LoudnessMeter *loudnessMeter = nullptr;
     AppDevice device{};
 };
 

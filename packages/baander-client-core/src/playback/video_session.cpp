@@ -34,6 +34,7 @@ VideoSubtitle subtitleOf(const SubtitleTrack &track)
         .title = track.title.empty() ? subtitleTrackLabel(track) : track.title,
         .language = track.language,
         .fontKeys = track.fontKeys,
+        .codec = track.codec,
         .isText = track.isText,
     };
 }
@@ -277,6 +278,7 @@ void VideoSession::setInformation(PlaybackInformation information, Information s
         return std::tuple(choice.id != kSourceQuality, -choice.height, choice.id);
     });
     informationState_ = state;
+    video_.setFileTracks(information_.audioTracks, information_.subtitleTracks);
     change_.information = change_.tracks = change_.quality = true;
 }
 

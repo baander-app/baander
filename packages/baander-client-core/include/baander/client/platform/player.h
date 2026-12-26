@@ -38,9 +38,33 @@ struct PlayerItem
     bool loops = false;
     /** It shows its last picture after its end, and seek() and setPaused() go on with it. */
     bool staysAtEnd = false;
+    /** It is a video, and neither music nor radio. */
+    bool isVideo = false;
 };
 
 enum class TrackKind { Video, Audio, Subtitle };
+
+/** A stream to play, with what tells it from the others of its kind in the file. */
+struct TrackChoice
+{
+    TrackKind kind = TrackKind::Video;
+    /** The FFmpeg stream index in the file; nothing for no subtitles. */
+    std::optional<int> stream{};
+    /**
+     * How many streams of its kind come before it in the file, and how many there are. The count is 0 when
+     * nothing but the index is known, as of a stream of pictures.
+     */
+    int place = 0;
+    int count = 0;
+    /** In FFmpeg's names. */
+    std::string codec{};
+    /** `eng`, `en` or `und`, as the server lists it. */
+    std::string language{};
+    /** Of a sound; 0 when unknown. */
+    int channels = 0;
+
+    friend bool operator==(const TrackChoice &, const TrackChoice &) = default;
+};
 
 /** What a player found in the file of an item. */
 struct ItemContents
@@ -98,6 +122,11 @@ struct PlayerAbilities
      * them the server draws the subtitle into the picture.
      */
     bool subtitles = false;
+    /**
+     * With `subtitles`: it also draws `ass` with its styles and fonts, and reads the texts in a video's file.
+     * Without it a text of the server's video comes as a `vtt` file, and the server draws a styled one.
+     */
+    bool styledSubtitles = false;
 };
 
 /** What a player reports. An event names its item, because it can arrive when another one plays. */
@@ -196,10 +225,12 @@ public:
     virtual bool isExact(ItemId) const { return false; }
 
     /**
-     * Plays the stream with this FFmpeg index in the file, or none for no subtitles. False when the file
-     * has no such stream, or the player has not read its streams yet.
+     * Plays this stream of the file. A player that does not know FFmpeg's indexes goes by the rest of the
+     * choice. False when the file has no such stream, when more than one could be meant, or when the player
+     * has not read its streams yet. Once `contentsChanged` has named tracks, a sound or a subtitle of pictures
+     * that gets false comes from the server instead, in a stream that it makes.
      */
-    virtual bool selectTrack(ItemId, TrackKind, std::optional<int> /*stream*/) { return false; }
+    virtual bool selectTrack(ItemId, const TrackChoice &) { return false; }
     /** Shows this subtitle in place of any other. */
     virtual bool showSubtitleFile(ItemId, const SubtitleFile &) { return false; }
     /** Takes the file of showSubtitleFile() away, if there is one. */

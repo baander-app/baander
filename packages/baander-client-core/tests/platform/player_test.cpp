@@ -134,8 +134,8 @@ TEST_CASE("the player in memory refuses an ability it does not have")
     CHECK_THROWS(f.player.setAudioDelay(1, 0.1));
     CHECK_THROWS(f.player.setOutput(""));
     CHECK_THROWS(f.player.followOutputs());
-    CHECK_THROWS(f.player.selectTrack(1, TrackKind::Audio, 2));
-    CHECK_THROWS(f.player.selectTrack(1, TrackKind::Subtitle, {}));
+    CHECK_THROWS(f.player.selectTrack(1, {.kind = TrackKind::Audio, .stream = 2}));
+    CHECK_THROWS(f.player.selectTrack(1, {.kind = TrackKind::Subtitle}));
     CHECK_THROWS(f.player.showSubtitleFile(1, {}));
     CHECK_THROWS(f.player.hideSubtitleFile(1));
     CHECK_THROWS(f.player.setSubtitleDelay(1, 0.1));

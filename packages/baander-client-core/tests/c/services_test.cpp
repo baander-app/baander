@@ -7,8 +7,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
+#include <thread>
 
 using namespace baander::client;
 using baander::client::test::bytes;
@@ -397,6 +400,7 @@ TEST_CASE("a player leaves out the functions of abilities it lacks")
     CHECK_FALSE(abilities.analysis);
     CHECK_FALSE(abilities.trackSelection);
     CHECK_FALSE(abilities.subtitles);
+    CHECK_FALSE(abilities.styledSubtitles);
     baander_client_destroy(app.client);
 }
 
@@ -414,6 +418,7 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
     CHECK(abilities.analysis);
     CHECK(abilities.trackSelection);
     CHECK(abilities.subtitles);
+    CHECK(abilities.styledSubtitles);
 
     SUBCASE("and gets whole items")
     {
@@ -450,6 +455,9 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
         CHECK(player.open({.id = 12, .url = {}, .loops = true}, false).has_value());
         CHECK(app.items.at(12).loops);
         CHECK_FALSE(app.items.at(12).staysAtEnd);
+        CHECK_FALSE(app.items.at(12).video);
+        CHECK(player.open({.id = 13, .url = {}, .isVideo = true}, false).has_value());
+        CHECK(app.items.at(13).video);
         CHECK(player.prepare().has_value());
         app.playerFailure = "There is no sound card.";
         CHECK(player.prepare().error() == "There is no sound card.");
@@ -484,10 +492,12 @@ TEST_CASE_FIXTURE(Fixture, "the player is the app's")
     }
     SUBCASE("and chooses streams and subtitles")
     {
-        CHECK(player.selectTrack(7, TrackKind::Video, 0));
-        CHECK(player.selectTrack(7, TrackKind::Audio, 2));
-        CHECK_FALSE(player.selectTrack(7, TrackKind::Subtitle, 9));
-        CHECK(player.selectTrack(7, TrackKind::Subtitle, {}));
+        CHECK(player.selectTrack(7, {.kind = TrackKind::Video, .stream = 0}));
+        CHECK(app.choice == "0 of 0   0");
+        CHECK(player.selectTrack(7, {.kind = TrackKind::Audio, .stream = 2, .place = 1, .count = 3, .codec = "eac3", .language = "dan", .channels = 6}));
+        CHECK(app.choice == "1 of 3 eac3 dan 6");
+        CHECK_FALSE(player.selectTrack(7, {.kind = TrackKind::Subtitle, .stream = 9}));
+        CHECK(player.selectTrack(7, {.kind = TrackKind::Subtitle}));
         CHECK(player.showSubtitleFile(7, {.bytes = "WEBVTT", .format = "vtt", .title = "Dansk", .language = "da",
                                           .fonts = {{.key = "f5", .bytes = "FONT", .mimeType = "font/ttf"}}}));
         player.setSubtitleDelay(7, 0.5);
@@ -648,6 +658,99 @@ TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")
     app.openRequests.erase(request);
     call.reset();
     CHECK(app.cancelled.empty());
+}
+
+namespace {
+
+/** Half a second of a tone, which the source hands over in parts. */
+struct Tone
+{
+    explicit Tone(int channels_) : channels(channels_)
+    {
+        for (int frame = 0; frame < 24000; ++frame) {
+            const float value = static_cast<float>(0.4 * std::sin(2 * std::numbers::pi * 997 * frame / 48000));
+            samples.insert(samples.end(), static_cast<std::size_t>(channels), value);
+        }
+    }
+
+    static std::int32_t write(void *context, baander_sample_sink *sink)
+    {
+        const Tone &tone = *static_cast<Tone *>(context);
+        const std::size_t part = 577 * static_cast<std::size_t>(tone.channels);
+        for (std::size_t at = 0; at < tone.samples.size(); at += part) {
+            baander_sample_sink_write(sink, tone.samples.data() + at, std::min(part, tone.samples.size() - at));
+        }
+        return tone.isWhole ? 1 : 0;
+    }
+
+    int channels;
+    std::vector<float> samples{};
+    bool isWhole = true;
+};
+
+} // namespace
+
+TEST_CASE("an app measures decoded samples as the core does, on any thread")
+{
+    Tone tone(2);
+    baander_loudness loudness{};
+    loudness.size = sizeof(loudness);
+    std::int32_t status = BAANDER_FAILED;
+    std::thread([&] { status = baander_measure_loudness(48000, 2, &Tone::write, &tone, &loudness); }).join();
+    REQUIRE(status == BAANDER_DONE);
+    const auto expected = measureLoudness(48000, 2, [&tone](const SampleSink &sink) {
+        sink(tone.samples);
+        return true;
+    });
+    REQUIRE(expected);
+    CHECK(loudness.integrated_lufs == expected->integratedLufs);
+    CHECK(loudness.sample_peak_dbfs == expected->samplePeakDbfs);
+    CHECK(loudness.true_peak_dbtp == expected->truePeakDbtp);
+    CHECK(loudness.sample_rate == 48000);
+    CHECK(loudness.channels == 2);
+
+    CHECK(baander_measure_loudness(0, 2, &Tone::write, &tone, &loudness) == BAANDER_FAILED);
+    CHECK(baander_measure_loudness(48000, 2, nullptr, &tone, &loudness) == BAANDER_FAILED);
+    CHECK(baander_measure_loudness(48000, 2, &Tone::write, &tone, nullptr) == BAANDER_FAILED);
+    tone.isWhole = false;
+    CHECK(baander_measure_loudness(48000, 2, &Tone::write, &tone, &loudness) == BAANDER_FAILED);
+    tone.isWhole = true;
+    loudness.size -= 1;
+    CHECK(baander_measure_loudness(48000, 2, &Tone::write, &tone, &loudness) == BAANDER_FAILED);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the app measures media for the core")
+{
+    LoudnessMeter *meter = app.client->loudnessMeter();
+    REQUIRE(meter != nullptr);
+    std::vector<std::optional<Loudness>> heard;
+    const auto hear = [&heard](const std::optional<Loudness> &loudness) { heard.push_back(loudness); };
+    meter->measure("https://media.baander.app/a", hear);
+    meter->measure("https://media.baander.app/b", hear);
+    REQUIRE(app.measuring.size() == 2);
+    CHECK(app.measuring[0].second == "https://media.baander.app/a");
+    CHECK(app.measuring[0].first != app.measuring[1].first);
+
+    const baander_loudness loudness{.size = sizeof(loudness), .integrated_lufs = -9, .sample_peak_dbfs = -1, .true_peak_dbtp = -0.5,
+                                    .sample_rate = 44100, .channels = 2};
+    CHECK(baander_client_loudness_measured(app.client, app.measuring[1].first, nullptr) == BAANDER_DONE);
+    CHECK(baander_client_loudness_measured(app.client, app.measuring[0].first, &loudness) == BAANDER_DONE);
+    CHECK(baander_client_loudness_measured(app.client, app.measuring[0].first, &loudness) == BAANDER_MISSING);
+    CHECK(heard.empty());
+    app.run();
+    REQUIRE(heard.size() == 2);
+    CHECK_FALSE(heard[0]);
+    CHECK(heard[1] == Loudness{.integratedLufs = -9, .samplePeakDbfs = -1, .truePeakDbtp = -0.5, .sampleRate = 44100, .channels = 2, .sampleFormat = {}});
+}
+
+TEST_CASE("an app may measure nothing")
+{
+    FakeApp app;
+    app.platform.measure_loudness = nullptr;
+    REQUIRE(app.create() != nullptr);
+    CHECK(app.client->loudnessMeter() == nullptr);
+    CHECK(baander_client_loudness_measured(app.client, 1, nullptr) == BAANDER_MISSING);
+    baander_client_destroy(app.client);
 }
 
 TEST_CASE("the client of a household needs a hasher that is whole, or none")

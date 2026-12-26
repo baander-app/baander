@@ -1567,6 +1567,7 @@ std::vector<std::string> MusicPlayback::unavailableSettings() const
     if (!abilities_.processing) names = {"eq", "compressor", "stereo", "crossfeed", "loudness"};
     // The contour follows the volume, which stays the same here.
     else if (deviceSetsVolume()) names = {"loudness"};
+    if (meter_ == nullptr) names.emplace_back("normalization");
     if (!abilities_.secondItem) names.emplace_back("crossfade");
     return names;
 }

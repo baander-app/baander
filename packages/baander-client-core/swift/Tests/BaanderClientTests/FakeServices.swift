@@ -14,6 +14,7 @@ final class FakeServices: ClientServices {
     var storage: any PrivateStorage { entries }
     var keyStores: [any KeyStore] { [keys] }
     var player: (any MediaPlaying)?
+    var loudnessMeter: (any LoudnessMeasuring)?
     var device = DeviceDescription(name: "Living room", kind: .television)
     func log(_ line: String) { lines.append(line) }
 }
@@ -74,6 +75,7 @@ final class FakePlayer: MediaPlaying {
     private(set) var item: PlayerItem?
     private(set) var events: PlayerEvents?
     private(set) var isPaused = false
+    private(set) var level = 1.0
     private(set) var buffers: [BufferID: Data] = [:]
     /// Whether each buffer that ended was whole.
     private(set) var ends: [BufferID: Bool] = [:]
@@ -84,6 +86,7 @@ final class FakePlayer: MediaPlaying {
         self.item = item
         self.events = events
         isPaused = paused
+        level = item.level
     }
     func close(_ item: ItemID) {
         if self.item?.id == item { self.item = nil }
@@ -91,7 +94,7 @@ final class FakePlayer: MediaPlaying {
     func setPaused(_ paused: Bool, _ item: ItemID) { isPaused = paused }
     func seek(_ item: ItemID, to seconds: Double) {}
     func position(of item: ItemID) -> Double { 12 }
-    func setLevel(_ level: Double, of item: ItemID) {}
+    func setLevel(_ level: Double, of item: ItemID) { self.level = level }
     func setVolume(_ volume: Double) {}
     func setMuted(_ muted: Bool) {}
     func setSpeed(_ speed: Double) {}
@@ -102,6 +105,14 @@ final class FakePlayer: MediaPlaying {
     func empty(_ buffer: BufferID) { buffers[buffer] = Data() }
     func end(_ buffer: BufferID, whole: Bool) { ends[buffer] = whole }
     func drop(_ buffer: BufferID) { buffers[buffer] = nil }
+}
+
+/// Notes what it is to measure. A test answers.
+@MainActor
+final class FakeLoudnessMeter: LoudnessMeasuring {
+    private(set) var asked: [(address: String, answer: LoudnessAnswer)] = []
+
+    func measure(_ address: String, answer: LoudnessAnswer) { asked.append((address, answer)) }
 }
 
 @MainActor

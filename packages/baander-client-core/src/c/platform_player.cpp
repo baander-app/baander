@@ -65,6 +65,7 @@ baander_player_item describe(const PlayerItem &item, const std::vector<baander_s
         .frame_rate = item.frameRate,
         .loops = item.loops ? 1 : 0,
         .stays_at_end = item.staysAtEnd ? 1 : 0,
+        .video = item.isVideo ? 1 : 0,
     };
 }
 
@@ -123,6 +124,7 @@ PlayerAbilities PlatformPlayer::abilities() const
         .analysis = has(BAANDER_PLAYER_ANALYSIS),
         .trackSelection = has(BAANDER_PLAYER_TRACK_SELECTION),
         .subtitles = has(BAANDER_PLAYER_SUBTITLES),
+        .styledSubtitles = has(BAANDER_PLAYER_STYLED_SUBTITLES),
     };
 }
 
@@ -199,9 +201,19 @@ void PlatformPlayer::setAudioDelay(ItemId id, double seconds)
     tell(&baander_player::set_audio_delay, numberOf(id), seconds);
 }
 
-bool PlatformPlayer::selectTrack(ItemId id, TrackKind kind, std::optional<int> stream)
+bool PlatformPlayer::selectTrack(ItemId id, const TrackChoice &choice)
 {
-    return tell(&baander_player::select_track, numberOf(id), numberOf(kind), stream.value_or(-1)) != 0;
+    const baander_track_choice described{
+        .size = sizeof(baander_track_choice),
+        .kind = numberOf(choice.kind),
+        .stream = choice.stream.value_or(-1),
+        .place = choice.place,
+        .count = choice.count,
+        .codec = bytesOf(choice.codec),
+        .language = bytesOf(choice.language),
+        .channels = choice.channels,
+    };
+    return tell(&baander_player::select_track, numberOf(id), &described) != 0;
 }
 
 bool PlatformPlayer::showSubtitleFile(ItemId id, const SubtitleFile &file)

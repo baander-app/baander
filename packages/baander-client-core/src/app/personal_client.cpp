@@ -15,7 +15,8 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     , socket_(services.loop, session_.api(), services.webSocket)
     , updates_(services.loop, session_.api(), socket_)
     , live_(session_, updates_)
-    , player_({.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player, .device = services.device})
+    , player_({.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player,
+               .loudnessMeter = services.loudnessMeter, .device = services.device})
     , listener_(player_, session_, socket_, updates_)
 {
     addServerSearchNames(names, services.loop, services.http);

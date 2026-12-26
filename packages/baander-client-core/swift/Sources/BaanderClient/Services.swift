@@ -1,3 +1,4 @@
+import BaanderClientCore
 import Foundation
 
 /// What an app does for the client core. Everything runs on the main actor.
@@ -9,6 +10,8 @@ public protocol ClientServices: AnyObject {
     var keyStores: [any KeyStore] { get }
     /// Read once, when the client begins. Nil for an app that plays nothing.
     var player: (any MediaPlaying)? { get }
+    /// Read once, when the client begins. Nil for an app that cannot measure, where loudness normalization has no effect.
+    var loudnessMeter: (any LoudnessMeasuring)? { get }
     var device: DeviceDescription { get }
     /// One line, which never holds a token or a key.
     func log(_ line: String)
@@ -16,6 +19,7 @@ public protocol ClientServices: AnyObject {
 
 extension ClientServices {
     public var player: (any MediaPlaying)? { nil }
+    public var loudnessMeter: (any LoudnessMeasuring)? { nil }
 }
 
 /// What the account's other devices and its list of sign-ins show of this one, and what its player plays.
@@ -122,6 +126,68 @@ public protocol Networking: AnyObject {
     /// Sends one text message. False when the connection did not take it.
     func send(_ text: String, on connection: ConnectionID) -> Bool
     func close(_ connection: ConnectionID)
+}
+
+// MARK: - Loudness
+
+/// Measures how loud songs are, so that the core can play them equally loud.
+@MainActor
+public protocol LoudnessMeasuring: AnyObject {
+    /// Has the media decoded away from the main thread and measured with `Loudness.measured`, one after the other,
+    /// and reports to `answer`. The address may be signed, so it goes into no log.
+    func measure(_ address: String, answer: LoudnessAnswer)
+}
+
+/// How loud a whole track is, by ITU-R BS.1770-4.
+public struct Loudness: Sendable, Equatable {
+    public let integratedLUFS: Double
+    public let samplePeakDBFS: Double
+    public let truePeakDBTP: Double
+    public let sampleRate: Int
+    public let channels: Int
+
+    /// Measures decoded samples, on any thread. The source writes them to its sink in parts of any length on the
+    /// same thread, and answers false when it could not read all of the media.
+    ///
+    /// Nil for such a source, for less than 400 ms, and for a sample rate or a number of channels that the meter
+    /// does not take. It takes six channels at most, and the app mixes wider sound down to stereo.
+    public static func measured(sampleRate: Int, channels: Int, from source: @escaping (SampleSink) -> Bool) -> Loudness? {
+        let samples = Samples(source: source)
+        var loudness = baander_loudness()
+        loudness.size = MemoryLayout<baander_loudness>.size
+        let status = withExtendedLifetime(samples) {
+            baander_measure_loudness(Int32(sampleRate), Int32(channels), { context, sink in
+                guard let context, let sink else { return 0 }
+                return Unmanaged<Samples>.fromOpaque(context).takeUnretainedValue().source(SampleSink(sink: sink)) ? 1 : 0
+            }, Unmanaged.passUnretained(samples).toOpaque(), &loudness)
+        }
+        guard status == Int32(BAANDER_DONE) else { return nil }
+        return Loudness(
+            integratedLUFS: loudness.integrated_lufs,
+            samplePeakDBFS: loudness.sample_peak_dbfs,
+            truePeakDBTP: loudness.true_peak_dbtp,
+            sampleRate: Int(loudness.sample_rate),
+            channels: Int(loudness.channels)
+        )
+    }
+
+    private final class Samples {
+        let source: (SampleSink) -> Bool
+
+        init(source: @escaping (SampleSink) -> Bool) {
+            self.source = source
+        }
+    }
+}
+
+/// Takes decoded samples during the call that got it, and not after it.
+public struct SampleSink {
+    let sink: OpaquePointer
+
+    /// Adds whole frames of samples at full scale 1.0, interleaved in the order L, R, C, LFE, Ls, Rs.
+    public func write(_ samples: UnsafeBufferPointer<Float>) {
+        baander_sample_sink_write(sink, samples.baseAddress, samples.count)
+    }
 }
 
 // MARK: - Storage and keys

@@ -41,6 +41,8 @@ public:
     baander::client::Storage &storage() { return storage_; }
     /** Null for an app that plays nothing. */
     baander::client::c::PlatformPlayer *player() { return player_ ? &*player_ : nullptr; }
+    /** Null for an app that measures nothing. */
+    baander::client::c::PlatformLoudnessMeter *loudnessMeter() { return loudnessMeter_ ? &*loudnessMeter_ : nullptr; }
     const std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> &keyStores() const { return keyStores_; }
     baander::client::Registry &registry() { return registry_; }
     baander::client::Loop &loop() { return loop_; }
@@ -73,6 +75,7 @@ private:
     baander::client::c::PlatformWebSocket webSocket_;
     baander::client::c::PlatformStorage storage_;
     std::optional<baander::client::c::PlatformPlayer> player_;
+    std::optional<baander::client::c::PlatformLoudnessMeter> loudnessMeter_;
     std::vector<std::unique_ptr<baander::client::c::PlatformKeyStore>> keyStores_;
     std::optional<baander::client::c::Household> household_;
     std::optional<baander::client::c::PlatformPinHasher> pinHasher_;

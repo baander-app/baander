@@ -30,6 +30,7 @@ TEST_CASE("a film is delivered, opened where it was left and played with the str
     CHECK(opened.url.starts_with("https://media.baander.app/video?"));
     CHECK(opened.start == 2525);
     CHECK(opened.frameRate == 24);
+    CHECK(opened.isVideo);
     CHECK_FALSE(f.item().paused);
     CHECK(f.item().tracks == std::map<TrackKind, std::optional<int>>{{TrackKind::Video, 0}, {TrackKind::Audio, 2}});
 }
@@ -980,6 +981,7 @@ TEST_CASE("a subtitle file reaches the player with its name and its fonts")
     // One in the video's file, and none.
     VideoSubtitle embedded = f.chosen("s4");
     embedded.stream = 4;
+    embedded.codec = "ass";
     CHECK(f.video->selectSubtitle(embedded));
     CHECK_FALSE(f.item().subtitleFile);
     CHECK(f.player.items[0].tracks[TrackKind::Subtitle] == 4);
@@ -1112,6 +1114,8 @@ TEST_CASE("an encoded stream leaves out the texts of the video's file, so they a
     f.play(request);
     REQUIRE(f.item().subtitleFile);
     CHECK(f.item().subtitleFile->bytes == "[Script Info]");
+    // The server draws every subtitle into the picture that it is asked to encode with.
+    CHECK_FALSE(f.signs.back().contains("selectedSubtitleKey"));
     CHECK(f.video->selectSubtitle({.key = "s4", .revision = {}, .stream = 4, .title = {}, .language = {}, .fontKeys = {}}));
     f.run();
     REQUIRE(f.item().subtitleFile);
@@ -1249,6 +1253,240 @@ TEST_CASE("a player without subtitles gets them in the picture")
     REQUIRE(f.deliveries.size() == 3);
     CHECK(f.signs.back()["subtitleOffsetMs"].integer() == 500);
     CHECK(f.signs.back()["position"].number() == 80);
+}
+
+namespace {
+
+/** A subtitle in the film's file. */
+VideoSubtitle inFile(int stream, const std::string &codec)
+{
+    return {.key = "s" + std::to_string(stream), .revision = {}, .stream = stream, .title = {}, .language = "da", .fontKeys = {},
+            .codec = codec, .isText = codec != "hdmv_pgs_subtitle"};
+}
+
+/** The player reports the tracks of what it has open. */
+void readsTracks(VideoFixture &f)
+{
+    ItemContents contents;
+    contents.audioTracks.resize(2);
+    contents.subtitleTracks.resize(2);
+    f.player.handlers().contentsChanged(f.player.currentId(), contents);
+}
+
+/** A film on a player that draws plain text and pictures, and no styles. */
+struct PlainFixture : VideoFixture
+{
+    PlainFixture() : VideoFixture(plain()) {}
+
+    static PlayerAbilities plain()
+    {
+        PlayerAbilities abilities = test::FakePlayer::allAbilities();
+        abilities.styledSubtitles = false;
+        return abilities;
+    }
+
+    void serve(const std::string &as, const std::string &key, const std::string &subtitleDelivery)
+    {
+        kind = as;
+        delivery = Json::object({{"selectedSubtitleKey", key}, {"subtitleDelivery", subtitleDelivery}});
+    }
+};
+
+} // namespace
+
+TEST_CASE("a player of plain text gets a text of the original file beside it, and pictures from the file")
+{
+    PlainFixture f;
+    f.subtitles = {{"s3", {"vtt", "WEBVTT"}}};
+    f.serve("original", "s3", "independent");
+    VideoRequest request = f.film();
+    request.subtitle = inFile(3, "subrip");
+    f.play(request);
+    CHECK(f.deliveries[0]["subtitleRendererSupported"].boolean(true));
+    CHECK(f.deliveries[0]["selectsTracksInFile"].boolean());
+    REQUIRE(f.item().subtitleFile);
+    CHECK(f.item().subtitleFile->format == "vtt");
+    CHECK_FALSE(f.item().tracks.at(TrackKind::Subtitle));
+
+    CHECK(f.video->selectSubtitle(inFile(4, "hdmv_pgs_subtitle")));
+    CHECK_FALSE(f.item().subtitleFile);
+    CHECK(f.item().tracks.at(TrackKind::Subtitle) == 4);
+    CHECK(f.video->selectSubtitle(inFile(3, "subrip")));
+    CHECK_FALSE(f.item().tracks.at(TrackKind::Subtitle));
+    f.run();
+    CHECK(f.item().subtitleFile);
+    CHECK(f.deliveries.size() == 1);
+}
+
+TEST_CASE("a player of plain text gets a styled subtitle in the picture")
+{
+    PlainFixture f;
+    VideoSubtitle styled = inFile(3, "ass");
+    SUBCASE("from the film's file") {}
+    SUBCASE("in the older format") { styled = inFile(3, "ssa"); }
+    SUBCASE("from a file beside it")
+    {
+        styled = inFile(3, "ass");
+        styled.key = f.subtitleKey('1');
+        styled.stream.reset();
+    }
+    f.serve("encoded", styled.key, "burn-in");
+    VideoRequest request = f.film();
+    request.subtitle = styled;
+    f.play(request);
+    CHECK(f.deliveries[0]["subtitleRendererSupported"] == Json(false));
+    CHECK(f.signs.back()["selectedSubtitleKey"].string() == styled.key);
+    CHECK_FALSE(f.item().subtitleFile);
+
+    // One without styles brings the file back, and the styled one the server's picture.
+    f.player.playTo(75);
+    f.subtitles = {{"s4", {"vtt", "WEBVTT"}}};
+    f.serve("original", "s4", "independent");
+    CHECK(f.video->selectSubtitle(inFile(4, "subrip")));
+    REQUIRE(f.waiting() == "change");
+    CHECK(f.video->waiting()->changed == VideoWait::Changed::Subtitles);
+    f.run();
+    REQUIRE(f.deliveries.size() == 2);
+    CHECK(f.deliveries[1]["subtitleRendererSupported"].boolean(true));
+    CHECK(f.item().subtitleFile);
+    CHECK(f.player.current().start == 75);
+
+    f.serve("encoded", styled.key, "burn-in");
+    CHECK(f.video->selectSubtitle(styled));
+    CHECK(f.waiting() == "change");
+    f.run();
+    REQUIRE(f.deliveries.size() == 3);
+    CHECK(f.deliveries[2]["subtitleRendererSupported"] == Json(false));
+    CHECK_FALSE(f.item().subtitleFile);
+    CHECK(f.asked("/api/videos/video-1/subtitle-assets/" + styled.key + "/sign") == 0);
+}
+
+TEST_CASE("a downloaded film has its subtitles in its file only")
+{
+    PlainFixture f;
+    f.play(f.file());
+    CHECK(f.video->selectSubtitle(inFile(3, "subrip")));
+    CHECK(f.item().tracks.at(TrackKind::Subtitle) == 3);
+    CHECK(f.video->selectSubtitle(inFile(4, "ass")));
+    CHECK(f.item().tracks.at(TrackKind::Subtitle) == 4);
+    f.run();
+    CHECK(f.http.count() == 0);
+}
+
+TEST_CASE("the choice of a stream says what the server knows of it")
+{
+    VideoFixture f;
+    const SubtitleTrack beside{.key = f.subtitleKey('1'), .sourceKind = "sidecar", .listingRevision = {}, .fontKeys = {}, .index = {},
+                               .language = "da", .title = {}, .codec = "srt"};
+    SubtitleTrack text = beside;
+    text.key = "s3";
+    text.index = 3;
+    SubtitleTrack pictures = text;
+    pictures.key = "s4";
+    pictures.index = 4;
+    pictures.language = "en";
+    pictures.codec = "hdmv_pgs_subtitle";
+    f.video->setFileTracks({{.key = "a1", .index = 1, .language = "eng", .title = {}, .codec = "truehd", .channels = 8},
+                            {.key = "a2", .index = 2, .language = "dan", .title = {}, .codec = "ac3", .channels = 6}},
+                           {beside, text, pictures});
+    VideoRequest request = f.film();
+    request.audioStreamIndex = 2;
+    request.subtitle = inFile(4, "hdmv_pgs_subtitle");
+    f.play(request);
+    CHECK(f.player.choices == std::vector<TrackChoice>{
+        {.kind = TrackKind::Audio, .stream = 2, .place = 1, .count = 2, .codec = "ac3", .language = "dan", .channels = 6},
+        {.kind = TrackKind::Subtitle, .stream = 4, .place = 1, .count = 2, .codec = "hdmv_pgs_subtitle", .language = "en"}});
+    CHECK(f.video->selectAudio(1));
+    CHECK(f.player.choices.back() == TrackChoice{.kind = TrackKind::Audio, .stream = 1, .place = 0, .count = 2, .codec = "truehd", .language = "eng", .channels = 8});
+    CHECK(f.video->selectSubtitle({}));
+    CHECK(f.player.choices.back() == TrackChoice{.kind = TrackKind::Subtitle});
+}
+
+TEST_CASE("a stream that the player cannot tell from others comes from the server")
+{
+    VideoFixture f;
+    f.player.unclear = {2, 4};
+    f.playTo(75);
+    readsTracks(f);
+    f.kind = "encoded";
+    VideoWait::Changed changed = VideoWait::Changed::Audio;
+    SUBCASE("when it is a sound")
+    {
+        CHECK(f.video->selectAudio(2));
+    }
+    SUBCASE("when it is a subtitle of pictures")
+    {
+        changed = VideoWait::Changed::Subtitles;
+        f.delivery = Json::object({{"selectedSubtitleKey", "s4"}, {"subtitleDelivery", "burn-in"}});
+        CHECK(f.video->selectSubtitle(inFile(4, "hdmv_pgs_subtitle")));
+    }
+    REQUIRE(f.waiting() == "change");
+    CHECK(f.video->waiting()->changed == changed);
+    f.run();
+    REQUIRE(f.deliveries.size() == 2);
+    CHECK(f.deliveries[0]["selectsTracksInFile"].boolean());
+    CHECK_FALSE(f.deliveries[1]["selectsTracksInFile"].boolean(true));
+    if (changed == VideoWait::Changed::Audio) CHECK(f.deliveries[1]["audioStreamIndex"].integer() == 2);
+    else CHECK(f.deliveries[1]["selectedSubtitleKey"].string() == "s4");
+    CHECK(f.signs.back()["position"].number() == 75);
+    CHECK(f.state() == "playing");
+
+    // One that it finds comes from the file again.
+    f.kind = "original";
+    f.delivery = Json::object();
+    if (changed == VideoWait::Changed::Audio) CHECK(f.video->selectAudio(1));
+    else CHECK(f.video->selectSubtitle({}));
+    f.run();
+    REQUIRE(f.deliveries.size() == 3);
+    CHECK(f.deliveries[2]["selectsTracksInFile"].boolean());
+    if (changed == VideoWait::Changed::Audio) CHECK(f.item().tracks.at(TrackKind::Audio) == 1);
+}
+
+TEST_CASE("a stream that the player does not find at the start comes from the server once the tracks are read")
+{
+    VideoFixture f;
+    f.player.unclear = {2};
+    VideoRequest request = f.film(75);
+    request.audioStreamIndex = 2;
+    f.play(request);
+    // It has read nothing yet.
+    f.player.handlers().contentsChanged(f.player.currentId(), {});
+    f.run();
+    CHECK(f.deliveries.size() == 1);
+    // The server answers with the file when the sound is its default one.
+    SUBCASE("in a stream") { f.kind = "encoded"; }
+    SUBCASE("in the same file") {}
+    for (int times = 0; times < 2; ++times) {
+        readsTracks(f);
+        f.run();
+        REQUIRE(f.deliveries.size() == 2);
+        CHECK_FALSE(f.deliveries[1]["selectsTracksInFile"].boolean(true));
+        CHECK(f.deliveries[1]["audioStreamIndex"].integer() == 2);
+        CHECK(f.player.opens.size() == 2);
+        CHECK(f.state() == "playing");
+        CHECK(f.waiting().empty());
+        CHECK(f.video->position() == 75);
+    }
+    if (f.kind == "encoded") return;
+    CHECK(f.video->selectAudio(1));
+    CHECK(f.item().tracks.at(TrackKind::Audio) == 1);
+    f.run();
+    CHECK(f.deliveries.size() == 2);
+}
+
+TEST_CASE("nobody makes another stream of a downloaded film")
+{
+    VideoFixture f;
+    f.player.unclear = {2, 4};
+    VideoRequest request = f.file();
+    request.audioStreamIndex = 2;
+    f.play(request);
+    readsTracks(f);
+    CHECK_FALSE(f.video->selectAudio(2));
+    CHECK_FALSE(f.video->selectSubtitle(inFile(4, "hdmv_pgs_subtitle")));
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.http.count() == 0);
 }
 
 TEST_CASE("a player that cannot choose a stream or move the sound gets both from the server")

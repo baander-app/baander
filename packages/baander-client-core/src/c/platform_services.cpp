@@ -397,6 +397,22 @@ std::vector<std::string> PlatformStorage::list(std::string_view folder)
     return names;
 }
 
+void PlatformLoudnessMeter::measure(std::string url, Callback done)
+{
+    if (platform_.ended) return;
+    const std::int64_t id = ++platform_.lastId;
+    open_.emplace(id, std::move(done));
+    platform_.table.measure_loudness(platform_.table.context, id, bytesOf(url));
+}
+
+bool PlatformLoudnessMeter::measured(std::int64_t id, const std::optional<Loudness> &loudness)
+{
+    auto done = open_.extract(id);
+    if (!done) return false;
+    scope_.post(loop_, [done = std::move(done.mapped()), loudness] { done(loudness); });
+    return true;
+}
+
 PlatformKeyStore::PlatformKeyStore(Platform &platform, std::int32_t store)
     : platform_(platform), store_(store), name_(state()["name"].string()) {}
 

@@ -15,6 +15,7 @@ final class Core {
     let services: any ClientServices
     let pins: (any PINHashing)?
     let player: (any MediaPlaying)?
+    let loudnessMeter: (any LoudnessMeasuring)?
     /// Nil once the client has ended.
     private(set) var client: OpaquePointer?
     /// What still waits: a call for its one answer, a watch for the failure that ends it.
@@ -39,7 +40,9 @@ final class Core {
         self.services = services
         pins = household?.pins
         player = services.player
+        loudnessMeter = services.loudnessMeter
         var platform = callbacks()
+        if loudnessMeter == nil { platform.measure_loudness = nil }
         platform.context = Unmanaged.passRetained(self).toOpaque()
         platform.key_store_count = Int32(services.keyStores.count)
         var table = playerCallbacks()
@@ -180,6 +183,10 @@ final class Core {
 
     func report(_ event: Int, _ id: Int64, _ value: Double = 0) {
         if let client { _ = baander_client_player_event(client, Int32(event), id, value) }
+    }
+
+    func measure(_ address: String, as id: Int64) {
+        loudnessMeter?.measure(address, answer: LoudnessAnswer(core: self, id: id))
     }
 
     // MARK: Keys

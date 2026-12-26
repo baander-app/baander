@@ -68,7 +68,8 @@ DevicePlayer::Services playerServices(const ClientServices &services)
 {
     AppDevice device = services.device;
     device.kind = "tv";
-    return {.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player, .device = std::move(device)};
+    return {.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player,
+            .loudnessMeter = services.loudnessMeter, .device = std::move(device)};
 }
 
 } // namespace

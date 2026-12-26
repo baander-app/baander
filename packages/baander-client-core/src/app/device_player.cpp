@@ -51,6 +51,7 @@ DevicePlayer::DevicePlayer(const Services &services)
 {
     music_.setQueue(&queue_);
     music_.setAuthority(&authority_);
+    music_.setLoudnessMeter(services.loudnessMeter);
     video_.setAuthority(&authority_);
     music_.setLocalPlayback(plays_, services.device.kind);
     commands_.setLocalPlayback(true);

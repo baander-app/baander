@@ -20,6 +20,7 @@ baander_client::baander_client(std::unique_ptr<Platform> platform, std::optional
     , household_(std::move(household))
 {
     if (platform_->player) player_.emplace(*platform_, loop_);
+    if (platform_->table.measure_loudness) loudnessMeter_.emplace(*platform_, loop_);
     if (household_ && household_->pinHasher) pinHasher_.emplace(*platform_, *household_->pinHasher);
 }
 
@@ -41,7 +42,7 @@ std::unique_ptr<AppClient> baander_client::makeClient()
     for (const auto &store : keyStores_) stores.push_back(store.get());
     const ClientServices services{
         .loop = loop_, .http = http_, .webSocket = webSocket_, .storage = storage_, .keyStores = std::move(stores), .log = log_,
-        .player = player(), .device = platform_->device,
+        .player = player(), .loudnessMeter = loudnessMeter(), .device = platform_->device,
     };
     if (!household_) return std::make_unique<PersonalClient>(services, registry_);
     return std::make_unique<HouseholdClient>(services, pinHasher_ ? &*pinHasher_ : nullptr, registry_);

@@ -1,4 +1,4 @@
-/* Whole clients as an app in C has them: one person signs in, reads albums and a cover and hears of a change, and a household takes turns and plays. */
+/* Whole clients as an app in C has them: one person signs in, reads albums and a cover, hears of a change and plays, and a household takes turns and plays. */
 
 #include "baander_client.h"
 
@@ -74,6 +74,11 @@ struct app
     int64_t item;
     char item_url[512];
     int item_paused;
+    int item_video;
+    double item_level;
+    /* The measurement that the app was asked for last. */
+    int64_t measurement;
+    char measured_url[512];
 };
 
 static int failures = 0;
@@ -352,6 +357,8 @@ static int32_t player_plays(void *context, const baander_player_item *item, int3
     (void)output;
     app->item = item->id;
     app->item_paused = paused;
+    app->item_video = item->video;
+    app->item_level = item->level;
     copy(app->item_url, sizeof(app->item_url), item->url);
     return BAANDER_DONE;
 }
@@ -360,6 +367,32 @@ static void player_set_paused(void *context, int64_t id, int32_t paused)
 {
     struct app *app = context;
     if (app->item == id) app->item_paused = paused;
+}
+
+static void player_set_level(void *context, int64_t id, double level)
+{
+    struct app *app = context;
+    if (app->item == id) app->item_level = level;
+}
+
+static void measure_loudness(void *context, int64_t measurement, baander_bytes url)
+{
+    struct app *app = context;
+    app->measurement = measurement;
+    copy(app->measured_url, sizeof(app->measured_url), url);
+}
+
+/* Half a second of a square wave at half of full scale. */
+static int32_t square_wave(void *context, baander_sample_sink *sink)
+{
+    int frame;
+    for (frame = 0; frame < 24000; ++frame) {
+        const float value = frame / 24 % 2 == 0 ? 0.5f : -0.5f;
+        const float both[2] = {value, value};
+        baander_sample_sink_write(sink, both, 2);
+    }
+    ++*(int *)context;
+    return 1;
 }
 
 /* What a player with no abilities needs. */
@@ -435,6 +468,7 @@ static struct app *started_with(const baander_player *player, int shared, const 
     platform.key_remove = key_remove;
     platform.http_receive = http_receive;
     platform.player = player;
+    platform.measure_loudness = measure_loudness;
     platform.device = bytes("{\"name\":\"Kitchen\",\"music\":{\"audioCodecs\":[\"flac\"],\"transports\":[\"file\"]}}");
     app->now = 1000;
     if (before != NULL) {
@@ -830,10 +864,15 @@ static void a_person_plays_a_queue(void)
     int64_t queue;
     int64_t position;
     int64_t id;
+    int64_t measurement;
+    int sources = 0;
+    baander_loudness loudness;
     player.open = player_plays;
     player.set_paused = player_set_paused;
+    player.set_level = player_set_level;
     app = started_with(&player, 0, NULL);
     sign_in(app);
+    reply(app, "/api/user/audio-preferences/", 200, "{\"data\":{\"payload\":{\"enabled\":false,\"normalizationEnabled\":true},\"version\":1}}");
     playing = baander_client_watch(app->client, bytes("playback"), bytes(""));
     queue = baander_client_watch(app->client, bytes("queue"), bytes(""));
     position = baander_client_watch(app->client, bytes("playback.position"), bytes(""));
@@ -847,7 +886,21 @@ static void a_person_plays_a_queue(void)
     CHECK(events_of(app, id) == 1 && !event_of(app, id)->failed);
     CHECK(contains(event_of(app, queue)->json, "\"index\":0"));
     song_starts(app, "https://media.baander.app/song-1");
+    CHECK(!app->item_video);
     CHECK(contains(event_of(app, playing)->json, "\"title\":\"Tiger\""));
+
+    /* The song is louder than the target of the normalization. */
+    CHECK(app->item_level == 1);
+    CHECK(strcmp(app->measured_url, "https://media.baander.app/song-1") == 0);
+    memset(&loudness, 0, sizeof(loudness));
+    loudness.size = sizeof(loudness);
+    CHECK(baander_measure_loudness(48000, 2, square_wave, &sources, &loudness) == BAANDER_DONE);
+    CHECK(sources == 1 && loudness.integrated_lufs > -10 && loudness.sample_rate == 48000);
+    measurement = app->measurement;
+    CHECK(baander_client_loudness_measured(app->client, measurement, &loudness) == BAANDER_DONE);
+    CHECK(baander_client_loudness_measured(app->client, measurement, &loudness) == BAANDER_MISSING);
+    run(app);
+    CHECK(app->item_level > 0 && app->item_level < 0.7);
     CHECK(contains(event_of(app, playing)->json, "\"playing\":true"));
     CHECK(baander_client_player_event(app->client, BAANDER_ITEM_POSITION, app->item, 12) == BAANDER_DONE);
     run(app);
@@ -967,6 +1020,7 @@ static void a_household_plays_what_is_sent_to_it(void)
     reply(app, "/api/songs", 200, "{\"data\":[{\"publicId\":\"song-9\",\"title\":\"Tiger\",\"length\":200,\"available\":true}]}");
     CHECK(strcmp(authorization(app, "/api/stream/delivery"), "DPoP access-ben") == 0);
     song_starts(app, "https://media.baander.app/song-9");
+    CHECK(strcmp(app->measured_url, "https://media.baander.app/song-9") == 0);
     CHECK(contains(app->sent, "\"outcome\":\"started\""));
     CHECK(contains(event_of(app, playing)->json, "\"playing\":true") && contains(event_of(app, playing)->json, "\"title\":\"Tiger\""));
     /* It is Ben's turn. */
