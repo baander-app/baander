@@ -97,16 +97,18 @@ private slots:
     void loadsWithTheSessionsCredentialsFromAnotherThread()
     {
         server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({64, 32})}; });
-        const auto cover = ask(u"/api/images/cover/file"_s, {32, 32});
+        const auto cover = ask(u"/api/images/cover/file"_s, {16, 16});
         QTRY_COMPARE(cover->finished, 1);
         QCOMPARE(cover->response->errorString(), QString());
+        // It covers the size, for a view that cuts off what is outside.
         QCOMPARE(cover->size(), QSize(32, 16));
+        QCOMPARE(server_->requests().first().target, "/api/images/cover/file?preset=thumb");
         QCOMPARE(server_->requests().size(), 1);
         QCOMPARE(server_->requests().first().headers.value("authorization"), "DPoP access");
         QCOMPARE(server_->requests().first().headers.value("accept"), "image/*");
 
         // The same size comes from memory, another size from the server.
-        const auto again = ask(u"/api/images/cover/file"_s, {32, 32});
+        const auto again = ask(u"/api/images/cover/file"_s, {16, 16});
         QTRY_COMPARE(again->finished, 1);
         QCOMPARE(again->size(), QSize(32, 16));
         QCOMPARE(server_->requests().size(), 1);

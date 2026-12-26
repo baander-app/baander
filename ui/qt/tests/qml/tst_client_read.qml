@@ -68,6 +68,19 @@ TestCase {
         tryVerify(() => testCase.reads() === count && !testCase.page.read.loading, 5000)
     }
 
+    function test_an_answer_makes_only_the_rows_anew_that_it_changes() {
+        fake.titles = ["Gold", "Silver", "Bronze", "Tin", "Iron"]
+        testCase.page.read.parameters = { limit: 5 }
+        tryVerify(() => titles() === "Gold Silver Bronze Tin Iron")
+        const before = testCase.page.read.rows
+        fake.titles = ["Gold", "Silver", "Copper", "Lead", "Tin", "Iron"]
+        testCase.page.read.parameters = { limit: 6 }
+        tryVerify(() => titles() === "Gold Silver Copper Lead Tin Iron")
+        const now = testCase.page.read.rows
+        compare([now[0] === before[0], now[1] === before[1], now[4] === before[3], now[5] === before[4]], [true, true, true, true])
+        compare(before.length, 5)
+    }
+
     function test_readsOnceAndGrows() {
         const read = testCase.page.read
         verify(read.loading)

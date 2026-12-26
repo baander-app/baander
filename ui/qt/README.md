@@ -1347,7 +1347,7 @@ server refuses with 409 opens the dialog with the server's reason. `DesktopVideo
 
 `MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
 
-`DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times the window's pixel ratio and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` scales a decoded image to the requested size before inserting it in its source-and-size cache. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
+`DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times the window's pixel ratio and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` asks the server for the smallest of its four sizes that is large enough (`sizedImage()` in the client core), decodes on threads of its own just large enough to cover the requested size, and keeps the result in a source-and-size cache of 64 MB. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
 
 ### Live updates
 
@@ -1380,14 +1380,16 @@ server has newer data. `sampleInterval` also reads at an interval while the page
 the server does not announce. `refused(response)` tells whether the account lost access, in which case the page must
 drop its content, and `differs(shown, answer)` whether an answer changes anything on screen.
 
-The account settings use it for the profile, which the session reads. Every other page names a state of the client core
-with `ClientRead`, and the core reads it again by the same rules. A `Repeater` over such a list takes a
+The account settings use it for the profile, which the session reads. Every other page names a state of the client
+core with `ClientRead`, and the core reads it again by the same rules. A `Repeater` over such a list takes a
 `DesktopRowModel`, which keeps the delegate of every item the new list still holds, with its focus, open menu and
-artwork. A delegate takes its item from `JSON.parse(model.json)`. The music timeline, the album grid, the genres and
-the radio countries can hold many hundred items, so they use a `DesktopCardGrid`, which makes only the cards near the
-visible part of the page and keeps a card that has the focus, an open menu or an answer to wait for. A delegate that
-repeats this often makes its menus and dialogs in a `Loader` on first use. A button that only some rows show comes from
-a `Repeater` of one instead, because a `Loader` is a focus scope and would take the focus from the row.
+artwork. A delegate takes its item from `JSON.parse(model.json)`. An item becomes text only when a delegate asks for
+it, and `ClientRead` keeps the objects of the rows that an answer leaves alone, so that a list of thousands of songs
+grows without a pause. The music timeline, the album grid, the genres and the radio countries can hold many hundred
+items, so they use a `DesktopCardGrid`, which makes only the cards near the visible part of the page and keeps a card
+that has the focus, an open menu or an answer to wait for. A delegate that repeats this often makes its menus and
+dialogs in a `Loader` on first use. A button that only some rows show comes from a `Repeater` of one instead, because
+a `Loader` is a focus scope and would take the focus from the row.
 
 `DesktopLiveOutage` in the shell counts the time the session stays degraded while the window is on screen. After
 15 seconds the shell shows a notice, and after two minutes the notifications panel lists the outage; both go away

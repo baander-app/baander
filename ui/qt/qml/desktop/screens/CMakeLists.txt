@@ -49,7 +49,6 @@ qt_add_qml_module(desktop_screens
         media/DesktopPageFill.qml
         media/DesktopPageScrollArea.qml
         media/DesktopCardGrid.qml
-        media/DesktopRowModel.qml
         media/DesktopViewMemory.qml
         media/DesktopTile.qml
         media/DesktopTextLink.qml

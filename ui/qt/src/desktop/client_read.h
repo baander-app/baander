@@ -97,6 +97,7 @@ private:
     client::Json shown_;
     client::Json failure_;
     mutable std::optional<QJSValue> data_;
+    /** Follows `shown_`: rows that an answer leaves alone stay the same objects, which `DesktopRowModel` need not compare. */
     mutable std::optional<QJSValue> rows_;
 };
 

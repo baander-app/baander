@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QQuickImageProvider>
 #include <QString>
+#include <QThreadPool>
 
 #include <atomic>
 
@@ -36,8 +37,10 @@ private:
 
 /**
  * Serves `image://desktop/{base64url}` through the signed-in desktop session's ApiClient, so protected
- * cover art and stills carry the same DPoP token and refresh handling as JSON requests. The engine asks
- * from a thread of its own; the session, the cache and the answers belong to the application's thread.
+ * cover art and stills carry the same DPoP token and refresh handling as JSON requests. A picture with a
+ * requested size is asked for in the nearest size the server keeps and covers that size. The engine asks
+ * from a thread of its own; the session, the cache and the answers belong to the application's thread, and
+ * threads of the provider decode.
  */
 class DesktopImageProvider : public QQuickAsyncImageProvider
 {
@@ -54,6 +57,8 @@ private:
     QCache<QString, QImage> cache_;
     /** Runs what other threads ask for on the thread the provider was made on, and nothing once it is gone. */
     QObject applicationThread_;
+    /** Goes first, which waits for the decoders that use the rest. */
+    QThreadPool decoders_;
 };
 
 } // namespace baander::app

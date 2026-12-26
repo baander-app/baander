@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import Baander.Desktop.Screens
+import Baander.Desktop.Components
 
 /** A new list keeps the delegates of the items it still holds. */
 TestCase {
@@ -69,6 +69,36 @@ TestCase {
         compare(view.repeater.itemAt(0).changes, counts[0])
         compare(view.repeater.itemAt(1).changes, counts[1] + 1)
         compare(view.repeater.itemAt(1).entry.name, "Another name")
+    }
+
+    Component {
+        id: longListComponent
+        ListView {
+            height: 200
+            width: 100
+            model: DesktopRowModel {}
+            delegate: Item {
+                height: 20
+                readonly property var entry: JSON.parse(model.json)
+            }
+        }
+    }
+
+    function test_a_long_list_costs_only_what_is_shown() {
+        let written = 0
+        const entry = index => ({ publicId: "row" + index, toJSON: () => { ++written; return { publicId: "row" + index } } })
+        const list = Array.from({ length: 2000 }, (_, index) => entry(index))
+        const view = createTemporaryObject(longListComponent, testCase)
+        view.model.items = list
+        compare(view.count, 2000)
+        tryVerify(() => view.itemAtIndex(5) !== null)
+        verify(written > 5 && written < 100, String(written))
+        written = 0
+        view.model.items = list.concat([entry(2000), entry(2001)])
+        compare(view.count, 2002)
+        wait(20)
+        verify(written <= 2, String(written))
+        compare(view.model.get(2001).key, "row2001#1")
     }
 
     function test_items_that_share_a_key_all_have_a_delegate() {

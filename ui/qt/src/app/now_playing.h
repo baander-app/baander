@@ -33,7 +33,7 @@ public:
 private:
     void refresh();
     void readArtwork(const QString &source);
-    void storeArtwork(const QByteArray &bytes);
+    void storeArtwork(const QString &source, const QByteArray &bytes);
 
     AppController *controller_;
     client::NowPlaying &playing_;
@@ -42,6 +42,8 @@ private:
     QTemporaryDir artworkDirectory_;
     int artworkCount_ = 0;
     QString artwork_;
+    /** The file of the last picture, which a panel can still show while the next one is read. */
+    QString shownFile_;
     QString artworkSource_;
     client::Scope scope_;
 };

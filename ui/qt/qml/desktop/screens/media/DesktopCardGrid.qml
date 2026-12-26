@@ -1,4 +1,5 @@
 import QtQuick
+import Baander.Desktop.Components
 
 /**
  * Cards of one size side by side in rows, like a `Flow`, of which only the rows near the visible part of `view` exist.

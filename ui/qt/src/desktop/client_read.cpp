@@ -3,7 +3,29 @@
 #include "core/bridge/convert.h"
 #include "desktop/client_script.h"
 
+#include <algorithm>
+#include <ranges>
+
 namespace baander::desktop {
+
+namespace {
+
+/** `rows`, whose script values are `script`, as the script values of `next`. Only what lies between equal rows is made anew. */
+QJSValue replacedRows(const QObject *object, const QJSValue &script, const client::Json::Array &rows, const client::Json::Array &next)
+{
+    const auto [rowsFront, nextFront] = std::ranges::mismatch(rows, next);
+    const auto front = rowsFront - rows.begin();
+    const auto [rowsBack, nextBack] = std::ranges::mismatch(std::ranges::subrange(rowsFront, rows.end()) | std::views::reverse,
+                                                            std::ranges::subrange(nextFront, next.end()) | std::views::reverse);
+    const QJSValue between = scriptOf(object, client::Json(client::Json::Array(nextFront, nextBack.base())));
+    const auto slice = [&script](std::ptrdiff_t from, std::ptrdiff_t to) {
+        return script.property(QStringLiteral("slice")).callWithInstance(script, {static_cast<int>(from), static_cast<int>(to)});
+    };
+    const QJSValue start = slice(0, front);
+    return start.property(QStringLiteral("concat")).callWithInstance(start, {between, slice(rowsBack.base() - rows.begin(), std::ssize(rows))});
+}
+
+} // namespace
 
 ClientRead::ClientRead(QQuickItem *parent) : ClientWatch(parent) {}
 
@@ -102,7 +124,9 @@ void ClientRead::show(client::Json next)
     const bool otherData = !(before["value"] == shown_["value"]);
     const bool otherRows = !(before["rows"] == shown_["rows"]);
     if (otherData) data_.reset();
-    if (otherRows) rows_.reset();
+    if (otherRows && rows_ && before["rows"].isArray() && shown_["rows"].isArray())
+        rows_ = replacedRows(this, *rows_, before["rows"].items(), shown_["rows"].items());
+    else if (otherRows) rows_.reset();
     const int page = static_cast<int>(shown_["page"].integer(page_));
     const bool otherPage = std::exchange(page_, page) != page;
 
