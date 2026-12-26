@@ -1308,6 +1308,20 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "users",
+      "child": "administrator_actions",
+      "foreign_key": "actor_user_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "administrator_actions",
+      "foreign_key": "affected_user_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "songs",
       "child": "song_ratings",
       "foreign_key": "song_id",
@@ -2047,6 +2061,12 @@
       "scope_routes": ["user"],
       "readers": ["src/Session/Infrastructure/Doctrine/Repository/ListeningSessionDoctrineRepository.php", "src/Session/Infrastructure/Doctrine/PlaybackStore.php"],
       "response_cache": "authoritative-read"
+    },
+    {
+      "table": "administrator_actions",
+      "mapping": "src/Auth/Infrastructure/Doctrine/Entity/AdministratorActionEntity.php",
+      "classification": "excluded",
+      "reason": "Super admins read the records of the past year when they open the list; no live query follows it."
     },
     {
       "table": "login_blocks",

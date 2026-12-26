@@ -31,6 +31,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     /** Reference-like columns without a foreign key, and why. */
     private const UNCONSTRAINED = [
+        'administrator_actions.subject_public_id' => 'the party, room or person that the action column names; the record outlives it',
         'audio_rendition_runtime.worker_boot_id' => 'validated supervisor boot token; mutable deployment leases do not model individual worker launches',
         'audio_rendition_runtime.worker_id' => 'worker role label within a launch, not a row identifier',
         'album_match_states.claim_id' => 'the match claim\'s own identifier, which the queue run holding the claim chose',
@@ -173,6 +174,12 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_saved_play_queues_user_id' => 'CASCADE',
     ];
 
+    /** A record of an administrator action outlives both accounts, and no longer names them. */
+    private const ADMINISTRATOR_ACTION_RULES = [
+        'fk_administrator_actions_actor_user_id' => 'SET NULL',
+        'fk_administrator_actions_affected_user_id' => 'SET NULL',
+    ];
+
     /** A love ends with its item and with its member. */
     private const LOVE_RULES = [
         'fk_album_loves_album_id' => 'CASCADE',
@@ -260,7 +267,7 @@ final class ReferentialIntegrityTest extends TestCase
 
     public function testForeignKeysChosenByTheAuditHaveTheirDeleteRules(): void
     {
-        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::RATING_RULES, ...self::SAVED_PLAY_QUEUE_RULES, ...self::DOWNLOAD_RULES];
+        $expected = [...self::RULES, ...self::OAUTH_RULES, ...self::PARTY_MEDIA_RULES, ...self::PARTY_PLAYBACK_RULES, ...self::PASSWORD_RESET_RULES, ...self::EMAIL_VERIFICATION_RULES, ...self::LOVE_RULES, ...self::RATING_RULES, ...self::SAVED_PLAY_QUEUE_RULES, ...self::ADMINISTRATOR_ACTION_RULES, ...self::DOWNLOAD_RULES];
         ksort($expected);
         $rules = $this->manager->getConnection()->fetchAllKeyValue(<<<'SQL'
             SELECT conname, CASE confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL'
