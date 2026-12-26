@@ -380,6 +380,7 @@ final class AuthController
             if (!$result->isValid()) {
                 return $this->dpopNonceManager->createChallengeResponse(
                     $result->getErrorDescription() ?? $result->getError() ?? 'DPoP proof validation failed.',
+                    $result->getFault(),
                 );
             }
         } catch (DpopStoreUnavailableException) {

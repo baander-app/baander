@@ -1,3 +1,5 @@
+#include "baander/client/base/uuid.h"
+
 #include "playback/music_fixture.h"
 
 #include <doctest/doctest.h>
@@ -159,7 +161,13 @@ TEST_CASE("every track that starts is recorded once")
     f.player.end();
     f.run();
     CHECK(f.playedIds() == Ids{"a", "b", "c"});
-    CHECK(f.plays[0] == Json::object({{"songId", "a"}, {"platform", "desktop"}, {"player", "baander-test"}, {"albumId", "album-1"}}));
+    Json play = f.plays[0];
+    CHECK(play["playedAt"] == Json(isoTime(f.clock.loop.wallNow())));
+    CHECK(isUuid(play["playId"].string()));
+    CHECK(play["playId"] != f.plays[1]["playId"]);
+    play.remove("playedAt");
+    play.remove("playId");
+    CHECK(play == Json::object({{"songId", "a"}, {"platform", "desktop"}, {"player", "baander-test"}, {"albumId", "album-1"}}));
     CHECK_FALSE(f.plays[1].contains("albumId"));
 }
 

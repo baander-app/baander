@@ -167,6 +167,7 @@ void PlaybackCoordinator::bind()
     players_.songs.setApiClient(api);
     players_.music.setLocalPlayback(account_.local);
     players_.music.setApiClient(api);
+    players_.music.setReports(account_.reports);
     players_.radio.setApiClient(api);
     players_.video.setApiClient(api);
     players_.videoSession.setApiClient(api);

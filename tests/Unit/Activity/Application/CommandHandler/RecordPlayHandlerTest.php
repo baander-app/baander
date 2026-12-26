@@ -97,6 +97,19 @@ final class RecordPlayHandlerTest extends TestCase
         self::assertSame(2, ($this->handler)(new RecordPlayCommand($this->member, $this->song))->getPlayCount());
     }
 
+    public function testAMoviePlaySentAgainWithItsIdLeavesTheRowAsItIs(): void
+    {
+        $movie = Uuid::v4();
+        $play = Uuid::v4();
+        $stored = MediaActivity::create($this->member, 'play', movieId: $movie);
+        $stored->recordPlay('tv', 'baander', playId: $play);
+        $this->plays->expects($this->never())->method('lock');
+        $this->repository->method('findForMovie')->willReturn($stored);
+        $this->repository->expects($this->never())->method('save');
+
+        self::assertSame(1, ($this->handler)(new RecordPlayCommand($this->member, movieId: $movie, playId: $play))->getPlayCount());
+    }
+
     public function testAPlayGivesUpWhenTheRowKeepsAppearingAndVanishing(): void
     {
         $this->locks([], [], []);

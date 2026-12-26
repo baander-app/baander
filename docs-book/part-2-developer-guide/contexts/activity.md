@@ -6,7 +6,7 @@ The Activity context tracks user listening and viewing history — what users pl
 
 | Model | Kind | Purpose |
 |-------|------|---------|
-| `MediaActivity` | Aggregate root | Per-user, per-item activity record, one row per user and song by the unique index `uniq_media_activities_user_id_song_id` (`activityType` in `['play', 'skip']`, `songId`, `albumId`, `artistId`, `movieId`, `playCount`, `lastPlayedAt`, `lastPlatform`, `lastPlayer`). Loves are not activities: `LovePortInterface` stores them in the love tables |
+| `MediaActivity` | Aggregate root | Per-user, per-item activity record, one row per user and song by the unique index `uniq_media_activities_user_id_song_id` (`activityType` in `['play', 'skip']`, `songId`, `albumId`, `artistId`, `movieId`, `playCount`, `lastPlayedAt`, `lastPlatform`, `lastPlayer`, `recentPlayIds`). Loves are not activities: `LovePortInterface` stores them in the love tables |
 
 No value objects.
 
@@ -20,6 +20,8 @@ No value objects.
 ### Recording a play
 
 Plays of one song that arrive together all count. In one transaction, `RecordPlayHandler` locks the member's row of the song `FOR UPDATE` through `SongPlayRowsInterface::lock()`, reads the count after the lock is granted, adds the play and writes the row. A member without a row gets one from `insertUnlessStored()`, an insert with `ON CONFLICT DO NOTHING`. When another session stored the row first, the insert stores nothing and the handler starts again with that row, at most three times. Only the first play locks the song, `FOR KEY SHARE` through its foreign key, so no play waits for a scan or an import.
+
+A client that could not report a play at once sends it later with `playedAt`, the time it began. The count goes up, and the last play stays as it is when it is newer. A `playId` has a play count once that is sent again because its answer was lost: the row keeps the IDs of its latest 20 plays in `recent_play_ids`, and the handler looks the ID up under the row's lock, so two requests at the same time count once too.
 
 A first play whose album no longer exists takes the song's own album, and one whose artist or movie no longer exists is stored without it. A play of a song that no longer exists raises `NotFoundException`, and one of a deleted account `MemberGoneException`. The insert locks the named album before the row exists, because an album merge holds the album when it locks its duplicates. Movie plays take turns under an advisory lock instead (`MovieActivityWrite`).
 

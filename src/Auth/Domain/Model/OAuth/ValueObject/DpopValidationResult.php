@@ -12,6 +12,7 @@ final readonly class DpopValidationResult
         private ?string $error,
         private ?string $errorDescription,
         private bool $replayUnchecked,
+        private ?DpopProofFault $fault = null,
     ) {
     }
 
@@ -24,9 +25,9 @@ final readonly class DpopValidationResult
         return new self(valid: true, jkt: $jkt, error: null, errorDescription: null, replayUnchecked: $replayUnchecked);
     }
 
-    public static function invalid(string $error, string $description): self
+    public static function invalid(string $error, string $description, ?DpopProofFault $fault = null): self
     {
-        return new self(valid: false, jkt: null, error: $error, errorDescription: $description, replayUnchecked: false);
+        return new self(valid: false, jkt: null, error: $error, errorDescription: $description, replayUnchecked: false, fault: $fault);
     }
 
     public function isValid(): bool
@@ -53,5 +54,10 @@ final readonly class DpopValidationResult
     public function getErrorDescription(): ?string
     {
         return $this->errorDescription;
+    }
+
+    public function getFault(): ?DpopProofFault
+    {
+        return $this->fault;
     }
 }

@@ -681,6 +681,195 @@ TEST_CASE("a stream that breaks off is asked for again until it brings nothing m
     CHECK(f.actions().empty());
 }
 
+namespace {
+
+/** An app whose films wait for ten minutes for a server that has gone. */
+struct WaitingFixture : VideoFixture
+{
+    WaitingFixture() : VideoFixture(test::FakePlayer::allAbilities(), std::chrono::minutes(10)) {}
+};
+
+} // namespace
+
+TEST_CASE("without the server a film waits in an app that wants that, and goes on at its position")
+{
+    WaitingFixture f;
+    SUBCASE("whose stream breaks off")
+    {
+        f.playTo(120);
+        f.down = true;
+        f.player.end(PlayerEnd::Failed);
+    }
+    SUBCASE("whose encoded stream breaks off")
+    {
+        f.kind = "encoded";
+        f.playTo(120);
+        f.down = true;
+        f.player.end(PlayerEnd::Failed);
+    }
+    SUBCASE("whose encoded stream cannot be moved")
+    {
+        f.kind = "encoded";
+        f.playTo(30);
+        f.down = true;
+        f.video->seek(120);
+    }
+    SUBCASE("whose address expires")
+    {
+        f.signedFor = seconds(200);
+        f.playTo(120);
+        f.down = true;
+        f.advance(seconds(202));
+    }
+    f.run();
+    CHECK(f.video->isReconnecting());
+    CHECK_FALSE(f.waiting().empty());
+    f.advance(std::chrono::minutes(5));
+    CHECK(f.state() == "negotiating");
+    CHECK(f.count(&VideoChange::failed) == 0);
+
+    f.down = false;
+    f.advance(seconds(15));
+    CHECK(f.state() == "playing");
+    CHECK(f.waiting().empty());
+    CHECK_FALSE(f.video->isReconnecting());
+    CHECK(f.player.opens.size() == 2);
+    CHECK(f.video->position() == 120);
+}
+
+TEST_CASE("a film gives up after ten minutes, and starts by itself no more")
+{
+    WaitingFixture f;
+    f.playTo(120);
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    f.advance(std::chrono::minutes(11));
+    CHECK(f.state() == "error");
+    CHECK(f.video->errorMessage() == "Playback was interrupted and could not reconnect. Try again.");
+    f.down = false;
+    f.video->networkChanged();
+    f.advance(std::chrono::minutes(1));
+    CHECK(f.state() == "error");
+}
+
+TEST_CASE("a film that is refused or belongs to a party does not wait for the server")
+{
+    WaitingFixture f;
+    VideoRequest request = f.film();
+    SUBCASE("refused") { f.refusedDelivery = {503, test::refusal("Too many streams.", Json::object({{"reason", "stream_limit"}}))}; }
+    SUBCASE("a party's")
+    {
+        request.party = "party-1";
+        f.down = true;
+    }
+    f.play(request);
+    CHECK(f.state() == "error");
+}
+
+TEST_CASE("a pause ends the wait for the server, and play begins it again")
+{
+    WaitingFixture f;
+    f.playTo(120);
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    f.run();
+    f.video->pause();
+    CHECK(f.state() == "paused");
+    CHECK(f.waiting().empty());
+    CHECK_FALSE(f.video->isReconnecting());
+    f.down = false;
+    f.video->networkChanged();
+    f.advance(std::chrono::minutes(1));
+    CHECK(f.player.opens.size() == 1);
+
+    SUBCASE("at its position")
+    {
+        f.video->resume();
+        f.run();
+        CHECK(f.state() == "playing");
+        CHECK(f.player.current().start == 120);
+    }
+    SUBCASE("while the server is still away")
+    {
+        f.down = true;
+        f.video->resume();
+        f.run();
+        CHECK(f.video->isReconnecting());
+        CHECK(f.waiting() == "stall");
+        f.down = false;
+        f.advance(seconds(15));
+        CHECK(f.state() == "playing");
+    }
+    SUBCASE("and a seek shows the picture there")
+    {
+        f.video->seek(300);
+        f.run();
+        CHECK(f.state() == "paused");
+        CHECK(f.item().paused);
+        CHECK(f.player.current().start == 300);
+        CHECK(f.waiting().empty());
+    }
+}
+
+TEST_CASE("a film that waits for the server takes a seek and another quality")
+{
+    WaitingFixture f;
+    f.playTo(120);
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    f.run();
+    f.video->seek(300);
+    CHECK(f.video->selectQuality("720p"));
+    CHECK(f.video->position() == 300);
+    f.down = false;
+    f.advance(seconds(15));
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 300);
+    CHECK(f.deliveries.back()["qualityTier"].string() == "720p");
+    CHECK(f.deliveries.size() == 2);
+}
+
+TEST_CASE("a film that is to start paused waits for the listener, and not for the server")
+{
+    WaitingFixture f;
+    f.down = true;
+    VideoRequest request = f.film(40);
+    request.startPaused = true;
+    f.play(request);
+    CHECK(f.state() == "paused");
+    CHECK_FALSE(f.video->isReconnecting());
+    f.down = false;
+    f.video->resume();
+    CHECK(f.waiting() == "start");
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 40);
+}
+
+TEST_CASE("another connection brings a film back at once")
+{
+    WaitingFixture f;
+    f.playTo(120);
+    SUBCASE("that waits for the server")
+    {
+        f.down = true;
+        f.player.end(PlayerEnd::Failed);
+        f.advance(std::chrono::minutes(1));
+        f.down = false;
+    }
+    SUBCASE("that waits for data") { f.player.handlers().waitingChanged(f.player.currentId(), true); }
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.player.opens.size() == 2);
+    CHECK(f.player.current().start == 120);
+
+    // One that plays goes on.
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.player.opens.size() == 2);
+}
+
 TEST_CASE("the position is reported on a pause, a seek and the end")
 {
     VideoFixture f;

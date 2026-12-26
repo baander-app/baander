@@ -42,6 +42,11 @@ public:
      * nothing when stopped, or while a ticket is on its way.
      */
     void reconnectNow();
+    /**
+     * The device has another connection, over which this one begins anew at once. That holds for a ticket on its way
+     * too, whose answer may never come.
+     */
+    void networkChanged();
 
     bool isConnected() const { return phase_ == Phase::Open; }
     /** False when the message did not go out. */

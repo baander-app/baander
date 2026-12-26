@@ -11,6 +11,13 @@ use InvalidArgumentException;
 
 final class MediaActivity
 {
+    /**
+     * How many of its latest plays a row knows by their ids. A client sends a play again before any later one of
+     * its own, so only plays of the same song on the member's other devices can come between.
+     */
+    private const int KNOWN_PLAYS = 20;
+
+    /** @param list<string> $recentPlayIds the oldest first */
     private function __construct(
         private readonly Uuid $id,
         private readonly PublicId $publicId,
@@ -26,6 +33,7 @@ final class MediaActivity
         private ?string $lastPlayer,
         private readonly DateTimeImmutable $createdAt,
         private DateTimeImmutable $updatedAt,
+        private array $recentPlayIds,
     ) {
     }
 
@@ -63,6 +71,7 @@ final class MediaActivity
             null,
             new DateTimeImmutable(),
             new DateTimeImmutable(),
+            [],
         );
     }
 
@@ -70,6 +79,8 @@ final class MediaActivity
      * Reconstitute a MediaActivity from persistence.
      *
      * This is intended for use by the repository layer only.
+     *
+     * @param list<string> $recentPlayIds
      */
     public static function reconstitute(
         Uuid $id,
@@ -86,6 +97,7 @@ final class MediaActivity
         ?string $lastPlayer,
         DateTimeImmutable $createdAt,
         DateTimeImmutable $updatedAt,
+        array $recentPlayIds = [],
     ): self {
         return new self(
             $id,
@@ -102,15 +114,29 @@ final class MediaActivity
             $lastPlayer,
             $createdAt,
             $updatedAt,
+            $recentPlayIds,
         );
+    }
+
+    /** Whether one of the latest plays had this id, so that the client sent it again without having had the answer. */
+    public function hasCounted(Uuid $playId): bool
+    {
+        return in_array($playId->toString(), $this->recentPlayIds, true);
     }
 
     /**
      * Counts a play. A play reported later than it happened keeps its own time, and it leaves the
      * last play as it is when that one is newer. A time in the future counts as now.
      */
-    public function recordPlay(?string $platform = null, ?string $player = null, ?DateTimeImmutable $playedAt = null): void
-    {
+    public function recordPlay(
+        ?string $platform = null,
+        ?string $player = null,
+        ?DateTimeImmutable $playedAt = null,
+        ?Uuid $playId = null,
+    ): void {
+        if ($playId !== null) {
+            $this->recentPlayIds = array_slice([...$this->recentPlayIds, $playId->toString()], -self::KNOWN_PLAYS);
+        }
         $now = new DateTimeImmutable();
         $playedAt = min($playedAt ?? $now, $now);
         $this->playCount++;
@@ -191,5 +217,11 @@ final class MediaActivity
     public function getUpdatedAt(): DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    /** @return list<string> */
+    public function getRecentPlayIds(): array
+    {
+        return $this->recentPlayIds;
     }
 }

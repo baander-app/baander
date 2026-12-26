@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Auth\Infrastructure\Security\OAuth;
 
 use App\Auth\Application\Exception\DpopStoreUnavailableException;
 use App\Auth\Application\Port\DpopJtiCacheInterface;
+use App\Auth\Domain\Model\OAuth\ValueObject\DpopProofFault;
 use App\Auth\Infrastructure\Security\OAuth\DpopProofValidator;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
@@ -297,6 +298,7 @@ final class DpopProofValidatorTest extends TestCase
         self::assertSame($accepted, $result->isValid(), $result->getErrorDescription() ?? '');
         if (!$accepted) {
             self::assertSame('DPoP proof "htu" does not match request URI.', $result->getErrorDescription());
+            self::assertSame(DpopProofFault::ForeignAddress, $result->getFault());
         }
     }
 

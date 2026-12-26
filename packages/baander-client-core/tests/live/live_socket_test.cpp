@@ -237,6 +237,30 @@ TEST_CASE_FIXTURE(Fixture, "Reconnecting reports the loss and asks for a new tic
     CHECK(events.back() == "connected");
 }
 
+TEST_CASE_FIXTURE(Fixture, "Another connection of the device asks for a new ticket at once")
+{
+    SUBCASE("while the socket waits to try again")
+    {
+        socket->start();
+        for (int refused = 0; refused < 6; ++refused) {
+            http.last().fail(HttpError::Unreachable);
+            clock.advance(30s);
+        }
+        http.last().fail(HttpError::Unreachable);
+    }
+    SUBCASE("while a ticket is on its way") { socket->start(); }
+    const std::size_t before = http.count();
+    socket->networkChanged();
+    CHECK(http.count() == before + 1);
+    // The delays begin anew.
+    http.last().fail(HttpError::Unreachable);
+    clock.advance(1s);
+    CHECK(http.count() == before + 2);
+    socket->stop();
+    socket->networkChanged();
+    CHECK(http.count() == before + 2);
+}
+
 TEST_CASE_FIXTURE(Fixture, "Stopping is silent and final")
 {
     auto &connection = connect();

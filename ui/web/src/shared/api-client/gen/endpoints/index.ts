@@ -87,6 +87,16 @@ export interface PlayActivityRequest {
      * @nullable
      */
   player?: string | null;
+  /**
+     * When the play began, with a timezone and at most six fractional digits, for a play that is reported later. Without it, or with a time in the future, the time of the request counts.
+     * @nullable
+     */
+  playedAt?: string | null;
+  /**
+     * An ID that the client makes for this play. A play sent again with the same ID, because its answer was lost, counts once.
+     * @nullable
+     */
+  playId?: string | null;
 }
 
 export type RecordVideoProgressRequestTitleKind = typeof RecordVideoProgressRequestTitleKind[keyof typeof RecordVideoProgressRequestTitleKind];
@@ -4590,6 +4600,17 @@ export interface UserResource {
 }
 
 /**
+ * What is wrong with a DPoP proof that another nonce does not mend: the clock of the device or the server, or an address that the server does not have. Omitted for any other error.
+ */
+export type OAuthErrorReason = typeof OAuthErrorReason[keyof typeof OAuthErrorReason];
+
+
+export const OAuthErrorReason = {
+  dpop_wrong_time: 'dpop_wrong_time',
+  dpop_foreign_address: 'dpop_foreign_address',
+} as const;
+
+/**
  * OAuth2 error response
  */
 export interface OAuthError {
@@ -4597,6 +4618,8 @@ export interface OAuthError {
   error_description: string;
   /** @nullable */
   error_uri?: string | null;
+  /** What is wrong with a DPoP proof that another nonce does not mend: the clock of the device or the server, or an address that the server does not have. Omitted for any other error. */
+  reason?: OAuthErrorReason;
 }
 
 export type LiveRecoveryResourceVersion = typeof LiveRecoveryResourceVersion[keyof typeof LiveRecoveryResourceVersion];
@@ -10763,6 +10786,16 @@ export type PostActivityPlayBody = {
      * @nullable
      */
   player?: string | null;
+  /**
+     * When the play began, with a timezone and at most six fractional digits, for a play that is reported later. Without it, or with a time in the future, the time of the request counts.
+     * @nullable
+     */
+  playedAt?: string | null;
+  /**
+     * An ID that the client makes for this play. A play sent again with the same ID, because its answer was lost, counts once.
+     * @nullable
+     */
+  playId?: string | null;
 };
 
 export type PostActivityPlay200 = {

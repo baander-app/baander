@@ -63,6 +63,14 @@ void LiveSocket::reconnectNow()
     reconnect();
 }
 
+void LiveSocket::networkChanged()
+{
+    nextDelay_ = firstDelay_;
+    if (phase_ != Phase::Ticket) return reconnectNow();
+    drop();
+    requestTicket();
+}
+
 bool LiveSocket::send(const Json &message)
 {
     return isConnected() && connection_->send(message.dump());

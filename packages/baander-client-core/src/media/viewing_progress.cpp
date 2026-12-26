@@ -31,13 +31,17 @@ ApiRequest progressRequest(const ProgressReport &report)
     return jsonRequest("POST", progressPath(report.videoId), report.body);
 }
 
+bool settlesReport(const ApiAnswer &answer)
+{
+    const int status = answer.status;
+    if (status == 401 || status == 408 || status == 429 || refusesProof(answer)) return false;
+    return (status >= 200 && status < 300) || (status >= 400 && status < 500);
+}
+
 void sendProgress(ApiClient *api, const ProgressReport &report, std::function<void(bool taken)> done)
 {
     if (api == nullptr) return done(false);
-    api->send(progressRequest(report), [done = std::move(done)](const ApiAnswer &answer) {
-        const int status = answer.status;
-        done(status >= 200 && status < 500 && status != 401 && status != 408 && status != 429);
-    });
+    api->send(progressRequest(report), [done = std::move(done)](const ApiAnswer &answer) { done(settlesReport(answer)); });
 }
 
 void ViewingProgress::watch(WatchedTitle title)

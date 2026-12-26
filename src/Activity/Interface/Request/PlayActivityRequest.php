@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Interface\Request;
 
 use App\Shared\Domain\Model\PublicId;
+use DateTimeImmutable;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -61,6 +62,20 @@ use Symfony\Component\Validator\Constraints as Assert;
             maxLength: PlayActivityRequest::LABEL_LENGTH,
             default: null,
         ),
+        'playedAt' => new OA\Schema(
+            description: 'When the play began, with a timezone and at most six fractional digits, for a play that is reported later. Without it, or with a time in the future, the time of the request counts.',
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+            default: null,
+        ),
+        'playId' => new OA\Schema(
+            description: 'An ID that the client makes for this play. A play sent again with the same ID, because its answer was lost, counts once.',
+            type: 'string',
+            format: 'uuid',
+            nullable: true,
+            default: null,
+        ),
     ],
     component: 'PlayActivityRequest',
 )]
@@ -78,6 +93,15 @@ final readonly class PlayActivityRequest
         public ?string $platform = null,
         #[Assert\Length(max: self::LABEL_LENGTH)]
         public ?string $player = null,
+        public ?string $playedAt = null,
+        #[Assert\NotBlank(allowNull: true)]
+        #[Assert\Uuid]
+        public ?string $playId = null,
     ) {
+    }
+
+    public function playedTime(): ?DateTimeImmutable
+    {
+        return $this->playedAt === null ? null : ReportTime::parse($this->playedAt, 'playedAt');
     }
 }

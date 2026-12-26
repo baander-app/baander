@@ -9,6 +9,7 @@ use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
+use App\Shared\Application\Exception\RefusalReasonInterface;
 use App\Shared\Application\Exception\RetryableFault;
 use App\Shared\Application\Exception\ServiceUnavailableException;
 use App\Shared\Application\Http\RequestLocale;
@@ -162,7 +163,8 @@ final class ExceptionSubscriber
     /**
      * A 4xx HTTP exception as the shared error envelope, with its status's message in the
      * request's language and the exception's headers (Allow, Retry-After). Its own message is
-     * not shown; the router's names the unmatched request. A 401 or 403, including the
+     * not shown; the router's names the unmatched request. A refusal that names its reason
+     * for the client passes it on as `details.reason`. A 401 or 403, including the
      * firewall's refusals, answers so on every path, any other client error only on an API
      * path; elsewhere the framework renders it.
      */
@@ -179,10 +181,26 @@ final class ExceptionSubscriber
         }
 
         $key = self::CLIENT_ERROR_MESSAGES[$status] ?? self::CLIENT_ERROR_MESSAGE;
-        $error = new ApiError($this->translator->trans($key, [], 'messages', $this->locale($event)), $status);
+        $error = new ApiError($this->translator->trans($key, [], 'messages', $this->locale($event)), $status, self::refusalDetails($exception));
         $event->setResponse(new JsonResponse($error->toArray(), $status, $exception->getHeaders()));
 
         return true;
+    }
+
+    /**
+     * The firewall wraps the exception that a listener or a voter refused the request with.
+     *
+     * @return array{reason?: string}
+     */
+    private static function refusalDetails(Throwable $exception): array
+    {
+        for ($cause = $exception; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof RefusalReasonInterface) {
+                return ['reason' => $cause->refusalReason()];
+            }
+        }
+
+        return [];
     }
 
     private function locale(ExceptionEvent $event): string

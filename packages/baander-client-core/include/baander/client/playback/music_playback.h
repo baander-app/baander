@@ -11,10 +11,11 @@
 #include "baander/client/media/delivery.h"
 #include "baander/client/media/loudness.h"
 #include "baander/client/media/music_preferences.h"
-#include "baander/client/media/music_recovery.h"
 #include "baander/client/media/player_preferences_sync.h"
 #include "baander/client/media/queue_navigation.h"
 #include "baander/client/media/sound_stage.h"
+#include "baander/client/media/stream_recovery.h"
+#include "baander/client/members/offline_report_queue.h"
 #include "baander/client/platform/log.h"
 #include "baander/client/platform/loudness_meter.h"
 #include "baander/client/platform/player.h"
@@ -105,8 +106,8 @@ struct QueueSnapshot
  * stored and reported. Every track that starts is recorded once in the member's play history.
  *
  * With local playback, as on a computer or a telephone, it also owns volume, mute, shuffle and repeat
- * as saved preferences, keeps the queue on the device, connects an interrupted track again and plays on
- * the output that was chosen. A television's client leaves these to its device, and that of a telephone
+ * as saved preferences, keeps the queue on the device, connects an interrupted track again, which some apps
+ * do for everybody, and plays on the output that was chosen. A television's client leaves these to its device, and that of a telephone
  * or a tablet leaves it the volume and mute: its player stays at full level.
  *
  * It asks a PlaybackAuthority before it carries out what the listener wants. A radio stream asks only
@@ -127,6 +128,10 @@ public:
          * another one plays. Without this playback stops there.
          */
         bool skipsRefused = false;
+        /** How long an interrupted song or station waits for the server before playback stops. */
+        milliseconds patience = StreamRecovery::kPatience;
+        /** It waits like that for whoever listens, and not only with local playback. */
+        bool alwaysReconnects = false;
     };
 
     /** The player keeps what it plays when this goes; its owner ends it. */
@@ -151,6 +156,10 @@ public:
      * goes on, and those behind it are asked for again.
      */
     void setQualityLimit(std::optional<int> kilobits);
+    /** The device has another connection, so that music which waits for data or for the server asks again at once. */
+    void networkChanged();
+    /** Takes the plays of this account's client from now on and sends them; without one the client sends them itself. */
+    void setReports(OfflineReportQueue *reports) { reports_ = reports; }
     /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
     void setAccount(const std::string &account);
     /** Keeps the outputs up to date from now on, also before anything has played. */
@@ -427,8 +436,10 @@ private:
     void reopenRadio();
     void radioDropped(const char *message);
 
+    /** An interrupted track is connected again. Otherwise it gets another source or fails. */
+    bool reconnects() const { return local_ || client_.alwaysReconnects; }
     bool endedEarly();
-    void interrupted(MusicRecovery::Cause cause, double position);
+    void interrupted(StreamRecovery::Cause cause, double position);
     /** Asks for the source again: an encode, unless only the address had expired. */
     void retrySource(double position);
     void updateStall();
@@ -464,6 +475,7 @@ private:
     AudioOutputs &outputs_;
     const Client client_;
     ApiClient *api_ = nullptr;
+    OfflineReportQueue *reports_ = nullptr;
     LoudnessMeter *meter_ = nullptr;
     PlaybackQueue noQueue_;
     PlaybackQueue *queue_ = &noQueue_;
@@ -534,7 +546,7 @@ private:
     bool fadeAsked_ = false;
     Timer fadeTimer_;
 
-    MusicRecovery recovery_;
+    StreamRecovery recovery_;
     /** Runs while the track should play, gives no sound, and no recovery is at work, and until a radio stream starts. */
     Timer stall_;
     /** Where a new source was last asked for, so that the same failure does not ask for ever. */

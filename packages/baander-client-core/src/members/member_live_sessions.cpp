@@ -6,8 +6,8 @@
 
 namespace baander::client {
 
-MemberLiveSessions::MemberLiveSessions(MemberAccess access, WebSocket &webSocket, PlaybackDevice device)
-    : access_(std::move(access)), webSocket_(webSocket), device_(std::move(device))
+MemberLiveSessions::MemberLiveSessions(MemberAccess access, WebSocket &webSocket, PlaybackDevice device, bool keepsReports)
+    : access_(std::move(access)), webSocket_(webSocket), device_(std::move(device)), keepsReports_(keepsReports)
 {
     scope_.connect(access_.members.changed, [this] { reconcile(); });
 }
@@ -66,9 +66,24 @@ void MemberLiveSessions::open(const std::string &memberId)
     }
     const auto session = std::make_shared<MemberLiveSession>(access_.loop, webSocket_, std::move(*api), device_);
     session->socket().setAddress(socketAddress_);
+    if (keepsReports_) keepReports(memberId, session->reports());
     sessions_.emplace(memberId, session);
     session->start();
     started(memberId);
+}
+
+void MemberLiveSessions::keepReports(const std::string &memberId, OfflineReportQueue &reports)
+{
+    const auto stored = access_.members.loadReports(memberId);
+    // What cannot be read is not replaced.
+    if (!stored) return access_.log.warning("The waiting reports of a member could not be read: " + stored.error());
+    reports.keep(*stored, [&members = access_.members, &log = access_.log, memberId](const Json &waiting) {
+        // The playback of a member who was removed ends after that.
+        if (!members.find(memberId)) return;
+        if (const auto saved = members.saveReports(memberId, waiting); !saved) {
+            log.warning("The waiting reports of a member could not be saved: " + saved.error());
+        }
+    });
 }
 
 void MemberLiveSessions::end(const std::string &memberId)
@@ -90,6 +105,15 @@ std::vector<std::shared_ptr<MemberLiveSession>> MemberLiveSessions::all() const
     std::vector<std::shared_ptr<MemberLiveSession>> sessions;
     for (const auto &[id, session] : sessions_) sessions.push_back(session);
     return sessions;
+}
+
+void MemberLiveSessions::networkChanged()
+{
+    auto connectAnew = scope_.callback([](const std::shared_ptr<MemberLiveSession> &session) {
+        session->reports().networkChanged();
+        session->socket().networkChanged();
+    });
+    for (const auto &session : all()) connectAnew(session);
 }
 
 void MemberLiveSessions::leave(std::string_view memberId, MemberDone done)

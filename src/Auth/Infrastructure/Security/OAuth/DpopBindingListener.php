@@ -153,7 +153,10 @@ final class DpopBindingListener
                 'description' => $result->getErrorDescription(),
             ]);
 
-            throw new AccessDeniedException($result->getErrorDescription() ?? $result->getError() ?? 'DPoP proof validation failed.');
+            $description = $result->getErrorDescription() ?? $result->getError() ?? 'DPoP proof validation failed.';
+            $fault = $result->getFault();
+
+            throw $fault === null ? new AccessDeniedException($description) : new DpopProofRefusedException($description, $fault);
         }
 
         if ($result->isReplayUnchecked()) {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Security\OAuth;
 
+use App\Auth\Domain\Model\OAuth\ValueObject\DpopProofFault;
+
 /**
  * Why a token request's DPoP proof (RFC 9449) was not accepted.
  *
@@ -21,6 +23,7 @@ final readonly class DpopProofRejection
     private function __construct(
         public string $reason,
         public string $description,
+        public ?DpopProofFault $fault = null,
     ) {
     }
 
@@ -34,9 +37,9 @@ final readonly class DpopProofRejection
         return new self(self::NONCE_REQUIRED, $description);
     }
 
-    public static function invalid(string $description): self
+    public static function invalid(string $description, ?DpopProofFault $fault = null): self
     {
-        return new self(self::INVALID, $description);
+        return new self(self::INVALID, $description, $fault);
     }
 
     /** The RFC 9449 error code for this rejection. */

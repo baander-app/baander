@@ -2,6 +2,7 @@
 
 #include "baander/client/api/tokens.h"
 #include "baander/client/auth/key_storage.h"
+#include "baander/client/base/json.h"
 #include "baander/client/base/signal.h"
 #include "baander/client/base/url.h"
 #include "baander/client/platform/log.h"
@@ -34,8 +35,8 @@ struct Member
 };
 
 /**
- * The members of a shared device, in the private entry `members/members.json`, and the tokens of each in
- * an entry of their own.
+ * The members of a shared device, in the private entry `members/members.json`, and the tokens and the waiting
+ * reports of each in entries of their own.
  *
  * Every member belongs to one server. Those of another server than the configured one stay stored but
  * are not among the members here, so nothing of theirs is sent, until its address returns.
@@ -65,13 +66,19 @@ public:
     std::expected<void, std::string> add(Member member);
     std::expected<void, std::string> update(Member member);
     std::expected<void, std::string> setNeedsApproval(std::string_view id, bool needsApproval);
-    /** Removes the member's tokens too. */
+    /** Removes the member's tokens and waiting reports too. */
     std::expected<void, std::string> remove(std::string_view id);
 
     std::expected<void, std::string> saveTokens(std::string_view memberId, const Tokens &tokens);
     std::expected<Tokens, std::string> loadTokens(std::string_view memberId) const;
 
+    /** What the member watched and played here and the server has yet to hear, in an entry of their own. */
+    std::expected<void, std::string> saveReports(std::string_view memberId, const Json &reports);
+    /** Null without any. */
+    std::expected<Json, std::string> loadReports(std::string_view memberId) const;
+
     static std::string tokenEntry(std::string_view memberId);
+    static std::string reportEntry(std::string_view memberId);
 
     Signal<> changed;
 

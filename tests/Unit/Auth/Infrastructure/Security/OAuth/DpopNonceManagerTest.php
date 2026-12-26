@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Auth\Infrastructure\Security\OAuth;
 
 use App\Auth\Application\Exception\DpopStoreUnavailableException;
+use App\Auth\Domain\Model\OAuth\ValueObject\DpopProofFault;
 use App\Auth\Infrastructure\Security\OAuth\DpopNonceManager;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Shared\Infrastructure\Redis\RedisPoolExhaustedException;
@@ -69,6 +70,20 @@ final class DpopNonceManagerTest extends TestCase
         self::assertSame(400, $response->getStatusCode());
         self::assertArrayHasKey('dpop:nonce:' . $nonce, $this->store);
         self::assertTrue($manager->isValid($nonce));
+    }
+
+    public function testAChallengeNamesTheFaultThatAnotherNonceDoesNotMend(): void
+    {
+        $manager = new DpopNonceManager($this->workingFactory(), nonceTtlSeconds: 300);
+        $body = static fn (JsonResponse $response): array => json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+
+        $late = $manager->createChallengeResponse('Too late.', DpopProofFault::WrongTime);
+        self::assertSame(
+            ['error' => 'use_dpop_nonce', 'error_description' => 'Too late.', 'reason' => 'dpop_wrong_time'],
+            $body($late),
+        );
+        $plain = $manager->createChallengeResponse();
+        self::assertArrayNotHasKey('reason', $body($plain));
     }
 
     public function testTheNextNonceOfACommittedAnswerIsTheOneItStored(): void

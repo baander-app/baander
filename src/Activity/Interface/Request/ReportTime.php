@@ -10,16 +10,17 @@ use App\Shared\Interface\Request\QueryParameters;
 use DateTimeImmutable;
 use Symfony\Component\HttpFoundation\InputBag;
 
-/** The time a player observed what it reports, read with one set of rules for every viewing report. */
+/** The time a player observed what it reports, read with one set of rules for every report of viewing and listening. */
 final class ReportTime
 {
-    public static function parse(string $reportedAt): DateTimeImmutable
+    /** @param string $field the member of the request that holds the time */
+    public static function parse(string $time, string $field = 'reportedAt'): DateTimeImmutable
     {
         try {
-            return QueryParameters::optionalDateTime(new InputBag(['reportedAt' => $reportedAt]), 'reportedAt')
+            return QueryParameters::optionalDateTime(new InputBag([$field => $time]), $field)
                 ?? throw new InvalidInputException('A report time is required.');
         } catch (InvalidQueryParameter $error) {
-            throw new InvalidInputException('The report time must be an RFC 3339 instant with a timezone.', ['reportedAt' => [$error->getMessage()]], $error);
+            throw new InvalidInputException('The report time must be an RFC 3339 instant with a timezone.', [$field => [$error->getMessage()]], $error);
         }
     }
 }

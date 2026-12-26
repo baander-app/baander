@@ -6,7 +6,9 @@
 
 #include <doctest/doctest.h>
 
+#include <deque>
 #include <optional>
+#include <vector>
 
 using namespace baander::client;
 
@@ -76,6 +78,85 @@ TEST_CASE_FIXTURE(Fixture, "a report stays until the server has answered it")
     http.last().answer(200);
     CHECK(http.count() == 4);
     CHECK(queue->reports().size() == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a report that the account, the clock or a busy server holds up is sent again")
+{
+    ready = true;
+    queue->add(report(1));
+    SUBCASE("a sign-in that is over") { http.last().answer(401); }
+    SUBCASE("a wrong clock")
+    {
+        http.last().answer(403, Json::object({{"error", Json::object({{"details", Json::object({{"reason", "dpop_wrong_time"}})}})}}));
+    }
+    SUBCASE("too many requests") { http.last().answer(429); }
+    SUBCASE("another place that the network leads to") { http.last().answer(302); }
+    CHECK(queue->reports().size() == 1);
+    const std::size_t before = http.count();
+    queue->flush();
+    CHECK(http.count() > before);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a queue that is kept saves each change before it sends, and the next one begins with it")
+{
+    std::vector<Json> saves;
+    const auto save = [&](const Json &reports) { saves.push_back(reports); };
+    queue->keep({}, save);
+    ready = true;
+    queue->add(report(1));
+    CHECK(saves.size() == 1);
+    queue->add(report(2));
+    REQUIRE(saves.size() == 2);
+
+    queue.emplace(api, [this] { return ready; });
+    queue->keep(saves.back(), save);
+    CHECK(queue->reports() == std::deque{report(1), report(2)});
+    queue->flush();
+    http.last().answer(200);
+    CHECK(saves.back().items().size() == 1);
+    http.last().answer(200);
+    CHECK(saves.back() == Json::array());
+}
+
+TEST_CASE_FIXTURE(Fixture, "another connection sends the report again whose answer does not come")
+{
+    ready = true;
+    queue->add(report(1));
+    auto &first = http.last();
+    queue->networkChanged();
+    REQUIRE(http.count() == 2);
+    first.answer(200);
+    CHECK(queue->reports().size() == 1);
+    http.last().answer(200);
+    CHECK(queue->reports().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "an account that leaves the device leaves no report behind")
+{
+    int saves = 0;
+    queue->keep(Json::array({Json::object({{"path", report(1).path}, {"body", report(1).body}})}), [&](const Json &) { ++saves; });
+    ready = true;
+    queue->flush();
+    queue->discard();
+    http.last().answer(200);
+    queue->add(report(2));
+    queue->flush();
+    CHECK(queue->reports().empty());
+    CHECK(http.count() == 1);
+    CHECK(saves == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a report that the server never takes gives way at last")
+{
+    ready = true;
+    for (std::size_t i = 0; i < OfflineReportQueue::kMost; ++i) {
+        queue->add(report(1));
+        http.last().answer(500);
+    }
+    CHECK(queue->reports().size() == OfflineReportQueue::kMost);
+    queue->add(report(2));
+    CHECK(queue->reports().size() == OfflineReportQueue::kMost);
+    CHECK(queue->reports().back() == report(2));
 }
 
 TEST_CASE_FIXTURE(Fixture, "an answer may come when the queue has gone")

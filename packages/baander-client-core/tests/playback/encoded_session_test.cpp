@@ -27,7 +27,7 @@ struct Fixture : test::ApiFixture
             .ready = [this](const SignedStream &stream) { events.push_back("ready " + stream.renditionSet); },
             .preparing = [this](const std::string &stage) { events.push_back("preparing " + stage); },
             .expired = [this](const Failure &, bool proven) { events.push_back(proven ? "expired proven" : "expired"); },
-            .failed = [this](const Failure &failure) { events.push_back("failed " + failure.message); reason = failure.reason; },
+            .failed = [this](const Failure &failure, bool outage) { events.push_back((outage ? "lost " : "failed ") + failure.message); reason = failure.reason; },
             .released = [this] { events.push_back("released"); },
         });
         session->setApiClient(&api);
@@ -160,6 +160,21 @@ TEST_CASE("a stream that is not ready in time ends the session")
     CHECK(f.released());
     f.clock.advance(1h);
     CHECK(f.http.count() == 3);
+}
+
+TEST_CASE("a session that is given up while the server has gone says that")
+{
+    Fixture f;
+    f.open();
+    f.answerPreparing();
+    f.clock.jump(EncodedSession::kReadyTimeout);
+    f.http.last().fail(HttpError::Unreachable);
+    CHECK(f.events == Events{"preparing ", "lost The server could not start this video in time."});
+
+    f.start();
+    f.session->moveTo(500, false);
+    f.http.last().answer(502);
+    CHECK(f.events == Events{"lost The playback position could not be changed."});
 }
 
 TEST_CASE("a refusal ends the start with the server's words and reason")
@@ -444,7 +459,7 @@ TEST_CASE("an event may open another session or delete this one")
         .ready = [&f](const SignedStream &) { f.session.reset(); },
         .preparing = {},
         .expired = {},
-        .failed = [&f](const Failure &) { f.open(10); },
+        .failed = [&f](const Failure &, bool) { f.open(10); },
     });
     f.session->setApiClient(&f.api);
     f.open();

@@ -12,6 +12,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Activity\DeletedWhilePlayed;
 use App\Tests\Functional\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class ActivityControllerTest extends TestCase
 {
@@ -40,6 +41,37 @@ final class ActivityControllerTest extends TestCase
         $this->assertSame($user->getPublicId()->toString(), $data['data']['userId']);
         $this->assertArrayNotHasKey('uuid', $data['data']);
         $this->assertStringNotContainsString($user->getId()->toString(), (string) $response->getContent());
+    }
+
+    public function testAPlayThatIsReportedLaterCountsOnceAtTheTimeItHappened(): void
+    {
+        $user = $this->createTestUser();
+        $play = [
+            'songId' => $this->createSongFixture($user),
+            'playId' => '0197a1c2-8d3e-4f5a-9b6c-7d8e9f0a1b2c',
+            'playedAt' => '2026-12-24T20:15:30.250+01:00',
+        ];
+        $record = fn (array $report): array => $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $user, $report), 201, 'data')['data'];
+
+        self::assertSame(1, $record($play)['playCount']);
+        $again = $record($play);
+        self::assertSame(1, $again['playCount']);
+        self::assertSame('2026-12-24T19:15:30+00:00', $again['lastPlayedAt']);
+
+        self::assertSame(2, $record(['playId' => '0197a1c2-8d3e-4f5a-9b6c-7d8e9f0a1b2d'] + $play)['playCount']);
+    }
+
+    /** @param array<string, string> $report */
+    #[TestWith([['playId' => 'song-1']], 'an id of another form')]
+    #[TestWith([['playedAt' => '2026-12-24T20:15:30']], 'a time without a timezone')]
+    #[TestWith([['playedAt' => 'yesterday']], 'no time')]
+    public function testAPlayWhoseIdOrTimeCannotBeReadIsNotRecorded(array $report): void
+    {
+        $user = $this->createTestUser();
+        $songId = $this->createSongFixture($user);
+
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $user, ['songId' => $songId] + $report), 422);
+        self::assertSame([], $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/activity/history', $user), 200, 'data')['data']);
     }
 
     public function testAPlayOfASongDeletedWhileItIsStoredAnswersNotFoundAndStoresNothing(): void

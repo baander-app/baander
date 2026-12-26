@@ -57,11 +57,23 @@ inline bool mayPass(const Failure &failure)
 /** Whether the server is away or starting, so that the same request may succeed once it is back. */
 bool isUnreachable(const Failure &failure);
 
+/**
+ * Whether the server has gone for now, so that whoever plays waits for it: no answer came, or it or a proxy
+ * before it says that it is away. A server that is only too busy for this request names a reason.
+ */
+bool isOutage(const Failure &failure);
+
 /** The message, and how long to wait before another try when the server asked for that. */
 std::string sentence(const Failure &failure);
 
 /** `message` and `code`, and what is known of `status`, `reason` and `retryAfterSeconds`. */
 Json toJson(const Failure &failure);
+
+/**
+ * Whether the server refused the proof of this device's key because its time or its address is wrong, which the
+ * request itself is not to blame for. failureOf() says who can mend it.
+ */
+bool refusesProof(const ApiAnswer &answer);
 
 /** The failure in an answer that is not ok(). */
 Failure failureOf(const ApiAnswer &answer, WallTime now);

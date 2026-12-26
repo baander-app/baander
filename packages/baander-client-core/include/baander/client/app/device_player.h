@@ -60,6 +60,8 @@ public:
     PartyPlayback &party() { return party_; }
     PlaybackCoordinator &coordinator() { return coordinator_; }
     NowPlaying &nowPlaying() { return nowPlaying_; }
+    /** The device has another connection, so that what plays asks again at once where it waits. */
+    void networkChanged();
     /** Null in an app without a player, and on any device but a telephone or a tablet. */
     QualityLimit *qualityLimit() { return limit_ ? &*limit_ : nullptr; }
 

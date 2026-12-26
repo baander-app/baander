@@ -205,6 +205,34 @@ class OAuthFirewallAcceptanceTest extends TestCase
         self::assertSame($status, $response->getStatusCode(), $response->getContent());
     }
 
+    /**
+     * The reason tells the app what its user can mend. The message stays the general one, and any other
+     * refused proof names no reason.
+     *
+     * @return iterable<string, array{int, string, string|null}>
+     */
+    public static function refusedProofs(): iterable
+    {
+        yield 'a clock that is an hour behind' => [-3600, 'https://baander.app', 'dpop_wrong_time'];
+        yield 'a clock that is an hour ahead' => [3600, 'https://baander.app', 'dpop_wrong_time'];
+        yield 'an address that the server does not have' => [0, 'https://foreign.baander.app', 'dpop_foreign_address'];
+        yield 'another path' => [0, 'https://baander.app/music', 'dpop_foreign_address'];
+        yield 'another token' => [0, 'https://baander.app', null];
+    }
+
+    #[DataProvider('refusedProofs')]
+    public function testARefusedProofNamesTheClockOrTheAddress(int $clockOffset, string $origin, ?string $reason): void
+    {
+        $jwt = $this->accessJwt();
+        $proof = $this->proof->create('GET', $origin . '/api/auth/me', $reason === null ? 'another-token' : $jwt, issuedAt: time() + $clockOffset);
+        $response = $this->request($jwt, $proof);
+
+        self::assertSame(403, $response->getStatusCode(), (string) $response->getContent());
+        $error = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error'];
+        self::assertSame($reason, $error['details']['reason'] ?? null);
+        self::assertStringNotContainsStringIgnoringCase('DPoP', $error['message']);
+    }
+
     public function testProofReplayIsRejectedThroughProductionRedisCache(): void
     {
         $jwt = $this->accessJwt();

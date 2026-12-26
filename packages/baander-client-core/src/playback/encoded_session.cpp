@@ -157,7 +157,7 @@ void EncodedSession::signAnswered(const std::expected<SignedStream, SignRefusal>
 
 void EncodedSession::signRefused(const SignRefusal &refusal)
 {
-    if (isTransient(refusal.failure.status)) waitForNextSign(refusal.preparationStage);
+    if (isTransient(refusal.failure.status)) waitForNextSign(refusal.preparationStage, isOutage(refusal.failure));
     else end(refusal.failure);
 }
 
@@ -167,11 +167,11 @@ void EncodedSession::keep(const SignedStream &stream)
     if (!stream.jobIds.empty()) jobIds_ = stream.jobIds;
 }
 
-void EncodedSession::waitForNextSign(const std::string &stage)
+void EncodedSession::waitForNextSign(const std::string &stage, bool outage)
 {
     const bool preparesSubtitle = stage == "preparing_subtitles";
     if (preparesSubtitle) deadline_ = loop_.now() + kReadyTimeout;
-    if (loop_.now() >= deadline_) return end(failure("start_timeout", "The server could not start this video in time."));
+    if (loop_.now() >= deadline_) return end(failure("start_timeout", "The server could not start this video in time."), outage);
     poll_.start(preparesSubtitle ? kSubtitlePollInterval : kPollInterval);
     events_.preparing(stage);
 }
@@ -192,7 +192,7 @@ void EncodedSession::moveAnswered(const ApiAnswer &answer, double sentPosition)
     moving_ = false;
     if (!answer.ok()) {
         const Failure refused = failureOf(answer, loop_.wallNow());
-        return end(isExpiry(refused) ? refused : failure("seek_failed", "The playback position could not be changed."));
+        return end(isExpiry(refused) ? refused : failure("seek_failed", "The playback position could not be changed."), isOutage(refused));
     }
     if (std::abs(request_->position - sentPosition) > 0.001) move();
     else sign();
@@ -213,14 +213,14 @@ void EncodedSession::sendHeartbeat()
     }));
 }
 
-void EncodedSession::end(const Failure &reason)
+void EncodedSession::end(const Failure &reason, bool outage)
 {
     const Failure failure = reason;
     const bool wasRunning = isRunning();
     const bool proven = proven_;
     release();
     if (wasRunning && isExpiry(failure)) events_.expired(failure, proven);
-    else events_.failed(failure);
+    else events_.failed(failure, outage);
 }
 
 void EncodedSession::sendControl(const char *action, double position, bool identified, ApiClient::Callback done)

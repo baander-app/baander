@@ -27,7 +27,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * The production play recorder over a disposable schema, shared by the tests that race a play and
  * the child process they run (record-play.php) as a second PostgreSQL session.
  *
- * @phpstan-type Play array{member: string, song: string, album?: string, artist?: string}
+ * @phpstan-type Play array{member: string, song: string, album?: string, artist?: string, id?: string}
  */
 final class PlayRace
 {
@@ -94,6 +94,7 @@ final class PlayRace
             artistId: $id($play['artist'] ?? null),
             platform: 'ios',
             player: 'Baander',
+            playId: $id($play['id'] ?? null),
         ))->getPlayCount();
     }
 

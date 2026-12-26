@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Adds a play to the member's one row of the song or movie, so that plays recorded at the same time
- * all count.
+ * all count. A play that is sent again finds its id on that row, under the same lock, and changes nothing.
  */
 final class RecordPlayHandler
 {
@@ -80,7 +80,11 @@ final class RecordPlayHandler
 
     private function raise(MediaActivity $activity, RecordPlayCommand $command): MediaActivity
     {
-        $activity->recordPlay($command->getPlatform(), $command->getPlayer(), $command->getPlayedAt());
+        $playId = $command->getPlayId();
+        if ($playId !== null && $activity->hasCounted($playId)) {
+            return $activity;
+        }
+        $activity->recordPlay($command->getPlatform(), $command->getPlayer(), $command->getPlayedAt(), $playId);
         $this->activityRepository->save($activity);
 
         return $activity;
@@ -96,7 +100,7 @@ final class RecordPlayHandler
             $command->getArtistId(),
             $command->getMovieId(),
         );
-        $activity->recordPlay($command->getPlatform(), $command->getPlayer(), $command->getPlayedAt());
+        $activity->recordPlay($command->getPlatform(), $command->getPlayer(), $command->getPlayedAt(), $command->getPlayId());
 
         return $activity;
     }

@@ -67,6 +67,10 @@ class MediaActivityEntity
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $lastPlayer = null;
 
+    /** @var list<string> */
+    #[ORM\Column(type: 'json', options: ['jsonb' => true, 'default' => '[]'])]
+    private array $recentPlayIds = [];
+
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
@@ -193,6 +197,18 @@ class MediaActivityEntity
     {
         $this->lastPlayer = $lastPlayer;
         $this->updatedAt = new \DateTimeImmutable();
+    }
+
+    /** @return list<string> */
+    public function getRecentPlayIds(): array
+    {
+        return $this->recentPlayIds;
+    }
+
+    /** @param list<string> $recentPlayIds */
+    public function setRecentPlayIds(array $recentPlayIds): void
+    {
+        $this->recentPlayIds = $recentPlayIds;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

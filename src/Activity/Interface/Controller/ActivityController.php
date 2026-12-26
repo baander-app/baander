@@ -215,6 +215,18 @@ final class ActivityController
                             nullable: true,
                             maxLength: PlayActivityRequest::LABEL_LENGTH,
                         ),
+                        'playedAt' => new OA\Schema(
+                            description: 'When the play began, with a timezone and at most six fractional digits, for a play that is reported later. Without it, or with a time in the future, the time of the request counts.',
+                            type: 'string',
+                            format: 'date-time',
+                            nullable: true,
+                        ),
+                        'playId' => new OA\Schema(
+                            description: 'An ID that the client makes for this play. A play sent again with the same ID, because its answer was lost, counts once.',
+                            type: 'string',
+                            format: 'uuid',
+                            nullable: true,
+                        ),
                     ],
                 ),
             ),
@@ -279,6 +291,7 @@ final class ActivityController
             return $this->unauthorized();
         }
 
+        $playedAt = $payload->playedTime();
         $scope = $this->identities->readScope(Uuid::fromString($user->getId()), $this->security->isGranted('ROLE_ADMIN'));
 
         // Resolve song (optional for movie plays)
@@ -359,6 +372,8 @@ final class ActivityController
                 movieId: $movieUuid,
                 platform: $payload->platform,
                 player: $payload->player,
+                playedAt: $playedAt,
+                playId: $payload->playId === null ? null : Uuid::fromString($payload->playId),
             ));
         } catch (HandlerFailedException $failure) {
             if (HandlerFailure::cause($failure) instanceof MemberGoneException) {

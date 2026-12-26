@@ -2098,7 +2098,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "user_id", "activity_type", "song_id", "album_id", "artist_id", "movie_id", "play_count", "last_played_at", "last_platform", "last_player", "created_at"],
-      "excluded_columns": ["updated_at"],
+      "excluded_columns": ["recent_play_ids", "updated_at"],
       "families": ["activity", "recommendations", "admin-metadata"],
       "scope_routes": ["user"],
       "readers": ["src/Activity/Infrastructure/Doctrine/Repository/ActivityAnalyticsRepository.php", "src/Activity/Infrastructure/Doctrine/Query/MovieHistoryReadQuery.php"],

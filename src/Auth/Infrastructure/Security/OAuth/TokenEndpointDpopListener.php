@@ -60,7 +60,11 @@ final readonly class TokenEndpointDpopListener
             $result = $this->verifier->inspect($request);
             if ($result instanceof DpopProofRejection) {
                 $event->setResponse(new JsonResponse(
-                    ['error' => $result->oauthError(), 'error_description' => $result->description],
+                    [
+                        'error' => $result->oauthError(),
+                        'error_description' => $result->description,
+                        ...($result->fault === null ? [] : ['reason' => $result->fault->value]),
+                    ],
                     Response::HTTP_BAD_REQUEST,
                     [
                         'DPoP-Nonce' => $this->verifier->issueNonce(),

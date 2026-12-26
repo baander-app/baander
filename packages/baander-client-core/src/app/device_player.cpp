@@ -7,6 +7,13 @@
 
 namespace baander::client {
 
+namespace {
+
+/** How long music and films wait for the network before playback stops. */
+constexpr milliseconds kPatience = std::chrono::minutes(10);
+
+} // namespace
+
 PlaybackDevice DevicePlayer::endpointOf(const Services &services)
 {
     PlaybackDevice endpoint;
@@ -32,9 +39,10 @@ DevicePlayer::DevicePlayer(const Services &services)
         sendProgress(coordinator_.account(), report, std::move(done));
     })
     , music_(services.loop, shared_.music(), services.storage, services.log, settings_, outputs_,
-             {.player = "baander", .capabilities = services.device.music, .skipsRefused = true})
+             {.player = "baander", .capabilities = services.device.music, .skipsRefused = true, .patience = kPatience,
+              .alwaysReconnects = true})
     , radio_(services.loop, music_)
-    , video_(services.loop, shared_.video(), progress_, services.device.video)
+    , video_(services.loop, shared_.video(), progress_, services.device.video, kPatience)
     , videoSession_(services.loop, video_, progress_)
     , songs_(services.loop)
     , players_{.authority = authority_, .queue = queue_, .music = music_, .radio = radio_, .video = video_,
@@ -62,6 +70,12 @@ DevicePlayer::DevicePlayer(const Services &services)
         music_.setQualityLimit(limit_->music());
         videoSession_.setQualityLimit(limit_->video());
     });
+}
+
+void DevicePlayer::networkChanged()
+{
+    music_.networkChanged();
+    video_.networkChanged();
 }
 
 } // namespace baander::client

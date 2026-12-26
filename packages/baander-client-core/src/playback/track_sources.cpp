@@ -25,6 +25,7 @@ TrackSources::Address refused(const Failure &failure)
         .message = failure.message,
         .reason = failure.reason,
         .temporary = isTransientStatus(failure.status),
+        .outage = isOutage(failure),
         // Another status is about the member or the server, and every other track gets it as well.
         .ofTrack = failure.status == 409,
     });

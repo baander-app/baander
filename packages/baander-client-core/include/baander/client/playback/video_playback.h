@@ -7,6 +7,7 @@
 #include "baander/client/base/signal.h"
 #include "baander/client/base/timer.h"
 #include "baander/client/media/delivery.h"
+#include "baander/client/media/stream_recovery.h"
 #include "baander/client/media/subtitle_assets.h"
 #include "baander/client/media/viewing_progress.h"
 #include "baander/client/platform/player.h"
@@ -178,14 +179,21 @@ struct VideoChange
  * streams, gets a new address before the old one has expired, a new encoded session after one has
  * ended, and reports how far the member watched.
  *
+ * In an app that wants it, a video waits while the server has gone and goes on by itself where it was. A pause
+ * ends that wait until resume(). A party's video fails instead, because the party opens it again.
+ *
  * It asks a PlaybackAuthority before it plays, pauses or seeks for the viewer. Disc menus, the titles
  * they start and downloaded files play only on this device and ask nobody.
  */
 class VideoPlayback
 {
 public:
-    /** The player keeps what it plays when this goes; its owner ends it. */
-    VideoPlayback(Loop &loop, Player &player, ViewingProgress &progress, DestinationCapabilities capabilities);
+    /**
+     * The player keeps what it plays when this goes; its owner ends it. `patience` is how long a video waits for
+     * a server that has gone; without it playback fails at once.
+     */
+    VideoPlayback(Loop &loop, Player &player, ViewingProgress &progress, DestinationCapabilities capabilities,
+                  std::optional<milliseconds> patience = {});
     ~VideoPlayback();
 
     /**
@@ -205,6 +213,11 @@ public:
      */
     void awaitStart(VideoRequest title);
     /**
+     * Has the title that awaitStart() began wait until the server is back, and calls `ask` whenever it can be asked
+     * again. False when the title does not wait for a server.
+     */
+    bool awaitServer(std::function<void()> ask);
+    /**
      * Plays a disc menu's own film, without delivery and reports. The number names it when it ends. A
      * loop ends only with stop().
      */
@@ -222,6 +235,8 @@ public:
     void retry();
     /** Gets a new address when the present one has expired. For the moment after a sleep, in which no timer ran. */
     void checkExpiry();
+    /** The device has another connection, so that a video that waits for data or for the server asks again at once. */
+    void networkChanged();
 
     /**
      * Continues in this quality from here; empty or `auto` leaves it to the server. False when the
@@ -262,6 +277,8 @@ public:
     bool isSettling() const { return wait_ && wait_->cause != VideoWait::Cause::Stall; }
     /** The video should play but waits for data. */
     bool isBuffering() const { return wait_ && wait_->cause == VideoWait::Cause::Stall; }
+    /** The server has gone, and is asked until it is back. */
+    bool isReconnecting() const { return recovery_.isWorking(); }
     /** Nothing before the player has read the file. */
     const std::optional<ItemContents> &contents() const { return contents_; }
     /** As the player found it in the file; 0 before that. */
@@ -346,6 +363,11 @@ private:
     /** Closes what plays and what is under way for it. */
     void close();
     void askDelivery();
+    void requestFailed(const Failure &failure, bool outage);
+    /** The video goes on after an outage. A party opens its video again itself. */
+    bool waits() const { return isPatient_ && request_.party.empty(); }
+    /** Waits with the present stream or the title that is awaited, in place of the request that failed. */
+    void waitForServer();
     void deliver(const Delivery &delivery);
     void openSession();
     void load(const std::string &url, std::optional<WallTime> expires, double mediaStart);
@@ -465,6 +487,10 @@ private:
     std::optional<WallTime> expires_;
 
     Cursor next_;
+    /** Asks about the title that awaitServer() holds. */
+    std::function<void()> ask_;
+    const bool isPatient_;
+    StreamRecovery recovery_;
     bool asking_ = false;
     bool renewing_ = false;
     /** Where the last stream began, and how many in a row broke off there. */

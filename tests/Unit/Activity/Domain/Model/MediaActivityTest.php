@@ -173,6 +173,27 @@ final class MediaActivityTest extends TestCase
         $this->assertSame('vlc', $activity->getLastPlayer());
     }
 
+    /** A client sends a play again until it has the answer, and other devices may play the song meanwhile. */
+    public function testAPlayIsKnownByItsIdUntilTwentyOthersHaveFollowed(): void
+    {
+        $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');
+        $play = Uuid::v4();
+        self::assertFalse($activity->hasCounted($play));
+
+        $activity->recordPlay(playId: $play);
+        for ($later = 1; $later < 20; ++$later) {
+            $activity->recordPlay(playId: Uuid::v4());
+        }
+        self::assertTrue($activity->hasCounted($play));
+        self::assertFalse($activity->hasCounted(Uuid::v4()));
+
+        $activity->recordPlay();
+        self::assertTrue($activity->hasCounted($play), 'A play without an id takes no place.');
+        $activity->recordPlay(playId: Uuid::v4());
+        self::assertFalse($activity->hasCounted($play));
+        self::assertCount(20, $activity->getRecentPlayIds());
+    }
+
     public function testRecordPlayUpdatesTimestamp(): void
     {
         $activity = MediaActivity::create(userId: $this->userId, activityType: 'play');

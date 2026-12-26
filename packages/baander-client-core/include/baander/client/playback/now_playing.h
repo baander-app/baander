@@ -34,11 +34,11 @@ struct PlayingItem
     bool live = false;
     /** Also while it loads. */
     bool playing = false;
-    /** It should sound and waits for data. This and the next two are about the music and the radio of this device. */
+    /** It should play and waits for data. This and the next one are about what plays on this device. */
     bool waiting = false;
     /** It was interrupted and is being connected again. */
     bool reconnecting = false;
-    /** Why it stopped, or which songs before it were skipped and why. */
+    /** Why the music or the radio of this device stopped, or which songs before it were skipped and why. */
     std::string message;
     /** Seconds; 0 when unknown. */
     double duration = 0;

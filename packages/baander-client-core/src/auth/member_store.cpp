@@ -35,6 +35,11 @@ std::string MemberStore::tokenEntry(std::string_view memberId)
     return "members/" + hexEncode(sha256(memberId)) + ".tokens.json";
 }
 
+std::string MemberStore::reportEntry(std::string_view memberId)
+{
+    return "members/" + hexEncode(sha256(memberId)) + ".reports.json";
+}
+
 std::expected<void, std::string> MemberStore::reload()
 {
     entries_.clear();
@@ -155,7 +160,9 @@ std::expected<void, std::string> MemberStore::remove(std::string_view id)
     const auto entry = entryOf(id);
     if (entry == entries_.end()) return unknownMember(id);
     if (unreadable_) return std::unexpected(*unreadable_);
-    if (auto removed = storage_.remove(tokenEntry(id)); !removed) return removed;
+    for (const std::string &own : {tokenEntry(id), reportEntry(id)}) {
+        if (auto removed = storage_.remove(own); !removed) return removed;
+    }
     std::vector<Entry> entries = entries_;
     entries.erase(entries.begin() + (entry - entries_.begin()));
     return replace(std::move(entries));
@@ -193,6 +200,21 @@ std::expected<void, std::string> MemberStore::saveTokens(std::string_view member
 {
     if (!find(memberId)) return unknownMember(memberId);
     return storage_.write(tokenEntry(memberId), tokensToJson(tokens).dump());
+}
+
+std::expected<void, std::string> MemberStore::saveReports(std::string_view memberId, const Json &reports)
+{
+    if (!find(memberId)) return unknownMember(memberId);
+    if (reports.items().empty()) return storage_.remove(reportEntry(memberId));
+    return storage_.write(reportEntry(memberId), Json::object({{"member", memberId}, {"reports", reports}}).dump());
+}
+
+std::expected<Json, std::string> MemberStore::loadReports(std::string_view memberId) const
+{
+    const auto bytes = storage_.read(reportEntry(memberId));
+    if (!bytes) return std::unexpected(bytes.error());
+    if (!*bytes) return Json();
+    return Json::parse(**bytes).value_or(Json())["reports"];
 }
 
 std::expected<Tokens, std::string> MemberStore::loadTokens(std::string_view memberId) const

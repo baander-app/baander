@@ -67,6 +67,8 @@ struct VideoServerFixture : ApiFixture
     std::optional<std::pair<int, Json>> refusedDelivery;
     /** For how long an address is signed. */
     seconds signedFor{3600};
+    /** Nothing reaches the server. */
+    bool down = false;
     /** The server does not answer deliveries, or those for signed streams. */
     bool holdsDeliveries = false;
     bool holdsSigns = false;
@@ -100,6 +102,8 @@ protected:
         FakeHttp::Exchange &exchange = http.at(index);
         const std::string path = target(index);
         const Json body = exchange.json();
+        if (down) return exchange.fail(HttpError::Unreachable), true;
+        if (path == "/live") return exchange.answer(200, Json::object({{"draining", false}})), true;
         if (path == "/api/stream/delivery") return !holdsDeliveries && (deliver(exchange, body), true);
         if (path == "/api/stream/sign") return !holdsSigns && (sign(exchange, body), true);
         if (path.starts_with("/api/transcode/sessions/")) return control(exchange, path, body), true;
@@ -195,11 +199,12 @@ private:
 /** Video playback on a player in memory. */
 struct VideoFixture : VideoServerFixture
 {
-    explicit VideoFixture(PlayerAbilities abilities = FakePlayer::allAbilities())
+    /** With `patience` the video waits for a server that has gone. */
+    explicit VideoFixture(PlayerAbilities abilities = FakePlayer::allAbilities(), std::optional<milliseconds> patience = {})
     {
         player.has = abilities;
         player.streamsOf = [this](const PlayerItem &item) { return streamsOf(item); };
-        video = std::make_unique<VideoPlayback>(clock.loop, player, progress, DestinationCapabilities());
+        video = std::make_unique<VideoPlayback>(clock.loop, player, progress, DestinationCapabilities(), patience);
         scope.connect(video->changed, [this](const VideoChange &change) { changes.push_back(change); });
         video->setAuthority(&authority);
         video->setApiClient(&api);

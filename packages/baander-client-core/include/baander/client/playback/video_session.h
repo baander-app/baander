@@ -201,6 +201,7 @@ private:
     void askServer();
     void ask(std::string path, std::function<void(const Json &)> take);
     void askInformation(std::function<void()> done);
+    /** Counts the answers, and goes on when all are there. */
     void answered();
     /** Starts the video, of which everything is known now, or asks about the limit first. */
     void start();
@@ -256,6 +257,8 @@ private:
     double resumedAt_ = 0;
 
     int unanswered_ = 0;
+    /** The server had gone when it was asked about the title. */
+    bool outage_ = false;
     PlaybackInformation information_;
     Information informationState_ = Information::None;
     std::string audioKey_;

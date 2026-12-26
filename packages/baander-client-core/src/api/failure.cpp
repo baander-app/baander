@@ -8,9 +8,9 @@ namespace baander::client {
 
 namespace {
 
-/** What the server says of a proof whose address or time it does not take, whatever its code. */
-constexpr std::string_view kForeignAddress = "DPoP proof \"htu\" does not match request URI.";
-constexpr std::string_view kWrongTime = "DPoP proof \"iat\" is outside acceptable clock skew.";
+/** The reasons of a refused proof, at sign-in and after it. */
+constexpr std::string_view kForeignAddress = "dpop_foreign_address";
+constexpr std::string_view kWrongTime = "dpop_wrong_time";
 
 struct Described
 {
@@ -42,6 +42,11 @@ Described describe(HttpError error)
     case HttpError::None: break;
     }
     return {"", ""};
+}
+
+bool isUnanswered(const Failure &failure)
+{
+    return failure.code == "server_unreachable" || failure.code == "server_timeout" || failure.code == "connection_lost";
 }
 
 void explain(Failure &failure, std::string message)
@@ -81,6 +86,7 @@ void readServerError(Failure &failure, const Json &answer)
     const Json &error = answer["error"];
     if (error.isString()) {
         failure.code = error.string();
+        failure.reason = answer["reason"].string();
         const std::string description = answer["error_description"].string();
         return explain(failure, description.empty() ? failure.code : description);
     }
@@ -128,7 +134,12 @@ Failure withFallback(Failure failure, std::string_view fallback)
 
 bool isUnreachable(const Failure &failure)
 {
-    return (failure.status == 503 && failure.reason != kQueryTimeLimit) || failure.code == "server_unreachable" || failure.code == "server_timeout" || failure.code == "connection_lost";
+    return (failure.status == 503 && failure.reason != kQueryTimeLimit) || isUnanswered(failure);
+}
+
+bool isOutage(const Failure &failure)
+{
+    return isUnanswered(failure) || (failure.status >= 502 && failure.status <= 504 && failure.reason.empty());
 }
 
 std::string sentence(const Failure &failure)
@@ -147,6 +158,13 @@ Json toJson(const Failure &failure)
     return json;
 }
 
+bool refusesProof(const ApiAnswer &answer)
+{
+    Failure failure;
+    readServerError(failure, answer.json());
+    return failure.reason == kForeignAddress || failure.reason == kWrongTime;
+}
+
 Failure failureOf(const ApiAnswer &answer, WallTime now)
 {
     Failure failure;
@@ -161,9 +179,9 @@ Failure failureOf(const ApiAnswer &answer, WallTime now)
         explain(failure, "The server is at another address: " + answer.movedTo);
     } else {
         readServerError(failure, answer.json());
-        if (failure.message == kForeignAddress) {
+        if (failure.reason == kForeignAddress) {
             failure.message = "This server does not accept the address " + answer.server + ". Its administrator has to set it as the server's address.";
-        } else if (failure.message == kWrongTime) {
+        } else if (failure.reason == kWrongTime) {
             failure.message = "The clocks of this device and the server do not agree. Check the date and time of this device.";
         }
     }

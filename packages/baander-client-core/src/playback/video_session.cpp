@@ -164,6 +164,8 @@ void VideoSession::fail(const char *message)
 void VideoSession::askServer()
 {
     const std::string episode = episodeId();
+    title_.restart();
+    outage_ = false;
     unanswered_ = episode.empty() ? 3 : 5;
     askInformation([this] { answered(); });
     preferences_->load(title_.callback([this](const std::expected<void, Failure> &) { answered(); }));
@@ -194,7 +196,10 @@ void VideoSession::askInformation(std::function<void()> done)
           title_.callback([this, done = std::move(done)](const std::expected<PlaybackInformation, Failure> &found) {
               const Update update(*this);
               if (found) setInformation(*found, Information::Ready);
-              else setInformation({}, Information::Failed);
+              else {
+                  outage_ = isOutage(found.error());
+                  setInformation({}, Information::Failed);
+              }
               done();
           }));
 }
@@ -202,6 +207,8 @@ void VideoSession::askInformation(std::function<void()> done)
 void VideoSession::answered()
 {
     if (--unanswered_ > 0) return;
+    // A title without its tracks and qualities would start in others than the member wants.
+    if (outage_ && video_.awaitServer(scope_.callback([this] { askServer(); }))) return;
     start();
 }
 
@@ -580,7 +587,8 @@ bool VideoSession::isOpen() const
 void VideoSession::videoChanged(const VideoChange &change)
 {
     const Update update(*this);
-    if (change.position && isOpen() && video_.request().videoId == request_.videoId) played_ = video_.position();
+    if (change.failed && state_ == State::Loading) fail(video_.errorMessage().c_str());
+    if (change.position && (isOpen() || video_.isReconnecting()) && video_.request().videoId == request_.videoId) played_ = video_.position();
     if (change.delivery) change_.quality = true;
     if (change.quality) {
         const std::string quality = video_.request().qualityTier.value_or(kAutomaticQuality);

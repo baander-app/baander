@@ -63,6 +63,15 @@ Every token request carries a `DPoP` header with a proof JWT (RFC 9449) signed b
 
 Each nonce works once and expires after `auth.dpop.nonce_ttl` seconds (default 300). Successful token responses include a `DPoP-Nonce` header for the client's next proof; after password login and refresh the header is best-effort and is left out while the nonce store cannot save a nonce, so the client's next token request starts with a nonce challenge. At the first-party endpoints, a request without a `DPoP` header gets a `400` `ApiError`, and an invalid proof gets the `use_dpop_nonce` answer. The OAuth token endpoint answers a missing or invalid proof with `400` and `{"error": "invalid_dpop_proof", "error_description": "..."}` (RFC 9449), with a `DPoP-Nonce` header as well.
 
+Two faults of a proof are not the client's own, and each answer names them, so that the client can tell its user what to do:
+
+| Reason | Fault | Who can mend it |
+|--------|-------|-----------------|
+| `dpop_wrong_time` | `iat` is outside the accepted clock skew | The user sets the clock of the device, or the administrator that of the server |
+| `dpop_foreign_address` | `htu` names no public origin of the server, or another path | The administrator adds the address to `AUTH_EXTRA_ORIGINS` |
+
+At the token endpoints the reason is the member `reason` beside `error`. A request with an access token gets `403` with the general message and the reason in `error.details.reason`. A proof that is refused for anything else names no reason.
+
 The sequence below shows the handshake against one token endpoint; `/api/auth/login`, `/api/auth/refresh`, and `/api/oauth/token` all follow it.
 
 ```mermaid

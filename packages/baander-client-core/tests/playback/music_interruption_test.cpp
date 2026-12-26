@@ -95,6 +95,126 @@ TEST_CASE("after two minutes without the server playback gives up, and play trie
     CHECK(f.player.opens.back().start == 60);
 }
 
+TEST_CASE("an app that waits for ten minutes goes on after nine and stays silent after eleven")
+{
+    Fixture f;
+    f.patience = 10min;
+    f.restart();
+    f.start({song("a", 200)});
+    f.player.playTo(60);
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    SUBCASE("nine")
+    {
+        f.advance(9min);
+        CHECK(f.playback->isRecovering());
+        f.down = false;
+        f.advance(15s);
+        CHECK(f.playback->state() == MusicState::Playing);
+        CHECK(f.player.opens.back().start == 60);
+    }
+    SUBCASE("eleven")
+    {
+        f.advance(11min);
+        CHECK(f.playback->state() == MusicState::Error);
+        f.down = false;
+        f.advance(1min);
+        CHECK(f.playback->state() == MusicState::Error);
+        CHECK(f.player.opens.size() == 1);
+    }
+}
+
+TEST_CASE("another connection brings an interrupted track back at once")
+{
+    PlayingFixture f;
+    SUBCASE("that waits for the server")
+    {
+        f.loseServer();
+        f.advance(1min);
+        f.down = false;
+        f.playback->networkChanged();
+        f.run();
+        CHECK(f.playback->state() == MusicState::Playing);
+    }
+    SUBCASE("that waits for data")
+    {
+        f.player.handlers().waitingChanged(f.player.currentId(), true);
+        f.playback->networkChanged();
+        f.run();
+    }
+    SUBCASE("that breaks off a moment later")
+    {
+        f.playback->networkChanged();
+        f.run();
+        CHECK(f.player.opens.size() == 1);
+        f.player.end(PlayerEnd::Failed);
+        f.run();
+    }
+    CHECK(f.playback->state() == MusicState::Playing);
+    REQUIRE(f.player.opens.size() == 2);
+    CHECK(f.player.opens.back().start == 60);
+    // The connection explains the failure, and not the file.
+    CHECK_FALSE(f.deliveries.back().contains("sourcePlaybackFailed"));
+}
+
+TEST_CASE("a track that was paused while it waited stays paused when the network returns")
+{
+    PlayingFixture f;
+    f.loseServer();
+    f.advance(10s);
+    f.playback->pause();
+    f.down = false;
+    f.playback->networkChanged();
+    f.advance(1min);
+    CHECK(f.playback->state() == MusicState::Paused);
+    CHECK(f.player.opens.size() == 1);
+}
+
+TEST_CASE("a box that plays what it is sent waits only in an app that wants that")
+{
+    Fixture f;
+    f.local = false;
+    f.platform = "tv";
+    SUBCASE("which it does")
+    {
+        f.alwaysReconnects = true;
+        f.restart();
+        f.start({song("a", 200), song("b", 200)});
+        f.player.playTo(60);
+        f.down = true;
+        f.player.end(PlayerEnd::Failed);
+        f.advance(1min);
+        CHECK(f.playback->isRecovering());
+        f.down = false;
+        f.advance(15s);
+        CHECK(f.playback->state() == MusicState::Playing);
+        CHECK(f.player.opens.back().start == 60);
+    }
+    SUBCASE("which it does not")
+    {
+        f.restart();
+        f.start({song("a", 200)});
+        f.player.playTo(60);
+        f.down = true;
+        f.player.end(PlayerEnd::Failed);
+        f.run();
+        CHECK(f.playback->state() == MusicState::Error);
+    }
+}
+
+TEST_CASE("a box tells whoever sent a song at once that the server is too busy for it")
+{
+    Fixture f;
+    f.local = false;
+    f.alwaysReconnects = true;
+    f.restart();
+    f.refusalReason = "stream_limit";
+    f.refusalStatus = 429;
+    f.start({song("a", 200)});
+    CHECK(f.playback->state() == MusicState::Error);
+    CHECK(f.playback->errorReason() == "stream_limit");
+}
+
 TEST_CASE("a track that was given up does not go on in a queue that another device left here")
 {
     PlayingFixture f;

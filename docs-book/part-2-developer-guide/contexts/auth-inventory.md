@@ -37,6 +37,7 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 | `ClientKeySource` | A `private_key_jwt` client's inline JWK Set or `https` `jwks_uri`, never both |
 | `JwkKeyType` | Enum of the JWK key types a signature is verified with: `EC`, `OKP`, `RSA`. An administrator registers a client key only of one of them |
 | `DpopValidationResult` | Result of DPoP header validation |
+| `DpopProofFault` | A wrong clock or a foreign address, which the client can explain to its user: the `reason` of a refused proof |
 | `TokenId` | URL-safe random token identifier for access tokens, refresh tokens, authorization codes, and pushed request URIs |
 | `TokenMetadata` | Issuance environment and IP history (`oauth_token_metadata`) for an access token |
 

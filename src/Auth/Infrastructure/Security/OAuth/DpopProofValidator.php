@@ -6,6 +6,7 @@ namespace App\Auth\Infrastructure\Security\OAuth;
 
 use App\Auth\Application\Exception\DpopStoreUnavailableException;
 use App\Auth\Application\Port\DpopJtiCacheInterface;
+use App\Auth\Domain\Model\OAuth\ValueObject\DpopProofFault;
 use App\Auth\Domain\Model\OAuth\ValueObject\DpopValidationResult;
 use App\Shared\Application\Http\PublicOrigins;
 use DateTimeImmutable;
@@ -162,7 +163,7 @@ final class DpopProofValidator
             $iatTs = (int)$iat->getTimestamp();
 
             if ($iatTs < $min || $iatTs > $max) {
-                return DpopValidationResult::invalid('invalid_dpop_proof', 'DPoP proof "iat" is outside acceptable clock skew.');
+                return DpopValidationResult::invalid('invalid_dpop_proof', 'DPoP proof "iat" is outside acceptable clock skew.', DpopProofFault::WrongTime);
             }
         }
 
@@ -185,7 +186,7 @@ final class DpopProofValidator
                 'path_info' => $request->getPathInfo(),
             ]);
 
-            return DpopValidationResult::invalid('invalid_dpop_proof', 'DPoP proof "htu" does not match request URI.');
+            return DpopValidationResult::invalid('invalid_dpop_proof', 'DPoP proof "htu" does not match request URI.', DpopProofFault::ForeignAddress);
         }
 
         // 11. Signature verification

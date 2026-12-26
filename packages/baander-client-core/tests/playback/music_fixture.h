@@ -124,6 +124,10 @@ struct MusicFixture : ApiFixture
     /** The kind of this device and whether its app skips refused songs, from the next restart() on. */
     std::string platform = "desktop";
     bool skipsRefused = false;
+    /** How long it waits for the server, and whether it does so without local playback too, from then on. */
+    milliseconds patience = StreamRecovery::kPatience;
+    bool alwaysReconnects = false;
+    bool local = true;
     /** Every request is refused with 503. */
     bool down = false;
     /** The server does not answer for these tracks yet. */
@@ -163,12 +167,13 @@ private:
     void make()
     {
         playback = std::make_unique<MusicPlayback>(clock.loop, player, storage, log, settings, outputs,
-                                                   MusicPlayback::Client{.player = "baander-test", .capabilities = {}, .skipsRefused = skipsRefused});
+                                                   MusicPlayback::Client{.player = "baander-test", .capabilities = {}, .skipsRefused = skipsRefused,
+                                                                         .patience = patience, .alwaysReconnects = alwaysReconnects});
         scope.connect(playback->changed, [this](const MusicChange &change) { changes.push_back(change); });
         playback->setQueue(&queue);
         playback->setAuthority(&authority);
         playback->setLoudnessMeter(&meter);
-        playback->setLocalPlayback(true, platform);
+        playback->setLocalPlayback(local, platform);
         AudioPreferences preferences;
         preferences.equalizerEnabled = false;
         playback->setAudioPreferences(preferences);

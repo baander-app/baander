@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Infrastructure\Security\OAuth;
 
 use App\Auth\Application\Exception\DpopStoreUnavailableException;
+use App\Auth\Domain\Model\OAuth\ValueObject\DpopProofFault;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Shared\Infrastructure\Redis\RedisPoolExhaustedException;
 use Psr\Log\LoggerInterface;
@@ -76,17 +77,21 @@ final class DpopNonceManager
     }
 
     /**
-     * Stores a fresh nonce, then answers the `use_dpop_nonce` challenge that carries it.
+     * Stores a fresh nonce, then answers the `use_dpop_nonce` challenge that carries it, with the fault of the proof
+     * as its `reason` when another nonce alone does not mend it.
      *
      * @throws DpopStoreUnavailableException when the nonce could not be stored; no challenge is issued then.
      */
-    public function createChallengeResponse(string $errorDescription = 'Authorization server requires nonce in DPoP proof.'): JsonResponse
-    {
+    public function createChallengeResponse(
+        string $errorDescription = 'Authorization server requires nonce in DPoP proof.',
+        ?DpopProofFault $fault = null,
+    ): JsonResponse {
         $nonce = $this->issueNonce();
 
         return new JsonResponse([
             'error' => 'use_dpop_nonce',
             'error_description' => $errorDescription,
+            ...($fault === null ? [] : ['reason' => $fault->value]),
         ], Response::HTTP_BAD_REQUEST, [
             'DPoP-Nonce' => $nonce,
         ]);

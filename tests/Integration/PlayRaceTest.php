@@ -11,6 +11,7 @@ use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -100,6 +101,27 @@ final class PlayRaceTest extends TestCase
 
         self::assertSame(['plays' => 7], $this->finish($play));
         self::assertSame([[$row, 7]], $this->plays());
+    }
+
+    /** The client sends a play again when its answer was lost, which the first request may not have finished yet. */
+    #[TestWith([5], 'a song with plays')]
+    #[TestWith([0], 'the first play of a song')]
+    public function testAPlaySentTwiceAtOnceCountsOnce(int $earlier): void
+    {
+        if ($earlier > 0) {
+            $this->played(count: $earlier);
+        }
+        $id = (new Uuid())->toString();
+        $this->writer->beginTransaction();
+        self::assertSame($earlier + 1, $this->record($id));
+
+        $again = $this->start(id: $id);
+        $this->awaitWriter($again);
+        $this->writer->commit();
+
+        self::assertSame(['plays' => $earlier + 1], $this->finish($again));
+        self::assertSame([$earlier + 1], array_column($this->plays(), 1));
+        self::assertSame(['plays' => $earlier + 2], $this->start(id: (new Uuid())->toString()) |> $this->finish(...), 'Another play of the song counts.');
     }
 
     /** A worker's entity manager still holds the row from an earlier play in the same request. */
@@ -263,19 +285,23 @@ final class PlayRaceTest extends TestCase
     }
 
     /** Records a play of the kept song in the test session's transaction. */
-    private function record(): int
+    private function record(?string $id = null): int
     {
-        return PlayRace::record(ArtistImportIdentityRace::entityManager($this->writer), ['member' => $this->member, 'song' => $this->seed['kept']]);
+        return PlayRace::record(
+            ArtistImportIdentityRace::entityManager($this->writer),
+            array_filter(['member' => $this->member, 'song' => $this->seed['kept'], 'id' => $id]),
+        );
     }
 
     /** @return array{process: resource, output: resource, application: string} */
-    private function start(?string $song = null, ?string $album = null, ?string $artist = null): array
+    private function start(?string $song = null, ?string $album = null, ?string $artist = null, ?string $id = null): array
     {
         $child = PlayRace::start($this->schema, array_filter([
             'member' => $this->member,
             'song' => $song ?? $this->seed['kept'],
             'album' => $album,
             'artist' => $artist,
+            'id' => $id,
         ]));
         $this->children[] = $child;
 

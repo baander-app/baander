@@ -86,6 +86,7 @@ Json openVideoOf(const DevicePlayers &players, const PlaybackCoordinator &coordi
         {"error", coordinator.videoError()},
         {"state", videoStateName(video.state())},
         {"waiting", video.waiting().has_value()},
+        {"reconnecting", video.isReconnecting()},
         {"audioTracks", std::move(audio)},
         {"audioTrack", session.audioKey()},
         {"subtitleTracks", std::move(subtitles)},

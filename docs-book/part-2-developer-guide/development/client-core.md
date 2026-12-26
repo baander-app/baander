@@ -89,6 +89,34 @@ In C the player is the table `baander_player`. The app leaves out the functions 
 its player lacks, and reports with `baander_client_player_event()`. An HTTP request that fills a
 buffer names it: after the head, `http_receive` says whether the body goes into the buffer.
 
+## Outages
+
+`StreamRecovery` in `src/media` brings back what the network interrupted. It asks the server whether it
+answers, waits longer after each silence, and has the player open the stream again at the position it had.
+In an app of the C interface music, radio and films wait for up to ten minutes, for one person as for a
+household; the Qt client's music waits for two, and its films and its TV mode do not wait. After that
+playback stops until somebody plays it again. A pause ends the wait, so nothing starts by itself afterwards.
+
+`network.changed` ends a wait at once. A stream that breaks after it counts as interrupted by the change,
+and the core does not take the file for one that the player cannot read. A film that waits for a yes because
+of the quality limit goes on waiting for it.
+
+## Reports that wait
+
+`OfflineReportQueue` in `src/members` holds the plays and the watched progress of one account and sends
+them one after another. In an app of the C interface it writes each report to storage before it sends it and
+removes it when the server has answered, so a report also survives the end of the app. The client of one
+person keeps them in `reports.json`, which names the account by server and user, and that of a household in
+an entry for each member.
+
+- A report goes out only for its own account and while that one is signed in. After a sign-in that the server
+  has ended the reports wait for the same account.
+- They are deleted when the account signs out, when another account signs in on a device of one person, and
+  when a member is removed.
+- A report carries the time at which it was made. A play also has an id, by which the server counts it once
+  if it is sent again.
+- A refusal settles a report, except for one that the sign-in or the device's clock causes.
+
 ## Video playback
 
 Three classes in `src/playback` build on each other, and an app uses the last two:
@@ -336,7 +364,7 @@ parameters can name an album or a playlist that only the earlier one may see.
 
 - The player belongs to the member who uses the device. A change of the member ends what plays, and
   the position goes to the member who watched, also after their turn. A report that could not be sent
-  waits until their connection is back, and is dropped when they sign out.
+  [waits](#reports-that-wait) until their connection is back.
 - `beforeStart()` starts a title once the server has been asked about each member of the group. The
   warning is about the title that plays, and about the page given to `look()` while none does.
 - `leavePlayer()` closes the player, or asks for the PIN of a sender first.

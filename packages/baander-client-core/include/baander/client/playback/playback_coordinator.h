@@ -34,7 +34,7 @@ struct PlaybackAccount
     std::string user;
     /** The listener starts what plays here. A box that only plays what it is sent has no part in a session. */
     bool local = true;
-    /** Holds the reports of what the account watches while they cannot go out. Without it nothing waits for a connection. */
+    /** Holds the reports of what the account watches and hears while they cannot go out. Without it nothing waits for a connection. */
     OfflineReportQueue *reports = nullptr;
 
     friend bool operator==(const PlaybackAccount &, const PlaybackAccount &) = default;

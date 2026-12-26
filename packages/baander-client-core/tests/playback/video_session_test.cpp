@@ -65,8 +65,8 @@ Json setting(const char *key, bool value) { return Json::object({{"key", key}, {
 
 struct Fixture : test::VideoFixture
 {
-    explicit Fixture(PlayerAbilities abilities = FakePlayer::allAbilities())
-        : VideoFixture(abilities)
+    explicit Fixture(PlayerAbilities abilities = FakePlayer::allAbilities(), std::optional<milliseconds> patience = {})
+        : VideoFixture(abilities, patience)
     {
         inform("video-1", information({audioTrack("a-en", 1, "eng", true), audioTrack("a-da", 2, "dan")}, {subtitleTrack("s-en", 3, "eng"), subtitleTrack("s-da", 4, "dan")}));
         inform("video-2", information({audioTrack("b-en", 1, "eng", true)}, {}));
@@ -1016,7 +1016,7 @@ constexpr const char *kAsks = "The server cannot send this video within your qua
 /** Films with the qualities that the server makes of them, and the limit of a telephone. */
 struct LimitedFixture : Fixture
 {
-    LimitedFixture()
+    explicit LimitedFixture(std::optional<milliseconds> patience = {}) : Fixture(FakePlayer::allAbilities(), patience)
     {
         offer("video-1", {quality("source", 1080), quality("360p", 360), quality("480p", 480), quality("720p", 720), quality("1080p", 1080)});
         offer("video-2", {quality("source", 1080), quality("720p", 720), quality("1080p", 1080)});
@@ -1386,4 +1386,113 @@ TEST_CASE("what plays from this device or from a disc knows no limit")
     }
     CHECK(f.state() == "playing");
     CHECK(f.question().empty());
+}
+
+namespace {
+
+/** An app that waits for a server that has gone. */
+struct WaitingFixture : LimitedFixture
+{
+    WaitingFixture() : LimitedFixture(std::chrono::minutes(10)) {}
+};
+
+} // namespace
+
+TEST_CASE("a title that is opened without the server starts with its tracks once the server is back")
+{
+    WaitingFixture f;
+    f.choose("video-1", "ep-1", "a-da", nullptr);
+    f.down = true;
+    f.session.open(f.episode(42));
+    f.run();
+    CHECK(f.session.state() == State::Loading);
+    CHECK(f.waiting() == "start");
+    CHECK(f.video->isReconnecting());
+    SUBCASE("at its position")
+    {
+        f.advance(std::chrono::minutes(5));
+        f.down = false;
+        f.advance(std::chrono::seconds(15));
+        CHECK(f.state() == "playing");
+        CHECK(f.player.current().start == 42);
+        CHECK(f.session.audioKey() == "a-da");
+        CHECK(f.asked() == Names{"auto"});
+    }
+    SUBCASE("which a pause leaves to the viewer")
+    {
+        f.video->pause();
+        f.down = false;
+        f.video->networkChanged();
+        f.advance(std::chrono::minutes(1));
+        CHECK(f.deliveries.empty());
+        f.video->resume();
+        f.run();
+        CHECK(f.state() == "playing");
+    }
+    SUBCASE("or fails after ten minutes and can be tried again")
+    {
+        f.advance(std::chrono::minutes(11));
+        CHECK(f.session.state() == State::Failed);
+        CHECK(f.session.errorMessage() == "Playback was interrupted and could not reconnect. Try again.");
+        f.down = false;
+        CHECK(f.session.retry());
+        f.run();
+        CHECK(f.state() == "playing");
+        CHECK(f.player.current().start == 42);
+    }
+}
+
+TEST_CASE("a film goes on within a limit that comes with the new connection")
+{
+    WaitingFixture f;
+    f.openTo(42);
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    f.advance(std::chrono::minutes(1));
+    f.down = false;
+    f.session.setQualityLimit(720);
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.asked() == Names{"auto", "720p"});
+    CHECK(f.player.current().start == 42);
+    CHECK(f.session.quality() == "720p");
+}
+
+TEST_CASE("neither an outage nor another connection starts a film that waits for a yes")
+{
+    WaitingFixture f;
+    f.offer("video-1", {quality("source", 1080)});
+    f.openTo(42);
+    f.down = true;
+    f.player.end(PlayerEnd::Failed);
+    f.advance(std::chrono::minutes(1));
+    f.session.setQualityLimit(720);
+    CHECK_FALSE(f.question().empty());
+    CHECK_FALSE(f.video->isReconnecting());
+    f.down = false;
+    f.video->networkChanged();
+    f.advance(std::chrono::minutes(1));
+    CHECK_FALSE(f.question().empty());
+    CHECK(f.asked() == Names{"auto"});
+    CHECK(f.session.playAnyway());
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 42);
+}
+
+TEST_CASE("the next episode waits for the server too")
+{
+    WaitingFixture f;
+    f.follow(Json::object({{"successor", viewing("ep-2", "video-2", "Second")}}));
+    f.openTo(101);
+    f.down = true;
+    f.wait(std::chrono::minutes(1));
+    CHECK(f.session.request().videoId == "video-2");
+    CHECK(f.session.state() == State::Loading);
+    f.down = false;
+    f.wait(std::chrono::seconds(15));
+    CHECK(f.state() == "playing");
+    CHECK(f.video->request().videoId == "video-2");
+    CHECK(f.session.informationState() == Information::Ready);
 }

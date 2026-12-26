@@ -25,6 +25,7 @@ constexpr double kEndToleranceSeconds = 3;
 constexpr double kRecoveredAfterSeconds = 0.5;
 constexpr int kDefaultSampleRate = 48'000;
 constexpr const char *kLoudnessEntry = "loudness-cache.json";
+constexpr const char *kPlays = "/api/activity/play";
 constexpr const char *kCannotPlay = "The track could not be played.";
 constexpr const char *kAboveLimit = "The server cannot send this song within your quality limit, so its original plays.";
 constexpr const char *kRadioCannotPlay = "The radio stream could not be played.";
@@ -96,7 +97,7 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
         if (radio_) return scope_.post(loop_, [done = std::move(done)] { done(true); });
         if (api_ == nullptr) return done(false);
         api_->checkLive(std::move(done));
-    })
+    }, client_.patience)
     , stall_(loop, [this] { stalled(); })
     , sources_(loop, player, client_.capabilities)
     , queueStore_(loop, storage, log)
@@ -258,6 +259,13 @@ void MusicPlayback::setQualityLimit(std::optional<int> kilobits)
     dropFollowing();
     sources_.setLimit(kilobits, read);
     extendFollowing();
+}
+
+void MusicPlayback::networkChanged()
+{
+    const Update update(*this);
+    if (!radio_ && stall_.isActive()) interrupted(StreamRecovery::Cause::Stall, position_);
+    else recovery_.networkChanged();
 }
 
 void MusicPlayback::setAccount(const std::string &account)
@@ -908,8 +916,9 @@ void MusicPlayback::load(double start)
         if (number != load_) return;
         const Update update(*this);
         if (!address) {
-            const auto &[message, reason, temporary, ofTrack] = address.error();
-            if (temporary && local_) interrupted(MusicRecovery::Cause::Stall, start);
+            const auto &[message, reason, temporary, outage, ofTrack] = address.error();
+            // Whoever sent this here hears of a server that is only busy, and may play it elsewhere.
+            if (local_ ? temporary : outage && reconnects()) interrupted(StreamRecovery::Cause::Stall, start);
             else if (ofTrack) refuse(message, reason);
             else fail(message, reason);
             return;
@@ -1097,9 +1106,12 @@ void MusicPlayback::recordPlay()
     unrecorded_ = false;
     const Json track = currentTrack();
     const std::string album = track.contains("albumId") ? track["albumId"].string() : track["albumPublicId"].string();
-    Json play = Json::object({{"songId", idOf(track)}, {"platform", platform_}, {"player", client_.player}});
+    // The id has the server count a play once that is sent again because its answer was lost.
+    Json play = Json::object({{"songId", idOf(track)}, {"platform", platform_}, {"player", client_.player},
+                              {"playId", loop_.uuid()}, {"playedAt", isoTime(loop_.wallNow())}});
     if (!album.empty()) play.set("albumId", album);
-    api_->send(jsonRequest("POST", "/api/activity/play", play), scope_.callback([this](const ApiAnswer &answer) {
+    if (reports_ != nullptr) return reports_->add({.path = kPlays, .body = std::move(play)});
+    api_->send(jsonRequest("POST", kPlays, play), scope_.callback([this](const ApiAnswer &answer) {
         if (!answer.ok()) log_.warning("The play could not be recorded: " + failureOf(answer, loop_.wallNow()).message);
     }));
 }
@@ -1174,11 +1186,11 @@ void MusicPlayback::reopenRadio()
 
 void MusicPlayback::radioDropped(const char *message)
 {
-    if (!local_ || !radioPlayed_) return fail(message);
+    if (!reconnects() || !radioPlayed_) return fail(message);
     release();
     setState(MusicState::Loading);
     if (!recovery_.isActive()) radioRetried_ = false;
-    recovery_.interrupted(MusicRecovery::Cause::Stall, 0);
+    recovery_.interrupted(StreamRecovery::Cause::Stall, 0);
 }
 
 void MusicPlayback::leaveRadio()
@@ -1344,10 +1356,10 @@ void MusicPlayback::ended(ItemId id, PlayerEnd end)
         if (items_[id].index < 0) return;
         adopt(id);
     }
-    if (end == PlayerEnd::Failed) return interrupted(MusicRecovery::Cause::Failure, position_);
+    if (end == PlayerEnd::Failed) return interrupted(StreamRecovery::Cause::Failure, position_);
     if (endedEarly()) {
         const bool failed = sources_.failure(track()) != nullptr;
-        return interrupted(failed ? MusicRecovery::Cause::Failure : MusicRecovery::Cause::Stall, position_);
+        return interrupted(failed ? StreamRecovery::Cause::Failure : StreamRecovery::Cause::Stall, position_);
     }
     if (following_.empty()) goOn();
 }
@@ -1358,7 +1370,7 @@ bool MusicPlayback::endedEarly()
     // Without an id the track has left the queue, and nothing can be opened again.
     if (id.empty()) return false;
     if (playsEncode()) return !sources_.isWhole(id);
-    if (!local_ || duration_ <= 0 || position_ >= duration_ - kEndToleranceSeconds) return false;
+    if (!reconnects() || duration_ <= 0 || position_ >= duration_ - kEndToleranceSeconds) return false;
     // A track that ends at the same place again is shorter than its duration says.
     const bool sameEnd = earlyEnd_ && std::abs(*earlyEnd_ - position_) < kEndToleranceSeconds;
     earlyEnd_ = position_;
@@ -1367,7 +1379,7 @@ bool MusicPlayback::endedEarly()
 
 // Interruptions.
 
-void MusicPlayback::interrupted(MusicRecovery::Cause cause, double position)
+void MusicPlayback::interrupted(StreamRecovery::Cause cause, double position)
 {
     const std::string id = track();
     // Its original can still play where the server makes no encode within the limit.
@@ -1381,7 +1393,7 @@ void MusicPlayback::interrupted(MusicRecovery::Cause cause, double position)
         return refuse(refusal->message, refusal->reason);
     }
     addressExpired_ = sources_.forget(id);
-    if (!local_) return retrySource(position);
+    if (!reconnects()) return retrySource(position);
     sources_.dropEncode(id);
     ++load_;
     ++plan_;
@@ -1407,24 +1419,24 @@ void MusicPlayback::retrySource(double position)
 void MusicPlayback::updateStall()
 {
     const bool waits = radio_ ? state_ == MusicState::Loading
-                              : local_ && !paused_ && !recovery_.isActive()
+                              : reconnects() && !paused_ && !recovery_.isActive()
                                     && (state_ == MusicState::Loading || (state_ == MusicState::Playing && waiting_));
     if (!waits) stall_.stop();
-    else if (!stall_.isActive()) stall_.start(radio_ ? kRadioStartsWithin : MusicRecovery::kStep);
+    else if (!stall_.isActive()) stall_.start(radio_ ? kRadioStartsWithin : StreamRecovery::kStep);
 }
 
 void MusicPlayback::stalled()
 {
     const Update update(*this);
     if (radio_) radioDropped(kRadioCannotPlay);
-    else interrupted(MusicRecovery::Cause::Stall, position_);
+    else interrupted(StreamRecovery::Cause::Stall, position_);
 }
 
 void MusicPlayback::progressed(const std::string &track)
 {
     if (track != this->track()) return;
     recovery_.progressed();
-    if (stall_.isActive()) stall_.start(MusicRecovery::kStep);
+    if (stall_.isActive()) stall_.start(StreamRecovery::kStep);
 }
 
 // The fade into the next track.

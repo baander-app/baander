@@ -162,6 +162,20 @@ final class TokenEndpointDpopListenerTest extends TestCase
         self::assertSame('invalid_dpop_proof', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error']);
     }
 
+    public function testAProofForAnotherAddressNamesThatReason(): void
+    {
+        $this->redis->method('getDel')->willReturn('1');
+        $this->redis->method('setex')->willReturn(true);
+
+        $event = $this->request((new SignedDpopProof())->createWithNonce('POST', 'https://foreign.baander.app/api/oauth/token', 'issued-nonce'));
+        $this->listener->onKernelRequest($event);
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        $body = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['invalid_dpop_proof', 'dpop_foreign_address'], [$body['error'], $body['reason'] ?? null]);
+    }
+
     private static function assertStoreUnavailable(RequestEvent $event): void
     {
         $response = $event->getResponse();

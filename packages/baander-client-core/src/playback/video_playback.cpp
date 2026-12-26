@@ -24,6 +24,7 @@ constexpr milliseconds kLongestExpiryWait = std::chrono::hours(24);
 
 constexpr const char *kCannotPlay = "This device cannot play the video.";
 constexpr const char *kFileCannotPlay = "The offline file could not be played.";
+constexpr const char *kGaveUp = "Playback was interrupted and could not reconnect. Try again.";
 constexpr const char *kBrokeOff = "The server stopped sending this video before its end.";
 constexpr const char *kSubtitleCannotLoad = "The selected subtitle could not be loaded.";
 
@@ -115,12 +116,18 @@ std::string_view waitChangeName(VideoWait::Changed changed)
     return "";
 }
 
-VideoPlayback::VideoPlayback(Loop &loop, Player &player, ViewingProgress &progress, DestinationCapabilities capabilities)
+VideoPlayback::VideoPlayback(Loop &loop, Player &player, ViewingProgress &progress, DestinationCapabilities capabilities,
+                             std::optional<milliseconds> patience)
     : loop_(loop)
     , player_(player)
     , abilities_(player.abilities())
     , progress_(progress)
     , capabilities_(std::move(capabilities))
+    , isPatient_(patience.has_value())
+    , recovery_(loop, [this](std::function<void(bool)> done) {
+        if (api_ == nullptr) return done(false);
+        api_->checkLive(std::move(done));
+    }, patience.value_or(StreamRecovery::kPatience))
     , expiry_(loop, [this] { checkExpiry(); })
     , fileProgress_(loop, [this](const ProgressReport &report, const std::function<void(bool)> &done) {
         const std::string action = report.body["action"].string();
@@ -135,6 +142,13 @@ VideoPlayback::VideoPlayback(Loop &loop, Player &player, ViewingProgress &progre
     , encoded_(loop, sessionEvents())
 {
     player_.setHandlers(handlers());
+    scope_.connect(recovery_.workingChanged, [this] { const Update update(*this); change_.waiting = true; });
+    scope_.connect(recovery_.loadRequested, [this](double) {
+        const Update update(*this);
+        if (isAwaited()) ask_();
+        else askDelivery();
+    });
+    scope_.connect(recovery_.gaveUp, [this] { const Update update(*this); fail(kGaveUp); });
 }
 
 VideoPlayback::~VideoPlayback()
@@ -193,7 +207,7 @@ EncodedSession::Events VideoPlayback::sessionEvents()
             if (encoded_.isRunning() && state_ == VideoState::Negotiating) setState(VideoState::Loading);
         },
         .expired = [this](const Failure &failure, bool proven) { const Update update(*this); sessionExpired(failure, proven); },
-        .failed = [this](const Failure &failure) { const Update update(*this); fail(failure.message, failure.reason); },
+        .failed = [this](const Failure &failure, bool outage) { const Update update(*this); requestFailed(failure, outage); },
         .released = [this] { const Update update(*this); change_.released = true; },
     };
 }
@@ -265,6 +279,15 @@ void VideoPlayback::awaitStart(VideoRequest title)
     setPaused(request_.startPaused);
     waitFor(VideoWait::Cause::Start, position_);
     change_.delivery = change_.duration = change_.contents = true;
+}
+
+bool VideoPlayback::awaitServer(std::function<void()> ask)
+{
+    if (!waits() || !isAwaited()) return false;
+    const Update update(*this);
+    ask_ = std::move(ask);
+    waitForServer();
+    return true;
 }
 
 void VideoPlayback::playPresentation(const std::string &source, bool loops, int number)
@@ -354,12 +377,13 @@ bool VideoPlayback::offered(PlaybackIntent::Action action, double value) const
 void VideoPlayback::pauseHere()
 {
     if (paused_) return;
+    const bool waited = recovery_.pause();
     if (isAwaited()) return setPaused(true);
     if (!isActive()) return;
     if (isShown()) setPosition(shownPosition());
     setPaused(true);
-    if (isBuffering()) endWait();
-    if (state_ != VideoState::Negotiating) setState(VideoState::Paused);
+    if (isBuffering() || waited) endWait();
+    if (state_ != VideoState::Negotiating || waited) setState(VideoState::Paused);
     player_.setPaused(item_, true);
     if (seen_) report("pause", position_);
     if (!asking_) encoded_.setPaused(true, renewing_ ? next_.position : position_);
@@ -368,9 +392,20 @@ void VideoPlayback::pauseHere()
 void VideoPlayback::goOn()
 {
     if (!paused_) return;
-    if (isAwaited()) return setPaused(false);
+    if (isAwaited()) {
+        setPaused(false);
+        recovery_.resume();
+        return;
+    }
     if (state_ == VideoState::Idle || state_ == VideoState::Error) return;
     setPaused(false);
+    if (recovery_.isActive()) {
+        if (seen_) waitFor(VideoWait::Cause::Stall);
+        else waitFor(VideoWait::Cause::Start, position_);
+        setState(VideoState::Negotiating);
+        recovery_.resume();
+        return;
+    }
     if (state_ == VideoState::Ended) moveTo(0);
     else if (hasExpired()) renew();
     if (!isPreparing()) player_.setPaused(item_, false);
@@ -399,6 +434,12 @@ void VideoPlayback::moveTo(double seconds)
     waitFor(VideoWait::Cause::Skip, target);
     report("seek", target);
     if (asking_) return hold();
+    if (recovery_.isActive()) {
+        hold();
+        // Nobody asks for a paused video by itself, and its picture has to move.
+        if (!recovery_.isWorking()) recovery_.resume();
+        return;
+    }
     // Nothing kept the stream up to date after the end.
     if (hasLostSession() || (isOver && (!loaded_ || hasExpired() || outdated() != VideoWait::Changed::Nothing))) {
         hold();
@@ -440,6 +481,7 @@ void VideoPlayback::begin()
 void VideoPlayback::close()
 {
     delivering_.restart();
+    recovery_.cancel();
     encoded_.release();
     expiry_.stop();
     expires_.reset();
@@ -474,12 +516,37 @@ void VideoPlayback::askDelivery()
         const Update update(*this);
         asking_ = false;
         if (answer) deliver(*answer);
-        else fail(answer.error().message, answer.error().reason);
+        else requestFailed(answer.error(), isOutage(answer.error()));
     }));
+}
+
+void VideoPlayback::requestFailed(const Failure &failure, bool outage)
+{
+    if (outage && waits()) waitForServer();
+    else fail(failure.message, failure.reason);
+}
+
+void VideoPlayback::waitForServer()
+{
+    if (!isAwaited()) {
+        renewing_ = true;
+        // What broke off before says nothing of the streams that come after the outage.
+        barrenStreams_ = 0;
+        if (!wait_) waitFor(VideoWait::Cause::Stall);
+        setState(VideoState::Negotiating);
+    }
+    recovery_.interrupted(StreamRecovery::Cause::Stall, position_);
+    if (!next_.paused) return;
+    recovery_.pause();
+    setPaused(true);
+    if (isAwaited()) return;
+    endWait();
+    setState(VideoState::Paused);
 }
 
 void VideoPlayback::deliver(const Delivery &delivery)
 {
+    recovery_.cancel();
     if (delivery.kind == DeliveryKind::Incompatible) {
         if (request_.discTitle || !request_.qualityTier || !isAboutQuality(delivery.reason)) {
             return fail(incompatibilityText(delivery.reason), delivery.reason);
@@ -684,6 +751,14 @@ void VideoPlayback::presentationOver(bool failed)
     setState(VideoState::Ended);
 }
 
+void VideoPlayback::networkChanged()
+{
+    const Update update(*this);
+    if (!isPatient_) return;
+    if (isBuffering() && !isRenewing() && !playsLocalFile()) renew();
+    else recovery_.networkChanged();
+}
+
 void VideoPlayback::scheduleExpiryCheck()
 {
     expiry_.stop();
@@ -794,12 +869,15 @@ void VideoPlayback::contentsFound(ItemId id, const ItemContents &contents)
 
 bool VideoPlayback::selectQuality(const std::string &tier)
 {
-    if (request_.discTitle || playsLocalFile() || presentation_ || isRenewing() || !isActive()) return false;
+    // No request is on its way that could be answered with another quality.
+    const bool isHeldUp = recovery_.isActive() && !asking_;
+    if (request_.discTitle || playsLocalFile() || presentation_ || (isRenewing() && !isHeldUp) || !isActive()) return false;
     const auto next = tier.empty() || tier == "auto" ? std::nullopt : std::optional(tier);
     if (next == request_.qualityTier) return true;
     const Update update(*this);
     request_.qualityTier = next;
     change_.quality = true;
+    if (isHeldUp) return true;
     waitFor(VideoWait::Cause::Change, {}, VideoWait::Changed::Quality);
     renew();
     return true;

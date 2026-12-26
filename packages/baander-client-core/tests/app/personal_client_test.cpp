@@ -90,25 +90,39 @@ TEST_CASE("a refused step gives its call the failure that the session shows")
 TEST_CASE("a sign-in that cannot work at this address or with this clock says who can mend it")
 {
     Fixture f("http://192.168.1.10:8080");
-    const auto refusedWith = [&f](const std::string &code, const std::string &description) {
+    const auto refusedWith = [&f](const std::string &code, const std::string &reason) {
         const auto login = f.login();
-        const auto challenge = [&f, &code](const std::string &why) {
-            f.asked("/api/auth/login").answer(400, Json::object({{"error", code}, {"error_description", why}}), {{"DPoP-Nonce", "nonce"}});
+        const auto challenge = [&f, &code](const std::string &why, const std::string &reason) {
+            Json body = Json::object({{"error", code}, {"error_description", why}});
+            if (!reason.empty()) body.set("reason", reason);
+            f.asked("/api/auth/login").answer(400, body, {{"DPoP-Nonce", "nonce"}});
         };
-        if (code == "use_dpop_nonce") challenge("Authorization server requires nonce in DPoP proof.");
-        challenge(description);
+        if (code == "use_dpop_nonce") challenge("Authorization server requires nonce in DPoP proof.", {});
+        challenge("The proof is refused.", reason);
         const std::string failure = login->failure();
         f.call("session.dismiss");
         return failure.substr(failure.find(' ') + 1);
     };
     for (const std::string code : {"use_dpop_nonce", "invalid_dpop_proof"}) {
         CAPTURE(code);
-        CHECK(refusedWith(code, "DPoP proof \"htu\" does not match request URI.")
+        CHECK(refusedWith(code, "dpop_foreign_address")
               == "This server does not accept the address http://192.168.1.10:8080. Its administrator has to set it as the server's address.");
-        CHECK(refusedWith(code, "DPoP proof \"iat\" is outside acceptable clock skew.")
+        CHECK(refusedWith(code, "dpop_wrong_time")
               == "The clocks of this device and the server do not agree. Check the date and time of this device.");
-        CHECK(refusedWith(code, "DPoP proof \"jti\" has been reused.") == "DPoP proof \"jti\" has been reused.");
+        CHECK(refusedWith(code, {}) == "The proof is refused.");
     }
+}
+
+TEST_CASE("a signed-in device whose clock is wrong hears of the clock, and stays signed in")
+{
+    Fixture f;
+    f.signIn();
+    const auto refresh = f.call("session.refresh");
+    f.asked("/api/auth/me").answer(403, Json::object({{"error", Json::object({
+        {"code", 403}, {"message", "You do not have access."}, {"details", Json::object({{"reason", "dpop_wrong_time"}})}})}}));
+    const std::string failure = refresh->failure();
+    CHECK(failure.ends_with("The clocks of this device and the server do not agree. Check the date and time of this device."));
+    CHECK(f.call("session")->value()["signedIn"] == Json(true));
 }
 
 TEST_CASE("each call is answered once, whatever comes in between")

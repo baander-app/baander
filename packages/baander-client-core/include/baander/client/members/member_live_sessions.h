@@ -22,8 +22,11 @@ namespace baander::client {
 class MemberLiveSessions
 {
 public:
-    /** The device is the same one for every member. */
-    MemberLiveSessions(MemberAccess access, WebSocket &webSocket, PlaybackDevice device);
+    /**
+     * The device is the same one for every member. `keepsReports` has the reports that wait outlive the app, in the
+     * member store.
+     */
+    MemberLiveSessions(MemberAccess access, WebSocket &webSocket, PlaybackDevice device, bool keepsReports = false);
 
     /** No member's token goes to another server, whether this or the member store hears of a new address first. */
     void setServer(Url server);
@@ -35,6 +38,9 @@ public:
     /** A caller may keep a session longer than its member stays. It is then over and does nothing more. */
     std::shared_ptr<MemberLiveSession> find(std::string_view memberId) const;
     std::vector<std::shared_ptr<MemberLiveSession>> all() const;
+
+    /** The device has another connection, over which every member connects anew. */
+    void networkChanged();
 
     void leave(std::string_view memberId, MemberDone done);
     /** Reports for every member that the app ends or sleeps. No session starts before the next start(). */
@@ -49,11 +55,13 @@ public:
 private:
     void reconcile();
     void open(const std::string &memberId);
+    void keepReports(const std::string &memberId, OfflineReportQueue &reports);
     void end(const std::string &memberId);
 
     MemberAccess access_;
     WebSocket &webSocket_;
     PlaybackDevice device_;
+    const bool keepsReports_;
     Url server_;
     std::optional<Url> socketAddress_;
     bool running_ = false;

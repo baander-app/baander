@@ -30,6 +30,7 @@ add_executable(baander_client_tests
     app/metadata_names_test.cpp
     app/music_names_test.cpp
     app/notification_names_test.cpp
+    app/outage_test.cpp
     app/party_names_test.cpp
     app/personal_client_test.cpp
     app/playback_names_test.cpp
@@ -106,11 +107,11 @@ add_executable(baander_client_tests
     media/loudness_test.cpp
     media/lyrics_test.cpp
     media/music_preferences_test.cpp
-    media/music_recovery_test.cpp
     media/playback_information_test.cpp
     media/player_preferences_sync_test.cpp
     media/queue_navigation_test.cpp
     media/series_track_preferences_test.cpp
+    media/stream_recovery_test.cpp
     media/stream_signing_test.cpp
     media/subtitle_assets_test.cpp
     media/track_choice_test.cpp

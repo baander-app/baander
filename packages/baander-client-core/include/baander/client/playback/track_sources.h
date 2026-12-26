@@ -42,6 +42,8 @@ public:
         std::string reason;
         /** Asking again may help: no answer came, or the server is busy or failing. */
         bool temporary = false;
+        /** It will help once the server is back, which has gone. */
+        bool outage = false;
         /** The reason lies in the track, so that the server may well play another one. */
         bool ofTrack = false;
     };

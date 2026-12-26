@@ -60,7 +60,7 @@ TEST_CASE("members stored by an earlier client are read and gain their server")
     CHECK(log.lines.empty());
 }
 
-TEST_CASE("members are kept with their tokens until they are removed")
+TEST_CASE("members are kept with their tokens and their reports until they are removed")
 {
     Fixture f;
     MemberStore store(f.storage, f.log);
@@ -81,8 +81,17 @@ TEST_CASE("members are kept with their tokens until they are removed")
     REQUIRE(reloaded.setNeedsApproval("a", true));
     REQUIRE(reloaded.setNeedsApproval("a", true));
     CHECK(reloaded.find("a")->needsApproval);
+    const Json reports = Json::array({Json::object({{"path", "/api/activity/play"}, {"body", Json::object({{"songId", "song-1"}})}})});
+    REQUIRE(reloaded.saveReports("a", reports));
+    CHECK(reloaded.loadReports("a") == reports);
+    CHECK(reloaded.loadReports("b") == Json());
+    REQUIRE(reloaded.saveReports("b", reports));
+    REQUIRE(reloaded.saveReports("b", Json::array()));
+    CHECK_FALSE(f.storage.entries.contains(MemberStore::reportEntry("b")));
     REQUIRE(reloaded.remove("a"));
     CHECK_FALSE(f.storage.entries.contains(MemberStore::tokenEntry("a")));
+    CHECK_FALSE(f.storage.entries.contains(MemberStore::reportEntry("a")));
+    CHECK(reloaded.saveReports("a", reports).error() == "Member a does not exist.");
     REQUIRE(reloaded.remove("b"));
     CHECK(f.storage.entries.empty());
 }

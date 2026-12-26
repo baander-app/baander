@@ -3231,6 +3231,18 @@
                                         "description": "Player application name",
                                         "nullable": true,
                                         "maxLength": 64
+                                    },
+                                    "playedAt": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "description": "When the play began, with a timezone and at most six fractional digits, for a play that is reported later. Without it, or with a time in the future, the time of the request counts.",
+                                        "nullable": true
+                                    },
+                                    "playId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "An ID that the client makes for this play. A play sent again with the same ID, because its answer was lost, counts once.",
+                                        "nullable": true
                                     }
                                 }
                             }
@@ -38440,6 +38452,20 @@
                         "nullable": true,
                         "maxLength": 64,
                         "default": null
+                    },
+                    "playedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the play began, with a timezone and at most six fractional digits, for a play that is reported later. Without it, or with a time in the future, the time of the request counts.",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "playId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "An ID that the client makes for this play. A play sent again with the same ID, because its answer was lost, counts once.",
+                        "nullable": true,
+                        "default": null
                     }
                 }
             },
@@ -45057,6 +45083,14 @@
                     "error_uri": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "What is wrong with a DPoP proof that another nonce does not mend: the clock of the device or the server, or an address that the server does not have. Omitted for any other error.",
+                        "enum": [
+                            "dpop_wrong_time",
+                            "dpop_foreign_address"
+                        ]
                     }
                 },
                 "required": [

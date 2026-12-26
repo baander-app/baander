@@ -61,13 +61,29 @@ struct App : test::Household
                 return media[id].answer(clock.loop.wallNow(), request);
             };
         }
+        open();
+    }
+    ~App() { names = {}; }
+
+    void open()
+    {
         client = std::make_unique<HouseholdClient>(
             ClientServices{.loop = clock.loop, .http = servers, .webSocket = servers, .storage = storage, .keyStores = {&files}, .log = log,
                            .player = hasPlayer ? &player : nullptr, .device = {.name = "Living room"}},
             &hasher, names);
         clock.settle();
     }
-    ~App() { names = {}; }
+    /** The device loses its power. */
+    void close()
+    {
+        names = {};
+        client.reset();
+        player.items.clear();
+        for (const char *id : {"a", "b", "c"}) {
+            servers.of(id).dropSockets();
+            servers.of(id).lapseClients();
+        }
+    }
 
     /** The failure of a call as its code and its reason, `done`, or nothing while it goes on. */
     std::string call(std::string_view name, Json parameters = Json::object())
@@ -600,6 +616,65 @@ TEST_CASE("what is watched while the server is away is reported later, for the r
         CHECK(app.progress(id) == Names{"pause 100"});
         CHECK(app.servers.of(id).bodies("/api/activity/videos/video-1/progress").front()["reportedAt"] == Json(isoTime(watched)));
     }
+}
+
+TEST_CASE("what was watched before the power went is reported after the next start, for the right member")
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    REQUIRE(app.call("video.open", App::film()) == "done");
+    REQUIRE(app.plays("Heat"));
+    app.setOnline("a", false);
+    app.player.playTo(100);
+    REQUIRE(app.call("playback.pause") == "done");
+    REQUIRE(app.storage.entries.contains(MemberStore::reportEntry("a")));
+    app.close();
+    app.servers.of("a").intercept = nullptr;
+
+    SUBCASE("whoever uses the device then")
+    {
+        app.open();
+        REQUIRE(app.call("members.choose", App::member("b")) == "done");
+        REQUIRE(app.clock.advanceUntil([&] { return !app.progress("a").empty(); }));
+        CHECK(app.progress("a") == Names{"pause 100"});
+        CHECK(app.progress("b").empty());
+        CHECK(app.clock.advanceUntil([&] { return !app.storage.entries.contains(MemberStore::reportEntry("a")); }));
+    }
+    SUBCASE("unless they have signed out")
+    {
+        app.setOnline("a", false);
+        app.open();
+        REQUIRE(app.call("members.signOut", App::member("a")) == "done");
+        CHECK_FALSE(app.storage.entries.contains(MemberStore::reportEntry("a")));
+    }
+}
+
+TEST_CASE("music on a television waits for the network, and another connection brings it back at once")
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    Json song = App::album();
+    song.set("tracks", Json::array({song["tracks"].items().front()}));
+    REQUIRE(app.call("queue.start", song) == "done");
+    REQUIRE(app.plays("The song-1"));
+    app.player.playTo(60);
+    app.servers.of("").other = [](const auto &) { return Reply{.status = 200, .body = Json::object()}; };
+    app.servers.of("").intercept = [](const auto &) { return Reply{.status = 0, .error = HttpError::Unreachable}; };
+    app.setOnline("a", false);
+    app.player.end(PlayerEnd::Failed);
+    app.clock.advance(5min);
+    CHECK(app.get("playback")["reconnecting"] == Json(true));
+    CHECK(app.get("playback")["playing"] == Json(true));
+
+    app.servers.of("").intercept = nullptr;
+    app.servers.of("a").intercept = nullptr;
+    REQUIRE(app.call("network.changed", Json::object({{"metered", false}})) == "done");
+    REQUIRE_FALSE(app.player.items.empty());
+    CHECK(app.player.current().start == 60);
+    app.player.playTo(61);
+    app.clock.settle();
+    CHECK(app.get("playback")["reconnecting"] == Json(false));
+    CHECK(app.get("live")["connected"] == Json(true));
 }
 
 TEST_CASE("an app that sleeps or ends tells the server of every member first")

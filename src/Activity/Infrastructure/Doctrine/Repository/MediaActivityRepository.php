@@ -39,7 +39,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
      */
     private const string INSERT_UNLESS_STORED = <<<'SQL'
         INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, artist_id, movie_id,
-            play_count, last_played_at, last_platform, last_player, created_at, updated_at)
+            play_count, last_played_at, last_platform, last_player, recent_play_ids, created_at, updated_at)
         VALUES (:id, :publicId, :user, :type, :song,
             CASE WHEN CAST(:album AS uuid) IS NOT NULL THEN COALESCE(
                 (SELECT album.id FROM albums album WHERE album.id = :album FOR KEY SHARE),
@@ -47,7 +47,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
             ) END,
             (SELECT artist.id FROM artists artist WHERE artist.id = :artist),
             (SELECT movie.id FROM movies movie WHERE movie.id = :movie),
-            :plays, :lastPlayedAt, :platform, :player, :createdAt, :updatedAt)
+            :plays, :lastPlayedAt, :platform, :player, :playIds, :createdAt, :updatedAt)
         ON CONFLICT (user_id, song_id) DO NOTHING
         SQL;
 
@@ -174,12 +174,14 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
                         'lastPlayedAt' => $play->getLastPlayedAt(),
                         'platform' => $play->getLastPlatform(),
                         'player' => $play->getLastPlayer(),
+                        'playIds' => $play->getRecentPlayIds(),
                         'createdAt' => $play->getCreatedAt(),
                         'updatedAt' => $play->getUpdatedAt(),
                     ],
                     [
                         'plays' => Types::INTEGER,
                         'lastPlayedAt' => Types::DATETIME_IMMUTABLE,
+                        'playIds' => Types::JSON,
                         'createdAt' => Types::DATETIME_IMMUTABLE,
                         'updatedAt' => Types::DATETIME_IMMUTABLE,
                     ],
@@ -287,6 +289,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
             $entity->getLastPlayer(),
             $entity->getCreatedAt(),
             $entity->getUpdatedAt(),
+            $entity->getRecentPlayIds(),
         );
     }
 
@@ -331,6 +334,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
         $entity->setPlays($activity->getPlayCount(), $activity->getLastPlayedAt());
         $entity->setLastPlatform($activity->getLastPlatform());
         $entity->setLastPlayer($activity->getLastPlayer());
+        $entity->setRecentPlayIds($activity->getRecentPlayIds());
 
         // Update optional FKs
         $this->setOptionalRelation($entity, 'setSong', SongEntity::class, $activity->getSongId());

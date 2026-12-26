@@ -18,6 +18,7 @@ final readonly class RecordPlayCommand
         private ?string $platform = null,
         private ?string $player = null,
         private ?DateTimeImmutable $playedAt = null,
+        private ?Uuid $playId = null,
     ) {
     }
 
@@ -29,4 +30,6 @@ final readonly class RecordPlayCommand
     public function getPlatform(): ?string { return $this->platform; }
     public function getPlayer(): ?string { return $this->player; }
     public function getPlayedAt(): ?DateTimeImmutable { return $this->playedAt; }
+    /** The same one each time the client sends this play; null when it sends it once. */
+    public function getPlayId(): ?Uuid { return $this->playId; }
 }

@@ -186,6 +186,7 @@ void MemberLiveSession::end()
     deadline_.stop();
     steps_.restart();
     endpoint_.stopRegistering();
+    reports_.leaveSending();
     // This goes on without the session, which may be destroyed next.
     const auto answer = [&loop = loop_, done = std::exchange(done_, nullptr)] {
         if (done) loop.post([done] { done({}); });

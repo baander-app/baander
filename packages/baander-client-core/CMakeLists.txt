@@ -141,12 +141,12 @@ add_library(baander-client STATIC
     src/media/loudness.cpp
     src/media/lyrics.cpp
     src/media/music_preferences.cpp
-    src/media/music_recovery.cpp
     src/media/playback_information.cpp
     src/media/player_preferences_sync.cpp
     src/media/queue_navigation.cpp
     src/media/series_track_preferences.cpp
     src/media/signed_url.cpp
+    src/media/stream_recovery.cpp
     src/media/stream_signing.cpp
     src/media/subtitle_assets.cpp
     src/media/track_choice.cpp

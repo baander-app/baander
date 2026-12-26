@@ -42,7 +42,7 @@ final readonly class DpopTokenRequestVerifier
             );
         }
 
-        return $this->nonceManager->createChallengeResponse($result->description);
+        return $this->nonceManager->createChallengeResponse($result->description, $result->fault);
     }
 
     /**
@@ -71,6 +71,7 @@ final readonly class DpopTokenRequestVerifier
         if (!$result->isValid() || $jkt === null) {
             return DpopProofRejection::invalid(
                 $result->getErrorDescription() ?? $result->getError() ?? 'DPoP proof validation failed.',
+                $result->getFault(),
             );
         }
 

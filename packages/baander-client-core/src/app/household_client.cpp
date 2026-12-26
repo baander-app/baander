@@ -179,7 +179,7 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
     , flow_(services.loop, signIns_, keys_, members_, {.id = kDeviceClient, .scopes = kDeviceScopes, .deviceName = services.device.name})
     , pinService_(services.loop, pins_, flow_)
     , sessions_(MemberAccess{services.loop, services.http, members_, keys_, services.log, kDeviceClient}, services.webSocket,
-                services.player == nullptr ? PlaybackDevice{} : DevicePlayer::endpointOf(playerServices(services)))
+                services.player == nullptr ? PlaybackDevice{} : DevicePlayer::endpointOf(playerServices(services)), true)
     , active_(services.loop, members_, &sessions_)
     , picker_(members_, pins_, active_)
     , manager_(MemberAccess{services.loop, services.http, members_, keys_, services.log, kDeviceClient})
@@ -192,6 +192,10 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
     addDataNames(services, names);
     addServerSearchNames(names, services.loop, services.http);
     addPauseNames(names, [this](std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
+    addNetworkName(names, [this](bool) {
+        sessions_.networkChanged();
+        if (playback_) playback_->player.networkChanged();
+    });
     names.addAction("server.set", [this](const NamedCall &call) -> NamedOutcome {
         const auto saved = server_.save(call.parameters["address"].string());
         if (!saved) return std::unexpected(failure("server_address", saved.error()));

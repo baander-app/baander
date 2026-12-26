@@ -44,7 +44,8 @@ public:
          * slept. `proven` means that it had been kept alive before.
          */
         std::function<void(const Failure &, bool proven)> expired;
-        std::function<void(const Failure &)> failed;
+        /** `outage` means that the server had gone when the session was given up. */
+        std::function<void(const Failure &, bool outage)> failed;
         /** The server has answered to the end of every session, or cannot be reached. */
         std::function<void()> released{};
     };
@@ -80,12 +81,12 @@ private:
     void endAtServer(const std::string &sessionId);
     void releaseAnswered();
     void keep(const SignedStream &stream);
-    void waitForNextSign(const std::string &stage);
+    void waitForNextSign(const std::string &stage, bool outage = false);
     void move();
     void moveAnswered(const ApiAnswer &answer, double sentPosition);
     void sendHeartbeat();
     /** Ends the session here and tells the reason, with nothing after it. */
-    void end(const Failure &failure);
+    void end(const Failure &failure, bool outage = false);
     void sendControl(const char *action, double position, bool identified, ApiClient::Callback done);
 
     Loop &loop_;

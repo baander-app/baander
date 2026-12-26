@@ -85,7 +85,7 @@ NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackC
     scope_.connect(players_.radio.changed, soon);
     scope_.connect(players_.video.changed, [this](const VideoChange &change) {
         if (change.position) followPosition();
-        if (change.state || change.duration || change.volume || change.paused) refreshSoon();
+        if (change.state || change.duration || change.volume || change.paused || change.waiting) refreshSoon();
     });
     scope_.connect(players_.videoSession.changed, [this](const VideoSessionChange &) { refreshSoon(); });
     scope_.connect(players_.authority.ownerChanged, soon);
@@ -183,6 +183,8 @@ void NowPlaying::readVideo(PlayingItem &item) const
     item.subtitle = "Video";
     item.artworkUrl = videoArtwork_;
     item.playing = isActive(video.state());
+    item.waiting = video.waiting().has_value();
+    item.reconnecting = video.isReconnecting();
     item.duration = video.duration();
     item.volume = video.volume();
 }
