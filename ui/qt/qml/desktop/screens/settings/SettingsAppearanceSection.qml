@@ -5,12 +5,14 @@ import Baander.Desktop.Components
 
 /**
  * Theme mood and accent color picker. Choices apply immediately to the generated DesktopTheme
- * palette through `applyMood`/`applyAccent`, then persist to the user preference APIs.
+ * palette, then persist to the user preference APIs. A switch lets the theme follow the system on this device.
  */
 Column {
     id: root
 
     property var store: null
+    readonly property var appearance: root.store ? root.store.appearance : null
+    readonly property bool followsSystem: root.appearance !== null && root.appearance.followsSystem
     property string selectedMood: "dark"
     property string selectedAccent: "violet"
     property string localError: ""
@@ -124,7 +126,8 @@ Column {
 
                     delegate: Rectangle {
                         readonly property var option: modelData
-                        readonly property bool active: root.selectedMood === String(option.value)
+                        readonly property bool active: String(option.value)
+                            === (root.followsSystem ? root.appearance.mood : root.selectedMood)
                         objectName: "settingsMood-" + String(option.value)
                         width: 116
                         height: DesktopTheme.scaled(80)
@@ -195,6 +198,15 @@ Column {
                 }
             }
         }
+    }
+
+    SettingsDesktopAppSection.Setting {
+        name: "settingsFollowSystem"
+        visible: root.appearance !== null
+        title: "Follow the system"
+        description: "Dark while the system is dark, and a light theme while the system is light. Choosing a theme above turns this off. It applies to this device."
+        on: root.followsSystem
+        save: value => root.appearance.setFollowsSystem(value)
     }
 
     // Accent color card

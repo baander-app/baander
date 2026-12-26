@@ -88,6 +88,15 @@ FocusScope {
             Accessible.description: [input.echoMode === TextInput.Password ? input.accessibleLabel : "", root.errorText]
                 .filter(part => part.length > 0).join(". ")
             onAccepted: root.accepted()
+
+            Keys.onPressed: event => textMenu.openByKey(event)
+            ContextMenu.menu: null
+            ContextMenu.onRequested: position => textMenu.openAt(position)
+            DesktopTextMenu {
+                id: textMenu
+                editor: input
+            }
+
             background: Rectangle {
                 id: background
                 radius: DesktopTheme.radius.md

@@ -126,10 +126,28 @@ FocusScope {
         color: root.hasVideoBehind ? "transparent" : DesktopTheme.color.background
     }
 
-    RowLayout {
+    /** Behind text that lies on the picture of the menu. */
+    component TextCard: Rectangle {
+        color: DesktopTheme.color.card
+        border.color: DesktopTheme.color.border
+        border.width: 1
+        radius: DesktopTheme.radius.lg
+        z: 2
+    }
+
+    TextCard {
+        objectName: "desktopDiscMenuTitleCard"
         x: 20
         y: 16
-        width: parent.width - 40
+        width: header.width + 24
+        height: header.height + 12
+    }
+
+    RowLayout {
+        id: header
+        x: 28
+        y: 22
+        width: Math.min(implicitWidth, parent.width - 64)
         spacing: 10
         z: 2
 
@@ -273,15 +291,24 @@ FocusScope {
         }
     }
 
+    TextCard {
+        objectName: "desktopDiscMenuNoticeCard"
+        visible: noticeLabel.visible
+        anchors.centerIn: noticeLabel
+        width: noticeLabel.width + 24
+        height: noticeLabel.height + 16
+    }
+
     DesktopText {
         id: noticeLabel
         objectName: "desktopDiscMenuNotice"
         visible: root.notice.length > 0 && root.errorMessage.length === 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 20
-        width: Math.max(0, parent.width
-            - (skipControl.visible ? 2 * skipControl.width + 72 : 40))
+        anchors.bottomMargin: 28
+        z: 2
+        width: Math.min(implicitWidth, Math.max(0, parent.width
+            - (skipControl.visible ? 2 * skipControl.width + 72 : 40) - 24))
         text: root.notice
         typeRole: DesktopTheme.text.bodySm
         color: DesktopTheme.color.foreground

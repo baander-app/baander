@@ -6,6 +6,7 @@
 #include <QVariant>
 
 #include <memory>
+#include <optional>
 
 namespace baander::desktop {
 
@@ -54,6 +55,14 @@ public:
     int textSize() const { return textSize_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
     Q_INVOKABLE bool setTextSize(int percent);
+    /** The mood and the accent of the account that was read last; empty until then. */
+    QString accountMood() const;
+    bool setAccountMood(const QString &mood);
+    QString accentColor() const;
+    bool setAccentColor(const QString &accent);
+    /** Whether the theme follows the system, if that was chosen here. */
+    std::optional<bool> followsSystemTheme() const;
+    bool setFollowsSystemTheme(bool follows);
     /** What a page of `account` saved under `name`, as JSON text; empty when it saved nothing. */
     Q_INVOKABLE QString viewState(const QString &account, const QString &name) const;
     /** False when the settings file cannot be written. */

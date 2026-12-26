@@ -27,6 +27,7 @@ QtObject {
     readonly property var menu: typeof applicationMenu !== "undefined" ? applicationMenu : null
     readonly property var tray: typeof trayIcon !== "undefined" ? trayIcon : null
     readonly property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
+    readonly property var appearance: typeof desktopAppearance !== "undefined" ? desktopAppearance : null
     /** The desktop window is out of view, and the tray's menu brings it back. */
     property bool windowHidden: false
     /** Music or a station, not on another device. */
@@ -106,6 +107,16 @@ QtObject {
         id: shutdownLimit
         interval: 5000
         onTriggered: app.finishShutdown()
+    }
+
+    function showAppearance() {
+        if (app.appearance) DesktopTheme.applyTheme(app.appearance.mood, app.appearance.accent);
+    }
+
+    Component.onCompleted: app.showAppearance()
+    property QtObject appearanceConnection: Connections {
+        target: app.appearance
+        function onChanged() { app.showAppearance(); }
     }
 
     property QtObject releaseConnection: Connections {
@@ -299,6 +310,7 @@ QtObject {
         title: Qt.application.displayName
         flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background
+        palette: DesktopPalette {}
 
         DesktopTitleBar {
             id: desktopTitleBar
@@ -393,6 +405,7 @@ QtObject {
         visible: app.playerAboveNativeWindow
         title: Qt.application.displayName
         color: "transparent"
+        palette: DesktopPalette {}
         flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         x: Screen.virtualX
         y: Screen.virtualY

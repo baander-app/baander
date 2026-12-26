@@ -348,6 +348,12 @@ DesktopPopup {
                 radius: DesktopTheme.radius.sm
                 color: parent.pointed ? DesktopTheme.color.hover : "transparent"
 
+                DesktopFocusRing {
+                    control: entryItem
+                    controlRadius: parent.radius
+                    inset: true
+                }
+
                 DesktopIcon {
                     id: menuIcon
                     visible: parent.visible && parent.parent.item.icon !== undefined

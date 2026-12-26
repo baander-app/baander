@@ -12,6 +12,8 @@ Item {
 
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var controller: null
+    /** `DesktopAppearance`; without one the theme takes what the account has. */
+    property var appearance: typeof desktopAppearance !== "undefined" ? desktopAppearance : null
 
     /** The server has answered, or could not. */
     readonly property bool layoutLoaded: layout.loaded || layout.errorMessage.length > 0
@@ -71,7 +73,9 @@ Item {
         active: root.visible
         onChanged: {
             const mood = moodRead.value ? moodRead.value.mood : ""
-            if (DesktopTheme.moodNames.indexOf(mood) >= 0) DesktopTheme.applyMood(mood)
+            if (DesktopTheme.moodNames.indexOf(mood) < 0) return
+            if (root.appearance) root.appearance.readMood(mood)
+            else DesktopTheme.applyMood(mood)
         }
     }
 
@@ -82,7 +86,9 @@ Item {
         active: root.visible
         onChanged: {
             const color = accentRead.value ? accentRead.value.color : ""
-            if (DesktopTheme.accentNames.indexOf(color) >= 0) DesktopTheme.applyAccent(color)
+            if (DesktopTheme.accentNames.indexOf(color) < 0) return
+            if (root.appearance) root.appearance.setAccent(color)
+            else DesktopTheme.applyAccent(color)
         }
     }
 

@@ -157,6 +157,7 @@ add_executable(baander_client_tests
     playback/video_session_test.cpp
     playback/video_title_test.cpp
     settings/account_test.cpp
+    settings/appearance_test.cpp
     settings/equalizer_files_test.cpp
     settings/equalizer_test.cpp
     settings/sidebar_test.cpp

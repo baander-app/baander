@@ -366,9 +366,27 @@ towards the text color. The state text roles reach 4.5:1 on all three fills.
 - An icon-only control that is on also shows a 3px dot below its icon, because the
   white accent has no hue and color alone would not show the state.
 - Primary and destructive buttons keep their own hover and pressed colors.
+- In the Qt client a labelled two-state button that is on, and the open tab, also show a short
+  line below the label. In a list of options the chosen one has `selected` and a check mark.
+- In the Qt client the current entry of a menu, a list of options or the quick search has the
+  focus ring after a key, because no state fill reaches 3:1 against the surface below it.
 
 The Qt desktop client uses the state fills. The web app uses `selected` and the dot for
 the footer player's shuffle and repeat buttons, and still uses `highlight` elsewhere.
+
+### Text over moving pictures
+Text on a film, a disc menu or the visualizer keeps 4.5:1 against the least favorable
+picture. Text over a film or a disc menu lies on a `card`. The full-screen lyrics of the Qt
+client lay 60 % of `background` over the visualizer and take `stateMutedForeground` for
+secondary text, since `mutedForeground` falls below 4.5:1 there. Never lower the opacity of
+text to make it quieter.
+
+### Theme and system
+The account keeps the mood. Before a client knows it, a system set to light gets `balanced` and
+any other system `dark`. In the Qt client the theme can also follow the system on one device: it
+is dark while the system is dark, and has the account's light mood, or `balanced`, while the
+system is light. It does so until a mood is picked there or the account has a light one, and a
+switch in the settings turns it on and off.
 
 ### Dynamic accent (blurhash-derived)
 On album and artist detail pages, extract the dominant color from the item's `coverImage.blurhash`:

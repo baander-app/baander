@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Window
 import QtTest
 import Baander.DesktopTheme
@@ -10,6 +11,9 @@ TestCase {
     when: windowShown
     width: 1024
     height: 768
+
+    /** A focus ring shows after a key only, also when the test before used the pointer. */
+    function init() { keyClick(Qt.Key_F24); }
 
     function create(component, properties) {
         return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
@@ -292,6 +296,125 @@ TestCase {
     }
 
     Component { id: tabsComponent; DesktopTabs { width: 320 } }
+
+    function test_a_button_that_is_on_has_a_mark_besides_its_fill() {
+        const tabs = create(tabsComponent, { model: ["queue", "lyrics"], currentKey: "lyrics" });
+        compare([0, 1].map(i => tabs.itemAt(i).onMark.visible), [false, true]);
+        verify(contrast(tabs.itemAt(1).onMark.color, DesktopTheme.color.selected) >= 3);
+        const toggle = create(buttonComponent, { twoState: true, checked: true });
+        verify(toggle.onMark.visible);
+        toggle.checked = false;
+        verify(!toggle.onMark.visible);
+        // A row of the sidebar has its icon for that.
+        const row = create(buttonComponent, { twoState: true, checked: true, alignment: Text.AlignLeft });
+        verify(!row.onMark.visible);
+    }
+
+    function luminance(color) {
+        const linear = part => part <= 0.04045 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4);
+        return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    }
+
+    function contrast(first, second) {
+        const lights = [luminance(Qt.color(first)), luminance(Qt.color(second))].sort((a, b) => b - a);
+        return (lights[0] + 0.05) / (lights[1] + 0.05);
+    }
+
+    function test_a_list_shows_the_current_option_and_the_chosen_one() {
+        const combo = create(comboComponent, { options: ["A to Z", "Newest", "Oldest"], value: "Newest" });
+        combo.forceActiveFocus();
+        combo.open();
+        tryVerify(() => combo.popup.opened);
+        const option = index => combo.popup.contentItem.children[0].itemAtIndex(index);
+        tryVerify(() => option(1) !== null && option(1).activeFocus);
+        pressKey(Qt.Key_Down);
+        compare([0, 1, 2].map(i => findChild(option(i), "chosenMark").visible), [false, true, false]);
+        compare([0, 1, 2].map(i => findChild(option(i), "focusRing").visible), [false, false, true]);
+        verify(Qt.colorEqual(option(1).color, DesktopTheme.color.selected));
+        verify(Qt.colorEqual(option(2).color, DesktopTheme.color.hover));
+        combo.close();
+    }
+
+    function test_the_keys_put_a_ring_around_the_current_menu_entry() {
+        const menu = create(menuComponent, { model: ["Play", "Queue"] });
+        menu.showAt(10, 10);
+        tryVerify(() => menu.opened);
+        pressKey(Qt.Key_Down);
+        const ring = index => findChild(menu.listView.itemAtIndex(index), "focusRing");
+        tryVerify(() => ring(1) !== null && ring(1).visible);
+        verify(!ring(0).visible);
+        mousePress(menu.listView.itemAtIndex(1), 5, 5);
+        verify(!ring(1).visible);
+        mouseRelease(menu.listView.itemAtIndex(1), 5, 5);
+    }
+
+    Component { id: fieldComponent; DesktopTextField { width: 300 } }
+
+    function test_a_text_field_has_the_menu_of_the_app() {
+        const field = create(fieldComponent, { text: "Paper satellites" });
+        const input = field.input;
+        const menu = () => findChild(input, "textMenu").menu;
+        const enabled = () => menu().model.filter(entry => entry.enabled).map(entry => entry.id);
+        input.forceActiveFocus();
+        input.select(0, 6);
+        mouseClick(input, 60, 10, Qt.RightButton);
+        tryVerify(() => menu() !== null && menu().opened);
+        compare(input.selectedText, "Paper ");
+        verify(["cut", "copy", "delete", "selectAll"].every(id => enabled().indexOf(id) >= 0));
+        menu().triggerIndex(6);
+        tryCompare(input, "text", "satellites");
+        tryVerify(() => !menu().visible);
+        verify(input.activeFocus);
+
+        for (const key of [Qt.Key_Menu, Qt.Key_F10]) {
+            keyClick(key, key === Qt.Key_F10 ? Qt.ShiftModifier : Qt.NoModifier);
+            tryVerify(() => menu().opened);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !menu().visible);
+        }
+        keyClick(Qt.Key_X);
+        verify(input.text.indexOf("x") >= 0);
+
+        // A password can be replaced, but not copied.
+        input.echoMode = TextInput.Password;
+        input.selectAll();
+        mouseClick(input, 60, 10, Qt.RightButton);
+        tryVerify(() => menu().opened);
+        verify(enabled().indexOf("copy") < 0 && enabled().indexOf("cut") < 0);
+        verify(enabled().indexOf("delete") >= 0);
+        menu().close();
+    }
+
+    Component {
+        id: windowComponent
+        Window {
+            property alias area: area
+            width: 200
+            height: 200
+            visible: true
+            palette: DesktopPalette {}
+            DesktopScrollArea {
+                id: area
+                anchors.fill: parent
+                Item { width: 1; height: 2000 }
+            }
+        }
+    }
+
+    /** Qt draws the bar at 75 % opacity. */
+    function test_the_scroll_bar_stands_out_in_every_theme() {
+        const window = createTemporaryObject(windowComponent, testCase);
+        const bar = window.area.ScrollBar.vertical.contentItem;
+        for (const mood of DesktopTheme.moodNames) {
+            DesktopTheme.applyTheme(mood, "violet");
+            for (const surface of ["background", "card", "popover", "sidebar"]) {
+                const below = Qt.color(DesktopTheme.color[surface]);
+                const shown = Qt.tint(below, Qt.alpha(bar.color, 0.75));
+                verify(contrast(shown, below) >= 3, mood + " " + surface);
+            }
+        }
+        DesktopTheme.applyTheme("dark", "violet");
+    }
 
     function test_icons_use_lucide_paths_with_a_fallback() {
         const music = create(desktopIconComponent, { name: "music" });

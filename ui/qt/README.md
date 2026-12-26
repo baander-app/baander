@@ -628,6 +628,15 @@ weight tokens (`weightRegular`, `weightMedium`, `weightSemiBold`, `weightBold`),
 the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 800 × 680 minimum, 224 px
 sidebar (56 px collapsed), 360 px context panel and 92 px now-playing bar.
 
+`DesktopAppearance` says which mood and accent the client shows, and `Main.qml` applies them. It keeps those of the
+account in `desktop.ini`, so the sign-in page and the first moments after a start have them too, and it reads the light
+or dark setting of the system from Qt. The client core has the rule (`settings/appearance.h`): the theme follows the
+system when the switch "Follow the system" is on, and without a choice on this device while the account's mood is
+"dark", which the server also answers for an account that never chose one.
+
+Each desktop window has a `DesktopPalette`, from which Qt Quick Controls takes the colours of the scroll bars.
+`DesktopTextField` and `DesktopTextArea` open a `DesktopTextMenu` in place of Qt's own menu.
+
 `Baander.DesktopTheme` follows the accessibility settings that Qt reads from the desktop. With `reducedMotion` every
 `duration` is 0, `DesktopSkeleton` holds still and `DesktopSpinner` fades instead of turning. With `highContrast` each
 mood draws its muted text, borders and field outlines nearer to the text color. `textScale` is the text size chosen in
@@ -1171,10 +1180,11 @@ QR code the client core makes), the passkey list with deletion after the same st
 personal OAuth connection management, sidebar configuration editing and application per media type, and a
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
 goes to the page it is about.
-`DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size under "Appearance", and under
-"Desktop app" hardware decoding, refresh rate matching, whether the music goes on when the window is closed, and whether
-notifications appear on the desktop. With hardware decoding off, mpv decodes on the CPU from the next video on. TV mode
-always decodes in hardware when it can, and takes refresh rate matching from the box configuration.
+`DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size and whether the theme
+follows the system under "Appearance", and under "Desktop app" hardware decoding, refresh rate matching, whether the
+music goes on when the window is closed, and whether notifications appear on the desktop. With hardware decoding off,
+mpv decodes on the CPU from the next video on. TV mode always decodes in hardware when it can, and takes refresh rate
+matching from the box configuration.
 The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
 the web app, and an account without a password sets up two-factor sign-in there too, since this client cannot ask

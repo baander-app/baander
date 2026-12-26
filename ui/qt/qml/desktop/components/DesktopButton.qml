@@ -5,9 +5,9 @@ import Baander.DesktopTheme
  * Web-like button. Properties: `text`, `variant` (primary, secondary, ghost, outline,
  * destructive, link), `size` (sm, md, lg, iconSm, icon, iconXs, iconLg), `iconName`,
  * `iconOnly`, `checkable`/`checked`, `enabled`; signals `clicked()` and `activated()`. `text` names an icon-only button too.
- * `checked` marks a control that is on, chosen or open: the selected fill and an accent icon, and on an icon-only
- * button also a dot, because the neutral accent has no hue to tell the states apart. `twoState` announces the state
- * while it is off as well, so a button that binds `checked` sets it.
+ * `checked` marks a control that is on, chosen or open: the selected fill and an accent icon. The fill alone is faint,
+ * and the neutral accent has no hue, so an icon-only button also gets a dot and, where `marked`, a labelled one a short
+ * line. `twoState` announces the state while it is off as well, so a button that binds `checked` sets it.
  */
 FocusScope {
     id: root
@@ -19,6 +19,7 @@ FocusScope {
     property bool checkable: false
     property bool checked: false
     property bool twoState: root.checkable
+    property bool marked: root.twoState && root.alignment !== Text.AlignLeft
     property int alignment: Text.AlignHCenter
     property int horizontalPaddingOverride: -1
     property QtObject typeRoleOverride: null
@@ -181,13 +182,14 @@ FocusScope {
 
     Rectangle {
         id: onMark
-        visible: root.on && root.iconButton
+        objectName: "onMark"
+        visible: root.on && (root.iconButton || root.marked)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 1
-        width: 3
-        height: 3
-        radius: 1.5
+        width: root.iconButton ? 3 : 16
+        height: root.iconButton ? 3 : 2
+        radius: height / 2
         color: root.iconColor
     }
 

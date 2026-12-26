@@ -53,6 +53,7 @@ qt_add_qml_module(desktop_components
         DesktopLyricList.qml
         DesktopLiveReload.qml
         DesktopMenu.qml
+        DesktopPalette.qml
         DesktopPanel.qml
         DesktopPlaybackDestinationMenu.qml
         DesktopPopup.qml
@@ -68,6 +69,7 @@ qt_add_qml_module(desktop_components
         DesktopText.qml
         DesktopTextArea.qml
         DesktopTextField.qml
+        DesktopTextMenu.qml
         DesktopToasts.qml
         DesktopTooltip.qml
         DesktopTooltipLayer.qml

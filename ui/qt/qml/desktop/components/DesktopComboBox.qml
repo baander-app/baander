@@ -258,22 +258,39 @@ FocusScope {
                 model: root.options
                 boundsBehavior: Flickable.StopAtBounds
                 delegate: Rectangle {
+                    id: option
+                    readonly property bool chosen: index === root.currentIndex
                     width: list.width
                     height: root.optionHeight
                     radius: DesktopTheme.radius.sm
-                    color: index === list.currentIndex ? DesktopTheme.color.selected
-                        : (itemMouse.containsMouse ? DesktopTheme.color.hover : "transparent")
+                    color: option.chosen ? DesktopTheme.color.selected
+                        : (index === list.currentIndex || itemMouse.containsMouse ? DesktopTheme.color.hover : "transparent")
                     opacity: root.optionDisabled(modelData) ? 0.45 : 1.0
                     Accessible.role: Accessible.ListItem
                     Accessible.name: root.optionLabel(modelData)
                     Accessible.focusable: true
                     Accessible.selectable: true
-                    Accessible.selected: index === root.currentIndex
+                    Accessible.selected: option.chosen
                     Accessible.onPressAction: root.selectIndex(index)
+                    DesktopFocusRing {
+                        controlRadius: option.radius
+                        inset: true
+                    }
+                    DesktopIcon {
+                        id: chosenMark
+                        objectName: "chosenMark"
+                        visible: option.chosen
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "check"
+                        size: 14
+                        color: DesktopTheme.color.stateAccentText
+                    }
                     DesktopText {
                         anchors.left: parent.left
                         anchors.leftMargin: 8
-                        anchors.right: parent.right
+                        anchors.right: chosenMark.visible ? chosenMark.left : parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.optionLabel(modelData)

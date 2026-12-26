@@ -12,6 +12,8 @@ Item {
 
     property var client: null
     property var controller: null
+    /** `DesktopAppearance`; without one the theme takes what the account has. */
+    property var appearance: typeof desktopAppearance !== "undefined" ? desktopAppearance : null
 
     property var settingsMap: ({})
     readonly property alias settingsLoading: settingsRead.loading
@@ -98,15 +100,21 @@ Item {
         const mood = moodRead.value ? moodRead.value.mood : ""
         if (DesktopTheme.moodNames.indexOf(mood) >= 0) {
             root.themeMood = mood
-            DesktopTheme.applyMood(mood)
+            if (root.appearance) root.appearance.readMood(mood)
+            else DesktopTheme.applyMood(mood)
         }
         const color = accentRead.value ? accentRead.value.color : ""
         if (DesktopTheme.accentNames.indexOf(color) >= 0) {
             root.accentColor = color
-            DesktopTheme.applyAccent(color)
+            root.showAccent(color)
         }
         root.themeError = moodRead.errorMessage || accentRead.errorMessage
         root.themeChanged()
+    }
+
+    function showAccent(color) {
+        if (root.appearance) root.appearance.setAccent(color)
+        else DesktopTheme.applyAccent(color)
     }
 
     function setMood(mood, done) {
@@ -115,7 +123,8 @@ Item {
             return
         }
         root.themeMood = mood
-        DesktopTheme.applyMood(mood)
+        if (root.appearance) root.appearance.chooseMood(mood)
+        else DesktopTheme.applyMood(mood)
         root.writeTheme("settings.saveThemeMood", { mood: mood }, done)
     }
 
@@ -125,7 +134,7 @@ Item {
             return
         }
         root.accentColor = color
-        DesktopTheme.applyAccent(color)
+        root.showAccent(color)
         root.writeTheme("settings.saveAccentColor", { color: color }, done)
     }
 

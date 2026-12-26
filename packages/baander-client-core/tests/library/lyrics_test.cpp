@@ -183,6 +183,7 @@ TEST_CASE_FIXTURE(PlayingFixture, "only the newest song is answered, through the
     CHECK(lyrics.state() == PlayingLyrics::State::Error);
     CHECK(lyrics.errorMessage() == "No API client is available.");
     lyrics.setApiClient(&api);
-    lyrics.reload();
+    CHECK(lyrics.state() == PlayingLyrics::State::Loading);
+    CHECK(lyrics.errorMessage().empty());
     CHECK(http.last().target() == "https://music.baander.app/api/songs/b/lyrics");
 }

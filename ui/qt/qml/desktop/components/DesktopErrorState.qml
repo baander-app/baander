@@ -7,6 +7,8 @@ FocusScope {
     property string title: "Something went wrong"
     property string message: ""
     property string retryText: "Try again"
+    /** For a surface on which muted text is too faint. */
+    property color messageColor: DesktopTheme.color.mutedForeground
 
     readonly property alias titleText: titleLabel
     readonly property alias messageText: messageLabel
@@ -83,7 +85,7 @@ FocusScope {
             text: root.message
             Accessible.ignored: true
             typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
+            color: root.messageColor
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             elide: Text.ElideNone

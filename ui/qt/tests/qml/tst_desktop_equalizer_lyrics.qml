@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Screens
 import Baander.Desktop.Shell
@@ -200,6 +201,35 @@ TestCase {
 
         overlay.closeButton.activate();
         compare(testCase.closeRequests, 1);
+    }
+
+    function luminance(color) {
+        const linear = part => part <= 0.04045 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4);
+        return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    }
+
+    function test_lines_that_are_not_sung_can_be_read_over_the_visualizer_in_every_theme() {
+        const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const overlay = createTemporaryObject(overlayComponent, testCase.Window.window.contentItem, {
+            controller: controller, client: createClient()
+        });
+        tryVerify(() => findChild(overlay, "lyricsFullscreenLine-0") !== null);
+        const line = findChild(overlay, "lyricsFullscreenLine-0");
+        compare(overlay.effectivePlayback.activeLyricIndex, 1);
+        compare(line.opacity, 1);
+        for (const mood of DesktopTheme.moodNames) {
+            for (const accent of DesktopTheme.accentNames) {
+                DesktopTheme.applyTheme(mood, accent);
+                const page = Qt.color(DesktopTheme.color.background);
+                for (const ink of ["accentText", "primary", "foreground"]) {
+                    const drawn = Qt.tint(page, Qt.alpha(DesktopTheme.color[ink], overlay.visualizer.opacity));
+                    const below = Qt.tint(drawn, Qt.alpha(page, overlay.veil));
+                    const lights = [luminance(line.color), luminance(below)].sort((a, b) => b - a);
+                    verify((lights[0] + 0.05) / (lights[1] + 0.05) >= 4.5, [mood, accent, ink].join(" "));
+                }
+            }
+        }
+        DesktopTheme.applyTheme("dark", "violet");
     }
 
     function test_shell_opens_fullscreen_lyrics_from_context_panel_and_shortcut() {

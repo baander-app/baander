@@ -13,6 +13,10 @@ FocusScope {
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var model: null
     property var playback: playbackProjection
+    /** The share of the page's colour that lies over the visualizer. */
+    readonly property real veil: 0.6
+    /** Secondary text. Over the veiled visualizer muted text falls below 4.5:1. */
+    readonly property color quietColor: DesktopTheme.color.stateMutedForeground
 
     readonly property var effectiveModel: root.model !== null ? root.model : fallbackModel
     readonly property var effectivePlayback: playbackProjection
@@ -108,7 +112,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(DesktopTheme.color.background.r, DesktopTheme.color.background.g,
-                       DesktopTheme.color.background.b, 0.5)
+                       DesktopTheme.color.background.b, root.veil)
     }
 
     // Top bar
@@ -144,7 +148,7 @@ FocusScope {
                 width: parent.width
                 text: root.effectivePlayback.artist
                 typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.mutedForeground
+                color: root.quietColor
                 elide: Text.ElideRight
             }
 
@@ -155,7 +159,7 @@ FocusScope {
                 visible: root.effectivePlayback.album.length > 0
                 text: root.effectivePlayback.album
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.mutedForeground
+                color: root.quietColor
                 elide: Text.ElideRight
             }
         }
@@ -234,7 +238,7 @@ FocusScope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Loading lyrics…"
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
+                    color: root.quietColor
                 }
             }
         }
@@ -246,6 +250,7 @@ FocusScope {
             anchors.margins: 32
             visible: root.effectivePlayback.lyricsState === "error"
             title: "Lyrics unavailable"
+            messageColor: root.quietColor
             message: root.effectivePlayback.lyricsError
             onRetryRequested: root.effectivePlayback.reloadLyrics()
         }
@@ -259,6 +264,7 @@ FocusScope {
                 && root.effectivePlayback.lyricsState !== "error"
                 && !root.effectivePlayback.hasLyrics
             iconName: "lyrics"
+            messageColor: root.quietColor
             title: root.effectivePlayback.instrumental ? "Instrumental" : "No lyrics available"
             description: root.effectivePlayback.instrumental ? "This track has no lyrics."
                 : "Lyrics appear here when the current track has them."
@@ -314,10 +320,7 @@ FocusScope {
                         ? root.effectivePlayback.lyricLineText(modelData) : "\u00A0"
                     typeRole: parent.active ? DesktopTheme.text.title : DesktopTheme.text.subtitle
                     fontWeight: parent.active ? 600 : 500
-                    color: parent.active ? DesktopTheme.color.foreground
-                        : (index < root.effectivePlayback.activeLyricIndex
-                            ? DesktopTheme.color.mutedForeground : DesktopTheme.color.mutedForeground)
-                    opacity: parent.active ? 1.0 : (index < root.effectivePlayback.activeLyricIndex ? 0.55 : 0.35)
+                    color: parent.active ? DesktopTheme.color.foreground : root.quietColor
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
@@ -402,7 +405,7 @@ FocusScope {
                     width: DesktopTheme.scaled(44)
                     text: root.effectivePlayback.formatTime(root.effectivePlayback.position)
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
+                    color: root.quietColor
                     horizontalAlignment: Text.AlignRight
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -430,7 +433,7 @@ FocusScope {
                     width: DesktopTheme.scaled(44)
                     text: root.effectivePlayback.formatTime(root.effectivePlayback.duration)
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
+                    color: root.quietColor
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }

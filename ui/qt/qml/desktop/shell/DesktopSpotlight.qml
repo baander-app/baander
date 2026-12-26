@@ -208,6 +208,13 @@ DesktopPopup {
                     radius: DesktopTheme.radius.md
                     color: chosen ? DesktopTheme.color.selected : "transparent"
 
+                    // The focus stays in the search field, whose Return opens this row.
+                    DesktopFocusRing {
+                        controlRadius: result.radius
+                        inset: true
+                        visible: result.chosen && DesktopKeys.keyboard
+                    }
+
                     DesktopIcon {
                         id: resultIcon
                         x: 10

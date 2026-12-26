@@ -8,6 +8,8 @@ FocusScope {
     property string description: ""
     property string iconName: ""
     property string actionText: ""
+    /** For a surface on which muted text is too faint. */
+    property color messageColor: DesktopTheme.color.mutedForeground
 
     readonly property alias titleText: titleLabel
     readonly property alias descriptionText: descriptionLabel
@@ -60,7 +62,7 @@ FocusScope {
             text: root.description
             Accessible.ignored: true
             typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
+            color: root.messageColor
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             elide: Text.ElideNone

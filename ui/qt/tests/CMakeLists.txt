@@ -231,6 +231,10 @@ qt_add_executable(tst_desktop_discovery desktop/tst_server_discovery.cpp)
 target_link_libraries(tst_desktop_discovery PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_discovery COMMAND tst_desktop_discovery)
 
+qt_add_executable(tst_desktop_appearance desktop/tst_desktop_appearance.cpp)
+target_link_libraries(tst_desktop_appearance PRIVATE desktop core Qt6::Test)
+add_test(NAME tst_desktop_appearance COMMAND tst_desktop_appearance)
+
 qt_add_executable(tst_desktop_auth desktop/tst_desktop_auth.cpp desktop/desktop_test_helpers.h)
 target_link_libraries(tst_desktop_auth PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_auth COMMAND tst_desktop_auth)

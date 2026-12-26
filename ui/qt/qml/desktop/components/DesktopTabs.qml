@@ -81,6 +81,7 @@ FocusScope {
                     horizontalPaddingOverride: root.compact ? 6 : -1
                     variant: "ghost"
                     checked: root.currentKey === key
+                    marked: true
                     foregroundOverride: tabButton.checked || tabButton.hovered ? null : DesktopTheme.color.mutedForeground
                     checkable: false
                     Accessible.role: Accessible.PageTab

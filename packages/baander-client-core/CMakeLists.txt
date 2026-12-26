@@ -199,6 +199,7 @@ add_library(baander-client STATIC
     src/playback/video_session.cpp
     src/playback/video_title.cpp
     src/settings/account.cpp
+    src/settings/appearance.cpp
     src/settings/equalizer.cpp
     src/settings/equalizer_files.cpp
     src/settings/preferences.cpp

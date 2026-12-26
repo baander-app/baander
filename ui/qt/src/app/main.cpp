@@ -13,6 +13,7 @@
 #include "desktop/desktop_client.h"
 #include "desktop/desktop_downloads.h"
 #include "desktop/desktop_live.h"
+#include "desktop/desktop_appearance.h"
 #include "desktop/desktop_settings.h"
 #include "desktop/server_discovery.h"
 #include "platform/single_instance.h"
@@ -31,6 +32,7 @@
 #include <QScreen>
 #include <QSGRendererInterface>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QWindow>
 
 #include <algorithm>
@@ -169,6 +171,12 @@ int main(int argc, char *argv[])
     if (!baander::typography::registerBundledFonts(&fontError)) qWarning().noquote() << fontError;
     baander::desktop::DesktopAuthController authController;
     baander::desktop::DesktopSettings desktopSettings;
+    baander::desktop::DesktopAppearance desktopAppearance(desktopSettings);
+    const auto syncSystemTheme = [&desktopAppearance] {
+        desktopAppearance.setSystemLight(QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light);
+    };
+    syncSystemTheme();
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &desktopAppearance, syncSystemTheme);
     baander::desktop::DesktopFiles desktopFiles;
     baander::desktop::ServerDiscovery serverDiscovery;
     const auto deviceCapabilities = [nativeOutput = nativeVideoWindow] {
@@ -274,6 +282,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("uiModeController"), &uiMode);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopAppearance"), &desktopAppearance);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopFiles"), &desktopFiles);
     engine.rootContext()->setContextProperty(QStringLiteral("serverDiscovery"), &serverDiscovery);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopDownloads"), &desktopDownloads);

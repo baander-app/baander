@@ -84,6 +84,15 @@ FocusScope {
                 bottomPadding: 8
                 Keys.onTabPressed: root.leave(true)
                 Keys.onBacktabPressed: root.leave(false)
+
+                Keys.onPressed: event => textMenu.openByKey(event)
+                ContextMenu.menu: null
+                ContextMenu.onRequested: position => textMenu.openAt(position)
+                DesktopTextMenu {
+                    id: textMenu
+                    editor: area
+                }
+
                 background: Rectangle {
                     radius: DesktopTheme.radius.md
                     color: "transparent"

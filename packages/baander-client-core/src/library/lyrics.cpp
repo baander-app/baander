@@ -129,9 +129,12 @@ void LyricsFinder::store(ApiRequest request, std::string message, std::string se
 
 void PlayingLyrics::setApiClient(ApiClient *api)
 {
-    if (std::exchange(api_, api) == api) return;
+    const ApiClient *before = std::exchange(api_, api);
+    if (before == api) return;
     asking_ = {};
-    if (state_ != State::Loading) return;
+    const bool failedWithoutClient = before == nullptr && state_ == State::Error;
+    if (state_ != State::Loading && !failedWithoutClient) return;
+    forget();
     ask();
     changed();
 }

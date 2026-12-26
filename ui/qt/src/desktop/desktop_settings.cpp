@@ -13,6 +13,9 @@ const QString kDesktopNotifications = QStringLiteral("desktopNotifications");
 const QString kClosingExplained = QStringLiteral("closingExplained");
 const QString kContextPanelWidth = QStringLiteral("contextPanelWidth");
 const QString kTextSize = QStringLiteral("textSize");
+const QString kAccountMood = QStringLiteral("accountMood");
+const QString kAccentColor = QStringLiteral("accentColor");
+const QString kFollowsSystemTheme = QStringLiteral("followsSystemTheme");
 constexpr int kSmallestTextSize = 100;
 constexpr int kLargestTextSize = 130;
 
@@ -103,6 +106,37 @@ bool DesktopSettings::setTextSize(int percent)
     textSize_ = size;
     emit textSizeChanged();
     return true;
+}
+
+QString DesktopSettings::accountMood() const
+{
+    return settings_->value(kAccountMood).toString();
+}
+
+bool DesktopSettings::setAccountMood(const QString &mood)
+{
+    return save(kAccountMood, mood);
+}
+
+QString DesktopSettings::accentColor() const
+{
+    return settings_->value(kAccentColor).toString();
+}
+
+bool DesktopSettings::setAccentColor(const QString &accent)
+{
+    return save(kAccentColor, accent);
+}
+
+std::optional<bool> DesktopSettings::followsSystemTheme() const
+{
+    if (!settings_->contains(kFollowsSystemTheme)) return std::nullopt;
+    return settings_->value(kFollowsSystemTheme).toBool();
+}
+
+bool DesktopSettings::setFollowsSystemTheme(bool follows)
+{
+    return save(kFollowsSystemTheme, follows);
 }
 
 QString DesktopSettings::viewState(const QString &account, const QString &name) const

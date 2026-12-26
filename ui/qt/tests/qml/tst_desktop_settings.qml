@@ -928,6 +928,53 @@ TestCase {
         }
     }
 
+    Component {
+        id: appearanceComponent
+        QtObject {
+            property string mood: "dark"
+            property string accent: ""
+            property bool followsSystem: true
+            property var asked: []
+            property bool stored: true
+            function readMood(mood) { asked = asked.concat(["read " + mood]) }
+            function setAccent(accent) { asked = asked.concat(["accent " + accent]) }
+            function chooseMood(mood) {
+                asked = asked.concat(["choose " + mood])
+                this.mood = mood
+                followsSystem = false
+            }
+            function setFollowsSystem(follows) {
+                if (stored) followsSystem = follows
+                return stored
+            }
+        }
+    }
+
+    function test_the_theme_can_follow_the_system() {
+        const f = createPage(baseRoutes({ "GET /api/user/theme-mood/": ok({ mood: "warm" }) }))
+        const section = findChild(f.page, "settingsAppearanceSection")
+        const toggle = findChild(f.page, "settingsFollowSystem")
+        verify(!toggle.visible)
+        const appearance = createTemporaryObject(appearanceComponent, testCase)
+        f.page.store.appearance = appearance
+        verify(toggle.visible && toggle.checked)
+        const shown = () => [0, 1, 2, 3].map(i => section.moodRepeater.itemAt(i)).filter(card => card.active).map(card => card.objectName)
+        compare(shown(), ["settingsMood-dark"])
+
+        section.moodRepeater.itemAt(2).choose()
+        compare(appearance.asked, ["choose cool"])
+        compare(shown(), ["settingsMood-cool"])
+        verify(!toggle.checked)
+
+        appearance.stored = false
+        toggle.toggle()
+        verify(!toggle.checked)
+        verify(findChild(f.page, "settingsFollowSystemError").visible)
+        appearance.stored = true
+        toggle.toggle()
+        verify(toggle.checked && !findChild(f.page, "settingsFollowSystemError").visible)
+    }
+
     function test_preferences_follow_a_change_made_elsewhere() {
         const server = { skip: false, mood: "dark", audio: { normalizationEnabled: true, targetLufs: -16 }, volume: 0.8 }
         const f = createPage(baseRoutes({
