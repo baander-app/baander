@@ -21,11 +21,13 @@ AuthPage {
     contentItem: Column {
         spacing: 12
 
-        AuthTextField {
+        DesktopTextField {
             id: serverField
             objectName: "serverUrlField"
+            width: parent.width
             label: "Server address"
-            placeholder: "https://baander.app"
+            placeholderText: "https://baander.app"
+            onAccepted: root.submit()
         }
 
         Column {

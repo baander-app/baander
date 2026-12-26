@@ -22,6 +22,7 @@ AuthPage {
                                         : (root.auth && root.auth.errorMessage ? root.auth.errorMessage : "")
     title: "Create account"
     subtitle: "Register with the email address you will use to sign in."
+    step: root.submitted ? "submitted" : root.closed ? "closed" : "form"
     contentItem: Column {
         spacing: 12
 
@@ -50,34 +51,39 @@ AuthPage {
             width: parent.width
             spacing: 12
 
-            AuthTextField {
+            DesktopTextField {
                 id: nameField
                 objectName: "registerNameField"
+                width: parent.width
                 label: "Name"
-                placeholder: "Your name"
+                placeholderText: "Your name"
+                onAccepted: root.submit()
             }
 
-            AuthTextField {
+            DesktopTextField {
                 id: emailField
                 objectName: "registerEmailField"
+                width: parent.width
                 label: "Email"
-                placeholder: "you@baander.app"
+                placeholderText: "you@baander.app"
                 inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoPredictiveText
                 onAccepted: root.submit()
             }
 
-            AuthTextField {
+            DesktopTextField {
                 id: passwordField
                 objectName: "registerPasswordField"
+                width: parent.width
                 label: "Password"
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText
                 onAccepted: root.submit()
             }
 
-            AuthTextField {
+            DesktopTextField {
                 id: confirmField
                 objectName: "registerConfirmPasswordField"
+                width: parent.width
                 label: "Confirm password"
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText

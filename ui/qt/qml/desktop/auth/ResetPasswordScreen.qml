@@ -20,6 +20,7 @@ AuthPage {
 
     title: "Choose a new password"
     subtitle: "Reset links are single use. Choose a password of 8 to 255 characters."
+    step: root.submitted ? "submitted" : root.invalidLink ? "invalidLink" : "form"
     contentItem: Column {
         spacing: 12
 
@@ -38,23 +39,25 @@ AuthPage {
 
         AuthAlert {
             objectName: "resetErrorAlert"
-            visible: !root.invalidLink && !root.submitted
+            visible: !root.invalidLink && !root.submitted && text.length > 0
             text: root.localError.length > 0 ? root.localError
                   : (root.auth && root.auth.errorMessage ? root.auth.errorMessage : "")
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: tokenField
             objectName: "resetTokenField"
+            width: parent.width
             visible: !root.invalidLink && !root.submitted
             label: "Reset token"
-            placeholder: "Paste the token from your reset link"
+            placeholderText: "Paste the token from your reset link"
             onAccepted: root.submit()
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: passwordField
             objectName: "resetPasswordField"
+            width: parent.width
             visible: !root.submitted
             label: "New password"
             echoMode: TextInput.Password
@@ -62,9 +65,10 @@ AuthPage {
             onAccepted: root.submit()
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: confirmField
             objectName: "resetConfirmPasswordField"
+            width: parent.width
             visible: !root.submitted
             label: "Confirm new password"
             echoMode: TextInput.Password

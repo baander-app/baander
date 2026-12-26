@@ -274,7 +274,7 @@ target_link_libraries(tst_desktop_live
 set_target_properties(tst_desktop_live PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_desktop_live COMMAND tst_desktop_live)
 
-qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp)
+qt_add_executable(tst_desktop_auth_qml desktop/tst_desktop_auth_qml.cpp qml/screen_reader.h)
 target_link_libraries(tst_desktop_auth_qml
     PRIVATE desktop core themeplugin desktop_themeplugin desktop_componentsplugin typographyplugin desktopauthplugin Qt6::Quick Qt6::QuickTest Qt6::Qml)
 target_compile_definitions(tst_desktop_auth_qml PRIVATE

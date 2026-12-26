@@ -9,6 +9,8 @@ AuthPage {
     property string initialUserCode: ""
     property string code: ""
     property string localError: ""
+    /** Until the server has answered. It refuses a second decision, which would hide that the first one was accepted. */
+    property bool deciding: false
     signal doneRequested()
     property alias codeInput: codeField
     property alias continueButton: continueButton
@@ -22,6 +24,8 @@ AuthPage {
                                         : (root.auth && root.auth.deviceError ? root.auth.deviceError : "")
 
     title: "Connect a device"
+    step: root.state === "lookingUp" ? "idle" : root.state
+    safeAnswer: denyButton
     contentItem: Column {
         spacing: 12
 
@@ -45,15 +49,20 @@ AuthPage {
                 text: root.errorText.length > 0 ? root.deviceErrorText() : ""
             }
 
-            AuthTextField {
+            DesktopTextField {
                 id: codeField
                 objectName: "deviceCodeField"
+                width: parent.width
                 label: "Device code"
-                placeholder: "XXXX-XXXX"
+                placeholderText: "XXXX-XXXX"
                 inputMethodHints: Qt.ImhUppercaseOnly | Qt.ImhNoPredictiveText
                 text: root.formatCode(root.code)
-                onTextEdited: root.code = root.normalize(text)
                 onAccepted: root.submit()
+
+                Connections {
+                    target: codeField.input
+                    function onTextEdited() { root.code = root.normalize(codeField.text); }
+                }
             }
 
             AuthButton {
@@ -115,6 +124,7 @@ AuthPage {
                 id: approveButton
                 objectName: "deviceApproveButton"
                 text: "Approve"
+                enabled: !root.deciding
                 onClicked: root.decide("approve")
             }
 
@@ -123,6 +133,7 @@ AuthPage {
                 objectName: "deviceDenyButton"
                 text: "Deny"
                 primary: false
+                enabled: !root.deciding
                 onClicked: root.decide("deny")
             }
         }
@@ -160,6 +171,9 @@ AuthPage {
     Connections {
         target: root.auth
         ignoreUnknownSignals: true
+        function onOperationFinished(operation) {
+            if (operation === "decideDeviceAuthorization") root.deciding = false;
+        }
         function onDeviceChanged() {
             if (root.auth && root.auth.deviceState === "confirm"
                     && root.auth.deviceRequest && root.auth.deviceRequest.userCode) {
@@ -210,6 +224,7 @@ AuthPage {
     }
 
     function submit() {
+        if (root.state === "lookingUp") return;
         root.localError = "";
         if (root.code.length !== 8) {
             root.localError = "Enter the 8-character code shown on your device.";
@@ -221,6 +236,7 @@ AuthPage {
     function decide(decision) {
         if (!root.auth) return;
         const userCode = root.request && root.request.userCode ? root.request.userCode : root.code;
+        root.deciding = true;
         root.auth.decideDeviceAuthorization(userCode, decision);
     }
 

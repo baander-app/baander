@@ -8,6 +8,8 @@ AuthPage {
     property var auth: null
     property string clientId: ""
     property string requestUri: ""
+    /** Until the server has answered. It refuses a second decision, which would hide that the first one was accepted. */
+    property bool deciding: false
     signal doneRequested()
     property alias approveButton: approveButton
     property alias denyButton: denyButton
@@ -19,6 +21,8 @@ AuthPage {
     readonly property string redirectUri: root.auth ? root.auth.authorizationRedirectUri : ""
 
     title: "Allow access"
+    step: root.state === "idle" || root.state === "loading" ? "" : root.state
+    safeAnswer: denyButton
     contentItem: Column {
         spacing: 12
 
@@ -48,7 +52,7 @@ AuthPage {
 
             DesktopText {
                 width: parent.width
-                visible: root.request && root.request.clientType && root.request.clientType.length > 0
+                visible: text.length > 0
                 text: root.clientTypeText(root.request ? root.request.clientType : "")
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
@@ -109,6 +113,7 @@ AuthPage {
                 id: approveButton
                 objectName: "oauthApproveButton"
                 text: "Allow"
+                enabled: !root.deciding
                 onClicked: root.decide("approve")
             }
 
@@ -117,6 +122,7 @@ AuthPage {
                 objectName: "oauthDenyButton"
                 text: "Deny"
                 primary: false
+                enabled: !root.deciding
                 onClicked: root.decide("deny")
             }
         }
@@ -183,8 +189,8 @@ AuthPage {
     Connections {
         target: root.auth
         ignoreUnknownSignals: true
-        function onAuthorizationChanged() {
-            // State changes are bound through the root properties.
+        function onOperationFinished(operation) {
+            if (operation === "decideAuthorization") root.deciding = false;
         }
     }
 
@@ -219,6 +225,7 @@ AuthPage {
 
     function decide(decision) {
         if (!root.auth) return;
+        root.deciding = true;
         root.auth.decideAuthorization(root.clientId, root.requestUri, decision);
     }
 

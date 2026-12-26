@@ -23,7 +23,6 @@ const NAMING = {
   DesktopTextArea: ['accessibleName', 'label', 'placeholderText'],
   DesktopIconButton: ['accessibleName', 'tooltip', 'text'],
   DesktopButton: ['text'],
-  AuthTextField: ['label', 'placeholder'],
   DesktopPopup: ['accessibleName'],
 };
 /** Only this file may hold a raw `Popup`, which has no property that names it. */

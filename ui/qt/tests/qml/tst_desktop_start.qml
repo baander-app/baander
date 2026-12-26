@@ -120,6 +120,29 @@ TestCase {
         verify(toast !== null && toast.visible);
     }
 
+    Component {
+        id: formComponent
+        FocusScope {
+            property alias field: field
+            TextInput {
+                id: field
+                Component.onCompleted: forceActiveFocus()
+            }
+        }
+    }
+
+    function test_the_page_behind_the_sign_in_leaves_the_focus_to_the_form() {
+        const root = createTemporaryObject(rootComponent, testCase.Window.window.contentItem, {
+            authComponent: formComponent,
+            auth: createTemporaryObject(fakeAuthComponent, testCase, { hasServerUrl: false })
+        });
+        tryVerify(() => findChild(root, "desktopRouteView").currentScreen !== null);
+        wait(20);
+        verify(root.authLoader.item.field.activeFocus);
+        keyClick("a");
+        compare(root.authLoader.item.field.text, "a");
+    }
+
     function test_without_a_server_there_is_nothing_to_probe() {
         const root = start({ hasServerUrl: false });
         compare(root.auth.probes.length, 0);

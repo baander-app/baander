@@ -1,5 +1,5 @@
 import QtQuick
-import Baander.DesktopTheme
+import Baander.Desktop.Components
 
 AuthPage {
     id: root
@@ -14,6 +14,7 @@ AuthPage {
 
     title: "Reset your password"
     subtitle: "Enter the email address you log in with. If it belongs to an account, you'll get an email with a link to choose a new password."
+    step: root.sent ? "sent" : "form"
     contentItem: Column {
         spacing: 12
 
@@ -26,17 +27,18 @@ AuthPage {
 
         AuthAlert {
             objectName: "forgotErrorAlert"
-            visible: !root.sent
+            visible: !root.sent && text.length > 0
             text: root.localError.length > 0 ? root.localError
                   : (root.auth && root.auth.errorMessage ? root.auth.errorMessage : "")
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: emailField
             objectName: "forgotEmailField"
+            width: parent.width
             visible: !root.sent
             label: "Email"
-            placeholder: "you@baander.app"
+            placeholderText: "you@baander.app"
             inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoPredictiveText
             onAccepted: root.submit()
         }

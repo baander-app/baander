@@ -16,6 +16,8 @@ AuthPage {
     property string noticeText: ""
     property string errorText: ""
     property int waitSeconds: 0
+    /** The wait that the server asked for, of which `waitSeconds` is left. */
+    property int fullWait: 0
 
     readonly property bool busy: root.auth !== null && root.auth.loading === true
     readonly property string address: root.auth ? String(root.auth.pendingEmail || root.auth.email || "") : ""
@@ -35,6 +37,10 @@ AuthPage {
 
     onWindowActiveChanged: if (root.windowActive && root.auth) root.auth.refreshProfileSilently()
 
+    function waitText(seconds) {
+        return "Too many attempts. Try again in " + seconds + (seconds === 1 ? " second." : " seconds.");
+    }
+
     function checkAgain() {
         root.checking = true;
         root.auth.refreshProfile();
@@ -53,9 +59,8 @@ AuthPage {
         AuthAlert {
             id: errorAlert
             objectName: "verificationGateError"
-            text: root.waitSeconds > 0
-                  ? "Too many attempts. Try again in " + root.waitSeconds + (root.waitSeconds === 1 ? " second." : " seconds.")
-                  : root.errorText
+            text: root.waitSeconds > 0 ? root.waitText(root.waitSeconds) : root.errorText
+            spokenText: root.waitSeconds > 0 ? root.waitText(root.fullWait) : root.errorText
         }
 
         AuthButton {
@@ -109,7 +114,7 @@ AuthPage {
                 ? "Your address is not verified yet. Open the link in the email, then check again." : message;
             root.errorText = "";
             if (ok) return;
-            if (root.auth.retryAfterSeconds > 0) root.waitSeconds = root.auth.retryAfterSeconds;
+            if (root.auth.retryAfterSeconds > 0) root.waitSeconds = root.fullWait = root.auth.retryAfterSeconds;
             else root.errorText = message;
         }
     }

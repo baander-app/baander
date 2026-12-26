@@ -7,7 +7,6 @@ qt_add_qml_module(desktopauth
         AuthButton.qml
         AuthLink.qml
         AuthPage.qml
-        AuthTextField.qml
         DesktopAuthRoot.qml
         DeviceAuthorizationScreen.qml
         DiscoveredServerRow.qml

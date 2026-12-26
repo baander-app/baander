@@ -1,7 +1,8 @@
 import QtQuick
 import QtTest
-import Baander.Theme
 import Baander.Desktop.Auth
+import Baander.DesktopTheme
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -64,6 +65,7 @@ TestCase {
                 calls = calls.concat([{ "name": name, "args": args }]);
             }
             function initialize() { record("initialize", []); }
+            function clearError() { errorMessage = ""; }
             function login(email, password, totpCode, honeypot) {
                 record("login", [email, password, totpCode, honeypot]);
             }
@@ -684,5 +686,433 @@ TestCase {
         compare(login.emailInput.input.font.weight, 400);
         compare(login.emailInput.input.font.letterSpacing, 0);
         verify(login.emailInput.input.height >= 15 * 2);
+    }
+
+    ScreenReader { id: reader }
+    HeldKey { id: held }
+
+    function cleanup() { DesktopTheme.applyTheme("dark", "violet"); }
+
+    function callsOf(stub, name) { return stub.calls.filter(call => call.name === name); }
+
+    /** Runs what the page has put off until its bindings are done. */
+    function settle() { wait(0); }
+
+    function test_a_page_opens_in_its_first_empty_field_data() {
+        return [
+            { tag: "server", open: () => {}, stub: { serverUrl: "" }, field: "serverUrlField" },
+            { tag: "login", open: root => root.openLogin(), field: "loginEmailField" },
+            { tag: "register", open: root => root.openRegister(), field: "registerNameField" },
+            { tag: "forgot password", open: root => root.openForgotPassword(), field: "forgotEmailField" },
+            { tag: "reset without a link", open: root => root.openResetPassword(""), field: "resetTokenField" },
+            { tag: "reset from a link", open: root => root.openResetPassword("token-1"), field: "resetPasswordField" },
+            { tag: "guest", open: root => root.openGuestSetup(""), field: "guestTokenField" },
+            { tag: "verify", open: root => root.openVerifyEmail(""), stub: { authenticated: true }, field: "verifyTokenField" },
+            { tag: "device", open: root => root.openDeviceAuthorization(""), stub: { authenticated: true }, field: "deviceCodeField", typed: "7" }
+        ];
+    }
+
+    function test_a_page_opens_in_its_first_empty_field(data) {
+        const root = createRoot(makeStub(data.stub));
+        data.open(root);
+        settle();
+        keyClick(Qt.Key_7);
+        compare(findChild(root.currentPage, data.field).text, "7");
+    }
+
+    function test_going_back_to_a_page_passes_over_a_field_that_is_filled() {
+        const root = createRoot(makeStub());
+        settle();
+        keyClick(Qt.Key_Tab);
+        root.openRegister();
+        settle();
+        root.openLogin();
+        settle();
+        keyClick(Qt.Key_7);
+        compare(root.currentPage.emailInput.text, "7");
+
+        // The downloads lie over the sign-in, which stays loaded.
+        root.visible = false;
+        root.visible = true;
+        settle();
+        keyClick(Qt.Key_8);
+        compare(root.currentPage.emailInput.text, "7");
+        compare(root.currentPage.passwordInput.text, "8");
+    }
+
+    function test_a_page_out_of_sight_leaves_the_focus() {
+        const root = createRoot(makeStub());
+        settle();
+        root.visible = false;
+        const other = createTemporaryQmlObject("import QtQuick; TextInput {}", testCase.Window.window.contentItem);
+        other.forceActiveFocus();
+        root.openRegister();
+        settle();
+        verify(other.activeFocus);
+    }
+
+    function test_a_page_without_an_empty_field_opens_on_its_main_button_data() {
+        const signedIn = { authenticated: true };
+        return [
+            { tag: "server", stub: {}, open: root => root.openServerSetup(), call: "setServerUrl" },
+            { tag: "gate", stub: { authenticated: true, awaitsVerification: true }, open: () => {}, call: "resendVerificationEmail" },
+            { tag: "guest setup while signed in", stub: { authenticated: true, guestSetupStatus: "ready" },
+              open: root => root.openGuestSetup("token-1"), call: "logout" },
+            { tag: "consent", stub: { authenticated: true, authorizationState: "consent" },
+              open: root => root.openOAuthConsent("client-1", "urn:1"), call: "decideAuthorization" },
+            { tag: "device", stub: { authenticated: true, deviceState: "confirm" },
+              open: root => root.openDeviceAuthorization("BCDF-GHJK"), call: "decideDeviceAuthorization" }
+        ];
+    }
+
+    function test_a_page_without_an_empty_field_opens_on_its_main_button(data) {
+        const stub = makeStub(data.stub);
+        const root = createRoot(stub);
+        data.open(root);
+        settle();
+        compare(callsOf(stub, data.call).length, 0);
+        keyClick(Qt.Key_Return);
+        compare(callsOf(stub, data.call).length, 1);
+    }
+
+    function test_the_code_field_takes_what_is_typed_when_the_server_asks_for_it() {
+        const stub = makeStub();
+        const root = createRoot(stub);
+        settle();
+        const login = root.currentPage;
+        login.emailInput.text = "alice@baander.app";
+        login.passwordInput.text = "secret123";
+        login.loginButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        stub.loading = true;
+        stub.totpRequired = true;
+        stub.loading = false;
+        stub.operationFinished("login", false, "A code is needed.");
+        for (const digit of [Qt.Key_1, Qt.Key_2, Qt.Key_3]) keyClick(digit);
+        compare(login.totpInput.text, "123");
+        keyClick(Qt.Key_Return);
+        compare(stub.lastCallArgs[2], "123");
+
+        // The next code replaces one that was refused.
+        stub.operationFinished("login", false, "That code was not accepted.");
+        keyClick(Qt.Key_4);
+        compare(login.totpInput.text, "4");
+    }
+
+    function test_a_missing_entry_is_typed_where_it_is_missing() {
+        const root = createRoot(makeStub());
+        settle();
+        const login = root.currentPage;
+        login.loginButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(login.localError, "Enter your email address.");
+        keyClick(Qt.Key_A);
+        compare(login.emailInput.text, "a");
+        keyClick(Qt.Key_Return);
+        compare(login.localError, "Enter your password.");
+        keyClick(Qt.Key_B);
+        compare(login.passwordInput.text, "b");
+    }
+
+    /** Pages on which Return in each of `fields` sends the form with `call`. */
+    function test_return_in_any_field_submits_once_data() {
+        return [
+            { tag: "server", stub: { serverUrl: "" }, open: () => {}, fields: { serverUrlField: "" }, call: "setServerUrl", instant: true },
+            { tag: "login", open: root => root.openLogin(), call: "login",
+              fields: { loginEmailField: "alice@baander.app", loginPasswordField: "secret123" } },
+            { tag: "register", open: root => root.openRegister(), call: "registerUser",
+              fields: { registerNameField: "Alice", registerEmailField: "alice@baander.app",
+                        registerPasswordField: "secret123", registerConfirmPasswordField: "secret123" } },
+            { tag: "forgot", open: root => root.openForgotPassword(), fields: { forgotEmailField: "alice@baander.app" }, call: "requestPasswordReset" },
+            { tag: "reset", open: root => root.openResetPassword(""), call: "resetPassword",
+              fields: { resetTokenField: "token-1", resetPasswordField: "secret123", resetConfirmPasswordField: "secret123" } },
+            { tag: "verify", stub: { authenticated: true }, open: root => root.openVerifyEmail(""), fields: { verifyTokenField: "token-1" }, call: "verifyEmail" },
+            { tag: "guest token", open: root => root.openGuestSetup(""), fields: { guestTokenField: "token-1" }, call: "guestSetupInspect",
+              asked: stub => stub.guestSetupStatus = "checking" },
+            { tag: "guest password", stub: { guestSetupStatus: "ready" }, call: "guestSetupPassword",
+              open: root => { root.openGuestSetup("token-1"); settle(); root.currentPage.passwordMode = true; },
+              fields: { guestEmailField: "ben@baander.app", guestPasswordField: "secret123", guestConfirmPasswordField: "secret123" } },
+            { tag: "device", stub: { authenticated: true }, open: root => root.openDeviceAuthorization(""), call: "verifyDeviceCode",
+              fields: { deviceCodeField: "" }, prepare: page => page.code = "BCDFGHJK", asked: stub => stub.deviceState = "lookingUp" }
+        ];
+    }
+
+    function test_return_in_any_field_submits_once(data) {
+        for (const name in data.fields) {
+            const stub = makeStub(data.stub);
+            const root = createRoot(stub);
+            data.open(root);
+            settle();
+            const page = root.currentPage;
+            for (const field in data.fields) if (data.fields[field].length > 0) findChild(page, field).text = data.fields[field];
+            if (data.prepare) data.prepare(page);
+            findChild(page, name).forceActiveFocus();
+            keyClick(Qt.Key_Return);
+            compare(callsOf(stub, data.call).length, 1, name);
+            if (data.instant) continue;
+            if (data.asked) data.asked(stub);
+            else stub.loading = true;
+            settle();
+            keyClick(Qt.Key_Return);
+            compare(callsOf(stub, data.call).length, 1, name + ", pressed twice");
+            compare(root.currentPage, page);
+        }
+    }
+
+    function test_a_button_that_starts_a_request_ignores_the_next_return() {
+        const stub = makeStub({ guestSetupStatus: "unreadable" });
+        const root = createRoot(stub);
+        root.openGuestSetup("token-1");
+        settle();
+        const asked = callsOf(stub, "guestSetupInspect").length;
+        root.currentPage.tryAgainButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        stub.guestSetupStatus = "checking";
+        settle();
+        keyClick(Qt.Key_Return);
+        compare(callsOf(stub, "guestSetupInspect").length, asked + 1);
+    }
+
+    function test_a_decision_is_sent_once_data() {
+        return [
+            { tag: "consent", stub: { authorizationState: "consent" }, open: root => root.openOAuthConsent("client-1", "urn:1"),
+              call: "decideAuthorization" },
+            { tag: "device", stub: { deviceState: "confirm" }, open: root => root.openDeviceAuthorization("BCDF-GHJK"),
+              call: "decideDeviceAuthorization" }
+        ];
+    }
+
+    function test_a_decision_is_sent_once(data) {
+        const stub = makeStub(Object.assign({ authenticated: true }, data.stub));
+        const root = createRoot(stub);
+        data.open(root);
+        settle();
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Return);
+        mouseClick(root.currentPage.denyButton);
+        compare(callsOf(stub, data.call).length, 1);
+        // Nobody grants access by a Return that was meant for the page before.
+        verify(stub.lastCallArgs.indexOf("deny") >= 0);
+        // The page still asks when the answer was no answer, and its button has the focus again.
+        stub.operationFinished(data.call, false, "");
+        keyClick(Qt.Key_Return);
+        compare(callsOf(stub, data.call).length, 2);
+    }
+
+    function test_a_held_return_decides_nothing() {
+        const stub = makeStub({ authenticated: true });
+        const root = createRoot(stub);
+        root.openDeviceAuthorization("BCDF-GHJK");
+        settle();
+        keyClick(Qt.Key_Return);
+        stub.deviceState = "confirm";
+        settle();
+        held.repeat(root, Qt.Key_Return);
+        compare(callsOf(stub, "decideDeviceAuthorization").length, 0);
+        keyClick(Qt.Key_Return);
+        compare(stub.lastCallArgs[1], "deny");
+    }
+
+    function test_the_focus_goes_on_with_the_form_in_sight() {
+        const stub = makeStub();
+        const root = createRoot(stub);
+        root.openGuestSetup("");
+        settle();
+        const guest = root.currentPage;
+        keyClick(Qt.Key_7);
+        keyClick(Qt.Key_Return);
+        stub.guestSetupStatus = "checking";
+        settle();
+        stub.guestSetupStatus = "ready";
+        stub.guestSetupChanged();
+        settle();
+        keyClick(Qt.Key_Return);
+        verify(guest.passwordMode);
+        settle();
+        keyClick(Qt.Key_8);
+        compare(guest.emailInput.text, "8");
+
+        root.openRegister();
+        settle();
+        const register = root.currentPage;
+        register.submitButton.forceActiveFocus();
+        stub.loading = true;
+        stub.loading = false;
+        stub.operationFinished("register", true, "");
+        settle();
+        keyClick(Qt.Key_Return);
+        settle();
+        compare(root.currentPage.objectName, "loginScreen");
+        compare(callsOf(stub, "registerUser").length, 0);
+
+        stub.authenticated = true;
+        root.openDeviceAuthorization("");
+        settle();
+        const device = root.currentPage;
+        for (const key of "BCDFGHJK") keyClick(key);
+        compare(device.codeInput.text, "BCDF-GHJK");
+        keyClick(Qt.Key_Return);
+        stub.deviceState = "lookingUp";
+        stub.deviceState = "confirm";
+        settle();
+        verify(device.denyButton.activeFocus);
+        stub.deviceState = "denied";
+        settle();
+        verify(device.startOverButton.activeFocus);
+        keyClick(Qt.Key_Return);
+        stub.deviceState = "idle";
+        settle();
+        keyClick(Qt.Key_7);
+        compare(device.code, "7");
+    }
+
+    function test_a_wait_is_spoken_once_while_it_counts_down() {
+        const f = createGate();
+        reader.spoken();
+        f.stub.retryAfterSeconds = 2;
+        f.stub.operationFinished("resendVerificationEmail", false, "Too many requests.");
+        tryCompare(f.gate.errorAlert, "text", "Too many attempts. Try again in 1 second.");
+        settle();
+        compare(reader.read(f.gate.errorAlert).name, "Too many attempts. Try again in 1 second.");
+        tryVerify(() => !f.gate.errorAlert.visible);
+        settle();
+        compare(reader.spoken(), ["Too many attempts. Try again in 2 seconds."]);
+
+        f.stub.operationFinished("resendVerificationEmail", false, "Too many requests.");
+        settle();
+        compare(reader.spoken(), ["Too many attempts. Try again in 2 seconds."]);
+    }
+
+    /** The color that `color` makes on `surface`. */
+    function over(color, surface) {
+        const part = name => color[name] * color.a + surface[name] * (1 - color.a);
+        return Qt.rgba(part("r"), part("g"), part("b"), 1);
+    }
+
+    function luminance(color) {
+        const linear = part => part <= 0.04045 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4);
+        return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    }
+
+    function contrast(color, surface) {
+        const lights = [luminance(over(color, surface)), luminance(surface)].sort((a, b) => b - a);
+        return (lights[0] + 0.05) / (lights[1] + 0.05);
+    }
+
+    function labelOf(item, text) {
+        for (const child of item.children) {
+            const found = child.text === text && child.font ? child : labelOf(child, text);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function test_fields_and_messages_stand_out_in_every_mood_and_accent() {
+        const stub = makeStub({ errorMessage: "Invalid credentials.", notice: "Signed out." });
+        const root = createRoot(stub);
+        settle();
+        const login = root.currentPage;
+        const messages = [findChild(login, "loginErrorAlert"), findChild(login, "loginNoticeAlert")];
+        for (const mood of DesktopTheme.moodNames) {
+            for (const accent of DesktopTheme.accentNames) {
+                DesktopTheme.applyTheme(mood, accent);
+                const card = DesktopTheme.color.card;
+                for (const field of [login.emailInput, login.passwordInput]) {
+                    const outline = contrast(field.background.border.color, card);
+                    verify(outline >= 3, mood + "/" + accent + ": outline of a field " + outline.toFixed(2));
+                }
+                for (const message of messages) {
+                    const surface = over(message.color, card);
+                    const text = contrast(labelOf(message, message.text).color, surface);
+                    verify(text >= 4.5, mood + "/" + accent + ": " + message.text + " " + text.toFixed(2));
+                    const outline = contrast(message.border.color, card);
+                    verify(outline >= 3, mood + "/" + accent + ": outline of a message " + outline.toFixed(2));
+                }
+            }
+        }
+    }
+
+    function test_the_title_of_a_page_is_its_heading() {
+        const root = createRoot(makeStub());
+        root.openRegister();
+        settle();
+        compare(reader.read(labelOf(root.currentPage, "Create account")).role, "Heading");
+    }
+
+    function test_a_form_without_an_error_shows_no_empty_message() {
+        const root = createRoot(makeStub());
+        for (const open of ["openForgotPassword", "openResetPassword"]) {
+            root[open]("");
+            settle();
+            const message = findChild(root.currentPage, open === "openForgotPassword" ? "forgotErrorAlert" : "resetErrorAlert");
+            verify(!message.visible, open);
+            root.currentPage.submitButton.clicked();
+            verify(message.visible, open);
+        }
+    }
+
+    function test_an_error_stays_on_its_page() {
+        const stub = makeStub({ errorMessage: "Invalid credentials." });
+        const root = createRoot(stub);
+        settle();
+        verify(findChild(root.currentPage, "loginErrorAlert").visible);
+        root.openForgotPassword();
+        settle();
+        verify(!findChild(root.currentPage, "forgotErrorAlert").visible);
+    }
+
+    /** The color painted at a point of `item`. */
+    function painted(root, item, x, y) {
+        const place = item.mapToItem(root, x, y);
+        return grabImage(root).pixel(Math.floor(place.x), Math.floor(place.y));
+    }
+
+    function test_a_guest_without_a_token_is_told_to_enter_one() {
+        const root = createRoot(makeStub());
+        root.openGuestSetup("");
+        settle();
+        const message = findChild(root.currentPage, "guestTokenErrorAlert");
+        verify(!message.visible);
+        keyClick(Qt.Key_Return);
+        verify(message.visible);
+        compare(message.text, "Enter the token from your setup link.");
+    }
+
+    function test_the_ring_of_a_button_stands_apart_from_it() {
+        const root = createRoot(makeStub());
+        settle();
+        keyClick(Qt.Key_Tab);
+        const button = root.currentPage.loginButton;
+        button.forceActiveFocus();
+        verify(waitForRendering(root));
+        const middle = button.height / 2;
+        const shown = [-3, -1, 1].map(x => String(painted(root, button, x, middle)));
+        compare(shown, [DesktopTheme.focus.ringColor, DesktopTheme.color.card, DesktopTheme.color.primary].map(String));
+    }
+
+    function test_the_ring_of_a_link_is_painted() {
+        const root = createRoot(makeStub());
+        settle();
+        const link = findChild(root.currentPage, "loginDownloadsLink");
+        keyClick(Qt.Key_Tab);
+        link.forceActiveFocus();
+        const ring = findChild(link, "focusRing");
+        verify(ring.visible);
+        verify(waitForRendering(root));
+        compare(String(painted(root, ring, ring.width / 2, 1)), String(DesktopTheme.focus.ringColor));
+    }
+
+    function test_a_page_taller_than_the_window_scrolls_from_the_keyboard() {
+        const root = createRoot(makeStub());
+        root.anchors.fill = undefined;
+        root.height = 300;
+        root.openRegister();
+        settle();
+        const name = root.currentPage.nameInput;
+        const top = name.mapToItem(root, 0, 0).y;
+        keyClick(Qt.Key_PageDown);
+        verify(name.mapToItem(root, 0, 0).y < top);
+        keyClick(Qt.Key_PageUp);
+        compare(name.mapToItem(root, 0, 0).y, top);
     }
 }

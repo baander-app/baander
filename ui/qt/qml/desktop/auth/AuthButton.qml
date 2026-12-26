@@ -25,8 +25,11 @@ Rectangle {
     Accessible.name: root.text
     Accessible.onPressAction: if (root.enabled) root.clicked()
 
+    // A button that hides while it has focus, such as "Try again", still receives the keys.
+    Keys.enabled: root.visible
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return
+        // The Return held down since the form before this button must not press it.
+        if (event.isAutoRepeat || !DesktopKeys.activates(event)) return
         root.clicked()
         event.accepted = true
     }

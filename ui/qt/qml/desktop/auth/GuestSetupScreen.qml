@@ -25,13 +25,16 @@ AuthPage {
     readonly property string status: root.auth ? root.auth.guestSetupStatus : "idle"
     readonly property string errorText: root.localError.length > 0 ? root.localError
                                         : (root.auth && root.auth.errorMessage ? root.auth.errorMessage : "")
+    readonly property bool asksForToken: root.status === "idle" || (root.activeToken.length === 0 && root.status !== "checking")
     title: "Set up your account"
+    step: root.status === "checking" ? "" : root.asksForToken ? "token" : root.status !== "ready" ? root.status
+        : root.auth.authenticated === true ? "signedIn" : root.passwordMode ? "password" : "choice"
     contentItem: Column {
         spacing: 12
 
         // Token entry, shown before a setup link was opened or when none was carried in.
         Column {
-            visible: root.status === "idle" || (root.activeToken.length === 0 && root.status !== "checking")
+            visible: root.asksForToken
             width: parent.width
             spacing: 12
 
@@ -40,11 +43,17 @@ AuthPage {
                 text: "This guest account was created for you. Open your setup link or enter its token to continue."
             }
 
-            AuthTextField {
+            AuthAlert {
+                objectName: "guestTokenErrorAlert"
+                text: root.localError
+            }
+
+            DesktopTextField {
                 id: tokenField
                 objectName: "guestTokenField"
+                width: parent.width
                 label: "Setup token"
-                placeholder: "Paste the token from your setup link"
+                placeholderText: "Paste the token from your setup link"
                 onAccepted: root.check()
             }
 
@@ -195,26 +204,30 @@ AuthPage {
                     elide: Text.ElideNone
                 }
 
-                AuthTextField {
+                DesktopTextField {
                     id: emailField
                     objectName: "guestEmailField"
+                    width: parent.width
                     label: "Email"
-                    placeholder: "you@baander.app"
+                    placeholderText: "you@baander.app"
                     inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoPredictiveText
+                    onAccepted: root.submitPassword()
                 }
 
-                AuthTextField {
+                DesktopTextField {
                     id: passwordField
                     objectName: "guestPasswordField"
+                    width: parent.width
                     label: "Password"
                     echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText
                     onAccepted: root.submitPassword()
                 }
 
-                AuthTextField {
+                DesktopTextField {
                     id: confirmField
                     objectName: "guestConfirmPasswordField"
+                    width: parent.width
                     label: "Confirm password"
                     echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText
@@ -284,7 +297,7 @@ AuthPage {
     }
 
     function check() {
-        if (!root.auth) return;
+        if (!root.auth || root.status === "checking") return;
         const token = tokenField.text.trim();
         if (token.length === 0) {
             root.localError = "Enter the token from your setup link.";

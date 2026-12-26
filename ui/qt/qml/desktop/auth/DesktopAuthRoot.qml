@@ -50,11 +50,13 @@ FocusScope {
         root.route = "oauthConsent";
     }
     function openServerSetup() { root.route = "server"; }
-    function focusInitial() {
-        if (pageLoader.item && typeof pageLoader.item.forceActiveFocus === "function") {
-            pageLoader.item.forceActiveFocus();
-        }
-    }
+    function focusInitial() { if (root.currentPage) root.currentPage.focusInitial(); }
+
+    // An error belongs to the page it appeared on.
+    onRouteChanged: if (root.auth && typeof root.auth.clearError === "function") root.auth.clearError()
+
+    // The downloads can lie over the sign-in, which stays loaded.
+    onVisibleChanged: if (root.visible) root.focusInitial()
 
     function configure(item) {
         if (!item) return;
@@ -112,7 +114,10 @@ FocusScope {
             if (root.currentRoute === "forgotPassword") return forgotComponent;
             return loginComponent;
         }
-        onLoaded: root.configure(item)
+        onLoaded: {
+            root.configure(item);
+            root.focusInitial();
+        }
     }
 
     Component {

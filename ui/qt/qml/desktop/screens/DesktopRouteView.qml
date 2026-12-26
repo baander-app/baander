@@ -164,6 +164,11 @@ FocusScope {
         }
     }
 
+    /** Behind the sign-in the focus belongs to its form. The shell asks again once it is shown. */
+    function focusLoadedScreen() {
+        if (root.visible && root.currentScreen && typeof root.currentScreen.focusInitial === "function") root.currentScreen.focusInitial();
+    }
+
     /** Qt lets Tab start only from a Tab stop, which a screen is not, and otherwise goes to the window's first control. */
     function moveFocus(event) {
         event.accepted = !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier));
@@ -197,9 +202,7 @@ FocusScope {
                 item.Accessible.name = root.currentMatch.title
                 item.Accessible.focusable = true
                 root.screenLoaded(item)
-                Qt.callLater(function() {
-                    if (item && typeof item.focusInitial === "function") item.focusInitial();
-                })
+                Qt.callLater(root.focusLoadedScreen)
             }
         }
     }

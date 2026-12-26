@@ -37,30 +37,33 @@ AuthPage {
             text: root.auth && root.auth.notice ? root.auth.notice : ""
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: emailField
             objectName: "loginEmailField"
+            width: parent.width
             label: "Email"
-            placeholder: "you@baander.app"
+            placeholderText: "you@baander.app"
             inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoPredictiveText
             onAccepted: root.submit()
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: passwordField
             objectName: "loginPasswordField"
+            width: parent.width
             label: "Password"
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText
             onAccepted: root.submit()
         }
 
-        AuthTextField {
+        DesktopTextField {
             id: totpField
             objectName: "loginTotpField"
+            width: parent.width
             visible: root.auth !== null && root.auth.totpRequired === true
             label: "Authentication code"
-            placeholder: "123456"
+            placeholderText: "123456"
             inputMethodHints: Qt.ImhDigitsOnly
             onAccepted: root.submit()
         }
@@ -164,7 +167,7 @@ AuthPage {
                 totpField.text = "";
                 root.localError = "";
             } else if (operation === "login" && !ok && root.auth && root.auth.totpRequired) {
-                totpField.forceActiveFocus();
+                totpField.focusInput();
             }
         }
         function onServerUrlChanged() {
@@ -177,12 +180,12 @@ AuthPage {
         const email = emailField.text.trim();
         if (email.length === 0) {
             root.localError = "Enter your email address.";
-            emailField.forceActiveFocus();
+            emailField.focusInput();
             return;
         }
         if (passwordField.text.length === 0) {
             root.localError = "Enter your password.";
-            passwordField.forceActiveFocus();
+            passwordField.focusInput();
             return;
         }
         root.localError = "";

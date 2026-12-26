@@ -12,10 +12,13 @@ DesktopText {
     horizontalAlignment: alignCenter ? Text.AlignHCenter : Text.AlignLeft
     width: alignCenter && parent ? parent.width : implicitWidth
     activeFocusOnTab: true
+    // The focus ring lies outside the text.
+    clip: false
 
     Accessible.role: Accessible.Link
     Accessible.onPressAction: root.clicked()
 
+    Keys.enabled: root.visible
     Keys.onPressed: event => {
         if (!DesktopKeys.activates(event)) return
         root.clicked()

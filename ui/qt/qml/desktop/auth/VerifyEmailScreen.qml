@@ -24,6 +24,7 @@ AuthPage {
     readonly property string errorText: root.localError.length > 0 ? root.localError
                                         : (root.auth && root.auth.errorMessage ? root.auth.errorMessage : "")
     title: "Verify your email"
+    step: !root.authenticated ? "signedOut" : root.verified ? "verified" : root.otherAccount ? "otherAccount" : "form"
     contentItem: Column {
         spacing: 12
 
@@ -74,12 +75,14 @@ AuthPage {
                 onClicked: if (root.auth) root.auth.logout()
             }
 
-            AuthTextField {
+            DesktopTextField {
                 id: tokenField
                 objectName: "verifyTokenField"
+                width: parent.width
                 label: "Verification token"
-                placeholder: "Paste the token from your verification email"
+                placeholderText: "Paste the token from your verification email"
                 visible: !root.otherAccount
+                onAccepted: root.submit()
             }
 
             AuthButton {

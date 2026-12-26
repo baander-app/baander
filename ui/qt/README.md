@@ -307,7 +307,7 @@ expired access token is refreshed first, and the rotated tokens are saved before
 removed once the server confirms the logout or refuses the refresh, or when the key can no longer sign. After a
 network failure or a 503 it stays and is sent again with a delay that grows to five minutes.
 
-The QML module `Baander.Desktop.Auth` provides `AuthPage`, the local form/alert/button primitives and the screens
+The QML module `Baander.Desktop.Auth` provides `AuthPage`, its own alert, button and link, and the screens
 `LoginScreen`, `RegisterScreen`, `ForgotPasswordScreen`, `ResetPasswordScreen`, `VerifyEmailScreen`,
 `GuestSetupScreen`, `OAuthConsentScreen`, `DeviceAuthorizationScreen`, `ServerSetupScreen` and
 `VerificationGateScreen`. `DesktopAuthRoot`
@@ -320,6 +320,11 @@ server address the gate shows the server setup; otherwise it shows login, regist
 guest password setup, consent and device screens. `openVerifyEmail` passes its token to the signed-in
 verification screen, while `openGuestSetup` inspects that token and sets up the guest's password while signed out. The OAuth consent decision shows its validated return address
 and opens it only from its button, never automatically.
+
+A page opens with the focus in its first empty field, or on its main button when it has none. So does the next form of
+a page that shows several: the page names the form in sight in `step`, which is empty while it only waits for an
+answer. A page that asks for access starts on Deny, its `safeAnswer`. Return in any field submits the form, and nothing
+more is sent until the answer is there. An error goes when another page opens.
 
 The server refuses an account everything but its own profile until its email address is verified, so while
 `awaitsVerification` is true the auth root shows `VerificationGateScreen` and the shell stays hidden. The gate sends
@@ -742,20 +747,23 @@ reader its name, role and state. The shared controls carry most of that:
   it a Tab stop that the arrow keys scroll.
 - A popup opens with the focus in its first control, unless its content has taken it. In a `DesktopDialog` that is the
   first control of the content, or the button that goes on; a dialog with `danger` starts on Cancel unless its content
-  begins with a field. Return in a text field accepts the dialog while its main button is enabled; a dialog whose fields
-  search sets `returnAccepts: false`. Escape closes the dialog from every field. A click outside closes only a dialog without
-  content of its own, so nobody loses what they typed.
+  begins with a field. Return in a text field accepts the dialog while its main button is enabled; a dialog whose
+  fields search sets `returnAccepts: false`. Escape closes the dialog from every field. A click outside closes only a
+  dialog without content of its own, so nobody loses what they typed.
 - Tab leaves a `DesktopTextArea`, and letters typed in a `DesktopComboBox` go to the next option that begins with them.
 - The title of a page or of a part of it sets `heading` on its `DesktopText`.
 - What appears without taking the focus is announced. An error beside a form, a list or a control is a
-  `DesktopErrorText`, which speaks when it appears or changes; `failed: false` turns it into an ordinary line. For other
-  text `DesktopAnnouncement` speaks `text` while `item` is in sight, at once or, with `urgent: false`, after what is being
-  read. Fields, `DesktopErrorState`, `OpsNotice`, the alerts of the sign-in pages, toasts and quick search do so already.
+  `DesktopErrorText`, which speaks when it appears or changes; `failed: false` turns it into an ordinary line. For
+  other text `DesktopAnnouncement` speaks `text` while `item` is in sight, at once or, with `urgent: false`, after
+  what is being read. Fields, `DesktopErrorState`, `OpsNotice`, the alerts of the sign-in pages, toasts and quick
+  search do so already. A text that counts down is spoken once: `spokenText` of the alert stays the same.
 
-`ui/qt/scripts/check-accessible-names.mjs` fails on a control without a name, on `checked` without `twoState`, on a Tab
-stop without a role, on a raw `Popup` and on a `DesktopText` in the error colour. It runs as `tst_accessible_names_audit` and its self-test as
-`tst_accessible_names_audit_self`. `tst_desktop_accessibility.qml` reads the shared controls through Qt's accessibility
-interface, `tst_desktop_forms.qml` works in dialogs, forms and long pages by key, and `tst_desktop_shell.qml` walks through every page with Tab and fails on a stop without a name or role.
+`ui/qt/scripts/check-accessible-names.mjs` fails on a control without a name, on `checked` without `twoState`, on a
+Tab stop without a role, on a raw `Popup` and on a `DesktopText` in the error colour. It runs as
+`tst_accessible_names_audit` and its self-test as `tst_accessible_names_audit_self`. `tst_desktop_accessibility.qml`
+reads the shared controls through Qt's accessibility interface, `tst_desktop_forms.qml` works in dialogs, forms and
+long pages by key, and `tst_desktop_shell.qml` walks through every page with Tab and fails on a stop without a name or
+role.
 
 ### Object literals
 
