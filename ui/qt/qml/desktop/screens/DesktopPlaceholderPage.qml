@@ -81,6 +81,7 @@ FocusScope {
                         objectName: "placeholderHeading"
                         width: parent.width
                         text: root.title
+                        heading: true
                         typeRole: DesktopTheme.text.title
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight

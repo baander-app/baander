@@ -124,6 +124,7 @@ DesktopPopup {
                 id: titleText
                 width: Math.max(0, parent.width - closeButton.width - 8)
                 text: "Lyrics — " + root.songTitle
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.popoverForeground
                 elide: Text.ElideRight
@@ -211,6 +212,15 @@ DesktopPopup {
                 id: lyricsScroll
                 anchors.fill: parent
                 visible: root.state !== "loading" && root.state !== "error" && root.hasLyrics
+                readable: true
+                Accessible.role: Accessible.StaticText
+                Accessible.name: root.lines.length > 0 ? root.lines.map(line => line.content).join("\n") : plainText.text
+
+                DesktopFocusRing {
+                    parent: lyricsScroll
+                    control: lyricsScroll
+                    inset: true
+                }
 
                 Column {
                     width: Math.max(0, parent.width - 16)

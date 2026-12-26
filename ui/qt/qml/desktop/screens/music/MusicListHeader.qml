@@ -227,7 +227,6 @@ Item {
             open();
         }
 
-        onOpened: checkboxRepeater.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
         contentItem: Column {
             spacing: 2
             width: parent ? parent.width : 192

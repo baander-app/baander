@@ -212,7 +212,7 @@ FocusScope {
 
                         DesktopText {
                             width: parent.width
-                            Accessible.role: Accessible.Heading
+                            heading: true
                             text: root.displayTitle
                             typeRole: DesktopTheme.text.title
                             color: DesktopTheme.color.foreground

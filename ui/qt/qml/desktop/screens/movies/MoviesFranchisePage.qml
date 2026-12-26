@@ -135,6 +135,7 @@ FocusScope {
                 objectName: "franchiseMoviesTitle"
                 visible: !root.loading && root.movies.length > 0
                 text: "Movies in release order"
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.foreground
             }

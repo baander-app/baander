@@ -69,6 +69,7 @@ Item {
 
         DesktopText {
             text: root.title
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.foreground
         }

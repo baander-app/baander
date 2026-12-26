@@ -269,6 +269,7 @@ FocusScope {
                                 DesktopText {
                                     width: parent.width
                                     text: root.room ? String(root.room.name || "Party room") : "Party room"
+                                    heading: true
                                     typeRole: DesktopTheme.text.title
                                     color: DesktopTheme.color.foreground
                                     wrapMode: Text.WordWrap
@@ -346,6 +347,7 @@ FocusScope {
                     DesktopText {
                         width: parent.width
                         text: "Past parties"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                     }

@@ -25,6 +25,16 @@ QtObject {
         return !!item;
     }
 
+    /**
+     * Closes `form`, which a button has opened on a page, with `close`. The focus in it goes back to that button, which
+     * `opener` returns, because closing can make it anew.
+     */
+    function closeForm(form, opener, close) {
+        const held = root.holds(form, form.Window.activeFocusItem);
+        close();
+        if (held) opener().forceActiveFocus();
+    }
+
     /** Return, Enter or Space presses it. */
     function activates(event) {
         return event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space;

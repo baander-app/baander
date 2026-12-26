@@ -172,6 +172,11 @@ FocusScope {
         onAdded: message => page.statusMessage = message
     }
 
+    DesktopCopyMenu {
+        id: copyMenu
+        text: page.playlistName
+    }
+
     DesktopDialog {
         id: deleteDialog
         objectName: "musicPlaylistDetailDeleteDialog"
@@ -212,6 +217,7 @@ FocusScope {
             title: page.playlistName
             subtitle: String(page.playlist.detailText || "")
             onBackRequested: page.goBack()
+            onMenuRequested: (x, y) => copyMenu.openAt(header, x, y)
 
             DesktopButton {
                 id: playButton

@@ -32,12 +32,19 @@ DesktopPopup {
     width: parent && parent.width > 0 ? Math.min(480, parent.width - 48) : 480
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: root.saving ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     background: Rectangle {
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
         border.width: 1
         radius: DesktopTheme.radius.xl
+    }
+
+    onLoadingChanged: Qt.callLater(root.enterList)
+
+    /** Close is the only control while the collections are read, so it has got the focus. */
+    function enterList() {
+        if (!root.loading && closeButton.activeFocus) root.focusFirst();
     }
 
     function openFor(id, title) {
@@ -62,9 +69,8 @@ DesktopPopup {
         });
     }
 
-    contentItem: FocusScope {
+    contentItem: Item {
         id: content
-        focus: true
         implicitHeight: contentColumn.implicitHeight
         width: root.availableWidth
 
@@ -89,6 +95,7 @@ DesktopPopup {
             DesktopText {
                 width: parent.width
                 text: "Add to collection"
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.popoverForeground
                 elide: Text.ElideRight
@@ -182,6 +189,8 @@ DesktopPopup {
                     width: parent.width
                     spacing: 4
                     visible: !root.loading && root.errorMessage.length === 0 && root.collections.length > 0
+
+                    ArrowGroup {}
 
                     Repeater {
                         id: collectionRepeaterItem

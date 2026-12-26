@@ -42,6 +42,8 @@ Column {
         objectName: "movieDetailsToggle"
         text: "Details"
         iconName: root.expanded ? "chevron-up" : "chevron-down"
+        Accessible.expandable: true
+        Accessible.expanded: root.expanded
         foregroundOverride: hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
         onClicked: root.expanded = !root.expanded
     }
@@ -97,6 +99,7 @@ Column {
 
         DesktopText {
             text: "Versions"
+            heading: true
             typeRole: DesktopTheme.text.body
             fontWeight: 500
             color: DesktopTheme.color.mutedForeground

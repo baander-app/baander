@@ -92,7 +92,6 @@ DesktopPopup {
         root.errorText = ""
         root.busy = false
         root.open()
-        Qt.callLater(() => nameField.focusInput())
     }
 
     function submit() {
@@ -145,6 +144,7 @@ DesktopPopup {
             DesktopText {
                 width: parent.width
                 text: root.created ? "Key for " + root.created.name : "Make a key for a music app"
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.popoverForeground
                 wrapMode: Text.WordWrap
@@ -195,7 +195,10 @@ DesktopPopup {
                 placeholderText: "e.g. Phone"
                 maximumLength: 255
                 enabled: !root.busy
-                onAccepted: passwordField.focusInput()
+                onAccepted: {
+                    if (passwordField.text.length > 0) root.submit()
+                    else passwordField.focusInput()
+                }
             }
 
             DesktopTextField {

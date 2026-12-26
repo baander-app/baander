@@ -730,8 +730,10 @@ TestCase {
         page.beginEditProfile(model.profiles[0]);
         page.editProfileName = "Studio headphones";
         page.editProfileIcon = "monitor";
-        page.saveProfileMetadata();
-        tryCompare(model, "profilesBusy", false);
+        keyClick(Qt.Key_Return);
+        tryCompare(page, "editingProfileId", "");
+        // The saved profile has a new row.
+        compare(findNamed(page, "equalizerProfileEdit-0").activeFocus, true);
         compare(putBodies.length, 2);
         compare(putBodies[1].body.name, "Studio headphones");
         compare(putBodies[1].body.icon, "monitor");

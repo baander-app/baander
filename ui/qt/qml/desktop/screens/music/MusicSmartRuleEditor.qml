@@ -20,6 +20,8 @@ Column {
     readonly property bool full: root.currentRules().length >= root.choices.most
 
     signal rulesEdited(var rules)
+    /** Return in the value of a rule, which `rulesEdited` has told by then. */
+    signal accepted()
 
     spacing: 8
 
@@ -131,11 +133,12 @@ Column {
 
         Repeater {
             id: rulesRepeater
-            model: root.rules
+            // Rows by their number keep their focus while their rule changes.
+            model: root.currentRules().length
 
             delegate: Column {
                 readonly property int ruleIndex: index
-                readonly property var rule: modelData || ({ field: "genre", operator: "equals", value: "" })
+                readonly property var rule: root.currentRules()[index] || ({ field: "genre", operator: "equals", value: "" })
                 readonly property bool needsValue: root.operatorNeedsValue(rule.operator)
                 width: parent ? parent.width : 0
                 spacing: 2
@@ -180,7 +183,10 @@ Column {
                         placeholderText: "Value..."
                         text: String(rule.value || "")
                         readOnly: root.disabled
-                        onAccepted: root.updateValue(ruleIndex, text)
+                        onAccepted: {
+                            root.updateValue(ruleIndex, text);
+                            root.accepted();
+                        }
 
                         Connections {
                             target: valueField.input

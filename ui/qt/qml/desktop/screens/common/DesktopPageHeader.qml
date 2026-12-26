@@ -105,7 +105,7 @@ Item {
                 id: titleText
                 objectName: "pageTitle"
                 width: parent.width
-                Accessible.role: Accessible.Heading
+                heading: true
                 text: root.title
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.foreground

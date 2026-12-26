@@ -50,6 +50,7 @@ Rectangle {
                 DesktopText {
                     width: parent.width
                     text: "Two-factor sign-in"
+                    heading: true
                     typeRole: DesktopTheme.text.body
                     fontWeight: 500
                     color: DesktopTheme.color.cardForeground

@@ -187,6 +187,7 @@ FocusScope {
                     DesktopText {
                         width: parent.width
                         text: root.featured && root.featured.title ? String(root.featured.title) : "Featured movie"
+                        heading: true
                         typeRole: DesktopTheme.text.title
                         color: DesktopTheme.color.foreground
                         fit: "wrap"
@@ -295,6 +296,7 @@ FocusScope {
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
                         text: "Recently Added"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight
@@ -347,6 +349,7 @@ FocusScope {
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
                         text: "Recently Watched"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight
@@ -435,6 +438,7 @@ FocusScope {
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
                         text: "Explore genres"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight
@@ -482,6 +486,7 @@ FocusScope {
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
                         text: "Franchises"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight
@@ -530,6 +535,7 @@ FocusScope {
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
                         text: "Your collections"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight

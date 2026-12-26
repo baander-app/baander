@@ -221,6 +221,17 @@ TestCase {
         compare(findChild(f.panel, "contextSelectionTrack-0").title, "Dancing Queen");
         wait(900);
         compare(f.api.sent(patchAlbum).length, 1);
+
+        // Escape closes the form and not the panel around it.
+        const edit = findChild(f.panel, "contextSelectionEdit");
+        edit.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryVerify(() => findChild(f.panel, "metadataEditor") !== null);
+        findChild(f.panel, "metadataField-title").input.focusInput();
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => findChild(f.panel, "metadataEditor") === null);
+        compare(edit.activeFocus, true);
+        compare(f.shell.contextPanelOpen, true);
     }
 
     function test_lists_and_track_rows_show_the_saved_item() {

@@ -133,6 +133,8 @@ TestCase {
     Component { id: pageComponent; DownloadsPage {} }
     Component { id: actionsComponent; DownloadActions {} }
 
+    ScreenReader { id: reader }
+
     property var toasts: null
     /** The server of the page or menu that a test opened last, and the client that asks it. */
     property var api: null
@@ -729,6 +731,69 @@ TestCase {
         compare(toasts.shown[0].kind, "success");
     }
 
+    /** Whether a reader hears that the button `name` is chosen; every such button says so either way. */
+    function heardAsChosen(parent, name) {
+        const states = reader.read(part(parent, name)).states;
+        verify(states.indexOf("checkable") >= 0, name + " says whether it is chosen: " + states);
+        return states.indexOf("checked") >= 0;
+    }
+
+    function test_a_reader_hears_the_chosen_codec_rate_and_preset() {
+        const dialog = openDialog({ ["GET " + presetsPath]: ok([preset("p-1", "Travel"), preset("p-2", "Small")]) }).dialog;
+        verify(heardAsChosen(dialog, "downloadCodec-h264"));
+        verify(!heardAsChosen(dialog, "downloadCodec-hevc"));
+        verify(!heardAsChosen(dialog, "downloadCodec-av1"));
+        verify(heardAsChosen(dialog, "downloadRateMode-quality"));
+        verify(!heardAsChosen(dialog, "downloadRateMode-bitrate"));
+        const travel = part(dialog, "preset-p-1");
+        const small = part(dialog, "preset-p-2");
+        verify(!heardAsChosen(travel, "presetUse"));
+        press(travel, "presetUse");
+        verify(heardAsChosen(travel, "presetUse"));
+        verify(!heardAsChosen(small, "presetUse"));
+        verify(heardAsChosen(dialog, "downloadCodec-hevc"));
+        verify(!heardAsChosen(dialog, "downloadCodec-h264"));
+        verify(heardAsChosen(dialog, "downloadRateMode-bitrate"));
+        // Each row names itself, because its buttons do not say what they choose.
+        const row = reader.read(part(dialog, "downloadCodec-h264").parent);
+        compare([row.role, row.name], ["Grouping", "Video codec"]);
+    }
+
+    function test_the_choices_of_a_row_are_one_tab_stop() {
+        const dialog = openDialog({ ["GET " + presetsPath]: ok([preset("p-1", "Travel")]) }).dialog;
+        const h264 = part(dialog, "downloadCodec-h264");
+        verify(waitForPolish(testCase.Window.window));
+        h264.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Right);
+        tryCompare(part(dialog, "downloadCodec-hevc"), "activeFocus", true);
+        keyClick(Qt.Key_Space);
+        tryCompare(dialog, "videoCodec", "hevc");
+        verify(part(dialog, "downloadCodec-hevc").activeFocus, "the answer leaves the focus where it is");
+        keyClick(Qt.Key_Tab);
+        tryCompare(part(dialog, "downloadKeepHdr"), "activeFocus", true);
+        const row = part(dialog, "preset-p-1");
+        part(row, "presetUse").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_End);
+        tryCompare(part(row, "presetDelete"), "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryCompare(part(dialog, "presetName").input, "activeFocus", true);
+    }
+
+    function test_a_dialog_opens_on_its_first_choice_and_return_in_a_field_starts() {
+        const dialog = openDialog().dialog;
+        tryCompare(part(dialog, "downloadOriginal"), "activeFocus", true);
+        press(dialog, "downloadRateMode-size");
+        part(dialog, "downloadSize").focusInput();
+        part(dialog, "downloadSize").text = "0";
+        keyClick(Qt.Key_Return);
+        wait(20);
+        compare(testCase.api.count("POST", "/api/downloads"), 0);
+        part(dialog, "downloadSize").text = "1.5";
+        tryVerify(() => dialog.canStart);
+        keyClick(Qt.Key_Return);
+        compare(asked("POST", "/api/downloads", 1).body.selection.rateMode, "size");
+    }
+
     function test_a_subtitle_is_in_the_file_or_in_the_picture() {
         const dialog = openDialog().dialog;
         compare(dialog.subtitleRepeater.count, 2);
@@ -949,11 +1014,18 @@ TestCase {
         compare(part(dialog, "presetName").text, "");
 
         const row = part(dialog, "preset-p-1");
-        press(row, "presetRename");
+        part(row, "presetRename").forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Escape);
+        compare(dialog.opened, true);
+        verify(!part(row, "presetRenameField").visible);
+        verify(part(row, "presetRename").activeFocus);
+        keyClick(Qt.Key_Return);
         compare(part(row, "presetRenameField").text, "Travel");
         part(row, "presetRenameField").text = "Trip";
-        press(row, "presetRenameSave");
+        keyClick(Qt.Key_Return);
         tryNames(names, ["Trip", "Small*"]);
+        verify(part(row, "presetRename").activeFocus);
         compare(mutations()[1].body, { name: "Trip" });
 
         press(row, "presetDefault");

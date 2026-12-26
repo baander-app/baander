@@ -110,6 +110,7 @@ FocusScope {
                 id: titleText
                 width: parent.width
                 text: root.endedByAdministrator ? "An administrator ended the party." : "The party has ended."
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.foreground
                 elide: Text.ElideRight
@@ -177,6 +178,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "What played"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -267,6 +269,7 @@ FocusScope {
                             text: root.playlistName
                             maximumLength: 255
                             onTextChanged: root.playlistName = text
+                            onAccepted: if (saveButton.enabled) root.savePlaylist(root.playlistName)
                         }
 
                         DesktopButton {

@@ -104,6 +104,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Connections"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -269,6 +270,7 @@ Column {
         parent: Overlay.overlay
         modal: true
         focus: true
+        closePolicy: root.revoking ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
         height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
@@ -293,6 +295,7 @@ Column {
                 DesktopText {
                     width: parent.width
                     text: "Revoke connection"
+                    heading: true
                     typeRole: DesktopTheme.text.title
                     color: DesktopTheme.color.popoverForeground
                 }

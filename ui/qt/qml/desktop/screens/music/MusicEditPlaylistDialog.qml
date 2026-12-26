@@ -47,7 +47,7 @@ DesktopPopup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.popover
@@ -116,6 +116,7 @@ DesktopPopup {
         DesktopText {
             width: parent.width
             text: "Edit playlist"
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.popoverForeground
         }
@@ -129,6 +130,7 @@ DesktopPopup {
             text: root.name
             readOnly: root.busy
             onTextChanged: root.name = text
+            onAccepted: root.save()
         }
 
         DesktopTextArea {

@@ -156,6 +156,8 @@ FocusScope {
                 objectName: "musicAlbumFactsToggle"
                 visible: facts.facts.length > 0
                 text: page.factsShown ? "Hide info" : "Info"
+                Accessible.expandable: true
+                Accessible.expanded: page.factsShown
                 iconName: "details"
                 size: "sm"
                 variant: "ghost"

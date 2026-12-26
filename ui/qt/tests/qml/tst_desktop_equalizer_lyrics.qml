@@ -179,7 +179,13 @@ TestCase {
         wait(0);
         compare(overlay.emptyState.visible, false);
         compare(overlay.lyricsScroll.visible, true);
-        compare(overlay.lyricsScroll.visible, true);
+
+        // More lines than fit are a Tab stop that the arrow keys scroll.
+        controller.lyricsModel.plainLyrics = Array(100).fill("Plain lyric line").join("\n");
+        tryCompare(overlay.lyricsScroll, "activeFocusOnTab", true);
+        overlay.lyricsScroll.forceActiveFocus();
+        keyClick(Qt.Key_Down);
+        verify(overlay.lyricsScroll.flickableItem.contentY > 0);
 
         overlay.closeButton.activate();
         compare(testCase.closeRequests, 1);

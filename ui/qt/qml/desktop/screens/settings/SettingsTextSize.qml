@@ -28,6 +28,7 @@ Rectangle {
             id: title
             width: parent.width
             text: "Text Size"
+            heading: true
             typeRole: DesktopTheme.text.body
             fontWeight: DesktopTheme.font.weightMedium
             color: DesktopTheme.color.cardForeground

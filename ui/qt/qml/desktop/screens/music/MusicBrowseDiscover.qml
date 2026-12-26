@@ -59,6 +59,7 @@ Item {
                     DesktopText {
                         width: parent.width
                         text: clusterRow.cluster.title
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight

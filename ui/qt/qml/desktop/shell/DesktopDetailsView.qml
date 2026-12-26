@@ -130,8 +130,18 @@ Item {
     }
 
     DesktopScrollArea {
+        id: trackArea
         anchors.fill: parent
         visible: root.kind.length === 0
+        readable: true
+        Accessible.role: Accessible.Grouping
+        Accessible.name: "Details of the playing track"
+
+        DesktopFocusRing {
+            parent: trackArea
+            control: trackArea
+            inset: true
+        }
 
         Column {
             x: 12
@@ -185,6 +195,7 @@ Item {
                 }
 
                 DesktopButton {
+                    id: editButton
                     objectName: "contextSelectionEdit"
                     visible: root.editable
                     text: root.editing ? "Done" : "Edit"
@@ -202,6 +213,8 @@ Item {
             anchors.fill: parent
             anchors.topMargin: selectionHeader.height
             active: root.editable && root.editing
+            // The core keeps the edits, as with "Done".
+            Keys.onEscapePressed: DesktopKeys.closeForm(editorLoader, () => editButton, () => root.editing = false)
             sourceComponent: MetadataEditor {
                 draft: root.draft
                 artworkSource: root.artworkSource
@@ -260,6 +273,7 @@ Item {
                         objectName: "contextSelectionTitle"
                         width: parent.width
                         text: root.title
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                         horizontalAlignment: Text.AlignHCenter

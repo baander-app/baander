@@ -144,6 +144,8 @@ FocusScope {
         focus: true
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        Accessible.role: Accessible.List
+        Accessible.name: "Songs"
         model: DesktopRowModel { items: songsRead.rows }
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 

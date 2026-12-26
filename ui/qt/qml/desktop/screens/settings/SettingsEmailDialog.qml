@@ -30,7 +30,7 @@ DesktopPopup {
     parent: Overlay.overlay
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
     padding: 20
     width: Math.min(456, parent && parent.width > 0 ? parent.width - 48 : 456)
     height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
@@ -49,7 +49,6 @@ DesktopPopup {
         root.busy = false
         emailField.text = root.auth && root.auth.email ? String(root.auth.email) : ""
         root.open()
-        Qt.callLater(function() { emailField.focusInput() })
     }
 
     function closeDialog() { root.close() }
@@ -97,6 +96,7 @@ DesktopPopup {
             DesktopText {
                 width: parent.width
                 text: "Change email"
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.popoverForeground
             }
@@ -118,6 +118,7 @@ DesktopPopup {
                 placeholderText: "you@baander.app"
                 inputMethodHints: Qt.ImhEmailCharactersOnly
                 enabled: !root.busy && root.hasPassword
+                onAccepted: root.submit()
             }
 
             DesktopTextField {

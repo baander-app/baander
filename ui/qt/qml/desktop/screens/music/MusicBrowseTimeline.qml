@@ -76,7 +76,8 @@ Item {
                         objectName: "musicTimelineDecade-" + decadeRow.decade.label
                         text: decadeRow.decade.label
                         iconName: decadeRow.open ? "chevron-down" : "chevron-right"
-                        Accessible.description: decadeRow.open ? "Expanded" : "Collapsed"
+                        Accessible.expandable: true
+                        Accessible.expanded: decadeRow.open
                         onClicked: root.toggle(decadeRow.decade.label)
                     }
 
@@ -94,6 +95,7 @@ Item {
 
                             DesktopText {
                                 text: yearRow.year.label
+                                heading: true
                                 typeRole: DesktopTheme.text.label
                                 color: DesktopTheme.color.mutedForeground
                             }

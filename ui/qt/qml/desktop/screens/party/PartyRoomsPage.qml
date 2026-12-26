@@ -70,11 +70,17 @@ FocusScope {
         root.renamingRoomId = String(room.publicId || "");
         root.renameText = String(room.name || "");
         root.actionError = "";
+        root.renamedCard().renameInput.focusInput();
     }
 
+    function renamedCard() { return roomsRepeater.itemAt(root.rooms.findIndex(room => room.publicId === root.renamingRoomId)); }
+
     function cancelRename() {
-        root.renamingRoomId = "";
-        root.renameText = "";
+        const card = root.renamedCard();
+        DesktopKeys.closeForm(card.renameForm, () => card.renameButton, () => {
+            root.renamingRoomId = "";
+            root.renameText = "";
+        });
     }
 
     function submitRename() {
@@ -178,7 +184,7 @@ FocusScope {
                         maximumLength: 100
                         text: root.newRoomName
                         onTextChanged: root.newRoomName = text
-                        onAccepted: root.createRoom(root.newRoomName)
+                        onAccepted: if (createRoomButton.enabled) root.createRoom(root.newRoomName)
                     }
 
                     DesktopButton {
@@ -288,16 +294,19 @@ FocusScope {
 
                 Repeater {
                     id: roomsRepeater
-                    model: root.rooms
+                    model: DesktopRowModel { items: root.rooms }
 
                     delegate: Rectangle {
                         id: roomCard
-                        readonly property var roomData: modelData
+                        readonly property var roomData: JSON.parse(model.json)
                         readonly property string roomId: roomData && roomData.publicId ? String(roomData.publicId) : ""
                         readonly property bool renaming: root.renamingRoomId === roomId
                         readonly property bool busy: root.pendingRoomId === roomId
                         readonly property alias roomMembers: membersRead.rows
                         readonly property alias linkField: linkField
+                        readonly property alias renameForm: renameForm
+                        readonly property alias renameInput: renameInput
+                        readonly property alias renameButton: renameButton
                         width: parent.width
                         height: roomColumn.implicitHeight + 24
                         radius: DesktopTheme.radius.lg
@@ -363,6 +372,7 @@ FocusScope {
                                     }
 
                                     DesktopButton {
+                                        id: renameButton
                                         text: "Rename"
                                         Accessible.name: "Rename " + String(roomData.name || "room")
                                         size: "sm"
@@ -383,9 +393,11 @@ FocusScope {
                             }
 
                             RowLayout {
+                                id: renameForm
                                 width: parent.width
                                 spacing: 8
                                 visible: renaming
+                                Keys.onEscapePressed: if (!busy) root.cancelRename()
 
                                 DesktopTextField {
                                     id: renameInput
@@ -396,9 +408,11 @@ FocusScope {
                                     maximumLength: 100
                                     text: root.renameText
                                     onTextChanged: root.renameText = text
+                                    onAccepted: if (saveNameButton.enabled) root.submitRename()
                                 }
 
                                 DesktopButton {
+                                    id: saveNameButton
                                     Layout.alignment: Qt.AlignVCenter
                                     text: busy ? "Saving…" : "Save"
                                     size: "sm"
@@ -433,6 +447,7 @@ FocusScope {
                                 DesktopText {
                                     width: parent.width
                                     text: "REMEMBERED PEOPLE"
+                                    heading: true
                                     typeRole: DesktopTheme.text.label
                                     color: DesktopTheme.color.mutedForeground
                                 }

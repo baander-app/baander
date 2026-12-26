@@ -31,7 +31,7 @@ DesktopPopup {
     parent: Overlay.overlay
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
     padding: 20
     width: Math.min(456, parent && parent.width > 0 ? parent.width - 48 : 456)
     height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
@@ -49,7 +49,6 @@ DesktopPopup {
         root.errorText = ""
         root.busy = false
         root.open()
-        Qt.callLater(function() { newPasswordField.focusInput() })
     }
 
     function closeDialog() { root.close() }
@@ -102,6 +101,7 @@ DesktopPopup {
             DesktopText {
                 width: parent.width
                 text: "Change password"
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.popoverForeground
             }
@@ -123,6 +123,7 @@ DesktopPopup {
                 echoMode: TextInput.Password
                 maximumLength: 255
                 enabled: !root.busy
+                onAccepted: root.submit()
             }
 
             DesktopTextField {
@@ -133,6 +134,7 @@ DesktopPopup {
                 echoMode: TextInput.Password
                 maximumLength: 255
                 enabled: !root.busy
+                onAccepted: root.submit()
             }
 
             DesktopTextField {

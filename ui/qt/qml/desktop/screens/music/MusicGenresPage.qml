@@ -186,7 +186,7 @@ FocusScope {
         width: parent && parent.width > 0 ? Math.min(440, parent.width - 48) : 440
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
-        closePolicy: Popup.CloseOnEscape
+        closePolicy: page.createBusy ? Popup.NoAutoClose : Popup.CloseOnEscape
         background: Rectangle {
             color: DesktopTheme.color.popover
             border.color: DesktopTheme.color.border
@@ -194,12 +194,15 @@ FocusScope {
             radius: DesktopTheme.radius.xl
         }
 
+        function accept() { if (createGenreButton.enabled) page.createGenre(); }
+
         contentItem: Column {
             width: 400
             spacing: 10
 
             DesktopText {
                 text: "Create Genre"
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.popoverForeground
             }
@@ -221,6 +224,7 @@ FocusScope {
                         page.autoUpdatingSlug = false;
                     }
                 }
+                onAccepted: createDialog.accept()
             }
 
             DesktopTextField {
@@ -235,6 +239,7 @@ FocusScope {
                     page.newSlug = text;
                     if (!page.autoUpdatingSlug) page.slugEditedByUser = true;
                 }
+                onAccepted: createDialog.accept()
             }
 
             DesktopTextField {
@@ -246,6 +251,7 @@ FocusScope {
                 text: page.newMbid
                 readOnly: page.createBusy
                 onTextChanged: page.newMbid = text
+                onAccepted: createDialog.accept()
             }
 
             DesktopErrorText {
@@ -265,6 +271,7 @@ FocusScope {
                 }
 
                 DesktopButton {
+                    id: createGenreButton
                     text: page.createBusy ? "Creating..." : "Create"
                     variant: "primary"
                     enabled: !page.createBusy && page.newName.trim().length > 0 && page.newSlug.trim().length > 0

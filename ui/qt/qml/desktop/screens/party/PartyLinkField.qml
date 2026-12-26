@@ -30,9 +30,7 @@ Item {
     }
 
     function copy() {
-        clipboard.text = root.address;
-        clipboard.selectAll();
-        clipboard.copy();
+        DesktopClipboard.put(root.address);
         copiedTimer.restart();
     }
 
@@ -44,13 +42,6 @@ Item {
     ClientActions {
         id: actions
         client: root.client
-    }
-
-    // The clipboard is reached through a text item.
-    TextEdit {
-        id: clipboard
-        visible: false
-        textFormat: TextEdit.PlainText
     }
 
     Timer {

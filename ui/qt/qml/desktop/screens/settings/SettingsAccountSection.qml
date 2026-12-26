@@ -220,6 +220,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Profile"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -428,6 +429,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Language"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground

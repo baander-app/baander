@@ -52,12 +52,12 @@ Column {
         });
     }
 
-    /** `failed` takes the message of a refused change. */
-    function update(preset, change, failed) {
+    /** `failed` takes the message of a refused change, and `done` is called after one that went well. */
+    function update(preset, change, failed, done) {
         if (root.busy) return;
         root.actionError = "";
         actions.call("downloads.changePreset", Object.assign({ deviceId: root.otherDeviceId, presetId: preset.id }, change), function(answer) {
-            if (answer.ok) root.editingId = "";
+            if (answer.ok) done();
             else failed(answer.error);
         });
     }
@@ -91,6 +91,7 @@ Column {
     DesktopText {
         width: parent.width
         text: root.otherDeviceId.length > 0 ? "Presets of that device" : "Presets of this computer"
+        heading: true
         typeRole: DesktopTheme.text.label
         color: DesktopTheme.color.mutedForeground
     }
@@ -129,10 +130,15 @@ Column {
             width: root.width
             spacing: 6
 
+            Keys.enabled: row.editing
+            Keys.onEscapePressed: if (!root.busy) row.closeRename()
+
             function saveName() {
                 const name = renameField.text.trim();
-                if (name.length > 0) root.update(row.preset, { name: name }, message => renameField.errorText = message);
+                if (name.length > 0) root.update(row.preset, { name: name }, message => renameField.errorText = message, row.closeRename);
             }
+
+            function closeRename() { DesktopKeys.closeForm(row, () => renameButton, () => root.editingId = ""); }
 
             onEditingChanged: if (editing) {
                 renameField.text = preset.name;
@@ -145,15 +151,20 @@ Column {
                 visible: !row.editing
                 spacing: 4
 
+                ArrowGroup {}
+
                 DesktopButton {
                     objectName: "presetUse"
                     text: row.preset.name + (row.preset.isDefault ? " · default" : "")
                     size: "sm"
-                    variant: root.activeId === row.preset.id ? "primary" : "secondary"
+                    twoState: true
+                    checked: root.activeId === row.preset.id
+                    variant: checked ? "primary" : "secondary"
                     onClicked: root.applied(row.preset)
                 }
 
                 DesktopButton {
+                    id: renameButton
                     objectName: "presetRename"
                     text: "Rename"
                     size: "sm"
@@ -170,7 +181,7 @@ Column {
                     variant: "ghost"
                     enabled: !root.busy
                     Accessible.name: text + ": " + row.preset.name
-                    onClicked: root.update(row.preset, { isDefault: !row.preset.isDefault }, message => root.actionError = message)
+                    onClicked: root.update(row.preset, { isDefault: !row.preset.isDefault }, message => root.actionError = message, () => {})
                 }
 
                 DesktopButton {
@@ -211,7 +222,7 @@ Column {
                     text: "Cancel"
                     size: "sm"
                     variant: "ghost"
-                    onClicked: root.editingId = ""
+                    onClicked: row.closeRename()
                 }
             }
         }

@@ -97,6 +97,7 @@ Rectangle {
                 DesktopText {
                     width: parent.width
                     text: "App keys"
+                    heading: true
                     typeRole: DesktopTheme.text.body
                     fontWeight: 500
                     color: DesktopTheme.color.cardForeground

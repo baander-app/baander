@@ -33,6 +33,7 @@ Column {
         DesktopText {
             Layout.fillWidth: true
             text: root.title
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.foreground
         }

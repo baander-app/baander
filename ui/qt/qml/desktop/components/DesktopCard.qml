@@ -24,6 +24,7 @@ Rectangle {
             width: parent.width
             visible: root.title.length > 0
             text: root.title
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.cardForeground
             elide: Text.ElideRight

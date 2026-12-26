@@ -228,6 +228,7 @@ FocusScope {
 
                 DesktopText {
                     text: "Your collections"
+                    heading: true
                     typeRole: DesktopTheme.text.subtitle
                     color: DesktopTheme.color.foreground
                 }
@@ -345,6 +346,7 @@ FocusScope {
             DesktopText {
                 id: franchisesHeadingItem
                 text: "Franchises"
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.foreground
             }

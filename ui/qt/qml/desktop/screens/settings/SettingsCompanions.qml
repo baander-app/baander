@@ -40,13 +40,19 @@ Rectangle {
         root.actionError = ""
         actions.call("devices.createPairingCode", {}, reply => {
             root.busy = false
-            if (reply.ok) root.pairingCode = reply.value.code
-            else root.actionError = reply.error
+            if (!reply.ok) {
+                root.actionError = reply.error
+                return
+            }
+            // The button goes, and "Done" takes its place.
+            const held = createCodeButton.activeFocus
+            root.pairingCode = reply.value.code
+            if (held) closeCodeButton.forceActiveFocus()
         })
     }
 
     function closeCode() {
-        root.pairingCode = ""
+        DesktopKeys.closeForm(codePart, () => createCodeButton, () => root.pairingCode = "")
         list.refresh()
     }
 
@@ -99,6 +105,7 @@ Rectangle {
         DesktopText {
             width: parent.width
             text: "Playback companions"
+            heading: true
             typeRole: DesktopTheme.text.body
             fontWeight: 500
             color: DesktopTheme.color.cardForeground
@@ -114,8 +121,10 @@ Rectangle {
         }
 
         Column {
+            id: codePart
             width: parent.width
             visible: root.pairingCode.length > 0
+            Keys.onEscapePressed: root.closeCode()
             spacing: 4
 
             DesktopText {

@@ -966,7 +966,7 @@ TestCase {
             "POST /api/party/sessions/party-active/queue": ok(envelope({}))
         });
         compare(host.menu.menu.opened, true);
-        compare(menuIds(host.menu), ["play", "startOver", "open", "partyAdd", "unwatched"]);
+        compare(menuIds(host.menu), ["play", "startOver", "open", "partyAdd", "unwatched", "copyTitle"]);
         compare(host.menu.entries[0].label, "Resume");
         compare(host.client.server.requestsFor("GET", "/api/user/movies/loved/state").length, 0);
 
@@ -1001,7 +1001,7 @@ TestCase {
         });
         // A viewing item does not say whether its title is watched, so both marks are offered.
         compare(menuIds(host.menu),
-                ["play", "startOver", "open", "partyAdd", "watched", "unwatched", "favorite", "addToCollection"]);
+                ["play", "startOver", "open", "partyAdd", "watched", "unwatched", "favorite", "addToCollection", "copyTitle"]);
         compare(host.menu.entries[0].label, "Resume");
         host.menu.trigger("play");
         compare(host.controller.played[0].titleId, "movie1");
@@ -1014,7 +1014,7 @@ TestCase {
         ];
         host.menu.showOpenDetails = false;
         compare(menuIds(host.menu), ["play", "startOver", "partyAdd", "watched", "unwatched", "report", "lists",
-                                     "favorite", "addToCollection"]);
+                                     "favorite", "addToCollection", "copyTitle"]);
         const chosen = [];
         host.menu.extraTriggered.connect(function(id) { chosen.push(id); });
         host.menu.trigger("report");

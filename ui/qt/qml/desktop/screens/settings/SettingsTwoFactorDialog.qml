@@ -59,7 +59,6 @@ DesktopPopup {
         root.errorText = ""
         root.busy = false
         root.open()
-        Qt.callLater(() => passwordField.focusInput())
     }
 
     function submit() {
@@ -124,6 +123,7 @@ DesktopPopup {
                 width: parent.width
                 text: root.scanning ? "Add Bånder to your authenticator app"
                     : root.turnsOff ? "Turn off two-factor sign-in" : "Set up two-factor sign-in"
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.popoverForeground
                 wrapMode: Text.WordWrap

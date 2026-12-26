@@ -87,6 +87,12 @@ DesktopPopup {
     }
 
     onClosed: root.choicesSerial += 1
+    onChoicesStateChanged: Qt.callLater(root.enterChoices)
+
+    /** Cancel is the only control while the choices are read, so it has got the focus. */
+    function enterChoices() {
+        if (root.choicesState !== "loading" && cancelButton.activeFocus) root.focusFirst();
+    }
 
     /**
      * Opens for `target`, which holds `videoId`, `title`, `titleKind` and `titleId`. `problem` says why the
@@ -118,19 +124,23 @@ DesktopPopup {
             }
             const kept = root.choices ? { form: root.form } : {};
             root.choices = answer.value;
-            root.describe(kept);
-            root.choicesState = "ready";
+            // The controls get their choices before they appear.
+            root.describe(kept, () => {
+                if (serial === root.choicesSerial) root.choicesState = "ready";
+            });
         });
     }
 
-    /** `parameters` of `downloads.form` beside the choices. */
-    function describe(parameters) {
+    /** `parameters` of `downloads.form` beside the choices. `done` is called after the answer. */
+    function describe(parameters, done) {
         actions.call("downloads.form", Object.assign({ choices: root.choices }, parameters), function(answer) {
-            if (!answer.ok) return;
-            root.described = answer.value;
-            for (const name of ["resolutions", "codecs", "rateModes", "audioTracks", "subtitleTracks", "burnInTracks"]) {
-                if (JSON.stringify(root[name]) !== JSON.stringify(answer.value[name])) root[name] = answer.value[name];
+            if (answer.ok) {
+                root.described = answer.value;
+                for (const name of ["resolutions", "codecs", "rateModes", "audioTracks", "subtitleTracks", "burnInTracks"]) {
+                    if (JSON.stringify(root[name]) !== JSON.stringify(answer.value[name])) root[name] = answer.value[name];
+                }
             }
+            if (done) done();
         });
     }
 
@@ -192,6 +202,7 @@ DesktopPopup {
         DesktopText {
             width: parent.width
             text: group.label
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.label
             color: DesktopTheme.color.mutedForeground
         }
@@ -199,6 +210,10 @@ DesktopPopup {
         Flow {
             width: parent.width
             spacing: 6
+            Accessible.role: Accessible.Grouping
+            Accessible.name: group.label
+
+            ArrowGroup {}
 
             Repeater {
                 model: group.options
@@ -206,7 +221,9 @@ DesktopPopup {
                     objectName: group.objectPrefix + modelData.value
                     text: modelData.label
                     size: "sm"
-                    variant: group.value === modelData.value && enabled ? "primary" : "outline"
+                    twoState: true
+                    checked: group.value === modelData.value && enabled
+                    variant: checked ? "primary" : "outline"
                     enabled: modelData.available
                     onClicked: group.chosen(modelData.value)
                 }
@@ -263,9 +280,7 @@ DesktopPopup {
         color: DesktopTheme.color.border
     }
 
-    contentItem: FocusScope {
-        focus: true
-
+    contentItem: Item {
         ClientRead {
             id: estimate
             client: root.client
@@ -285,6 +300,7 @@ DesktopPopup {
 
             DesktopText {
                 objectName: "downloadDialogTitle"
+                heading: true
                 width: parent.width - 40
                 text: "Download " + (root.title.title || "video " + root.videoId)
                 typeRole: DesktopTheme.text.title
@@ -469,6 +485,7 @@ DesktopPopup {
                             inputMethodHints: Qt.ImhFormattedNumbersOnly
                             text: root.form.bitrateText
                             onTextChanged: if (root.choices && text !== root.form.bitrateText) root.change({ bitrateText: text })
+                            onAccepted: root.start()
                         }
 
                         DesktopTextField {
@@ -479,6 +496,7 @@ DesktopPopup {
                             inputMethodHints: Qt.ImhFormattedNumbersOnly
                             text: root.form.sizeText
                             onTextChanged: if (root.choices && text !== root.form.sizeText) root.change({ sizeText: text })
+                            onAccepted: root.start()
                         }
 
                         Divider {}
@@ -490,6 +508,7 @@ DesktopPopup {
                             DesktopText {
                                 width: parent.width
                                 text: "Audio"
+                                heading: true
                                 typeRole: DesktopTheme.text.label
                                 color: DesktopTheme.color.mutedForeground
                             }
@@ -523,6 +542,7 @@ DesktopPopup {
                             DesktopText {
                                 width: parent.width
                                 text: "Subtitles in the file"
+                                heading: true
                                 typeRole: DesktopTheme.text.label
                                 color: DesktopTheme.color.mutedForeground
                             }
@@ -644,6 +664,7 @@ DesktopPopup {
                 spacing: 8
 
                 DesktopButton {
+                    id: cancelButton
                     objectName: "downloadCancel"
                     text: "Cancel"
                     variant: "ghost"

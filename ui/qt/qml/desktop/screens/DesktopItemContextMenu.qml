@@ -63,6 +63,7 @@ Item {
     function pushDetails(entries) {
         entries.push({ id: "info", label: "Get Info", shortcut: "I" });
         if (root.auth && root.auth.isAdmin === true) entries.push({ id: "edit", label: "Edit Metadata" });
+        entries.push({ id: "copyTitle", label: "Copy Title" });
     }
 
     function playlistSubmenu() {
@@ -265,6 +266,7 @@ Item {
         else if (id === "favorite") root.toggleFavorite();
         else if (id === "lyrics") lyricsDialog.openFor(root.contextItem);
         else if (id === "info") DesktopSelection.select(root.kind, root.itemId);
+        else if (id === "copyTitle") DesktopClipboard.copy(root.itemName);
         else if (id === "edit") DesktopSelection.edit(root.kind, root.itemId);
         else if (id === "duplicates") {
             if (root.router) root.router.navigate("/admin/library?tab=duplicates&album=" + encodeURIComponent(root.itemId));

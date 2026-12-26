@@ -1,4 +1,5 @@
 set_source_files_properties(LucideIcons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(DesktopClipboard.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopKeys.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopRadio.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopSelection.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -33,7 +34,9 @@ qt_add_qml_module(desktop_components
         DesktopButton.qml
         DesktopCard.qml
         DesktopCheckBox.qml
+        DesktopClipboard.qml
         DesktopComboBox.qml
+        DesktopCopyMenu.qml
         DesktopDialog.qml
         DesktopEmptyState.qml
         DesktopErrorState.qml

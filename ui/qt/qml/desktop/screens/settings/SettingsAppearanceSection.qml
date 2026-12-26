@@ -97,6 +97,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Theme"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -216,6 +217,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Accent Color"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground

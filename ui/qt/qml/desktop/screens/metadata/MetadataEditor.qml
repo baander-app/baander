@@ -144,7 +144,7 @@ Item {
                 visible: root.kind !== "song"
                 spacing: 8
 
-                SectionLabel { text: root.kind === "album" ? "Cover Art" : "Photo" }
+                SectionLabel { text: root.kind === "album" ? "Cover Art" : "Photo"; heading: true }
 
                 DesktopArtwork {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -202,7 +202,7 @@ Item {
                     spacing: 10
 
                     Rectangle { width: parent.width; height: 1; color: DesktopTheme.color.border }
-                    SectionLabel { text: modelData.label }
+                    SectionLabel { text: modelData.label; heading: true }
 
                     Repeater {
                         model: section.editable
@@ -236,7 +236,7 @@ Item {
                 spacing: 10
 
                 Rectangle { width: parent.width; height: 1; color: DesktopTheme.color.border }
-                SectionLabel { text: "Protected Fields" }
+                SectionLabel { text: "Protected Fields"; heading: true }
 
                 DesktopText {
                     width: parent.width

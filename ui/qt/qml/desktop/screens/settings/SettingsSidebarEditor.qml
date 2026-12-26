@@ -273,6 +273,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Customize Sidebar"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -388,6 +389,8 @@ Column {
                                     Layout.alignment: Qt.AlignVCenter
                                     text: root.sectionLabelFor(section.id)
                                     iconName: sectionCollapsed ? "chevron-right" : "chevron-down"
+                                    Accessible.expandable: true
+                                    Accessible.expanded: !sectionCollapsed
                                     variant: "ghost"
                                     size: "sm"
                                     alignment: Text.AlignLeft
@@ -537,6 +540,7 @@ Column {
                         width: parent.width
                         text: "Add item to " + (root.sectionLabelFor(root.addTargetSectionId).length > 0
                             ? root.sectionLabelFor(root.addTargetSectionId) : "sidebar")
+                        heading: true
                         typeRole: DesktopTheme.text.bodySm
                         fontWeight: 500
                         color: DesktopTheme.color.foreground
@@ -559,6 +563,7 @@ Column {
                         width: Math.min(280, parent.width)
                         placeholderText: "Item label"
                         enabled: root.canEdit
+                        onAccepted: root.addItemFromForm()
                     }
 
                     Connections {

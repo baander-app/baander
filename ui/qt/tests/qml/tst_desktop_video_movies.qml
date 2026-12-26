@@ -1473,8 +1473,14 @@ TestCase {
         detail.rename();
         settle(api);
         compare(requestsFor(api, "PATCH", "/api/movies/collections/col-1")[0].body.name, "Renamed Picks");
-        detail.requestDelete();
+        const deleteButton = findChild(detail, "collectionDeleteButton");
+        deleteButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
         verify(detail.confirmDeleteRow.visible);
+        keyClick(Qt.Key_Escape);
+        verify(!detail.confirmDeleteRow.visible);
+        compare(deleteButton.activeFocus, true);
+        detail.requestDelete();
         detail.confirmDeleteCollection();
         settle(api);
         compare(requestsFor(api, "DELETE", "/api/movies/collections/col-1").length, 1);

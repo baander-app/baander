@@ -294,6 +294,7 @@ DesktopDialog {
                 DesktopText {
                     width: parent.width
                     text: "Artwork"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.foreground
                 }

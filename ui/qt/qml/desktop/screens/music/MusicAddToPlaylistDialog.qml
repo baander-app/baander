@@ -46,7 +46,7 @@ DesktopPopup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.popover
@@ -106,6 +106,7 @@ DesktopPopup {
         DesktopText {
             width: parent.width
             text: "Add to Playlist"
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.popoverForeground
         }
@@ -183,6 +184,8 @@ DesktopPopup {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+                ArrowGroup {}
+
                 delegate: FocusScope {
                     readonly property string playlistId: String(modelData.publicId || "")
                     readonly property string playlistName: String(modelData.name || "")
@@ -254,7 +257,7 @@ DesktopPopup {
                 placeholderText: "New playlist name"
                 text: root.newName
                 onTextChanged: root.newName = text
-                onAccepted: root.createAndAdd()
+                onAccepted: if (createButton.enabled) root.createAndAdd()
             }
 
             DesktopButton {

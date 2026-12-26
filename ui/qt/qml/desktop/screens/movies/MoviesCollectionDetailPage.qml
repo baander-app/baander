@@ -92,10 +92,11 @@ FocusScope {
 
     function requestDelete() {
         root.confirmDelete = true;
+        cancelDeleteButtonItem.forceActiveFocus();
     }
 
     function cancelDelete() {
-        root.confirmDelete = false;
+        DesktopKeys.closeForm(confirmDeleteRowItem, () => deleteButtonItem, () => root.confirmDelete = false);
     }
 
     function confirmDeleteCollection() {
@@ -196,7 +197,7 @@ FocusScope {
                         width: Math.min(320, parent.width)
                         placeholderText: "Collection name"
                         maximumLength: 255
-                        onAccepted: root.rename()
+                        onAccepted: if (renameButtonItem.enabled) root.rename()
                     }
 
                     DesktopButton {
@@ -226,6 +227,7 @@ FocusScope {
                     width: parent.width
                     spacing: 8
                     visible: root.confirmDelete
+                    Keys.onEscapePressed: root.cancelDelete()
 
                     DesktopText {
                         width: parent.width

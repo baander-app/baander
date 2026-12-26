@@ -99,6 +99,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Audio"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -123,6 +124,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Video"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -179,6 +181,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Party"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -204,6 +207,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Appearance"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -230,6 +234,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Account"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -251,6 +256,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Security"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -272,6 +278,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Devices"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -299,6 +306,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Music apps"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -320,6 +328,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Connections"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -340,6 +349,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Sidebar"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -361,6 +371,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Desktop app"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -380,6 +391,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "Downloads"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -421,6 +433,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: "About"
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                 }

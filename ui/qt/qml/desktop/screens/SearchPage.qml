@@ -276,6 +276,7 @@ FocusScope {
                         DesktopText {
                             Layout.fillWidth: true
                             text: "Movies"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
@@ -326,6 +327,7 @@ FocusScope {
                         DesktopText {
                             Layout.fillWidth: true
                             text: "People"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
@@ -372,6 +374,7 @@ FocusScope {
                         DesktopText {
                             Layout.fillWidth: true
                             text: "Franchises"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
@@ -420,6 +423,7 @@ FocusScope {
                         DesktopText {
                             Layout.fillWidth: true
                             text: "Your collections"
+                            heading: true
                             typeRole: DesktopTheme.text.subtitle
                             color: DesktopTheme.color.foreground
                         }
@@ -479,6 +483,7 @@ FocusScope {
 
                     DesktopText {
                         text: "Artists"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                     }
@@ -519,6 +524,7 @@ FocusScope {
 
                     DesktopText {
                         text: "Albums"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                     }
@@ -560,6 +566,7 @@ FocusScope {
 
                     DesktopText {
                         text: "Songs"
+                        heading: true
                         typeRole: DesktopTheme.text.subtitle
                         color: DesktopTheme.color.foreground
                     }

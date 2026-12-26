@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Series poster card for the TV home/browse grid. */
+/** Series poster card for the TV home/browse grid. A right click or the Menu key copies its title. */
 FocusScope {
     id: root
     property var series: ({})
@@ -40,18 +40,26 @@ FocusScope {
 
     MouseArea {
         anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: {
+        onPressed: mouse => {
             root.forceActiveFocus();
-            root.openDetail();
+            if (mouse.button === Qt.RightButton) copyMenu.openAt(root, mouse.x, mouse.y);
         }
+        onClicked: mouse => { if (mouse.button === Qt.LeftButton) root.openDetail(); }
     }
 
     Keys.onPressed: event => {
-        if (!DesktopKeys.activates(event)) return;
-        root.openDetail();
+        if (DesktopKeys.activates(event)) root.openDetail();
+        else if (DesktopKeys.opensMenu(event)) copyMenu.openAt(root, root.width / 2, root.width / 2);
+        else return;
         event.accepted = true;
+    }
+
+    DesktopCopyMenu {
+        id: copyMenu
+        text: root.seriesName
     }
 
     Rectangle {

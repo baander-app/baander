@@ -56,6 +56,7 @@ Item {
 
                     DesktopText {
                         text: groupRow.group.label
+                        heading: true
                         typeRole: DesktopTheme.text.label
                         color: DesktopTheme.color.mutedForeground
                     }

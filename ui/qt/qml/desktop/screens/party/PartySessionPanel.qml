@@ -321,6 +321,7 @@ FocusScope {
                         id: titleText
                         width: parent.width
                         text: root.party !== null ? root.party.kindLabel : "Party"
+                        heading: true
                         typeRole: DesktopTheme.text.title
                         color: DesktopTheme.color.foreground
                         elide: Text.ElideRight

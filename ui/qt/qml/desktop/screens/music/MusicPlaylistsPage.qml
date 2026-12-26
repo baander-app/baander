@@ -66,13 +66,19 @@ FocusScope {
     }
 
     function closeCreateForm() {
-        page.showCreate = false;
-        page.createError = "";
-        page.newName = "";
-        page.newDescription = "";
-        page.isSmart = false;
-        page.smartRules = [];
-        smartCheck.checked = false;
+        DesktopKeys.closeForm(createPanel, () => createButton, () => {
+            page.showCreate = false;
+            page.createError = "";
+            page.newName = "";
+            page.newDescription = "";
+            page.isSmart = false;
+            page.smartRules = [];
+            smartCheck.checked = false;
+        });
+    }
+
+    function submitCreateForm() {
+        if (createSubmitButton.enabled) page.createPlaylist();
     }
 
     function createPlaylist() {
@@ -146,6 +152,8 @@ FocusScope {
                 objectName: "musicPlaylistsCreate"
                 text: page.showCreate ? "Cancel" : "New playlist"
                 iconName: page.showCreate ? "close" : "plus"
+                Accessible.expandable: true
+                Accessible.expanded: page.showCreate
                 size: "sm"
                 variant: "primary"
                 onClicked: {
@@ -183,6 +191,7 @@ FocusScope {
             border.color: DesktopTheme.color.border
             border.width: 1
             radius: DesktopTheme.radius.lg
+            Keys.onEscapePressed: if (cancelCreateButton.enabled) page.closeCreateForm()
 
             Column {
                 id: createColumn
@@ -193,6 +202,7 @@ FocusScope {
 
                 DesktopText {
                     text: "New playlist"
+                    heading: true
                     typeRole: DesktopTheme.text.subtitle
                     color: DesktopTheme.color.cardForeground
                 }
@@ -207,6 +217,7 @@ FocusScope {
                     text: page.newName
                     readOnly: creating.busy
                     onTextChanged: page.newName = text
+                    onAccepted: page.submitCreateForm()
                 }
 
                 DesktopTextField {
@@ -218,6 +229,7 @@ FocusScope {
                     text: page.newDescription
                     readOnly: creating.busy
                     onTextChanged: page.newDescription = text
+                    onAccepted: page.submitCreateForm()
                 }
 
                 DesktopCheckBox {
@@ -239,6 +251,7 @@ FocusScope {
                     client: page.client
                     disabled: creating.busy
                     onRulesEdited: function(rules) { page.smartRules = rules; }
+                    onAccepted: page.submitCreateForm()
                 }
 
                 DesktopErrorText {
@@ -336,12 +349,14 @@ FocusScope {
                                 MouseArea {
                                     id: rowMouse
                                     anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
+                                    onPressed: mouse => {
                                         parent.forceActiveFocus();
-                                        page.openPlaylist(playlist);
+                                        if (mouse.button === Qt.RightButton) copyMenu.openAt(parent, mouse.x, mouse.y);
                                     }
+                                    onClicked: mouse => { if (mouse.button === Qt.LeftButton) page.openPlaylist(playlist); }
                                 }
 
                                 Column {
@@ -391,9 +406,15 @@ FocusScope {
                             }
 
                             Keys.onPressed: event => {
-                                if (!DesktopKeys.activates(event)) return;
-                                page.openPlaylist(playlist);
+                                if (DesktopKeys.activates(event)) page.openPlaylist(playlist);
+                                else if (DesktopKeys.opensMenu(event)) copyMenu.openAt(rowMouse.parent, rowMouse.width / 2, rowMouse.height);
+                                else return;
                                 event.accepted = true;
+                            }
+
+                            DesktopCopyMenu {
+                                id: copyMenu
+                                text: String(playlist.name || "Playlist")
                             }
 
                             Row {

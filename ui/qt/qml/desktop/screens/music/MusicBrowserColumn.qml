@@ -78,6 +78,7 @@ FocusScope {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.title
+                    heading: true
                     typeRole: DesktopTheme.text.label
                     color: DesktopTheme.color.mutedForeground
                     elide: Text.ElideRight

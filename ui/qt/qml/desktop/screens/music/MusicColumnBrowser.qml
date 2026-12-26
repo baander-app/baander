@@ -309,6 +309,7 @@ FocusScope {
                         anchors.leftMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Songs"
+                        heading: true
                         typeRole: DesktopTheme.text.label
                         color: DesktopTheme.color.mutedForeground
                     }

@@ -100,6 +100,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Now Playing"
+                heading: true
                 typeRole: DesktopTheme.text.label
                 color: DesktopTheme.color.mutedForeground
             }
@@ -161,7 +162,18 @@ Rectangle {
             visible: root.activeTab === "nowPlaying"
 
             DesktopScrollArea {
+                id: nowPlayingArea
                 anchors.fill: parent
+                readable: true
+                Accessible.role: Accessible.Grouping
+                Accessible.name: "Now Playing"
+
+                DesktopFocusRing {
+                    parent: nowPlayingArea
+                    control: nowPlayingArea
+                    inset: true
+                }
+
                 Column {
                     x: 12
                     width: Math.max(0, parent.width - 24)

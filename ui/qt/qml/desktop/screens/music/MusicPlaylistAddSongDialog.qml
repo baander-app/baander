@@ -35,7 +35,7 @@ DesktopPopup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.popover
@@ -88,6 +88,7 @@ DesktopPopup {
         DesktopText {
             width: parent.width
             text: "Add a song"
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.popoverForeground
         }
@@ -170,6 +171,8 @@ DesktopPopup {
                 model: root.songs
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                ArrowGroup {}
 
                 delegate: FocusScope {
                     readonly property var song: modelData || ({})

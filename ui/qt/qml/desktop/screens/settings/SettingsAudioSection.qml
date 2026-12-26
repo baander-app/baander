@@ -161,6 +161,7 @@ Column {
                 DesktopText {
                     width: parent.width
                     text: "Volume Normalization"
+                    heading: true
                     typeRole: DesktopTheme.text.body
                     fontWeight: 500
                     color: DesktopTheme.color.cardForeground
@@ -216,6 +217,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Loudness target"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -308,6 +310,7 @@ Column {
                 DesktopText {
                     width: parent.width
                     text: "Equalizer"
+                    heading: true
                     typeRole: DesktopTheme.text.body
                     fontWeight: 500
                     color: DesktopTheme.color.cardForeground

@@ -132,6 +132,7 @@ FocusScope {
                 objectName: "lyricsFullscreenTitle"
                 width: parent.width
                 text: root.effectivePlayback.title.length > 0 ? root.effectivePlayback.title : "Nothing playing"
+                heading: true
                 typeRole: DesktopTheme.text.subtitle
                 color: DesktopTheme.color.foreground
                 elide: Text.ElideRight
@@ -345,10 +346,19 @@ FocusScope {
                 && root.effectivePlayback.lyricsState !== "error"
                 && root.effectivePlayback.lyricLines.length === 0
                 && root.effectivePlayback.plainLyrics.trim().length > 0
+            readable: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: root.effectivePlayback.plainLyrics
+
+            DesktopFocusRing {
+                parent: plainScroll
+                control: plainScroll
+                inset: true
+            }
 
             Item {
-                width: parent.width
-                height: Math.max(parent.height, plainText.implicitHeight + 64)
+                width: plainScroll.availableWidth
+                implicitHeight: Math.max(plainScroll.availableHeight, plainText.implicitHeight + 64)
 
                 DesktopText {
                     id: plainText

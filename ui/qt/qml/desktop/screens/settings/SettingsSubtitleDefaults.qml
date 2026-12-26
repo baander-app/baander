@@ -132,6 +132,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Subtitle preference"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -173,7 +174,7 @@ Column {
                 placeholderText: "en or en-GB"
                 maximumLength: 63
                 enabled: !root.busy && root.available
-                onAccepted: root.saveLanguage()
+                onAccepted: if (saveButton.enabled) root.saveLanguage()
             }
 
             Connections {

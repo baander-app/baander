@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.DesktopTheme
 
-/** Error state with a retry action. */
+/** Error state with a retry action. A right click or the Menu key copies what it says. */
 FocusScope {
     id: root
     property string title: "Something went wrong"
@@ -11,6 +11,7 @@ FocusScope {
     readonly property alias titleText: titleLabel
     readonly property alias messageText: messageLabel
     readonly property alias retryButton: retryButton
+    readonly property string wholeText: root.message.length > 0 ? root.title + ". " + root.message : root.title
 
     signal retryRequested()
 
@@ -23,7 +24,26 @@ FocusScope {
 
     DesktopAnnouncement {
         item: root
-        text: root.message.length > 0 ? root.title + ". " + root.message : root.title
+        text: root.wholeText
+    }
+
+    DesktopCopyMenu {
+        id: copyMenu
+        text: root.wholeText
+        label: "Copy message"
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        // Takes the press, which a page below would open its own menu for.
+        gesturePolicy: TapHandler.WithinBounds
+        onTapped: point => copyMenu.openAt(root, point.position.x, point.position.y)
+    }
+
+    Keys.onPressed: event => {
+        if (!DesktopKeys.opensMenu(event)) return;
+        copyMenu.openAt(root, root.width / 2, root.height / 2);
+        event.accepted = true;
     }
 
     function focusInitial() {

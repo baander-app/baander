@@ -34,7 +34,7 @@ DesktopPopup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.popover
@@ -90,6 +90,7 @@ DesktopPopup {
         DesktopText {
             width: parent.width
             text: "Share playlist"
+            heading: true
             typeRole: DesktopTheme.text.subtitle
             color: DesktopTheme.color.popoverForeground
         }
@@ -127,6 +128,7 @@ DesktopPopup {
 
         DesktopText {
             text: "Collaborators"
+            heading: true
             typeRole: DesktopTheme.text.label
             color: DesktopTheme.color.mutedForeground
         }
@@ -199,7 +201,7 @@ DesktopPopup {
                 text: root.newCollaborator
                 readOnly: root.busy
                 onTextChanged: root.newCollaborator = text
-                onAccepted: root.addCollaborator()
+                onAccepted: if (addButton.enabled) root.addCollaborator()
             }
 
             DesktopButton {

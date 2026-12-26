@@ -28,7 +28,7 @@ FocusScope {
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: root.layout.shown.map(column => column.id === "#" ? (root.playing ? "Playing" : "") : root.cellText(column.id))
+    Accessible.name: [root.playing ? "Playing" : ""].concat(root.layout.shown.map(column => root.cellText(column.id)))
         .filter(part => part.length > 0).join(", ")
     Accessible.selectable: true
     Accessible.selected: root.selected

@@ -106,6 +106,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: root.recentLabel
+                    heading: true
                     typeRole: DesktopTheme.text.subtitle
                     color: DesktopTheme.color.foreground
                 }

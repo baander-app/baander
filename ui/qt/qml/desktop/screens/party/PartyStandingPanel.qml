@@ -146,6 +146,7 @@ FocusScope {
                 DesktopText {
                     width: parent.width
                     text: root.preview ? String(root.preview.kindLabel) : ""
+                    heading: true
                     typeRole: DesktopTheme.text.title
                     color: DesktopTheme.color.foreground
                     elide: Text.ElideRight

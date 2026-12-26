@@ -58,6 +58,7 @@ Rectangle {
         DesktopText {
             width: parent.width
             text: "Passkeys"
+            heading: true
             typeRole: DesktopTheme.text.body
             fontWeight: 500
             color: DesktopTheme.color.cardForeground

@@ -51,6 +51,7 @@ Rectangle {
                 DesktopText {
                     width: parent.width
                     text: "Crossfade"
+                    heading: true
                     typeRole: DesktopTheme.text.body
                     fontWeight: 500
                     color: DesktopTheme.color.cardForeground

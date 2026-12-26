@@ -450,12 +450,22 @@ FocusScope {
     }
 
     function toggleCreateProfileForm() {
-        root.showCreateProfileForm = !root.showCreateProfileForm;
-        root.profileFormError = "";
         if (root.showCreateProfileForm) {
-            root.newProfileName = "";
-            root.newProfileIcon = "custom";
+            root.closeCreateProfileForm();
+            return;
         }
+        root.profileFormError = "";
+        root.newProfileName = "";
+        root.newProfileIcon = "custom";
+        root.showCreateProfileForm = true;
+        newProfileNameField.focusInput();
+    }
+
+    function closeCreateProfileForm() {
+        DesktopKeys.closeForm(createProfileForm, () => newProfileButton, () => {
+            root.showCreateProfileForm = false;
+            root.profileFormError = "";
+        });
     }
 
     function createProfile() {
@@ -469,7 +479,7 @@ FocusScope {
             equalizerModel.profilesStatus = "Profile \"" + reply.value.name + "\" created.";
             root.newProfileName = "";
             root.newProfileIcon = "custom";
-            root.showCreateProfileForm = false;
+            root.closeCreateProfileForm();
         });
     }
 
@@ -506,24 +516,36 @@ FocusScope {
         root.editProfileName = String(profile.name || "");
         root.editProfileIcon = equalizerModel.profileIcons.indexOf(profile.icon) >= 0 ? profile.icon : "custom";
         root.editProfileError = "";
+        root.rowOfProfile(root.editingProfileId).nameField.focusInput();
     }
 
-    function cancelEditProfile() {
-        root.editingProfileId = "";
-        root.editProfileError = "";
+    function rowOfProfile(id) {
+        return profileRepeater.itemAt(equalizerModel.profiles.findIndex(profile => profile.publicId === id));
+    }
+
+    /** `change` runs while the form closes, which makes the rows anew when it changes a profile. */
+    function closeEditProfile(change) {
+        const id = root.editingProfileId;
+        DesktopKeys.closeForm(root.rowOfProfile(id).editForm, () => root.rowOfProfile(id).editButton, () => {
+            root.editingProfileId = "";
+            root.editProfileError = "";
+            if (change) change();
+        });
     }
 
     function saveProfileMetadata() {
         if (root.editingProfileId.length === 0) return;
         root.editProfileError = "";
+        const id = root.editingProfileId;
         root.changeProfiles("equalizer.editProfile", {
-            publicId: root.editingProfileId, name: root.editProfileName, icon: root.editProfileIcon
+            publicId: id, name: root.editProfileName, icon: root.editProfileIcon
         }, function(reply) {
             root.editProfileError = reply.error;
             if (!reply.ok) return;
-            root.showProfile(reply.value);
             equalizerModel.profilesStatus = "Profile details saved.";
-            root.editingProfileId = "";
+            // Cancel closes the form while its profile is saved.
+            if (root.editingProfileId === id) root.closeEditProfile(() => root.showProfile(reply.value));
+            else root.showProfile(reply.value);
         });
     }
 
@@ -1489,7 +1511,7 @@ FocusScope {
                                 spacing: 4
                                 Row {
                                     spacing: 8
-                                    DesktopText { text: "EQ"; typeRole: DesktopTheme.text.bodySm; fontWeight: 500 }
+                                    DesktopText { text: "EQ"; heading: true; typeRole: DesktopTheme.text.bodySm; fontWeight: 500 }
                                     DesktopBadge { text: "Supported"; variant: "success" }
                                     DesktopBadge { text: equalizerModel.eqMode === "parametric" ? "Parametric" : "10-band graphic"; variant: "outline" }
                                 }
@@ -1521,7 +1543,7 @@ FocusScope {
 
                                 Row {
                                     spacing: 8
-                                    DesktopText { text: "Master gain & loudness normalization"; typeRole: DesktopTheme.text.bodySm; fontWeight: 500 }
+                                    DesktopText { text: "Master gain & loudness normalization"; heading: true; typeRole: DesktopTheme.text.bodySm; fontWeight: 500 }
                                     DesktopBadge { text: "Supported"; variant: "success" }
                                 }
 
@@ -1667,6 +1689,7 @@ FocusScope {
                                     spacing: 8
                                     DesktopText {
                                         text: "Custom DSP chain"
+                                        heading: true
                                         typeRole: DesktopTheme.text.bodySm
                                         fontWeight: 500
                                     }
@@ -1684,6 +1707,7 @@ FocusScope {
 
                                 DesktopText {
                                     text: "Stage order"
+                                    heading: true
                                     typeRole: DesktopTheme.text.label
                                     color: DesktopTheme.color.mutedForeground
                                 }
@@ -2125,8 +2149,11 @@ FocusScope {
                                 onClicked: root.useAccountSettings()
                             }
                             DesktopButton {
+                                id: newProfileButton
                                 objectName: "equalizerNewProfileButton"
                                 text: root.showCreateProfileForm ? "Close form" : "+ New"
+                                Accessible.expandable: true
+                                Accessible.expanded: root.showCreateProfileForm
                                 size: "sm"
                                 variant: "outline"
                                 onClicked: root.toggleCreateProfileForm()
@@ -2190,10 +2217,12 @@ FocusScope {
                         }
 
                         DesktopCard {
+                            id: createProfileForm
                             objectName: "equalizerCreateProfileForm"
                             visible: root.showCreateProfileForm
                             width: parent.width
                             padding: 12
+                            Keys.onEscapePressed: if (!equalizerModel.profilesBusy) root.closeCreateProfileForm()
                             Column {
                                 width: parent.width
                                 spacing: 8
@@ -2206,7 +2235,7 @@ FocusScope {
                                     text: root.newProfileName
                                     maximumLength: 255
                                     errorText: root.profileFormError
-                                    onAccepted: root.createProfile()
+                                    onAccepted: if (createProfileButton.enabled) root.createProfile()
                                 }
                                 Connections {
                                     target: newProfileNameField.input
@@ -2227,6 +2256,7 @@ FocusScope {
                                 Row {
                                     spacing: 8
                                     DesktopButton {
+                                        id: createProfileButton
                                         objectName: "equalizerCreateProfileButton"
                                         text: "Create"
                                         size: "sm"
@@ -2238,7 +2268,7 @@ FocusScope {
                                         text: "Cancel"
                                         size: "sm"
                                         variant: "ghost"
-                                        onClicked: { root.showCreateProfileForm = false; root.profileFormError = ""; }
+                                        onClicked: root.closeCreateProfileForm()
                                     }
                                 }
                             }
@@ -2265,6 +2295,9 @@ FocusScope {
                                 objectName: "equalizerProfileRepeater"
                                 model: equalizerModel.profiles
                                 delegate: Rectangle {
+                                    readonly property alias editForm: editProfileForm
+                                    readonly property alias nameField: editProfileNameField
+                                    readonly property alias editButton: editProfileButton
                                     objectName: "equalizerProfileRow-" + index
                                     width: profileListColumn.width
                                     height: profileDelegateColumn.implicitHeight + 16
@@ -2340,6 +2373,7 @@ FocusScope {
                                                 onClicked: root.saveCurrentSettingsToProfile(modelData.publicId)
                                             }
                                             DesktopButton {
+                                                id: editProfileButton
                                                 objectName: "equalizerProfileEdit-" + index
                                                 text: "Edit"
                                                 Accessible.name: "Edit " + modelData.name
@@ -2367,8 +2401,10 @@ FocusScope {
                                         }
 
                                         Column {
+                                            id: editProfileForm
                                             visible: root.editingProfileId === String(modelData.publicId)
                                             width: parent.width
+                                            Keys.onEscapePressed: if (!equalizerModel.profilesBusy) root.closeEditProfile()
                                             spacing: 6
                                             DesktopTextField {
                                                 id: editProfileNameField
@@ -2378,7 +2414,7 @@ FocusScope {
                                                 text: root.editProfileName
                                                 maximumLength: 255
                                                 errorText: root.editProfileError
-                                                onAccepted: root.saveProfileMetadata()
+                                                onAccepted: if (saveDetailsButton.enabled) root.saveProfileMetadata()
                                             }
                                             Connections {
                                                 target: editProfileNameField.input
@@ -2399,6 +2435,7 @@ FocusScope {
                                             Row {
                                                 spacing: 8
                                                 DesktopButton {
+                                                    id: saveDetailsButton
                                                     objectName: "equalizerSaveProfileMetadataButton"
                                                     text: "Save details"
                                                     size: "sm"
@@ -2410,7 +2447,7 @@ FocusScope {
                                                     text: "Cancel"
                                                     size: "sm"
                                                     variant: "ghost"
-                                                    onClicked: root.cancelEditProfile()
+                                                    onClicked: root.closeEditProfile()
                                                 }
                                             }
                                         }
@@ -2557,7 +2594,7 @@ FocusScope {
                                     placeholderText: "default or output:…"
                                     text: root.outputFormOutputKey
                                     maximumLength: 255
-                                    onAccepted: root.assignOutput()
+                                    onAccepted: if (assignOutputButton.enabled) root.assignOutput()
                                 }
                                 Connections {
                                     target: outputKeyField.input
@@ -2574,7 +2611,7 @@ FocusScope {
                                     placeholderText: "Headphones"
                                     text: root.outputFormLabel
                                     maximumLength: 255
-                                    onAccepted: root.assignOutput()
+                                    onAccepted: if (assignOutputButton.enabled) root.assignOutput()
                                 }
                                 Connections {
                                     target: outputLabelField.input
@@ -2599,6 +2636,7 @@ FocusScope {
                             Row {
                                 spacing: 8
                                 DesktopButton {
+                                    id: assignOutputButton
                                     objectName: "equalizerAssignOutputButton"
                                     text: root.outputEditingId.length > 0 ? "Update assignment" : "Assign profile"
                                     size: "sm"
@@ -2718,7 +2756,7 @@ FocusScope {
                             Column {
                                 width: Math.min(340, parent.width)
                                 spacing: 2
-                                DesktopText { text: "PLAYBACK ENGINE"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                                DesktopText { text: "PLAYBACK ENGINE"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
                                 DesktopText {
                                     objectName: "equalizerEngineState"
                                     text: "State: " + (root.playback.state.length > 0 ? root.playback.state : "idle")
@@ -2742,7 +2780,7 @@ FocusScope {
                             Column {
                                 width: Math.min(340, parent.width)
                                 spacing: 2
-                                DesktopText { text: "ENGINE FILTER GRAPH"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                                DesktopText { text: "ENGINE FILTER GRAPH"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
                                 DesktopText {
                                     objectName: "equalizerFilterGraphText"
                                     width: parent.width
@@ -2758,7 +2796,7 @@ FocusScope {
                             Column {
                                 width: Math.min(300, parent.width)
                                 spacing: 2
-                                DesktopText { text: "ENGINE LIMITATIONS"; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                                DesktopText { text: "ENGINE LIMITATIONS"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
                                 DesktopText {
                                     objectName: "equalizerEngineUnavailable"
                                     width: parent.width

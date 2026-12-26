@@ -26,7 +26,7 @@ DesktopPopup {
     padding: 1
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.background

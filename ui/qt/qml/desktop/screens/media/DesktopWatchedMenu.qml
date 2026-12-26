@@ -2,12 +2,16 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Marks an episode, a season or a series as watched or unwatched. `changed` follows a saved change. */
+/**
+ * Marks an episode, a season or a series as watched or unwatched, and copies its `title` where the owner names one.
+ * `changed` follows a saved change.
+ */
 Item {
     id: root
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property string kind: "movie"
     property string publicId: ""
+    property string title: ""
     property bool showButton: true
 
     readonly property alias button: menuButton
@@ -20,7 +24,7 @@ Item {
     implicitHeight: root.showButton ? menuButton.implicitHeight : 0
 
     function openAt(source, x, y) {
-        if (root.publicId.length === 0) return;
+        if (root.publicId.length === 0 && root.title.length === 0) return;
         const mapped = source && typeof root.mapFromItem === "function"
             ? root.mapFromItem(source, x, y) : ({ x: x, y: y });
         if (menuPopup.opened) menuPopup.close();
@@ -64,11 +68,12 @@ Item {
         objectName: "watchedMenu"
         accessibleName: "Watched options"
         model: [
-            { id: "watched", label: "Mark as watched", icon: "check" },
-            { id: "unwatched", label: "Mark as unwatched", icon: "close" }
-        ]
+            { id: "watched", label: "Mark as watched", icon: "check", enabled: root.publicId.length > 0 },
+            { id: "unwatched", label: "Mark as unwatched", icon: "close", enabled: root.publicId.length > 0 }
+        ].concat(root.title.length > 0 ? [{ id: "copyTitle", label: "Copy title" }] : [])
         onTriggered: function(id) {
-            if (id === "watched") root.markWatched();
+            if (id === "copyTitle") DesktopClipboard.copy(root.title);
+            else if (id === "watched") root.markWatched();
             else root.markUnwatched();
         }
     }

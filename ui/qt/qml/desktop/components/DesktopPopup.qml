@@ -18,10 +18,24 @@ Popup {
         Connections {
             target: root.frame ? root.frame.Keys : null
             function onPressed(event) { event.accepted = DesktopKeys.scrolls(event, root.frame) }
+        },
+        Connections {
+            target: root.visible ? root.contentItem.Window : null
+            function onActiveFocusItemChanged() {
+                const focused = root.contentItem.Window.activeFocusItem
+                if (DesktopKeys.holds(root.contentItem, focused)) root.held = focused
+            }
         }
     ]
+    /** The last control in it that had the focus. */
+    property Item held: null
 
     onOpened: Qt.callLater(root.takeFocus)
+    // Opened again it starts where it did the first time, and not on the button that closed it.
+    onClosed: {
+        for (let item = root.held; item && item !== root.frame; item = item.parent) item.focus = false
+        root.held = null
+    }
 
     /** The control that gets the focus when the popup opens, or null for none. */
     function firstControl() { return root.firstStopIn(root.contentItem) }
@@ -33,7 +47,12 @@ Popup {
     }
 
     function takeFocus() {
-        if (!root.opened || !root.focus || DesktopKeys.holds(root.contentItem, root.contentItem.Window.activeFocusItem)) return
+        if (!root.opened || !root.focus) return
+        const focused = root.contentItem.Window.activeFocusItem
+        if (focused === root.contentItem || !DesktopKeys.holds(root.contentItem, focused)) root.focusFirst()
+    }
+
+    function focusFirst() {
         const control = root.firstControl()
         if (!control) return
         if (typeof control.focusInput === "function") control.focusInput()

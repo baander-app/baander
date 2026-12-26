@@ -4,7 +4,7 @@ import Baander.Desktop.Components
 
 /**
  * The action menu of one movie or episode: play or resume, start over, details, party entries, watched,
- * downloads, and for a movie Favorites and collections. Cards, list rows and detail pages place one
+ * downloads, its title for the clipboard, and for a movie Favorites and collections. Cards, list rows and detail pages place one
  * and open it with `openAt()`. `changed` follows every saved change, so the owner can read its data
  * again.
  */
@@ -90,12 +90,14 @@ Item {
         }
         list.push(...downloadHelper.entries);
         for (let i = 0; i < root.extraEntries.length; ++i) list.push(root.extraEntries[i]);
-        if (root.kind !== "movie") return list;
+        const copyTitle = { id: "copyTitle", label: "Copy title" };
+        if (root.kind !== "movie") return list.concat([copyTitle]);
         list.push({ id: root.favorite ? "unfavorite" : "favorite",
                     label: root.favoriteUnavailable ? "Favorite status unavailable"
                         : (root.favorite ? "Remove from Favorites" : "Add to Favorites"),
                     icon: "favorites", enabled: writable && root.favoriteKnown });
         list.push({ id: "addToCollection", label: "Add to collection", enabled: writable });
+        list.push(copyTitle);
         if (root.collectionId.length > 0) {
             list.push({ id: "removeFromCollection", label: "Remove from this collection", icon: "trash",
                         danger: true, enabled: writable });
@@ -180,6 +182,7 @@ Item {
         else if (id === "addToCollection") {
             root.addToCollectionRequested({ publicId: root.titleId, title: root.title });
         }
+        else if (id === "copyTitle") DesktopClipboard.copy(root.title);
         else if (id === "removeFromCollection") root.removeFromCollection();
         else if (id === "download" || id === "downloadPreset") downloadHelper.trigger(id);
         else if (id.indexOf("party") === 0) partyHelper.trigger(id);

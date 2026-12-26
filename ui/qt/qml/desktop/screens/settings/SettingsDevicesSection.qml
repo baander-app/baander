@@ -87,7 +87,6 @@ Column {
         root.renameError = ""
         root.renameGone = false
         renameDialog.open()
-        Qt.callLater(function() { renameField.focusInput() })
     }
 
     function requestForget(device) {
@@ -180,6 +179,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Devices"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -327,6 +327,7 @@ Column {
             DesktopText {
                 width: parent.width
                 text: "Signed-in TVs and apps"
+                heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
                 color: DesktopTheme.color.cardForeground
@@ -464,6 +465,7 @@ Column {
         parent: Overlay.overlay
         modal: true
         focus: true
+        closePolicy: root.deleting ? Popup.NoAutoClose : Popup.CloseOnEscape
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
         height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
@@ -488,6 +490,7 @@ Column {
                 DesktopText {
                     width: parent.width
                     text: "Rename device"
+                    heading: true
                     typeRole: DesktopTheme.text.title
                     color: DesktopTheme.color.popoverForeground
                 }
@@ -596,6 +599,7 @@ Column {
         parent: Overlay.overlay
         modal: true
         focus: true
+        closePolicy: root.deleting ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
         height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
@@ -620,6 +624,7 @@ Column {
                 DesktopText {
                     width: parent.width
                     text: "Forget device"
+                    heading: true
                     typeRole: DesktopTheme.text.title
                     color: DesktopTheme.color.popoverForeground
                 }
@@ -668,6 +673,7 @@ Column {
         parent: Overlay.overlay
         modal: true
         focus: true
+        closePolicy: root.deleting ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: 20
         width: Math.min(440, parent && parent.width > 0 ? parent.width - 48 : 440)
         height: Math.min(parent && parent.height > 0 ? Math.max(160, parent.height - 48) : 9999,
@@ -692,6 +698,7 @@ Column {
                 DesktopText {
                     width: parent.width
                     text: "Revoke sign-in"
+                    heading: true
                     typeRole: DesktopTheme.text.title
                     color: DesktopTheme.color.popoverForeground
                 }
