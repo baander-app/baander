@@ -16,6 +16,7 @@
 #include "desktop/desktop_settings.h"
 #include "desktop/server_discovery.h"
 #include "platform/single_instance.h"
+#include "platform/window_buttons.h"
 #include "playback/output_capabilities.h"
 #include "playback/video_playback_engine.h"
 #include "typography/fonts.h"
@@ -29,6 +30,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QSGRendererInterface>
+#include <QStandardPaths>
 #include <QWindow>
 
 #include <algorithm>
@@ -264,6 +266,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
     engine.rootContext()->setContextProperty(QStringLiteral("applicationMenu"), system.menu());
+    engine.rootContext()->setContextProperty(QStringLiteral("trayIcon"), system.tray());
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("windowButtons"),
+        baander::platform::windowButtons(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
+                                         QStandardPaths::locateAll(QStandardPaths::GenericConfigLocation, QStringLiteral("kwinrc"))));
     engine.rootContext()->setContextProperty(QStringLiteral("uiModeController"), &uiMode);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);

@@ -370,11 +370,6 @@ FocusScope {
                     width: parent.width
                     settings: root.localSettings
                 }
-
-                SettingsRefreshRate {
-                    width: parent.width
-                    settings: root.localSettings
-                }
             }
 
             // Downloads

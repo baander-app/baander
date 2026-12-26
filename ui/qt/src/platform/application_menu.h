@@ -18,8 +18,8 @@ class MediaPlayer;
 
 /**
  * The commands of the tray, the title bar's menu and the macOS menu bar, which share one enabled
- * state. It plays, seeks and opens web pages itself; the window does the rest on a signal, and says
- * through the two writable properties what is possible in it.
+ * state. It plays, seeks, edits and opens web pages itself; the window does the rest on a signal, and
+ * says through the two writable properties what is possible in it.
  */
 class ApplicationMenu : public QObject
 {
@@ -55,6 +55,9 @@ signals:
     void hideRequested();
     void settingsRequested();
     void fullScreenRequested();
+    void minimizeRequested();
+    /** Maximizes the window, or gives it its size back. */
+    void zoomRequested();
     void quitRequested();
 
 private:

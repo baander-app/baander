@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace baander::client;
 
@@ -47,6 +48,25 @@ struct Fixture : test::LiveDataFixture
         }
         throw std::runtime_error("nothing asks for " + std::string(path));
     }
+    /** Begins the watch of what comes, with an answer to its first read. */
+    void awaitArrivals(const char *rows)
+    {
+        // Only one watch asks for the list.
+        listed.disconnect();
+        arrivals = names.watch("notifications.arrived", {.commands = commands}, [this](NamedOutcome outcome) { messages.push_back(outcome->value); });
+        answerList(rows);
+    }
+    void answerList(const std::string &rows)
+    {
+        open("GET", "/api/notifications/?limit=50").answer(200, json((R"({"nextCursor": null, "data": )" + rows + "}").c_str()));
+    }
+    /** The server tells of a change, and the list is read again. */
+    void changeList(const std::string &rows)
+    {
+        change("notifications");
+        pass(std::chrono::seconds(1));
+        answerList(rows);
+    }
     std::string shown() const
     {
         std::string text;
@@ -58,9 +78,11 @@ struct Fixture : test::LiveDataFixture
     std::shared_ptr<Signal<WatchCommand>> commands = std::make_shared<Signal<WatchCommand>>();
     Json list;
     Json count;
+    std::vector<Json> messages;
     std::optional<NamedOutcome> outcome;
     Connection listed;
     Connection counted;
+    Connection arrivals;
     Connection calling;
 };
 
@@ -113,4 +135,49 @@ TEST_CASE_FIXTURE(Fixture, "why a notification stays as it is")
     CHECK(refused("notifications.markRead", "PATCH", "/api/notifications/a/read") == "Could not mark notification as read. Try again.");
     CHECK(refused("notifications.markAllRead", "PATCH", "/api/notifications/read-all") == "Could not mark notifications as read. Try again.");
     CHECK(refused("notifications.delete", "DELETE", "/api/notifications/a") == "Could not delete the notification.");
+}
+
+TEST_CASE_FIXTURE(Fixture, "what comes is told of, and not what was there")
+{
+    const std::string old = R"({"publicId": "a", "title": "Old", "createdAt": "2026-12-26T10:00:00+00:00"})";
+    awaitArrivals(("[" + old + "]").c_str());
+    CHECK(messages.empty());
+
+    const std::string invited = R"({"publicId": "b", "title": "Party", "body": "Ann invites you.", "createdAt": "2026-12-26T11:00:00+00:00"})";
+    changeList("[" + invited + ", " + old + "]");
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.back() == json(R"({"count": 1, "title": "Party", "text": "Ann invites you."})"));
+
+    changeList("[" + invited + ", " + old + "]");
+    CHECK(messages.size() == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "what comes together is one message")
+{
+    awaitArrivals("[]");
+    changeList(R"([{"publicId": "b", "title": "Scan finished", "createdAt": "2026-12-26T11:00:00+00:00"},
+                   {"publicId": "a", "title": "New sign-in", "createdAt": "2026-12-26T11:00:00+00:00"}])");
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.back() == json(R"({"count": 2, "title": "2 new notifications", "text": "Scan finished\nNew sign-in"})"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "one that another device has read, or that a deletion brings into the list, has not come")
+{
+    awaitArrivals(R"([{"publicId": "b", "createdAt": "2026-12-26T10:00:00+00:00"}])");
+    changeList(R"([{"publicId": "c", "isRead": true, "createdAt": "2026-12-26T11:00:00+00:00"}, {"publicId": "a", "createdAt": "2026-12-26T09:00:00+00:00"}])");
+    CHECK(messages.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "what comes is told of while its screen is hidden, and after a failed read")
+{
+    awaitArrivals("[]");
+    (*commands)(WatchCommand::Hide);
+    change("notifications");
+    pass(std::chrono::seconds(1));
+    open("GET", "/api/notifications/?limit=50").answer(500);
+    CHECK(messages.empty());
+    pass(std::chrono::seconds(2));
+    answerList(R"([{"publicId": "a", "title": "New sign-in", "body": "", "createdAt": "2026-12-26T11:00:00+00:00"}])");
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.back()["title"] == Json("New sign-in"));
 }

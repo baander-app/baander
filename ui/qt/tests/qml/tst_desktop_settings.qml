@@ -232,10 +232,28 @@ TestCase {
         id: localSettingsComponent
         QtObject {
             property bool hardwareDecoding: true
+            property bool refreshRateMatching: true
+            property bool keepPlayingWhenClosed: true
+            property bool desktopNotifications: true
             property bool writable: true
             function setHardwareDecoding(enabled) {
                 if (!writable) return false
                 hardwareDecoding = enabled
+                return true
+            }
+            function setRefreshRateMatching(enabled) {
+                if (!writable) return false
+                refreshRateMatching = enabled
+                return true
+            }
+            function setKeepPlayingWhenClosed(enabled) {
+                if (!writable) return false
+                keepPlayingWhenClosed = enabled
+                return true
+            }
+            function setDesktopNotifications(enabled) {
+                if (!writable) return false
+                desktopNotifications = enabled
                 return true
             }
         }
@@ -267,41 +285,36 @@ TestCase {
         verify(!error.visible)
     }
 
-    Component {
-        id: refreshRateSettingsComponent
-        QtObject {
-            property bool hardwareDecoding: true
-            property bool refreshRateMatching: true
-            property bool writable: true
-            function setRefreshRateMatching(enabled) {
-                if (!writable) return false
-                refreshRateMatching = enabled
-                return true
-            }
-        }
+    function test_desktop_app_group_switches_the_window_and_the_screen_data() {
+        return [
+            { tag: "screen", name: "settingsRefreshRateMatching", property: "refreshRateMatching", label: "Match the screen to the film" },
+            { tag: "closing", name: "settingsKeepPlaying", property: "keepPlayingWhenClosed", label: "Keep playing when the window is closed" },
+            { tag: "notifications", name: "settingsDesktopNotifications", property: "desktopNotifications", label: "Show notifications on the desktop" }
+        ]
     }
 
-    function test_the_refresh_rate_of_the_screen_has_a_switch() {
+    function test_desktop_app_group_switches_the_window_and_the_screen(row) {
         const f = createPage()
-        const local = createTemporaryObject(refreshRateSettingsComponent, testCase.Window.window.contentItem)
+        const local = createTemporaryObject(localSettingsComponent, testCase.Window.window.contentItem)
         f.page.localSettings = local
         wait(0)
-        const toggle = findChild(f.page, "settingsRefreshRateMatching")
-        const error = findChild(f.page, "settingsRefreshRateMatchingError")
-        verify(toggle !== null && toggle.visible)
+        const toggle = findChild(f.page, row.name)
+        verify(toggle.visible)
+        compare(toggle.accessibleName, row.label)
         compare(toggle.checked, true)
         toggle.toggle()
-        compare(local.refreshRateMatching, false)
-        compare(toggle.checked, false)
-        verify(!error.visible)
+        compare(local[row.property], false)
+        compare(local.hardwareDecoding, true)
 
         local.writable = false
         toggle.toggle()
         compare(toggle.checked, false)
+        const error = findChild(f.page, row.name + "Error")
         verify(error.visible)
+        compare(error.text, "Unable to save this setting. Try again.")
         local.writable = true
         toggle.toggle()
-        compare(toggle.checked, true)
+        compare(local[row.property], true)
         verify(!error.visible)
     }
 

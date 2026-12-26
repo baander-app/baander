@@ -8,6 +8,9 @@ namespace {
 
 const QString kHardwareDecoding = QStringLiteral("hardwareDecoding");
 const QString kRefreshRateMatching = QStringLiteral("refreshRateMatching");
+const QString kKeepPlayingWhenClosed = QStringLiteral("keepPlayingWhenClosed");
+const QString kDesktopNotifications = QStringLiteral("desktopNotifications");
+const QString kClosingExplained = QStringLiteral("closingExplained");
 const QString kContextPanelWidth = QStringLiteral("contextPanelWidth");
 const QString kTextSize = QStringLiteral("textSize");
 constexpr int kSmallestTextSize = 100;
@@ -28,6 +31,8 @@ DesktopSettings::DesktopSettings(const QString &settingsFile, QObject *parent)
           : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
     , hardwareDecoding_(settings_->value(kHardwareDecoding, true).toBool())
     , refreshRateMatching_(settings_->value(kRefreshRateMatching, true).toBool())
+    , keepPlayingWhenClosed_(settings_->value(kKeepPlayingWhenClosed, true).toBool())
+    , desktopNotifications_(settings_->value(kDesktopNotifications, true).toBool())
     , contextPanelWidth_(settings_->value(kContextPanelWidth, 0).toInt())
     , textSize_(std::clamp(settings_->value(kTextSize, kSmallestTextSize).toInt(), kSmallestTextSize, kLargestTextSize))
 {
@@ -51,6 +56,34 @@ bool DesktopSettings::setRefreshRateMatching(bool enabled)
     refreshRateMatching_ = enabled;
     emit refreshRateMatchingChanged();
     return true;
+}
+
+bool DesktopSettings::setKeepPlayingWhenClosed(bool enabled)
+{
+    if (keepPlayingWhenClosed_ == enabled) return true;
+    if (!save(kKeepPlayingWhenClosed, enabled)) return false;
+    keepPlayingWhenClosed_ = enabled;
+    emit keepPlayingWhenClosedChanged();
+    return true;
+}
+
+bool DesktopSettings::setDesktopNotifications(bool enabled)
+{
+    if (desktopNotifications_ == enabled) return true;
+    if (!save(kDesktopNotifications, enabled)) return false;
+    desktopNotifications_ = enabled;
+    emit desktopNotificationsChanged();
+    return true;
+}
+
+bool DesktopSettings::closingExplained() const
+{
+    return settings_->value(kClosingExplained, false).toBool();
+}
+
+bool DesktopSettings::setClosingExplained()
+{
+    return save(kClosingExplained, true);
 }
 
 bool DesktopSettings::setContextPanelWidth(int width)

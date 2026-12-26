@@ -3,6 +3,7 @@ qt_add_library(platform STATIC
     media_controls.h
     application_menu.cpp application_menu.h
     tray_controller.cpp tray_controller.h
+    window_buttons.cpp window_buttons.h
     single_instance.cpp single_instance.h
     sleep_inhibitor.cpp sleep_inhibitor.h
     wake_monitor.cpp wake_monitor.h

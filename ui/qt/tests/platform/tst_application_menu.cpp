@@ -4,6 +4,7 @@
 
 #include <QAction>
 #include <QDesktopServices>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QSignalSpy>
@@ -69,7 +70,10 @@ private slots:
             titles.append(action->text());
             entries.append(labels(*action->menu()));
         }
-        QCOMPARE(titles, (QStringList{u"View"_s, u"Playback"_s, u"Help"_s}));
+        QCOMPARE(titles, (QStringList{u"Edit"_s, u"View"_s, u"Playback"_s, u"Window"_s, u"Help"_s}));
+        QCOMPARE(labels(*bar->actions().constFirst()->menu()),
+                 (QStringList{u"Undo"_s, u"Redo"_s, u"-"_s, u"Cut"_s, u"Copy"_s, u"Paste"_s, u"Select All"_s}));
+        QCOMPARE(labels(*bar->actions().at(3)->menu()), (QStringList{u"Minimize"_s, u"Zoom"_s, u"-"_s, u"Bring All to Front"_s}));
         for (const QVariant &entry : menu.entries()) {
             if (!entry.toMap().contains(u"separator"_s)) QVERIFY(entries.contains(entry.toMap().value(u"label"_s).toString()));
         }
@@ -119,6 +123,41 @@ private slots:
         menu.trigger(u"window"_s);
         QCOMPARE(shows.size(), 1);
         QCOMPARE(hides.size(), 1);
+    }
+
+    void editingActsOnTheFocusedTextField()
+    {
+        FakeMediaPlayer player;
+        ApplicationMenu menu(&player);
+        menu.trigger(u"copy"_s);
+        QWidget window;
+        QLineEdit field(&window);
+        QLineEdit other(&window);
+        field.setText(u"Gold"_s);
+        other.setText(u"ABBA"_s);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        field.setFocus();
+        for (const QString &id : {u"selectAll"_s, u"cut"_s, u"paste"_s, u"paste"_s}) menu.trigger(id);
+        QCOMPARE(field.text(), u"GoldGold"_s);
+        menu.trigger(u"undo"_s);
+        QCOMPARE(field.text(), u"Gold"_s);
+        menu.trigger(u"redo"_s);
+        QCOMPARE(field.text(), u"GoldGold"_s);
+        QCOMPARE(other.text(), u"ABBA"_s);
+    }
+
+    void theWindowCarriesOutItsCommands()
+    {
+        FakeMediaPlayer player;
+        ApplicationMenu menu(&player);
+        QSignalSpy minimized(&menu, &ApplicationMenu::minimizeRequested);
+        QSignalSpy zoomed(&menu, &ApplicationMenu::zoomRequested);
+        QSignalSpy shows(&menu, &ApplicationMenu::showRequested);
+        for (const QString &id : {u"minimize"_s, u"zoom"_s, u"front"_s}) menu.trigger(id);
+        QCOMPARE(minimized.size(), 1);
+        QCOMPARE(zoomed.size(), 1);
+        QCOMPARE(shows.size(), 1);
     }
 
     void settingsOpenOnlyWhereTheyCanBeReached()

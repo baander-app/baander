@@ -16,6 +16,7 @@
 using baander::platform::ApplicationMenu;
 using baander::platform::SingleInstance;
 using baander::platform::SleepInhibitor;
+using baander::platform::TrayController;
 using baander::platform::WakeMonitor;
 
 /** Stands in for the desktop's screen saver on the private session bus that CTest starts. */
@@ -38,6 +39,30 @@ public slots:
     void UnInhibit(uint cookie) { holds.remove(cookie); }
 };
 
+/** Stands in for the desktop's notification service on the same bus. */
+class FakeNotifications : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
+
+public:
+    struct Shown
+    {
+        QString title;
+        QString text;
+        QStringList actions;
+    };
+    QList<Shown> shown;
+
+public slots:
+    uint Notify(const QString &, uint, const QString &, const QString &title, const QString &text, const QStringList &actions,
+                const QVariantMap &, int)
+    {
+        shown.append({title, text, actions});
+        return static_cast<uint>(shown.size()) + 40;
+    }
+};
+
 class SystemIntegrationTest : public QObject
 {
     Q_OBJECT
@@ -49,6 +74,8 @@ private slots:
         QVERIFY(bus_.registerObject(u"/org/freedesktop/ScreenSaver"_s, &screenSaver_, QDBusConnection::ExportAllSlots));
         QVERIFY(bus_.registerService(u"org.freedesktop.ScreenSaver"_s));
         QVERIFY(bus_.registerService(u"org.freedesktop.login1"_s));
+        QVERIFY(bus_.registerObject(u"/org/freedesktop/Notifications"_s, &notifications_, QDBusConnection::ExportAllSlots));
+        QVERIFY(bus_.registerService(u"org.freedesktop.Notifications"_s));
         QPixmap icon(16, 16);
         icon.fill(Qt::red);
         QApplication::setWindowIcon(icon);
@@ -143,6 +170,41 @@ private slots:
         QCOMPARE(shows.size(), 2);
     }
 
+    void aClickOnAMessageTellsWhichOneItWas()
+    {
+        TrayController &tray = *system_->tray();
+        QSignalSpy clicks(&tray, &TrayController::messageClicked);
+        tray.showMessage(u"closing"_s, u"Bånder keeps playing"_s, u"Rock & <b>Roll</b>"_s);
+        QTRY_COMPARE(notifications_.shown.size(), 1);
+        QCOMPARE(notifications_.shown.constFirst().title, u"Bånder keeps playing"_s);
+        QCOMPARE(notifications_.shown.constFirst().text, u"Rock &amp; &lt;b&gt;Roll&lt;/b&gt;"_s);
+        QVERIFY(notifications_.shown.constFirst().actions.contains(u"default"_s));
+        tray.showMessage(u"notifications"_s, u"New sign-in"_s, {});
+        QTRY_COMPARE(notifications_.shown.size(), 2);
+        // The answer with the ID has to arrive.
+        QTest::qWait(50);
+
+        // The service tells everybody of the notifications of every application.
+        tell(u"ActivationToken"_s, {7U, u"token-of-another"_s});
+        tell(u"ActionInvoked"_s, {7U, u"default"_s});
+        tell(u"ActivationToken"_s, {42U, u"token-2"_s});
+        tell(u"ActionInvoked"_s, {42U, u"default"_s});
+        QTRY_COMPARE(clicks.size(), 1);
+        QCOMPARE(clicks.constFirst().constFirst().toString(), u"notifications"_s);
+        QCOMPARE(qgetenv("XDG_ACTIVATION_TOKEN"), "token-2"_ba);
+        qunsetenv("XDG_ACTIVATION_TOKEN");
+
+        tell(u"NotificationClosed"_s, {41U, 1U});
+        tell(u"ActionInvoked"_s, {41U, u"default"_s});
+        QTest::qWait(50);
+        QCOMPARE(clicks.size(), 1);
+    }
+
+    void withoutATrayThereIsNoIcon()
+    {
+        QVERIFY(!system_->tray()->isShown());
+    }
+
     void aStartAfterTheEndBeganWaitsForIt()
     {
         desktop_->controller->shutdown();
@@ -151,10 +213,18 @@ private slots:
     }
 
 private:
+    void tell(const QString &signal, const QVariantList &arguments)
+    {
+        QDBusMessage message = QDBusMessage::createSignal(u"/org/freedesktop/Notifications"_s, u"org.freedesktop.Notifications"_s, signal);
+        message.setArguments(arguments);
+        QVERIFY(bus_.send(message));
+    }
+
     /** The private bus is the system's as well, with this test as its logind. libdbus reads the address with its first connection. */
     const bool systemBus_ = qputenv("DBUS_SYSTEM_BUS_ADDRESS", qgetenv("DBUS_SESSION_BUS_ADDRESS"));
     QDBusConnection bus_ = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"screen-saver"_s);
     FakeScreenSaver screenSaver_;
+    FakeNotifications notifications_;
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<FakePlaybackServer> server_;
     std::unique_ptr<Desktop> desktop_;

@@ -3,7 +3,10 @@
 #include "platform/media_player.h"
 
 #include <QAction>
+#include <QCoreApplication>
 #include <QDesktopServices>
+#include <QGuiApplication>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMenuBar>
@@ -20,6 +23,15 @@ constexpr double kSeekSeconds = 10;
 void openPage(const QString &address)
 {
     QDesktopServices::openUrl(QUrl(address));
+}
+
+/** Presses the key in the active window, where a text field edits with it and the shell may have another use for it. */
+void press(const QKeySequence &keys)
+{
+    QWindow *window = QGuiApplication::focusWindow();
+    if (window == nullptr || keys.isEmpty()) return;
+    QKeyEvent event(QEvent::KeyPress, keys[0].key(), keys[0].keyboardModifiers());
+    QCoreApplication::sendEvent(window, &event);
 }
 
 } // namespace
@@ -49,6 +61,24 @@ ApplicationMenu::ApplicationMenu(MediaPlayer *player, QObject *parent)
     QAction *fullScreen = add(QStringLiteral("fullScreen"), QStringLiteral("Toggle Full Screen"));
     fullScreen->setShortcut(QKeySequence::FullScreen);
     connect(fullScreen, &QAction::triggered, this, &ApplicationMenu::fullScreenRequested);
+
+    const auto addKey = [this](const QString &id, const QString &text, QKeySequence::StandardKey key) {
+        QAction *action = add(id, text);
+        action->setShortcut(key);
+        connect(action, &QAction::triggered, this, [action] { press(action->shortcut()); });
+    };
+    addKey(QStringLiteral("undo"), QStringLiteral("Undo"), QKeySequence::Undo);
+    addKey(QStringLiteral("redo"), QStringLiteral("Redo"), QKeySequence::Redo);
+    addKey(QStringLiteral("cut"), QStringLiteral("Cut"), QKeySequence::Cut);
+    addKey(QStringLiteral("copy"), QStringLiteral("Copy"), QKeySequence::Copy);
+    addKey(QStringLiteral("paste"), QStringLiteral("Paste"), QKeySequence::Paste);
+    addKey(QStringLiteral("selectAll"), QStringLiteral("Select All"), QKeySequence::SelectAll);
+
+    QAction *minimize = add(QStringLiteral("minimize"), QStringLiteral("Minimize"));
+    minimize->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
+    connect(minimize, &QAction::triggered, this, &ApplicationMenu::minimizeRequested);
+    connect(add(QStringLiteral("zoom"), QStringLiteral("Zoom")), &QAction::triggered, this, &ApplicationMenu::zoomRequested);
+    connect(add(QStringLiteral("front"), QStringLiteral("Bring All to Front")), &QAction::triggered, this, &ApplicationMenu::showRequested);
 
     connect(add(QStringLiteral("documentation"), QStringLiteral("Documentation")), &QAction::triggered, this,
             [] { openPage(QStringLiteral("https://baander.app/docs")); });
@@ -153,11 +183,14 @@ std::unique_ptr<QMenu> ApplicationMenu::createTrayMenu() const
 std::unique_ptr<QMenuBar> ApplicationMenu::createMenuBar() const
 {
     auto bar = std::make_unique<QMenuBar>();
+    fill(bar->addMenu(QStringLiteral("Edit")), {QStringLiteral("undo"), QStringLiteral("redo"), {}, QStringLiteral("cut"),
+                                                QStringLiteral("copy"), QStringLiteral("paste"), QStringLiteral("selectAll")});
     fill(bar->addMenu(QStringLiteral("View")), {QStringLiteral("fullScreen")});
     // Qt moves the preferences and Quit to the application menu by their roles.
     fill(bar->addMenu(QStringLiteral("Playback")), {QStringLiteral("toggle"), {}, QStringLiteral("previous"), QStringLiteral("next"),
                                         {}, QStringLiteral("seekBackward"), QStringLiteral("seekForward"),
                                         QStringLiteral("settings"), QStringLiteral("quit")});
+    fill(bar->addMenu(QStringLiteral("Window")), {QStringLiteral("minimize"), QStringLiteral("zoom"), {}, QStringLiteral("front")});
     fill(bar->addMenu(QStringLiteral("Help")), {QStringLiteral("documentation"), QStringLiteral("support")});
     return bar;
 }

@@ -251,6 +251,29 @@ private slots:
         QVERIFY(!DesktopSettings(file).refreshRateMatching());
     }
 
+    void whatTheWindowDoesOutOfViewIsOnUntilSwitchedOffAndStaysOff()
+    {
+        QTemporaryDir directory;
+        const QString file = directory.filePath(u"desktop.ini"_s);
+        {
+            DesktopSettings settings(file);
+            QVERIFY(settings.keepPlayingWhenClosed());
+            QVERIFY(settings.desktopNotifications());
+            QVERIFY(!settings.closingExplained());
+            QSignalSpy closing(&settings, &DesktopSettings::keepPlayingWhenClosedChanged);
+            QSignalSpy notifications(&settings, &DesktopSettings::desktopNotificationsChanged);
+            QVERIFY(settings.setKeepPlayingWhenClosed(false));
+            QVERIFY(settings.setDesktopNotifications(false));
+            QVERIFY(settings.setClosingExplained());
+            QCOMPARE(closing.size(), 1);
+            QCOMPARE(notifications.size(), 1);
+        }
+        DesktopSettings restarted(file);
+        QVERIFY(!restarted.keepPlayingWhenClosed());
+        QVERIFY(!restarted.desktopNotifications());
+        QVERIFY(restarted.closingExplained());
+    }
+
     void keepsTheWidthOfTheContextPanel()
     {
         QTemporaryDir directory;
@@ -307,6 +330,10 @@ private slots:
         DesktopSettings settings(directory.path());
         QVERIFY(!settings.setHardwareDecoding(false));
         QVERIFY(settings.hardwareDecoding());
+        QVERIFY(!settings.setKeepPlayingWhenClosed(false));
+        QVERIFY(settings.keepPlayingWhenClosed());
+        QVERIFY(!settings.setDesktopNotifications(false));
+        QVERIFY(settings.desktopNotifications());
         QVERIFY(!settings.setViewState(u"member-1"_s, u"songList"_s, u"{}"_s));
     }
 };

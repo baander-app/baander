@@ -107,6 +107,7 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `radio.starredStations` | The same as rows of `radio.stations` |
 | `notifications.list` | A list, the newest first |
 | `notifications.unreadCount` | `count` |
+| `notifications.arrived` | One message about the unread notifications that have come since the watch began, or since the message before: `count`, `title` and `text`. It says nothing before the first, and goes on while its screen is hidden |
 | `recommendations.forYou` | Suggested songs, at most `limit`: `song`, `explanation` |
 | `recommendations.bySource` | Rows with `key`, `title` and `items`; an item has the `target` it recommends and its `target_type` |
 | `activity.history` | A list of the music that was played: `title`, `song`, `album`, `playedAt`, `playsText` |

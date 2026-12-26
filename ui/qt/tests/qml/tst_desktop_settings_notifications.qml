@@ -286,6 +286,33 @@ TestCase {
         tryVerify(() => callsFor(api, "GET", "/api/notifications/").length === before + 2)
     }
 
+    SignalSpy { id: arrivals; signalName: "arrived" }
+
+    function test_what_comes_is_told_of_once_asked() {
+        let items = [notification("n1", "New sign-in", false)]
+        const api = createTemporaryObject(fakeApiComponent, testCase.Window.window.contentItem)
+        api.routes = {
+            "GET /api/notifications/unread-count": () => ok({ count: items.length }),
+            "GET /api/notifications/": () => ok({ data: items, nextCursor: null })
+        }
+        const client = createClient(api)
+        const center = createTemporaryObject(centerComponent, testCase.Window.window.contentItem, { client: client })
+        arrivals.target = center
+        arrivals.clear()
+        tryCompare(center, "unreadCount", 1)
+        compare(callsFor(api, "GET", "/api/notifications/").length, 0)
+
+        center.watchesArrivals = true
+        tryVerify(() => callsFor(api, "GET", "/api/notifications/").length === 1)
+        // Nobody sees the list while the window is hidden.
+        center.visible = false
+        items = [Object.assign(notification("n2", "Library scan finished", false), { createdAt: "2026-12-19T09:00:00+00:00" })].concat(items)
+        client.change(["notifications"])
+        tryCompare(arrivals, "count", 1)
+        compare(arrivals.signalArguments[0][0], "Library scan finished")
+        compare(arrivals.signalArguments[0][1], "Details for Library scan finished")
+    }
+
     function test_shell_sidebar_bell_opens_notifications_panel_and_marks_all_read() {
         const items = [notification("n1", "New sign-in", false), notification("n2", "Party invite", false)]
         const routes = {

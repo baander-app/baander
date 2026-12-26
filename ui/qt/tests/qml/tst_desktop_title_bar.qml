@@ -172,6 +172,116 @@ TestCase {
         tryCompare(bar.menuPopup, "opened", false);
     }
 
+    function createBar(win, properties) {
+        return createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem,
+            Object.assign({ width: 800, targetWindow: win, closeKey: "Ctrl+W" }, properties || {}));
+    }
+
+    function windowMenuEntry(bar, id) {
+        const list = bar.windowMenu.listView;
+        const index = bar.windowMenu.model.findIndex(entry => entry.id === id);
+        tryVerify(() => list.itemAtIndex(index) !== null);
+        return list.itemAtIndex(index);
+    }
+
+    function test_a_right_click_opens_the_window_menu() {
+        const win = createFakeWindow();
+        const bar = createBar(win);
+        fullScreens.target = bar;
+        fullScreens.clear();
+        mouseClick(bar.dragArea, 300, 16, Qt.MiddleButton);
+        compare(bar.windowMenu.opened, false);
+        const choose = id => {
+            mouseClick(bar.dragArea, 300, 16, Qt.RightButton);
+            tryCompare(bar.windowMenu, "opened", true);
+            wait(0);
+            mouseClick(windowMenuEntry(bar, id));
+            tryCompare(bar.windowMenu, "opened", false);
+        };
+        choose("maximize");
+        compare(win.maximizeCalls, 1);
+        compare(bar.windowMenu.model.map(entry => entry.label), ["Restore", "Minimize", "Move", "Full screen", undefined, "Close"]);
+        choose("maximize");
+        compare(win.normalCalls, 1);
+        compare(bar.windowMenu.model[0].label, "Maximize");
+        choose("minimize");
+        compare(win.minimizeCalls, 1);
+        choose("fullScreen");
+        compare(fullScreens.count, 1);
+        compare(bar.windowMenu.model[5].shortcut, "Ctrl+W");
+        choose("close");
+        compare(win.closeCalls, 1);
+        compare(win.moveCalls, 0);
+    }
+
+    function test_the_keyboard_opens_the_window_menu() {
+        const win = createFakeWindow();
+        const bar = createBar(win);
+        keyClick(Qt.Key_Space, Qt.AltModifier);
+        tryCompare(bar.windowMenu, "opened", true);
+        tryVerify(() => bar.windowMenu.listView.activeFocus);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        compare(win.minimizeCalls, 1);
+        tryCompare(bar.windowMenu, "opened", false);
+        bar.visible = false;
+        keyClick(Qt.Key_Space, Qt.AltModifier);
+        compare(bar.windowMenu.opened, false);
+    }
+
+    function test_move_waits_for_a_press_anywhere_in_the_window() {
+        const win = createFakeWindow();
+        const bar = createBar(win);
+        const move = () => {
+            keyClick(Qt.Key_Space, Qt.AltModifier);
+            tryCompare(bar.windowMenu, "opened", true);
+            mouseClick(windowMenuEntry(bar, "move"));
+            tryCompare(bar.windowMenu, "opened", false);
+            verify(bar.moveArea.visible);
+            compare(bar.moveArea.cursorShape, Qt.SizeAllCursor);
+            compare(win.moveCalls, 0);
+        };
+        move();
+        keyClick(Qt.Key_Escape);
+        verify(!bar.moveArea.visible);
+        mouseClick(testCase, 400, 400);
+        compare(win.moveCalls, 0);
+        move();
+        mousePress(testCase, 400, 400);
+        compare(win.moveCalls, 1);
+        verify(!bar.moveArea.visible);
+        mouseRelease(testCase, 400, 400);
+    }
+
+    SignalSpy { id: fullScreens; signalName: "fullScreenRequested" }
+
+    function test_the_buttons_take_the_side_and_order_of_the_desktop_data() {
+        return [
+            { tag: "right", left: [], right: ["minimize", "maximize", "close"] },
+            { tag: "left", left: ["close", "maximize", "minimize"], right: [] },
+            { tag: "split", left: ["close"], right: ["minimize", "maximize"] },
+            { tag: "no minimize", left: [], right: ["maximize", "close"] }
+        ];
+    }
+
+    function test_the_buttons_take_the_side_and_order_of_the_desktop(row) {
+        const win = createFakeWindow();
+        const menu = createTemporaryObject(fakeMenuComponent, testCase);
+        const bar = createBar(win, { menu: menu, leftButtons: row.left, rightButtons: row.right });
+        const buttons = { minimize: bar.minimizeButton, maximize: bar.maximizeButton, close: bar.closeButton };
+        const shown = Object.keys(buttons).filter(name => buttons[name].visible);
+        compare(shown.sort(), row.left.concat(row.right).sort());
+        const inOrder = names => names.slice().sort((a, b) => buttons[a].x - buttons[b].x);
+        const left = shown.filter(name => buttons[name].x < bar.width / 2);
+        compare(inOrder(left), row.left);
+        compare(inOrder(shown.filter(name => left.indexOf(name) < 0)), row.right);
+        compare(bar.menuButton.x, 6);
+        for (const name of left) verify(buttons[name].x >= bar.menuButton.x + bar.menuButton.width);
+        if (row.right.length > 0) compare(buttons[row.right[row.right.length - 1]].x + bar.closeButton.width, bar.width - 4);
+        mouseClick(bar.closeButton);
+        compare(win.closeCalls, 1);
+    }
+
     function test_without_a_menu_there_is_no_button() {
         const bar = createTemporaryObject(titleBarComponent, testCase.Window.window.contentItem, { width: 800 });
         compare(bar.menuButton.visible, false);

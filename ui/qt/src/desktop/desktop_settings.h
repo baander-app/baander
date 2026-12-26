@@ -18,6 +18,8 @@ class DesktopSettings : public QObject
     Q_OBJECT
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding NOTIFY hardwareDecodingChanged)
     Q_PROPERTY(bool refreshRateMatching READ refreshRateMatching NOTIFY refreshRateMatchingChanged)
+    Q_PROPERTY(bool keepPlayingWhenClosed READ keepPlayingWhenClosed NOTIFY keepPlayingWhenClosedChanged)
+    Q_PROPERTY(bool desktopNotifications READ desktopNotifications NOTIFY desktopNotificationsChanged)
     Q_PROPERTY(int contextPanelWidth READ contextPanelWidth NOTIFY contextPanelWidthChanged)
     Q_PROPERTY(int textSize READ textSize NOTIFY textSizeChanged)
 
@@ -33,6 +35,17 @@ public:
     bool refreshRateMatching() const { return refreshRateMatching_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
     Q_INVOKABLE bool setRefreshRateMatching(bool enabled);
+    /** True until it is switched off. */
+    bool keepPlayingWhenClosed() const { return keepPlayingWhenClosed_; }
+    /** False, with the value unchanged, when the settings file cannot be written. */
+    Q_INVOKABLE bool setKeepPlayingWhenClosed(bool enabled);
+    /** True until it is switched off. */
+    bool desktopNotifications() const { return desktopNotifications_; }
+    /** False, with the value unchanged, when the settings file cannot be written. */
+    Q_INVOKABLE bool setDesktopNotifications(bool enabled);
+    /** A message has said that the music goes on without the window. */
+    Q_INVOKABLE bool closingExplained() const;
+    Q_INVOKABLE bool setClosingExplained();
     /** The width the context panel was dragged to; 0 until then. */
     int contextPanelWidth() const { return contextPanelWidth_; }
     /** False, with the value unchanged, when the settings file cannot be written. */
@@ -49,6 +62,8 @@ public:
 signals:
     void hardwareDecodingChanged();
     void refreshRateMatchingChanged();
+    void keepPlayingWhenClosedChanged();
+    void desktopNotificationsChanged();
     void contextPanelWidthChanged();
     void textSizeChanged();
 
@@ -58,6 +73,8 @@ private:
     std::unique_ptr<QSettings> settings_;
     bool hardwareDecoding_ = true;
     bool refreshRateMatching_ = true;
+    bool keepPlayingWhenClosed_ = true;
+    bool desktopNotifications_ = true;
     int contextPanelWidth_ = 0;
     int textSize_ = 100;
 };

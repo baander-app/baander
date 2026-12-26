@@ -23,12 +23,20 @@ QtObject {
     readonly property bool customWindowChrome: Qt.platform.os !== "osx"
     /** The commands of the tray and the menus; the window carries out what concerns it. */
     readonly property var menu: typeof applicationMenu !== "undefined" ? applicationMenu : null
-    /** The tray's menu took the desktop window out of view. */
+    readonly property var tray: typeof trayIcon !== "undefined" ? trayIcon : null
+    readonly property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
+    /** The desktop window is out of view, and the tray's menu brings it back. */
     property bool windowHidden: false
+    /** Music or a station, not on another device. */
+    readonly property bool musicPlaysHere: {
+        const item = app.controller ? app.controller.nowPlaying : undefined;
+        return item !== undefined && item.playing === true && item.remote !== true && item.kind !== "video";
+    }
     property bool allowClose: false
     property bool shutdownInProgress: false
     readonly property bool playerOpen: app.controller ? app.controller.playerOpen === true : false
     readonly property bool playerCoversShell: app.desktopMode && app.playerOpen
+    readonly property Window shellWindow: app.desktopMode ? desktopWindowObject : tvWindowObject
     /** The desktop player fills the screen. */
     property bool playerFullscreen: false
     /** In full screen the picture lies in mpv's own window; without one the app's window fills the screen. */
@@ -55,6 +63,23 @@ QtObject {
 
     function handleClosing(close) {
         close.accepted = app.quit();
+    }
+
+    /** The desktop window only hides while music plays on, if the tray can bring it back. */
+    function handleDesktopClosing(close) {
+        const staysInTray = app.musicPlaysHere && !app.playerOpen && !app.shutdownInProgress
+            && app.localSettings !== null && app.localSettings.keepPlayingWhenClosed
+            && app.tray !== null && app.tray.isShown();
+        if (!staysInTray) return app.handleClosing(close);
+        close.accepted = false;
+        app.windowHidden = true;
+        if (app.localSettings.closingExplained()) return;
+        app.tray.showMessage("closing", "Bånder keeps playing", "Use the tray icon to open the window again or to quit.");
+        app.localSettings.setClosingExplained();
+    }
+
+    function leavePlayer() {
+        if (app.controller && typeof app.controller.requestLeavePlayer === "function") app.controller.requestLeavePlayer();
     }
 
     function showWindow() {
@@ -129,7 +154,54 @@ QtObject {
             desktopRootObject.navigate("/settings");
         }
         function onFullScreenRequested() { app.toggleFullScreen(); }
+        function onMinimizeRequested() { app.shellWindow.showMinimized(); }
+        function onZoomRequested() {
+            if (app.shellWindow.visibility === Window.Windowed) app.shellWindow.showMaximized();
+            else app.shellWindow.showNormal();
+        }
         function onQuitRequested() { app.quit(); }
+    }
+
+    property QtObject arrivalsBinding: Binding {
+        target: desktopRootObject.shell.notificationCenter
+        property: "watchesArrivals"
+        value: app.desktopMode && desktopRootObject.admitted && app.tray !== null
+            && app.localSettings !== null && app.localSettings.desktopNotifications
+    }
+
+    property QtObject arrivalsConnection: Connections {
+        target: desktopRootObject.shell.notificationCenter
+        function onArrived(title, text) {
+            const inUse = desktopWindowObject.active && desktopWindowObject.visible && desktopWindowObject.visibility !== Window.Minimized;
+            if (!inUse) app.tray.showMessage("notifications", title, text);
+        }
+    }
+
+    property QtObject trayConnection: Connections {
+        target: app.tray
+        function onMessageClicked(purpose) {
+            app.showWindow();
+            if (purpose === "notifications" && desktopRootObject.admitted) desktopRootObject.shell.notificationCenter.openPanel();
+        }
+    }
+
+    // On macOS a click on the Dock's icon only activates the application, also when it is active already.
+    property QtObject dockConnection: Connections {
+        target: Qt.application
+        enabled: Qt.platform.os === "osx"
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationActive && app.windowHidden) app.showWindow();
+        }
+    }
+
+    // mpv's own window has the keyboard while a film fills the screen.
+    property QtObject playerKeyConnection: Connections {
+        target: app.engine
+        enabled: app.playerAboveNativeWindow
+        ignoreUnknownSignals: true
+        function onClientMessage(name, args) {
+            if (name === "window" && args[0] === "close") app.leavePlayer();
+        }
     }
 
     property QtObject settingsReachableBinding: Binding {
@@ -164,7 +236,11 @@ QtObject {
     }
 
     onPlayerCoversShellChanged: {
-        if (app.playerCoversShell) app.followWindowVisibility();
+        if (app.playerCoversShell) {
+            // Another device may have started the film.
+            if (app.windowHidden) app.showWindow();
+            app.followWindowVisibility();
+        }
         // The shell then gives the focus back to the item that had it.
         else Qt.callLater(desktopRootObject.forceActiveFocus);
     }
@@ -223,6 +299,10 @@ QtObject {
             anchors.right: parent.right
             anchors.top: parent.top
             menu: app.menu
+            closeKey: app.playerCoversShell ? "" : "Ctrl+W"
+            leftButtons: typeof windowButtons !== "undefined" ? windowButtons.left : []
+            rightButtons: typeof windowButtons !== "undefined" ? windowButtons.right : ["minimize", "maximize", "close"]
+            onFullScreenRequested: app.toggleFullScreen()
             visible: app.customWindowChrome && desktopWindowObject.visibility !== Window.FullScreen
             height: visible ? implicitHeight : 0
             z: 100
@@ -233,6 +313,14 @@ QtObject {
             // The menu bar of macOS has this key.
             enabled: app.customWindowChrome
             onActivated: app.quit()
+        }
+
+        Shortcut {
+            sequences: [StandardKey.Close]
+            onActivated: {
+                if (app.playerCoversShell) app.leavePlayer();
+                else desktopWindowObject.close();
+            }
         }
 
         DesktopResizeHandles {
@@ -286,7 +374,7 @@ QtObject {
         }
 
         onVisibilityChanged: app.followWindowVisibility()
-        onClosing: function(close) { app.handleClosing(close); }
+        onClosing: function(close) { app.handleDesktopClosing(close); }
     }
 
     /** The surface above mpv's own window, which holds the player in full screen. */
@@ -305,9 +393,12 @@ QtObject {
 
         onClosing: function(close) {
             close.accepted = false;
-            if (app.controller && typeof app.controller.requestLeavePlayer === "function") {
-                app.controller.requestLeavePlayer();
-            }
+            app.leavePlayer();
+        }
+
+        Shortcut {
+            sequences: [StandardKey.Close]
+            onActivated: desktopPlayerWindowObject.close()
         }
     }
 }

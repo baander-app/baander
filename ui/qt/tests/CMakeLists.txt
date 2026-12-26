@@ -138,6 +138,10 @@ qt_add_executable(tst_application_menu platform/tst_application_menu.cpp)
 target_link_libraries(tst_application_menu PRIVATE platform Qt6::Test)
 add_test(NAME tst_application_menu COMMAND tst_application_menu)
 
+qt_add_executable(tst_window_buttons platform/tst_window_buttons.cpp)
+target_link_libraries(tst_window_buttons PRIVATE platform Qt6::Test)
+add_test(NAME tst_window_buttons COMMAND tst_window_buttons)
+
 if(UNIX AND NOT APPLE)
     # It starts the client with a runtime directory of its own, which only Linux takes from the environment.
     qt_add_executable(tst_single_instance platform/tst_single_instance.cpp)
@@ -154,7 +158,7 @@ add_test(NAME tst_ui_mode_store COMMAND tst_ui_mode_store)
 
 qt_add_executable(tst_desktop_integration qml/tst_desktop_integration.cpp)
 target_link_libraries(tst_desktop_integration
-    PRIVATE appsupport core playback input
+    PRIVATE appsupport core playback input desktop
     themeplugin typographyplugin componentsplugin screensplugin
     desktop_themeplugin desktop_componentsplugin desktop_screensplugin desktop_shellplugin desktopauthplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test Qt6::WebSockets)
@@ -418,7 +422,7 @@ endif()
 set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client tst_box_config
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup
     tst_watch_together tst_playback_overlay tst_mpv_video_surface tst_desktop_image_provider tst_input_mapping tst_input_manager
-    tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_ui_mode_store tst_desktop_integration tst_catalog_models
+    tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_window_buttons tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
     tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience tst_media_certificates
     tst_mpv_video_player tst_player_session tst_equalizer_chain tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_party_sync tst_audio_outputs tst_audio_analysis

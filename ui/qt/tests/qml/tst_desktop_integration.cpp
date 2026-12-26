@@ -4,6 +4,7 @@
 #include "app/system_quit.h"
 #include "app/termination_signals.h"
 #include "app/ui_mode_store.h"
+#include "desktop/desktop_settings.h"
 #include "platform/application_menu.h"
 
 #include "../platform/fake_media_player.h"
@@ -19,6 +20,8 @@
 #include <QScopedPointer>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <functional>
 
 #ifdef Q_OS_UNIX
 #include <csignal>
@@ -38,6 +41,7 @@ using namespace Qt::StringLiterals;
 using baander::app::AppController;
 using baander::app::AppOptions;
 using baander::app::UiModeStore;
+using baander::desktop::DesktopSettings;
 using baander::platform::ApplicationMenu;
 
 namespace {
@@ -168,6 +172,7 @@ class ShutdownControllerStub : public QObject
     Q_PROPERTY(int railPinLockedForSeconds READ zeroValue CONSTANT)
     Q_PROPERTY(bool shutdownComplete READ shutdownComplete NOTIFY stateChanged)
     Q_PROPERTY(bool shuttingDown READ shuttingDown NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap nowPlaying READ nowPlaying NOTIFY nowPlayingChanged)
 
 public:
     explicit ShutdownControllerStub(QObject *parent = nullptr) : QObject(parent) {}
@@ -195,6 +200,13 @@ public:
     bool shutdownComplete() const { return shutdownComplete_; }
     bool shuttingDown() const { return shuttingDown_; }
     bool playerOpen() const { return playerOpen_; }
+    QVariantMap nowPlaying() const { return nowPlaying_; }
+
+    void play(const QString &kind, bool playing = true, bool remote = false)
+    {
+        nowPlaying_ = {{u"kind"_s, kind}, {u"id"_s, u"one"_s}, {u"playing"_s, playing}, {u"remote"_s, remote}};
+        emit nowPlayingChanged();
+    }
 
     void setPlayerOpen(bool open)
     {
@@ -233,11 +245,28 @@ signals:
     void stateChanged();
     void playerOpenChanged();
     void shutdownFinished();
+    void nowPlayingChanged();
 
 private:
     bool shuttingDown_ = false;
     bool shutdownComplete_ = false;
     bool playerOpen_ = false;
+    QVariantMap nowPlaying_;
+};
+
+/** The tray of a desktop that has one, unless a test takes it away. */
+class TrayStub : public QObject
+{
+    Q_OBJECT
+public:
+    Q_INVOKABLE bool isShown() const { return shown; }
+    Q_INVOKABLE void showMessage(const QString &purpose, const QString &title, const QString &) { messages.append(purpose + u": "_s + title); }
+
+    bool shown = true;
+    QStringList messages;
+
+signals:
+    void messageClicked(const QString &purpose);
 };
 
 bool isVisible(QObject *object)
@@ -255,6 +284,9 @@ struct ClientWindows
         engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
         engine.rootContext()->setContextProperty(u"desktopAuth"_s, &auth);
         engine.rootContext()->setContextProperty(u"applicationMenu"_s, &menu);
+        engine.rootContext()->setContextProperty(u"trayIcon"_s, &tray);
+        engine.rootContext()->setContextProperty(u"desktopSettings"_s, &settings);
+        engine.rootContext()->setContextProperty(u"windowButtons"_s, QVariantMap{{u"left"_s, QStringList{u"close"_s}}, {u"right"_s, QStringList{u"minimize"_s}}});
         QObject::connect(&engine, &QQmlEngine::quit, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
         QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
         root.reset(component.create());
@@ -275,12 +307,16 @@ struct ClientWindows
         return QTest::qWaitFor([this] { return controls->hasActiveFocus(); });
     }
     QObject *shell() const { return root->findChild<QObject *>(u"desktopRoot"_s)->property("shell").value<QObject *>(); }
+    QObject *notificationCenter() const { return shell()->property("notificationCenter").value<QObject *>(); }
+    void arrive() const { QMetaObject::invokeMethod(notificationCenter(), "arrived", u"New sign-in"_s, u"From Kitchen"_s); }
 
     QTemporaryDir directory;
     AuthStub auth;
     OverlayStub overlay;
     FakeMediaPlayer media;
     ApplicationMenu menu{&media};
+    TrayStub tray;
+    DesktopSettings settings{QDir(directory.path()).filePath(u"settings.ini"_s)};
     UiModeStore uiMode{QDir(directory.path()).filePath(u"desktop.ini"_s), QString(), QProcessEnvironment()};
     QQmlEngine engine;
     QScopedPointer<QObject> root;
@@ -666,6 +702,201 @@ private slots:
         menu.trigger(u"quit"_s);
         QCOMPARE(controller.shutdownCalls, 1);
         QVERIFY(root->property("shutdownInProgress").toBool());
+    }
+
+    void theMusicGoesOnInTheTrayAfterTheWindowCloses()
+    {
+        ShutdownControllerStub controller;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        QSignalSpy closed(qGuiApp, &QGuiApplication::lastWindowClosed);
+        controller.play(u"song"_s);
+        client.desktop->close();
+        QTRY_VERIFY(!client.desktop->isVisible());
+        QCOMPARE(controller.shutdownCalls, 0);
+        QCOMPARE(client.tray.messages, QStringList{u"closing: Bånder keeps playing"_s});
+        QVERIFY(client.settings.closingExplained());
+
+        // The end of the queue leaves the application in the tray.
+        controller.play(u"song"_s, false);
+        QTest::qWait(20);
+        QCOMPARE(controller.shutdownCalls, 0);
+        QCOMPARE(closed.size(), 0);
+        client.menu.trigger(u"window"_s);
+        QTRY_VERIFY(client.desktop->isActive());
+
+        // Later, and with a station, nothing is said of it any more.
+        controller.play(u"station"_s);
+        QTest::keyClick(client.desktop, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(!client.desktop->isVisible());
+        QCOMPARE(client.tray.messages.size(), 1);
+        emit client.tray.messageClicked(u"closing"_s);
+        QTRY_VERIFY(client.desktop->isActive());
+        QVERIFY(!client.notificationCenter()->property("panelOpen").toBool());
+
+        client.desktop->close();
+        QTRY_VERIFY(!client.desktop->isVisible());
+        client.menu.trigger(u"quit"_s);
+        QCOMPARE(controller.shutdownCalls, 1);
+    }
+
+    void closingEndsTheApplicationOtherwise_data()
+    {
+        QTest::addColumn<std::function<void(ShutdownControllerStub &, ClientWindows &)>>("setUp");
+        const auto when = [](const char *name, std::function<void(ShutdownControllerStub &, ClientWindows &)> setUp) { QTest::newRow(name) << setUp; };
+        when("nothing plays", [](auto &controller, auto &) { controller.play({}, false); });
+        when("the music is paused", [](auto &controller, auto &) { controller.play(u"song"_s, false); });
+        when("the music plays on another device", [](auto &controller, auto &) { controller.play(u"song"_s, true, true); });
+        when("a film is open", [](auto &controller, auto &) {
+            controller.play(u"video"_s);
+            controller.setPlayerOpen(true);
+        });
+        when("there is no tray", [](auto &controller, auto &client) {
+            controller.play(u"song"_s);
+            client.tray.shown = false;
+        });
+        when("the setting is off", [](auto &controller, auto &client) {
+            controller.play(u"song"_s);
+            client.settings.setKeepPlayingWhenClosed(false);
+        });
+        when("the application is ending", [](auto &controller, auto &client) {
+            controller.play(u"song"_s);
+            client.menu.trigger(u"quit"_s);
+        });
+    }
+
+    void closingEndsTheApplicationOtherwise()
+    {
+        QFETCH(std::function<void(ShutdownControllerStub &, ClientWindows &)>, setUp);
+        ShutdownControllerStub controller;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        setUp(controller, client);
+        client.desktop->close();
+        QCOMPARE(controller.shutdownCalls, 1);
+        QVERIFY(!client.root->property("windowHidden").toBool());
+        QCOMPARE(client.tray.messages, QStringList{});
+    }
+
+    void theCloseKeyLeavesAFilm()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        QObject *titleBar = client.root->findChild<QObject *>(u"desktopTitleBar"_s);
+        QCOMPARE(titleBar->property("closeKey").toString(), u"Ctrl+W"_s);
+        QVERIFY(client.openPlayer(controller));
+        QCOMPARE(titleBar->property("closeKey").toString(), QString());
+        QTest::keyClick(client.desktop, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(controller.leaveCalls, 1);
+
+        // In full screen the keys reach mpv's window or the one above it.
+        QVERIFY(client.openPlayer(controller));
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.player->isVisible());
+        emit engine.clientMessage(u"window"_s, {u"close"_s});
+        QCOMPARE(controller.leaveCalls, 2);
+        QVERIFY(client.openPlayer(controller));
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.player->isVisible());
+        client.player->requestActivate();
+        QTRY_VERIFY(client.player->isActive());
+        QTest::keyClick(client.player, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(controller.leaveCalls, 3);
+        QVERIFY(client.desktop->isVisible());
+        QCOMPARE(controller.shutdownCalls, 0);
+    }
+
+    void aFilmFromAnotherDeviceBringsTheWindowBack()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        controller.play(u"song"_s);
+        client.desktop->close();
+        QTRY_VERIFY(!client.desktop->isVisible());
+        controller.setPlayerOpen(true);
+        QTRY_VERIFY(client.desktop->isVisible());
+        QVERIFY(client.controls->isVisible());
+    }
+
+    void aNotificationReachesTheDesktopWhileTheWindowIsNotInUse()
+    {
+        ShutdownControllerStub controller;
+        ClientWindows client(&controller);
+        client.desktop->requestActivate();
+        QTRY_VERIFY(client.desktop->isActive());
+        QObject *center = client.notificationCenter();
+        QVERIFY(center->property("watchesArrivals").toBool());
+        client.arrive();
+        QCOMPARE(client.tray.messages, QStringList{});
+
+        const QStringList told{u"notifications: New sign-in"_s};
+        QWindow other;
+        const std::function<void()> leave[] = {
+            [&] { client.desktop->showMinimized(); },
+            [&] { client.menu.trigger(u"window"_s); },
+            [&] {
+                other.show();
+                other.requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(&other));
+            },
+        };
+        for (const auto &goElsewhere : leave) {
+            goElsewhere();
+            client.tray.messages.clear();
+            client.arrive();
+            QCOMPARE(client.tray.messages, told);
+            emit client.tray.messageClicked(u"notifications"_s);
+            QTRY_VERIFY(client.desktop->isActive() && client.desktop->isVisible());
+            QVERIFY(center->property("panelOpen").toBool());
+            QMetaObject::invokeMethod(center, "closePanel");
+        }
+
+        client.settings.setDesktopNotifications(false);
+        QVERIFY(!center->property("watchesArrivals").toBool());
+        client.settings.setDesktopNotifications(true);
+        QVERIFY(center->property("watchesArrivals").toBool());
+        client.uiMode.switchToTv();
+        QVERIFY(!center->property("watchesArrivals").toBool());
+    }
+
+    void theMenuBarSteersTheWindowInUse()
+    {
+        ShutdownControllerStub controller;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        client.menu.trigger(u"zoom"_s);
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::Maximized);
+        client.menu.trigger(u"zoom"_s);
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::Windowed);
+        client.menu.trigger(u"minimize"_s);
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::Minimized);
+        client.menu.trigger(u"front"_s);
+        QTRY_VERIFY(client.desktop->isActive());
+        client.uiMode.switchToTv();
+        QTRY_VERIFY(client.tv->isVisible());
+        client.menu.trigger(u"minimize"_s);
+        QTRY_COMPARE(client.tv->visibility(), QWindow::Minimized);
+        QVERIFY(!client.desktop->isVisible());
+    }
+
+    void theTitleBarHasTheButtonsAndTheFullScreenOfTheWindow()
+    {
+        ShutdownControllerStub controller;
+        ClientWindows client(&controller);
+        QTRY_VERIFY(client.desktop->isVisible());
+        const auto button = [&](const char *name) { return client.root->findChild<QQuickItem *>(QString::fromLatin1(name)); };
+        QTRY_COMPARE(button("desktopTitleBar")->width(), client.desktop->width());
+        QVERIFY(button("desktopTitleBarClose")->x() < client.desktop->width() / 2);
+        QVERIFY(button("desktopTitleBarMinimize")->x() > client.desktop->width() / 2);
+        QVERIFY(!button("desktopTitleBarMaximize")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(client.root->findChild<QObject *>(u"desktopTitleBar"_s), "fullScreenRequested"));
+        QTRY_COMPARE(client.desktop->visibility(), QWindow::FullScreen);
     }
 
     void onlyTheShellInUseHandlesWhatThePlayerForwards()

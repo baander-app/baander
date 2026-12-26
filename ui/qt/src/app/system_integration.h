@@ -37,6 +37,8 @@ public:
 
     /** The window reads this menu as `applicationMenu`, and carries out what it asks. */
     platform::ApplicationMenu *menu() { return &menu_; }
+    /** The window reads it as `trayIcon`. */
+    platform::TrayController *tray() { return &tray_; }
 
 protected:
     /** macOS sends a `baander://` link to the running application as an event. */

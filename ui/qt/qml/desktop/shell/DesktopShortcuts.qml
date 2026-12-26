@@ -75,6 +75,8 @@ QtObject {
             { keys: ["Ctrl+,"], label: "Settings" },
             { keys: ["Ctrl+B"], label: "Collapse or expand the sidebar" },
             { keys: ["Ctrl+Shift+M"], label: "Switch to TV mode" },
+            { keys: ["Ctrl+W"], label: "Close the window" },
+            { keys: ["Ctrl+Q"], label: "Quit" },
             { keys: ["?", "F1"], label: "Show these shortcuts", text: "?", run: () => root.shell.toggleShortcutsHelp() }
         ] }
     ]

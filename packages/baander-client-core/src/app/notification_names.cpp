@@ -1,12 +1,17 @@
 #include "baander/client/app/notification_names.h"
 
 #include "baander/client/app/named_changes.h"
+#include "baander/client/base/scope.h"
+#include "baander/client/base/time.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/named_routes.h"
 #include "baander/client/library/own_changes.h"
+#include "baander/client/library/resource.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -42,6 +47,66 @@ std::string pathOf(const Json &given)
     return "/api/notifications/" + percentEncoded(given["publicId"].string());
 }
 
+ResourceRequest listRequest()
+{
+    return {.path = "/api/notifications/", .parts = Parts::Cursor, .size = 50, .families = {"notifications"}, .arrange = eachOnce,
+            .failure = "Could not load notifications.", .moreFailure = "Could not load more notifications."};
+}
+
+/** One message about notifications that came together. */
+Json messageAbout(const Json::Array &arrived)
+{
+    if (arrived.size() == 1) return Json::object({{"count", 1}, {"title", arrived.front()["title"]}, {"text", arrived.front()["body"]}});
+    std::string titles;
+    for (const Json &row : arrived) titles += (titles.empty() ? "" : "\n") + row["title"].string();
+    const auto count = static_cast<std::int64_t>(arrived.size());
+    return Json::object({{"count", count}, {"title", std::to_string(count) + " new notifications"}, {"text", titles}});
+}
+
+/** Watches for unread notifications that are not in the first answer. */
+class Arrivals
+{
+public:
+    Arrivals(Loop &loop, ApiClient &api, LiveUpdates &live, Registry::Report report) : list_(loop, api, live), report_(std::move(report))
+    {
+        scope_.connect(list_.changed, [this] { look(); });
+        list_.setShown(true);
+        list_.open(listRequest());
+    }
+
+private:
+    void look()
+    {
+        const ResourceState &state = list_.state();
+        if (state.loading || state.failure) return;
+        Json::Array arrived;
+        Seen seen{.newest = seen_ ? seen_->newest : WallTime()};
+        for (const Json &row : state.rows) {
+            const std::string id = row["publicId"].string();
+            const WallTime created = parseIsoTime(row["createdAt"].string()).value_or(WallTime());
+            // A deletion moves an older one into the part that is read. Times are whole seconds, so a new one may have the same.
+            if (seen_ && created >= seen_->newest && !seen_->ids.contains(id) && !row["isRead"].boolean()) arrived.push_back(row);
+            seen.newest = std::max(seen.newest, created);
+            seen.ids.insert(id);
+        }
+        seen_ = std::move(seen);
+        // The receiver may end the watch, and this with it.
+        if (!arrived.empty()) report_(NamedReply{.value = messageAbout(arrived)});
+    }
+
+    struct Seen
+    {
+        std::set<std::string> ids{};
+        WallTime newest{};
+    };
+
+    Resource list_;
+    Registry::Report report_;
+    /** Empty until the first answer. */
+    std::optional<Seen> seen_;
+    Scope scope_;
+};
+
 } // namespace
 
 void addNotificationNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live)
@@ -49,14 +114,16 @@ void addNotificationNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdat
     const auto changes = std::make_shared<OwnChanges>(loop, api);
     const ReadRules rules{.follow = [changes](const Json &, Resource &resource, Scope &scope) { changes->follow(resource, scope); }};
     NamedRoutes routes(names, loop, api, live);
-    routes.read("notifications.list", [](Json &) -> ResourceRequest {
-        return {.path = "/api/notifications/", .parts = Parts::Cursor, .size = 50, .families = {"notifications"}, .arrange = eachOnce,
-                .failure = "Could not load notifications.", .moreFailure = "Could not load more notifications."};
-    }, rules);
+    routes.read("notifications.list", listRequest(), rules);
     routes.read("notifications.unreadCount", [](Json &) -> ResourceRequest {
         return {.path = "/api/notifications/unread-count", .families = {"notifications"},
                 .describeValue = [](Json &unread) { unread.set("count", std::max<std::int64_t>(0, unread["count"].integer())); }};
     }, rules);
+    // It hears no commands: what has come is told of because its screen is hidden.
+    names.addState("notifications.arrived", [&loop, &api, &live](const NamedCall &, Registry::Report report) {
+        auto arrivals = std::make_shared<Arrivals>(loop, api, live, std::move(report));
+        return Connection([arrivals]() mutable { arrivals.reset(); });
+    });
 
     addChange(names, "notifications.markRead", {"publicId"}, [changes](const Json &given, OwnChanges::Report report) {
         changes->send(jsonRequest("PATCH", pathOf(given) + "/read", Json::object()), "Could not mark notification as read. Try again.",

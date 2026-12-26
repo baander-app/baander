@@ -11,6 +11,11 @@ Item {
     property var outage: null
     property bool panelOpen: false
     property string actionError: ""
+    /** Emits `arrived` for what comes from now on, also while the window is hidden. */
+    property bool watchesArrivals: false
+
+    /** One message for the notifications that came together. */
+    signal arrived(string title, string text)
 
     readonly property alias read: listRead
     readonly property alias notifications: listRead.rows
@@ -79,6 +84,13 @@ Item {
         name: "notifications.list"
         active: false
         visible: root.panelOpen
+    }
+
+    ClientWatch {
+        client: root.client
+        name: "notifications.arrived"
+        active: root.watchesArrivals
+        onStateChanged: root.arrived(state.title, state.text)
     }
 
     ClientActions { id: actions; client: root.client }

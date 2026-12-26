@@ -242,7 +242,7 @@ passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns
 TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
 from the context; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the TV screen seams, rail entries, player overlay,
 prompts, member settings, box settings and rail-PIN prompt. Closing either window shuts the live sessions down so every
-member receives a close report.
+member receives a close report, unless music goes on in the tray (see [System integration](#system-integration)).
 
 ## Desktop authentication
 
@@ -796,9 +796,10 @@ to its earlier visibility when the player leaves full screen or closes. The `des
 toggles the shell windows' `visible` state in place, so the `AppController`, member store, live sockets, queues, engines
 and desktop route history stay alive.
 
-Closing either shell window enters the same `handleClosing()` path, which calls `AppController::shutdown()` once and
-waits for `shutdownFinished`. The server keeps a film's encoded session until the client ends it, so `Main.qml` also
-waits while the engine is `releasing`, and quits the process after five seconds whatever is still open. `SIGTERM` and
+Closing either shell window ends the client through `handleClosing()`, unless the music goes on in the tray (see
+[System integration](#system-integration)). `handleClosing()` calls `AppController::shutdown()` once and waits for
+`shutdownFinished`. The server keeps a film's encoded session until the client ends it, so `Main.qml` also waits while
+the engine is `releasing`, and quits the process after five seconds whatever is still open. `SIGTERM` and
 `SIGINT` take the same way: `TerminationSignals` turns the first of each into the "Quit" of `ApplicationMenu`. A second
 one ends the process at once. `QCoreApplication::quit()` on its own asks no window, so it stops nothing first.
 macOS uses it for "Quit" in the Dock and at the end of a session: `SystemQuit` holds that request back, triggers the
@@ -819,7 +820,19 @@ the 10-foot Left/Right keys move between its visible actions.
   and neither does a party whose host has not given this member control (`PlaybackAuthority::hasControl()`).
 - **Menus.** `ApplicationMenu` holds the commands once. The tray, the menu button of the title bar and, on macOS, the
   menu bar show them, and `Main.qml` carries out those that concern the window. The tray exists in desktop mode only.
-  Its "Show/Hide" does not hide the window during video, which would play on out of view.
+  Its "Show/Hide" does not hide the window during video, which would play on out of view. The Edit menu of macOS
+  sends the key of each command to the active window, so in a text field it does what the keyboard does.
+- **Closing the window.** While a song or a station plays on this device, closing the desktop window hides it and the
+  music goes on. The client then stays in the tray, also after the queue has ended. This needs a tray that shows the
+  icon (`TrayController::isShown()`) and the setting "Keep playing when the window is closed". Without them, and while a
+  film is open, closing the window ends the client. The first time on a device, a system notification explains it.
+  "Quit" and `Ctrl+Q` always end the client. A film that moves here from another device brings the window back.
+- **System notifications.** While the desktop window is not the active one, new notifications of the account also appear
+  as system notifications, unless "Show notifications on the desktop" is off. The client core finds them
+  (`notifications.arrived`) and makes one message of those that came together. A click on it opens the window with the
+  notifications. `TrayController::showMessage()` shows the message and reports a click with its `purpose`. With D-Bus it
+  calls `org.freedesktop.Notifications` itself, because the tray icon of Plasma 6.8 reports no click, and passes on the
+  activation token that lets the window come to the front. Elsewhere it uses `QSystemTrayIcon`.
 - **Single instance.** The first process holds `app.baander.lock` and listens on `app.baander.socket` in the user's
   runtime directory (on Windows and macOS in the local data directory). A later start asks it to show its window and
   exits with 0, or with 1 when it gets no answer within 10 seconds. Only the compositor's activation token crosses the
@@ -828,9 +841,9 @@ the 10-foot Left/Right keys move between its visible actions.
   one is ignored.
 - **Display sleep.** The display stays on while a video plays or loads on this computer.
 
-`tst_now_playing`, `tst_application_menu` and `tst_single_instance` run everywhere the client builds, the last one on
-Linux only. `tst_mpris_controls` and `tst_system_integration` need a session bus, so CTest starts them through
-`dbus-run-session` and leaves them out where that cannot run.
+`tst_now_playing`, `tst_application_menu`, `tst_window_buttons` and `tst_single_instance` run everywhere the client
+builds, the last one on Linux only. `tst_mpris_controls` and `tst_system_integration` need a session bus, so CTest starts
+them through `dbus-run-session` and leaves them out where that cannot run.
 
 ### Desktop shell, routes and screens
 
@@ -843,9 +856,14 @@ entries; the shell itself holds no credentials.
 
 `Main.qml` places `DesktopTitleBar` above `DesktopRoot`, so the title bar spans the window in both signed-out
 auth screens and the shell; it hides in full screen, letting `DesktopRoot` fill the screen. Dragging the empty bar
-moves the window through the compositor, double-clicking toggles maximize, and the right-hand minimize,
-maximize/restore and close buttons have the web title bar's colors, with a sign and a tooltip each. `DesktopResizeHandles` adds
-six-pixel edge and twelve-pixel corner grips around the window that call the compositor's system resize; both
+moves the window through the compositor, double-clicking toggles maximize, and the minimize,
+maximize/restore and close buttons have the web title bar's colors, with a sign and a tooltip each. The buttons are on
+the right. In KDE they take the sides and the order that `windowButtons()` (`src/platform`) reads from `kwinrc` when the
+client starts, and a button that KWin does not show is left out. A right click on the bar, or `Alt+Space` where the
+desktop does not take that key, opens the window menu with Restore or Maximize, Minimize, Move, Full screen and Close.
+Move waits for a press anywhere in the window, because a Wayland compositor moves a window only while a button is down.
+`Ctrl+W` closes the window, or the player while a film is open. `DesktopResizeHandles` adds six-pixel edge and
+twelve-pixel corner grips around the window that call the compositor's system resize; both
 components fall back to the containing window when no `targetWindow` is set. `DesktopShell` lays out the sidebar,
 the routed content area, the collapsible context panel and the bottom now-playing bar; F11 and the now-playing
 button toggle full screen through the window's `FullScreen` visibility. The sidebar has the Bånder cassette logo, a search field with its leading search icon, the
@@ -1131,10 +1149,10 @@ QR code the client core makes), the passkey list with deletion after the same st
 personal OAuth connection management, sidebar configuration editing and application per media type, and a
 notifications panel with unread badge, pagination, mark-read and delete. Opening a notification marks it read and
 goes to the page it is about.
-`DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size under "Appearance", and
-hardware decoding and refresh rate matching under "Desktop app". With hardware decoding off, mpv decodes on the CPU from
-the next video on. TV mode always decodes in hardware when it can, and takes refresh rate matching from the box
-configuration.
+`DesktopSettings` keeps the settings of this installation in `desktop.ini`: the text size under "Appearance", and under
+"Desktop app" hardware decoding, refresh rate matching, whether the music goes on when the window is closed, and whether
+notifications appear on the desktop. With hardware decoding off, mpv decodes on the CPU from the next video on. TV mode
+always decodes in hardware when it can, and takes refresh rate matching from the box configuration.
 The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
 the web app, and an account without a password sets up two-factor sign-in there too, since this client cannot ask
@@ -1422,9 +1440,9 @@ the sync loop, and its `music_playback_test` the party's music. `tst_party_sync`
 
 `tst_ui_mode_store` covers defaults, persistence, CLI override and invalid input; `tst_desktop_integration` loads
 `Main.qml` with a real `AppController`, switches TV/desktop live and checks member, queue, volume, route and live
-session state plus persisted mode, and checks that closing either window requests one shutdown, that a film goes to full
-screen and back, and that a signal releases its encoded session. `tst_mpv` changes the output of a running film through
-mpv's software renderer. `tst_mpv_video_surface` hides, changes and destroys the window that mpv draws in. It needs
+session state plus persisted mode, and checks that closing either window requests one shutdown, that music goes on in the tray
+instead, that a film goes to full screen and back, and that a signal releases its encoded session. `tst_mpv` changes the
+output of a running film through mpv's software renderer. `tst_mpv_video_surface` hides, changes and destroys the window that mpv draws in. It needs
 OpenGL, which the offscreen platform lacks, so `ctest` skips it: run the program in a graphical session. `tst_qml` adds
 `tst_desktop_theme.qml`, `tst_desktop_components.qml`, `tst_desktop_router.qml`, `tst_desktop_root.qml`,
 `tst_desktop_shell.qml` (shell layout, media selector, navigation, footer, context panel, now-playing bar, toasts
@@ -1433,7 +1451,7 @@ lyrics, panel size and recent items), `tst_desktop_metadata.qml` (the metadata f
 `tst_desktop_album_duplicates.qml`, `tst_desktop_music_library.qml`, `tst_desktop_music_browse.qml` and
 `tst_desktop_music_playlists.qml` (the music pages), `tst_desktop_radio_player.qml` (the station beyond its page),
 `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
-controls, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
+controls and their sides, window menu, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
 tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
 answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
