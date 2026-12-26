@@ -81,11 +81,14 @@ TEST_CASE_FIXTURE(Fixture, "a change is made when its name is called")
     expect("playlists.create", R"({"name": "a", "songIds": ["s"]})", "POST /api/playlists/",
            R"({"name": "a", "description": null, "isPublic": false, "isCollaborative": false, "isSmart": false, "smartRules": []})");
     expect("playlists.update", R"({"publicId": "p", "name": "a"})", "PATCH /api/playlists/p", R"({"name": "a"})");
-    expect("playlists.addSongs", R"({"publicId": "p", "songIds": ["s"]})", "POST /api/playlists/p/songs", R"({"songId": "s"})");
+    expect("playlists.addSongs", R"({"publicId": "p", "songIds": ["s"]})", "GET /api/playlists/p", "null");
     expect("playlists.reorder", R"({"publicId": "p", "songIds": ["s"], "expectedRevision": "r"})", "POST /api/playlists/p/reorder",
            R"({"expectedRevision": "r", "songIds": ["s"]})");
     expect("playlists.delete", R"({"publicId": "p"})", "DELETE /api/playlists/p", "null");
-    expect("playlists.removeSong", R"({"publicId": "p", "songId": "s"})", "DELETE /api/playlists/p/songs/s", "null");
+    expect("playlists.moveSongs", R"({"publicId": "p", "order": ["a", "b", "c"], "songIds": ["c"], "gap": 0, "expectedRevision": "r"})",
+           "POST /api/playlists/p/reorder", R"({"expectedRevision": "r", "songIds": ["c", "a", "b"]})");
+    expect("playlists.removeSongs", R"({"publicId": "p", "songIds": ["s"]})", "DELETE /api/playlists/p/songs/s", "null");
+    expect("playlists.restoreSongs", R"({"publicId": "p", "songIds": ["s"], "order": ["s"]})", "POST /api/playlists/p/songs", R"({"songId": "s"})");
     expect("playlists.addCollaborator", R"({"publicId": "p", "userPublicId": "you"})", "PUT /api/playlists/p/collaborators/you", "{}");
     expect("playlists.removeCollaborator", R"({"publicId": "p", "userPublicId": "you"})", "DELETE /api/playlists/p/collaborators/you", "null");
     expect("playlists.leave", R"({"publicId": "p", "viewer": "me"})", "DELETE /api/playlists/p/collaborators/me", "null");

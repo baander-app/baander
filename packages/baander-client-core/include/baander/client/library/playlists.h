@@ -8,7 +8,9 @@
 #include "baander/client/library/resource.h"
 
 #include <cstddef>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,6 +48,12 @@ void describePlaylistPage(Json &playlist, const std::string &viewer);
 Json playlistRules();
 
 /**
+ * `order` with the `moved` songs together, in the order that they have in it, in front of the song that is at `gap` now;
+ * the number of songs stands for the end.
+ */
+std::vector<std::string> movedTogether(const std::vector<std::string> &order, const std::vector<std::string> &moved, std::size_t gap);
+
+/**
  * Changes playlists. What shows them is held meanwhile and shows the change once the server has it. An
  * operation reports a value with a `message` for the member.
  */
@@ -67,9 +75,19 @@ public:
     void update(const std::string &playlist, const Json &values, Report report);
     void remove(const std::string &playlist, Report report);
 
-    /** Adds the songs in order and stops at the first one that is refused. */
-    void addSongs(const std::string &playlist, std::vector<std::string> songs, Report report);
-    void removeSong(const std::string &playlist, const std::string &song, Report report);
+    /**
+     * Adds the songs in order, without those that the playlist has already, and stops at the first one that is refused.
+     * The failure then says how many were added. The value has the ids of the `added` ones.
+     */
+    void addSongs(const std::string &playlist, const std::vector<std::string> &songs, Report report);
+    /**
+     * Stops at the first song that is refused, and fails when that is the very first. The value has the ids of the
+     * `removed` ones, which restoreSongs() takes, and a `message` that also says what stopped the rest. `refusal`
+     * has the `code` of that failure, and is null without one.
+     */
+    void removeSongs(const std::string &playlist, std::vector<std::string> songs, Report report);
+    /** Takes a removal back: adds the `removed` songs, and puts the playlist into `order` as far as it still has the songs. */
+    void restoreSongs(const std::string &playlist, const std::vector<std::string> &removed, std::vector<std::string> order, Report report);
     /** `songs` is the new order of all songs, and `revision` that of the playlist it was made from. */
     void reorder(const std::string &playlist, const std::vector<std::string> &songs, const std::string &revision, Report report);
 
@@ -78,9 +96,10 @@ public:
     void leave(const std::string &playlist, const std::string &viewer, Report report);
 
 private:
-    struct Adding;
+    struct Batch;
 
-    void addNext(const std::shared_ptr<Adding> &adding);
+    void addAll(const std::string &playlist, std::vector<std::string> songs, std::function<void(std::size_t done, std::optional<Failure>)> ended);
+    void next(const std::shared_ptr<Batch> &batch);
 
     OwnChanges changes_;
 };

@@ -4,9 +4,9 @@ import Baander.Desktop.Components
 
 /**
  * Song row with a number, artwork, title and subtitle, duration and the controls of the list it is in: favorite, and
- * remove and reorder for a playlist. Every other action is in its menu. Return, Enter or Space activates it. With
- * `selects` a click shows the song in the context panel and a double click activates the row; without it a click
- * activates the row. `compact` leaves the artwork out, for a list of songs with one cover.
+ * remove and reorder for a playlist. Every other action is in its menu. A click selects the song and shows it in the
+ * context panel; a double click, Return, Enter or Space activates the row. `compact` leaves the artwork out, for a list
+ * of songs with one cover.
  */
 FocusScope {
     id: root
@@ -27,8 +27,14 @@ FocusScope {
     property bool showMoveDown: false
     property bool canMoveUp: true
     property bool canMoveDown: true
-    property bool selects: false
     property bool compact: false
+    /** The `MusicSongSelection` of the list. */
+    property var selection: null
+    /** Names the row in it. */
+    property string rowKey: String(root.contextItem.publicId || "")
+    readonly property alias marked: activateMouse.marked
+    /** Secondary text, which is stronger on the fill of a selected row. */
+    readonly property color quietColor: root.marked ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
     /** Names the row to `DesktopPageScrollArea`. */
     property string positionKey: String(root.contextItem.publicId || "")
     property var songData: ({})
@@ -63,7 +69,7 @@ FocusScope {
     Accessible.role: Accessible.ListItem
     Accessible.name: [root.title, root.subtitle, root.playing ? "Playing" : "", root.badgeText, root.detailText, root.durationText].filter(part => part.length > 0).join(", ")
     Accessible.selectable: true
-    Accessible.selected: root.selected
+    Accessible.selected: root.selection !== null ? root.marked : root.selected
     Accessible.onPressAction: root.activate()
 
     function activate() {
@@ -75,7 +81,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: DesktopTheme.radius.md
-        color: root.playing ? Qt.alpha(DesktopTheme.color.primary, 0.1)
+        color: root.marked ? DesktopTheme.color.selected : root.playing ? Qt.alpha(DesktopTheme.color.primary, 0.1)
             : (root.selected ? DesktopTheme.color.highlight
                 : (pointer.hovered ? DesktopTheme.color.secondary : "transparent"))
     }
@@ -87,11 +93,13 @@ FocusScope {
     MusicItemArea {
         id: activateMouse
         anchors.fill: parent
-        kind: root.selects ? "song" : ""
+        kind: "song"
+        selection: root.selection
+        rowKey: root.rowKey
         publicId: String(root.contextItem.publicId || "")
         onActivated: root.activate()
         onPlayRequested: root.activate()
-        onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, "song", root.contextItem)
+        onMenuRequested: (x, y) => itemContextMenu.openForRow(x, y, root.contextItem, activateMouse)
     }
 
     DesktopSelectionMark {
@@ -114,6 +122,7 @@ FocusScope {
             songTitle: root.title
             available: root.available
             playing: root.playing
+            marked: root.marked
             pointed: pointer.hovered
             onPlayRequested: root.activate()
         }
@@ -129,6 +138,22 @@ FocusScope {
             iconName: "music"
             iconSize: 16
             opacity: root.available ? 1.0 : 0.55
+
+            // A row without a number shows here that it is selected.
+            Rectangle {
+                objectName: "musicArtworkMark"
+                visible: root.marked && !indexCell.visible
+                anchors.fill: parent
+                radius: artwork.radius
+                color: Qt.alpha(DesktopTheme.color.primary, 0.85)
+
+                DesktopIcon {
+                    anchors.centerIn: parent
+                    name: "check"
+                    size: 18
+                    color: DesktopTheme.color.primaryForeground
+                }
+            }
         }
 
         Item {
@@ -178,7 +203,7 @@ FocusScope {
                     width: parent.width
                     text: root.subtitle
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.mutedForeground
+                    color: root.quietColor
                     elide: Text.ElideRight
                 }
             }
@@ -190,7 +215,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             text: root.detailText
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
+            color: root.quietColor
         }
 
         DesktopText {
@@ -200,7 +225,7 @@ FocusScope {
             width: Math.max(48, implicitWidth)
             text: root.durationText
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.mutedForeground
+            color: root.quietColor
             horizontalAlignment: Text.AlignRight
         }
 
@@ -277,6 +302,7 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
+        if (root.selection !== null && root.selection.takesKey(event, root.rowKey)) return;
         if (DesktopKeys.presses(event)) root.activate();
         else if (DesktopKeys.opensMenu(event)) activateMouse.menuRequested(root.width / 2, root.height);
         else return;

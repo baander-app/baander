@@ -5,6 +5,7 @@ qt_add_qml_module(desktop_shell
     QML_FILES
         DesktopContextPanel.qml
         DesktopDetailsView.qml
+        DesktopDragLabel.qml
         DesktopLiveOutage.qml
         DesktopLyricsView.qml
         DesktopNowPlayingBar.qml
@@ -18,6 +19,7 @@ qt_add_qml_module(desktop_shell
         DesktopShortcuts.qml
         DesktopShortcutsOverlay.qml
         DesktopSidebar.qml
+        DesktopSongDropPanel.qml
         DesktopSidebarModel.qml
         DesktopSpotlight.qml
         DesktopTitleBar.qml

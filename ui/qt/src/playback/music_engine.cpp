@@ -84,9 +84,14 @@ bool MusicEngine::insertAfterCurrent(const QVariantList &tracks)
     return playback_.insertAfterCurrent(core::tracksToCore(tracks));
 }
 
-bool MusicEngine::addToQueue(const QVariantList &tracks)
+bool MusicEngine::insertIntoQueue(const QVariantList &tracks, int index)
 {
-    return playback_.addToQueue(core::tracksToCore(tracks));
+    return playback_.insertIntoQueue(core::tracksToCore(tracks), index);
+}
+
+int MusicEngine::addToQueue(const QVariantList &tracks)
+{
+    return playback_.addToQueue(core::tracksToCore(tracks)).value_or(-1);
 }
 
 bool MusicEngine::playRadioStream(const QString &url, const QString &title, const QString &stationId, const QString &artworkUrl)

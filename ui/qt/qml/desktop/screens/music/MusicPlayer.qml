@@ -33,8 +33,11 @@ QtObject {
         });
     }
 
-    /** Adds the tracks after the current one, or at the end. */
-    function queue(wanted, afterCurrent) {
+    /**
+     * Adds the tracks to the queue at `place`: `next` after the current one, `last`, or the number of the track that they
+     * go in front of. With `tells` a toast says how many they are.
+     */
+    function queue(wanted, place, tells) {
         root.actions.call("music.tracks", Object.assign({ queue: true }, wanted), answer => {
             if (!answer.ok) {
                 DesktopToasts.error(answer.error);
@@ -42,8 +45,17 @@ QtObject {
             }
             const engine = root.controller ? root.controller.musicEngine : null;
             const tracks = answer.value.tracks;
-            const queued = !!engine && (afterCurrent ? engine.insertAfterCurrent(tracks) : engine.addToQueue(tracks));
-            if (!queued) DesktopToasts.error("Could not add to the queue.");
+            let wanted = tracks.length;
+            let added = -1;
+            if (engine && place === "last") {
+                // The end of the queue takes each song once.
+                wanted = new Set(tracks.map(track => track.publicId)).size;
+                added = engine.addToQueue(tracks);
+            }
+            else if (engine && (place === "next" ? engine.insertAfterCurrent(tracks) : engine.insertIntoQueue(tracks, place))) added = wanted;
+            if (added < 0) DesktopToasts.error("Could not add to the queue.");
+            else if (tells) root.actions.call("music.describeQueued", { added: added, wanted: wanted },
+                told => DesktopToasts.show(told.value.message, added > 0 ? "success" : "info"));
         });
     }
 

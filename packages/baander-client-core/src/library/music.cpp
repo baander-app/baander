@@ -3,6 +3,7 @@
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/media_facts.h"
+#include "baander/client/media/queue_navigation.h"
 
 #include <algorithm>
 #include <array>
@@ -124,6 +125,31 @@ void describeSong(Json &song)
     song.set("bitrateText", kilobits > 0 ? std::to_string(kilobits) + " kbps" : "");
 }
 
+std::string addedText(std::size_t added, std::size_t wanted, const std::string &place)
+{
+    if (added == 0) {
+        return wanted == 1 ? "The song is already in " + place + "." : "All " + std::to_string(wanted) + " songs are already in " + place + ".";
+    }
+    if (wanted == 1) return "Added to " + place + ".";
+    std::string text = countText(static_cast<std::int64_t>(added), "song", "songs") + " added to " + place + ".";
+    if (const std::size_t known = wanted - added; known > 0) text += " " + std::to_string(known) + (known == 1 ? " was" : " were") + " already in it.";
+    return text;
+}
+
+Json describeSongs(const Json::Array &songs)
+{
+    double length = 0;
+    for (const Json &song : songs) length += std::max(0.0, song["length"].number());
+    const int minutes = length > 0 ? std::max(1, static_cast<int>(std::lround(length / 60))) : 0;
+    const std::string count = countText(static_cast<std::int64_t>(songs.size()), "song", "songs");
+    return Json::object({
+        {"count", count},
+        {"text", dotted({count,
+                         minutes == 0 || minutes >= 60 ? runtimeText(minutes) : std::to_string(minutes) + " min"})},
+        {"playable", std::ranges::any_of(songs, isAvailable)},
+    });
+}
+
 void describeSongPage(Json &song)
 {
     describeSong(song);
@@ -155,6 +181,11 @@ void describeAlbumPage(Json &album)
     for (Json &song : songs) {
         describeSong(song);
         if (album.contains("coverImage")) song.set("artworkUrl", album["artworkUrl"]);
+        // A song goes on to a queue without its album.
+        for (const auto &[name, own] : {std::pair("albumName", "title"), std::pair("albumId", "publicId"),
+                                        std::pair("artistName", "artistName"), std::pair("albumLanguage", "language")}) {
+            if (song[name].string().empty()) song.set(name, album[own]);
+        }
         length += lengthOf(song);
         playable = playable || song["available"].boolean(true);
     }

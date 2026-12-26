@@ -11,6 +11,9 @@ import QtQuick
 QtObject {
     id: root
     property var host: null
+    /** The bar for several selected songs at the bottom of the page, which nothing covers while it is in sight. */
+    property Item bar: null
+    readonly property bool barShown: root.bar !== null && root.bar.visible
 
     signal saved(string kind)
 

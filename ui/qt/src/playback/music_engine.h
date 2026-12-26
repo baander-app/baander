@@ -121,7 +121,9 @@ public:
     double volume() const { return playback_.volume(); }
     Q_INVOKABLE void setVolume(double volume) { playback_.setVolume(volume); }
     Q_INVOKABLE bool insertAfterCurrent(const QVariantList &tracks);
-    Q_INVOKABLE bool addToQueue(const QVariantList &tracks);
+    Q_INVOKABLE bool insertIntoQueue(const QVariantList &tracks, int index);
+    /** How many tracks were not in the queue yet, or -1 when it cannot be changed. */
+    Q_INVOKABLE int addToQueue(const QVariantList &tracks);
     Q_INVOKABLE bool removeFromQueue(int index) { return playback_.removeFromQueue(index); }
     Q_INVOKABLE bool moveInQueue(int from, int to) { return playback_.moveInQueue(from, to); }
     int currentIndex() const { return playback_.currentIndex(); }

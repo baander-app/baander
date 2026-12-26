@@ -44,6 +44,7 @@ FocusScope {
     readonly property alias stateView: stateView
     readonly property alias contentScroll: contentScroll
     readonly property alias trackRepeater: trackRepeater
+    readonly property alias selection: selection
 
     function param(name) {
         return page.params && page.params[name] !== undefined ? String(page.params[name]) : "";
@@ -76,6 +77,15 @@ FocusScope {
         id: player
         client: page.client
         controller: page.controller
+    }
+
+    MusicSongSelection {
+        id: selection
+        items: page.songs
+        client: page.client
+        controller: page.controller
+        auth: page.auth
+        rowAt: index => trackRepeater.itemAt(index)
     }
 
     ClientRead {
@@ -206,6 +216,7 @@ FocusScope {
         anchors.top: top.bottom
         anchors.topMargin: 12
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: selectionBar.room
         x: 24
         width: parent.width - 48
         visible: !stateView.visible
@@ -254,7 +265,7 @@ FocusScope {
                         readonly property var song: JSON.parse(model.json)
                         objectName: "musicAlbumTrack-" + index
                         width: tracks.width
-                        selects: true
+                        selection: page.selection
                         compact: true
                         songData: song
                         client: page.client
@@ -272,5 +283,14 @@ FocusScope {
                 }
             }
         }
+    }
+
+    MusicSelectionBar {
+        id: selectionBar
+        selection: selection
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        x: 24
+        width: parent.width - 48
     }
 }

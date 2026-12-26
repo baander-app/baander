@@ -2,6 +2,7 @@
 
 #include "baander/client/api/query.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
 #include "baander/client/library/music.h"
 #include "baander/client/media/queue_navigation.h"
 
@@ -66,8 +67,8 @@ std::expected<Json, Failure> tracksOf(const MusicChoice &choice, bool shortened,
     return Json::object({
         {"sourceId", sourceId.empty() ? "music" : std::move(sourceId)},
         {"name", name.empty() ? "Music" : std::move(name)},
-        {"tracks", std::move(tracks)},
         {"index", first.value_or(0)},
+        {"tracks", std::move(tracks)},
         {"notice", shortened ? "A queue holds at most 10,000 songs, so the artist's later songs were left out." : ""},
     });
 }

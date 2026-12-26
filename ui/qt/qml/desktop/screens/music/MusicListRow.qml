@@ -20,6 +20,11 @@ FocusScope {
     readonly property bool available: root.song.available !== false
     readonly property bool playing: player.isCurrent(String(root.song.publicId || ""))
     readonly property bool selected: pointerArea.selected
+    /** The `MusicSongSelection` of the list. */
+    property var selection: null
+    readonly property alias marked: pointerArea.marked
+    /** Secondary text, which is stronger on the fill of a selected row. */
+    readonly property color quietColor: root.marked ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
     readonly property alias contextMenu: itemContextMenu
 
     signal activated()
@@ -31,7 +36,7 @@ FocusScope {
     Accessible.name: [root.playing ? "Playing" : ""].concat(root.layout.shown.map(column => root.cellText(column.id)))
         .filter(part => part.length > 0).join(", ")
     Accessible.selectable: true
-    Accessible.selected: root.selected
+    Accessible.selected: root.selection !== null ? root.marked : root.selected
     Accessible.onPressAction: root.activated()
 
     function cellText(columnId) {
@@ -52,7 +57,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: root.playing ? Qt.alpha(DesktopTheme.color.primary, 0.1)
+        color: root.marked ? DesktopTheme.color.selected : root.playing ? Qt.alpha(DesktopTheme.color.primary, 0.1)
             : (root.selected || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
         radius: DesktopTheme.radius.sm
     }
@@ -66,8 +71,9 @@ FocusScope {
         anchors.fill: parent
         kind: "song"
         publicId: String(root.song.publicId || "")
+        selection: root.selection
         onPlayRequested: root.activated()
-        onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, "song", root.song)
+        onMenuRequested: (x, y) => itemContextMenu.openForRow(x, y, root.song, pointerArea)
     }
 
     DesktopSelectionMark {
@@ -99,6 +105,7 @@ FocusScope {
                         songTitle: String(root.song.title || "Unknown")
                         available: root.available
                         playing: root.playing
+                        marked: root.marked
                         pointed: pointer.hovered
                         onPlayRequested: root.activated()
                     }
@@ -114,8 +121,8 @@ FocusScope {
                     typeRole: cell.mono ? DesktopTheme.text.monoSm : DesktopTheme.text.bodySm
                     fontWeight: cell.columnId === "title" ? 500 : 400
                     color: {
-                        if (cell.columnId !== "title" || !root.available) return DesktopTheme.color.mutedForeground;
-                        return root.playing ? DesktopTheme.color.accentText : DesktopTheme.color.foreground;
+                        if (cell.columnId !== "title" || !root.available) return root.quietColor;
+                        return root.playing ? (root.marked ? DesktopTheme.color.stateAccentText : DesktopTheme.color.accentText) : DesktopTheme.color.foreground;
                     }
                     elide: Text.ElideRight
                 }
@@ -138,6 +145,7 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
+        if (root.selection !== null && root.selection.takesKey(event, String(root.song.publicId || ""))) return;
         if (DesktopKeys.presses(event)) root.activated();
         else if (DesktopKeys.opensMenu(event)) pointerArea.menuRequested(root.width / 2, root.height);
         else return;

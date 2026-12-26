@@ -91,7 +91,6 @@ FocusScope {
         id: addDialog
         client: page.client
         auth: page.auth
-        onAdded: (playlistPublicId, playlistName) => DesktopToasts.success("Added to " + playlistName + ".")
     }
 
     Rectangle {

@@ -340,11 +340,16 @@ again after a failure.
 | `library.image` | `address` from a row of the server | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
+| `favorites.setAll` | `kind`, `publicIds`, `favorite` | the same for several items. It stops at the first one that is refused, and the failure says how many went before it |
+| `music.describeSongs` | `songs` as a state has them | `count`, how many they are, `text`, also how long, and `playable` |
+| `music.describeQueued` | how many songs were `added` to the queue, and how many were `wanted` | `message` |
 | `playlists.create` | `name`, `description`, `songIds`, and `isSmart` with its `smartRules`, each with `field`, `operator` and `value` | `message`, the `playlist`, and a `notice` when it is there and its songs could not be added |
 | `playlists.update` | `publicId`, and what changes of `name`, `description`, `isPublic` and `isCollaborative` | `message` |
 | `playlists.delete` | `publicId` | `message` |
-| `playlists.addSongs` | `publicId`, `songIds` | `message` |
-| `playlists.removeSong` | `publicId`, `songId` | `message` |
+| `playlists.addSongs` | `publicId`, `songIds` | `message`, which also says how many songs were in the playlist already, and the ids of the `added` ones |
+| `playlists.removeSongs` | `publicId`, `songIds` | `message` and the ids of the `removed` ones. Songs that were removed before one was refused count as well; the message says why the rest stayed, and `refusal` has the `code` of that failure |
+| `playlists.restoreSongs` | `publicId`, the removed `songIds`, and the `order` of all songs from before | `message`. The songs are back in their places as far as the playlist still has the others |
+| `playlists.moveSongs` | `publicId`, the `songIds` that move together, the present `order` of all songs, the `gap` they go to, counted from 0, and its `expectedRevision` | as `playlists.reorder`. Nothing is sent when the order stays |
 | `playlists.reorder` | `publicId`, `songIds` with every song in the new order, and the `expectedRevision` that order was made from | `message`. When the playlist is a newer one, the call fails and the states show that one |
 | `playlists.addCollaborator`, `playlists.removeCollaborator` | `publicId`, `userPublicId` | `message` |
 | `playlists.leave` | `publicId`, `viewer` | `message` |

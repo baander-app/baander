@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** A playlist with its songs. A click on a song shows it in the context panel and plays the playlist from there. */
+/**
+ * A playlist with its songs. A click on a song selects it, a double click plays the playlist from there. Songs are dragged
+ * to another place in it.
+ */
 FocusScope {
     id: page
     objectName: "musicPlaylistDetailPage"
@@ -46,6 +49,7 @@ FocusScope {
     readonly property alias stateView: stateView
     readonly property alias contentScroll: contentScroll
     readonly property alias tracks: tracks
+    readonly property alias selection: selection
     readonly property alias actionErrorText: actionErrorText
     readonly property alias statusText: statusText
     readonly property alias shareDialog: shareDialog
@@ -94,8 +98,12 @@ FocusScope {
         player.play(Object.assign({ index: index }, page.choice()), error => page.actionError = error);
     }
 
-    function removeSong(index) {
-        page.change("playlists.removeSong", { songId: page.songs[index].publicId });
+    function removeSong(index) { MusicSongActions.removeFromPlaylist(page, page.playlist, [page.songs[index]]); }
+
+    /** Puts songs of the playlist into the gap before the one at `gap`, together and in their order. */
+    function moveSongs(songs, gap) {
+        page.change("playlists.moveSongs", { songIds: MusicSongActions.idsOf(songs), order: MusicSongActions.idsOf(page.songs),
+            gap: gap, expectedRevision: page.revision });
     }
 
     /** Lets two songs trade places. */
@@ -147,6 +155,19 @@ FocusScope {
         client: page.client
         name: page.publicId.length > 0 ? "library.playlist" : ""
         parameters: ({ publicId: page.publicId, viewer: page.viewerPublicId })
+    }
+
+    MusicSongSelection {
+        id: selection
+        items: page.songs
+        client: page.client
+        controller: page.controller
+        auth: page.auth
+        playlist: page.playlist.publicId ? page.playlist : null
+        rowAt: index => {
+            tracks.positionViewAtIndex(index, ListView.Contain);
+            return tracks.itemAtIndex(index);
+        }
     }
 
     ClientActions { id: actions; client: page.client }
@@ -344,7 +365,7 @@ FocusScope {
             router: page.router
             ready: page.state === "ready"
             width: parent.width
-            height: Math.max(120, parent.height - y)
+            height: Math.max(120, parent.height - y - (selectionBar.visible ? selectionBar.height + parent.spacing : 0))
 
             contentItem: ListView {
                 id: tracks
@@ -369,6 +390,7 @@ FocusScope {
                     objectName: "musicPlaylistTrack-" + index
                     width: ListView.view.width
                     songData: song
+                    selection: page.selection
                     client: page.client
                     controller: page.controller
                     router: page.router
@@ -395,6 +417,42 @@ FocusScope {
 
                 footer: Item { width: 1; height: 12 }
             }
+        }
+
+        MusicSelectionBar {
+            id: selectionBar
+            selection: selection
+            width: parent.width
+        }
+    }
+
+    // Over the list, whose own songs are dropped between two others.
+    Item {
+        parent: contentScroll
+        x: tracks.x
+        y: tracks.y
+        width: tracks.width
+        height: tracks.height
+
+        DropArea {
+            objectName: "musicPlaylistDrop"
+            anchors.fill: parent
+            enabled: page.canEditSongs && DesktopSongDrag.origin === selection
+            keys: ["songs"]
+            onEntered: drag => dropTracker.follow(drag.y)
+            onPositionChanged: drag => dropTracker.follow(drag.y)
+            onExited: dropTracker.leave()
+            onDropped: drop => {
+                drop.accept();
+                page.moveSongs(DesktopSongDrag.songs, dropTracker.leave());
+            }
+        }
+
+        DesktopDropLine { tracker: dropTracker }
+
+        DesktopDropTracker {
+            id: dropTracker
+            view: tracks
         }
     }
 }

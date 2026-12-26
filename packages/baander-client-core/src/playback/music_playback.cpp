@@ -382,25 +382,32 @@ void MusicPlayback::dropStart()
 
 bool MusicPlayback::insertAfterCurrent(const Json::Array &tracks)
 {
+    return insertIntoQueue(tracks, queue_->state().currentIndex + 1);
+}
+
+bool MusicPlayback::insertIntoQueue(const Json::Array &tracks, int index)
+{
     const Json::Array added = playable(tracks);
     if (added.empty()) return false;
     const QueueState &queue = queue_->state();
     if (queue.tracks.empty()) return editQueue(added, 0);
+    const int at = std::clamp(index, 0, sizeOf(queue.tracks));
     Json::Array edited = queue.tracks;
-    edited.insert(edited.begin() + queue.currentIndex + 1, added.begin(), added.end());
-    return editQueue(std::move(edited), queue.currentIndex);
+    edited.insert(edited.begin() + at, added.begin(), added.end());
+    return editQueue(std::move(edited), at <= queue.currentIndex ? queue.currentIndex + sizeOf(added) : queue.currentIndex);
 }
 
-bool MusicPlayback::addToQueue(const Json::Array &tracks)
+std::optional<int> MusicPlayback::addToQueue(const Json::Array &tracks)
 {
     const QueueState &queue = queue_->state();
     std::set<std::string> queued;
     for (const Json &track : queue.tracks) queued.insert(idOf(track));
     const Json::Array added = playable(tracks, &queued);
-    if (added.empty()) return true;
+    if (added.empty()) return 0;
     Json::Array edited = queue.tracks;
     edited.insert(edited.end(), added.begin(), added.end());
-    return editQueue(std::move(edited), queue.currentIndex);
+    if (!editQueue(std::move(edited), queue.currentIndex)) return {};
+    return sizeOf(added);
 }
 
 bool MusicPlayback::editQueue(Json::Array tracks, int currentIndex)

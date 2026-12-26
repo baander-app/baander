@@ -3,6 +3,7 @@ set_source_files_properties(DesktopClipboard.qml PROPERTIES QT_QML_SINGLETON_TYP
 set_source_files_properties(DesktopKeys.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopRadio.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopSelection.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(DesktopSongDrag.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopToasts.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopTooltipLayer.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopUuid.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -29,6 +30,8 @@ qt_add_qml_module(desktop_components
         ../../../src/desktop/input_mode.h
         ../../../src/desktop/row_model.cpp
         ../../../src/desktop/row_model.h
+        ../../../src/desktop/row_selection.cpp
+        ../../../src/desktop/row_selection.h
         ../../../src/desktop/tab_fence.cpp
         ../../../src/desktop/tab_fence.h
     QML_FILES
@@ -42,6 +45,8 @@ qt_add_qml_module(desktop_components
         DesktopComboBox.qml
         DesktopCopyMenu.qml
         DesktopDialog.qml
+        DesktopDropLine.qml
+        DesktopDropTracker.qml
         DesktopEmptyState.qml
         DesktopErrorState.qml
         DesktopErrorText.qml
@@ -64,6 +69,7 @@ qt_add_qml_module(desktop_components
         DesktopSelection.qml
         DesktopSkeleton.qml
         DesktopSlider.qml
+        DesktopSongDrag.qml
         DesktopSpinner.qml
         DesktopSwitch.qml
         DesktopTable.qml

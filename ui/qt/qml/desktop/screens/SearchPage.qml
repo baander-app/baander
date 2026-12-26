@@ -67,6 +67,7 @@ FocusScope {
     readonly property alias artistRepeater: artistRepeaterItem
     readonly property alias songRepeater: songRepeaterItem
     readonly property alias addDialog: addDialogItem
+    readonly property alias selection: selection
 
     focus: false
     anchors.fill: parent
@@ -184,6 +185,15 @@ FocusScope {
         function onRouteChanged() { if (!root.selfNavigating) root.readQuery(); }
     }
 
+    MusicSongSelection {
+        id: selection
+        items: root.musicSongs
+        client: root.client
+        controller: root.controller
+        auth: root.auth
+        rowAt: index => songRepeaterItem.itemAt(index)
+    }
+
     MusicPlayer {
         id: player
         client: root.client
@@ -197,6 +207,7 @@ FocusScope {
 
     DesktopPageScrollArea {
         anchors.fill: parent
+        anchors.bottomMargin: selectionBar.room
         router: root.router
         ready: !root.moviesLoading && !root.musicLoading
 
@@ -591,6 +602,7 @@ FocusScope {
                                 badgeText: song.available === false ? "Unavailable" : ""
                                 available: song.available !== false
                                 songData: song
+                                selection: root.selection
                                 client: root.client
                                 controller: root.controller
                                 router: root.router
@@ -604,6 +616,15 @@ FocusScope {
 
             Item { width: 1; height: 24 }
         }
+    }
+
+    MusicSelectionBar {
+        id: selectionBar
+        selection: selection
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        x: DesktopTheme.layout.pageMargin
+        width: parent.width - 2 * x
     }
 
     DesktopAddToCollectionDialog {

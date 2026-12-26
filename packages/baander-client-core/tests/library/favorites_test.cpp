@@ -145,3 +145,26 @@ TEST_CASE_FIXTURE(Fixture, "nothing is asked about nothing")
     http.last().answer(200, json(R"({"data": []})"));
     CHECK(shown().isNull());
 }
+
+TEST_CASE_FIXTURE(Fixture, "several favorites are set one after the other")
+{
+    std::string said;
+    const auto set = [&](std::vector<std::string> songs, bool favorite) {
+        said.clear();
+        favorites.setAll("song", std::move(songs), favorite, [&said](std::expected<Json, Failure> outcome) {
+            said = outcome ? (*outcome)["message"].string() : "refused: " + outcome.error().message;
+        });
+    };
+    set({"a", "b"}, true);
+    http.last().answer(204);
+    CHECK(said.empty());
+    CHECK(http.last().target().ends_with("/api/user/songs/loved/b"));
+    http.last().answer(204);
+    CHECK(said == "2 songs added to Favorites.");
+    set({"a", "b", "c"}, false);
+    http.last().answer(204);
+    http.last().answer(500);
+    CHECK(said == "refused: 1 of 3 songs was removed from Favorites. Could not update Favorites. Try again.");
+    set({}, true);
+    CHECK(said.starts_with("refused"));
+}

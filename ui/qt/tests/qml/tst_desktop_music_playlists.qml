@@ -471,10 +471,13 @@ TestCase {
         verify(page.actionErrorText.visible);
         failReorder = false;
 
+        const toasts = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = toasts;
         page.removeSong(1);
         tryVerify(() => page.songs.length === 2);
         verify(api.lastRequest("DELETE", "/api/playlists/pl1/songs/s1") !== null);
-        compare(page.statusMessage, "Song removed.");
+        DesktopToasts.host = null;
+        compare(toasts.shown.map(toast => [toast.text, toast.actionText]), [["Song removed.", "Undo"]]);
         compare(page.revision, "rev0000000000003");
 
         page.openAddSong();
@@ -487,7 +490,7 @@ TestCase {
         tryVerify(() => page.songs.length === 3);
         const addRequest = api.lastRequest("POST", "/api/playlists/pl1/songs");
         compare(addRequest.body.songId, "s4");
-        compare(page.statusMessage, "Song added.");
+        compare(page.statusMessage, "Added to Road Trip 2.");
 
         playlist.isSmart = true;
         page.read.refresh();
@@ -522,10 +525,11 @@ TestCase {
         QtObject {
             property var opened: []
             function selectItem(kind, publicId) { opened = opened.concat([kind + " " + publicId]); }
+            function followItem(kind, publicId) {}
         }
     }
 
-    function test_a_click_on_a_playlist_song_selects_it_and_plays_from_there() {
+    function test_a_click_on_a_playlist_song_selects_it_and_a_double_click_plays_from_there() {
         const songs = [1, 2, 3].map(n => ({ publicId: "s" + n, title: "Song " + n, available: n !== 2, length: 100 }));
         const controller = createController();
         const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
@@ -540,15 +544,23 @@ TestCase {
             waitForItemPolished(row.parent);
             mouseClick(row, 200, row.height / 2);
         };
+        const play = function(index) {
+            const row = page.tracks.itemAtIndex(index);
+            mouseDoubleClickSequence(row, 200, row.height / 2);
+        };
         waitForItemPolished(page.tracks);
         compare(page.tracks.itemAtIndex(0).subtitle, "Unknown artist");
         const end = page.contentScroll.mapToItem(page, 0, page.contentScroll.height).y;
         fuzzyCompare(end, page.height - 24, 1, "the songs take the height that is left");
         click(2);
+        compare(controller.playbackQueue.calls.length, 0);
         click(1);
+        compare(page.selection.rows.chosen.map(song => song.publicId), ["s2"]);
+        tryVerify(() => host.opened.length > 0);
         DesktopSelection.host = null;
-        compare(host.opened, ["song s3", "song s2"]);
+        play(2);
         tryVerify(() => controller.playbackQueue.calls.length === 1);
+        play(1);
         const calls = controller.playbackQueue.calls;
         compare(calls[0].tracks.map(track => track.publicId), ["s1", "s3"]);
         compare(calls[0].index, 1);
@@ -604,13 +616,23 @@ TestCase {
         tryCompare(page, "state", "ready");
     }
 
+    Component {
+        id: toastHostComponent
+        QtObject {
+            property var shown: []
+            function notify(text, kind, actionText, action) {
+                shown = shown.concat([{ text: text, kind: kind, actionText: actionText, action: action }]);
+            }
+        }
+    }
+
     function test_add_to_playlist_dialog_search_add_create_and_error() {
         let playlists = [
             { publicId: "smart1", name: "Smart Mix", isSmart: true, songCount: 3, ownerPublicId: "viewer1" },
             { publicId: "pl1", name: "Road Trip", isSmart: false, songCount: 2, ownerPublicId: "viewer1" }
         ];
         let failAdd = false;
-        const routes = {};
+        const routes = { "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Road Trip", songs: [] })) };
         routes["GET /api/playlists/"] = function(body, query) {
             return ok(envelope(clone(playlists), { total: playlists.length, limit: 100, offset: query.offset || 0 }));
         };

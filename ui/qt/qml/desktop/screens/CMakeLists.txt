@@ -1,3 +1,5 @@
+set_source_files_properties(music/MusicSongActions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_library(desktop_screens STATIC)
 qt_add_qml_module(desktop_screens
     URI Baander.Desktop.Screens
@@ -83,6 +85,9 @@ qt_add_qml_module(desktop_screens
         music/MusicAlbumDetailPage.qml
         music/MusicArtistsPage.qml
         music/MusicArtistDetailPage.qml
+        music/MusicSelectionBar.qml
+        music/MusicSongActions.qml
+        music/MusicSongSelection.qml
         music/MusicSongsPage.qml
         music/MusicSongDetailPage.qml
         music/MusicGenresPage.qml

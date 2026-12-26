@@ -118,7 +118,8 @@ Item {
         readonly property bool held: pointer.hovered || DesktopKeys.holds(stack, stack.Window.activeFocusItem)
         parent: stack.layered ? DesktopToasts.layer : root
         x: stack.parent.width - width - 12
-        y: stack.layered ? 12 : stack.parent.height - height - 12
+        readonly property real raised: DesktopSelection.barShown ? DesktopSelection.bar.height + 12 : 0
+        y: stack.layered ? 12 : stack.parent.height - height - 12 - stack.raised
         spacing: 8
 
         HoverHandler { id: pointer }

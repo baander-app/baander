@@ -20,6 +20,7 @@ FocusScope {
     readonly property alias header: header
     readonly property alias columns: columns
     readonly property alias list: list
+    readonly property alias selection: selection
 
     readonly property int rowHeight: DesktopTheme.scaled(32)
     /** Fewer than ten rows are left below the shown ones. */
@@ -64,6 +65,18 @@ FocusScope {
         id: columns
         memory: views
         availableWidth: list.width - 16
+    }
+
+    MusicSongSelection {
+        id: selection
+        items: songsRead.rows
+        client: root.client
+        controller: root.controller
+        auth: root.auth
+        rowAt: index => {
+            list.positionViewAtIndex(index, ListView.Contain);
+            return list.itemAtIndex(index);
+        }
     }
 
     ClientRead {
@@ -139,6 +152,7 @@ FocusScope {
         objectName: "musicBrowseSongList"
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: selectionBar.room
         width: parent.width
         visible: !stateView.visible
         focus: true
@@ -162,6 +176,7 @@ FocusScope {
             song: JSON.parse(row.model.json)
             songIndex: row.index
             layout: columns
+            selection: root.selection
             client: root.client
             controller: root.controller
             router: root.router
@@ -176,5 +191,12 @@ FocusScope {
             automatic: true
             read: songsRead
         }
+    }
+
+    MusicSelectionBar {
+        id: selectionBar
+        selection: selection
+        anchors.bottom: parent.bottom
+        width: parent.width
     }
 }

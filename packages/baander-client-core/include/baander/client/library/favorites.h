@@ -9,7 +9,9 @@
 
 #include <expected>
 #include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace baander::client {
 
@@ -34,10 +36,20 @@ public:
     /** `kind` is `song`, `album`, `artist` or `movie`. It is saved also when the one who asked has gone by then. */
     void set(const std::string &kind, const std::string &publicId, bool favorite, Report report);
 
+    /**
+     * Sets items of one kind one after the other and stops at the first one that is refused; the failure then says how
+     * many went before it. The value has a `message` for the member.
+     */
+    void setAll(const std::string &kind, std::vector<std::string> publicIds, bool favorite,
+                std::function<void(std::expected<Json, Failure>)> report);
+
     /** Tells the resource of one item, or of the whole list when `publicId` is empty, of changes made here. */
     void follow(const std::string &kind, const std::string &publicId, Resource &resource, Scope &scope);
 
 private:
+    struct Batch;
+    void next(const std::shared_ptr<Batch> &batch);
+
     struct Change
     {
         std::string kind;

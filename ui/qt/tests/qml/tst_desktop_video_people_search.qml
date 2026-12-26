@@ -407,7 +407,7 @@ TestCase {
         compare(router.navigated[router.navigated.length - 1], "/music/artists/artist-1");
     }
 
-    function test_clicking_the_third_song_plays_it_with_all_results_queued() {
+    function test_a_double_click_on_the_third_song_plays_it_with_all_results_queued() {
         const window = testCase.Window.window.contentItem;
         const api = makeApi(window);
         api.responder = musicResponder(searchedSongs());
@@ -415,7 +415,7 @@ TestCase {
         const controller = createTemporaryObject(fakeControllerComponent, window);
         const page = openSearch(api, controller, router);
 
-        mouseClick(page.songRepeater.itemAt(2));
+        mouseDoubleClickSequence(page.songRepeater.itemAt(2));
         compare(controller.playlists.length, 1);
         // The second result is unavailable, so the queue goes on without it.
         compare(controller.playlists[0].tracks.map(function(track) { return track.publicId; }),
@@ -432,7 +432,7 @@ TestCase {
         const controller = createTemporaryObject(fakeControllerComponent, window);
         const page = openSearch(api, controller, router);
 
-        mouseClick(page.songRepeater.itemAt(1));
+        mouseDoubleClickSequence(page.songRepeater.itemAt(1));
         compare(controller.playlists.length, 0);
         compare(router.navigated, ["/music/songs/song-2"]);
     }
@@ -444,7 +444,7 @@ TestCase {
         const host = createTemporaryObject(toastHostComponent, testCase);
         DesktopToasts.host = host;
         const page = openSearch(api, null, makeRouter(window, "/search?q=night&scope=music", "music"));
-        mouseClick(page.songRepeater.itemAt(0));
+        mouseDoubleClickSequence(page.songRepeater.itemAt(0));
         compare(host.messages, [{ text: "Playback is not available.", kind: "error" }]);
         DesktopToasts.host = null;
     }

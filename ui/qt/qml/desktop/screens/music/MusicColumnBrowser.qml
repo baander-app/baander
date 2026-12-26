@@ -52,6 +52,7 @@ FocusScope {
     readonly property alias artistColumn: artistColumn
     readonly property alias albumColumn: albumColumn
     readonly property alias songsList: songsList
+    readonly property alias selection: selection
     readonly property alias handle: resizeHandle
     readonly property alias songsHeader: songHeaderBar
     readonly property alias songTableHeader: songTableHeaderItem
@@ -133,6 +134,19 @@ FocusScope {
     DesktopViewMemory {
         id: views
         auth: root.auth
+    }
+
+    MusicSongSelection {
+        id: selection
+        items: root.songs
+        client: root.client
+        controller: root.controller
+        auth: root.auth
+        rowAt: index => {
+            if (index < 0) return null;
+            songsList.currentIndex = index;
+            return songsList.currentItem;
+        }
     }
 
     ClientRead {
@@ -457,6 +471,7 @@ FocusScope {
                         id: songsList
                         objectName: "columnBrowserSongs"
                         anchors.fill: parent
+                        anchors.bottomMargin: selectionBar.room
                         visible: !songsRead.loading && songsRead.errorMessage.length === 0
                         clip: true
                         spacing: 0
@@ -482,6 +497,7 @@ FocusScope {
                             width: songsList.width
                             song: JSON.parse(model.json)
                             songIndex: index
+                            selection: root.selection
                             client: root.client
                             controller: root.controller
                             router: root.router
@@ -489,6 +505,15 @@ FocusScope {
                             onActiveFocusChanged: if (activeFocus) songsList.currentIndex = index
                             onPlayRequested: root.playSong(songIndex)
                         }
+                    }
+
+                    MusicSelectionBar {
+                        id: selectionBar
+                        selection: selection
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 8
+                        x: 8
+                        width: parent.width - 16
                     }
                 }
             }

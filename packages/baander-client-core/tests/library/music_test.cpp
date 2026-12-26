@@ -111,6 +111,28 @@ TEST_CASE("a page tells what is known of an item")
     CHECK(all(described(R"({"type": "group", "country": "SE"})", describeArtistPage)["facts"], "value") == "group SE");
 }
 
+TEST_CASE("what is added says what was there already")
+{
+    CHECK(addedText(1, 1, "the queue") == "Added to the queue.");
+    CHECK(addedText(5, 5, "the queue") == "5 songs added to the queue.");
+    CHECK(addedText(1, 3, "the queue") == "1 song added to the queue. 2 were already in it.");
+    CHECK(addedText(0, 1, "the queue") == "The song is already in the queue.");
+    CHECK(addedText(0, 4, "the queue") == "All 4 songs are already in the queue.");
+}
+
+TEST_CASE("the songs of an album say which one it is")
+{
+    Json album = json(R"({"publicId": "al", "title": "Gold", "language": "en", "artists": [{"name": "ABBA"}],
+        "songs": [{"publicId": "a"}, {"publicId": "b", "artistName": "Agnetha"}]})");
+    describeAlbumPage(album);
+    const Json &song = album["songs"].at(0);
+    CHECK(song["albumName"] == Json("Gold"));
+    CHECK(song["albumId"] == Json("al"));
+    CHECK(song["albumLanguage"] == Json("en"));
+    CHECK(song["artistName"] == Json("ABBA"));
+    CHECK(album["songs"].at(1)["artistName"] == Json("Agnetha"));
+}
+
 TEST_CASE("similar albums are there once, after the one they are compared with")
 {
     const Json groups = json(R"([{"albums": [{"publicId": "b"}, {"publicId": "a"}]}, {"albums": [{"publicId": "c"}, {"publicId": "b"}]}, {}])");
@@ -224,4 +246,14 @@ TEST_CASE("the address of a genre is made of its name")
     CHECK(slugFromName("80s") == "80s");
     CHECK(slugFromName("Fado-") == "fado");
     CHECK(slugFromName("...").empty());
+}
+
+TEST_CASE("a choice of songs says how many and how long they are")
+{
+    const Json songs = *Json::parse(R"([{"length": 200}, {"length": 1060.4, "available": false}, {"available": false}])");
+    CHECK(describeSongs(songs.items())["text"] == Json("3 songs · 21 min"));
+    CHECK(describeSongs(songs.items())["playable"] == Json(true));
+    CHECK(describeSongs({Json::object({{"length", 4300}})})["text"] == Json("1 song · 1h 12m"));
+    CHECK(describeSongs({Json::object({{"length", 12}})})["text"] == Json("1 song · 1 min"));
+    CHECK(describeSongs({songs.at(2)}) == Json::object({{"count", "1 song"}, {"text", "1 song"}, {"playable", false}}));
 }

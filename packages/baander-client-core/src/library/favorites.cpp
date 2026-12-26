@@ -2,6 +2,7 @@
 
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
 
 #include <algorithm>
 #include <array>
@@ -82,6 +83,37 @@ void Favorites::set(const std::string &kind, const std::string &publicId, bool f
         if (answer.ok()) return report(change.favorite);
         report(std::unexpected(withFallback(failureOf(answer, loop_.wallNow()), "Could not update Favorites. Try again.")));
     }));
+}
+
+struct Favorites::Batch
+{
+    std::string kind;
+    std::vector<std::string> ids;
+    bool favorite;
+    std::function<void(std::expected<Json, Failure>)> report;
+    std::size_t done = 0;
+};
+
+void Favorites::setAll(const std::string &kind, std::vector<std::string> publicIds, bool favorite,
+                       std::function<void(std::expected<Json, Failure>)> report)
+{
+    if (publicIds.empty()) return report(std::unexpected(failure("missing_parameter", "The parameter publicIds is missing.")));
+    next(std::make_shared<Batch>(Batch{.kind = kind, .ids = std::move(publicIds), .favorite = favorite, .report = std::move(report)}));
+}
+
+void Favorites::next(const std::shared_ptr<Batch> &batch)
+{
+    set(batch->kind, batch->ids[batch->done], batch->favorite, [this, batch](std::expected<bool, Failure> outcome) {
+        const std::string where = batch->favorite ? "added to Favorites." : "removed from Favorites.";
+        const std::string count = countText(static_cast<std::int64_t>(batch->ids.size()), batch->kind, batch->kind + "s");
+        if (!outcome) {
+            Failure why = std::move(outcome.error());
+            if (batch->done > 0) why.message = std::to_string(batch->done) + " of " + count + (batch->done == 1 ? " was " : " were ") + where + " " + why.message;
+            return batch->report(std::unexpected(std::move(why)));
+        }
+        if (++batch->done < batch->ids.size()) return next(batch);
+        batch->report(Json::object({{"favorite", batch->favorite}, {"message", count + " " + where}}));
+    });
 }
 
 void Favorites::follow(const std::string &kind, const std::string &publicId, Resource &resource, Scope &scope)

@@ -12,6 +12,24 @@ Item {
 
     readonly property alias read: historyRead
     readonly property alias loadMore: footer
+    readonly property alias selection: selection
+
+    MusicSongSelection {
+        id: selection
+        items: [].concat(...historyRead.rows.map(group => group.items))
+        client: root.client
+        controller: root.controller
+        auth: root.auth
+        songField: "song"
+        rowAt: index => {
+            for (let i = 0; i < groups.count; ++i) {
+                const rows = groups.itemAt(i).rows;
+                if (index < rows.count) return rows.itemAt(index);
+                index -= rows.count;
+            }
+            return null;
+        }
+    }
 
     ClientRead {
         id: historyRead
@@ -30,6 +48,7 @@ Item {
 
     DesktopPageScrollArea {
         anchors.fill: parent
+        anchors.bottomMargin: selectionBar.room
         router: root.router
         ready: !historyRead.loading
         visible: !stateView.visible
@@ -43,6 +62,7 @@ Item {
             ArrowGroup {}
 
             Repeater {
+                id: groups
                 model: DesktopRowModel {
                     items: historyRead.rows
                     keyField: "label"
@@ -51,6 +71,7 @@ Item {
                 delegate: Column {
                     id: groupRow
                     readonly property var group: JSON.parse(model.json)
+                    readonly property alias rows: rows
                     width: groupColumn.width
                     spacing: 4
 
@@ -62,6 +83,7 @@ Item {
                     }
 
                     Repeater {
+                        id: rows
                         model: DesktopRowModel { items: groupRow.group.items }
 
                         delegate: MusicTrackRow {
@@ -70,7 +92,8 @@ Item {
                             positionKey: entry.publicId
                             objectName: "musicActivityRow-" + entry.publicId
                             width: groupColumn.width
-                            selects: true
+                            selection: root.selection
+                            rowKey: entry.publicId
                             songData: entry.song
                             client: root.client
                             controller: root.controller
@@ -97,6 +120,13 @@ Item {
 
             Item { width: 1; height: 8 }
         }
+    }
+
+    MusicSelectionBar {
+        id: selectionBar
+        selection: selection
+        anchors.bottom: parent.bottom
+        width: parent.width
     }
 
     Connections {

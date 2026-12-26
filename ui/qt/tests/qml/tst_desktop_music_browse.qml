@@ -516,6 +516,63 @@ TestCase {
         rows[0].contextMenu.item.menu.close();
     }
 
+    /** The IDs of the selected entries. */
+    function chosen(view) { return view.selection.rows.chosen.map(entry => entry.publicId); }
+
+    function test_several_songs_of_the_list_are_selected_and_the_keys_scroll_to_them() {
+        const view = openBrowse(testCase.songRoutes, "list").view;
+        const row = songRow(view, 3);
+        mouseClick(row, 100, 10);
+        for (let i = 0; i < 40; ++i) keyClick(Qt.Key_Down, Qt.ShiftModifier);
+        compare(view.selection.rows.count, 41);
+        const last = view.list.itemAtIndex(43);
+        verify(last !== null && last.activeFocus && last.marked);
+        verify(last.y + last.height <= view.list.contentY + view.list.height + 1, "the last one stays above the bar");
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(view.selection.rows.count, 100);
+        view.list.positionViewAtEnd();
+        tryVerify(() => view.read.rows.length === 200);
+        compare(view.selection.rows.count, 100);
+        view.sortBy("year", "asc");
+        tryVerify(() => view.selection.rows.count > 0 && !view.read.loading);
+    }
+
+    function test_several_songs_below_the_columns_are_selected() {
+        const songs = ["one", "two", "three"].map(name => ({ publicId: name, title: name, available: true, length: 60 }));
+        const browser = openSongs(createApi({
+            "GET /api/genres/": ok(envelope([])), "GET /api/artists/": ok(envelope([])), "GET /api/albums/": ok(envelope([])),
+            "GET /api/songs/": ok(envelope(songs, { next_cursor: null, has_next_page: false, total: 3 }))
+        })).columnBrowser;
+        tryVerify(() => browser.songsList.itemAtIndex(2) !== null);
+        waitForItemPolished(browser.songsList);
+        mouseClick(browser.songsList.itemAtIndex(0), 200, 10);
+        keyClick(Qt.Key_Down, Qt.ShiftModifier);
+        compare(chosen(browser), ["one", "two"]);
+        verify(browser.songsList.itemAtIndex(1).activeFocus);
+        mouseClick(browser.songsList.itemAtIndex(2), 200, 10, Qt.LeftButton, Qt.ControlModifier);
+        compare(chosen(browser), ["one", "two", "three"]);
+        tryCompare(browser.selection, "text", "3 songs · 3 min");
+        keyClick(Qt.Key_Up);
+        verify(browser.songsList.itemAtIndex(1).activeFocus, "the arrows alone only move");
+        compare(browser.selection.rows.count, 3);
+    }
+
+    function test_plays_of_several_days_are_selected_together() {
+        const now = new Date().toISOString();
+        const entry = (id, song, at) => ({ publicId: id, songId: song, songTitle: song, artistName: "", albumTitle: "", songAvailable: true,
+                                           playCount: 1, lastPlayedAt: at, createdAt: at });
+        const view = openBrowse({ "GET /api/activity/history": ok(envelope([entry("a1", "s1", now), entry("a2", "s2", now),
+            entry("a3", "s3", "2020-01-01T00:00:00Z")], { total: 3, limit: 50, offset: 0 })) }, "activity").view;
+        verify(waitForPolish(testCase.Window.window));
+        const row = findChild(view, "musicActivityRow-a2");
+        mouseClick(row, 200, 20);
+        keyClick(Qt.Key_Down, Qt.ShiftModifier);
+        compare(chosen(view), ["a2", "a3"]);
+        verify(findChild(view, "musicActivityRow-a3").activeFocus);
+        verify(findChild(row, "musicArtworkMark").visible);
+        compare(view.selection.songs().map(song => song.publicId), ["s2", "s3"]);
+    }
+
     function test_columns_and_view_return_after_a_restart() {
         const before = openBrowse(testCase.songRoutes);
         compare(before.viewMode, "grid");

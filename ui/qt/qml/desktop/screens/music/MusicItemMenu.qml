@@ -18,6 +18,11 @@ Loader {
     active: false
 
     function openFor(x, y, kind, item) { root.made().openFor(x, y, kind, item); }
+    /** For the row of `area`, a `MusicItemArea`: about all selected songs when it is one of several. */
+    function openForRow(x, y, item, area) {
+        if (area.marked && area.selection.several) root.made().openForSelection(x, y, area.selection);
+        else root.openFor(x, y, "song", item);
+    }
     function play(kind, item) { root.made().play(kind, item); }
 
     function made() {

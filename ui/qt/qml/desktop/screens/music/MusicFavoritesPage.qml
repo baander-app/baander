@@ -43,6 +43,7 @@ FocusScope {
     readonly property alias tabs: tabs
     readonly property alias stateView: stateView
     readonly property alias songRows: songRows
+    readonly property alias selection: selection
     readonly property alias cards: cards
     readonly property alias prevButton: prevButton
     readonly property alias nextButton: nextButton
@@ -123,6 +124,16 @@ FocusScope {
     Connections {
         target: DesktopSelection
         function onSaved(kind) { if (kind + "s" === page.tab) favoritesRead.refresh(); }
+    }
+
+    MusicSongSelection {
+        id: selection
+        items: page.tab === "songs" ? page.items : []
+        client: page.client
+        controller: page.controller
+        auth: page.auth
+        favorites: true
+        rowAt: index => songRows.itemAt(index)
     }
 
     ClientRead {
@@ -216,6 +227,7 @@ FocusScope {
 
             DesktopPageScrollArea {
                 anchors.fill: parent
+                anchors.bottomMargin: selectionBar.room
                 bleed: 8
                 visible: page.state === "ready"
                 router: page.router
@@ -244,7 +256,7 @@ FocusScope {
                                 readonly property var song: JSON.parse(model.json)
                                 objectName: "musicFavoriteSong-" + index
                                 width: songColumn.width
-                                selects: true
+                                selection: page.selection
                                 songData: song
                                 client: page.client
                                 controller: page.controller
@@ -309,6 +321,13 @@ FocusScope {
                         }
                     }
                 }
+            }
+
+            MusicSelectionBar {
+                id: selectionBar
+                selection: selection
+                anchors.bottom: parent.bottom
+                width: parent.width
             }
         }
 

@@ -2,13 +2,14 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The number of a song row, a marker while the song plays, and a play button under the pointer. */
+/** The number of a song row, a check mark while it is selected, a marker while the song plays, and a play button under the pointer. */
 Item {
     id: root
     property string number: ""
     property string songTitle: ""
     property bool available: true
     property bool playing: false
+    property bool marked: false
     /** Whether the pointer is on the row. */
     property bool pointed: false
 
@@ -23,7 +24,7 @@ Item {
 
     DesktopText {
         objectName: "musicSongNumber"
-        visible: !root.playing && !root.offersPlay
+        visible: !root.playing && !root.marked && !root.offersPlay
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
@@ -33,8 +34,19 @@ Item {
     }
 
     DesktopIcon {
+        objectName: "musicSelectedMark"
+        visible: root.marked && !root.offersPlay
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        name: "check"
+        size: 14
+        color: DesktopTheme.color.stateAccentText
+    }
+
+    DesktopIcon {
         objectName: "musicPlayingMark"
-        visible: root.playing
+        visible: root.playing && !root.marked
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter

@@ -544,6 +544,19 @@ FocusScope {
             }
         }
 
+        DesktopSongDropPanel {
+            id: songDropPanel
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            // Wide enough to read, also over the page beside the icon rail.
+            width: Math.max(sidebar.width, DesktopTheme.layout.sidebarWidth)
+            z: 1
+            client: root.client
+            controller: root.controller
+            auth: root.auth
+        }
+
         DesktopContextPanel {
             id: contextPanel
             objectName: "desktopContextPanel"
@@ -608,6 +621,16 @@ FocusScope {
         anchors.bottom: nowPlayingBar.top
         z: 1500
         onFocusLost: root.focusInitial()
+    }
+
+    DesktopDragLabel {
+        z: 1600
+    }
+
+    Connections {
+        target: DesktopSelection
+        // In a narrow window the panel would lie over the bar.
+        function onBarShownChanged() { if (DesktopSelection.barShown && root.narrow) root.setContextPanelOpen(false); }
     }
 
     DesktopShortcutsOverlay {

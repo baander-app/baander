@@ -487,7 +487,22 @@ private slots:
         const std::string name = unique().toStdString();
         const auto renamed = member_->call("playlists.update", Json::object({{"publicId", id}, {"name", name}}));
         VERIFY_CALL(renamed);
-        const auto removed = member_->call("playlists.removeSong", Json::object({{"publicId", id}, {"songId", first}}));
+        const Json both = Json::array({second, first});
+        const auto twice = member_->call("playlists.addSongs", Json::object({{"publicId", id}, {"songIds", both}}));
+        VERIFY_CALL(twice);
+        QCOMPARE(twice->value["added"].size(), std::size_t(0));
+        const auto gone = member_->call("playlists.removeSongs", Json::object({{"publicId", id}, {"songIds", Json::array({second})}}));
+        VERIFY_CALL(gone);
+        const auto back = member_->call("playlists.restoreSongs",
+                                        Json::object({{"publicId", id}, {"songIds", Json::array({second})}, {"order", both}}));
+        VERIFY_CALL(back);
+        QCOMPARE(shown()["songs"].at(0)["publicId"].string(), second.string());
+        const auto together = member_->call("playlists.moveSongs",
+                                            Json::object({{"publicId", id}, {"songIds", Json::array({second})}, {"order", both},
+                                                          {"gap", 2}, {"expectedRevision", shown()["revision"]}}));
+        VERIFY_CALL(together);
+        QCOMPARE(shown()["songs"].at(0)["publicId"].string(), first.string());
+        const auto removed = member_->call("playlists.removeSongs", Json::object({{"publicId", id}, {"songIds", Json::array({first})}}));
         VERIFY_CALL(removed);
         const Json after = shown();
         QCOMPARE(after["name"].string(), name);

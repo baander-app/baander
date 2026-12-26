@@ -4,8 +4,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Adds a song, or the songs of an album, to an existing non-smart playlist or to a new one.
- * Mirrors the web dialog: search playlists, add directly, create-and-add.
+ * Adds songs to an existing non-smart playlist or to a new one. Mirrors the web dialog: search playlists, add directly,
+ * create-and-add. A toast says how it went.
  */
 DesktopPopup {
     id: root
@@ -17,6 +17,8 @@ DesktopPopup {
     property string songTitle: ""
     property string searchText: ""
     property string newName: ""
+    /** It was opened to make a new playlist, so the field for its name has the focus. */
+    property bool makesNew: false
     /** Why the songs were not added. */
     property string actionError: ""
 
@@ -55,8 +57,11 @@ DesktopPopup {
         radius: DesktopTheme.radius.xl
     }
 
+    function firstControl() { return root.makesNew ? newNameField : root.firstStopIn(root.contentItem); }
+
     /** `ids` is one song's public ID or a list of them. */
-    function openFor(ids, title) {
+    function openFor(ids, title, makesNew = false) {
+        root.makesNew = makesNew;
         root.songIds = Array.isArray(ids) ? ids : [String(ids || "")];
         root.songTitle = String(title || "");
         root.actionError = "";
@@ -69,7 +74,7 @@ DesktopPopup {
         if (actions.busy) return;
         root.actionError = "";
         actions.call("playlists.addSongs", { publicId: playlistPublicId, songIds: root.songIds }, answer => {
-            if (answer.ok) root.finish(playlistPublicId, playlistName);
+            if (answer.ok) root.finish(playlistPublicId, playlistName, answer.value.message);
             else root.actionError = answer.error;
         });
     }
@@ -80,11 +85,12 @@ DesktopPopup {
         actions.call("playlists.create", { name: root.newName, songIds: root.songIds }, answer => {
             // The notice says that the playlist is there and the songs are not in it.
             if (!answer.ok || answer.value.notice) root.actionError = answer.error || answer.value.notice;
-            else root.finish(String(answer.value.playlist.publicId), String(answer.value.playlist.name));
+            else root.finish(String(answer.value.playlist.publicId), String(answer.value.playlist.name), answer.value.message);
         });
     }
 
-    function finish(playlistPublicId, playlistName) {
+    function finish(playlistPublicId, playlistName, message) {
+        DesktopToasts.success(message);
         root.added(playlistPublicId, playlistName);
         root.close();
     }

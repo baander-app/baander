@@ -438,6 +438,19 @@ Selection is a first-class concept. The selected item is:
 - What the context menu targets
 - Visually distinct (accent-colored left border or background tint, NOT full-row highlight)
 
+In the Qt client a list of songs also has a selection of several rows, as a file manager does: Ctrl+click or Ctrl+Space
+adds or removes one, Shift+click or Shift with Up or Down extends it, Ctrl+A takes all songs that are loaded, and Escape
+clears it. The rows have the `selected` fill and a check mark in place of their number, or over the artwork of a row
+without one. From the second song on a bar at the bottom of the list says how many songs they are and how long, and has
+their actions. The context menu of a selected row acts on all of them. In the queue a click still plays the track.
+
+### Drag and drop
+Dragged songs show their title, or how many they are, at the pointer. While they are dragged, the Qt client's sidebar
+gives way to the places that take them: Play next, Add to queue, New playlist and the playlists that the member may
+change. A place under the pointer gets the `selected` fill and a ring; between two rows a line shows the place. Escape
+cancels. Every drag has another way for the keyboard: the actions of the bar and the menu, and the arrow buttons of a
+playlist's rows.
+
 ### Text selection
 Titles, section headings, cards and rows take no text selection: a click selects or opens the
 item and puts no text cursor into its text. Text that someone may want to copy stays selectable,

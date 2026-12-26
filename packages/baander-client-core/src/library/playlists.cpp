@@ -10,7 +10,10 @@
 #include <array>
 #include <expected>
 #include <functional>
+#include <iterator>
+#include <map>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <utility>
 
@@ -105,7 +108,54 @@ bool mayEditSongs(const Json &playlist, const std::string &viewer)
         && (isOwner(playlist, viewer) || (isCollaborator(playlist, viewer) && playlist["isCollaborative"].boolean()));
 }
 
+std::vector<std::string> songsOf(const Json &playlist)
+{
+    std::vector<std::string> ids;
+    for (const Json &song : playlist["songs"].items()) ids.push_back(song["publicId"].string());
+    return ids;
+}
+
+/** Each of `songs` once, and none of `others`. */
+std::vector<std::string> without(const std::vector<std::string> &songs, const std::vector<std::string> &others)
+{
+    std::set<std::string_view> seen(others.begin(), others.end());
+    std::vector<std::string> rest;
+    for (const std::string &song : songs) {
+        if (seen.insert(song).second) rest.push_back(song);
+    }
+    return rest;
+}
+
+Json idList(const std::vector<std::string> &ids)
+{
+    Json list = Json::array();
+    for (const std::string &id : ids) list.append(id);
+    return list;
+}
+
+/** Why a change of several songs stopped, after what went through before. */
+Failure stoppedAfter(std::size_t done, std::size_t count, const std::string &what, Failure why)
+{
+    if (done > 0) {
+        why.message = std::to_string(done) + " of " + std::to_string(count) + " songs " + (done == 1 ? "was " : "were ") + what + ". " + why.message;
+        why.explained = true;
+    }
+    return why;
+}
+
 } // namespace
+
+std::vector<std::string> movedTogether(const std::vector<std::string> &order, const std::vector<std::string> &moved, std::size_t gap)
+{
+    const std::set<std::string_view> all(moved.begin(), moved.end());
+    const auto isMoved = [&all](const std::string &song) { return all.contains(song); };
+    const auto split = order.begin() + static_cast<std::ptrdiff_t>(std::min(gap, order.size()));
+    std::vector<std::string> result;
+    std::ranges::remove_copy_if(order.begin(), split, std::back_inserter(result), isMoved);
+    std::ranges::copy_if(order, std::back_inserter(result), isMoved);
+    std::ranges::remove_copy_if(split, order.end(), std::back_inserter(result), isMoved);
+    return result;
+}
 
 void describePlaylist(Json &playlist, const std::string &viewer)
 {
@@ -183,11 +233,13 @@ void Playlists::create(NewPlaylist wanted, Report report)
             held->disconnect();
             return report(refused("The created playlist has no public id."));
         }
-        addSongs(id, wanted.songs, [held, value = std::move(value), report](std::expected<Json, Failure> added) mutable {
+        addAll(id, wanted.songs, [held, value = std::move(value), report, count = wanted.songs.size()](std::size_t done, std::optional<Failure> stopped) mutable {
             held->disconnect();
-            if (!added) {
-                const Failure &why = added.error();
+            if (stopped) {
+                const Failure why = stoppedAfter(done, count, "added", std::move(*stopped));
                 value.set("notice", why.explained ? why.message : "Playlist created, but the song could not be added.");
+            } else {
+                value.set("message", addedText(count, count, value["playlist"]["name"].maybeString().value_or("the playlist")));
             }
             report(std::move(value));
         });
@@ -218,52 +270,134 @@ void Playlists::remove(const std::string &playlist, Report report)
     changes_.send(deleteRequest(pathOf(playlist)), "Failed to delete playlist.", saying("Playlist deleted.", std::move(report)));
 }
 
-struct Playlists::Adding
+/** One request for each song, one after the other. */
+struct Playlists::Batch
 {
-    std::string playlist;
     std::vector<std::string> songs;
-    Report report;
+    std::function<ApiRequest(const std::string &song)> request;
+    const char *sentence;
+    /** How many went through, and what stopped the rest. */
+    std::function<void(std::size_t done, std::optional<Failure> stopped)> ended;
     Connection held;
-    std::size_t next = 0;
+    std::size_t done = 0;
 };
 
-void Playlists::addSongs(const std::string &playlist, std::vector<std::string> songs, Report report)
+void Playlists::next(const std::shared_ptr<Batch> &batch)
 {
-    if (songs.empty()) return report(refused("There are no songs to add."));
-    addNext(std::make_shared<Adding>(Adding{.playlist = playlist, .songs = std::move(songs), .report = std::move(report), .held = changes_.hold()}));
-}
-
-void Playlists::addNext(const std::shared_ptr<Adding> &adding)
-{
-    const Json body = Json::object({{"songId", adding->songs[adding->next]}});
-    changes_.send(jsonRequest("POST", pathOf(adding->playlist, "/songs"), body), "Failed to add song to playlist.",
-                  [this, adding](std::expected<Json, Failure> outcome) {
-        if (outcome && ++adding->next < adding->songs.size()) return addNext(adding);
-        adding->held.disconnect();
-        if (!outcome) return adding->report(std::move(outcome));
-        const std::size_t count = adding->songs.size();
-        adding->report(Json::object({{"message", count == 1 ? "Song added." : std::to_string(count) + " songs added."}}));
+    if (batch->done == batch->songs.size()) {
+        batch->held.disconnect();
+        return batch->ended(batch->done, {});
+    }
+    changes_.send(batch->request(batch->songs[batch->done]), batch->sentence, [this, batch](std::expected<Json, Failure> outcome) {
+        if (outcome) {
+            ++batch->done;
+            return next(batch);
+        }
+        batch->held.disconnect();
+        batch->ended(batch->done, std::move(outcome.error()));
     });
 }
 
-void Playlists::removeSong(const std::string &playlist, const std::string &song, Report report)
+void Playlists::addAll(const std::string &playlist, std::vector<std::string> songs,
+                       std::function<void(std::size_t done, std::optional<Failure>)> ended)
 {
-    changes_.send(deleteRequest(pathOf(playlist, "/songs/") + percentEncoded(song)), "The song could not be removed.",
-                  saying("Song removed.", std::move(report)));
+    next(std::make_shared<Batch>(Batch{
+        .songs = std::move(songs),
+        .request = [playlist](const std::string &song) { return jsonRequest("POST", pathOf(playlist, "/songs"), Json::object({{"songId", song}})); },
+        .sentence = "Failed to add song to playlist.",
+        .ended = std::move(ended),
+        .held = changes_.hold(),
+    }));
+}
+
+void Playlists::addSongs(const std::string &playlist, const std::vector<std::string> &songs, Report report)
+{
+    if (songs.empty()) return report(refused("There are no songs to add."));
+    const auto held = std::make_shared<Connection>(changes_.hold());
+    changes_.send(getRequest(pathOf(playlist)), "Failed to add song to playlist.",
+                  [this, held, playlist, songs, report = std::move(report)](std::expected<Json, Failure> shown) {
+        if (!shown) {
+            held->disconnect();
+            return report(std::move(shown));
+        }
+        const std::string name = (*shown)["name"].maybeString().value_or("the playlist");
+        const std::vector<std::string> present = songsOf(*shown);
+        const std::vector<std::string> wanted = without(songs, {});
+        const std::vector<std::string> missing = without(songs, present);
+        addAll(playlist, missing, [held, name, missing, wanted = wanted.size(), report](std::size_t done, std::optional<Failure> stopped) {
+            held->disconnect();
+            if (stopped) return report(std::unexpected(stoppedAfter(done, missing.size(), "added to " + name, std::move(*stopped))));
+            report(Json::object({{"message", addedText(missing.size(), wanted, name)}, {"added", idList(missing)}}));
+        });
+    });
+}
+
+void Playlists::removeSongs(const std::string &playlist, std::vector<std::string> songs, Report report)
+{
+    if (songs.empty()) return report(refused("There are no songs to remove."));
+    next(std::make_shared<Batch>(Batch{
+        .songs = songs,
+        .request = [playlist](const std::string &song) { return deleteRequest(pathOf(playlist, "/songs/") + percentEncoded(song)); },
+        .sentence = "The song could not be removed.",
+        .ended = [songs, report = std::move(report)](std::size_t done, std::optional<Failure> stopped) {
+            if (stopped && done == 0) return report(std::unexpected(std::move(*stopped)));
+            const Json refusal = stopped ? Json::object({{"code", stopped->code}}) : Json();
+            std::string message = done == 1 ? "Song removed." : std::to_string(done) + " songs removed.";
+            if (stopped) message = stoppedAfter(done, songs.size(), "removed", std::move(*stopped)).message;
+            const std::vector<std::string> removed(songs.begin(), songs.begin() + static_cast<std::ptrdiff_t>(done));
+            report(Json::object({{"message", std::move(message)}, {"removed", idList(removed)}, {"refusal", refusal}}));
+        },
+        .held = changes_.hold(),
+    }));
+}
+
+void Playlists::restoreSongs(const std::string &playlist, const std::vector<std::string> &removed, std::vector<std::string> order, Report report)
+{
+    const auto held = std::make_shared<Connection>(changes_.hold());
+    const auto told = [held, report = std::move(report)](std::expected<Json, Failure> outcome) {
+        held->disconnect();
+        report(std::move(outcome));
+    };
+    addAll(playlist, removed, [this, playlist, order = std::move(order), told, count = removed.size()](std::size_t done, std::optional<Failure> stopped) {
+        if (stopped && done == 0) return told(std::unexpected(std::move(*stopped)));
+        std::expected<Json, Failure> back = Json::object({{"message", count == 1 ? "The song is back in the playlist." : std::to_string(count) + " songs are back in the playlist."}});
+        if (stopped) back = std::unexpected(stoppedAfter(done, count, "put back", std::move(*stopped)));
+        // Those that are back stand at the end for now, also when others were refused.
+        const auto placed = [told, back](std::expected<Json, Failure> outcome) {
+            if (outcome || !back) return told(back);
+            outcome.error().message = "The songs are back, but at the end of the playlist.";
+            told(std::move(outcome));
+        };
+        changes_.send(getRequest(pathOf(playlist)), "Could not load the playlist.", [this, playlist, order, placed](std::expected<Json, Failure> shown) {
+            if (!shown) return placed(std::move(shown));
+            const std::vector<std::string> present = songsOf(*shown);
+            const std::set<std::string_view> known(present.begin(), present.end());
+            std::vector<std::string> wanted = order;
+            std::erase_if(wanted, [&known](const std::string &song) { return !known.contains(song); });
+            std::ranges::copy(without(present, wanted), std::back_inserter(wanted));
+            if (wanted == present) return placed(Json());
+            const Json body = Json::object({{"expectedRevision", (*shown)["revision"]}, {"songIds", idList(wanted)}});
+            changes_.send(jsonRequest("POST", pathOf(playlist, "/reorder"), body), "The songs could not be reordered.", placed);
+        });
+    });
 }
 
 void Playlists::reorder(const std::string &playlist, const std::vector<std::string> &songs, const std::string &revision, Report report)
 {
-    Json ids = Json::array();
-    for (const std::string &song : songs) ids.append(song);
     const auto show = [playlist, songs](Resource &shown, const Json &saved) {
         if (shown.state().value["publicId"].string() != playlist) return;
         Json::Array ordered = shown.state().value["songs"].items();
-        std::ranges::stable_sort(ordered, {}, [&songs](const Json &song) { return std::ranges::find(songs, song["publicId"].string()) - songs.begin(); });
+        std::map<std::string_view, std::size_t> places;
+        for (std::size_t i = 0; i < songs.size(); ++i) places.try_emplace(songs[i], i);
+        std::ranges::stable_sort(ordered, {}, [&](const Json &song) {
+            const std::string id = song["publicId"].string();
+            const auto place = places.find(id);
+            return place == places.end() ? songs.size() : place->second;
+        });
         for (std::size_t i = 0; i < ordered.size(); ++i) ordered[i].set("position", i);
         shown.merge(Json::object({{"publicId", playlist}, {"revision", saved["revision"]}, {"songs", std::move(ordered)}}));
     };
-    const Json body = Json::object({{"expectedRevision", revision}, {"songIds", std::move(ids)}});
+    const Json body = Json::object({{"expectedRevision", revision}, {"songIds", idList(songs)}});
     changes_.send(jsonRequest("POST", pathOf(playlist, "/reorder"), body), "The songs could not be reordered.",
                   [report = std::move(report)](std::expected<Json, Failure> outcome) {
         if (outcome) return report(Json::object({{"message", "Songs reordered."}}));

@@ -21,6 +21,12 @@ FocusScope {
     readonly property bool available: root.song ? root.song.available !== false : false
     readonly property string title: root.song && root.song.title ? String(root.song.title) : "Unknown"
 
+    /** The `MusicSongSelection` of the list. */
+    property var selection: null
+    readonly property alias marked: rowMouse.marked
+    /** Secondary text, which is stronger on the fill of a selected row. */
+    readonly property color quietColor: root.marked ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
+
     signal playRequested()
 
     implicitHeight: DesktopTheme.scaled(32)
@@ -30,10 +36,11 @@ FocusScope {
                       root.song.albumName, root.song.lengthText].filter(part => part).join(", ")
     Accessible.focusable: true
     Accessible.selectable: true
-    Accessible.selected: rowMouse.selected
+    Accessible.selected: root.selection !== null ? root.marked : rowMouse.selected
     Accessible.onPressAction: root.playRequested()
 
     Keys.onPressed: event => {
+        if (root.selection !== null && root.selection.takesKey(event, String(root.song.publicId || ""))) return;
         if (DesktopKeys.presses(event)) root.playRequested();
         else if (DesktopKeys.opensMenu(event)) rowMouse.menuRequested(root.width / 2, root.height);
         else return;
@@ -42,7 +49,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: root.playing
+        color: root.marked ? DesktopTheme.color.selected : root.playing
             ? Qt.rgba(DesktopTheme.color.primary.r, DesktopTheme.color.primary.g,
                       DesktopTheme.color.primary.b, 0.1)
             : (root.activeFocus || pointer.hovered ? DesktopTheme.color.highlight : "transparent")
@@ -57,8 +64,9 @@ FocusScope {
         anchors.fill: parent
         kind: "song"
         publicId: String(root.song.publicId || "")
+        selection: root.selection
         onPlayRequested: root.playRequested()
-        onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, "song", root.song)
+        onMenuRequested: (x, y) => itemContextMenu.openForRow(x, y, root.song, rowMouse)
     }
 
     DesktopSelectionMark { visible: rowMouse.selected }
@@ -76,6 +84,7 @@ FocusScope {
             songTitle: root.title
             available: root.available
             playing: root.playing
+            marked: root.marked
             pointed: pointer.hovered
             onPlayRequested: root.playRequested()
         }
@@ -86,8 +95,8 @@ FocusScope {
             text: root.title + (root.available ? "" : " \u00B7 Unavailable")
             typeRole: DesktopTheme.text.bodySm
             fontWeight: 500
-            color: root.playing ? DesktopTheme.color.accentText
-                : (root.available ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
+            color: root.playing ? (root.marked ? DesktopTheme.color.stateAccentText : DesktopTheme.color.accentText)
+                : (root.available ? DesktopTheme.color.foreground : root.quietColor)
             leftPadding: 8
             rightPadding: 8
             elide: Text.ElideRight
@@ -99,7 +108,7 @@ FocusScope {
             height: row.height
             text: root.song && root.song.artistName ? String(root.song.artistName) : ""
             typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
+            color: root.quietColor
             leftPadding: 8
             rightPadding: 8
             elide: Text.ElideRight
@@ -111,7 +120,7 @@ FocusScope {
             height: row.height
             text: root.song && root.song.albumName ? String(root.song.albumName) : ""
             typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
+            color: root.quietColor
             leftPadding: 8
             rightPadding: 8
             elide: Text.ElideRight
@@ -123,7 +132,7 @@ FocusScope {
             height: row.height
             text: root.song && root.song.lengthText ? root.song.lengthText : "\u2014"
             typeRole: DesktopTheme.text.monoSm
-            color: DesktopTheme.color.mutedForeground
+            color: root.quietColor
             horizontalAlignment: Text.AlignRight
             verticalAlignment: Text.AlignVCenter
         }

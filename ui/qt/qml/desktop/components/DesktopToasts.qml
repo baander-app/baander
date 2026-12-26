@@ -24,9 +24,9 @@ QtObject {
     function success(text) { root.show(text, "success"); }
     function error(text) { root.show(text, "error"); }
 
-    /** Shows why an operation of the client core failed. */
-    function refused(answer) {
+    /** Shows why an operation of the client core failed. The button is for what it did before. */
+    function refused(answer, actionText, action) {
         // The operation belongs to an account that has signed out since.
-        if (answer.code !== "account_changed") root.error(answer.error);
+        if (root.host && answer.code !== "account_changed") root.host.notify(answer.error, "error", actionText, action);
     }
 }

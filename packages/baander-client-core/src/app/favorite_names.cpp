@@ -1,5 +1,6 @@
 #include "baander/client/app/favorite_names.h"
 
+#include "baander/client/app/named_changes.h"
 #include "baander/client/library/favorites.h"
 #include "baander/client/library/movies.h"
 #include "baander/client/library/music.h"
@@ -40,6 +41,9 @@ void addFavoriteNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &
                 {"favorite", *outcome}, {"message", *outcome ? "Added to Favorites." : "Removed from Favorites."}})});
         });
         return Connection();
+    });
+    addChange(names, "favorites.setAll", {"kind", "publicIds"}, [favorites](const Json &given, OwnChanges::Report report) {
+        favorites->setAll(given["kind"].string(), textsOf(given["publicIds"]), given["favorite"].boolean(true), std::move(report));
     });
 }
 

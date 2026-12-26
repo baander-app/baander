@@ -17,6 +17,8 @@ Item {
     property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
     property string kind: ""
     property var contextItem: ({})
+    /** The `MusicSongSelection` that the menu is about, for the kind `songs`. */
+    property var selection: null
 
     readonly property string itemId: root.stringValue(root.contextItem.publicId)
     readonly property string itemName: root.stringValue(root.contextItem.title || root.contextItem.name || "Unknown")
@@ -88,6 +90,18 @@ Item {
     function buildModel() {
         const k = root.kind;
         const entries = [];
+        if (k === "songs") {
+            const playable = root.selection.playable;
+            entries.push({ id: "play", label: "Play", enabled: playable });
+            entries.push({ id: "playNext", label: "Play Next", enabled: playable });
+            entries.push({ id: "playLast", label: "Play Last", enabled: playable });
+            entries.push({ separator: true });
+            entries.push({ id: "addToPlaylist", label: "Add to Playlist", submenu: playlistSubmenu() });
+            entries.push(root.selection.favorites ? { id: "removeFavorites", label: "Remove from Favorites" }
+                                                  : { id: "addFavorites", label: "Add to Favorites" });
+            if (root.selection.removable) entries.push({ id: "removeSongs", label: "Remove from Playlist", shortcut: "Del" });
+            return entries;
+        }
         if (k === "song") {
             entries.push({ id: "play", label: "Play", shortcut: "Space", enabled: root.available });
             entries.push({ id: "playNext", label: "Play Next", enabled: root.available });
@@ -141,6 +155,27 @@ Item {
 
     function refreshModel() {
         root.menuModel = root.buildModel();
+    }
+
+    function openForSelection(x, y, selection) {
+        root.kind = "songs";
+        root.selection = selection;
+        root.contextItem = { publicId: "selection", title: selection.text };
+        partyHelper.prepare("", "", false);
+        root.refreshModel();
+        menu.showAt(x, y);
+        root.loadPlaylists();
+    }
+
+    function triggerForSelection(id) {
+        const selection = root.selection;
+        const songs = selection.songs();
+        if (id === "play") MusicSongActions.play(selection, songs);
+        else if (id === "playNext" || id === "playLast") MusicSongActions.queue(selection, songs, id === "playNext" ? "next" : "last");
+        else if (id === "addFavorites" || id === "removeFavorites") MusicSongActions.setFavorite(selection, songs, id === "addFavorites");
+        else if (id === "removeSongs") selection.remove();
+        else if (id === "choosePlaylist") selection.choosePlaylist();
+        else if (id.indexOf("playlist:") === 0) MusicSongActions.addToPlaylist(selection, id.slice("playlist:".length), songs);
     }
 
     function openFor(x, y, itemKind, item) {
@@ -214,7 +249,7 @@ Item {
     }
 
     function queueItem(afterCurrent) {
-        player.queue({ kind: root.kind, item: root.contextItem }, afterCurrent);
+        player.queue({ kind: root.kind, item: root.contextItem }, afterCurrent ? "next" : "last");
     }
 
     /** Calls back with the public IDs of the album's songs. A failed read or an empty album shows a toast instead. */
@@ -232,14 +267,8 @@ Item {
     }
 
     function addToPlaylist(playlistId, songIds) {
-        actions.call("playlists.addSongs", { publicId: playlistId, songIds: songIds }, answer => {
-            const playlist = root.playlists.find(entry => entry.publicId === playlistId);
-            if (answer.ok) root.confirmAdded(playlist ? playlist.name : "the playlist");
-            else DesktopToasts.error(answer.error);
-        });
+        MusicSongActions.addToPlaylist(root, playlistId, songIds.map(id => ({ publicId: id })));
     }
-
-    function confirmAdded(playlistName) { DesktopToasts.success("Added to " + playlistName + "."); }
 
     function choosePlaylist() {
         const name = root.itemName;
@@ -256,7 +285,8 @@ Item {
     }
 
     function trigger(id) {
-        if (id === "play" || id === "playAll") root.playItem(false);
+        if (root.kind === "songs") root.triggerForSelection(id);
+        else if (id === "play" || id === "playAll") root.playItem(false);
         else if (id === "shuffleAll") root.playItem(true);
         else if (id === "playNext") root.queueItem(true);
         else if (id === "playLast" || id === "addToQueue") root.queueItem(false);
@@ -315,7 +345,6 @@ Item {
         objectName: "itemContextAddPlaylistDialog"
         client: root.client
         auth: root.auth
-        onAdded: (playlistPublicId, playlistName) => root.confirmAdded(playlistName)
     }
 
     MusicLyricsDialog {

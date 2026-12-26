@@ -166,7 +166,7 @@ void addMusic(const Wishes &wishes, const DevicePlayers &players, NowPlaying &pl
     });
     wishes.addRefusable("queue.add", kNotNow, [&music](const Json &given) {
         const Json::Array &tracks = given["tracks"].items();
-        return given["next"].boolean() ? music.insertAfterCurrent(tracks) : music.addToQueue(tracks);
+        return given["next"].boolean() ? music.insertAfterCurrent(tracks) : music.addToQueue(tracks).has_value();
     });
     wishes.addRefusable("queue.remove", kNotNow, [&music](const Json &given) { return music.removeFromQueue(indexOf(given, "index")); });
     wishes.addRefusable("queue.move", kNotNow, [&music](const Json &given) { return music.moveInQueue(indexOf(given, "from"), indexOf(given, "to")); });

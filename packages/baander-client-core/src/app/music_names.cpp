@@ -5,7 +5,9 @@
 #include "baander/client/library/named_routes.h"
 #include "baander/client/settings/sidebar.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -128,6 +130,19 @@ void addTracks(Registry &names, Loop &loop, ApiClient &api)
     });
 }
 
+void addSongFacts(Registry &names)
+{
+    names.addOperation("music.describeSongs", [](const NamedCall &call, const Registry::Report &report) {
+        report(NamedReply{.value = describeSongs(call.parameters["songs"].items())});
+        return Connection();
+    });
+    names.addOperation("music.describeQueued", [](const NamedCall &call, const Registry::Report &report) {
+        const auto count = [&call](const char *name) { return static_cast<std::size_t>(std::max<std::int64_t>(0, call.parameters[name].integer())); };
+        report(NamedReply{.value = Json::object({{"message", addedText(count("added"), count("wanted"), "the queue")}})});
+        return Connection();
+    });
+}
+
 void addMediaTypes(Registry &names)
 {
     names.addState("library.mediaTypes", [&names](const NamedCall &call, Registry::Report report) {
@@ -156,6 +171,7 @@ void addMusicNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &liv
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, loop);
     addTracks(names, loop, api);
+    addSongFacts(names);
     addMediaTypes(names);
     addGenres(names);
 }

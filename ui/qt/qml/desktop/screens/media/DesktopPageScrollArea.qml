@@ -109,6 +109,8 @@ DesktopScrollArea {
             target: root.layoutWindow
             function onAfterAnimating() {
                 root.restore();
+                // The page can leave its window meanwhile.
+                if (root.layoutWindow === null) return;
                 // The first frame lays out the loaded content, so its height is final by the second.
                 if (++root.frames < 2) {
                     root.layoutWindow.update();

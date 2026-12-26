@@ -327,8 +327,8 @@ TEST_CASE("tracks are added behind the current one or at the end, each once")
     CHECK(f.playback->insertAfterCurrent(songs({"c"})));
     CHECK(idsOf(f.queue.state().tracks) == Ids{"a", "c", "b"});
     CHECK(f.playback->currentIndex() == 0);
-    CHECK(f.playback->addToQueue(songs({"b", "d"})));
-    CHECK(f.playback->addToQueue(songs({"b", "d"})));
+    CHECK(f.playback->addToQueue(songs({"b", "d"})) == 1);
+    CHECK(f.playback->addToQueue(songs({"b", "d"})) == 0);
     CHECK(idsOf(f.queue.state().tracks) == Ids{"a", "c", "b", "d"});
     f.run();
     CHECK(f.playback->state() == MusicState::Playing);
@@ -343,6 +343,22 @@ TEST_CASE("tracks are added behind the current one or at the end, each once")
     CHECK(empty.playback->insertAfterCurrent(songs({"a"})));
     CHECK(empty.queue.currentTrack()["publicId"].string() == "a");
     CHECK(empty.playback->state() == MusicState::Idle);
+}
+
+TEST_CASE("tracks are inserted at any place, and the one that plays goes on")
+{
+    Fixture f;
+    f.start(songs({"a", "b", "c"}), 1);
+    CHECK(f.playback->insertIntoQueue(songs({"x", "y"}), 0));
+    CHECK(idsOf(f.queue.state().tracks) == Ids{"x", "y", "a", "b", "c"});
+    CHECK(f.playback->currentIndex() == 3);
+    CHECK(f.playback->insertIntoQueue(songs({"z"}), 4));
+    CHECK(f.playback->insertIntoQueue(songs({"end"}), 99));
+    CHECK(idsOf(f.queue.state().tracks) == Ids{"x", "y", "a", "b", "z", "c", "end"});
+    CHECK(f.playback->currentIndex() == 3);
+    f.run();
+    CHECK(f.shown() == "b");
+    CHECK(f.player.opens.size() == 1);
 }
 
 TEST_CASE("an edit of the queue keeps the track that plays")
@@ -702,7 +718,7 @@ TEST_CASE("a party's track plays beside the queue")
 
     // The queue can be edited meanwhile.
     CHECK(f.playback->removeFromQueue(0));
-    CHECK(f.playback->addToQueue(songs({"d"})));
+    CHECK(f.playback->addToQueue(songs({"d"})) == 1);
     CHECK(idsOf(f.queue.state().tracks) == Ids{"b", "c", "d"});
     CHECK(f.queue.state().currentIndex == 0);
     f.playback->clearQueue();

@@ -27,6 +27,16 @@ std::string artworkOf(const Json &track);
  */
 /** `artworkUrl`, the cover of its album or nothing when it has none, `lengthText` and `bitrateText`. */
 void describeSong(Json &song);
+/**
+ * What came of adding `wanted` songs to `place`, such as a playlist's name or `the queue`, which had all but `added` of
+ * them already.
+ */
+std::string addedText(std::size_t added, std::size_t wanted, const std::string &place);
+/**
+ * What a choice of songs says: `count`, how many they are, `text`, also how long, and `playable`, whether one of them can
+ * be played.
+ */
+Json describeSongs(const Json::Array &songs);
 void describeSongPage(Json &song);
 /** `artistName`, the names of all its artists, and `artworkUrl`. */
 void describeAlbum(Json &album);

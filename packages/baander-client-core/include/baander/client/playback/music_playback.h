@@ -180,8 +180,10 @@ public:
 
     /** Inserts tracks behind the current one. */
     bool insertAfterCurrent(const Json::Array &tracks);
-    /** Appends the tracks that are not in the queue yet. */
-    bool addToQueue(const Json::Array &tracks);
+    /** Inserts tracks in front of the one at `index`; the number of tracks stands for the end. */
+    bool insertIntoQueue(const Json::Array &tracks, int index);
+    /** Appends the tracks that are not in the queue yet. How many those were, or nothing when the queue cannot be changed. */
+    std::optional<int> addToQueue(const Json::Array &tracks);
     /** Removes a track; without the current one, playback goes on with the track that follows it. */
     bool removeFromQueue(int index);
     bool moveInQueue(int from, int to);

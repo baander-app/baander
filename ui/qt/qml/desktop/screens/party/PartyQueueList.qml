@@ -22,7 +22,7 @@ Item {
     property int moves: 0
     property int dragFrom: -1
     /** The gap the dragged row would drop into: 0 is above the first row. */
-    property int dropGap: -1
+    readonly property alias dropGap: dropTracker.gap
 
     readonly property int rowHeight: DesktopTheme.scaled(48)
     readonly property int visibleRows: 8
@@ -78,9 +78,8 @@ Item {
     }
 
     function endDrag() {
-        dropTracker.stop();
+        dropTracker.leave();
         root.dragFrom = -1;
-        root.dropGap = -1;
         root.show();
     }
 
@@ -209,41 +208,13 @@ Item {
         }
     }
 
-    Rectangle {
+    DesktopDropLine {
         objectName: "partyQueueDropLine"
-        visible: root.dropGap >= 0
-        y: Math.max(0, Math.min(root.height - height, root.dropGap * (root.rowHeight + list.spacing) - list.contentY - 1))
-        width: parent.width
-        height: 2
-        color: DesktopTheme.color.primary
+        tracker: dropTracker
     }
 
-    /** Follows the dragged row, and scrolls the list while the pointer is at one of its edges. */
-    Timer {
+    DesktopDropTracker {
         id: dropTracker
-        property real pointerY: 0
-        readonly property int edge: 24
-        interval: 16
-        repeat: true
-
-        function follow(y) {
-            dropTracker.pointerY = y;
-            dropTracker.locate();
-            dropTracker.start();
-        }
-
-        function locate() {
-            const gap = Math.round((list.contentY + dropTracker.pointerY) / (root.rowHeight + list.spacing));
-            root.dropGap = Math.max(0, Math.min(root.shown.length, gap));
-        }
-
-        onTriggered: {
-            const step = dropTracker.pointerY < dropTracker.edge ? -8
-                : (dropTracker.pointerY > list.height - dropTracker.edge ? 8 : 0);
-            const y = Math.max(0, Math.min(list.contentHeight - list.height, list.contentY + step));
-            if (step === 0 || y === list.contentY) return;
-            list.contentY = y;
-            dropTracker.locate();
-        }
+        view: list
     }
 }

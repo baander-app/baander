@@ -185,7 +185,7 @@ TEST_CASE_FIXTURE(Fixture, "what the server would refuse is not sent")
 TEST_CASE_FIXTURE(Fixture, "a new playlist gets its first songs")
 {
     create({.name = "a", .songs = {"s1", "s2"}});
-    http.last().answer(201, json(R"({"publicId": "p"})"));
+    http.last().answer(201, json(R"({"publicId": "p", "name": "Road trip"})"));
     CHECK(!outcome);
     CHECK(asked() == "POST /api/playlists/p/songs");
     CHECK(sent() == json(R"({"songId": "s1"})"));
@@ -193,19 +193,19 @@ TEST_CASE_FIXTURE(Fixture, "a new playlist gets its first songs")
     SUBCASE("all of them")
     {
         http.last().answer(201);
-        CHECK(said() == "Playlist created.");
+        CHECK(said() == "2 songs added to Road trip.");
         CHECK(said("notice").empty());
     }
     SUBCASE("or says that it did not")
     {
         http.last().answer(500);
-        CHECK(said("notice") == "Playlist created, but the song could not be added.");
+        CHECK(said("notice") == "1 of 2 songs was added. Failed to add song to playlist.");
         CHECK((**outcome)["playlist"]["publicId"] == Json("p"));
     }
     SUBCASE("or why it did not")
     {
         http.last().answer(409, json(R"({"error": {"message": "The playlist is full."}})"));
-        CHECK(said("notice") == "The playlist is full.");
+        CHECK(said("notice") == "1 of 2 songs was added. The playlist is full.");
     }
 }
 
@@ -219,24 +219,139 @@ TEST_CASE_FIXTURE(Fixture, "a new playlist without an id cannot take songs")
 TEST_CASE_FIXTURE(Fixture, "songs are added in order until one is refused")
 {
     playlists.addSongs("p/1", {"s1", "s2", "s3"}, told());
+    CHECK(asked() == "GET /api/playlists/p%2F1");
+    http.last().answer(200, json(R"({"data": {"name": "Road trip", "songs": []}})"));
     CHECK(asked() == "POST /api/playlists/p%2F1/songs");
-    http.last().answer(201);
-    CHECK(sent()["songId"] == Json("s2"));
-    SUBCASE("refused")
+    SUBCASE("at the first")
     {
         http.last().answer(500);
         CHECK(refusal() == "Failed to add song to playlist.");
         CHECK(http.count() == 2);
     }
-    SUBCASE("added")
+    SUBCASE("at a later one")
     {
         http.last().answer(201);
-        http.last().answer(201);
-        CHECK(said() == "3 songs added.");
-        playlists.addSongs("p", {"s1"}, told());
-        http.last().answer(201);
-        CHECK(said() == "Song added.");
+        CHECK(sent()["songId"] == Json("s2"));
+        http.last().answer(409, json(R"({"error": {"message": "The playlist is full."}})"));
+        CHECK(refusal() == "1 of 3 songs was added to Road trip. The playlist is full.");
     }
+    SUBCASE("or all of them")
+    {
+        for (int i = 0; i < 3; ++i) http.last().answer(201);
+        CHECK(said() == "3 songs added to Road trip.");
+        CHECK((**outcome)["added"] == json(R"(["s1", "s2", "s3"])"));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "songs that a playlist has already are left out")
+{
+    const auto add = [this](std::vector<std::string> songs) {
+        playlists.addSongs("p", songs, told());
+        http.last().answer(200, json(R"({"data": {"name": "Road trip", "songs": [{"publicId": "a"}, {"publicId": "b"}]}})"));
+    };
+    add({"a", "c", "b", "c"});
+    CHECK(sent()["songId"] == Json("c"));
+    http.last().answer(201);
+    CHECK(said() == "1 song added to Road trip. 2 were already in it.");
+    add({"a", "d", "e"});
+    http.last().answer(201);
+    http.last().answer(201);
+    CHECK(said() == "2 songs added to Road trip. 1 was already in it.");
+    add({"c"});
+    http.last().answer(201);
+    CHECK(said() == "Added to Road trip.");
+
+    const std::size_t before = http.count();
+    add({"a"});
+    CHECK(said() == "The song is already in Road trip.");
+    add({"a", "b"});
+    CHECK(said() == "All 2 songs are already in Road trip.");
+    CHECK(http.count() == before + 2);
+
+    playlists.addSongs("p", {"a"}, told());
+    http.last().answer(404, json(R"({"error": {"message": "Playlist not found."}})"));
+    CHECK(refusal() == "Playlist not found.");
+}
+
+TEST_CASE_FIXTURE(ShownFixture, "removed songs come back to their places")
+{
+    playlists.removeSongs("p", {"a", "c"}, told());
+    CHECK(asked() == "DELETE /api/playlists/p/songs/a");
+    http.last().answer(204);
+    CHECK_FALSE(outcome);
+    http.last().answer(204);
+    CHECK(said() == "2 songs removed.");
+    CHECK((**outcome)["refusal"].isNull());
+    CHECK(asked() == "GET /api/playlists/p");
+    http.last().answer(200, json(R"({"data": {"publicId": "p", "revision": "r2", "songs": [{"publicId": "b"}, {"publicId": "d"}]}})"));
+
+    playlists.restoreSongs("p", {"a", "c"}, {"a", "b", "c"}, told());
+    CHECK(sent()["songId"] == Json("a"));
+    http.last().answer(201);
+    http.last().answer(201);
+    CHECK(asked() == "GET /api/playlists/p");
+    http.last().answer(200, json(R"({"data": {"publicId": "p", "revision": "r4", "songs": [
+        {"publicId": "b"}, {"publicId": "d"}, {"publicId": "a"}, {"publicId": "c"}]}})"));
+    CHECK(sent() == json(R"({"expectedRevision": "r4", "songIds": ["a", "b", "c", "d"]})"));
+    SUBCASE("in the order from before, and one that was added meanwhile behind them")
+    {
+        http.last().answer(200, json(R"({"data": {"revision": "r5"}})"));
+        CHECK(said() == "2 songs are back in the playlist.");
+    }
+    SUBCASE("or at the end when the playlist changes at the same time")
+    {
+        http.last().answer(409);
+        CHECK(refusal() == "The songs are back, but at the end of the playlist.");
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "songs that are put back only in part stand in their places as well")
+{
+    playlists.restoreSongs("p", {"a", "b", "c"}, {"a", "b", "c", "d"}, told());
+    http.last().answer(201);
+    http.last().answer(201);
+    http.last().answer(422, json(R"({"error": {"message": "The playlist is full."}})"));
+    CHECK(asked() == "GET /api/playlists/p");
+    http.last().answer(200, json(R"({"data": {"publicId": "p", "revision": "r4", "songs": [{"publicId": "d"}, {"publicId": "a"}, {"publicId": "b"}]}})"));
+    CHECK(sent() == json(R"({"expectedRevision": "r4", "songIds": ["a", "b", "d"]})"));
+    http.last().answer(200, json(R"({"data": {"revision": "r5"}})"));
+    CHECK(refusal() == "2 of 3 songs were put back. The playlist is full.");
+
+    playlists.restoreSongs("p", {"a"}, {"a", "d"}, told());
+    http.last().answer(422, json(R"({"error": {"message": "The playlist is full."}})"));
+    CHECK(refusal() == "The playlist is full.");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a removal that stops says how far it came")
+{
+    playlists.removeSongs("p", {"a", "b", "c"}, told());
+    http.last().answer(204);
+    http.last().answer(204);
+    http.last().answer(500);
+    CHECK(said() == "2 of 3 songs were removed. The song could not be removed.");
+    CHECK((**outcome)["removed"] == json(R"(["a", "b"])"));
+    CHECK((**outcome)["refusal"].isObject());
+    playlists.removeSongs("p", {"a", "b"}, told());
+    http.last().answer(500);
+    CHECK(refusal() == "The song could not be removed.");
+    playlists.removeSongs("p", {"a"}, told());
+    http.last().answer(204);
+    CHECK(said() == "Song removed.");
+    playlists.removeSongs("p", {}, told());
+    CHECK(refusal() == "There are no songs to remove.");
+}
+
+TEST_CASE("songs move together in front of another")
+{
+    using Songs = std::vector<std::string>;
+    const Songs order{"a", "b", "c", "d", "e"};
+    CHECK(movedTogether(order, {"d", "b"}, 0) == Songs{"b", "d", "a", "c", "e"});
+    CHECK(movedTogether(order, {"a", "b"}, 5) == Songs{"c", "d", "e", "a", "b"});
+    CHECK(movedTogether(order, {"a", "e"}, 3) == Songs{"b", "c", "a", "e", "d"});
+    CHECK(movedTogether(order, {"c"}, 2) == order);
+    CHECK(movedTogether(order, {"c"}, 3) == order);
+    CHECK(movedTogether(order, {"b", "c"}, 2) == order);
+    CHECK(movedTogether(order, {"x"}, 9) == order);
 }
 
 TEST_CASE_FIXTURE(Fixture, "only what is changed is sent")
@@ -271,7 +386,7 @@ TEST_CASE_FIXTURE(Fixture, "deleting, leaving and sharing a playlist")
     }
     SUBCASE("remove a song")
     {
-        playlists.removeSong("p", "s", told());
+        playlists.removeSongs("p", {"s"}, told());
         expect("DELETE /api/playlists/p/songs/s", "Song removed.", "The song could not be removed.");
     }
     SUBCASE("add a collaborator")

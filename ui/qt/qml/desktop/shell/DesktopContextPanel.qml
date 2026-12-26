@@ -247,11 +247,21 @@ Rectangle {
             }
         }
 
+        // Songs that are dragged over another tab get to the queue.
+        DropArea {
+            objectName: "contextQueueReveal"
+            anchors.fill: parent
+            keys: ["songs"]
+            onEntered: root.activeTab = "queue"
+        }
+
         DesktopQueueView {
             id: queueTab
             objectName: "contextQueueTab"
             anchors.fill: parent
             visible: root.activeTab === "queue"
+            client: root.client
+            controller: root.controller
             playback: playback
         }
 

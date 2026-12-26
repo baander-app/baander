@@ -82,8 +82,18 @@ void addPlaylistNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &
     addChange(names, "playlists.addSongs", {"publicId", "songIds"}, [playlists](const Json &given, OwnChanges::Report report) {
         playlists->addSongs(textOf(given, "publicId"), idsOf(given["songIds"]), std::move(report));
     });
-    addChange(names, "playlists.removeSong", {"publicId", "songId"}, [playlists](const Json &given, OwnChanges::Report report) {
-        playlists->removeSong(textOf(given, "publicId"), textOf(given, "songId"), std::move(report));
+    addChange(names, "playlists.removeSongs", {"publicId", "songIds"}, [playlists](const Json &given, OwnChanges::Report report) {
+        playlists->removeSongs(textOf(given, "publicId"), idsOf(given["songIds"]), std::move(report));
+    });
+    addChange(names, "playlists.restoreSongs", {"publicId", "songIds", "order"}, [playlists](const Json &given, OwnChanges::Report report) {
+        playlists->restoreSongs(textOf(given, "publicId"), idsOf(given["songIds"]), idsOf(given["order"]), std::move(report));
+    });
+    addChange(names, "playlists.moveSongs", {"publicId", "songIds", "order"}, [playlists](const Json &given, OwnChanges::Report report) {
+        const std::vector<std::string> before = idsOf(given["order"]);
+        const auto gap = static_cast<std::size_t>(std::max<std::int64_t>(0, given["gap"].integer()));
+        const std::vector<std::string> after = movedTogether(before, idsOf(given["songIds"]), gap);
+        if (after == before) return report(Json::object({{"message", ""}}));
+        playlists->reorder(textOf(given, "publicId"), after, textOf(given, "expectedRevision"), std::move(report));
     });
     addChange(names, "playlists.reorder", {"publicId", "songIds"}, [playlists](const Json &given, OwnChanges::Report report) {
         playlists->reorder(textOf(given, "publicId"), idsOf(given["songIds"]), textOf(given, "expectedRevision"), std::move(report));

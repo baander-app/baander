@@ -51,6 +51,13 @@ QtObject {
             { keys: ["Home", "End"], label: "Go to the start or the end" },
             { keys: ["G"], label: "Go to the playing track", key: Qt.Key_G, run: () => root.shell.selectPlayingAlbum() }
         ] },
+        { title: "Lists of songs", entries: [
+            { keys: ["Shift+Up", "Shift+Down"], label: "Select more songs" },
+            { keys: ["Ctrl+Space"], label: "Add the song to the selection" },
+            { keys: ["Ctrl+A"], label: "Select all songs" },
+            { keys: ["Esc"], label: "Clear the selection" },
+            { keys: ["Del"], label: "Remove from your playlist" }
+        ] },
         { title: "Search", entries: [
             { keys: ["Ctrl+K"], label: "Quick search" },
             { keys: ["/", "Ctrl+F"], label: "Focus the search field", text: "/", run: () => root.shell.focusSearch() }

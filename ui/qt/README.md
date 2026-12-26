@@ -916,6 +916,18 @@ publicId)` leaves the panel as it is, as opening an item's page does.
 `DesktopSelection.shows(kind, publicId)` tells whether the tab holds an item. The movie and music cards and list rows
 mark that item with an accent on their left edge; the title of a movie, album or artist, or Return or Space, opens its
 page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
+
+Several songs of a list are selected in its `MusicSongSelection`, which the rows take as their `selection` and
+`MusicSelectionBar` shows from the second song on. The C++ `DesktopRowSelection` in it knows the rows by a key of their
+items, so a list that is read again keeps them. A row offers every key to the selection first, so Shift+Up and
+Shift+Down change the volume only outside these lists. `MusicSongActions` plays, queues and adds the songs, marks them as
+favorites and removes them from a playlist, with a toast that offers Undo; it is a singleton, because its toasts also
+come after the page has gone. `MusicItemArea` starts a drag with the mouse, while a finger scrolls. `DesktopSongDrag`
+holds what is dragged, and `DesktopDragLabel` carries it over the `DropArea`s with the key `songs`: those of
+`DesktopSongDropPanel`, which lies over the sidebar for as long, of `DesktopQueueView`, which comes to the front when the
+pointer reaches the context panel, and of the playlist that the songs come from. `DesktopDropTracker` finds the gap
+between two rows and scrolls the list at its edges. `DesktopSelection.bar` is the bar in sight: toasts stand above it,
+and in a narrow window the panel closes for it.
 Dragging the panel's left edge, or Left and Right with the focus on it, sets its width between 240 and 600 px, which
 `DesktopSettings` keeps. A window is narrow below 1100 px (`layout.narrowWidth`), or proportionally more with larger
 text. In it the panel closes, and opening it lays it over the page without changing the saved layout; the sidebar
@@ -962,7 +974,7 @@ the same entry; playlists and the series cards open a `DesktopCopyMenu`, which h
 `MusicLyricsDialog` reads cached lyrics and renders synced lines, with timestamps the user can hide, or plain text. An
 administrator can fetch missing lyrics from LRCLIB, or search it (`MusicLyricsSearch`) and apply a result; when the song
 is the playing one, the dialog also reloads the shared `LyricsModel`.
-`MusicEngine::insertAfterCurrent()` and `addToQueue()` update the live queue without restarting playback.
+`MusicEngine::insertAfterCurrent()`, `insertIntoQueue()` and `addToQueue()` update the live queue without restarting playback.
 Movie cards and list rows, Continue Watching and Up Next cards, the featured movie, episode rows and the movie and
 episode pages open `DesktopVideoMenu` on right-click as well as the More button. That menu serves one movie or
 episode (`kind`, `item`, and `videoId` for a chosen version): play or resume, start over, details, party entries, watched,

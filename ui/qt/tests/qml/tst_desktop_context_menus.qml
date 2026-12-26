@@ -107,7 +107,7 @@ TestCase {
                 property var inserted: []
                 property var appended: []
                 function insertAfterCurrent(tracks) { inserted = inserted.concat([tracks]); return true; }
-                function addToQueue(tracks) { appended = appended.concat([tracks]); return true; }
+                function addToQueue(tracks) { appended = appended.concat([tracks]); return tracks.length; }
             }
             property QtObject party: QtObject {
                 property var entered: []
@@ -188,6 +188,7 @@ TestCase {
         const routes = {
             "GET /api/user/songs/loved/state": ok(envelope({ song1: false })),
             "GET /api/playlists/": ok(envelope([{ publicId: "pl1", name: "Chill" }], { total: 1, limit: 100, offset: 0 })),
+            "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Chill", songs: [] })),
             "POST /api/playlists/pl1/songs": ok(envelope({}), 201),
             "PUT /api/user/songs/loved/song1": ok(envelope({ favorited: true })),
             "DELETE /api/user/songs/loved/song1": ok(envelope({ favorited: false })),
