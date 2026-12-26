@@ -363,6 +363,15 @@ describe('cinema navigation', () => {
     expect(dialog).toHaveAttribute('data-idle', 'true')
   })
 
+  it('names what it presents until it closes', () => {
+    playback.publish.mockClear()
+    const view = render(<MoviePlayerOverlay title="Fixture movie" videoId="video" artwork="/api/backdrop" onClose={vi.fn()} />)
+    expect(playback.publish).toHaveBeenLastCalledWith({ presented: { videoId: 'video', title: 'Fixture movie', artwork: '/api/backdrop' } })
+
+    view.unmount()
+    expect(playback.publish).toHaveBeenLastCalledWith({ presented: null })
+  })
+
   it('reports fullscreen rejection', async () => {
     renderOverlay()
     const reason = new Error('Fullscreen was denied.')

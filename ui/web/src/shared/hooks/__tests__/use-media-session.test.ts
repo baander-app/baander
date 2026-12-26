@@ -3,20 +3,27 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PARTY_ID, partyState } from '@/features/party/__tests__/party-fixtures'
+import { useVideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { usePartyStore } from '@/features/party/stores/party-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { useRadioStore } from '@/features/radio/stores/radio-store'
 // The app's entry loads the translation catalogue before any playback starts.
 import '@/shared/i18n'
 import { useMediaSession } from '../use-media-session'
 
 const http = vi.hoisted(() => ({ get: vi.fn() }))
+const request = vi.hoisted(() => vi.fn())
 
 vi.mock('@/shared/api-client/axios-instance', async importOriginal => ({
   ...await importOriginal<typeof import('@/shared/api-client/axios-instance')>(),
   AXIOS_INSTANCE: http,
 }))
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
+vi.mock('@/features/session/services/playback-execution', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/session/services/playback-execution')>(),
+  requestPlayback: request,
+}))
 
 /** What the page told the operating system's media controls to show. */
 class ShownMetadata {
@@ -41,6 +48,28 @@ const controls = {
 }
 
 const initialPlayer = usePlayerStore.getState()
+const initialRadio = useRadioStore.getState()
+const initialVideo = useVideoPresentation.getState()
+
+/** Presses a control of the operating system; false when the page has taken it away. */
+function press(action: MediaSessionAction, details: Partial<MediaSessionActionDetails> = {}): boolean {
+  const handler = controls.setActionHandler.mock.calls.findLast(([name]) => name === action)?.[1] as MediaSessionActionHandler | null | undefined
+  act(() => handler?.({ action, ...details }))
+  return handler != null
+}
+
+function watchFilm(values: Partial<ReturnType<typeof useVideoPresentation.getState>> = {}) {
+  act(() => {
+    useVideoPresentation.getState().select('videoFilm00000000001')
+    useVideoPresentation.getState().publish({
+      presented: { videoId: 'videoFilm00000000001', title: 'Solaris', artwork: 'https://images.baander.app/solaris.jpg' },
+      state: 'playing',
+      currentTime: 600,
+      duration: 9_960,
+      ...values,
+    })
+  })
+}
 
 function renderMediaSession() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -71,6 +100,10 @@ beforeEach(() => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
   http.get.mockResolvedValue({ data: new Blob(['artwork']) })
   controls.metadata = null
+  controls.playbackState = 'none'
+  controls.setActionHandler.mockClear()
+  controls.setPositionState.mockClear()
+  request.mockReset().mockResolvedValue(undefined)
   act(() => {
     usePlayerStore.setState({ currentTrack: { publicId: 'songPersonal000000001', title: 'Personal song', artistName: 'Someone' } })
   })
@@ -81,6 +114,8 @@ afterEach(() => {
   setPartyPlaybackHold(null)
   usePartyStore.getState().reset()
   usePlayerStore.setState(initialPlayer, true)
+  useRadioStore.setState(initialRadio, true)
+  useVideoPresentation.setState(initialVideo, true)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   Reflect.deleteProperty(navigator, 'mediaSession')
@@ -159,5 +194,107 @@ describe('the media controls during a party', () => {
     })
 
     expect(controls.metadata).toMatchObject({ title: 'Personal song' })
+  })
+})
+
+describe('the media controls during a film', () => {
+  it('show the film while this tab plays it, and the personal track again after', () => {
+    renderMediaSession()
+    watchFilm()
+
+    expect(controls.metadata).toMatchObject({ title: 'Solaris', artist: '', artwork: [{ src: 'https://images.baander.app/solaris.jpg' }] })
+    expect(controls.playbackState).toBe('playing')
+    expect(controls.setPositionState).toHaveBeenLastCalledWith({ duration: 9_960, playbackRate: 1, position: 600 })
+
+    act(() => useVideoPresentation.getState().publish({ state: 'paused', currentTime: 601 }))
+    expect(controls.playbackState).toBe('paused')
+    expect(controls.setPositionState).toHaveBeenLastCalledWith({ duration: 9_960, playbackRate: 1, position: 601 })
+
+    act(() => useVideoPresentation.getState().publish({ presented: null }))
+    expect(controls.metadata).toMatchObject({ title: 'Personal song' })
+  })
+
+  it('fetch a first-party picture as the signed-in member', async () => {
+    renderMediaSession()
+    watchFilm({ presented: { videoId: 'videoFilm00000000001', title: 'Solaris', artwork: '/api/movies/solaris/backdrop' } })
+
+    expect(controls.metadata?.artwork).toEqual([])
+    await waitFor(() => expect(controls.metadata?.artwork).toEqual([{ src: 'blob:party-artwork' }]))
+    expect(controls.metadata).toMatchObject({ title: 'Solaris' })
+  })
+
+  it('leave the personal track while the film plays on another device', () => {
+    renderMediaSession()
+    act(() => useVideoPresentation.getState().publish({
+      presented: { videoId: 'videoFilm00000000001', title: 'Solaris', artwork: null },
+    }))
+
+    expect(controls.metadata).toMatchObject({ title: 'Personal song' })
+  })
+
+  it.each([
+    { action: 'pause', intent: { action: 'pause' } },
+    { action: 'stop', intent: { action: 'pause' } },
+    { action: 'play', intent: { action: 'play' } },
+    { action: 'previoustrack', intent: { action: 'seek', position: 0 } },
+    { action: 'seekto', details: { seekTime: 1_200 }, intent: { action: 'seek', position: 1_200 } },
+    { action: 'seekforward', intent: { action: 'seek', position: 610 } },
+    { action: 'seekbackward', details: { seekOffset: 30 }, intent: { action: 'seek', position: 570 } },
+  ] as Array<{ action: MediaSessionAction, details?: Partial<MediaSessionActionDetails>, intent: unknown }>)(
+    'send $action to the film', ({ action, details, intent }) => {
+      renderMediaSession()
+      watchFilm()
+
+      press(action, details)
+
+      expect(request.mock.calls).toEqual([[intent]])
+    })
+
+  it('count a skip from the target of the one under way, within the film', () => {
+    renderMediaSession()
+    watchFilm({ currentTime: 9_945 })
+
+    press('seekforward')
+    expect(controls.setPositionState).toHaveBeenLastCalledWith({ duration: 9_960, playbackRate: 1, position: 9_955 })
+    press('seekforward')
+
+    expect(request.mock.calls).toEqual([[{ action: 'seek', position: 9_955 }], [{ action: 'seek', position: 9_960 }]])
+  })
+
+  it('offer no next track, which would end the film, and offer it again for the music after', () => {
+    renderMediaSession()
+    watchFilm()
+    expect(press('nexttrack')).toBe(false)
+
+    act(() => useVideoPresentation.getState().publish({ presented: null }))
+    expect(press('nexttrack')).toBe(true)
+  })
+
+  it('show the radio while it plays over a film', () => {
+    renderMediaSession()
+    watchFilm()
+    act(() => useRadioStore.setState({ activeStation: { publicId: 'station00000000000001', name: 'Radio Paradise', logo: null } as never, isPlaying: true }))
+    expect(controls.metadata).toMatchObject({ title: 'Radio Paradise' })
+
+    act(() => useRadioStore.setState({ isPlaying: false }))
+    expect(controls.metadata).toMatchObject({ title: 'Solaris' })
+  })
+})
+
+describe('the media controls during a watch party', () => {
+  it('count a skip from the position of the party video', () => {
+    const seekTo = vi.fn()
+    usePlayerStore.setState({ seekTo })
+    renderMediaSession()
+    act(() => {
+      usePartyStore.getState().follow(PARTY_ID)
+      usePartyStore.getState().applyState(arrivalParty())
+      setPartyPlaybackHold({ partyId: PARTY_ID, takes: 'video' })
+      useVideoPresentation.getState().publish({ currentTime: 600, duration: 9_960 })
+    })
+
+    press('seekforward')
+
+    expect(seekTo).toHaveBeenCalledWith(610)
   })
 })

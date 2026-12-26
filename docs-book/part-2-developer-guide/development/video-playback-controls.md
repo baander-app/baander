@@ -60,6 +60,17 @@ away. While the player prepares, waits or has yet to begin, the button shows the
 the session wants, so a press does what its label says. For a video on another
 destination the button shows the state the session last observed.
 
+### The operating system's media controls
+
+Media keys, headset buttons and the browser's media panel reach the page through the
+[Media Session API](https://developer.mozilla.org/en-US/docs/Web/API/Media_Session_API)
+([`use-media-session.ts`](../../../ui/web/src/shared/hooks/use-media-session.ts)). While
+this tab plays a film, the film holds these controls instead of the music queue: they show
+its title, picture and position, and they pause, resume and skip it. A skip counts from
+the position on screen, which during another skip is that skip's target. Previous starts
+the film over. Next is withdrawn, because the music queue's next song would end the film.
+During a watch party, the controls go to the party, with skips counted from its video.
+
 ### Progress, pause and resume after temporary failures
 
 If a progress report fails because of a temporary network, timeout or server error,

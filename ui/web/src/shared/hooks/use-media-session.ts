@@ -3,6 +3,7 @@ import i18n from 'i18next'
 import { usePlayerStore, resolveNextIndex } from '@/features/player/stores/player-store'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { getCurrentTime, subscribe as subscribeToTime } from '@/features/player/stores/player-time-tracker'
+import { shownVideoPosition, skipVideo } from '@/features/catalog/services/video-skip'
 import { useVideoPresentation, type VideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 import { currentQueueItem } from '@/features/party/party-state'
 import {
@@ -12,6 +13,7 @@ import {
   type PartyPlaybackHold,
 } from '@/features/party/services/party-playback-hold'
 import { usePartyStore } from '@/features/party/stores/party-store'
+import { requestPlayback } from '@/features/session/services/playback-execution'
 import { apiPath } from '@/shared/api-client/api-path'
 import { getGetPartyItemArtworkUrl, type PartySessionResource } from '@/shared/api-client/gen/endpoints'
 import translations from '@/shared/i18n/locales/en/translation.json'
@@ -21,17 +23,22 @@ const SEEK_OFFSET = 10 // seconds
 
 type MediaSource = 'player' | 'radio' | null
 
-/** The party item the operating system's media controls show while the party plays in this tab. */
-interface PartyMediaView {
-  /** Changes when the party or its current item changes. */
+/**
+ * What the operating system's media controls show instead of the radio or the personal track: the
+ * party's item while the party plays in this tab, or the video the member watches here.
+ */
+interface MediaView {
+  /** Changes when the view names something else. */
   key: string
-  partyId: string
-  /** The current queue item; null between items. */
-  itemId: string | null
   title: string
   artist: string
   /** The party's kind, which stands where a song's album would. */
   album: string
+  /** The picture's address, which may be a first-party `/api` one. */
+  artwork: string | null
+  /** The party that plays; null for the member's own video. */
+  partyId: string | null
+  /** Whether the video player plays it, whose clock and state then count. */
   video: boolean
 }
 
@@ -44,7 +51,7 @@ function heldParty(hold: PartyPlaybackHold | null, party: PartySessionResource |
  * The party this tab plays, with its current item; null while the party holds none of this tab's
  * players. Between items the party's kind stands in for a title, never the personal track.
  */
-function playedPartyItem(): PartyMediaView | null {
+function playedPartyItem(): MediaView | null {
   const hold = partyPlaybackHold()
   if (hold === null) return null
   const shown = heldParty(hold, usePartyStore.getState().party)
@@ -54,28 +61,42 @@ function playedPartyItem(): PartyMediaView | null {
   return {
     key: `${hold.partyId}:${item?.publicId ?? ''}`,
     partyId: hold.partyId,
-    itemId: item?.publicId ?? null,
     title: item?.title ?? label,
     artist: item?.subtitle ?? '',
     album: label,
+    artwork: item === null ? null : getGetPartyItemArtworkUrl(hold.partyId, item.publicId),
     video: hold.takes === 'video',
   }
 }
 
+/** The video the member watches in this tab; null while it plays elsewhere, or while the radio plays. */
+function watchedVideo(): MediaView | null {
+  const { presented, videoId, party } = useVideoPresentation.getState()
+  const radio = useRadioStore.getState()
+  if (presented === null || party !== null || videoId !== presented.videoId) return null
+  if (radio.activeStation && radio.isPlaying) return null
+  const { title, artwork } = presented
+  return { key: `${videoId}:${artwork}:${title}`, partyId: null, title, artist: '', album: '', artwork, video: true }
+}
+
+const isFirstParty = (artwork: string) => artwork.startsWith('/api/')
+
 /**
- * The current party item's artwork route while the party plays in this tab. The route needs the
- * signed-in client, which the operating system's fetch lacks, so the controls get the image as an
- * object URL that the shared authenticated image reader owns.
+ * The first-party artwork route of the current party item, or else of the video the cinema
+ * presents. The route needs the signed-in client, which the operating system's fetch lacks, so the
+ * controls get the image as an object URL that the shared authenticated image reader owns.
  */
-function usePartyArtworkSource(): string | null {
+function useViewArtworkSource(): string | null {
+  const presented = useVideoPresentation(state => state.presented?.artwork ?? null)
   const hold = usePartyPlaybackHold()
   const party = usePartyStore(state => state.party)
   const shown = heldParty(hold, party)
   const item = shown === null ? null : currentQueueItem(shown)
-  return shown === null || item === null ? null : getGetPartyItemArtworkUrl(shown.publicId, item.publicId)
+  if (shown !== null) return item === null ? null : getGetPartyItemArtworkUrl(shown.publicId, item.publicId)
+  return presented !== null && isFirstParty(presented) ? presented : null
 }
 
-function setPartyMetadata(view: PartyMediaView, artwork: string | null) {
+function setViewMetadata(view: MediaView, artwork: string | null) {
   navigator.mediaSession!.metadata = new MediaMetadata({
     title: view.title,
     artist: view.artist,
@@ -123,7 +144,7 @@ function isEndOfQueue(): boolean {
 
 export function useMediaSession() {
   const sourceRef = useRef<MediaSource>(null)
-  const artworkSource = usePartyArtworkSource()
+  const artworkSource = useViewArtworkSource()
   const artwork = useImageBlob(artworkSource).src
   const personalAlbumId = usePlayerStore(state => state.currentTrack?.albumPublicId ?? null)
   const personalArtworkSource = personalAlbumId ? `${apiPath`/api/albums/${personalAlbumId}/cover`}?preset=small` : null
@@ -145,24 +166,24 @@ export function useMediaSession() {
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
     const ms = navigator.mediaSession!
-    // The party item shown while the party plays in this tab; the personal writers below leave
-    // the controls alone meanwhile.
-    let party: PartyMediaView | null = null
+    // The view that holds the controls; the writers of the radio and the personal track below leave
+    // them alone meanwhile.
+    let view: MediaView | null = null
 
     // --- Position state ---
-    function updateVideoPositionState(state: Pick<VideoPresentation, 'currentTime' | 'duration'>) {
+    function updateVideoPositionState(state: VideoPresentation) {
       const duration = state.duration
       if (!isFinite(duration) || duration <= 0) return
       try {
-        ms.setPositionState({ duration, playbackRate: 1, position: Math.min(state.currentTime, duration) })
+        ms.setPositionState({ duration, playbackRate: 1, position: Math.min(shownVideoPosition(state), duration) })
       } catch {
         // setPositionState can throw on some browsers with invalid values
       }
     }
 
     function updatePositionState() {
-      // A jam plays in the personal player's elements and keeps its clock; a watch party's video does not.
-      if (party?.video) {
+      // A jam plays in the personal player's elements and keeps its clock; a video does not.
+      if (view?.video) {
         updateVideoPositionState(useVideoPresentation.getState())
         return
       }
@@ -177,6 +198,25 @@ export function useMediaSession() {
       }
     }
 
+    /** The member's own video takes their controls itself; a party takes them through the player's. */
+    const watching = () => view !== null && view.partyId === null
+    const reportVideoError = useVideoPresentation.getState().reportError
+
+    function setPlaying(playing: boolean) {
+      if (sourceRef.current === 'radio') useRadioStore.getState().setIsPlaying(playing)
+      else if (watching()) requestPlayback({ action: playing ? 'play' : 'pause' }).catch(reportVideoError)
+      else usePlayerStore.getState().setIsPlaying(playing)
+    }
+
+    function seekTo(position: number) {
+      const { duration } = useVideoPresentation.getState()
+      if (watching()) skipVideo(Math.max(0, duration > 0 ? Math.min(duration, position) : position)).catch(reportVideoError)
+      else usePlayerStore.getState().seekTo(Math.max(0, position))
+      updatePositionState()
+    }
+
+    const shownPosition = () => view?.video ? shownVideoPosition(useVideoPresentation.getState()) : getCurrentTime()
+
     // --- Dynamic handler swap ---
     function updateHandlerSet(source: MediaSource) {
       if (source === 'radio') {
@@ -187,57 +227,32 @@ export function useMediaSession() {
         ms.setActionHandler('seekforward', null)
         ms.setActionHandler('seekbackward', null)
       } else if (source === 'player') {
-        // Full handler set for player
-        ms.setActionHandler('nexttrack', () => {
+        // Full handler set for player. A video has no track after it: Next would end it for a song
+        // of the queue, and Previous starts it over.
+        ms.setActionHandler('nexttrack', watching() ? null : () => {
           usePlayerStore.getState().playNext()
         })
         ms.setActionHandler('previoustrack', () => {
-          usePlayerStore.getState().playPrevious()
+          if (watching()) seekTo(0)
+          else usePlayerStore.getState().playPrevious()
         })
         ms.setActionHandler('seekto', (details) => {
-          if (details.seekTime != null) {
-            usePlayerStore.getState().seekTo(details.seekTime)
-            updatePositionState()
-          }
+          if (details.seekTime != null) seekTo(details.seekTime)
         })
         ms.setActionHandler('seekforward', (details) => {
-          const offset = details.seekOffset ?? SEEK_OFFSET
-          usePlayerStore.getState().seekTo(getCurrentTime() + offset)
-          updatePositionState()
+          seekTo(shownPosition() + (details.seekOffset ?? SEEK_OFFSET))
         })
         ms.setActionHandler('seekbackward', (details) => {
-          const offset = details.seekOffset ?? SEEK_OFFSET
-          usePlayerStore.getState().seekTo(Math.max(0, getCurrentTime() - offset))
-          updatePositionState()
+          seekTo(shownPosition() - (details.seekOffset ?? SEEK_OFFSET))
         })
       }
     }
 
     // --- Action handlers (source-agnostic) ---
-    ms.setActionHandler('play', () => {
-      if (sourceRef.current === 'radio') {
-        useRadioStore.getState().setIsPlaying(true)
-      } else {
-        usePlayerStore.getState().setIsPlaying(true)
-      }
-    })
-
-    ms.setActionHandler('pause', () => {
-      if (sourceRef.current === 'radio') {
-        useRadioStore.getState().setIsPlaying(false)
-      } else {
-        usePlayerStore.getState().setIsPlaying(false)
-      }
-    })
-
-    ms.setActionHandler('stop', () => {
-      // Soft stop = pause
-      if (sourceRef.current === 'radio') {
-        useRadioStore.getState().setIsPlaying(false)
-      } else {
-        usePlayerStore.getState().setIsPlaying(false)
-      }
-    })
+    ms.setActionHandler('play', () => setPlaying(true))
+    ms.setActionHandler('pause', () => setPlaying(false))
+    // Soft stop = pause
+    ms.setActionHandler('stop', () => setPlaying(false))
 
     // Register initial player handler set (will be swapped by subscriptions)
     updateHandlerSet('player')
@@ -256,8 +271,8 @@ export function useMediaSession() {
 
       // React 18 auto-batching merges pause→playNext; no debounce required
 
-      // While the party plays here its item stays on the controls; the track returns when the party lets go.
-      if (trackChanged && party !== null) {
+      // A view stays on the controls while it holds them; the track returns when it lets go.
+      if (trackChanged && view !== null) {
         lastTrackPublicId = trackId
       } else if (trackChanged) {
         lastTrackPublicId = trackId
@@ -272,9 +287,9 @@ export function useMediaSession() {
         }
       }
 
-      // Playback state. A jam's song shows in the player's playing flag; a watch party's video does not.
-      if (state.isPlaying !== prevState.isPlaying && !party?.video) {
-        if (!state.isPlaying && party === null && isEndOfQueue()) {
+      // Playback state. A jam's song shows in the player's playing flag; a video does not.
+      if (state.isPlaying !== prevState.isPlaying && !view?.video) {
+        if (!state.isPlaying && view === null && isEndOfQueue()) {
           ms.playbackState = 'none'
         } else {
           ms.playbackState = state.isPlaying ? 'playing' : 'paused'
@@ -293,7 +308,7 @@ export function useMediaSession() {
     const unsubRadio = useRadioStore.subscribe((state, prevState) => {
       const stationId = state.activeStation?.publicId ?? null
       const stationChanged = stationId !== lastStationId
-      if (party !== null) {
+      if (view !== null) {
         lastStationId = stationId
         return
       }
@@ -322,7 +337,7 @@ export function useMediaSession() {
 
     // --- Position state subscription (rides existing ~4Hz cadence) ---
     const unsubTime = subscribeToTime(() => {
-      if (sourceRef.current === 'player' && !party?.video) {
+      if (sourceRef.current === 'player' && !view?.video) {
         updatePositionState()
       }
     })
@@ -351,32 +366,33 @@ export function useMediaSession() {
       }
     }
 
-    // --- Party playback: the party's item while the party plays in this tab ---
-    function partyArtwork(view: PartyMediaView): string | null {
+    // --- What takes the controls from personal playback ---
+    function viewArtwork({ artwork }: MediaView): string | null {
+      if (artwork === null || !isFirstParty(artwork)) return artwork
       const { source, src } = artworkRef.current
-      return view.itemId !== null && source === getGetPartyItemArtworkUrl(view.partyId, view.itemId) ? src : null
+      return source === artwork ? src : null
     }
 
     showArtworkRef.current = () => {
-      if (party !== null) {
-        setPartyMetadata(party, partyArtwork(party))
+      if (view !== null) {
+        setViewMetadata(view, viewArtwork(view))
       } else if (sourceRef.current === 'player') {
         const track = usePlayerStore.getState().currentTrack
         if (track) setPlayerMetadata(track, personalArtworkFor(track.albumPublicId))
       }
     }
 
-    function showPartyPlayback(view: PartyMediaView) {
+    function showVideoPlayback({ video: isVideo, partyId }: MediaView) {
       const video = useVideoPresentation.getState()
-      if (!view.video || video.party !== view.partyId) return
+      if (!isVideo || video.party !== partyId) return
       ms.playbackState = video.state === 'playing' ? 'playing' : 'paused'
       updateVideoPositionState(video)
     }
 
-    function refreshParty() {
-      const next = playedPartyItem()
-      if (next?.key === party?.key) return
-      party = next
+    function refreshView() {
+      const next = playedPartyItem() ?? watchedVideo()
+      if (next?.key === view?.key) return
+      view = next
       if (next === null) {
         showPersonal(false)
         return
@@ -384,25 +400,27 @@ export function useMediaSession() {
       // The player's transport and seek handlers reach the party, which takes their intents.
       sourceRef.current = 'player'
       updateHandlerSet('player')
-      setPartyMetadata(next, partyArtwork(next))
-      showPartyPlayback(next)
+      setViewMetadata(next, viewArtwork(next))
+      showVideoPlayback(next)
     }
 
-    const unsubParty = usePartyStore.subscribe(refreshParty)
-    const unsubHold = subscribePartyPlaybackHold(refreshParty)
+    const unsubParty = usePartyStore.subscribe(refreshView)
+    const unsubHold = subscribePartyPlaybackHold(refreshView)
+    const unsubRadioView = useRadioStore.subscribe(refreshView)
     const unsubVideo = useVideoPresentation.subscribe((state, prevState) => {
-      if (!party?.video || state.party !== party.partyId) return
+      refreshView()
+      if (!view?.video || state.party !== view.partyId) return
       if (state.state !== prevState.state || state.party !== prevState.party) {
         ms.playbackState = state.state === 'playing' ? 'playing' : 'paused'
       }
-      if (state.currentTime !== prevState.currentTime || state.duration !== prevState.duration) {
+      if (shownVideoPosition(state) !== shownVideoPosition(prevState) || state.duration !== prevState.duration) {
         updateVideoPositionState(state)
       }
     })
 
     // --- Initialize from current state on mount ---
     showPersonal(true)
-    refreshParty()
+    refreshView()
 
     return () => {
       unsubPlayer()
@@ -410,6 +428,7 @@ export function useMediaSession() {
       unsubTime()
       unsubParty()
       unsubHold()
+      unsubRadioView()
       unsubVideo()
       showArtworkRef.current = () => undefined
       ms.setActionHandler('play', null)

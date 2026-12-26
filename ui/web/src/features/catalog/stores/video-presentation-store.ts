@@ -21,6 +21,14 @@ import { withNoopGuard } from '@/shared/stores/with-noop-guard'
  */
 export type PartyVideoPresenter = 'stage' | 'picture'
 
+/** What the cinema overlay presents, on whichever destination it plays. */
+interface PresentedVideo {
+  videoId: string
+  title: string
+  /** A first-party `/api` image or a metadata URL. */
+  artwork: string | null
+}
+
 interface PartyVideoClaim {
   presenter: PartyVideoPresenter
   container: HTMLElement
@@ -44,6 +52,7 @@ export interface VideoPresentation extends VideoPresentationSettings {
   /** Whether a watch-party stage is on screen: the picture then stays hidden, and the party sheet peeks. */
   stageShown: boolean
   cinemaAttached: boolean
+  presented: PresentedVideo | null
   duration: number
   currentTime: number
   pendingSeekPosition: number | null
@@ -157,6 +166,7 @@ export const useVideoPresentation = create<VideoPresentation>()(
         partyVideoIn: null,
         stageShown: false,
         cinemaAttached: false,
+        presented: null,
         duration: 0,
         currentTime: 0,
         pendingSeekPosition: null,

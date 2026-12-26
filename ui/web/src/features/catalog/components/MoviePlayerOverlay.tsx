@@ -32,6 +32,7 @@ import { usePlaybackSession } from '@/features/session/hooks/use-playback-sessio
 import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { requestVideoPlayback } from '../services/video-playback'
+import { skipVideo } from '../services/video-skip'
 import { useVideoPresentationError } from '../hooks/use-video-presentation-error'
 import { activeIntroSegment, useVideoIntroSegments } from '../hooks/use-video-intro-segments'
 import { useVideoPlaybackInformation } from '../hooks/use-video-playback-information'
@@ -351,6 +352,12 @@ export function MoviePlayerOverlay({
   const advancedEpisode = advancedEpisodeId ? advancedEpisodeQuery.data?.data : undefined
   // An episode the player advanced to starts on its own still, never on the first title's artwork.
   const startArtwork = advancedEpisodeId ? advancedEpisode?.stillUrl ?? null : artwork
+  const shownTitle = advancedEpisodeId ? advancedEpisode?.name ?? 'Episode' : title
+  // The operating system's media controls show the video while this tab plays it.
+  useEffect(() => {
+    useVideoPresentation.getState().publish({ presented: { videoId, title: shownTitle, artwork: startArtwork ?? null } })
+  }, [videoId, shownTitle, startArtwork])
+  useEffect(() => () => useVideoPresentation.getState().publish({ presented: null }), [])
   const showingEpisode = episodePresentation !== undefined
   const resumedAt = episodePresentation?.advanced ? 0 : startSeconds
   const resumeScope = `${videoId}:${resumedAt}:${title}`
@@ -455,18 +462,11 @@ export function MoviePlayerOverlay({
   const disabled = !connected || !selected
   const submit = (intent: PlaybackIntent) =>
     requestPlayback(intent).catch(useVideoPresentation.getState().reportError)
-  // The skip shows at once; its control reaches the player only after the session's answer. An
-  // intent refused before it was sent reaches no player, so its wait ends here.
   const skipTo = async (target: number, intent: PlaybackIntent = { action: 'seek', position: target }) => {
-    const waitsHere = playsHere || startsHere
-    if (waitsHere) useVideoPresentation.getState().beginWaiting('skip', target)
-    const wait = waitsHere ? useVideoPresentation.getState().waiting?.startedAt : undefined
-    try {
-      await requestPlayback(intent)
-    } catch (reason) {
+    if (playsHere || startsHere) return skipVideo(target, intent)
+    await requestPlayback(intent).catch((reason: unknown) => {
       if (!(reason instanceof PlaybackIntentRefused)) throw reason
-      if (wait !== undefined) useVideoPresentation.getState().abandonWaiting(wait)
-    }
+    })
   }
   const seekTo = (position: number) =>
     skipTo(Math.max(0, duration > 0 ? Math.min(duration, position) : position)).catch(useVideoPresentation.getState().reportError)
@@ -676,7 +676,7 @@ export function MoviePlayerOverlay({
             <X size={20} />
           </CinemaButton>
           <DialogPrimitive.Title asChild>
-            <MovieTitle textRole="body" text={advancedEpisodeId ? advancedEpisode?.name ?? 'Episode' : title} />
+            <MovieTitle textRole="body" text={shownTitle} />
           </DialogPrimitive.Title>
           {showResume ? (
             <ResumeControls aria-label="Playback resume">

@@ -40,6 +40,7 @@ const { playback, session, request } = vi.hoisted(() => ({
     videoId: 'video',
     host: null as HTMLDivElement | null,
     error: null,
+    publish: vi.fn(),
     reportError: vi.fn(),
     waiting: null,
     beginWaiting: vi.fn()
