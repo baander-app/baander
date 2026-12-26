@@ -190,6 +190,15 @@ into unrelated schema rewrites. Name indexes, unique constraints and foreign key
 the [database naming page](docs-book/part-2-developer-guide/development/database-naming.md).
 The registry keeps its SQLite/rqlite architecture.
 
+Look for deadlocks before one is reported. The plan and the review of a transaction that
+locks or writes rows of more than one table name its lock order against every other
+writer of those tables, with the rows that its foreign-key checks and cascades lock. A
+transaction that writes rows belonging to an account locks the account's row before
+them. Each pair that can meet gets a race test with a second session
+(`RacesAccountDeletion` and `BlockedLockWait` in `tests/Fixtures`), and the test must
+fail without the lock. [The learning on cascades](docs/solutions/runtime-errors/a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md)
+explains the most frequent pattern.
+
 ## Temporary pre-release policy
 
 There are no production deployments (reconfirmed 2026-10-03). Favor the intended

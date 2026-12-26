@@ -638,10 +638,15 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **Locks of moves and deletions.** Two orders are read in the code and tried by no race
-  test. `WatchedMarkMove` locks the marks of the episodes it moves and then inserts marks,
-  whose foreign key locks the member's row, while an account deletion cascades into the
-  marks without locking them first (`ActivityAccountDeletionLock`). An item deletion takes
+- **Locks of moves and deletions.** An account deletion deadlocks with `WatchedMarkMove`:
+  the move removes marks and then inserts marks, whose foreign key locks the member's
+  row, while the deletion holds that row and cascades into the marks. A race test on
+  2026-12-26 ended the deletion with 40P01. Locking the rows in the deletion is no way
+  out, because `SetWatchedHandler` and `RecordPartyHistoryHandler` take the marks before
+  the resume positions, and the move and `RecordVideoProgressHandler` the positions
+  first. By reading, those three handlers can meet the deletion in the same way. Of the
+  writers, only the credits report locks the member first (`ViewingMemberLock`). One more
+  order is read in the code and tried by no race test. An item deletion takes
   a member's plays and loves in index-scan order, and an account deletion locks them in ID
   order. An album deletion removes its songs in one cascading statement, so whether it
   locks a love before a play depends on the order of the referential-action triggers.
@@ -825,6 +830,15 @@ stays open for its hardware checks. Open:
 
 ## Tests and CI
 
+- **Lock orders.** No check finds two transactions that lock the same rows in opposite
+  orders; a review or a race test written for the pair has to. A recorder in the backend
+  suite could note, for each transaction, the tables whose rows it locks or writes, add
+  what foreign keys and cascades lock from the database catalog, and fail on two tables
+  taken both ways unless an inventory gives the reason. It must find the watched-mark
+  order under [Catalog, library and matching](#catalog-library-and-matching). The 164
+  places that open a transaction have not been read for their order as a whole. On
+  2026-12-26 `pg_stat_database` of a development instance counted no deadlock in 10.5
+  million commits, and nothing shows an administrator that counter.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are
