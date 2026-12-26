@@ -11,7 +11,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; platform services and screens |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; screens |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | the player, the playback service and what the device can decode; empty so far |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -49,6 +49,33 @@ emulator -avd phone -no-window -no-audio -no-snapshot
 ```
 
 The phone's image has no Google services. Google publishes no TV image of this version without them.
+
+The tests of `app/src/androidTest` bring their own small server. `CertificateTest` puts an authority where Android
+keeps those that a person has installed. That takes `su`, which the phone's image has. The TV's image has none, and
+the tests are skipped there.
+
+## What the client core gets from Android
+
+`PlatformServices` in `app/src/main/kotlin/app/baander/platform` supplies the client core. `RunningClient` holds a
+client together with the thread it works on.
+
+- **Network.** The app has one `OkHttpClient`, `BaanderApplication.http`. The core's requests and the live connection
+  use it, and the player will too, so that all of them trust the same servers. The app accepts `http` and the
+  authorities that the owner of the device has installed, because people run the server themselves.
+- **Local network.** Since Android 17 an app needs the permission `ACCESS_LOCAL_NETWORK` to reach a device at home.
+  Without it a connection only runs out of time. `LocalNetwork` tells whether an address is one of those, and the
+  failure of a request then names the permission.
+- **Storage.** Each entry is a file in `noBackupFilesDir`. A new version replaces the old one in a single step. No
+  backup and no transfer to a new device takes the app's files, since a sign-in cannot be used without its key.
+- **Keys.** Android's key storage makes the keys and signs with them. No key exists anywhere else, and a sign-in on a
+  device where that storage fails says so.
+
+## Measure a device
+
+A debug build has a second icon, "Bånder diagnostics". Its page signs in to a server and shows how long the live
+connection has been open. **Measure** then shows how long 100 signatures and the hash of a PIN take, how fast 50
+covers load, and how long a pause waits meanwhile. The page has a sign-in of its own, apart from that of the app, and
+is not in a release build.
 
 ## Versions
 

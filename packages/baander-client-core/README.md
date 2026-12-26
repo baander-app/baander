@@ -60,7 +60,7 @@ a call from a wrong thread ends the tests.
 | `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
 | `kotlin` | The Android library over the C interface: `src/main/kotlin` is what an app uses, `src/main/cpp` passes calls between Kotlin and C, and `src/test` has its tests |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory, `tests/stored` entries that an earlier client wrote |
-| `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, Project Nayuki's QR code generator 1.8.0, used only by `src/base/qr_code.cpp`, and doctest 2.5.3, used only by the tests |
+| `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, Project Nayuki's QR code generator 1.8.0, used only by `src/base/qr_code.cpp`, the reference implementation of Argon2, used only by the native library of `kotlin`, and doctest 2.5.3, used only by the tests |
 
 ## Names
 

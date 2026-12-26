@@ -17,7 +17,9 @@ notices belonging to bundled or installed dependencies.
 - `packages/baander-client-core` bundles nlohmann/json 3.12.0 (MIT) and Project Nayuki's
   QR code generator 1.8.0 (MIT,
   [notice](packages/baander-client-core/third_party/qrcodegen/NOTICE.md)), which are
-  compiled into every client, and doctest 2.5.3 (MIT), which only its tests use. Their
+  compiled into every client, the reference implementation of Argon2 20190702 (CC0 1.0 or
+  Apache-2.0, [notice](packages/baander-client-core/third_party/argon2/NOTICE.md)), which
+  is compiled into the Android app, and doctest 2.5.3 (MIT), which only its tests use. Their
   licenses are beside them in `third_party`.
 - The Qt client's exported media prefix is built from this repository's own FFmpeg
   8.1 build in `docker/ffmpeg/` (including libbac, libfdk-aac, libplacebo, OpenSSL and
@@ -87,8 +89,8 @@ notices belonging to bundled or installed dependencies.
   Lucide under the ISC License, some of them MIT-licensed icons of Feather. The app
   carries both texts, [Geist-OFL.txt](ui/android/design/src/main/assets/licenses/Geist-OFL.txt)
   and [Lucide-LICENSE.txt](ui/android/design/src/main/assets/licenses/Lucide-LICENSE.txt).
-  It contains AndroidX with Jetpack Compose, the Kotlin standard library and Kotlin's
-  coroutines, all Apache-2.0. The build alone uses Google's Brotli decoder 0.1.2 (MIT), and
+  It contains AndroidX with Jetpack Compose, Kotlin's standard library, coroutines and
+  serialization, and OkHttp with Okio, all Apache-2.0. The build alone uses Google's Brotli decoder 0.1.2 (MIT), and
   its tests use Robolectric (MIT) and Roborazzi (Apache-2.0).
 
 The [application inventory procedure](docs-book/part-2-developer-guide/contributing/packaged-inventory.md)

@@ -1,5 +1,6 @@
 /* What Kotlin calls: `Native` in Native.kt. */
 
+#include "argon2id.h"
 #include "java.h"
 #include "platform.h"
 
@@ -273,5 +274,5 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *)
     };
     const jclass kotlin = env->FindClass("app/baander/client/Native");
     if (kotlin == nullptr || env->RegisterNatives(kotlin, natives, static_cast<jint>(std::size(natives))) != JNI_OK) return JNI_ERR;
-    return load(vm, env) ? JNI_VERSION_1_6 : JNI_ERR;
+    return registerArgon2(env) && load(vm, env) ? JNI_VERSION_1_6 : JNI_ERR;
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- People run the server themselves. At home it often has no certificate, or one from an authority that
+         the owner of this device has installed on it. The rules cannot name such a server, because its
+         address is typed by a person. -->
+    <base-config cleartextTrafficPermitted="true" tools:ignore="AcceptsUserCertificates,InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
