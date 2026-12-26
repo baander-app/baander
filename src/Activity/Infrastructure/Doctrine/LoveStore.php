@@ -14,7 +14,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
-/** The love tables, one per kind. */
+/** The love tables, one per kind, read and written in SQL for the reasons MemberItemTable gives. */
 final readonly class LoveStore implements LovePortInterface
 {
     public function __construct(

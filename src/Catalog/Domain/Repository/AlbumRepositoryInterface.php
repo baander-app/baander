@@ -36,8 +36,8 @@ interface AlbumRepositoryInterface extends Searchable
     public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array;
 
     /**
-     * Locks the album's row FOR KEY SHARE until the caller's transaction ends, so a member's love of
-     * it can be stored: a merge or deletion of the album, which locks the row FOR UPDATE, commits
+     * Locks the album's row FOR KEY SHARE until the caller's transaction ends, so a member's love or
+     * rating of it can be stored: a merge or deletion of the album, which locks the row FOR UPDATE, commits
      * before this returns or waits for the caller.
      *
      * @return bool false when the album no longer exists

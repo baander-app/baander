@@ -36,11 +36,11 @@ interface SongRepositoryInterface extends Searchable
     public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array;
 
     /**
-     * Locks the song's row FOR SHARE until the caller's transaction ends, so a member's love of it
-     * can be stored. A merge or deletion that holds the row, also FOR NO KEY UPDATE as an album
+     * Locks the song's row FOR SHARE until the caller's transaction ends, so a member's love or
+     * rating of it can be stored. A merge or deletion that holds the row, also FOR NO KEY UPDATE as an album
      * merge holds the songs it folds, commits before this returns, and one that comes later waits
-     * for the caller. FOR KEY SHARE, which the love's foreign key takes, would pass that merge: the
-     * set could then wait on the love the merge moves while the merge's delete of the song waits
+     * for the caller. FOR KEY SHARE, which the mark's foreign key takes, would pass that merge: the
+     * set could then wait on the mark the merge moves while the merge's delete of the song waits
      * on the set.
      *
      * @return bool false when the song no longer exists
@@ -91,7 +91,7 @@ interface SongRepositoryInterface extends Searchable
     /**
      * Locks the rows of these songs, inside the caller's transaction and in ID order, against every
      * other writer of a song until that transaction ends. A play or credit recorded for one of the
-     * songs meanwhile does not wait; a love, which locks its song FOR SHARE first, does. Songs that
+     * songs meanwhile does not wait; a love or rating, which locks its song FOR SHARE first, does. Songs that
      * no longer exist are skipped. Read the
      * songs after this call, in statements of their own, to see what a writer that held a lock
      * first committed.

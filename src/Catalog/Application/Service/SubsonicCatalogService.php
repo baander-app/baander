@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Service;
 
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Activity\Application\Port\LoveKind;
 use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Application\Port\MemberPlaysOrder;
@@ -345,7 +346,8 @@ final readonly class SubsonicCatalogService
      *
      * @param int<0, 5> $rating 0 removes it
      *
-     * @throws NotFoundException when the item does not exist for the member
+     * @throws NotFoundException   when the item does not exist for the member
+     * @throws MemberGoneException when the member's account was deleted while the set waited for it
      */
     public function rate(SubsonicMember $member, PublicId $item, int $rating): void
     {

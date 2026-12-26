@@ -176,6 +176,57 @@ final class LoveSetRaceTest extends TestCase
     public function testASetOfASongAMergeFoldsWaitsForTheMergeWhichCompletesAndAnswersNotFound(): void
     {
         AlbumMergeRace::love($this->observer, 'song', $this->member, $this->seed['duplicate'], self::FIRST_SET_AT);
+
+        $this->setWhileAMergeFoldsTheSong('love');
+
+        self::assertSame([[$this->seed['kept'], self::FIRST_SET_AT]], $this->loves('song'));
+    }
+
+    /** A rating takes the same lock: the moved rating stays, and the set stores none for the copy. */
+    public function testARatingOfASongAMergeFoldsWaitsForTheMergeWhichCompletesAndAnswersNotFound(): void
+    {
+        AlbumMergeRace::rate($this->observer, 'song', $this->member, $this->seed['duplicate'], 2);
+
+        $this->setWhileAMergeFoldsTheSong('rating');
+
+        self::assertSame(
+            [[$this->seed['kept'], 2]],
+            $this->observer->fetchAllNumeric('SELECT song_id, rating FROM song_ratings WHERE user_id = ?', [$this->member]),
+        );
+    }
+
+    /**
+     * The merge has moved the member's rating of the source album to the target when they rate the
+     * target, whose row the merge holds in a mode a rating passes. The set waits for the moved
+     * rating and replaces it once the merge commits.
+     */
+    public function testARatingOfTheTargetWaitsForTheRatingAMergeMovedThereAndReplacesIt(): void
+    {
+        AlbumMergeRace::rate($this->observer, 'album', $this->member, $this->seed['source'], 2);
+        $set = null;
+        $merged = AlbumMergeRace::merge(
+            ArtistImportIdentityRace::entityManager($this->writer),
+            $this->seed['target'],
+            $this->seed['source'],
+            function () use (&$set): void {
+                $set = $this->startSet('album', $this->seed['target'], 'rating');
+                $waiting = BlockedLockWait::await($this->observer, $set, $this->writerPid);
+                self::assertStringStartsWith('INSERT INTO album_ratings', $this->statementOf($waiting['pid']));
+            },
+        );
+
+        self::assertSame(['merged' => $this->seed['target']], $merged);
+        self::assertNotNull($set);
+        self::assertSame(['set' => true], $this->finish($set));
+        self::assertSame(
+            [[$this->seed['target'], 5]],
+            $this->observer->fetchAllNumeric('SELECT album_id, rating FROM album_ratings WHERE user_id = ?', [$this->member]),
+        );
+    }
+
+    /** @param 'love'|'rating' $mark */
+    private function setWhileAMergeFoldsTheSong(string $mark): void
+    {
         $playlist = AlbumMergeRace::playlist($this->observer, $this->member, [$this->seed['duplicate'] => 1]);
         $this->writer->beginTransaction();
         $this->writer->executeQuery('SELECT id FROM playlists WHERE id = ? FOR UPDATE', [$playlist])->free();
@@ -184,14 +235,13 @@ final class LoveSetRaceTest extends TestCase
         $this->children[] = $merge;
         $merging = BlockedLockWait::await($this->observer, $merge, $this->writerPid);
         self::assertStringContainsString('FROM playlists', $this->statementOf($merging['pid']), 'The merge holds the songs and waits at the playlist.');
-        $set = $this->startSet('song', $this->seed['duplicate']);
+        $set = $this->startSet('song', $this->seed['duplicate'], $mark);
         $waiting = BlockedLockWait::await($this->observer, $set, $merging['pid']);
         self::assertStringStartsWith('SELECT 1 FROM songs', $this->statementOf($waiting['pid']), 'The set waits for the merge at the song.');
         $this->writer->commit();
 
         self::assertSame(['merged' => $this->seed['target']], $this->finish($merge));
         self::assertSame(['notFound' => true], $this->finish($set));
-        self::assertSame([[$this->seed['kept'], self::FIRST_SET_AT]], $this->loves('song'));
     }
 
     /** The test session's set of the member's love of the song "Something", at FIRST_SET_AT. */
@@ -202,13 +252,14 @@ final class LoveSetRaceTest extends TestCase
     }
 
     /**
-     * @param 'song'|'album' $kind
+     * @param 'song'|'album'  $kind
+     * @param 'love'|'rating' $mark
      *
      * @return array{process: resource, output: resource, application: string}
      */
-    private function startSet(string $kind, string $item): array
+    private function startSet(string $kind, string $item, string $mark = 'love'): array
     {
-        $child = MemberLoveRace::startSet($this->schema, $this->member, $kind, $this->publicIdOf($kind, $item));
+        $child = MemberLoveRace::startSet($this->schema, $this->member, $kind, $this->publicIdOf($kind, $item), $mark);
         $this->children[] = $child;
 
         return $child;

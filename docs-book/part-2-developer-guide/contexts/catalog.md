@@ -40,11 +40,11 @@ The duplicates are deleted with their credits and genres, and each removal is lo
 
 | Port | Context | Inside the merge's transaction |
 |------|---------|--------------------------------|
-| `AlbumActivityMergePortInterface::lock()` | Activity | Locks every play and love the folds and the album move change, in the order an account deletion locks a member's: the plays in ID order, then the duplicates' song loves and the source's album loves, each in item and then member order. Called once the songs are locked, before the first write |
+| `AlbumActivityMergePortInterface::lock()` | Activity | Locks every play, love and rating the folds and the album move change, in the order an account deletion locks a member's: the plays in ID order, then the duplicates' song loves and the source's album loves, then their ratings, each in item and then member order. Called once the songs are locked, before the first write |
 | `AlbumPlaylistMergePortInterface::foldSongs()` | Playlist | Locks the playlists that hold a duplicate and raises their version. Each entry of a duplicate becomes the kept song's, with its ID, position and creation time; a playlist that holds both keeps the kept song's entry |
 | `AlbumLyricsMergePortInterface::foldSong()` | Lyrics | Moves the duplicate's lyrics to the kept song when the kept song has none; otherwise the kept song's stay |
 | `AlbumActivityMergePortInterface::foldSong()` | Activity | Leaves each user who played the duplicate one row of the kept song: play counts added, and the latest last-played time with its platform and player. It waits for a play recorded meanwhile and counts it. The duplicate's loves become loves of the kept song; a member who loves both keeps the kept song's love and its time |
-| `AlbumActivityMergePortInterface::merge()` | Activity | Points every play and love of the source album at the target; a member who loves both albums keeps the target's love and its time |
+| `AlbumActivityMergePortInterface::merge()` | Activity | Points every play, love and rating of the source album at the target; a member who loves or rated both albums keeps the target's love or rating and its time |
 
 Each port forms a single-class Deptrac contract layer that `Catalog Infrastructure` may use (`Playlist Album Merge Contract`, `Lyrics Album Merge Contract`, `Activity Album Merge Contract`). Each runs as statements, loads no entity, and releases what the unit of work holds of the rows it changes; `AlbumRepository::delete()` releases the album's managed children before its flush. The plays, loves and ratings follow the song rows, and the playlist rows are the merge's last lock kind. A playlist save never waits on a song row the merge holds `FOR NO KEY UPDATE`, so the two cannot wait in a cycle.
 

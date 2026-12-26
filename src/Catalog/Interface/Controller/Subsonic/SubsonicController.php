@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Interface\Controller\Subsonic;
 
+use App\Activity\Application\Exception\MemberGoneException;
 use App\Auth\Application\DTO\SubsonicAccount;
 use App\Auth\Application\Port\SubsonicAuthenticationInterface;
 use App\Catalog\Application\Dto\SubsonicMember;
@@ -77,6 +78,8 @@ final class SubsonicController
             return SubsonicResponse::error($error->getCode(), $error->getMessage(), $format);
         } catch (NotFoundException $error) {
             return SubsonicResponse::error(SubsonicError::NOT_FOUND, $error->getMessage(), $format);
+        } catch (MemberGoneException $error) {
+            return SubsonicResponse::error(SubsonicError::WRONG_CREDENTIALS, $error->getMessage(), $format);
         } catch (AccessDeniedException $error) {
             return SubsonicResponse::error(SubsonicError::NOT_AUTHORIZED, $error->getMessage(), $format);
         } catch (ConflictException $error) {
@@ -341,7 +344,8 @@ final class SubsonicController
             'uploadRole' => false,
             'playlistRole' => true,
             'coverArtRole' => false,
-            'commentRole' => false,
+            // The protocol's one role for comments and ratings.
+            'commentRole' => true,
             'podcastRole' => false,
             'streamRole' => true,
             'jukeboxRole' => false,

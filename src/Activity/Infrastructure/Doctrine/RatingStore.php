@@ -15,7 +15,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
-/** The rating tables, one per kind. */
+/** The rating tables, one per kind, read and written in SQL for the reasons MemberItemTable gives. */
 final readonly class RatingStore implements RatingPortInterface
 {
     public function __construct(

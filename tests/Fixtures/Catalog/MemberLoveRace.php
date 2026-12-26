@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Fixtures\Catalog;
 
 use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Catalog\Application\Port\MovieDiscoveryReadInterface;
 use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\MemberLove;
+use App\Catalog\Infrastructure\MemberRating;
 use App\Catalog\Infrastructure\MovieService;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\SearchResult;
@@ -17,7 +19,7 @@ use Doctrine\ORM\EntityManager;
 use Psr\Clock\ClockInterface;
 
 /**
- * The production member love service over a disposable schema, shared by LoveSetRaceTest and the
+ * The production member love and rating services over a disposable schema, shared by LoveSetRaceTest and the
  * child process it runs (member-love-set.php) as a second PostgreSQL session. The catalog services
  * and their transaction port come from {@see MatchApplyRace}; connections, entity managers and the
  * child's result from {@see ArtistImportIdentityRace}. The races love songs and albums, never a
@@ -40,15 +42,29 @@ final class MemberLoveRace
         );
     }
 
+    public static function ratings(EntityManager $manager, ClockInterface $clock): MemberRating
+    {
+        $services = MatchApplyRace::services($manager, null);
+
+        return new MemberRating(
+            new RatingStore($manager, $clock),
+            $services['songs'],
+            $services['albums'],
+            $services['artists'],
+            $services['transaction'],
+        );
+    }
+
     /**
      * Starts the child session, which sets the member's love of the song or album with this public
-     * ID through the service, as a PUT does, and prints what it answered.
+     * ID, or their rating of it, through the service, and prints what it answered.
      *
-     * @param 'song'|'album' $kind
+     * @param 'song'|'album'  $kind
+     * @param 'love'|'rating' $mark
      *
      * @return array{process: resource, output: resource, application: string}
      */
-    public static function startSet(string $schema, string $member, string $kind, string $publicId): array
+    public static function startSet(string $schema, string $member, string $kind, string $publicId, string $mark): array
     {
         $application = 'member_love_set_' . (random_bytes(6) |> bin2hex(...));
         $output = tmpfile();
@@ -56,7 +72,7 @@ final class MemberLoveRace
             throw new \RuntimeException('Cannot create the contender output.');
         }
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/member-love-set.php', $schema, $application, $member, $kind, $publicId],
+            [PHP_BINARY, __DIR__ . '/member-love-set.php', $schema, $application, $member, $kind, $publicId, $mark],
             [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output],
             $pipes,
         );

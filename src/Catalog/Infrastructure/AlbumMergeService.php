@@ -25,13 +25,13 @@ use Psr\Log\LoggerInterface;
 /**
  * Merges a source album into a target in one transaction, under the catalog's lock order: both
  * album rows in ID order, the source FOR UPDATE and the target FOR NO KEY UPDATE, then the rows of
- * every song the two albums hold, in ID order, then, through Activity, every play and love the
+ * every song the two albums hold, in ID order, then, through Activity, every play, love and rating the
  * merge changes, in the order an account deletion locks a member's. The albums and songs are read
  * only once their locks are held, so the merge acts on what a match apply, a retag or a hand change
  * that held one first committed, and it moves or removes every song the source holds: a song stored
  * for the source meanwhile waits for the source's row and then fails. A source song whose file the
  * target holds already is removed, and what users hold on it, playlist entries, lyrics, plays and
- * loves, is first folded into the target's song of that file, through the ports of Playlist,
+ * loves and ratings, is first folded into the target's song of that file, through the ports of Playlist,
  * Lyrics and Activity. The source's plays, loves and ratings move to the target in the same transaction.
  * The source's cover is discarded and a match of the target requested once the merge committed.
  */
@@ -117,7 +117,7 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
         $this->foldDuplicates($duplicates);
         $this->removeDuplicates($duplicates, $sourceAlbumId);
         // Before the source is deleted, whose foreign keys would clear the album of its plays and
-        // delete its loves.
+        // delete its loves and ratings.
         $this->activities->merge($source->getId(), $target->getId());
 
         $metadataChanges = [];

@@ -67,8 +67,8 @@ interface ArtistMergePortInterface
     /**
      * Moves everything of $sourceId to $targetId and deletes $sourceId: credits (a credit the target
      * already holds for the same song or album and role is dropped, and where one artist is primary
-     * and the other featured, the target ends primary under the primary credit's name), loves (a
-     * member who loves both keeps the target's), play history and artist recommendations (one that
+     * and the other featured, the target ends primary under the primary credit's name), loves
+     * and ratings (a member who loves or rated both keeps the target's), play history and artist recommendations (one that
      * would duplicate a target's or recommend the target to itself is dropped). The target keeps
      * its cover, else takes the source's; a cover it does not take is returned for discarding.
      *
@@ -79,7 +79,7 @@ interface ArtistMergePortInterface
     public function merge(Uuid $sourceId, Uuid $targetId): ArtistRemoval;
 
     /**
-     * Deletes the artist with its credits, loves and recommendations; its play history stays
+     * Deletes the artist with its credits, loves, ratings and recommendations; its play history stays
      * without an artist. It removes credits too: a caller that removes only an artist left without
      * credits decides that from {@see lock()}. The artist's cover is returned for discarding.
      *

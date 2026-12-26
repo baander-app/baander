@@ -628,8 +628,8 @@ final class SubsonicControllerTest extends TestCase
     {
         $user = $this->answer('getUser', ['username' => 'Listener@baander.app'])['user'];
         self::assertSame(
-            ['listener@baander.app', false, true, true, true, true, [1]],
-            [$user['username'], $user['adminRole'], $user['streamRole'], $user['downloadRole'], $user['playlistRole'], $user['scrobblingEnabled'], $user['folder']],
+            ['listener@baander.app', false, true, true, true, true, true, [1]],
+            [$user['username'], $user['adminRole'], $user['streamRole'], $user['downloadRole'], $user['playlistRole'], $user['commentRole'], $user['scrobblingEnabled'], $user['folder']],
         );
         self::assertSame(50, $this->failure('getUser', ['username' => 'someone@baander.app']));
         self::assertSame([], $this->answer('getPlaylists', ['username' => 'Listener@baander.app'])['playlists']['playlist']);
