@@ -39,6 +39,8 @@ final class InstantBindConventionTest extends TestCase
         'src/Session/Infrastructure/Doctrine/PlaybackStore.php' => 2,
         // The webhook payload's `timestamp` field.
         'src/Notification/Infrastructure/Webhook/WebhookDeliveryService.php' => 1,
+        // The server diagnostics' `stats_reset` field, read from PostgreSQL text.
+        'src/Shared/Infrastructure/Swoole/ServerDiagnostics.php' => 1,
         // The analytics `failedAt` API field and the `at` field inside the audit-log JSON.
         'src/Shared/Infrastructure/Messenger/JobMonitorService.php' => 2,
     ];
