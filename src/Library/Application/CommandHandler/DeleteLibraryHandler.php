@@ -10,6 +10,8 @@ use App\Library\Application\Service\LibraryLookup;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Media\Application\Port\LibraryImagesInterface;
 use App\Shared\Application\Port\SleeperInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\RepeatedTransaction;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -29,6 +31,7 @@ final readonly class DeleteLibraryHandler
         private LibraryRepositoryInterface $libraries,
         private LibraryImagesInterface $images,
         private SleeperInterface $sleeper,
+        private TransactionPortInterface $transaction,
     ) {
     }
 
@@ -39,10 +42,10 @@ final readonly class DeleteLibraryHandler
         // Unrestricted: the delete route and `app:library:delete` are administrator-only.
         $library = $this->lookup->byIdentifier($command->library, LibraryReadScope::unrestricted());
         $imagePaths = $this->images->paths($library->getId());
-        while ($this->libraries->deleteSomeAlbums($library->getId())) {
+        while (RepeatedTransaction::run($this->transaction, fn (): bool => $this->libraries->deleteSomeAlbums($library->getId()))) {
             $this->sleeper->sleep(self::PAUSE_SECONDS);
         }
-        $this->libraries->delete($library);
+        RepeatedTransaction::run($this->transaction, fn () => $this->libraries->delete($library));
         $this->images->deleteFiles($imagePaths);
     }
 }

@@ -9,6 +9,7 @@ use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\RepeatedTransaction;
 
 /**
  * Revokes a client and every token issued to it, in one transaction.
@@ -33,7 +34,7 @@ final readonly class ClientRevoker
     {
         $client->revoke();
 
-        $this->transaction->run(function () use ($client): void {
+        RepeatedTransaction::run($this->transaction, function () use ($client): void {
             $this->clientRepository->saveClient($client);
             $this->refreshTokenRepository->revokeByClientId($client->getId());
             $this->accessTokenRepository->revokeByClientId($client->getId());

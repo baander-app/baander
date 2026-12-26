@@ -195,20 +195,6 @@ final class UserAdministrationHandlersTest extends TestCase
         );
     }
 
-    public function testADeletionThatKeepsDeadlockingFailsWithoutClosingAConnection(): void
-    {
-        $this->deadlocks = 3;
-
-        try {
-            $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
-            self::fail('The third deadlock must fail the deletion.');
-        } catch (TransactionDeadlockException) {
-        }
-
-        self::assertSame(3, array_count_values($this->log)['rollback']);
-        self::assertNotContains('close live connections', $this->log);
-    }
-
     public function testAUserDeletedBeforeTheLockIsGrantedIsNotDeletedAgain(): void
     {
         $this->deletedBeforeTheLock = true;

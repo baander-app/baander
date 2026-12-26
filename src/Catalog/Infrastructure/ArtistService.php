@@ -12,6 +12,7 @@ use App\Catalog\Domain\Model\Artist;
 use App\Catalog\Domain\Repository\ArtistRepositoryInterface;
 use App\Catalog\Domain\ValueObject\MusicbrainzId;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\RepeatedTransaction;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\SearchResult;
@@ -129,7 +130,7 @@ final class ArtistService implements ArtistPortInterface
      */
     public function delete(Artist $artist): void
     {
-        $removal = $this->transaction->run(fn (): ArtistRemoval => $artist->getId() |> $this->merges->remove(...));
+        $removal = RepeatedTransaction::run($this->transaction, fn (): ArtistRemoval => $artist->getId() |> $this->merges->remove(...));
 
         foreach ($removal->imagesToDiscard as $imageId) {
             $this->covers->discard($imageId);

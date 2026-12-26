@@ -14,6 +14,7 @@ use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\RepeatedTransaction;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -41,7 +42,7 @@ final readonly class DeleteMovieHandler
         $movie = $this->movies->findByPublicId(CatalogInput::publicId($command->publicId))
             ?? throw new NotFoundException(sprintf('Movie "%s" not found.', $command->publicId));
         $uploads = $this->artwork->all($movie);
-        $videos = $this->transaction->run(function () use ($movie): int {
+        $videos = RepeatedTransaction::run($this->transaction, function () use ($movie): int {
             $videoIds = $this->videos->movieVideoIdsForDelete($movie->getId());
             $this->movies->delete($movie);
 

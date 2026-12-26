@@ -16,6 +16,7 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Application\Service\RepeatedTransaction;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -59,7 +60,7 @@ final readonly class DeleteAlbumHandler
                 ? $this->mediaFiles->prepareDeletion($claim, array_map(static fn (Song $song): string => $song->getPath(), $songs))
                 : null;
 
-            $this->transaction->run(function () use ($album, $deletion): void {
+            RepeatedTransaction::run($this->transaction, function () use ($album, $deletion): void {
                 $this->albums->delete($album, deleteCover: false);
                 if ($deletion !== null) {
                     $this->mediaFiles->deleteIndexRows($deletion);

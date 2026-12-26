@@ -14,6 +14,7 @@ use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Media\Application\Port\LibraryImagesInterface;
 use App\Shared\Application\Port\SleeperInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -44,7 +45,7 @@ final class LibraryDeletionTest extends KernelTestCase
         });
         $images = $this->createStub(LibraryImagesInterface::class);
         $images->method('paths')->willReturn([]);
-        $handler = new DeleteLibraryHandler(self::getContainer()->get(LibraryLookup::class), $this->libraries, $images, $sleeper);
+        $handler = new DeleteLibraryHandler(self::getContainer()->get(LibraryLookup::class), $this->libraries, $images, $sleeper, self::getContainer()->get(TransactionPortInterface::class));
 
         $handler(new DeleteLibraryCommand($library->getPublicId()->toString()));
 
