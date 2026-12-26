@@ -201,7 +201,7 @@ TestCase {
         const first = requestsFor(api, "GET", "/api/people")[0];
         compare(first.query.q, "Mira");
         compare(first.query.page, 2);
-        compare(first.query.limit, 50);
+        compare(first.query.limit, 48);
 
         page.searchField.text = "Mira J";
         page.applySearch();

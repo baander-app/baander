@@ -1119,6 +1119,31 @@ TestCase {
         compare(chords.map(entry => entry.label), ["Music", "Movies", "TV shows", "Podcasts"]);
     }
 
+    function test_a_low_window_folds_the_footer_of_the_icon_rail() {
+        const f = createShell({ width: 900 });
+        const sidebar = f.shell.sidebar;
+        tryCompare(sidebar, "collapsed", true);
+        verify(!sidebar.footerFolded);
+        f.host.height = DesktopTheme.layout.windowMinHeight - 32;
+        tryCompare(sidebar, "footerFolded", true);
+        compare(sidebar.footerRepeater.count, 1);
+        tryVerify(() => sidebar.navScroll.height >= 2 * 36);
+        const buttons = ["desktopSidebarCollapse", "desktopNotificationsButton", "desktopSearchCollapsed"].map(name => findChild(sidebar, name));
+        const tops = buttons.map(button => button.mapToItem(sidebar, 0, 0).y);
+        verify(tops[0] >= 0 && tops[0] + 28 <= tops[1] && tops[1] + 28 <= tops[2], tops.join(" "));
+        const more = findChild(sidebar, "desktopFooter-more");
+        more.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        tryVerify(() => sidebar.footerMenu.opened);
+        compare(sidebar.footerMenu.model.map(entry => entry.label).slice(0, 4), ["Party rooms", "Downloads", "Settings", "Equalizer"]);
+        sidebar.footerMenu.triggerIndex(2);
+        compare(f.shell.router.path, "/settings");
+        tryVerify(() => more.checked);
+        f.host.height = 900;
+        tryCompare(sidebar, "footerFolded", false);
+        verify(findChild(sidebar, "desktopFooter-settings").checked);
+    }
+
     function test_the_collapsed_sidebar_keeps_its_destinations() {
         const f = createShell({});
         const sidebar = f.shell.sidebar;

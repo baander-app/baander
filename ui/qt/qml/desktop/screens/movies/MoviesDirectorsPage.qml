@@ -57,7 +57,7 @@ FocusScope {
 
     function load() {
         root.queryText = root.queryParam("q", "");
-        root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
+        root.page = fill.open(Math.max(1, Number(root.queryParam("page", "1")) || 1));
         if (root.searchField) root.searchField.text = root.queryText;
     }
 
@@ -84,7 +84,7 @@ FocusScope {
         id: pageRead
         client: root.client
         name: "movies.directors"
-        parameters: root.queryText.length > 0 ? { q: root.queryText } : {}
+        parameters: Object.assign({ limit: fill.limit }, root.queryText.length > 0 ? { q: root.queryText } : {})
     }
 
     Connections {
@@ -99,7 +99,18 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
+    DesktopPageFill {
+        id: fill
+        read: pageRead
+        area: scroller
+        router: root.router
+        cellWidth: 152
+        cellHeight: 218
+        least: 48
+    }
+
     DesktopPageScrollArea {
+        id: scroller
         anchors.fill: parent
         router: root.router
         ready: !root.loading

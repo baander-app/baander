@@ -235,6 +235,10 @@ qt_add_executable(tst_desktop_appearance desktop/tst_desktop_appearance.cpp)
 target_link_libraries(tst_desktop_appearance PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_appearance COMMAND tst_desktop_appearance)
 
+qt_add_executable(tst_window_placement desktop/tst_window_placement.cpp)
+target_link_libraries(tst_window_placement PRIVATE desktop core Qt6::Gui Qt6::Test)
+add_test(NAME tst_window_placement COMMAND tst_window_placement)
+
 qt_add_executable(tst_desktop_auth desktop/tst_desktop_auth.cpp desktop/desktop_test_helpers.h)
 target_link_libraries(tst_desktop_auth PRIVATE desktop core Qt6::Test)
 add_test(NAME tst_desktop_auth COMMAND tst_desktop_auth)
@@ -431,7 +435,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_mpv tst_mpv_resilience tst_media_certificates
     tst_mpv_video_player tst_player_session tst_equalizer_chain tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop tst_preview_names
-    tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_live tst_desktop_auth_qml tst_fonts
+    tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_live tst_desktop_auth_qml tst_fonts tst_window_placement
     tst_device_identity tst_qt_files tst_download_transfers tst_desktop_downloads
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 if(TARGET tst_single_instance)

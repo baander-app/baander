@@ -50,6 +50,27 @@ TestCase {
         return { server: server, client: client, page: item, router: router }
     }
 
+    function test_a_narrow_list_keeps_room_for_the_message_data() {
+        return [
+            { tag: "wide", width: 1280, heads: ["Time", "Level", "Source", "Message"] },
+            { tag: "beside the panel", width: 700, heads: ["Time", "Level", "Message"] },
+            { tag: "narrow", width: 520, heads: ["Time", "Message"] }
+        ]
+    }
+
+    function test_a_narrow_list_keeps_room_for_the_message(row) {
+        const { page } = open("/admin/logs", { "/api/admin/logs/entries": testCase.page([entry("a", 1, { level: "error" })]) })
+        page.anchors.fill = undefined
+        page.width = row.width
+        const list = findChild(page, "logsMessagesList")
+        tryCompare(list, "count", 1)
+        const texts = item => item.visible === false ? [] : [item].filter(each => each.text).concat(...Array.from(item.children).map(texts))
+        const heads = () => texts(list.parent).map(item => item.text).filter(text => ["Time", "Level", "Source", "Message"].indexOf(text) >= 0)
+        tryVerify(() => heads().join() === row.heads.join())
+        const message = texts(list).find(item => item.text === "Message a")
+        verify(message !== undefined && !message.truncated, "the message can be read")
+    }
+
     function answer(server, value) {
         const routes = Object.assign({}, server.routes)
         routes[testCase.path] = value

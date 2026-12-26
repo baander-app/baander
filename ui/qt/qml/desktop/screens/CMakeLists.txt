@@ -46,6 +46,7 @@ qt_add_qml_module(desktop_screens
         common/DesktopPageHeader.qml
         common/ExtrasRecentHomePage.qml
         media/MediaStateView.qml
+        media/DesktopPageFill.qml
         media/DesktopPageScrollArea.qml
         media/DesktopCardGrid.qml
         media/DesktopRowModel.qml

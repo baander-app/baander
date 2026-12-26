@@ -76,15 +76,7 @@ FocusScope {
         page.selectedGenre = String(query.genre || "");
         page.sortKey = page.sortOptions.some(option => option.value === query.sort) ? query.sort : page.sortOptions[0].value;
         queryField.text = page.searchText;
-        itemsRead.page = Math.max(1, Math.floor(Number(query.page)) || 1);
-        page.readItems();
-    }
-
-    function readItems() {
-        const sort = page.sortOptions.find(option => option.value === page.sortKey);
-        itemsRead.parameters = Object.assign({ limit: 24, sort: sort.sort, order: sort.order },
-            page.searchText.length > 0 ? { q: page.searchText } : {},
-            page.selectedGenre.length > 0 ? { genre: page.selectedGenre } : {});
+        itemsRead.page = fill.open(Math.max(1, Math.floor(Number(query.page)) || 1));
     }
 
     /** Shows page `number` of the current choices and puts them into the route. */
@@ -101,7 +93,6 @@ FocusScope {
         } finally {
             page.selfNavigating = false;
         }
-        page.readItems();
     }
 
     function applySearch() {
@@ -152,6 +143,20 @@ FocusScope {
         id: itemsRead
         client: page.client
         name: "library." + page.plural
+        parameters: {
+            const sort = page.sortOptions.find(option => option.value === page.sortKey);
+            return Object.assign({ limit: fill.limit, sort: sort.sort, order: sort.order },
+                page.searchText.length > 0 ? { q: page.searchText } : {},
+                page.selectedGenre.length > 0 ? { genre: page.selectedGenre } : {});
+        }
+    }
+
+    DesktopPageFill {
+        id: fill
+        read: itemsRead
+        area: page
+        router: page.router
+        cellHeight: 200
     }
 
     Rectangle {

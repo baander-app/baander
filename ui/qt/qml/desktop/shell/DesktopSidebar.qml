@@ -71,6 +71,14 @@ Rectangle {
         return items;
     }
 
+    /**
+     * The icon rail of a low window has one button for all of the footer and no logo, once the navigation would have
+     * less room than six entries need.
+     */
+    readonly property bool footerFolded: root.collapsed && root.footerItems.length > 1
+        && root.height - (116 + searchArea.height + mediaSelectorBox.height) - (root.footerItems.length * 29 + 15) < 6 * 36
+    readonly property alias footerMenu: footerMenu
+
     property alias searchInput: searchInput
     property alias searchArea: searchArea
     property alias brandText: brandText
@@ -144,6 +152,17 @@ Rectangle {
         if (root.router && typeof root.router.navigate === "function") root.router.navigate(route);
     }
 
+    function openFooterEntry(entry) {
+        if (entry.action === "switchMode") root.switchToTvRequested();
+        else if (entry.action === "backToApp") root.navigate(root.router
+            ? root.router.routeForMedia(root.router.mediaMode) : "/music");
+        else root.navigate(entry.route);
+    }
+
+    function isFooterEntryActive(entry) {
+        return entry.route !== undefined && root.router !== null && root.routeMatches(entry.route, root.router.path);
+    }
+
     function activateMedia(media) {
         if (root.router && typeof root.router.switchMedia === "function") root.router.switchMedia(media);
     }
@@ -202,11 +221,14 @@ Rectangle {
             Item {
                 id: headerRow
                 width: parent.width
-                height: root.collapsed ? 116 : 48
+                /** The buttons of the rail move up into the place of the logo. */
+                readonly property int raised: root.footerFolded ? 34 : 0
+                height: root.collapsed ? 116 - raised : 48
 
                 Item {
                     id: logoItem
                     objectName: "desktopLogo"
+                    visible: !root.footerFolded
                     x: root.collapsed ? Math.round((headerRow.width - width) / 2) : 12
                     y: root.collapsed ? 12 : 10
                     width: root.collapsed ? 28 : logoRow.implicitWidth
@@ -250,7 +272,7 @@ Rectangle {
                     id: notificationsButton
                     objectName: "desktopNotificationsButton"
                     x: root.collapsed ? Math.round((headerRow.width - width) / 2) : headerRow.width - width - 8 - 28 - 4
-                    y: root.collapsed ? 82 : 10
+                    y: root.collapsed ? 82 - headerRow.raised : 10
                     width: 28
                     height: 28
                     size: "iconSm"
@@ -301,7 +323,7 @@ Rectangle {
                     id: collapseButton
                     objectName: "desktopSidebarCollapse"
                     x: root.collapsed ? Math.round((headerRow.width - width) / 2) : headerRow.width - width - 8
-                    y: root.collapsed ? 46 : 10
+                    y: root.collapsed ? 46 - headerRow.raised : 10
                     size: "iconSm"
                     iconName: root.collapsed ? "expand" : "collapse"
                     tooltip: root.collapsed ? "Expand navigation" : "Collapse navigation"
@@ -592,19 +614,20 @@ Rectangle {
 
             Repeater {
                 id: footerRepeater
-                model: root.footerItems
+                model: root.footerFolded ? [{ key: "more", label: "More", icon: "more", action: "more" }] : root.footerItems
 
                 delegate: DesktopButton {
                     id: footerButton
                     readonly property var entry: modelData
-                    readonly property bool active: entry.route !== undefined && root.router !== null
-                        && root.routeMatches(entry.route, root.router.path)
+                    readonly property bool folds: entry.action === "more"
+                    readonly property bool active: folds ? root.footerItems.some(root.isFooterEntryActive) || footerMenu.visible
+                        : root.isFooterEntryActive(entry)
                     objectName: "desktopFooter-" + entry.key
                     width: root.collapsed ? footerFlow.width : implicitWidth
                     height: root.collapsed ? 28 : DesktopTheme.scaled(24)
                     size: "sm"
                     variant: "ghost"
-                    twoState: entry.route !== undefined
+                    twoState: entry.route !== undefined || folds
                     checked: active
                     typeRoleOverride: DesktopTheme.text.caption
                     fontWeightOverride: active ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
@@ -615,11 +638,11 @@ Rectangle {
                     iconOnly: root.collapsed
                     alignment: Text.AlignLeft
                     horizontalPaddingOverride: root.collapsed ? -1 : 3
+                    Accessible.expandable: folds
+                    Accessible.expanded: folds && footerMenu.visible
                     onClicked: {
-                        if (entry.action === "switchMode") root.switchToTvRequested();
-                        else if (entry.action === "backToApp") root.navigate(root.router
-                            ? root.router.routeForMedia(root.router.mediaMode) : "/music");
-                        else root.navigate(entry.route);
+                        if (folds) footerMenu.showAt(root.width, footerArea.y);
+                        else root.openFooterEntry(entry);
                     }
 
                     DesktopTooltip {
@@ -630,5 +653,13 @@ Rectangle {
                 }
             }
         }
+    }
+
+    DesktopMenu {
+        id: footerMenu
+        objectName: "desktopFooterMenu"
+        accessibleName: "More"
+        model: root.footerItems.map(entry => ({ id: entry.key, label: entry.label }))
+        onTriggered: id => root.openFooterEntry(root.footerItems.find(entry => entry.key === id))
     }
 }

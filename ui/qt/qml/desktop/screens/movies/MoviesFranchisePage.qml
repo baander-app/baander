@@ -62,7 +62,7 @@ FocusScope {
     }
 
     function load() {
-        root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
+        root.page = fill.open(Math.max(1, Number(root.queryParam("page", "1")) || 1));
     }
 
     function setPage(nextPage) {
@@ -78,7 +78,7 @@ FocusScope {
         id: pageRead
         client: root.client
         name: "movies.franchise"
-        parameters: ({ collectionId: root.collectionId })
+        parameters: ({ collectionId: root.collectionId, limit: fill.limit })
     }
 
     Connections {
@@ -93,7 +93,15 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
+    DesktopPageFill {
+        id: fill
+        read: pageRead
+        area: scroller
+        router: root.router
+    }
+
     DesktopPageScrollArea {
+        id: scroller
         anchors.fill: parent
         router: root.router
         ready: !root.loading

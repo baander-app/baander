@@ -47,21 +47,21 @@ FocusScope {
         id: forYouRead
         client: page.client
         name: "recommendations.forYou"
-        parameters: ({ limit: 12 })
+        parameters: ({ limit: 20 })
     }
 
     ClientRead {
         id: recentRead
         client: page.client
         name: "activity.history"
-        parameters: ({ limit: 10 })
+        parameters: ({ limit: 20 })
     }
 
     ClientRead {
         id: addedRead
         client: page.client
         name: "library.albums"
-        parameters: ({ limit: 8, sort: "added", order: "desc" })
+        parameters: ({ limit: 20, sort: "added", order: "desc" })
     }
 
     ClientRead {
@@ -75,7 +75,7 @@ FocusScope {
         id: albumRead
         client: page.client
         name: "library.albums"
-        parameters: ({ limit: 16, sort: "title", order: "asc" })
+        parameters: ({ limit: 20, sort: "title", order: "asc" })
     }
 
     Rectangle {

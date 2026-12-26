@@ -18,7 +18,7 @@ Item {
         id: albumsRead
         client: root.client
         name: "library.albums"
-        parameters: ({ sort: "title", order: "asc", limit: 24 })
+        parameters: ({ sort: "title", order: "asc", limit: 60 })
     }
 
     MusicReadState {

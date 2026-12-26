@@ -21,7 +21,7 @@ FocusScope {
     property string actionError: ""
     property string statusMessage: ""
     property alias pageNumber: favoritesRead.page
-    readonly property int limit: 48
+    readonly property alias limit: fill.limit
     readonly property alias lastPage: favoritesRead.pages
     readonly property alias total: favoritesRead.total
     readonly property alias errorMessage: favoritesRead.errorMessage
@@ -68,7 +68,7 @@ FocusScope {
     function open() {
         const query = page.router && page.router.query ? page.router.query : {};
         page.tab = page.tabModel.some(tab => tab.key === query.tab) ? query.tab : "songs";
-        page.pageNumber = Math.max(1, Math.trunc(Number(query.page)) || 1);
+        page.pageNumber = fill.open(Math.max(1, Math.trunc(Number(query.page)) || 1));
         page.actionError = "";
     }
 
@@ -130,6 +130,15 @@ FocusScope {
         client: page.client
         name: "favorites." + page.tab
         parameters: ({ limit: page.limit })
+    }
+
+    DesktopPageFill {
+        id: fill
+        read: favoritesRead
+        area: page
+        router: page.router
+        cellHeight: 200
+        least: 48
     }
 
     ClientActions {

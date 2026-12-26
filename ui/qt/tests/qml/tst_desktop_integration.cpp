@@ -386,7 +386,7 @@ private slots:
         QVERIFY(tvWindow != nullptr);
         QVERIFY(desktopWindow != nullptr);
         QCOMPARE(desktopWindow->minimumWidth(), 800);
-        QCOMPARE(desktopWindow->minimumHeight(), 680);
+        QCOMPARE(desktopWindow->minimumHeight(), 480);
         QVERIFY(desktopWindow->flags().testFlag(Qt::FramelessWindowHint));
         QVERIFY(!desktopWindow->flags().testFlag(Qt::WindowTitleHint));
         QTest::qWait(50);

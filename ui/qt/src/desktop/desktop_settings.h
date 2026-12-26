@@ -10,6 +10,8 @@
 
 namespace baander::desktop {
 
+struct WindowPlace;
+
 /**
  * Settings of this installation of the desktop client, kept in the shared IniFormat user
  * settings (`baander`/`desktop`).
@@ -63,6 +65,8 @@ public:
     /** Whether the theme follows the system, if that was chosen here. */
     std::optional<bool> followsSystemTheme() const;
     bool setFollowsSystemTheme(bool follows);
+    WindowPlace windowPlace() const;
+    bool setWindowPlace(const WindowPlace &place);
     /** What a page of `account` saved under `name`, as JSON text; empty when it saved nothing. */
     Q_INVOKABLE QString viewState(const QString &account, const QString &name) const;
     /** False when the settings file cannot be written. */

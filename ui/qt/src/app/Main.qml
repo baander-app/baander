@@ -28,6 +28,10 @@ QtObject {
     readonly property var tray: typeof trayIcon !== "undefined" ? trayIcon : null
     readonly property var localSettings: typeof desktopSettings !== "undefined" ? desktopSettings : null
     readonly property var appearance: typeof desktopAppearance !== "undefined" ? desktopAppearance : null
+    readonly property var placement: typeof windowPlacement !== "undefined" ? windowPlacement : null
+    /** The desktop window has the size and the place it opens with. */
+    property bool placed: app.placement === null
+    property bool opensMaximized: false
     /** The desktop window is out of view, and the tray's menu brings it back. */
     property bool windowHidden: false
     /** Music or a station, not on another device. */
@@ -113,7 +117,12 @@ QtObject {
         if (app.appearance) DesktopTheme.applyTheme(app.appearance.mood, app.appearance.accent);
     }
 
-    Component.onCompleted: app.showAppearance()
+    Component.onCompleted: {
+        app.showAppearance();
+        if (app.placement) app.opensMaximized = app.placement.restore(desktopWindowObject);
+        app.placed = true;
+    }
+
     property QtObject appearanceConnection: Connections {
         target: app.appearance
         function onChanged() { app.showAppearance(); }
@@ -306,7 +315,12 @@ QtObject {
         minimumWidth: DesktopTheme.layout.windowMinWidth
         minimumHeight: DesktopTheme.layout.windowMinHeight
         // It stays below mpv's window: shown again, a compositor may put it in another place.
-        visible: app.desktopMode && !app.windowHidden
+        visible: app.placed && app.desktopMode && !app.windowHidden
+        onVisibleChanged: {
+            if (!desktopWindowObject.visible || !app.opensMaximized) return;
+            app.opensMaximized = false;
+            desktopWindowObject.showMaximized();
+        }
         title: Qt.application.displayName
         flags: app.customWindowChrome ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         color: DesktopTheme.color.background

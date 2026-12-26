@@ -1,5 +1,7 @@
 #include "desktop/desktop_settings.h"
 
+#include "desktop/window_placement.h"
+
 #include <algorithm>
 
 namespace baander::desktop {
@@ -16,6 +18,9 @@ const QString kTextSize = QStringLiteral("textSize");
 const QString kAccountMood = QStringLiteral("accountMood");
 const QString kAccentColor = QStringLiteral("accentColor");
 const QString kFollowsSystemTheme = QStringLiteral("followsSystemTheme");
+const QString kWindowSize = QStringLiteral("window/size");
+const QString kWindowPosition = QStringLiteral("window/position");
+const QString kWindowMaximized = QStringLiteral("window/maximized");
 constexpr int kSmallestTextSize = 100;
 constexpr int kLargestTextSize = 130;
 
@@ -137,6 +142,21 @@ std::optional<bool> DesktopSettings::followsSystemTheme() const
 bool DesktopSettings::setFollowsSystemTheme(bool follows)
 {
     return save(kFollowsSystemTheme, follows);
+}
+
+WindowPlace DesktopSettings::windowPlace() const
+{
+    WindowPlace place{.size = settings_->value(kWindowSize).toSize(), .maximized = settings_->value(kWindowMaximized).toBool()};
+    if (settings_->contains(kWindowPosition)) place.position = settings_->value(kWindowPosition).toPoint();
+    return place;
+}
+
+bool DesktopSettings::setWindowPlace(const WindowPlace &place)
+{
+    settings_->setValue(kWindowSize, place.size);
+    if (place.position) settings_->setValue(kWindowPosition, *place.position);
+    else settings_->remove(kWindowPosition);
+    return save(kWindowMaximized, place.maximized);
 }
 
 QString DesktopSettings::viewState(const QString &account, const QString &name) const

@@ -198,7 +198,7 @@ TestCase {
         compare(home.browser.upNextRow.items.length, 1);
         compare(home.browser.libraryOptions.length, 2);
         compare(home.browser.totalPages, 2);
-        compare(requestsFor(api, "GET", "/api/tv/series")[0].query.limit, 50);
+        compare(requestsFor(api, "GET", "/api/tv/series")[0].query.limit, 49);
         compare(requestsFor(api, "GET", "/api/user/continue-watching")[0].query.kind, "episode");
 
         home.browser.continueRow.repeater.itemAt(0).activate();

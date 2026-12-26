@@ -363,8 +363,8 @@ TestCase {
         tryVerify(() => card(shell, first) === null)
         verify(card(shell, keep) === shown, "the card of an unchanged title stays")
         verify(shown.activeFocus, "the card keeps the keyboard")
-        const moved = before[2]
-        const wanted = [row.prefix + "new"].concat(before.slice(1).filter(key => key !== moved), [moved])
+        // The home of the movies shows as many as fit side by side.
+        const wanted = rows.slice(0, before.length).map(entry => row.prefix + String(entry[row.id]).split("-")[1])
         tryVerify(() => JSON.stringify(keys(shell, row.prefix)) === JSON.stringify(wanted), 1000, "the cards follow the order")
         compare(view.contentY, y)
     }

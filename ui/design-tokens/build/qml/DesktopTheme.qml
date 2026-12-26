@@ -339,7 +339,7 @@ QtObject {
         readonly property int windowDefaultHeight: 900
         readonly property int windowMinWidth: 800
         readonly property int narrowWidth: 1100
-        readonly property int windowMinHeight: 680
+        readonly property int windowMinHeight: 480
     }
     readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }
 

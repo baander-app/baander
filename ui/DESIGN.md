@@ -173,6 +173,15 @@ shell has no footer player to take it from.
 - Surface colors follow the selected mood; dark-mode values are not universal defaults.
 - No gradients except on the surface that holds the well, described above. No drop shadows except on context menus and overlays, including the notification pane (subtle, `0 4px 24px rgba(0,0,0,0.4)`); the well uses a shallow inset edge and faint lower lip.
 
+### Window size (Qt client)
+- The client works from 800 × 480 up, which is a Full HD screen at 200 %.
+- Below 1100 px the sidebar is an icon rail and the context panel lies over the page.
+- An icon rail that has less room than six entries need keeps the navigation and folds the
+  footer into one "More" menu.
+- A page of cards asks for as many whole rows as fill the window. More room shows more items,
+  not larger cards.
+- A list that gets narrow drops its secondary columns, never the text it is there for.
+
 ### Border radius
 - Cards: 12px radius. Do not use 16px for card surfaces.
 - Buttons/inputs: 8px radius — set by shared primitives.

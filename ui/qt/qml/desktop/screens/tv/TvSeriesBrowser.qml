@@ -85,7 +85,7 @@ FocusScope {
     function load() {
         root.queryText = root.queryParam("q", "");
         root.library = root.queryParam("library", "");
-        root.page = Math.max(1, Number(root.queryParam("page", "1")) || 1);
+        root.page = fill.open(Math.max(1, Number(root.queryParam("page", "1")) || 1));
         if (root.searchField) root.searchField.text = root.queryText;
     }
 
@@ -119,7 +119,7 @@ FocusScope {
         id: seriesRead
         client: root.client
         name: "series.list"
-        parameters: Object.assign({}, root.queryText.length > 0 ? { q: root.queryText } : {},
+        parameters: Object.assign({ limit: fill.limit }, root.queryText.length > 0 ? { q: root.queryText } : {},
             root.library.length > 0 ? { library: root.library } : {})
     }
 
@@ -141,7 +141,16 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
+    DesktopPageFill {
+        id: fill
+        read: seriesRead
+        area: scroller
+        router: root.router
+        least: 48
+    }
+
     DesktopPageScrollArea {
+        id: scroller
         anchors.fill: parent
         router: root.router
         ready: !root.loading && !continueRowItem.loading && !upNextRowItem.loading

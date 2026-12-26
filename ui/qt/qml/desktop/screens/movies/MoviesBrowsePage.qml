@@ -100,7 +100,7 @@ FocusScope {
         root.watched = watchedValue === "watched" || watchedValue === "unwatched" ? watchedValue : "all";
         root.sort = root.validSort(root.queryParam("sort", "title_asc"));
         root.viewMode = root.queryParam("view", "grid") === "list" ? "list" : "grid";
-        root.page = root.positiveInt(root.queryParam("page", "1"), 1);
+        root.page = fill.open(root.positiveInt(root.queryParam("page", "1"), 1));
         root.showApplied();
     }
 
@@ -189,7 +189,7 @@ FocusScope {
         id: moviesRead
         client: root.client
         name: "movies.list"
-        parameters: Object.assign({ watched: root.watched, sort: root.sort },
+        parameters: Object.assign({ limit: fill.limit, watched: root.watched, sort: root.sort },
             root.queryText.length > 0 ? { q: root.queryText } : {},
             root.selectedGenre.length > 0 ? { genre: root.selectedGenre } : {},
             root.yearText.length > 0 ? { year: Number(root.yearText) } : {})
@@ -213,7 +213,15 @@ FocusScope {
         color: DesktopTheme.color.background
     }
 
+    DesktopPageFill {
+        id: fill
+        read: moviesRead
+        area: scroller
+        router: root.router
+    }
+
     DesktopPageScrollArea {
+        id: scroller
         anchors.fill: parent
         router: root.router
         ready: !root.loading

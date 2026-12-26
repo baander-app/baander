@@ -297,7 +297,7 @@ TestCase {
         verify(page.featuredCard.visible);
         compare(page.recentlyAddedRepeater.count, 1);
         compare(page.collectionRepeater.count, 1);
-        compare(requestsFor(api, "GET", "/api/movies/collections")[0].query.limit, 6);
+        compare(requestsFor(api, "GET", "/api/movies/collections")[0].query.limit, 12);
         compare(requestsFor(api, "GET", "/api/user/continue-watching")[0].query.kind, "movie");
 
         page.continueRow.repeater.itemAt(0).activate();
@@ -1115,7 +1115,8 @@ TestCase {
 
         const first = requestsFor(api, "GET", "/api/movies/")[0];
         compare(first.query.genre, "scifi");
-        compare(first.query.limit, 24);
+        // Four rows of the seven cards that fit side by side.
+        compare(first.query.limit, 28);
         compare(first.query.watched, "all");
         compare(first.query.sort, "title_asc");
 

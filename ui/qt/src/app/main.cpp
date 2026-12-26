@@ -15,6 +15,7 @@
 #include "desktop/desktop_live.h"
 #include "desktop/desktop_appearance.h"
 #include "desktop/desktop_settings.h"
+#include "desktop/window_placement.h"
 #include "desktop/server_discovery.h"
 #include "platform/single_instance.h"
 #include "platform/window_buttons.h"
@@ -283,6 +284,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAuth"), &authController);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktopSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopAppearance"), &desktopAppearance);
+    baander::desktop::WindowPlacement windowPlacement(desktopSettings);
+    engine.rootContext()->setContextProperty(QStringLiteral("windowPlacement"), &windowPlacement);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopFiles"), &desktopFiles);
     engine.rootContext()->setContextProperty(QStringLiteral("serverDiscovery"), &serverDiscovery);
     engine.rootContext()->setContextProperty(QStringLiteral("desktopDownloads"), &desktopDownloads);

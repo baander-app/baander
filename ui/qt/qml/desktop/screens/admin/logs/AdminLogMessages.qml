@@ -37,6 +37,12 @@ Rectangle {
         return level === "warning" ? DesktopTheme.color.warning : DesktopTheme.color.foreground
     }
 
+    // The message is what the list is for. A narrow list leaves out the source, then the level; the inspector has both.
+    readonly property int timeWidth: DesktopTheme.scaled(105)
+    readonly property int levelWidth: root.width >= DesktopTheme.scaled(430) ? DesktopTheme.scaled(80) : 0
+    readonly property int sourceWidth: root.width >= DesktopTheme.scaled(600) ? DesktopTheme.scaled(120) : 0
+    readonly property int besideMessage: root.timeWidth + root.levelWidth + root.sourceWidth
+
     component Cell: DesktopText {
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground
@@ -49,10 +55,10 @@ Rectangle {
         y: 6
         width: parent.width - 20
         height: DesktopTheme.scaled(22)
-        Cell { width: DesktopTheme.scaled(105); text: "Time" }
-        Cell { width: DesktopTheme.scaled(80); text: "Level" }
-        Cell { width: DesktopTheme.scaled(120); text: "Source" }
-        Cell { width: Math.max(80, parent.width - DesktopTheme.scaled(305)); text: "Message" }
+        Cell { width: root.timeWidth; text: "Time" }
+        Cell { width: root.levelWidth; visible: width > 0; text: "Level" }
+        Cell { width: root.sourceWidth; visible: width > 0; text: "Source" }
+        Cell { width: parent.width - root.besideMessage; text: "Message" }
     }
 
     Rectangle {
@@ -143,21 +149,23 @@ Rectangle {
                 anchors.rightMargin: 8
 
                 Cell {
-                    width: DesktopTheme.scaled(105)
+                    width: root.timeWidth
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.record.timestamp ? row.record.timestamp.slice(11, 23) : "Unknown"
                     mono: true
-                    color: row.faintInk
+                    color: row.isSelected || root.levelWidth > 0 ? row.faintInk : root.levelColor(String(row.record.level || ""))
                 }
                 Cell {
-                    width: DesktopTheme.scaled(80)
+                    width: root.levelWidth
+                    visible: width > 0
                     anchors.verticalCenter: parent.verticalCenter
                     text: String(row.record.level || "")
                     mono: true
                     color: row.isSelected ? row.ink : root.levelColor(text)
                 }
                 Cell {
-                    width: DesktopTheme.scaled(120)
+                    width: root.sourceWidth
+                    visible: width > 0
                     anchors.verticalCenter: parent.verticalCenter
                     text: String(row.record.service || row.record.node || "")
                     mono: true
@@ -165,7 +173,7 @@ Rectangle {
                 }
                 Row {
                     id: messageRow
-                    width: Math.max(80, parent.width - DesktopTheme.scaled(305))
+                    width: Math.max(0, parent.width - root.besideMessage)
                     height: parent.height
                     clip: true
 

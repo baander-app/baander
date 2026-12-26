@@ -22,10 +22,12 @@ FocusScope {
     readonly property var discovery: discoveryRead.value || ({})
     readonly property alias collectionsLoading: collectionsRead.loading
     readonly property alias collectionsError: collectionsRead.errorMessage
-    readonly property alias collections: collectionsRead.rows
+    /** The lists show at least six and at most twelve, whatever fits side by side. */
+    readonly property int cardsInRow: Math.max(6, Math.floor((root.width - 48 + 16) / (168 + 16)))
+    readonly property var collections: collectionsRead.rows.slice(0, root.cardsInRow)
     readonly property alias recentLoading: recentRead.loading
     readonly property alias recentError: recentRead.errorMessage
-    readonly property alias recentlyWatched: recentRead.rows
+    readonly property var recentlyWatched: recentRead.rows.slice(0, root.cardsInRow)
 
     readonly property var featured: root.discovery.featured || null
     readonly property var recentlyAdded: root.discovery.recentlyAdded || []
@@ -68,14 +70,14 @@ FocusScope {
         id: collectionsRead
         client: root.client
         name: "movies.collections"
-        parameters: ({ limit: 6 })
+        parameters: ({ limit: 12 })
     }
 
     ClientRead {
         id: recentRead
         client: root.client
         name: "movies.recent"
-        parameters: ({ limit: 6 })
+        parameters: ({ limit: 12 })
     }
 
     Rectangle {

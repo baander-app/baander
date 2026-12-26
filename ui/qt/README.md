@@ -625,7 +625,7 @@ and `accent` holds the accent palette. `text` roles keep the CSS pixel sizes (15
 11 px dense floor), `space` and `radius` are the web pixel values (4–64 px and 6–26 px), `duration` is in
 milliseconds, and `focus` is the 2 px ring with a 2 px offset. `font` keeps Geist and Geist Mono with the 400–700
 weight tokens (`weightRegular`, `weightMedium`, `weightSemiBold`, `weightBold`), every `TextRole` records `mono` for
-the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 800 × 680 minimum, 224 px
+the timecode and mono-sm roles, and `layout` provides the default 1440 × 900 window, 800 × 480 minimum, 224 px
 sidebar (56 px collapsed), 360 px context panel and 92 px now-playing bar.
 
 `DesktopAppearance` says which mood and accent the client shows, and `Main.qml` applies them. It keeps those of the
@@ -710,7 +710,7 @@ Desktop screens use `DesktopTheme` tokens for every color and `DesktopIcon.tone`
 compositing derives alpha from a token's components (`Qt.rgba(DesktopTheme.color.x.r, ..., alpha)`). `DesktopMenu`,
 `DesktopTooltip` and `DesktopComboBox` clamp their popups to the window content item, and `DesktopTabs` scrolls
 horizontally when tabs exceed the strip width. Filter bars and headers wrap with `Flow` or layouts instead of
-fixed-width rows, and cards size from their text so multiple caption lines stay visible at the 800 × 680 minimum.
+fixed-width rows, and cards size from their text so multiple caption lines stay visible at the smallest width of 800 px.
 
 `ui/qt/scripts/check-layout-colors.mjs` fails on raw desktop QML color literals and explicit heights on wrapped
 `DesktopText`; it runs as `tst_layout_color_audit` and its self-test as `tst_layout_color_audit_self`. Run it
@@ -918,9 +918,11 @@ mark that item with an accent on their left edge; the title of a movie, album or
 page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
 Dragging the panel's left edge, or Left and Right with the focus on it, sets its width between 240 and 600 px, which
 `DesktopSettings` keeps. A window is narrow below 1100 px (`layout.narrowWidth`), or proportionally more with larger
-text. In it the panel closes, and opening it lays it over the page without changing the saved layout; the sidebar becomes the
-icon rail, and opening it there lasts until the window is wide again. Escape closes the panel while it has focus or
-covers the page. Below 960 px, again more with larger text, the now-playing bar leaves out the queue and lyrics buttons, and the button for the panel
+text. In it the panel closes, and opening it lays it over the page without changing the saved layout; the sidebar
+becomes the icon rail, and opening it there lasts until the window is wide again. In a low window the rail folds: one
+"More" button opens the entries of the footer as a menu, and the logo goes, so that the navigation keeps its room
+(`DesktopSidebar.footerFolded`). Escape closes the panel while it has focus or covers the page. Below 960 px, again
+more with larger text, the now-playing bar leaves out the queue and lyrics buttons, and the button for the panel
 stands for them.
 The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,
 context-panel and fullscreen controls to the shared `AppController` playback objects through `DesktopPlaybackState`.
@@ -1104,6 +1106,11 @@ right click opens `DesktopItemContextMenu`. The panel opens after the double-cli
 still meets the same card. A card's title, or Return or Space, opens the page of an album or artist; Return plays a
 song. In a playlist a click selects the song and plays from it.
 
+`DesktopPageFill` gives the pages of a numbered list of cards their size: whole rows that fill the window, at least 24
+cards and at most the 100 the server gives. A page takes `limit` from it and passes the number of the route through
+`open(number)`. When the window grows, the list goes to the page that has the first card shown before; the size of a
+page is kept with the entry of the history, because the number means nothing without it.
+
 `DesktopViewMemory` keeps choices of the signed-in account on this device through `DesktopSettings::viewState()` and
 `setViewState()`: the browse mode, cards or list for albums and artists, the split of the column browser, and the
 order, widths and visibility of the song list's columns (`MusicListColumns`). The search, genre, order and page number
@@ -1185,6 +1192,12 @@ follows the system under "Appearance", and under "Desktop app" hardware decoding
 music goes on when the window is closed, and whether notifications appear on the desktop. With hardware decoding off,
 mpv decodes on the CPU from the next video on. TV mode always decodes in hardware when it can, and takes refresh rate
 matching from the box configuration.
+
+`WindowPlacement` opens the desktop window with the size it had last, maximized if it was, and where it was, and keeps
+all three in `desktop.ini`. A window larger than its screen is fitted into it, and the place on a monitor that is gone
+is forgotten. Wayland does not let a program place its window, so there the compositor chooses the place; Qt offers
+the protocol for that (`xdg-session-management`) only through private interfaces.
+
 The shell loads player/layout preferences and sidebar config at startup and when an account is let in;
 notifications refresh on open, after actions and when the live session reports a change. Passkeys are registered in
 the web app, and an account without a password sets up two-factor sign-in there too, since this client cannot ask

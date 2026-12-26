@@ -165,7 +165,7 @@ export function generateDesktopQml(base, themes, accent) {
     ['windowDefaultHeight', 900],
     ['windowMinWidth', 800],
     ['narrowWidth', 1100],
-    ['windowMinHeight', 680],
+    ['windowMinHeight', 480],
   ];
   const moods = Object.keys(themes);
   const accents = Object.keys(accent);
