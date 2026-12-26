@@ -17,7 +17,7 @@ use Throwable;
  */
 #[AsCommand(
     name: 'app:server:stats',
-    description: 'Show memory, process and coroutine figures of every web server worker, with the shared Redis figures.',
+    description: 'Show memory, process and coroutine figures of every web server worker, with the shared Redis and database figures.',
 )]
 final class ServerStatsCommand extends Command
 {
@@ -74,6 +74,18 @@ final class ServerStatsCommand extends Command
                 ['Connected clients' => ServerWorkerReport::scalar($redis['connected_clients'] ?? null) |> TerminalText::literal(...)],
                 ['Used memory (MB)' => ServerWorkerReport::scalar($redis['used_memory'] ?? null) |> TerminalText::literal(...)],
                 ['Max memory (MB)' => ServerWorkerReport::scalar($redis['maxmemory'] ?? null) |> TerminalText::literal(...)],
+            );
+        }
+
+        $io->section('Database');
+        $database = $stats['database'];
+        if (($database['connected'] ?? false) !== true) {
+            $io->text(sprintf('Disconnected: %s', ServerWorkerReport::scalar($database['error'] ?? 'unknown error') |> TerminalText::literal(...)));
+        } else {
+            $io->definitionList(
+                ['Deadlocks' => ServerWorkerReport::scalar($database['deadlocks'] ?? null) |> TerminalText::literal(...)],
+                ['Transactions' => ServerWorkerReport::scalar($database['transactions'] ?? null) |> TerminalText::literal(...)],
+                ['Counting since' => ServerWorkerReport::scalar($database['stats_reset'] ?? 'no reset recorded') |> TerminalText::literal(...)],
             );
         }
 

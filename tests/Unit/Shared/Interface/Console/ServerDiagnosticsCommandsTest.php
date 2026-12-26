@@ -15,6 +15,7 @@ use App\Shared\Interface\Console\ServerStatsCommand;
 use App\Shared\Interface\Console\ServerWorkersCommand;
 use App\Shared\Interface\Controller\CoroutineStatsController;
 use App\Shared\Interface\Controller\ServerStatsControllerWithCoroutines;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Redis;
@@ -29,7 +30,10 @@ final class ServerDiagnosticsCommandsTest extends TestCase
     /** @var list<array{string, array<string, mixed>}> */
     private array $calls = [];
 
-    public function testStatsListsOneRowPerWorkerPlusTheSharedRedisFigures(): void
+    /** @var array<string, int|string|null>|\Throwable the row of pg_stat_database, or why there is none */
+    private array|\Throwable $database = ['deadlocks' => 0, 'transactions' => 10_500_000, 'stats_reset' => '2026-12-20 14:03:00+00'];
+
+    public function testStatsListsOneRowPerWorkerPlusTheSharedRedisAndDatabaseFigures(): void
     {
         $this->answers['debug.stats'] = new ServerControlResult([
             0 => $this->workerStats(4101, 21.5),
@@ -51,7 +55,36 @@ final class ServerDiagnosticsCommandsTest extends TestCase
         self::assertMatchesRegularExpression('/DB size\s+42/', $display);
         self::assertMatchesRegularExpression('/Connected clients\s+7/', $display);
         self::assertMatchesRegularExpression('/Ping\s+PONG/', $display);
+        self::assertMatchesRegularExpression('/Deadlocks\s+0\b/', $display);
+        self::assertMatchesRegularExpression('/Transactions\s+10500000\b/', $display);
+        self::assertMatchesRegularExpression('/Counting since\s+2026-12-20T14:03:00\+00:00/', $display);
         self::assertStringNotContainsString('SSE', $display);
+    }
+
+    public function testStatsSayWhenTheDatabaseRecordsNoReset(): void
+    {
+        $this->answers['debug.stats'] = new ServerControlResult([0 => $this->workerStats(4101, 21.5)]);
+        $this->database['stats_reset'] = null;
+        $tester = new CommandTester(new ServerStatsCommand($this->diagnostics()));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+
+        self::assertMatchesRegularExpression('/Counting since\s+no reset recorded/', $tester->getDisplay());
+    }
+
+    public function testStatsShowTheErrorOfADatabaseThatDoesNotAnswerBesideTheOtherFigures(): void
+    {
+        $this->answers['debug.stats'] = new ServerControlResult([0 => $this->workerStats(4101, 21.5)]);
+        $this->database = new \RuntimeException('connection refused');
+        $tester = new CommandTester(new ServerStatsCommand($this->diagnostics()));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        self::assertStringContainsString('4101', $display);
+        self::assertMatchesRegularExpression('/Ping\s+PONG/', $display);
+        self::assertStringContainsString('Disconnected: connection refused', $display);
+        self::assertStringNotContainsString('Deadlocks', $display);
     }
 
     public function testStatsJsonIsTheDataTheAdminEndpointReturns(): void
@@ -65,7 +98,11 @@ final class ServerDiagnosticsCommandsTest extends TestCase
         $endpoint = json_decode((string) new ServerStatsControllerWithCoroutines($diagnostics)->stats()->getContent(), true);
         self::assertSame($endpoint['data'], json_decode($tester->getDisplay(), true));
         self::assertSame([0, 1], array_column($endpoint['data']['workers'], 'worker_id'));
-        self::assertSame(['workers', 'missing_workers', 'worker_errors', 'redis'], array_keys($endpoint['data']));
+        self::assertSame(['workers', 'missing_workers', 'worker_errors', 'redis', 'database'], array_keys($endpoint['data']));
+        self::assertSame(
+            ['connected' => true, 'deadlocks' => 0, 'transactions' => 10_500_000, 'stats_reset' => '2026-12-20T14:03:00+00:00'],
+            $endpoint['data']['database'],
+        );
     }
 
     public function testStatsNamesWorkersThatDidNotAnswerAndFails(): void
@@ -276,7 +313,17 @@ final class ServerDiagnosticsCommandsTest extends TestCase
         $redis->method('ping')->willReturn(true);
         $redis->method('dbSize')->willReturn(42);
 
-        return new ServerDiagnostics($port, new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis));
+        $connection = $this->createStub(Connection::class);
+        $connection->method('transactional')->willReturnCallback(static fn (\Closure $read): mixed => $read($connection));
+        $connection->method('fetchAllAssociative')->willReturnCallback(
+            fn (): array => $this->database instanceof \Throwable ? throw $this->database : [$this->database],
+        );
+
+        return new ServerDiagnostics(
+            $port,
+            new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis),
+            $connection,
+        );
     }
 
     /** @return array<string, mixed> */

@@ -15370,6 +15370,22 @@ export type GetDebugStats200DataWorkerErrorsItem = {
 
 export type GetDebugStats200DataRedis = { [key: string]: unknown };
 
+/**
+ * What PostgreSQL has counted for this database; when it does not answer, only connected and error
+ */
+export type GetDebugStats200DataDatabase = {
+  connected?: boolean;
+  deadlocks?: number;
+  /** Commits and rollbacks */
+  transactions?: number;
+  /**
+     * When the counters were last reset; null when no reset is recorded
+     * @nullable
+     */
+  stats_reset?: string | null;
+  error?: string;
+};
+
 export type GetDebugStats200Data = {
   /** One entry per HTTP worker that answered: worker_id, memory, process, requests, swoole, coroutines, pools, live_updates */
   workers?: GetDebugStats200DataWorkersItem[];
@@ -15377,6 +15393,8 @@ export type GetDebugStats200Data = {
   missing_workers?: number[];
   worker_errors?: GetDebugStats200DataWorkerErrorsItem[];
   redis?: GetDebugStats200DataRedis;
+  /** What PostgreSQL has counted for this database; when it does not answer, only connected and error */
+  database?: GetDebugStats200DataDatabase;
 };
 
 export type GetDebugStats200 = {
@@ -55399,7 +55417,7 @@ export const getGetDebugStatsUrl = () => {
 }
 
 /**
- * @summary Per-worker server diagnostics with the shared Redis figures
+ * @summary Per-worker server diagnostics with the shared Redis and database figures
  */
 export const getDebugStats = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetDebugStats200> => {
 
@@ -55445,7 +55463,7 @@ export type GetDebugStatsQueryResult = NonNullable<Awaited<ReturnType<typeof get
 export type GetDebugStatsQueryError = ErrorType<unknown>
 
 
-/** @summary Per-worker server diagnostics with the shared Redis figures */
+/** @summary Per-worker server diagnostics with the shared Redis and database figures */
 export function useGetDebugStats<TData = Awaited<ReturnType<typeof getDebugStats>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDebugStats>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -55456,7 +55474,7 @@ export function useGetDebugStats<TData = Awaited<ReturnType<typeof getDebugStats
       >, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Per-worker server diagnostics with the shared Redis figures */
+/** @summary Per-worker server diagnostics with the shared Redis and database figures */
 export function useGetDebugStats<TData = Awaited<ReturnType<typeof getDebugStats>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDebugStats>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -55467,12 +55485,12 @@ export function useGetDebugStats<TData = Awaited<ReturnType<typeof getDebugStats
       >, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Per-worker server diagnostics with the shared Redis figures */
+/** @summary Per-worker server diagnostics with the shared Redis and database figures */
 export function useGetDebugStats<TData = Awaited<ReturnType<typeof getDebugStats>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDebugStats>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Per-worker server diagnostics with the shared Redis figures */
+/** @summary Per-worker server diagnostics with the shared Redis and database figures */
 export function useGetDebugStats<TData = Awaited<ReturnType<typeof getDebugStats>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDebugStats>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient

@@ -1,6 +1,6 @@
 # app:server:stats
 
-Show the memory, process and coroutine figures of every worker of the running web server, together with the Redis figures they share. The command shows what `GET /api/debug/stats` returns in the admin API and what the admin Server Diagnostics page displays. Both read the workers through the server's control socket.
+Show the memory, process and coroutine figures of every worker of the running web server, together with the Redis and database figures they share. The command shows what `GET /api/debug/stats` returns in the admin API and what the admin Server Diagnostics page displays. Both read the workers through the server's control socket.
 
 ## Quick start
 
@@ -38,9 +38,19 @@ The Requests column counts HTTP requests and reads over the control socket alike
 
 The Redis section shows whether Redis answers, its key count, connected clients and memory. It is read once, not per worker.
 
+The Database section shows what PostgreSQL has counted for Baander's database. It is also read once:
+
+| Row | Content |
+|-----|---------|
+| Deadlocks | Deadlocks PostgreSQL has ended. In a deadlock, two transactions each wait for a lock the other holds, and PostgreSQL ends one of them with an error |
+| Transactions | Commits and rollbacks |
+| Counting since | When the counters were last reset, or `no reset recorded`: they were never reset, or PostgreSQL started them again from zero after a crash |
+
+When Redis or the database does not answer, its section shows `Disconnected` with the error. The other sections are still printed, and the exit code stays the same.
+
 A worker that does not answer within two seconds is named on stderr, as is a worker whose figures could not be read. The other workers' rows are still printed, and the command exits with code 1.
 
-With `--json`, stdout holds only the `data` object of the API response: `workers`, `missing_workers`, `worker_errors` and `redis`.
+With `--json`, stdout holds only the `data` object of the API response: `workers`, `missing_workers`, `worker_errors`, `redis` and `database`.
 
 When no web server runs in the container, the command prints `no web server is running in this container` and exits with code 1.
 

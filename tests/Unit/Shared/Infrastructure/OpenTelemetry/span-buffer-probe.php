@@ -31,6 +31,7 @@ use App\Shared\Infrastructure\Swoole\Control\SocketServerControlClient;
 use App\Shared\Infrastructure\Swoole\Control\SwooleServerWorkers;
 use App\Shared\Infrastructure\Swoole\ServerDiagnostics;
 use App\Shared\Interface\Console\ServerSpansCommand;
+use Doctrine\DBAL\DriverManager;
 use Swoole\Atomic;
 use Swoole\Http\Request;
 use Swoole\Http\Response;
@@ -119,8 +120,8 @@ $registry = new ServerControlOperationRegistry([new DebugSpansOperation($bridge)
 $coordinator = new ServerControlCoordinator($registry, $workers, 1.0);
 $client = new SocketServerControlClient($socketPath, 5.0);
 $serverControl = new ServerControl($coordinator, $client);
-// Redis is only read by the stats diagnostics, which this probe does not run.
-$diagnostics = new ServerDiagnostics($serverControl, new RedisClientFactory('redis://127.0.0.1:6379'));
+// Only the stats diagnostics read Redis and the database, and this probe does not run them.
+$diagnostics = new ServerDiagnostics($serverControl, new RedisClientFactory('redis://127.0.0.1:6379'), DriverManager::getConnection(['driver' => 'pdo_pgsql']));
 
 $master = getmypid();
 $GLOBALS['probeMaster'] = $master;

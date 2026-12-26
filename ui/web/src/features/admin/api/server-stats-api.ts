@@ -55,6 +55,18 @@ export interface RedisStats {
   error?: string
 }
 
+/** PostgreSQL's own counters for the application's database. */
+export type DatabaseStats =
+  | { connected: false; error: string }
+  | {
+      connected: true
+      deadlocks: number
+      /** Commits and rollbacks. */
+      transactions: number
+      /** Null when PostgreSQL has recorded no reset. */
+      stats_reset: string | null
+    }
+
 export interface ServerStats {
   /** One snapshot per HTTP worker that answered, sorted by worker ID. */
   workers: WorkerSnapshot[]
@@ -62,6 +74,7 @@ export interface ServerStats {
   missing_workers: number[]
   worker_errors: WorkerError[]
   redis: RedisStats
+  database: DatabaseStats
 }
 
 export async function getServerStats(signal?: AbortSignal): Promise<ServerStats> {

@@ -155,7 +155,7 @@ meanwhile. At the [log level](#log-level) `warning` the server logs the store fa
 
 ## Server Stats
 
-The server stats endpoint returns a snapshot of every HTTP worker of the web server. Requires `ROLE_ADMIN`. The [`app:server:stats`](../commands/app-server-stats.md) command prints the same data from the web container with `--json`; its default table shows each worker's memory and coroutines and the Redis figures.
+The server stats endpoint returns a snapshot of every HTTP worker of the web server. Requires `ROLE_ADMIN`. The [`app:server:stats`](../commands/app-server-stats.md) command prints the same data from the web container with `--json`; its default output shows each worker's memory and coroutines, the Redis figures and the database's deadlocks.
 
 ```bash
 dc exec -T web php bin/console app:server:stats
@@ -176,8 +176,13 @@ The `data` object holds:
 | `missing_workers` | IDs of workers that did not answer in time |
 | `worker_errors` | Workers whose figures could not be read, with the error |
 | `redis` | Connected status, ping result, DB size, client count, memory usage; read once for the server |
+| `database` | What PostgreSQL has counted for Baander's database: `deadlocks`, `transactions` (commits and rollbacks) and `stats_reset`, the time the counters were last reset; read once for the server. When this read fails, `connected` is `false` and `error` says why. The endpoint checks the sign-in against the same database, so during an outage read it with the command |
 
 Use this for lightweight debugging of memory leaks, connection exhaustion, or hangs without setting up external monitoring.
+
+A deadlock is two transactions that each wait for a lock the other holds. PostgreSQL ends one of them with an error so that the other can finish.
+
+The counts survive a normal restart of PostgreSQL. After a crash they start again from zero, and `stats_reset` is `null`, as it is in a database whose counters were never reset.
 
 ## Prometheus Metrics
 

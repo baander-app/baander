@@ -8,6 +8,7 @@ use App\Shared\Application\Port\ServerControlPortInterface;
 use App\Shared\Application\Port\ServerControlResult;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Shared\Infrastructure\Swoole\ServerDiagnostics;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Redis;
 
@@ -30,11 +31,36 @@ final class ServerDiagnosticsTest extends TestCase
         ], $stats['redis']);
     }
 
-    public function testStatsHoldTheWorkerRowsAndTheRedisFiguresOnly(): void
+    public function testStatsHoldTheWorkerRowsTheRedisAndTheDatabaseFiguresOnly(): void
     {
         $stats = $this->diagnostics(new RecordingRedis())->stats();
 
-        self::assertSame(['workers', 'missing_workers', 'worker_errors', 'redis'], array_keys($stats));
+        self::assertSame(['workers', 'missing_workers', 'worker_errors', 'redis', 'database'], array_keys($stats));
+    }
+
+    public function testADatabaseThatDoesNotAnswerLeavesTheOtherSections(): void
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('transactional')->willThrowException(new \RuntimeException('No answer for 01900000-0000-7000-8000-000000000001'));
+
+        $stats = $this->diagnostics(new RecordingRedis(), $connection)->stats();
+
+        self::assertSame(['connected' => false, 'error' => 'No answer for [internal ID]'], $stats['database']);
+        self::assertTrue($stats['redis']['connected']);
+        self::assertSame([0], array_column($stats['workers'], 'worker_id'));
+    }
+
+    public function testStatsReadTheDatabaseOnceForAllWorkers(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())->method('transactional')->willReturn(['connected' => true]);
+        $port = $this->createStub(ServerControlPortInterface::class);
+        $port->method('execute')->willReturn(new ServerControlResult([0 => [], 1 => [], 2 => []]));
+
+        $stats = new ServerDiagnostics($port, $this->redis(new RecordingRedis()), $connection)->stats();
+
+        self::assertCount(3, $stats['workers']);
+        self::assertSame(['connected' => true], $stats['database']);
     }
 
     public function testWorkerErrorsAndTraceAttributesDoNotExposeInternalIds(): void
@@ -45,19 +71,23 @@ final class ServerDiagnosticsTest extends TestCase
             new ServerControlResult(results: [], errors: [1 => 'Failed for ' . $id]),
             new ServerControlResult([0 => [['attributes' => ['entity' => $id], 'status_message' => 'Failed ' . $id]]]),
         );
-        $redis = new RecordingRedis();
-        $diagnostics = new ServerDiagnostics($port, new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis));
+        $diagnostics = new ServerDiagnostics($port, $this->redis(new RecordingRedis()), $this->createStub(Connection::class));
 
         self::assertSame([['worker_id' => 1, 'error' => 'Failed for [internal ID]']], $diagnostics->stats()['worker_errors']);
         self::assertSame('[internal ID]', $diagnostics->spans(10)[0]['attributes']['entity']);
     }
 
-    private function diagnostics(Redis $redis): ServerDiagnostics
+    private function diagnostics(Redis $redis, ?Connection $connection = null): ServerDiagnostics
     {
         $port = $this->createStub(ServerControlPortInterface::class);
-        $port->method('execute')->willReturn(new ServerControlResult([]));
+        $port->method('execute')->willReturn(new ServerControlResult([0 => []]));
 
-        return new ServerDiagnostics($port, new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis));
+        return new ServerDiagnostics($port, $this->redis($redis), $connection ?? $this->createStub(Connection::class));
+    }
+
+    private function redis(Redis $redis): RedisClientFactory
+    {
+        return new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis);
     }
 }
 

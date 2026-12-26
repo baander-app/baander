@@ -22,7 +22,7 @@ final readonly class ServerStatsControllerWithCoroutines
 
     #[OA\Operation\Get(
         path: '/api/debug/stats',
-        summary: 'Per-worker server diagnostics with the shared Redis figures',
+        summary: 'Per-worker server diagnostics with the shared Redis and database figures',
         responses: [
             new OA\Response(
                 response: '200',
@@ -55,6 +55,17 @@ final readonly class ServerStatsControllerWithCoroutines
                                         ),
                                     ),
                                     'redis' => new OA\Schema(additionalProperties: true),
+                                    'database' => new OA\Schema(
+                                        description: 'What PostgreSQL has counted for this database; when it does not answer, only connected and error',
+                                        type: 'object',
+                                        properties: [
+                                            'connected' => new OA\Schema(type: 'boolean'),
+                                            'deadlocks' => new OA\Schema(type: 'integer'),
+                                            'transactions' => new OA\Schema(description: 'Commits and rollbacks', type: 'integer'),
+                                            'stats_reset' => new OA\Schema(description: 'When the counters were last reset; null when no reset is recorded', type: 'string', format: 'date-time', nullable: true),
+                                            'error' => new OA\Schema(type: 'string'),
+                                        ],
+                                    ),
                                 ],
                             ),
                         ],

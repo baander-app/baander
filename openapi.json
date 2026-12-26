@@ -32752,7 +32752,7 @@
                 "tags": [
                     "System"
                 ],
-                "summary": "Per-worker server diagnostics with the shared Redis figures",
+                "summary": "Per-worker server diagnostics with the shared Redis and database figures",
                 "operationId": "get_debug_stats",
                 "responses": {
                     "200": {
@@ -32795,6 +32795,31 @@
                                                 },
                                                 "redis": {
                                                     "additionalProperties": true
+                                                },
+                                                "database": {
+                                                    "type": "object",
+                                                    "description": "What PostgreSQL has counted for this database; when it does not answer, only connected and error",
+                                                    "properties": {
+                                                        "connected": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "deadlocks": {
+                                                            "type": "integer"
+                                                        },
+                                                        "transactions": {
+                                                            "type": "integer",
+                                                            "description": "Commits and rollbacks"
+                                                        },
+                                                        "stats_reset": {
+                                                            "type": "string",
+                                                            "format": "date-time",
+                                                            "description": "When the counters were last reset; null when no reset is recorded",
+                                                            "nullable": true
+                                                        },
+                                                        "error": {
+                                                            "type": "string"
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

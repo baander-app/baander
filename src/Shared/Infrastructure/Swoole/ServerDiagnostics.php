@@ -15,12 +15,15 @@ use App\Shared\Infrastructure\Swoole\Control\Operation\DebugSpansClearOperation;
 use App\Shared\Infrastructure\Swoole\Control\Operation\DebugSpansOperation;
 use App\Shared\Infrastructure\Swoole\Control\Operation\DebugStatsOperation;
 use App\Shared\Infrastructure\Swoole\Control\Operation\DebugWorkersOperation;
+use DateTimeImmutable;
+use DateTimeInterface;
+use Doctrine\DBAL\Connection;
 use Redis;
 use Throwable;
 
 /**
- * Reads the server diagnostics through the control channel. The Redis figures
- * live outside the workers, so they are read once, here.
+ * Reads the server diagnostics through the control channel. The Redis and database
+ * figures live outside the workers, so they are read once, here.
  *
  * @phpstan-import-type PerWorker from ServerDiagnosticsInterface
  */
@@ -31,6 +34,7 @@ final readonly class ServerDiagnostics implements ServerDiagnosticsInterface
     public function __construct(
         private ServerControlPortInterface $serverControl,
         private RedisClientFactory $redisClientFactory,
+        private Connection $connection,
     ) {
     }
 
@@ -38,6 +42,7 @@ final readonly class ServerDiagnostics implements ServerDiagnosticsInterface
     {
         return $this->perWorker($this->serverControl->execute(DebugStatsOperation::NAME)) + [
             'redis' => $this->redis(),
+            'database' => $this->database(),
         ];
     }
 
@@ -112,7 +117,38 @@ final readonly class ServerDiagnostics implements ServerDiagnosticsInterface
                 ];
             });
         } catch (Throwable $exception) {
-            return ['connected' => false, 'error' => PublicDiagnosticText::redact($exception->getMessage())];
+            return self::disconnected($exception);
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function database(): array
+    {
+        try {
+            return $this->connection->transactional(static function (Connection $connection): array {
+                // PostgreSQL I/O does not yield, so this read is bounded like a Redis read.
+                $connection->executeStatement("SET LOCAL statement_timeout = '1s'");
+                [$counters] = $connection->fetchAllAssociative(<<<'SQL'
+                    SELECT deadlocks, xact_commit + xact_rollback AS transactions, stats_reset
+                    FROM pg_stat_database
+                    WHERE datname = current_database()
+                    SQL);
+
+                return [
+                    'connected' => true,
+                    'deadlocks' => (int) $counters['deadlocks'],
+                    'transactions' => (int) $counters['transactions'],
+                    'stats_reset' => $counters['stats_reset'] === null ? null : new DateTimeImmutable($counters['stats_reset'])->format(DateTimeInterface::ATOM),
+                ];
+            });
+        } catch (Throwable $exception) {
+            return self::disconnected($exception);
+        }
+    }
+
+    /** @return array{connected: false, error: string} */
+    private static function disconnected(Throwable $exception): array
+    {
+        return ['connected' => false, 'error' => PublicDiagnosticText::redact($exception->getMessage())];
     }
 }

@@ -5,6 +5,7 @@ import { Button } from '@/shared/components/ui/button'
 import { useServerStats } from '../hooks/use-server-stats'
 import { LiveHealthBar } from '../components/dashboard/LiveHealthBar'
 import { CoroutinesSection } from '../components/diagnostics/CoroutinesSection'
+import { DatabaseCard } from '../components/diagnostics/DatabaseCard'
 import { DeveloperToolsCard } from '../components/diagnostics/DeveloperToolsCard'
 import { RedisCard } from '../components/diagnostics/RedisCard'
 import { SectionSkeleton } from '../components/diagnostics/SectionStates'
@@ -102,6 +103,7 @@ export function ServerDiagnosticsPage() {
         <WorkersTable workers={stats.workers} />
         <Grid>
           <RedisCard redis={stats.redis} />
+          <DatabaseCard database={stats.database} />
         </Grid>
       </Section>
 

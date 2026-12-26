@@ -14,6 +14,7 @@ import {
   type WorkerCoroutines,
   type WorkerStats,
 } from '../../api/debug-api'
+import { formatDateTime } from '../../components/users/format-date-time'
 import { ServerDiagnosticsPage } from '../ServerDiagnosticsPage'
 import { OwnedQueryClient } from '@/shared/live/query-client'
 import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
@@ -83,6 +84,12 @@ const SERVER_STATS: ServerStats = {
     used_memory: 12.5,
     maxmemory: 256,
   },
+  database: {
+    connected: true,
+    deadlocks: 0,
+    transactions: 10_500_000,
+    stats_reset: '2026-12-20T14:03:00+00:00',
+  },
 }
 
 const COROUTINE_STATS: CoroutineStats = {
@@ -134,6 +141,10 @@ function cellTexts(row: HTMLElement) {
 
 function region(name: string) {
   return screen.getByRole('region', { name })
+}
+
+function rowValue(card: HTMLElement, label: string) {
+  return within(card).getByText(label).nextElementSibling?.textContent
 }
 
 describe('ServerDiagnosticsPage', () => {
@@ -192,6 +203,43 @@ describe('ServerDiagnosticsPage', () => {
     expect(within(region('Redis')).getByText('17')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Server-sent events' })).not.toBeInTheDocument()
     expect(screen.queryByText(/did not answer/)).not.toBeInTheDocument()
+  })
+
+  it('shows zero deadlocks as zero, with the transactions and since when both count', async () => {
+    mount()
+
+    const database = await screen.findByRole('region', { name: 'Database' })
+    expect(rowValue(database, 'Deadlocks')).toBe('0')
+    expect(rowValue(database, 'Transactions')).toBe('10,500,000')
+    expect(rowValue(database, 'Counting since')).toBe(formatDateTime('2026-12-20T14:03:00+00:00', 'en'))
+  })
+
+  it('says when the database has recorded no reset of its counters', async () => {
+    mockServerStats.mockResolvedValue({
+      ...SERVER_STATS,
+      database: { connected: true, deadlocks: 2, transactions: 40, stats_reset: null },
+    })
+
+    mount()
+
+    const database = await screen.findByRole('region', { name: 'Database' })
+    expect(rowValue(database, 'Deadlocks')).toBe('2')
+    expect(rowValue(database, 'Counting since')).toBe('No reset recorded')
+  })
+
+  it('shows the error of a database that does not answer beside the other figures', async () => {
+    mockServerStats.mockResolvedValue({
+      ...SERVER_STATS,
+      database: { connected: false, error: 'connection refused' },
+    })
+
+    mount()
+
+    const database = await screen.findByRole('region', { name: 'Database' })
+    expect(rowValue(database, 'Status')).toBe('Disconnected')
+    expect(rowValue(database, 'Error')).toBe('connection refused')
+    expect(within(database).queryByText('Deadlocks')).not.toBeInTheDocument()
+    expect(within(region('Redis')).getByText('4242')).toBeInTheDocument()
   })
 
   it('names each worker that did not answer and each worker error', async () => {

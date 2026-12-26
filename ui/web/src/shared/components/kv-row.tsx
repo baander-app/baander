@@ -11,6 +11,7 @@ const Row = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0.625rem 1rem;
   ${textRole('body-sm')}
 `
