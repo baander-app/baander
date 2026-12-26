@@ -134,6 +134,8 @@ TEST_CASE("a server that is away or starts is unreachable, whatever its words")
     CHECK(lost(HttpError::Interrupted));
     CHECK_FALSE(lost(HttpError::TooLarge));
     CHECK(isUnreachable(failureOf(answered(503), kNow)));
+    // This one answered, and asking again would take as long.
+    CHECK_FALSE(isUnreachable(failureOf(answered(503, R"({"error":{"message":"The database took too long to answer.","details":{"reason":"query_time_limit"}}})"), kNow)));
     CHECK_FALSE(isUnreachable(failureOf(answered(500), kNow)));
     CHECK_FALSE(isUnreachable(failure("not_allowed", "The host of this network cannot be reached by guests.")));
 }

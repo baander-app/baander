@@ -45,10 +45,13 @@ inline std::unexpected<Failure> refused(std::string code, std::string message)
 /** The failure with a screen's own sentence, unless its message says more than the status. */
 Failure withFallback(Failure failure, std::string_view fallback);
 
+/** The reason of a query that the database cancelled at its time limit: it would run as long again. */
+inline constexpr std::string_view kQueryTimeLimit = "query_time_limit";
+
 /** Whether asking again can bring another answer. A status below 400 is that of an answer that could not be used. */
-constexpr bool mayPass(int status)
+inline bool mayPass(const Failure &failure)
 {
-    return status < 400 || isTransientStatus(status);
+    return failure.reason != kQueryTimeLimit && (failure.status < 400 || isTransientStatus(failure.status));
 }
 
 /** Whether the server is away or starting, so that the same request may succeed once it is back. */

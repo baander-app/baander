@@ -1,4 +1,5 @@
 import { CanceledError } from 'axios'
+import { retryOnce } from '@/shared/api-client/query-time-limit'
 import { dropQuery } from './drop-query'
 import { withLiveReadSignal } from './http-admission'
 import type { LiveQueryCoordinator } from './query-coordinator'
@@ -39,7 +40,7 @@ export class OwnedQueryClient extends QueryClient {
           executionOwners.set(context, mutationStamp(mutation.meta))
         },
       }),
-      defaultOptions: { queries: { staleTime: 5 * 60 * 1000, retry: 1 } },
+      defaultOptions: { queries: { staleTime: 5 * 60 * 1000, retry: retryOnce } },
     })
   }
 

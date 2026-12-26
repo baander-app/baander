@@ -312,7 +312,7 @@ void Resource::fail(const ApiAnswer &answer)
 {
     Failure failure = withFallback(failureOf(answer, loop_.wallNow()), state_.loadingMore ? request_.moreFailure : request_.failure);
     const bool refused = failure.status == 403 || failure.status == 404;
-    const bool settled = !mayPass(failure.status);
+    const bool settled = !mayPass(failure);
     const seconds wait = failure.retryAfter;
     if (state_.loading || refused) {
         clear();

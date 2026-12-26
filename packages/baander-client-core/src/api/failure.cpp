@@ -124,7 +124,7 @@ Failure withFallback(Failure failure, std::string_view fallback)
 
 bool isUnreachable(const Failure &failure)
 {
-    return failure.status == 503 || failure.code == "server_unreachable" || failure.code == "server_timeout" || failure.code == "connection_lost";
+    return (failure.status == 503 && failure.reason != kQueryTimeLimit) || failure.code == "server_unreachable" || failure.code == "server_timeout" || failure.code == "connection_lost";
 }
 
 std::string sentence(const Failure &failure)

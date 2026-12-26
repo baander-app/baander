@@ -2,10 +2,11 @@ import type {
   CreditRoleResource,
   PersonWorkResource,
 } from '@/shared/api-client/gen/endpoints'
+import { retryOnce } from '@/shared/api-client/query-time-limit'
 
 export function retryPersonRead(count: number, error: unknown): boolean {
   const status = (error as { response?: { status?: number } }).response?.status
-  return status !== 404 && status !== 403 && count < 1
+  return status !== 404 && status !== 403 && retryOnce(count, error)
 }
 
 export function creditLabel(credit: CreditRoleResource): string {

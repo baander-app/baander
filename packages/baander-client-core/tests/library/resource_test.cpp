@@ -287,6 +287,19 @@ TEST_CASE_FIXTURE(Fixture, "a view that cannot be loaded says why and tries agai
     CHECK_FALSE(state().failure);
 }
 
+TEST_CASE_FIXTURE(Fixture, "a read that ran into the database's time limit is not repeated by itself")
+{
+    resource->open(kSong);
+    http.last().answer(503, Json::object({{"error", Json::object({{"message", "The database took too long to answer."}, {"code", 503},
+                                                                 {"details", Json::object({{"reason", "query_time_limit"}})}})}}));
+    REQUIRE(state().failure);
+    CHECK(state().failure->message == "The database took too long to answer.");
+    pass(1min);
+    CHECK(asked() == "1 /api/songs/s");
+    resource->retry();
+    CHECK(asked() == "2 /api/songs/s");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a failed read again keeps what is shown and a refusal removes it")
 {
     resource->open(kParts);

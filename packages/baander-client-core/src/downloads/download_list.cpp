@@ -266,7 +266,7 @@ void DownloadList::readUndelivered()
 void DownloadList::fail(Failure failure)
 {
     reading_ = 0;
-    const bool settled = !mayPass(failure.status);
+    const bool settled = !mayPass(failure);
     const seconds wait = failure.retryAfter;
     if (std::exchange(loading_, false) || failure_) failure_ = downloadFailure(std::move(failure), "Try again.");
     else outdated_ = true;

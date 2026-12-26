@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios'
 import { CancelledError, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { isQueryTimeLimit } from '@/shared/api-client/query-time-limit'
 import { expandLiveFamilies } from './descriptors'
 import { dropQuery } from './drop-query'
 import { bindLiveReadContext } from './http-admission'
@@ -154,6 +155,10 @@ export class LiveQueryCoordinator {
           state.acknowledged = Math.max(state.acknowledged, state.started)
           clearFailures(state)
           if (query.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 })
+        } else if (isQueryTimeLimit(error)) {
+          // Reading again would hold a web worker as long again; the next change or the person asks.
+          state.acknowledged = Math.max(state.acknowledged, state.started)
+          clearFailures(state)
         } else {
           this.readFailed(state)
         }
@@ -445,9 +450,14 @@ export class LiveQueryCoordinator {
           if (request.signal.aborted) return
           state.acknowledged = generation
           clearFailures(state)
-        }).catch(() => {
+        }).catch((error: unknown) => {
           if (request.signal.aborted) return
-          this.readFailed(state)
+          if (isQueryTimeLimit(error)) {
+            state.acknowledged = generation
+            clearFailures(state)
+          } else {
+            this.readFailed(state)
+          }
         }).finally(() => {
           if (state.request === request) {
             this.activeReads.delete(adapterId)
