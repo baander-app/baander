@@ -5,19 +5,28 @@ declare(strict_types=1);
 namespace App\Shared\Application\Service;
 
 use App\Shared\Application\Actor;
+use App\Shared\Application\Port\AdministratorAction;
+use App\Shared\Application\Port\AdministratorActionsInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
 use Baander\RedisRateLimiter\Administration\RateLimiterAdministrationInterface;
 use Baander\RedisRateLimiter\Exception\RateLimiterClearFailedException;
 use Baander\RedisRateLimiter\Exception\UnknownRateLimiterException;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
- * Clears rate limiter state and logs who cleared which limiters. The admin monitor routes,
- * which admit only super admins, and `app:rate-limiter:clear` both go through here.
+ * Clears rate limiter state, and logs and records who cleared which limiters. The admin monitor
+ * routes, which admit only super admins, and `app:rate-limiter:clear` both go through here.
+ *
+ * The state is in Redis, so the record cannot share a transaction with it. A clear whose record
+ * fails stays cleared, and the error log then names the administrator and the limiters.
  */
 final readonly class RateLimiterClearer
 {
     public function __construct(
         private RateLimiterAdministrationInterface $rateLimiters,
+        private AdministratorActionsInterface $actions,
+        private TransactionPortInterface $transaction,
         private LoggerInterface $logger,
     ) {
     }
@@ -50,6 +59,9 @@ final readonly class RateLimiterClearer
                 'actor' => $actor,
                 'error' => $exception->getMessage(),
             ]);
+            if ($exception->cleared !== []) {
+                $this->record($actor, $exception->cleared, $exception->failed);
+            }
 
             throw $exception;
         }
@@ -66,5 +78,27 @@ final readonly class RateLimiterClearer
             'actor' => $actor,
             'limiters' => $limiters,
         ]);
+        $this->record($actor, $limiters);
+    }
+
+    /**
+     * @param list<string> $limiters
+     * @param list<string> $failed
+     */
+    private function record(string $actor, array $limiters, array $failed = []): void
+    {
+        try {
+            $this->transaction->run(fn () => $this->actions->record(
+                AdministratorAction::RateLimitersCleared,
+                $actor,
+                details: ['limiters' => $limiters, 'failed' => $failed],
+            ));
+        } catch (Throwable $exception) {
+            $this->logger->error('Rate limiter state was cleared, but the record of it could not be stored.', [
+                'actor' => $actor,
+                'limiters' => $limiters,
+                'exception' => $exception,
+            ]);
+        }
     }
 }

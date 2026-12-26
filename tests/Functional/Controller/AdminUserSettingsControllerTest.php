@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Controller;
 use App\Auth\Domain\Model\User;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Tests\Fixtures\Settings\TestUserSettingDefinitions;
+use App\Tests\Functional\ReadsAdministratorActions;
 use App\Tests\Functional\TestCase;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
 use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
@@ -16,6 +17,8 @@ use Monolog\Logger;
 
 final class AdminUserSettingsControllerTest extends TestCase
 {
+    use ReadsAdministratorActions;
+
     private const string UNKNOWN_USER = '00000000-0000-7000-8000-000000000000';
 
     private TestHandler $logs;
@@ -133,7 +136,7 @@ final class AdminUserSettingsControllerTest extends TestCase
         $this->assertSame('user', $ownLanguage['source']);
     }
 
-    public function testEachChangeIsLoggedWithActorTargetKeyAndBothValues(): void
+    public function testEachChangeIsLoggedAndRecordedWithActorTargetKeyAndBothValues(): void
     {
         $superAdmin = $this->createSuperAdminUser();
         $alice = $this->createTestUser('alice@baander.app');
@@ -148,6 +151,32 @@ final class AdminUserSettingsControllerTest extends TestCase
             [...$base, 'old_value' => 'da', 'new_value' => 'th'],
             [...$base, 'old_value' => 'th', 'new_value' => null],
         ], array_map(static fn (LogRecord $record): array => $record->context, $this->changeRecords()));
+        $base = ['action' => 'user_setting_changed', 'actor' => $superAdmin->getPublicId()->toString(), 'affected' => $alice->getPublicId()->toString(), 'subject' => null];
+        $this->assertSame([
+            [...$base, 'details' => ['key' => 'language', 'newValue' => null, 'oldValue' => 'th']],
+            [...$base, 'details' => ['key' => 'language', 'newValue' => 'th', 'oldValue' => 'da']],
+            [...$base, 'details' => ['key' => 'language', 'newValue' => 'da', 'oldValue' => null]],
+        ], $this->administratorActions());
+    }
+
+    public function testASuperAdminsChangeOfTheirOwnRestrictedSettingIsRecorded(): void
+    {
+        $superAdmin = $this->createSuperAdminUser();
+
+        $this->assertSame(200, $this->authenticatedRequest('PUT', $this->url($superAdmin, 'download.allowed'), $superAdmin, ['value' => false])->getStatusCode());
+
+        $self = $superAdmin->getPublicId()->toString();
+        $this->assertSame(
+            [['action' => 'user_setting_changed', 'actor' => $self, 'affected' => $self, 'subject' => null, 'details' => ['key' => 'download.allowed', 'newValue' => false, 'oldValue' => null]]],
+            $this->administratorActions(),
+        );
+    }
+
+    public function testAUsersOwnChangeLeavesNoRecord(): void
+    {
+        $this->assertSame(200, $this->authenticatedRequest('PUT', '/api/user/settings/language', $this->createTestUser(), ['value' => 'da'])->getStatusCode());
+
+        $this->assertSame([], $this->administratorActions());
     }
 
     public function testDeleteMakesTheLanguageFollowTheServerDefaultAgain(): void
@@ -177,6 +206,7 @@ final class AdminUserSettingsControllerTest extends TestCase
         $this->assertSame(['language' => ['Must be one of: en, da, th.']], $body['error']['details']);
         $this->assertNull($this->storedLanguage($alice));
         $this->assertSame([], $this->changeRecords());
+        $this->assertSame([], $this->administratorActions());
     }
 
     public function testASuperAdminMayChangeASettingUsersCannotChangeThemselves(): void

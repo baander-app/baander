@@ -9,6 +9,7 @@ use App\Auth\Application\Command\User\DeleteUserCommand;
 use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
+use App\Auth\Infrastructure\Doctrine\AdministratorActionStore;
 use App\Party\Application\Command\InvitePartyMemberCommand;
 use App\Party\Application\Command\PurgeEndedPartiesCommand;
 use App\Party\Application\Command\RemovePartyMemberCommand;
@@ -37,6 +38,7 @@ use App\Party\Infrastructure\PartyMemberService;
 use App\Party\Infrastructure\PartyPublicIdentity;
 use App\Party\Infrastructure\PartySessionService;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -84,6 +86,8 @@ final class PartyDeletionRace
         'transcode_runtime_state',
         'transcode_control_receipts',
         'disc_menu_sessions',
+        'user_settings',
+        'administrator_actions',
     ];
 
     /** Every queued item lasts this long, so an item cued a minute ago has played to its end. */
@@ -193,9 +197,14 @@ final class PartyDeletionRace
     /** An administrator at the console takes the user out of the party. */
     public static function removeByAdministrator(EntityManager $manager, Uuid $party, PublicId $user): void
     {
-        $handler = new RemovePartyMemberHandler(self::timelines($manager, PartyCreationRace::transaction($manager, null)), self::guestList($manager), new NullLogger());
+        $handler = new RemovePartyMemberHandler(self::timelines($manager, PartyCreationRace::transaction($manager, null)), self::guestList($manager), new AdministratorActionStore($manager->getConnection()), new NullLogger());
 
         $handler(new RemovePartyMemberCommand($party, null, $user, byAdministrator: true));
+    }
+
+    public static function recordEndedParty(Connection $connection, string $administrator): void
+    {
+        $connection->transactional(static fn () => new AdministratorActionStore($connection)->record(AdministratorAction::PartyEnded, $administrator));
     }
 
     /** @return string the purge's outcome, as the scheduler records it */

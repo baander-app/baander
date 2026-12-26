@@ -15,10 +15,12 @@ use App\Catalog\Infrastructure\Doctrine\Repository\PersonIdentityRepository;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\DriverManager;
@@ -37,6 +39,7 @@ final class PersonIdentityPersistenceTest extends TestCase
     private PersonCreditRepository $credits;
     private PersonArtistLinkRepository $artistLinks;
     private PersonAdministrationRepository $administration;
+    private CollectedAdministratorActions $actions;
 
     protected function setUp(): void
     {
@@ -68,6 +71,7 @@ final class PersonIdentityPersistenceTest extends TestCase
         $this->identities = new PersonIdentityRepository($this->connection, $this->transaction, ArtistImportIdentityRace::entityManager($this->connection));
         $this->credits = new PersonCreditRepository($this->connection, $this->identities);
         $this->artistLinks = new PersonArtistLinkRepository($this->connection, $this->identities);
+        $this->actions = new CollectedAdministratorActions();
         $this->administration = new PersonAdministrationRepository(
             $this->connection,
             $this->transaction,
@@ -75,6 +79,7 @@ final class PersonIdentityPersistenceTest extends TestCase
             $this->artistLinks,
             new NullLogger(),
             ArtistImportIdentityRace::entityManager($this->connection),
+            $this->actions,
         );
     }
 
@@ -232,6 +237,13 @@ final class PersonIdentityPersistenceTest extends TestCase
         $this->administration->execute(new ManagePersonCommand('release-field', $publicId, 'gender', null, []));
         $this->identities->enrichTmdbPerson('22', [], ['gender' => 'male']);
         self::assertSame('male', $this->connection->fetchOne('SELECT gender FROM people WHERE id = ?', [$matched]));
+        self::assertSame(
+            [
+                [AdministratorAction::PersonChanged, 'cli', null, $publicId, ['operation' => 'edit']],
+                [AdministratorAction::PersonChanged, 'cli', null, $publicId, ['operation' => 'release-field']],
+            ],
+            $this->actions->records,
+        );
     }
 
     public function testLateIdentificationRecordsAConflictAndMergeRetainsBothPublicIds(): void
@@ -248,6 +260,7 @@ final class PersonIdentityPersistenceTest extends TestCase
         $this->identities->enrichTmdbPerson('22', ['imdb_name' => 'nm0000042'], []);
         $conflicts = $this->administration->execute(new ManagePersonCommand('conflicts', null, null, null, []));
         self::assertCount(1, $conflicts['conflicts']);
+        self::assertSame([], $this->actions->records, 'Reading the conflicts changes nobody.');
 
         $sourceId = $this->connection->fetchOne('SELECT public_id FROM people WHERE id = ?', [$source]);
         $survivorId = $this->connection->fetchOne('SELECT public_id FROM people WHERE id = ?', [$survivor]);

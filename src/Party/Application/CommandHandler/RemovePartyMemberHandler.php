@@ -13,6 +13,8 @@ use App\Party\Domain\ValueObject\BarSource;
 use App\Shared\Application\Actor;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\AdministratorAction;
+use App\Shared\Application\Port\AdministratorActionsInterface;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -27,14 +29,15 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * The removal is a turn on the party, so the standing rules pass the host role on after an
  * administrator removes the host, the revision advances and the room hears the new member list.
  * The user is resolved only after the caller is known to be the host, so a caller who is not
- * learns nothing about which users exist. The log names the administrator who removed a user;
- * the user and the party are told only that an administrator did.
+ * learns nothing about which users exist. The log and the record of administrator actions name the
+ * administrator who removed a user; the user and the party are told only that an administrator did.
  */
 final readonly class RemovePartyMemberHandler
 {
     public function __construct(
         private PartyTimelines $timelines,
         private PartyGuestList $guestList,
+        private AdministratorActionsInterface $actions,
         private LoggerInterface $logger,
     ) {
     }
@@ -56,7 +59,7 @@ final readonly class RemovePartyMemberHandler
 
         if ($command->byAdministrator) {
             $this->logger->notice('An administrator removed a user from a party.', [
-                'actor' => $command->actorUserId?->toString() ?? Actor::CLI,
+                'actor' => self::administrator($command),
                 'party' => $turn->session->getPublicId()->toString(),
                 'user' => $command->userPublicId->toString(),
                 'member' => $turn->outcome === true,
@@ -68,7 +71,11 @@ final readonly class RemovePartyMemberHandler
     private function remove(PartyTimeline $timeline, DateTimeImmutable $now, RemovePartyMemberCommand $command): bool
     {
         if ($command->byAdministrator) {
-            return $this->guestList->remove($timeline, $this->guestList->named($command->userPublicId), BarSource::RemovedByAdministrator, $now);
+            $userId = $this->guestList->named($command->userPublicId);
+            $member = $this->guestList->remove($timeline, $userId, BarSource::RemovedByAdministrator, $now);
+            $this->actions->record(AdministratorAction::PartyMemberRemoved, self::administrator($command), $userId, $timeline->session()->getPublicId(), ['member' => $member]);
+
+            return $member;
         }
 
         $host = $command->actorUserId;
@@ -82,5 +89,10 @@ final readonly class RemovePartyMemberHandler
         }
 
         return $this->guestList->remove($timeline, $userId, BarSource::RemovedByHost, $now);
+    }
+
+    private static function administrator(RemovePartyMemberCommand $command): string
+    {
+        return $command->actorUserId?->toString() ?? Actor::CLI;
     }
 }

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Auth\Interface\Console;
 
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
+use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
 use App\Auth\Application\Service\AdminUserSettings;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Interface\Console\UserSettingCommand;
+use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Shared\Application\Service\SettingDefinitionRegistry;
 use App\Shared\Application\Service\SettingValueParser;
@@ -39,6 +41,7 @@ final class UserSettingCommandTest extends TestCase
     private array $stored = [];
     private User $alice;
     private TestHandler $logs;
+    private CollectedAdministratorActions $actions;
     private CommandTester $tester;
 
     protected function setUp(): void
@@ -53,9 +56,10 @@ final class UserSettingCommandTest extends TestCase
             new ResetUserSettingHandler($reader, $userStore, new PassThroughTransaction(), []),
         );
         $this->logs = new TestHandler();
+        $this->actions = new CollectedAdministratorActions();
 
         $this->tester = new CommandTester(new UserSettingCommand(
-            new AdminUserSettings(new UserLookup($this->users()), $contract, new Logger('auth', [$this->logs])),
+            new AdminUserSettings(new UserLookup($this->users()), $contract, $this->actions, new PassThroughTransaction(), new Logger('auth', [$this->logs])),
         ));
     }
 
@@ -75,7 +79,7 @@ final class UserSettingCommandTest extends TestCase
         $this->assertSame([], $this->logs->getRecords());
     }
 
-    public function testSetStoresTheLanguageAndLogsTheChangeAsMadeByTheCli(): void
+    public function testSetStoresTheLanguageAndLogsAndRecordsTheChangeAsMadeByTheCli(): void
     {
         $exitCode = $this->tester->execute(['action' => 'set', 'identifier' => 'alice@baander.app', 'key' => 'language', 'value' => 'da']);
 
@@ -89,6 +93,10 @@ final class UserSettingCommandTest extends TestCase
             'old_value' => null,
             'new_value' => 'da',
         ], $this->logs->getRecords()[0]->context);
+        $this->assertSame(
+            [[AdministratorAction::UserSettingChanged, 'cli', $this->aliceId(), null, ['key' => 'language', 'oldValue' => null, 'newValue' => 'da']]],
+            $this->actions->records,
+        );
     }
 
     public function testTheUserCanBeNamedByPublicId(): void

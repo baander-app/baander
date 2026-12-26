@@ -29,10 +29,12 @@ use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\PartyMemberService;
+use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
 use App\Tests\Unit\Party\Application\PartyAuditLog;
 use App\Tests\Unit\Party\Application\PartyGuests;
 use App\Tests\Unit\Party\Application\PartySettings;
@@ -65,6 +67,7 @@ final class JoinRequestHandlersTest extends TestCase
     private AnswerJoinRequestHandler $answer;
     private RemovePartyMemberHandler $remove;
     private PartyAuditLog $log;
+    private CollectedAdministratorActions $actions;
 
     protected function setUp(): void
     {
@@ -123,7 +126,8 @@ final class JoinRequestHandlersTest extends TestCase
         $this->cancel = new CancelJoinRequestHandler($timelines, $guestList, $requests, $events);
         $this->answer = new AnswerJoinRequestHandler($timelines, $guestList, $members, $this->settings->limits(), $events);
         $this->log = new PartyAuditLog();
-        $this->remove = new RemovePartyMemberHandler($timelines, $guestList, $this->log);
+        $this->actions = new CollectedAdministratorActions();
+        $this->remove = new RemovePartyMemberHandler($timelines, $guestList, $this->actions, $this->log);
     }
 
     public function testAUserWhoAsksWaitsFifteenMinutesAndTheHostHearsOfItAfterTheCommit(): void
@@ -362,7 +366,7 @@ final class JoinRequestHandlersTest extends TestCase
         self::assertGreaterThan($revision, $this->session?->getRevision(), 'The room reads the members changed.');
     }
 
-    public function testAnAdministratorsRemovalIsLoggedWithTheAdministratorAndTheHostsIsNot(): void
+    public function testAnAdministratorsRemovalIsLoggedAndRecordedWithTheAdministratorAndTheHostsIsNot(): void
     {
         $administrator = Uuid::v4();
 
@@ -381,6 +385,16 @@ final class JoinRequestHandlersTest extends TestCase
                 ],
             ]],
             $this->log->records,
+        );
+        self::assertSame(
+            [[
+                AdministratorAction::PartyMemberRemoved,
+                $administrator->toString(),
+                $this->guests->userIds['outsider']->toString(),
+                $this->session?->getPublicId()->toString(),
+                ['member' => false],
+            ]],
+            $this->actions->records,
         );
     }
 

@@ -8,14 +8,20 @@ use App\Auth\Application\Exception\UserNotFoundException;
 use App\Shared\Application\Actor;
 use App\Shared\Application\Exception\InvalidSettingValuesException;
 use App\Shared\Application\Exception\UnknownSettingException;
+use App\Shared\Application\Port\AdministratorAction;
+use App\Shared\Application\Port\AdministratorActionsInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Application\Port\UserSettingsContractInterface;
 use App\UserPreference\Application\Port\UserSettingView;
+use Closure;
 use Psr\Log\LoggerInterface;
 
 /**
  * Reads and changes a user's settings on an administrator's behalf. The admin
  * user settings API and `app:user:setting` both go through here, and every
- * change is logged with who made it and the stored value before and after.
+ * change is logged and recorded with who made it and the stored value before and
+ * after.
  */
 final readonly class AdminUserSettings
 {
@@ -25,6 +31,8 @@ final readonly class AdminUserSettings
     public function __construct(
         private UserLookup $users,
         private UserSettingsContractInterface $settings,
+        private AdministratorActionsInterface $actions,
+        private TransactionPortInterface $transaction,
         private LoggerInterface $logger,
     ) {
     }
@@ -64,13 +72,8 @@ final readonly class AdminUserSettings
     public function set(string $actorId, string $user, string $key, mixed $value): UserSettingView
     {
         $userId = $this->userId($user);
-        $before = $this->settings->setting($userId, $key);
-        $this->settings->set($userId, $key, $value);
-        $after = $this->settings->setting($userId, $key);
 
-        $this->logChange('An administrator changed a user setting.', $actorId, $userId, $before, $after);
-
-        return $after;
+        return $this->change('An administrator changed a user setting.', $actorId, $userId, $key, fn () => $this->settings->set($userId, $key, $value));
     }
 
     /**
@@ -83,13 +86,8 @@ final readonly class AdminUserSettings
     public function reset(string $actorId, string $user, string $key): UserSettingView
     {
         $userId = $this->userId($user);
-        $before = $this->settings->setting($userId, $key);
-        $this->settings->reset($userId, $key);
-        $after = $this->settings->setting($userId, $key);
 
-        $this->logChange('An administrator reset a user setting.', $actorId, $userId, $before, $after);
-
-        return $after;
+        return $this->change('An administrator reset a user setting.', $actorId, $userId, $key, fn () => $this->settings->reset($userId, $key));
     }
 
     /**
@@ -100,9 +98,29 @@ final readonly class AdminUserSettings
         return $this->users->byIdentifier($user)->getId()->toString();
     }
 
-    /** Logs the stored values; null means the user had or has no choice. */
-    private function logChange(string $message, string $actorId, string $userId, UserSettingView $before, UserSettingView $after): void
+    /**
+     * Logs and records the stored values; null means the user had or has no choice.
+     *
+     * @param Closure(): void $write
+     */
+    private function change(string $message, string $actorId, string $userId, string $key, Closure $write): UserSettingView
     {
+        [$before, $after] = $this->transaction->run(function () use ($actorId, $userId, $key, $write): array {
+            $member = Uuid::fromString($userId);
+            // Before the setting's row and the member's downloads, which the deletion of their account
+            // reaches after it has locked the account.
+            $this->actions->holdAccounts($actorId, $member);
+            $before = $this->settings->setting($userId, $key);
+            $write();
+            $after = $this->settings->setting($userId, $key);
+            $this->actions->record(AdministratorAction::UserSettingChanged, $actorId, $member, details: [
+                'key' => $after->key,
+                'oldValue' => $before->storedValue,
+                'newValue' => $after->storedValue,
+            ]);
+
+            return [$before, $after];
+        });
         $this->logger->info($message, [
             'actor_id' => $actorId,
             'target_id' => $userId,
@@ -110,5 +128,7 @@ final readonly class AdminUserSettings
             'old_value' => $before->storedValue,
             'new_value' => $after->storedValue,
         ]);
+
+        return $after;
     }
 }

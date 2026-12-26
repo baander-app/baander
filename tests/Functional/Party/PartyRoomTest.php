@@ -10,6 +10,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Functional\ReadsAdministratorActions;
 use App\Tests\Functional\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -28,6 +29,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class PartyRoomTest extends TestCase
 {
     use PartyFixtures;
+    use ReadsAdministratorActions;
 
     private const string ROOMS_URI = '/api/party/rooms';
     private const string ADMIN_ROOMS_URI = '/api/admin/party-rooms';
@@ -218,6 +220,7 @@ final class PartyRoomTest extends TestCase
         self::assertNull($this->roomOf($second), 'The running party plays on without the room.');
         self::assertTrue($this->assertJsonResponse($this->authenticatedRequest('GET', self::PARTY_SESSIONS_URI . $second, $anna), 200, 'data')['data']['isActive']);
         self::assertSame(['Sunday jams'], array_column($this->rooms($anna), 'name'));
+        self::assertSame([], $this->administratorActions(), 'The owner is no administrator.');
     }
 
     public function testRoomRecapsOutliveTheirThirtyDaysAndTheRoomListsItsPastParties(): void
@@ -333,6 +336,10 @@ final class PartyRoomTest extends TestCase
         $running = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/admin/parties/' . $second, $superAdmin), 200, 'data')['data'];
         self::assertSame([null, null, null], [$running['endedAt'], $running['roomId'], $running['roomName']]);
         self::assertSame([], $this->rooms($anna));
+        self::assertSame(
+            ['action' => 'party_room_deleted', 'actor' => $superAdmin->getPublicId()->toString(), 'affected' => $anna->getPublicId()->toString(), 'subject' => $room, 'details' => []],
+            $this->administratorActions()[0],
+        );
     }
 
     public function testThePartyNamesItsRoomToItsMembersWhileTheRoomExists(): void

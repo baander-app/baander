@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Controller;
 use Baander\RedisRateLimiter\Exception\RateLimiterClearFailedException;
 use Baander\RedisRateLimiter\Administration\RateLimiterAdministrationInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Tests\Functional\ReadsAdministratorActions;
 use App\Tests\Functional\TestCase;
 use App\Tests\Fixtures\RateLimiter\ReadsLimiterClearLogs;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -15,6 +16,7 @@ use Symfony\Component\Yaml\Yaml;
 final class RateLimiterMonitorControllerTest extends TestCase
 {
     use ReadsLimiterClearLogs;
+    use ReadsAdministratorActions;
 
     public function testListShowsEveryConfiguredLimiterWithItsEffectiveConfiguration(): void
     {
@@ -105,6 +107,7 @@ final class RateLimiterMonitorControllerTest extends TestCase
 
         self::assertFalse($this->limiter('config_check')->create($key)->consume()->isAccepted(), 'The limiter must keep its state.');
         self::assertSame([], $this->clearRecords($logs));
+        self::assertSame([], $this->administratorActions());
     }
 
     public function testAnAdministratorStillListsLimiters(): void
@@ -114,7 +117,7 @@ final class RateLimiterMonitorControllerTest extends TestCase
         $this->assertJsonResponse($response, 200);
     }
 
-    public function testEveryClearIsLoggedWithTheSuperAdminAndTheLimiters(): void
+    public function testEveryClearIsLoggedAndRecordedWithTheSuperAdminAndTheLimiters(): void
     {
         $superAdmin = $this->createSuperAdminUser();
         $logs = $this->captureLogs();
@@ -129,6 +132,12 @@ final class RateLimiterMonitorControllerTest extends TestCase
         self::assertSame(['actor' => $superAdmin->getId()->toString(), 'limiters' => ['batch_cover_extract']], $records[0]);
         self::assertSame($superAdmin->getId()->toString(), $records[1]['actor']);
         self::assertEqualsCanonicalizing($this->configuredLimiterNames(), $records[1]['limiters']);
+        [$ofAll, $ofOne] = $this->administratorActions();
+        self::assertSame(
+            ['action' => 'rate_limiters_cleared', 'actor' => $superAdmin->getPublicId()->toString(), 'affected' => null, 'subject' => null, 'details' => ['failed' => [], 'limiters' => ['batch_cover_extract']]],
+            $ofOne,
+        );
+        self::assertEqualsCanonicalizing($this->configuredLimiterNames(), $ofAll['details']['limiters']);
     }
 
     public function testClearUnknownLimiterReturnsNotFound(): void

@@ -11,6 +11,7 @@ declare(strict_types=1);
  *   invite <host's user ID> <party ID> <public ID>    the host invites the user
  *   remove <party ID> <public ID>                     an administrator removes the user
  *   purge                                             purges the ended parties
+ *   record <administrator's user ID>                  records that the administrator ended a party
  * Prints the outcome as JSON: {"done": true}, or for purge {"done": outcome}, {"refused": code},
  * {"not_found": message}, {"denied": message} or {"failed": the database error}.
  */
@@ -39,6 +40,7 @@ $outcome = PartyDeletionRace::outcome(match ($command) {
     'invite' => static fn () => PartyDeletionRace::invite($manager, Uuid::fromString($parameters[0]), Uuid::fromString($parameters[1]), PublicId::fromString($parameters[2])),
     'remove' => static fn () => PartyDeletionRace::removeByAdministrator($manager, Uuid::fromString($parameters[0]), PublicId::fromString($parameters[1])),
     'purge' => static fn () => PartyDeletionRace::purge($manager),
+    'record' => static fn () => PartyDeletionRace::recordEndedParty($connection, $parameters[0]),
     default => throw new InvalidArgumentException('Unknown command ' . $command . '.'),
 });
 

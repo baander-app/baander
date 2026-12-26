@@ -64,7 +64,7 @@ final readonly class RedisRateLimiterAdministration implements RateLimiterAdmini
         }
 
         if ($failed !== []) {
-            throw RateLimiterClearFailedException::forLimiters($failed);
+            throw RateLimiterClearFailedException::forLimiters($failed, array_values(array_diff(array_keys($this->limiters), $failed)));
         }
 
         return array_keys($this->limiters);

@@ -10,6 +10,8 @@ use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Exception\PartyControlDeniedException;
 use App\Party\Domain\Service\PartyTimeline;
 use App\Shared\Application\Actor;
+use App\Shared\Application\Port\AdministratorAction;
+use App\Shared\Application\Port\AdministratorActionsInterface;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -18,13 +20,15 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 /**
  * The host, or an administrator, ends the party at the database instant of the turn; every live
  * participation ends with it, and PartySessionEnded leaves after the commit. A party that has
- * ended stays as it is. The log names the administrator who ended a running party; the party
- * records only that an administrator ended it, and its members are told no more.
+ * ended stays as it is. The log and the record of administrator actions name the administrator who
+ * ended a running party; the party stores only that an administrator ended it, and its members are
+ * told no more.
  */
 final readonly class EndPartySessionHandler
 {
     public function __construct(
         private PartyTimelines $timelines,
+        private AdministratorActionsInterface $actions,
         private LoggerInterface $logger,
     ) {
     }
@@ -38,7 +42,7 @@ final readonly class EndPartySessionHandler
         try {
             $turn = $this->timelines->take(
                 $command->getSessionId(),
-                static fn (PartyTimeline $timeline, DateTimeImmutable $now): bool => self::end($timeline, $now, $command),
+                fn (PartyTimeline $timeline, DateTimeImmutable $now): bool => $this->end($timeline, $now, $command),
             );
         } catch (PartyNotFoundException) {
             // A party that does not exist has nothing to end.
@@ -47,22 +51,33 @@ final readonly class EndPartySessionHandler
 
         if ($command->isByAdministrator() && $turn->outcome === true) {
             $this->logger->notice('An administrator ended a party.', [
-                'actor' => $command->getUserId()?->toString() ?? Actor::CLI,
+                'actor' => self::administrator($command),
                 'party' => $turn->session->getPublicId()->toString(),
             ]);
         }
     }
 
     /** @return bool whether the party was running when the change applied */
-    private static function end(PartyTimeline $timeline, DateTimeImmutable $now, EndPartySessionCommand $command): bool
+    private function end(PartyTimeline $timeline, DateTimeImmutable $now, EndPartySessionCommand $command): bool
     {
-        $running = $timeline->session()->isActive();
-        if ($command->isByAdministrator()) {
-            $timeline->endByAdministrator($now);
-        } else {
+        $session = $timeline->session();
+        $running = $session->isActive();
+        if (!$command->isByAdministrator()) {
             $timeline->end($command->getUserId() ?? throw PartyControlDeniedException::host(), $now);
+
+            return $running;
         }
 
+        if ($running) {
+            $this->actions->record(AdministratorAction::PartyEnded, self::administrator($command), $session->getHostUserId(), $session->getPublicId());
+        }
+        $timeline->endByAdministrator($now);
+
         return $running;
+    }
+
+    private static function administrator(EndPartySessionCommand $command): string
+    {
+        return $command->getUserId()?->toString() ?? Actor::CLI;
     }
 }

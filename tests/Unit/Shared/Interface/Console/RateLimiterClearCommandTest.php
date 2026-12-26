@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Interface\Console;
 
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
+use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
 use Baander\RedisRateLimiter\Administration\RedisRateLimiterAdministration;
 use Baander\RedisRateLimiter\Storage\RedisRateLimiterStore;
 use App\Shared\Application\Service\RateLimiterClearer;
@@ -31,7 +33,7 @@ final class RateLimiterClearCommandTest extends TestCase
     {
         $redis = $this->createMock(Redis::class);
         $redis->expects(self::exactly($writes))->method('set')->willReturn(false);
-        $command = new CommandTester(new RateLimiterClearCommand(new RateLimiterClearer($this->administration($redis), new NullLogger())));
+        $command = new CommandTester(new RateLimiterClearCommand(new RateLimiterClearer($this->administration($redis), new CollectedAdministratorActions(), new PassThroughTransaction(), new NullLogger())));
         self::assertSame(Command::FAILURE, $command->execute($arguments, ['capture_stderr_separately' => true]));
         self::assertSame('', $command->getDisplay());
         self::assertStringContainsString('healthy', $command->getErrorOutput());

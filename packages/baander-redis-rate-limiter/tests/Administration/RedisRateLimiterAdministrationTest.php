@@ -31,6 +31,7 @@ final class RedisRateLimiterAdministrationTest extends TestCase
             self::assertStringContainsString('broken', $exception->getMessage());
             self::assertStringNotContainsString('healthy', $exception->getMessage());
             self::assertStringNotContainsString('private', $exception->getMessage());
+            self::assertSame([['broken'], ['healthy']], [$exception->failed, $exception->cleared]);
         }
     }
 

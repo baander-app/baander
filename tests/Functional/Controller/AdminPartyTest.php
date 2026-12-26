@@ -21,6 +21,7 @@ use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use App\Shared\Infrastructure\Swoole\WebSocketRooms;
 use App\Tests\Functional\Party\PartyFixtures;
 use App\Tests\Functional\Party\PartyPlayableMedia;
+use App\Tests\Functional\ReadsAdministratorActions;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -43,6 +44,7 @@ final class AdminPartyTest extends TestCase
 {
     use PartyFixtures;
     use PartyPlayableMedia;
+    use ReadsAdministratorActions;
 
     private const string ADMIN_PARTIES = '/api/admin/parties';
 
@@ -135,6 +137,10 @@ final class AdminPartyTest extends TestCase
             [[$host->getPublicId()->toString(), 'host']],
             array_map(static fn (array $member): array => [$member['userId'], $member['role']], $this->shown($party, $superAdmin)['members']),
         );
+        self::assertSame(
+            [['action' => 'party_member_removed', 'actor' => $superAdmin->getPublicId()->toString(), 'affected' => $guest->getPublicId()->toString(), 'subject' => $party, 'details' => ['member' => true]]],
+            $this->administratorActions(),
+        );
     }
 
     public function testTheConsoleRemovesAMemberWhenTheOperatorConfirmsAndTheReconcilerTellsThemAnAdministratorDid(): void
@@ -171,6 +177,10 @@ final class AdminPartyTest extends TestCase
         }
         $invite = $this->assertJsonResponse($this->authenticatedRequest('PUT', $this->invitationUri($guest, $party), $host), 409, 'error')['error'];
         self::assertSame(['reason' => 'party_invitee_removed_by_administrator'], $invite['details'], 'No host can let them back in.');
+        self::assertSame(
+            [['action' => 'party_member_removed', 'actor' => 'console', 'affected' => $guest->getPublicId()->toString(), 'subject' => $party, 'details' => ['member' => true]]],
+            $this->administratorActions(),
+        );
     }
 
     public function testEndingAPartyFromTheApiTellsEveryMemberAnAdministratorEndedItAndLeavesThemTheRecap(): void
@@ -201,6 +211,10 @@ final class AdminPartyTest extends TestCase
         $this->pushed = [];
         self::assertSame(204, $this->authenticatedRequest('DELETE', self::ADMIN_PARTIES . '/' . $party, $superAdmin)->getStatusCode(), 'Ending an ended party changes nothing.');
         self::assertSame([], $this->pushed);
+        self::assertSame(
+            [['action' => 'party_ended', 'actor' => $superAdmin->getPublicId()->toString(), 'affected' => $host->getPublicId()->toString(), 'subject' => $party, 'details' => []]],
+            $this->administratorActions(),
+        );
     }
 
     public function testTheConsoleEndsAPartyWhenTheOperatorConfirmsAndTheReconcilerTellsEveryMember(): void

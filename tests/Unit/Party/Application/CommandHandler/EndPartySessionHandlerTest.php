@@ -15,8 +15,10 @@ use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Party\Infrastructure\PartyMemberService;
+use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
 use App\Tests\Unit\Party\Application\PartyAuditLog;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Tests\Unit\Party\Application\PartyTurns;
@@ -45,6 +47,7 @@ final class EndPartySessionHandlerTest extends TestCase
     /** @var list<object> */
     private array $dispatched = [];
     private PartyAuditLog $log;
+    private CollectedAdministratorActions $actions;
     private EndPartySessionHandler $handler;
 
     protected function setUp(): void
@@ -97,8 +100,10 @@ final class EndPartySessionHandlerTest extends TestCase
 
         $turns = new PartyTurns(new DateTimeImmutable());
         $this->log = new PartyAuditLog();
+        $this->actions = new CollectedAdministratorActions();
         $this->handler = new EndPartySessionHandler(
             $turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, new PartySettings()->hosting()),
+            $this->actions,
             $this->log,
         );
     }
@@ -126,10 +131,10 @@ final class EndPartySessionHandlerTest extends TestCase
         self::assertInstanceOf(PartySessionEnded::class, $ended);
         self::assertTrue($ended->getSessionId()->equals($this->sessionId()));
         self::assertTrue($ended->getHostUserId()->equals($this->host));
-        self::assertSame([], $this->log->records, 'The host\'s end is no administrator\'s action.');
+        self::assertSame([[], []], [$this->log->records, $this->actions->records], 'The host\'s end is no administrator\'s action.');
     }
 
-    public function testAnAdministratorWhoTakesNoPartEndsThePartyOnceAndTheLogNamesThem(): void
+    public function testAnAdministratorWhoTakesNoPartEndsThePartyOnceAndTheLogAndTheRecordNameThem(): void
     {
         $administrator = Uuid::v4();
 
@@ -145,15 +150,19 @@ final class EndPartySessionHandlerTest extends TestCase
             [['notice', 'An administrator ended a party.', ['actor' => $administrator->toString(), 'party' => $this->session->getPublicId()->toString()]]],
             $this->log->records,
         );
+        self::assertSame(
+            [[AdministratorAction::PartyEnded, $administrator->toString(), $this->host->toString(), $this->session->getPublicId()->toString(), []]],
+            $this->actions->records,
+        );
     }
 
-    public function testTheConsoleEndsThePartyAsAnAdministratorAndTheLogNamesTheConsole(): void
+    public function testTheConsoleEndsThePartyAsAnAdministratorAndTheLogAndTheRecordNameTheConsole(): void
     {
         ($this->handler)(new EndPartySessionCommand($this->sessionId(), null, byAdministrator: true));
 
         self::assertFalse($this->session?->isActive());
         self::assertSame(0, $this->liveParticipations());
-        self::assertSame('cli', $this->log->records[0][2]['actor'] ?? null);
+        self::assertSame(['cli', 'cli'], [$this->log->records[0][2]['actor'] ?? null, $this->actions->records[0][1] ?? null]);
     }
 
     public function testWithoutAUserOnlyAnAdministratorEndsTheParty(): void
@@ -167,7 +176,7 @@ final class EndPartySessionHandlerTest extends TestCase
         self::assertTrue($this->session?->isActive());
         self::assertSame(2, $this->liveParticipations());
         self::assertSame([], $this->dispatched);
-        self::assertSame([], $this->log->records);
+        self::assertSame([[], []], [$this->log->records, $this->actions->records]);
     }
 
     public function testNoOpWhenSessionNotFound(): void

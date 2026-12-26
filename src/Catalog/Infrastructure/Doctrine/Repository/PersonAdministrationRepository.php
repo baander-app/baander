@@ -12,8 +12,11 @@ use App\Catalog\Infrastructure\Doctrine\Entity\PersonEntity;
 use App\Media\Infrastructure\Doctrine\Entity\ImageEntity;
 use App\Catalog\Infrastructure\Doctrine\ImportIdentity\PersonWriteLock;
 use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Actor;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\AdministratorAction;
+use App\Shared\Application\Port\AdministratorActionsInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -35,6 +38,7 @@ final readonly class PersonAdministrationRepository implements PersonAdministrat
         private PersonArtistLinkRepository $artistLinks,
         private LoggerInterface $logger,
         private EntityManagerInterface $entityManager,
+        private AdministratorActionsInterface $actions,
     ) {}
 
     public function execute(ManagePersonCommand $command): array
@@ -50,7 +54,7 @@ final readonly class PersonAdministrationRepository implements PersonAdministrat
                 : null;
             PersonWriteLock::exclusive($this->connection);
 
-            return match ($command->action) {
+            $changed = match ($command->action) {
                 'create' => $this->create($command->profile),
                 'release-field' => $this->release($this->person($command->person), $command->value),
                 'edit' => $this->edit($this->person($command->person), $command->profile),
@@ -59,9 +63,12 @@ final readonly class PersonAdministrationRepository implements PersonAdministrat
                 'merge' => $this->merge($this->person($command->person), $this->person($command->value), $command->preferTarget),
                 default => throw new InvalidInputException('Unknown Person operation.'),
             };
+            $this->actions->record(AdministratorAction::PersonChanged, Actor::CLI, subject: PublicId::fromString($changed['publicId']), details: ['operation' => $command->action]);
+
+            return $changed;
         });
         $this->logger->info('Person administration committed.', [
-            'actor' => 'cli',
+            'actor' => Actor::CLI,
             'operation' => $command->action,
             'person' => $result['publicId'],
         ]);
