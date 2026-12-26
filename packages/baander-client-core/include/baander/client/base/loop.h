@@ -58,8 +58,11 @@ public:
     /** The timer's task does not run after this, not even when it was already due. */
     void stopTimer(TimerId id);
 
-    /** Runs what is due. The app calls it when the host was asked to wake the loop. */
-    void run();
+    /**
+     * Runs what is due. The app calls it when the host was asked to wake the loop. An app whose thread has more to do
+     * says how long a run may take, and the host is asked again for the rest.
+     */
+    void run(milliseconds longest = milliseconds::max());
     /** Drops what waits and takes nothing more, for an app that ends the core inside one of its tasks. */
     void stop();
     /** The time of the next timer, or now when a task waits. */

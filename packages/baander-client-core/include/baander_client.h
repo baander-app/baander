@@ -479,7 +479,10 @@ baander_client *baander_client_create_for_household(const baander_platform *plat
  */
 void baander_client_destroy(baander_client *client);
 
-/** Does what is due. A callback other than `wake_at` may call it too, as a dialog does that runs its own event loop. */
+/**
+ * Does what is due for some milliseconds, and asks `wake_at` at once for the rest. A callback other than `wake_at`
+ * may call it too, as a dialog does that runs its own event loop.
+ */
 void baander_client_run(baander_client *client);
 
 /**

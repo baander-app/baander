@@ -171,6 +171,25 @@ void ApiClient::startAfterRefresh(const RequestPtr &request)
 
 void ApiClient::start(const RequestPtr &request)
 {
+    if (!request->request.canWait) return signAndSend(request);
+    line_.push_back(request->id);
+    if (!nextInLine_.isActive()) nextInLine_.start(milliseconds(0));
+}
+
+void ApiClient::sendNextInLine()
+{
+    RequestPtr next;
+    while (!next && !line_.empty()) {
+        next = find(line_.front());
+        line_.pop_front();
+    }
+    if (next) signAndSend(next);
+    // Behind the timers that have become due during the signature.
+    if (!line_.empty()) nextInLine_.start(milliseconds(0));
+}
+
+void ApiClient::signAndSend(const RequestPtr &request)
+{
     const ApiRequest &asked = request->request;
     if (!request->url.isHttp()) return refuse(request, NotSent::NoServer, {});
 

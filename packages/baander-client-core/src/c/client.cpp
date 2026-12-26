@@ -9,6 +9,13 @@
 using namespace baander::client;
 using namespace baander::client::c;
 
+namespace {
+
+/** What a person does arrives on the same thread. A third of the time between two pictures at 60 in a second. */
+constexpr milliseconds kLongestRun{5};
+
+} // namespace
+
 baander_client::baander_client(std::unique_ptr<Platform> platform, std::optional<Household> household)
     : platform_(std::move(platform))
     , host_(*platform_)
@@ -107,7 +114,7 @@ void baander_client::cancel(std::int64_t id)
 void baander_client::run()
 {
     try {
-        loop_.run();
+        loop_.run(kLongestRun);
     } catch (const std::exception &exception) {
         fault(0, exception.what());
     }

@@ -10,7 +10,9 @@
 
 #include <doctest/doctest.h>
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -475,6 +477,96 @@ TEST_CASE("a cancelled request is not answered")
         f.api->cancel(f.get("/api/b"));
         f.clock.settle();
         CHECK(f.answers.empty());
+    }
+}
+
+TEST_CASE("requests that can wait")
+{
+    struct SlowKey final : DpopKey
+    {
+        std::string algorithm() const override { return "ES256"; }
+        Json publicJwk() const override { return Json::object(); }
+        std::expected<std::string, std::string> sign(std::string_view) override
+        {
+            ++signatures;
+            signing();
+            return "signature";
+        }
+
+        int signatures = 0;
+        std::function<void()> signing;
+    };
+    Fixture f;
+    const auto slow = std::make_shared<SlowKey>();
+    slow->signing = [&] { f.clock.host.pass(30ms); };
+    f.api->setKey(slow);
+
+    std::vector<ApiClient::RequestId> covers;
+    const auto askForCovers = [&](int count) {
+        for (int i = 0; i < count; ++i) {
+            ApiRequest cover;
+            cover.path = "/api/covers/" + std::to_string(i);
+            cover.canWait = true;
+            covers.push_back(f.api->send(std::move(cover), f.collect()));
+        }
+    };
+
+    SUBCASE("hold up what a person does for one signature at most")
+    {
+        // The app hears of the button inside a signature, and tells the loop when that gives it a turn.
+        std::optional<MonotonicTime> pressed;
+        std::optional<MonotonicTime> carriedOut;
+        slow->signing = [&] {
+            if (slow->signatures == 20) pressed = f.clock.loop.now();
+            f.clock.host.pass(30ms);
+        };
+        askForCovers(50);
+        do {
+            if (pressed && !carriedOut) f.clock.loop.post([&] { carriedOut = carriedOut.value_or(f.clock.loop.now()); });
+            f.clock.loop.run(5ms);
+        } while (f.clock.host.wake() && *f.clock.host.wake() <= f.clock.loop.now());
+        REQUIRE(carriedOut);
+        CHECK((*carriedOut - *pressed).count() <= 30);
+        CHECK(slow->signatures == 50);
+        CHECK(f.http.count() == 50);
+    }
+    SUBCASE("are not signed when they are cancelled before their turn")
+    {
+        askForCovers(50);
+        for (std::size_t i = 0; i < 45; ++i) f.api->cancel(covers[i]);
+        f.clock.settle();
+        CHECK(slow->signatures == 5);
+        REQUIRE(f.http.count() == 5);
+        CHECK(f.http.at(0).target() == "https://music.baander.app/api/covers/45");
+    }
+    SUBCASE("let the others by, which keep their order")
+    {
+        f.get("/api/a");
+        askForCovers(1);
+        f.get("/api/b");
+        f.get("/api/c");
+        CHECK(f.http.count() == 3);
+        f.clock.settle();
+        REQUIRE(f.http.count() == 4);
+        const auto path = [&](std::size_t index) { return f.http.at(index).request.url.path(); };
+        CHECK(path(0) == "/api/a");
+        CHECK(path(1) == "/api/b");
+        CHECK(path(2) == "/api/c");
+        CHECK(path(3) == "/api/covers/0");
+    }
+    SUBCASE("wait again after a refresh of the token, instead of being signed together")
+    {
+        f.api->setTokens(f.tokens("access", 20s));
+        askForCovers(50);
+        f.clock.settle();
+        REQUIRE(f.http.count() == 1);
+        f.http.last().answer(200, renewed());
+        CHECK(slow->signatures == 1);
+        f.clock.loop.run(5ms);
+        CHECK(slow->signatures == 2);
+        f.clock.settle();
+        CHECK(slow->signatures == 51);
+        CHECK(f.http.last().header("Authorization") == "DPoP access-2");
     }
 }
 

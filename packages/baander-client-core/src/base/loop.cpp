@@ -96,10 +96,12 @@ void Loop::wake()
     host_.wakeAt(nextDue());
 }
 
-void Loop::run()
+void Loop::run(milliseconds longest)
 {
     checkThread();
-    for (int left = kTasksPerRun; left > 0; --left) {
+    const MonotonicTime begin = now();
+    int left = kTasksPerRun;
+    do {
         Task task;
         if (!tasks_.empty()) {
             task = std::move(tasks_.front());
@@ -114,7 +116,7 @@ void Loop::run()
         // The task may run the app's event loop, as a dialog does, and what waits behind it then needs a wake-up.
         wake();
         task();
-    }
+    } while (--left > 0 && now() - begin < longest);
     wake();
 }
 

@@ -42,6 +42,7 @@ void addLibraryNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &l
         request.path = server.resolved(*address).text();
         request.headers = {{"Accept", "image/*"}};
         request.maximumBody = kMaximumImage;
+        request.canWait = true;
         return send(loop, api, std::move(request), std::move(report), [](const ApiAnswer &answer) {
             return NamedReply{.body = answer.body, .bodyType = std::string(answer.header("Content-Type"))};
         });

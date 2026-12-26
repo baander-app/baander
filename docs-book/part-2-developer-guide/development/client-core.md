@@ -216,6 +216,11 @@ for it. A request whose address belongs to another server gets no credentials. A
 with credentials or a body is never redirected: a 3xx answer is a failure that names the new
 address, because a redirect would carry the token or the password there.
 
+The hardware of a phone can take tens of milliseconds for a signature, and a page asks for many
+pictures at once. A request with `canWait` therefore stands in a line: the client signs one of them at a
+time, when the loop has nothing else to do. Whatever a person does goes first, and a picture that is
+cancelled before its turn is never signed. `library.image` asks this way.
+
 `failureOf` turns an answer that is not ok into a `Failure`: the server's message where it
 gave one, else a sentence about what happened, with a code such as `server_unreachable`.
 Every client shows that message.
@@ -398,6 +403,8 @@ event loop. A debug build stops when another thread calls in.
 - An answer never arrives inside the call that asked for it.
 - An object makes its callbacks through its `Scope`. When the object goes, its callbacks do
   nothing.
+- `Loop::run()` ends after 5 milliseconds, or after the one task that took longer, and asks to be called
+  again at once. The app's own events get their turn in between.
 - A repeating `Timer` whose periods passed while the computer slept runs once.
 - A task may open a dialog that runs the app's event loop. The loop goes on inside it.
 

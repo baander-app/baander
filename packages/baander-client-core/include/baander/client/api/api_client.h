@@ -6,11 +6,13 @@
 #include "baander/client/base/loop.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/base/timer.h"
 #include "baander/client/base/url.h"
 #include "baander/client/platform/http.h"
 #include "baander/client/platform/keys.h"
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -46,6 +48,8 @@ struct ApiRequest
     std::size_t maximumBody = kMaximumBody;
     /** Takes the body of a 2xx answer. Any other answer arrives whole. */
     std::shared_ptr<HttpSink> sink;
+    /** Gives up its place: such requests are signed one at a time, each when the loop has nothing else to do. */
+    bool canWait = false;
 };
 
 ApiRequest jsonRequest(std::string method, std::string path, const Json &body);
@@ -118,6 +122,8 @@ private:
     RequestPtr find(RequestId id) const;
     void dispatch(const RequestPtr &request);
     void start(const RequestPtr &request);
+    void signAndSend(const RequestPtr &request);
+    void sendNextInLine();
     void startAfterRefresh(const RequestPtr &request);
     void answered(const RequestPtr &request, HttpResult result);
     void refuse(const RequestPtr &request, NotSent reason, std::string detail);
@@ -139,6 +145,10 @@ private:
 
     RequestId lastRequest_ = 0;
     std::map<RequestId, RequestPtr> requests_;
+    /** The requests that wait for their signature. One that was cancelled meanwhile is not among `requests_` any more. */
+    std::deque<RequestId> line_;
+    /** A timer that is due runs after every task of the loop that waits. */
+    Timer nextInLine_{loop_, [this] { sendNextInLine(); }};
     bool refreshing_ = false;
     std::vector<RefreshWaiter> refreshWaiters_;
     Scope scope_;

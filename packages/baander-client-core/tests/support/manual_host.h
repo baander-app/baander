@@ -55,6 +55,9 @@ public:
         return true;
     }
 
+    /** Moves both clocks and runs nothing, for a task that takes this long. */
+    void pass(milliseconds duration) { moveTo(now_ + duration); }
+
     /** Moves both clocks in one step, as a computer that slept does. */
     void jump(Loop &loop, milliseconds duration)
     {

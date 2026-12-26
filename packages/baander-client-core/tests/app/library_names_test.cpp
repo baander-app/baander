@@ -43,6 +43,8 @@ struct Fixture
 TEST_CASE_FIXTURE(Fixture, "a picture of the server is read with the session")
 {
     call("library.image", Json::object({{"address", "/api/images/a/file"}}));
+    clock.settle();
+    REQUIRE(http.count() == 1);
     CHECK(http.last().target() == "https://music.baander.app/api/images/a/file");
     CHECK(http.last().header("Authorization") == "DPoP access");
     http.last().head(200, {{"Content-Type", "image/jpeg"}});
@@ -50,6 +52,17 @@ TEST_CASE_FIXTURE(Fixture, "a picture of the server is read with the session")
     REQUIRE(outcomes.size() == 1);
     CHECK(outcomes[0]->body == "JPEG");
     CHECK(outcomes[0]->bodyType == "image/jpeg");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a picture lets by what is asked for after it")
+{
+    call("library.image", Json::object({{"address", "/api/images/a/file"}}));
+    const Connection picture = std::move(connection);
+    call("library.albums", Json::object());
+    clock.settle();
+    REQUIRE(http.count() == 2);
+    CHECK(http.at(0).request.url.path() == "/api/albums/");
+    CHECK(http.at(1).request.url.path() == "/api/images/a/file");
 }
 
 TEST_CASE_FIXTURE(Fixture, "a picture elsewhere is not asked for")

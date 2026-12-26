@@ -74,8 +74,8 @@ client together with the thread it works on.
 
 A debug build has a second icon, "Bånder diagnostics". Its page signs in to a server and shows how long the live
 connection has been open. **Measure** then shows how long 100 signatures and the hash of a PIN take, how fast 50
-covers load, and how long a pause waits meanwhile. The page has a sign-in of its own, apart from that of the app, and
-is not in a release build.
+covers load, and how long a pause and an operation of the client core wait meanwhile. The page has a sign-in of its
+own, apart from that of the app, and is not in a release build.
 
 ## Versions
 

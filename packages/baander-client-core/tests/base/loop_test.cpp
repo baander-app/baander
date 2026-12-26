@@ -40,6 +40,49 @@ TEST_CASE("a task that posts itself leaves the app its turn")
     CHECK(manual.host.wake() == manual.loop.now());
 }
 
+TEST_CASE("a run leaves the app its turn after the time that the app has for it")
+{
+    ManualLoop manual;
+    std::string order;
+    const auto task = [&](char name, milliseconds duration) {
+        return [&, name, duration] {
+            order += name;
+            manual.host.pass(duration);
+        };
+    };
+
+    SUBCASE("with many short tasks")
+    {
+        for (const char name : {'a', 'b', 'c', 'd', 'e', 'f', 'g'}) manual.loop.post(task(name, 1ms));
+        manual.loop.run(5ms);
+        CHECK(order == "abcde");
+        CHECK(manual.host.wake() == manual.loop.now());
+        manual.loop.run(5ms);
+        CHECK(order == "abcdefg");
+        CHECK_FALSE(manual.host.wake());
+    }
+    SUBCASE("after one long task")
+    {
+        manual.loop.post(task('a', 100ms));
+        manual.loop.post(task('b', 1ms));
+        manual.loop.run(5ms);
+        CHECK(order == "a");
+        CHECK(manual.host.wake() == manual.loop.now());
+    }
+    SUBCASE("with a task that posts itself")
+    {
+        std::function<void()> again = [&] {
+            order += 'a';
+            manual.host.pass(2ms);
+            manual.loop.post(again);
+        };
+        manual.loop.post(again);
+        manual.loop.run(5ms);
+        CHECK(order == "aaa");
+        CHECK(manual.host.wake() == manual.loop.now());
+    }
+}
+
 TEST_CASE("a loop that runs inside a task goes on with the tasks behind it")
 {
     ManualLoop manual;

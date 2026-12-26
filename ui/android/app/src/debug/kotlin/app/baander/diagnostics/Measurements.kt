@@ -78,31 +78,35 @@ class Measurements(private val context: Context, private val running: RunningCli
                 play()
             }
         }
-        val delays = mutableListOf<Double>()
+        val pauses = mutableListOf<Double>()
+        val operations = mutableListOf<Double>()
         var loading = 0.0
         try {
             coroutineScope {
-                val pausing = launch(Dispatchers.Main) {
+                val person = launch(Dispatchers.Main) {
                     while (true) {
                         val asked = SystemClock.elapsedRealtimeNanos()
-                        delays += withContext(coreThread) {
+                        pauses += withContext(coreThread) {
                             player.pause()
                             millisSince(asked).also { player.play() }
                         }
+                        // A button goes through the client core first, where it can wait once more. This one changes nothing.
+                        operations += millis { running.client.perform("session.dismiss") }
                         delay(20)
                     }
                 }
                 val begin = SystemClock.elapsedRealtimeNanos()
                 covers.map { async { running.client.bytes("library.image", Picture(it)) } }.awaitAll()
                 loading = millisSince(begin)
-                pausing.cancel()
+                person.cancel()
             }
         } catch (failure: ClientFailure) {
             return "Covers: ${failure.message}"
         } finally {
             withContext(coreThread) { player.release() }
         }
-        return "%d covers in %.0f ms. A pause meanwhile: %s.".format(covers.size, loading, Times(delays))
+        return "%d covers in %.0f ms. A pause meanwhile: %s. An operation of the client core: %s."
+            .format(covers.size, loading, Times(pauses), Times(operations))
     }
 
     private fun placeOf(name: String): String {
