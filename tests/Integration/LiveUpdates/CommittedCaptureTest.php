@@ -22,6 +22,8 @@ use Symfony\Component\Uid\Uuid;
 
 final class CommittedCaptureTest extends TestCase
 {
+    private const array STAMPS = ['created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00'];
+
     private Connection $writer;
     private Connection $observer;
     private string $schema;
@@ -84,6 +86,10 @@ final class CommittedCaptureTest extends TestCase
             $installed = implode(' ', array_column($tableTriggers, 'definition'));
             self::assertStringContainsString('{' . implode(',', $source['relevant_columns']) . '}', $installed, $source['table'] . ' relevant fields drifted from capture review.');
             self::assertStringContainsString('{' . implode(',', $source['families']) . '}', $installed, $source['table'] . ' families drifted from capture review.');
+            if (isset($source['families_on_delete'])) {
+                $deleted = array_find(array_column($tableTriggers, 'definition'), static fn(string $definition): bool => str_contains($definition, 'BEFORE DELETE'));
+                self::assertStringContainsString('{' . implode(',', [...$source['families'], ...$source['families_on_delete']]) . '}', $deleted, $source['table'] . ' families of a deletion drifted from capture review.');
+            }
             self::assertStringContainsString('{' . implode(',', $source['scope_routes']) . '}', $installed, $source['table'] . ' scope routes drifted from capture review.');
             foreach ($source['operations'] as $operation) {
                 self::assertStringContainsString($operation, $installed, $source['table'] . ' operation lacks capture.');
@@ -142,6 +148,11 @@ final class CommittedCaptureTest extends TestCase
         $this->clearInbox();
         $this->writer->executeStatement('UPDATE notifications SET is_read = true');
         self::assertSame(0, $this->pendingCount());
+        $third = $this->user();
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE notifications SET user_id = ? WHERE user_id = ?', [$third, $first]);
+        self::assertEqualsCanonicalizing([$first, $third], array_column($this->scopes(), 'scope_id'));
+        self::assertSame(2, $this->pendingCount());
     }
 
     public function testSecretTimestampAndHeartbeatUpdatesDoNotCapture(): void
@@ -380,6 +391,291 @@ final class CommittedCaptureTest extends TestCase
                 self::assertNotSame('library', $scope['scope_kind'], 'Private dependency families require their own owners.');
             }
         }
+    }
+
+    /** The library's own capture stands for every row its cascades delete, so it has to reach whoever such a row reached. */
+    public function testDeletingALibraryRecordsTheAudiencesOfItsCascadesOnce(): void
+    {
+        [$listener, $albumListener, $lover, $owner, $collaborator, $recommended] = array_map(fn (): string => $this->user(), range(1, 6));
+        $this->user();
+        $library = $this->library();
+        $album = $this->album($library);
+        $emptyAlbum = $this->album($library);
+        $songs = [$this->song($album), $this->song($album)];
+        $genre = $this->genre();
+        [, , $artist] = $this->lovable('artist');
+        $playlist = $this->playlist($owner);
+        $this->writer->insert('playlist_collaborators', ['id' => $this->id(), 'playlist_id' => $playlist, 'user_id' => $collaborator] + self::STAMPS);
+        foreach ($songs as $place => $song) {
+            $this->writer->insert('artist_song', ['id' => $this->id(), 'artist_id' => $artist, 'song_id' => $song, 'credited_name' => 'Fixture']);
+            $this->writer->insert('genre_song', ['id' => $this->id(), 'genre_id' => $genre, 'song_id' => $song]);
+            $this->writer->insert('lyrics', ['id' => $this->id(), 'song_id' => $song, 'source' => 'fixture'] + self::STAMPS);
+            $this->writer->insert('library_file_index', ['id' => $this->id(), 'library_id' => $library, 'path' => '/fixture/' . $song, 'hash' => 'fixture', 'size' => 100, 'extension' => 'flac', 'modified_at' => 1, 'discovered_at' => '2026-10-30 12:00:00+00']);
+            $this->writer->insert('playlist_song', ['id' => $this->id(), 'playlist_id' => $playlist, 'song_id' => $song, 'position' => $place] + self::STAMPS);
+            $this->activity($listener, 'song', $song);
+        }
+        foreach ([$album, $emptyAlbum] as $item) {
+            $this->writer->insert('artist_album', ['id' => $this->id(), 'artist_id' => $artist, 'album_id' => $item, 'credited_name' => 'Fixture']);
+            $this->writer->insert('genre_album', ['id' => $this->id(), 'genre_id' => $genre, 'album_id' => $item]);
+            $this->writer->insert('album_match_states', ['album_id' => $item, 'state' => 'requested', 'source' => 'ingest', 'due_at' => '2026-10-30 12:00:00+00']);
+            $this->image($item);
+        }
+        $this->activity($albumListener, 'album', $emptyAlbum);
+        $this->writer->insert('song_loves', ['song_id' => $songs[0], 'user_id' => $lover, 'loved_at' => '2026-10-30 12:00:00+00']);
+        $this->recommendation($songs[0], $songs[1], $recommended);
+        $movie = $this->id();
+        $this->writer->insert('movies', ['id' => $movie, 'public_id' => bin2hex(random_bytes(8)), 'library_id' => $library, 'title' => 'Fixture'] + self::STAMPS);
+        $this->writer->insert('genre_movie', ['id' => $this->id(), 'genre_id' => $genre, 'movie_id' => $movie]);
+
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM libraries WHERE id = ?', [$library]);
+        self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM songs'));
+        $user = static fn (string $family, string $id): array => ['family' => $family, 'scope_kind' => 'user', 'scope_id' => $id];
+        self::assertEqualsCanonicalizing([
+            $user('activity', $listener), $user('activity', $albumListener), $user('activity', $lover),
+            $user('playlists', $owner), $user('playlists', $collaborator), $user('recommendations', $recommended),
+            ['family' => 'catalog', 'scope_kind' => 'library', 'scope_id' => $library],
+            ['family' => 'libraries', 'scope_kind' => 'library', 'scope_id' => $library],
+            ['family' => 'admin-media', 'scope_kind' => 'admin', 'scope_id' => '*'],
+            ['family' => 'admin-metadata', 'scope_kind' => 'admin', 'scope_id' => '*'],
+        ], $this->scopes());
+        self::assertSame(10, $this->pendingCount());
+    }
+
+    public function testDeletingAnAccountRecordsItsPlaysOnceAndTheCollaboratorsOfItsPlaylists(): void
+    {
+        $member = $this->user();
+        $collaborator = $this->user();
+        $album = $this->album($this->library());
+        $playlist = $this->playlist($member);
+        $this->writer->insert('playlist_collaborators', ['id' => $this->id(), 'playlist_id' => $playlist, 'user_id' => $collaborator] + self::STAMPS);
+        for ($place = 0; $place < 3; ++$place) {
+            $song = $this->song($album);
+            $this->activity($member, 'song', $song);
+            $this->writer->insert('song_loves', ['song_id' => $song, 'user_id' => $member, 'loved_at' => '2026-10-30 12:00:00+00']);
+            $this->writer->insert('playlist_song', ['id' => $this->id(), 'playlist_id' => $playlist, 'song_id' => $song, 'position' => $place] + self::STAMPS);
+        }
+
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM users WHERE id = ?', [$member]);
+        self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM media_activities'));
+        $recorded = $this->observer->fetchAllKeyValue("SELECT family, count(*) FROM query_change_inbox WHERE family IN ('activity', 'admin-metadata') GROUP BY family ORDER BY family");
+        self::assertSame(['activity' => 1, 'admin-metadata' => 1], $recorded);
+        foreach ([$member, $collaborator] as $reader) {
+            self::assertContains(['family' => 'playlists', 'scope_kind' => 'user', 'scope_id' => $reader], $this->scopes());
+        }
+    }
+
+    /**
+     * A skipped row is lost to its readers unless every parent whose foreign key can change it tells them, in
+     * the row's own families or in families that the clients expand to those.
+     */
+    public function testEveryTriggerThatSkipsCascadesHasParentsThatNameItsFamilies(): void
+    {
+        $manifest = json_decode(file_get_contents(dirname(__DIR__, 2) . '/Fixtures/LiveUpdates/capture-sources.json'), true, flags: JSON_THROW_ON_ERROR);
+        $strategies = [];
+        foreach ($manifest['parent_cascades'] as $cascade) {
+            $strategies[$cascade['child'] . '.' . $cascade['foreign_key']] = $cascade['capture'];
+        }
+        // A condition that also compares a column skips only the foreign key on that column.
+        $skipped = $this->observer->fetchAllAssociative(<<<'SQL'
+            SELECT child.relname AS child, parent.relname AS parent, key_column.attname AS foreign_key, definition AS child_trigger,
+                (SELECT string_agg(pg_get_triggerdef(own.oid), ' ') FROM pg_trigger own
+                 WHERE own.tgrelid = parent.oid AND NOT own.tgisinternal AND pg_get_triggerdef(own.oid) ~ 'BEFORE (DELETE|.* OR DELETE|DELETE OR .*) ON') AS parent_trigger
+            FROM pg_trigger capture
+            JOIN pg_class child ON child.oid = capture.tgrelid
+            CROSS JOIN LATERAL pg_get_triggerdef(capture.oid) definition
+            JOIN pg_constraint reference ON reference.conrelid = child.oid AND reference.contype = 'f'
+                AND ((reference.confdeltype = 'c' AND definition LIKE '%DELETE%') OR (reference.confdeltype = 'n' AND definition LIKE '%UPDATE%'))
+            JOIN pg_class parent ON parent.oid = reference.confrelid
+            JOIN pg_attribute key_column ON key_column.attrelid = child.oid AND key_column.attnum = reference.conkey[1]
+            WHERE child.relnamespace = CAST(:schema AS regnamespace) AND NOT capture.tgisinternal AND capture.tgname LIKE 'query_capture_%'
+                AND definition LIKE '%pg_trigger_depth() = 0%'
+                AND (definition NOT LIKE '%DISTINCT FROM%' OR definition LIKE '%new.' || key_column.attname || '%')
+            ORDER BY child.relname, parent.relname
+            SQL, ['schema' => $this->schema]);
+        self::assertSame([
+            'album_loves', 'album_match_states', 'albums', 'artist_album', 'artist_loves', 'artist_song', 'genre_album', 'genre_movie', 'genre_song',
+            'images', 'library_file_index', 'lyrics', 'media_activities', 'movie_loves', 'movie_video', 'movies', 'playlist_song', 'song_loves', 'songs',
+        ], array_column($skipped, 'child') |> array_unique(...) |> array_values(...));
+        $families = static function (string $trigger): array {
+            self::assertSame(1, preg_match("/\\('\\{[^']*\\}', '\\{([^']*)\\}'/", $trigger, $arguments), $trigger);
+
+            return explode(',', $arguments[1]);
+        };
+        foreach ($skipped as ['child' => $child, 'parent' => $parent, 'foreign_key' => $foreignKey, 'child_trigger' => $childTrigger, 'parent_trigger' => $parentTrigger]) {
+            self::assertNotNull($parentTrigger, "$parent is not captured before its deletion, which changes $child.");
+            $untold = array_diff($families($childTrigger), self::expanded($families($parentTrigger)));
+            self::assertSame([], array_values($untold), "$parent does not reach the readers of $child.");
+            self::assertSame('before-parent-delete', $strategies[$child . '.' . $foreignKey], "$child.$foreignKey");
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function parentsOfAlbumLinks(): iterable
+    {
+        yield 'a genre' => ['genre'];
+        yield 'an artist' => ['artist'];
+    }
+
+    #[DataProvider('parentsOfAlbumLinks')]
+    public function testDeletingAParentOfAnAlbumWithoutSongsReachesItsMembersOnce(string $kind): void
+    {
+        $lover = $this->user();
+        $library = $this->library();
+        $album = $this->album($library);
+        $parent = $kind === 'genre' ? $this->genre() : $this->lovable('artist')[2];
+        $this->writer->insert($kind . '_album', ['id' => $this->id(), $kind . '_id' => $parent, 'album_id' => $album] + ($kind === 'artist' ? ['credited_name' => 'Fixture'] : []));
+        $this->writer->insert('album_loves', ['album_id' => $album, 'user_id' => $lover, 'loved_at' => '2026-10-30 12:00:00+00']);
+        $this->clearInbox();
+        $this->writer->executeStatement("DELETE FROM {$kind}s WHERE id = ?", [$parent]);
+        $scopes = $this->scopes();
+        self::assertContains(['family' => 'activity', 'scope_kind' => 'user', 'scope_id' => $lover], $scopes);
+        self::assertContains(['family' => 'catalog', 'scope_kind' => 'library', 'scope_id' => $library], $scopes);
+        self::assertSame(count($scopes), $this->pendingCount());
+    }
+
+    public function testMovingGenreLinksRecordsEachAudienceOnceAndBothSongs(): void
+    {
+        [$listener, $owner] = [$this->user(), $this->user()];
+        $libraries = [$this->library(), $this->library()];
+        $songs = [$this->song($this->album($libraries[0])), $this->song($this->album($libraries[1])), $this->song($this->album($libraries[1]))];
+        [$from, $to] = [$this->genre(), $this->genre()];
+        $playlist = $this->playlist($owner);
+        foreach ([$songs[0], $songs[1]] as $song) {
+            $this->writer->insert('genre_song', ['id' => $this->id(), 'genre_id' => $from, 'song_id' => $song]);
+        }
+        $this->activity($listener, 'song', $songs[0]);
+        $this->writer->insert('playlist_song', ['id' => $this->id(), 'playlist_id' => $playlist, 'song_id' => $songs[1], 'position' => 0] + self::STAMPS);
+        $audiences = [
+            ['family' => 'activity', 'scope_kind' => 'user', 'scope_id' => $listener],
+            ['family' => 'recommendations', 'scope_kind' => 'user', 'scope_id' => $listener],
+            ['family' => 'playlists', 'scope_kind' => 'playlist', 'scope_id' => $playlist],
+            ['family' => 'playlists', 'scope_kind' => 'user', 'scope_id' => $owner],
+            ['family' => 'admin-metadata', 'scope_kind' => 'admin', 'scope_id' => '*'],
+        ];
+        foreach ($libraries as $library) {
+            $audiences[] = ['family' => 'catalog', 'scope_kind' => 'library', 'scope_id' => $library];
+            $audiences[] = ['family' => 'libraries', 'scope_kind' => 'library', 'scope_id' => $library];
+        }
+
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE genre_song SET genre_id = ? WHERE genre_id = ?', [$to, $from]);
+        self::assertEqualsCanonicalizing($audiences, $this->scopes());
+        self::assertSame(count($audiences), $this->pendingCount());
+
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE genre_song SET genre_id = genre_id');
+        self::assertSame(0, $this->pendingCount());
+
+        $this->writer->executeStatement('UPDATE genre_song SET song_id = ? WHERE song_id = ?', [$songs[2], $songs[0]]);
+        $catalog = array_filter($this->scopes(), static fn (array $scope): bool => $scope['family'] === 'catalog');
+        self::assertEqualsCanonicalizing($libraries, array_column($catalog, 'scope_id'));
+
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM genre_song WHERE song_id = ?', [$songs[2]]);
+        self::assertContains(['family' => 'catalog', 'scope_kind' => 'library', 'scope_id' => $libraries[1]], $this->scopes());
+    }
+
+    public function testDeletingRecommendationsRecordsTheirOwnersAndEveryReaderOfALibraryOnce(): void
+    {
+        [$reader, $admin, $firstOwner, $secondOwner] = array_map(fn (): string => $this->user(), range(1, 4));
+        $this->user();
+        $this->writer->executeStatement("UPDATE users SET roles = '[\"ROLE_ADMIN\"]' WHERE id = ?", [$admin]);
+        $library = $this->library();
+        $this->writer->insert('user_library_access', ['user_id' => $reader, 'library_id' => $library]);
+        $album = $this->album($library);
+        $songs = [$this->song($album), $this->song($album), $this->song($album)];
+        $scopes = static fn (string ...$members): array => [
+            ['family' => 'admin-metadata', 'scope_kind' => 'admin', 'scope_id' => '*'],
+            ...array_map(static fn (string $member): array => ['family' => 'recommendations', 'scope_kind' => 'user', 'scope_id' => $member], array_values($members)),
+        ];
+        foreach ([$firstOwner, $secondOwner] as $owner) {
+            $this->recommendation($songs[0], $songs[1], $owner);
+            $this->recommendation($songs[0], $songs[2], $owner);
+        }
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM recommendations');
+        self::assertEqualsCanonicalizing($scopes($firstOwner, $secondOwner), $this->scopes());
+        self::assertSame(3, $this->pendingCount());
+
+        $this->recommendation($songs[0], $songs[1], null);
+        $this->recommendation($songs[1], $songs[2], null);
+        $this->recommendation($songs[0], $songs[1], $firstOwner);
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM recommendations');
+        self::assertEqualsCanonicalizing($scopes($reader, $admin, $firstOwner), $this->scopes());
+        self::assertSame(4, $this->pendingCount());
+    }
+
+    public function testPruningJobRecordsIsRecordedOnce(): void
+    {
+        $jobs = array_map(fn (): string => $this->id(), range(1, 3));
+        foreach ($jobs as $job) {
+            $this->writer->insert('job_monitors', ['id' => $job, 'job_id' => $job, 'name' => 'Fixture'] + self::STAMPS);
+        }
+        $administrators = [['family' => 'admin-jobs', 'scope_kind' => 'admin', 'scope_id' => '*']];
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE job_monitors SET retried = true WHERE id = ?', [$jobs[0]]);
+        self::assertSame($administrators, $this->scopes());
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM job_monitors');
+        self::assertSame($administrators, $this->scopes());
+        self::assertSame(1, $this->pendingCount());
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM job_monitors');
+        self::assertSame(0, $this->pendingCount());
+    }
+
+    /**
+     * Whoever reads a shared recommendation reads both its libraries, and the clients read recommendations
+     * again when the catalog of one changes. An item of no library has only administrators, whom no catalog
+     * scope reaches.
+     */
+    public function testAChangedItemReachesTheReadersOfItsSharedRecommendationsThroughItsLibrary(): void
+    {
+        [$reader, $admin, $owner] = [$this->user(), $this->user(), $this->user()];
+        $this->writer->executeStatement("UPDATE users SET roles = '[\"ROLE_ADMIN\"]' WHERE id = ?", [$admin]);
+        $library = $this->library();
+        $this->writer->insert('user_library_access', ['user_id' => $reader, 'library_id' => $library]);
+        $song = $this->song($this->album($library));
+        [, , $artist] = $this->lovable('artist');
+        $this->recommendation($song, $song, null);
+        $this->recommendation($song, $song, $owner);
+        $this->recommendation($artist, $song, null, 'artist');
+        $recommended = fn (): array => array_column(array_filter($this->scopes(), static fn (array $scope): bool => $scope['family'] === 'recommendations'), 'scope_id');
+
+        $this->clearInbox();
+        $this->writer->executeStatement("UPDATE songs SET title = 'Renamed' WHERE id = ?", [$song]);
+        self::assertContains(['family' => 'catalog', 'scope_kind' => 'library', 'scope_id' => $library], $this->scopes());
+        self::assertContains('recommendations', self::expanded(['catalog']));
+        self::assertSame([$owner], $recommended(), 'The owner of a personal recommendation can have lost access to the library.');
+
+        $this->clearInbox();
+        $this->writer->executeStatement("UPDATE artists SET name = 'Renamed' WHERE id = ?", [$artist]);
+        self::assertSame([$admin], $recommended());
+    }
+
+    /** The columns are text, and what no catalog row can carry as its ID belongs to no library. */
+    public function testASharedRecommendationWithIdsThatAreNoUuidsIsStoredAndReachesTheAdministrators(): void
+    {
+        [$reader, $admin] = [$this->user(), $this->user()];
+        $this->writer->executeStatement("UPDATE users SET roles = '[\"ROLE_ADMIN\"]' WHERE id = ?", [$admin]);
+        $library = $this->library();
+        $this->writer->insert('user_library_access', ['user_id' => $reader, 'library_id' => $library]);
+        $song = $this->song($this->album($library));
+        foreach ([['source-older', 'target-older'], ['source-older', $song], [$song, 'target-older']] as [$source, $target]) {
+            $this->clearInbox();
+            $this->recommendation($source, $target, null);
+            self::assertSame([
+                ['family' => 'admin-metadata', 'scope_kind' => 'admin', 'scope_id' => '*'],
+                ['family' => 'recommendations', 'scope_kind' => 'user', 'scope_id' => $admin],
+            ], $this->scopes());
+        }
+        self::assertSame(3, (int) $this->observer->fetchOne('SELECT count(*) FROM recommendations'));
+        $this->writer->executeStatement("UPDATE recommendations SET score = 0.5");
+        $this->writer->executeStatement('DELETE FROM recommendations');
+        self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM recommendations'));
     }
 
     public function testMovingCatalogRowCapturesBothLibraryScopes(): void
@@ -719,6 +1015,55 @@ final class CommittedCaptureTest extends TestCase
         $id = $this->id();
         $this->writer->insert('songs', ['id' => $id, 'public_id' => bin2hex(random_bytes(8)), 'album_id' => $album, 'title' => 'Fixture', 'path' => '/fixture/' . $id, 'size' => 100, 'mime_type' => 'audio/flac', 'created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00']);
         return $id;
+    }
+
+    private function genre(): string
+    {
+        $id = $this->id();
+        $this->writer->insert('genres', ['id' => $id, 'public_id' => bin2hex(random_bytes(8)), 'name' => 'Genre ' . $id, 'slug' => $id] + self::STAMPS);
+
+        return $id;
+    }
+
+    private function image(string $album): void
+    {
+        $this->writer->insert('images', ['id' => $this->id(), 'public_id' => bin2hex(random_bytes(8)), 'path' => '/fixture/cover.jpg', 'extension' => 'jpg', 'mime_type' => 'image/jpeg', 'size' => 10, 'width' => 10, 'height' => 10, 'imageable_type' => 'album', 'album_id' => $album] + self::STAMPS);
+    }
+
+    private function activity(string $user, string $kind, string $item): void
+    {
+        $this->writer->insert('media_activities', ['id' => $this->id(), 'public_id' => bin2hex(random_bytes(8)), 'user_id' => $user, 'activity_type' => $kind, $kind . '_id' => $item] + self::STAMPS);
+    }
+
+    private function recommendation(string $source, string $targetSong, ?string $owner, string $sourceType = 'song'): void
+    {
+        $this->writer->insert('recommendations', ['id' => $this->id(), 'public_id' => bin2hex(random_bytes(8)), 'user_id' => $owner, 'source_type' => $sourceType, 'source_id' => $source, 'target_type' => 'song', 'target_id' => $targetSong] + self::STAMPS);
+    }
+
+    /**
+     * What the clients read again when these families change.
+     *
+     * @param list<string> $families
+     * @return list<string>
+     */
+    private static function expanded(array $families): array
+    {
+        $descriptors = file_get_contents(dirname(__DIR__, 3) . '/ui/web/src/shared/live/descriptors.ts');
+        self::assertSame(1, preg_match('/LIVE_FAMILY_DEPENDENCIES\b.*?= \{(.*?)^\}/ms', $descriptors, $dependencies));
+        preg_match_all("/^\s+'?([\w-]+)'?: \[(.*?)\]/ms", $dependencies[1], $entries, PREG_SET_ORDER);
+        $dependents = [];
+        foreach ($entries as [, $family, $names]) {
+            preg_match_all("/'([\w-]+)'/", $names, $matches);
+            $dependents[$family] = $matches[1];
+        }
+        do {
+            $known = count($families);
+            foreach ($families as $family) {
+                $families = array_values(array_unique([...$families, ...$dependents[$family] ?? []]));
+            }
+        } while (count($families) > $known);
+
+        return $families;
     }
 
     /** @return array{string, string, string} a stored item of the kind: its table, its name column and its ID */

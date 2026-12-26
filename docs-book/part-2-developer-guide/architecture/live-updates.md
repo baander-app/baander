@@ -192,15 +192,17 @@ in the same transaction. A rollback therefore removes the hint as well as the
 write. Triggers compare the relevant fields, retain old and new audiences, and
 resolve deletion dependencies before their parent rows disappear. Bulk personal
 updates use statement transition tables to record each affected recipient once.
-Playlist entries do the same per playlist: `query_live_capture_statement()` resolves
-each distinct value of the columns its routes read, here `playlist_id`, once per
-statement, because one edit can move thousands of entries of the same playlist.
+Playlist entries, changed genre links, and deleted recommendations and job records do
+the same, because one statement can change thousands of rows with the same audience.
+`query_live_capture_statement()` resolves each distinct value of the columns that the
+table's routes read, such as `playlist_id`, once per statement.
+`query_live_capture_songs_update()` resolves the songs of all changed genre links
+together.
 
-A scan writes song and credit rows one by one, so their row triggers decide much of its
-database time. `query_live_capture()` therefore runs only the queries that can find an
-audience for the changed table and its families, keeps each on one index, and forces
-generic plans, since PostgreSQL otherwise plans each of them again for every row. In a
-database with 827 accounts, the triggers and the insert of 1,000 songs take about 0.5 s.
+Two audiences are wider than the change needs. Deleting shared recommendations reaches
+everyone who can read a library, and changing a library reaches every member who has
+activity, a playlist or a personal recommendation. A hint only makes a client read
+again, while finding the exact members would mean reading every item that the rows name.
 
 The inbox stores identifiers rather than source rows or secrets. TOTP capture
 compares only whether the secret is absent, because that changes visible security
@@ -227,6 +229,44 @@ read-only transaction and queries at most 500 scopes per batch. An authorization
 snapshot can therefore read membership and revisions in one consistent
 transaction. Both tables are migration-managed and excluded from Doctrine's
 entity schema comparison.
+
+### Cascades
+
+PostgreSQL carries out the `ON DELETE` action of a foreign key in a trigger of its own,
+after the parent's capture has recorded the audience of the whole deletion. A capture
+trigger with the condition `pg_trigger_depth() = 0` therefore skips the rows that such
+an action deletes or clears. Without the condition, deleting a library resolves the
+same members again for every song, credit and file. A table may have it only if every
+parent whose foreign key can change its rows:
+
+- is captured before its own row disappears,
+- names the families of the row, or families that `LIVE_FAMILY_DEPENDENCIES` expands
+  to them, as `catalog` does for `lyrics`, and
+- resolves everyone whom the row would reach.
+
+`CommittedCaptureTest` checks the first two for each trigger that has the condition,
+so a new foreign key to an unsuitable parent fails there. It cannot check the third.
+The condition also skips the rows that any other trigger writes to such a table, so
+that trigger has to record its change itself.
+
+A parent can name a family only for its deletion, which the source catalog lists under
+`families_on_delete`. Most tables that belong to an account keep their triggers, because
+an account names few of their families. Its plays and loves are skipped: deleting an
+account names `activity` and `admin-metadata`.
+
+### Cost of a changed row
+
+A scan writes song and credit rows one by one, so their row triggers decide much of its
+database time. `query_live_capture()` therefore runs only the queries that can find an
+audience for the changed table and its families, keeps each on one index, and forces
+generic plans, since PostgreSQL otherwise plans each of them again for every row. In a
+database with 827 accounts, the triggers and the insert of 1,000 songs take about 0.5 s.
+
+The capture of a changed item does not look up the shared recommendations that name it.
+Whoever reads such a recommendation can read the libraries of both its items, and the
+`catalog` hint of the changed item's library already makes their client read
+recommendations again. The owner of a personal recommendation can have lost access to
+the library, so owners are still looked up.
 
 ## Message contract
 
