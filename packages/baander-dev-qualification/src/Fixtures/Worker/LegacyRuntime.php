@@ -105,6 +105,8 @@ final class LegacyRuntime
                 'APP_DEBUG=0',
                 '-e',
                 'XDEBUG_MODE=off',
+                '-e',
+                'BAANDER_LOG_LEVEL=info',
                 ...FixtureSecrets::dockerFlags(),
                 '-e',
                 'REDIS_PASSWORD=6706af0164f758b3cf2c9fe7d5446dbb',

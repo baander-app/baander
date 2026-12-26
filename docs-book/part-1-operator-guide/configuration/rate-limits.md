@@ -9,7 +9,7 @@ Limits are set in `config/packages/auth.yaml`. They feed the Symfony policies in
 atomic Redis compare-and-set. Each limiter has its own namespace, so the admin
 **Rate Limits** tab and `app:rate-limiter:clear` reset its generation without
 changing other limiters. Only a super admin may clear limiters from the tab or the
-admin API, and every clear is logged with who made it. The catalog reports
+admin API, and every clear is logged at `notice` with who made it. The catalog reports
 `storageNamespace`, not a cache pool.
 Changing a limiter's effective configuration starts fresh subject budgets; it does
 not carry a shared budget across different configurations during a rolling change.

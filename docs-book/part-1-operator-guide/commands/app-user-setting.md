@@ -60,7 +60,7 @@ The stored column shows `(none)` when no choice is stored. A stored value that i
 
 With `--json`, `get` without a key prints the array `GET /api/admin/users/{publicId}/settings` returns as `data`, and `get` with a key prints that setting's entry of it. `set` and `reset` print the setting as `PUT` and `DELETE` on `/api/admin/users/{publicId}/settings/{key}` return it. Each entry has `key`, `label`, `type`, `options`, `userEditable`, `storedValue`, `storedValueValid`, `value`, `resetValue` and `source`.
 
-Every `set` and `reset` writes an info log entry with the actor, the target user's ID, the key, and the old and new stored values; a change made here is logged with the actor `cli`. Console access carries full authority, so the command asks for no role. In the admin API, an administrator can read a user's settings, and only a super administrator can change them.
+At the [log level](../operations/health-and-metrics.md#log-level) `info`, every `set` and `reset` writes a log entry with the actor, the target user's ID, the key, and the old and new stored values; a change made here is logged with the actor `cli`. Console access carries full authority, so the command asks for no role. In the admin API, an administrator can read a user's settings, and only a super administrator can change them.
 
 Currently `language` is the only user setting. Its values are `en` (English), `da` (Dansk) and `th` (ไทย). See [Email language](../configuration/server-settings.md#email-language) for how Baander picks the language of each email.
 

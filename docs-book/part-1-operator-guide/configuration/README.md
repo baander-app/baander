@@ -51,7 +51,7 @@ read that container's environment. Make targets the development preview instead.
 
 The worker pair runs with `APP_ENV=prod` and receives a fixed subset of the web
 environment: the derived connection and media path values, `APP_URL`,
-`DEFAULT_URI` and `BAANDER_DEPLOYMENT_PROFILE`, the three secrets,
+`DEFAULT_URI`, `BAANDER_DEPLOYMENT_PROFILE` and `BAANDER_LOG_LEVEL`, the three secrets,
 `REDIS_PASSWORD`, `MAILER_DSN`, `MAIL_FROM_ADDRESS`, `VIDEO_ENCODER`, the VAPID
 pair, `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `TMDB_BEARER_TOKEN` and
 `TVDB_API_KEY`.

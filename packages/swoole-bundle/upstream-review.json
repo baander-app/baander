@@ -6307,10 +6307,10 @@
             "recommended_disposition": "review-before-adopt",
             "rationale": "Relevant native hook/context behavior; compare existing FiberViber/Swoole fiber_context auto setup before port.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "4895820078c00495af0200b1ebe039a4b40392b5012286507533690595b8bd84",
+            "current_local_sha256": "8d771b46b7421e1c84a812e85d878fa69b255032b4042ff3eb4af58a1a34d619",
             "current_source_presence": "present",
             "final_disposition": "retained-local-behavior",
-            "final_reason": "Native Swoole upstream enableFiberContext implementation only throws and directs startup INI configuration; copying its runtime call is not an isolation fix. Local fiber_context auto setting and explicit swoole.enable_fiber_mock=Off INI remain; unsupported runtime fiber activation is intentionally deferred. Preserve local adapter/server subtype and max_concurrency handling.",
+            "final_reason": "Native Swoole upstream enableFiberContext implementation only throws and directs startup INI configuration; copying its runtime call is not an isolation fix. Local fiber_context auto setting and explicit swoole.enable_fiber_mock=Off INI remain; unsupported runtime fiber activation is intentionally deferred. Preserve local adapter/server subtype and max_concurrency handling. Before applying the settings it creates the directory of log_file, which Swoole does not.",
             "source_review_status": "recorded",
             "runtime_qualification": {
                 "status": "source-applicability-verified",

@@ -46,6 +46,7 @@ final class EnvironmentVariable
 
     public const string BAANDER_LOG_AGENT_CONFIG = 'BAANDER_LOG_AGENT_CONFIG';
     public const string BAANDER_LOG_DIR = 'BAANDER_LOG_DIR';
+    public const string BAANDER_LOG_LEVEL = 'BAANDER_LOG_LEVEL';
     public const string BAANDER_LOG_NODES = 'BAANDER_LOG_NODES';
     public const string BAANDER_SHARED_KERNEL_CACHE = 'BAANDER_SHARED_KERNEL_CACHE';
 

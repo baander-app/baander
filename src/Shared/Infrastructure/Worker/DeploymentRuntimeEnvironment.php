@@ -26,6 +26,7 @@ final readonly class DeploymentRuntimeEnvironment implements JsonSerializable
 {
     private const array ALLOWED_KEYS = [
         EnvironmentVariable::BAANDER_DEPLOYMENT_PROFILE,
+        EnvironmentVariable::BAANDER_LOG_LEVEL,
         EnvironmentVariable::APP_ENV, EnvironmentVariable::APP_DEBUG, EnvironmentVariable::APP_SECRET, EnvironmentVariable::DATABASE_URL, EnvironmentVariable::DATABASE_CONTROL_URL, EnvironmentVariable::REDIS_URL,
         EnvironmentVariable::REDIS_PASSWORD, EnvironmentVariable::MESSENGER_TRANSPORT_DSN, EnvironmentVariable::MAILER_DSN,
         EnvironmentVariable::CONVERT_STORAGE_PATH, EnvironmentVariable::MEDIA_STORAGE_PATH,

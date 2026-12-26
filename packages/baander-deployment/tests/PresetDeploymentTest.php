@@ -673,6 +673,10 @@ final class PresetDeploymentTest extends TestCase
             [['environment' => $data['environment'] + ['OAUTH_ACCESS_TOKEN_SECRET_PATH' => '/run/baander/access-token.secret']], 'Deployment derives environment variable OAUTH_ACCESS_TOKEN_SECRET_PATH.'],
             [['environment' => $data['environment'] + ['OAUTH_ACCESS_TOKEN_SIGNING' => 'RS256']], 'OAUTH_ACCESS_TOKEN_SIGNING must be hmac, the default, or rsa.'],
             ...array_map(
+                static fn(string $level): array => [['environment' => $data['environment'] + ['BAANDER_LOG_LEVEL' => $level]], 'BAANDER_LOG_LEVEL must be error, the default, or one of debug, info, notice, warning, critical, alert, emergency.'],
+                ['', 'INFO', 'verbose'],
+            ),
+            ...array_map(
                 static fn(string $deadline): array => [['environment' => $data['environment'] + ['WEB_DRAIN_SECONDS' => $deadline]], 'WEB_DRAIN_SECONDS must be a whole number of seconds, at least 8.'],
                 ['7', '0', '-1', '8.5', 'abc'],
             ),
@@ -920,6 +924,22 @@ final class PresetDeploymentTest extends TestCase
         foreach ([$web, $worker] as $environment) {
             self::assertSame(['true', 'http://collector.baander.app:4318'], [$environment['OTEL_ENABLED'], $environment['OTEL_EXPORTER_OTLP_ENDPOINT']]);
         }
+    }
+
+    public function testTheLogLevelReachesWebAndWorkersOnlyWhenTheOperatorSetsIt(): void
+    {
+        $layout = ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']);
+        $data = self::configuration();
+        $levels = function () use (&$data, $layout): array {
+            $configuration = Configuration::fromArray($data);
+            $web = Renderer::render($configuration, $this->images(), $layout, $this->profile(), 'max_connections = 21', 'owner')['services']['web']['environment'];
+
+            return [$web['BAANDER_LOG_LEVEL'] ?? null, Renderer::workerEnvironment($configuration, $this->profile())['BAANDER_LOG_LEVEL'] ?? null];
+        };
+
+        self::assertSame([null, null], $levels(), 'The application defaults to error.');
+        $data['environment']['BAANDER_LOG_LEVEL'] = 'warning';
+        self::assertSame(['warning', 'warning'], $levels());
     }
 
     public function testTheTokenSigningModeAndItsKeyReachWebAndNoWorker(): void

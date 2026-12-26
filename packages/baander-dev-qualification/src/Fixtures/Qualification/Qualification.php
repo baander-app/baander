@@ -7,6 +7,7 @@ namespace Baander\DevQualification\Fixtures\Qualification;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Configuration\Sources\JsonDocument;
 use Baander\Configuration\ToolingConfiguration;
+use Baander\Core\EnvironmentVariable;
 use Baander\Deployment\Profiles\ContainerMeasurement;
 use Baander\Deployment\Preset;
 use Baander\Deployment\Presets\Configuration;
@@ -226,6 +227,8 @@ final class Qualification
         $layout = ApplicationLayout::fromArray($deploymentState['layout']);
         $images = new Images($this->docker, $this->directory . '/images', $layout)->build($deploymentState['images']['application']['id'], $deploymentState['images']['operator']['id'], $deploymentState['sourceRevision'], $this->directory . '/dataset-manifest.json');
         $effective = $deployment->toArray();
+        // The forwarding check reads web's access log lines, which are info records.
+        $effective['environment'][EnvironmentVariable::BAANDER_LOG_LEVEL] ??= 'info';
         foreach (['application' => 'app', 'worker' => 'worker', 'operator' => 'operator'] as $role => $image) {
             $effective['images'][$role] = $images[$image];
         }
@@ -327,6 +330,7 @@ final class Qualification
             }
         }
         $effective = $this->configuration['deployment'];
+        $effective['environment'][EnvironmentVariable::BAANDER_LOG_LEVEL] ??= 'info';
         foreach (['application' => 'app', 'worker' => 'worker', 'operator' => 'operator'] as $role => $image) {
             $effective['images'][$role] = $seed['images'][$image];
         }

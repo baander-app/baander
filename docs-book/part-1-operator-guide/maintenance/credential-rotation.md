@@ -151,7 +151,7 @@ describes what a signed URL grants.
 in PostgreSQL. Baander has no
 procedure that rotates it, and it re-encrypts nothing under a new key. After a change
 of the key, no stored TOTP secret opens: an account with TOTP on cannot sign in with
-its password, and the log records
+its password. At the [log level](../operations/health-and-metrics.md#log-level) `warning` the log records
 `TOTP login refused: the stored TOTP secret cannot be decrypted with AUTH_TOTP_ENCRYPTION_KEY.`
 Restore the earlier key to recover. If it is lost, run
 [app:user:reset-totp](../commands/app-user-reset-totp.md) for each affected account;

@@ -188,8 +188,8 @@ Two [server settings](../configuration/server-settings.md#server-settings) switc
 
 | Setting | Default | While it is off |
 |---------|---------|-----------------|
-| `notifications.push_enabled` | `true` | No browser push is sent. The notification is still created and delivered in the app and by any other channel, and each skipped push is logged. |
-| `notifications.admin_alerts` | `true` | A component that turns unhealthy no longer alerts administrators; the degradation is still logged. Other admin alerts, such as new user registrations, are always created. |
+| `notifications.push_enabled` | `true` | No browser push is sent. The notification is still created and delivered in the app and by any other channel, and each skipped push is logged at `info`. |
+| `notifications.admin_alerts` | `true` | A component that turns unhealthy no longer alerts administrators, and the degradation is logged only at the [log level](../operations/health-and-metrics.md#log-level) `warning` or lower, which production does not use by default. Other admin alerts, such as new user registrations, are always created. |
 
 ### Health alerts
 

@@ -208,7 +208,7 @@ The reason says more about a download that waits, paused, failed or was cancelle
 | `account_departed` | The account was disabled | Nothing |
 | `admin` | An administrator discarded it | Nothing |
 
-The media worker logs the cause of a failure as `A download failed to encode.` with the download's ID, the reason and the error, and `A download estimate failed to measure.` for an estimate. An error that no check foresaw reads `A download ended on an unexpected error.`, and three crashes in a row read `A download failed because its media child died in several runs in a row.` A retry continues from the finished parts while they are still there; the purge removes them within 15 minutes.
+At the log level `warning`, which [`BAANDER_LOG_LEVEL`](../operations/health-and-metrics.md#log-level) sets, the media worker logs the cause of a failure as `A download failed to encode.` with the download's ID, the reason and the error, and `A download estimate failed to measure.` for an estimate. An error that no check foresaw reads `A download ended on an unexpected error.`, and three crashes in a row read `A download failed because its media child died in several runs in a row.` A retry continues from the finished parts while they are still there; the purge removes them within 15 minutes.
 
 ## On the device
 

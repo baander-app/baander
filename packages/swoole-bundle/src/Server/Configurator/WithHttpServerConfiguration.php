@@ -20,7 +20,9 @@ final readonly class WithHttpServerConfiguration implements Configurator
 
     public function configure(Server $server): void
     {
-        $server->set($this->configuration->getSwooleSettings());
+        $settings = $this->configuration->getSwooleSettings();
+        self::createDirectoryOf($settings['log_file']);
+        $server->set($settings);
 
         $defaultSocket = $this->configuration->getServerSocket();
         if ($defaultSocket->port() === 0) {
@@ -34,5 +36,14 @@ final readonly class WithHttpServerConfiguration implements Configurator
         }
 
         Coroutine::set(['max_concurrency' => $maxConcurrency]);
+    }
+
+    /** set() opens the log file and creates no directory; when that fails, Swoole says so and logs to stdout. */
+    private static function createDirectoryOf(string $logFile): void
+    {
+        $directory = dirname($logFile);
+        if (!is_dir($directory)) {
+            @mkdir($directory, 0o755, true);
+        }
     }
 }

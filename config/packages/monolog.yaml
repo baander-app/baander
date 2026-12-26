@@ -74,20 +74,23 @@ when@test:
                 channels: [ '!event' ]
 
 when@prod:
+    parameters:
+        # Info records, most of them one per handled message, were over 99.9 % of a production
+        # instance's log. BAANDER_LOG_LEVEL lowers the level, for an investigation or a drill.
+        baander.log_level: error
+
     monolog:
         handlers:
-            # Production logs at info: debug records multiply the volume of both copies, the
-            # per-boot file and the container's output, which Docker's local driver bounds.
             file:
                 type: stream
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/%kernel.environment%.log"
-                level: info
+                level: '%env(default:baander.log_level:BAANDER_LOG_LEVEL)%'
                 channels: [ '!event' ]
                 formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
             error:
                 type: stream
                 path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/error.log"
-                level: warning
+                level: error
                 channels: [ '!event' ]
                 formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
             # The console and the stream below both write to stderr. A record the console takes,
@@ -100,11 +103,6 @@ when@prod:
             stdout:
                 type: stream
                 path: php://stderr
-                level: info
+                level: '%env(default:baander.log_level:BAANDER_LOG_LEVEL)%'
                 channels: [ '!event' ]
-                formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter
-            deprecation:
-                type: stream
-                channels: [ deprecation ]
-                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/deprecation.log"
                 formatter: App\Shared\Infrastructure\Logging\EscapingJsonFormatter

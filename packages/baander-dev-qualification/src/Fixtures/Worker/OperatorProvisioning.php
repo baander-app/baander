@@ -513,6 +513,7 @@ final readonly class OperatorProvisioning
             'BAANDER_DEPLOYMENT_PROFILE' => $deployment->json(),
             'APP_ENV' => 'prod',
             'APP_DEBUG' => '0',
+            'BAANDER_LOG_LEVEL' => 'info',
             ...FixtureSecrets::ENVIRONMENT,
             ...($this->load() ? Pooler::urls('baander', '013fea06e80783d46de8a1782c1e6d0a', 'worker_operator_test') : ['DATABASE_URL' => $direct, 'DATABASE_CONTROL_URL' => $direct]),
             'REDIS_URL' => 'redis://default:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379',

@@ -12,7 +12,7 @@ Baander exposes three HTTP endpoints for health probing. None of these require a
 | `GET /ready` | Dependency readiness (PostgreSQL, Redis); not ready while the web server drains | `200` with `"status": "ready"` | `503` with `"status": "not_ready"` |
 | `GET /live` | Process liveness (Swoole worker alive) | `200` with `"status": "alive"` and `"draining": false` | N/A (always 200 if responding; `"draining": true` while the web server drains) |
 
-Each entry of a probe's `checks` list holds only `component` and `status`, and `/ready` and `/live` add a top-level `draining` flag. Latency, figures such as Redis's key count or a worker's memory, the deployment profile fingerprints and a failed check's error stay out of these answers; the web server logs a failed check's error with the component's name. Administrators read the full report with [`app:health:check`](../commands/app-health-check.md) or its admin API counterpart `GET /api/debug/health`, which the **Run Health Check** action on the admin dashboard calls. Configuration validation and health alerts keep the detail too.
+Each entry of a probe's `checks` list holds only `component` and `status`, and `/ready` and `/live` add a top-level `draining` flag. Latency, figures such as Redis's key count or a worker's memory, the deployment profile fingerprints and a failed check's error stay out of these answers; at the [log level](#log-level) `warning` the web server logs a failed check's error with the component's name. Administrators read the full report with [`app:health:check`](../commands/app-health-check.md) or its admin API counterpart `GET /api/debug/health`, which the **Run Health Check** action on the admin dashboard calls. Configuration validation and health alerts keep the detail too.
 
 `/health` lists the background worker, its deployment profile and memory, but none of them decides the response code: a worker outage, a worker started with a different deployment profile from web, or a web server worker near its memory limit does not turn `/health` into `503`, and `/ready` checks none of them. The web server [alerts administrators](../administration/notifications.md#health-alerts) about all three instead.
 
@@ -27,7 +27,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 
 `/ready` answers `200` when PostgreSQL and Redis answer, the same components that decide the exit code of [`app:health:check`](../commands/app-health-check.md), so the probe passes only while web serves and both dependencies are up. It fails before web listens, and it fails when web stops answering although PostgreSQL and Redis are up; after the start period, three failed probes in a row mark the container unhealthy. `127.0.0.1` reaches web whether it listens on all IPv4 addresses or, on a dual-stack edge network, on `::`. `--noproxy '*'` keeps a proxy set in the container's environment out of the request, and `--max-time 4` ends a probe before Docker's 5-second timeout.
 
-A failed probe within the start period does not count. Docker Engine 25 and later probe every 5 seconds within it, their default start interval, so the container turns healthy within about 5 seconds of web's first `200`; an older engine probes every 30 seconds throughout. Each probe adds a line to web's access log.
+A failed probe within the start period does not count. Docker Engine 25 and later probe every 5 seconds within it, their default start interval, so the container turns healthy within about 5 seconds of web's first `200`; an older engine probes every 30 seconds throughout. At the [log level](#log-level) `info` each probe adds a line to web's access log.
 
 Because the check starts no PHP process, a fault that only a newly booting process meets, such as a refused production secret or a compiled container from another image, does not turn a running web container unhealthy; web itself refuses to start with either fault. Run `app:health:check` by hand to see each component's latency and error.
 
@@ -71,7 +71,7 @@ Each worker slot, such as `consumer-0` or `scheduled-consumer`, has a heartbeat 
 own, and the worst one decides the check. In the health details, `consumer` names that
 consumer, `phase` and `heartbeatAgeSeconds` are its own, `reason` says how long an
 unhealthy one has been silent, and `consumers` lists them all. The web server's warning
-about the outage carries the same reason. `lastDeliveryQueueAgeSeconds` and
+about the outage, which production logs [at `warning`](#log-level), carries the same reason. `lastDeliveryQueueAgeSeconds` and
 `lastDeliveryAt` describe the last message any consumer dequeued, not the oldest message
 still waiting. A consumer that has not reported since the worker started is missing from
 the list; the controller's `readiness` action, below, checks that each one runs.
@@ -111,8 +111,8 @@ unanswered for about 11 seconds, then answered again while the outage went on.
 
 The timers behind live updates, watch parties and playback commands query PostgreSQL
 at least once a second. During an outage each logs its first failure with the
-exception, then one error a minute, and a notice when it works again; the `failures`
-field counts the failed runs.
+exception, then one error a minute, and, at the [log level](#log-level) `notice`, a record
+when it works again; the `failures` field counts the failed runs.
 
 A frozen PostgreSQL, such as a paused container, needs a bound of its own, because
 the host's kernel still accepts connections and acknowledges data. Beside PgBouncer
@@ -150,7 +150,7 @@ proof checks. A confirmed exhausted budget still applies. See
 
 The Redis health check alerts once for the outage. The alert is delivered at once
 because it is a row in PostgreSQL; the background worker check reads not available
-meanwhile. The server logs the store failure, not every `503` it answers.
+meanwhile. At the [log level](#log-level) `warning` the server logs the store failure, not every `503` it answers.
 
 
 ## Server Stats
@@ -225,7 +225,7 @@ Grafana dashboard setup is out of scope for this guide.
 ## Rate Limiter Monitor
 
 Inspect and manage configured rate limiters. Listing them requires `ROLE_ADMIN`;
-clearing them requires `ROLE_SUPER_ADMIN`, and every clear is logged with who made it.
+clearing them requires `ROLE_SUPER_ADMIN`, and every clear is logged at `notice` with who made it.
 
 ### List all rate limiters
 
@@ -345,11 +345,26 @@ The separate worker deployment has its own control and consumer containers. Use
 its exact manifest and the inspection steps in
 [Background Work](../workers/background-work.md#observe-background-work) to locate their logs;
 web logs alone cannot explain an outbox relay failure. Docker logs carry the
-application's warnings and errors, and Messenger's info messages; the complete
-application log is `<environment>.log` in the log directory that `BAANDER_LOG_DIR`
-names, a directory per rendered boot under `/var/log/baander/web` in the web
-container, with warnings also in `error.log`. For Swoole failures, check the same
-directory: `config/packages/swoole.yaml` selects `swoole_<environment>.log` there.
+application's errors. The same records are in `<environment>.log` in the log
+directory that `BAANDER_LOG_DIR` names, a directory per rendered boot under
+`/var/log/baander/web` in the web container; `error.log` beside it holds errors alone
+at every log level. For Swoole failures, check the same directory:
+`config/packages/swoole.yaml` selects `swoole_<environment>.log` there, which also
+holds Swoole's warnings, such as a worker process that crashed.
+
+### Log level
+
+Production logs errors and anything more severe. To see more while you look into a
+problem, set `BAANDER_LOG_LEVEL` in the configuration's `environment` and start the
+deployment again, which gives the level to the web server and the workers:
+
+| Level | Adds |
+|-------|------|
+| `warning` | Problems Bånder handled, such as a component that became unhealthy, a reached rate limit, a reused refresh token whose sign-in Bånder ended, a passkey that may be cloned, or a file whose tags it cannot read |
+| `notice` | Who cleared a rate limiter, ended a party, removed a member from one or deleted a party room as an administrator |
+| `info` | Who changed a member's setting, one line per web request, and several per background message. These were over 99.9 % of the log of a running instance |
+
+A console command shows its own warnings on the terminal at every level.
 
 Before sharing logs or diagnostic output, redact tokens, credentials, private
 paths and personal data. Preserve timestamps, job IDs and the relevant error chain.

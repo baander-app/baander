@@ -300,7 +300,7 @@ trusted daemon operators can inspect the resulting container environment.
 Additional runtime keys are `CONVERT_STORAGE_PATH`, `MEDIA_STORAGE_PATH`,
 `REDIS_PASSWORD`, `MAILER_DSN`, `MAIL_FROM_ADDRESS`, `VIDEO_ENCODER`,
 `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `STREAM_URL_HMAC_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY`, `APP_URL`,
-`DEFAULT_URI`, `OTEL_ENABLED` and `OTEL_EXPORTER_OTLP_ENDPOINT`. Without
+`DEFAULT_URI`, `BAANDER_LOG_LEVEL`, `OTEL_ENABLED` and `OTEL_EXPORTER_OTLP_ENDPOINT`. Without
 `MAIL_FROM_ADDRESS`, email a worker sends comes from `noreply@localhost`; the
 sender name is always Bånder. `VIDEO_ENCODER` reaches the media worker and
 overrides the value in the image's `.env`; see

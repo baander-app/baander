@@ -125,7 +125,7 @@ At those rates, a two-hour film at 24 frames a second takes about an hour in 4K 
 
 The result is kept in the worker's encoder qualification directory. A later start with the same FFmpeg build, device and checks reads it instead of encoding again. Until the first result is there, converted downloads are refused with `server_cannot_encode`.
 
-The worker log shows what a worker offers:
+At the log level `info`, which [`BAANDER_LOG_LEVEL`](../operations/health-and-metrics.md#log-level) sets, the worker log shows what a worker offers:
 
 | Message | Meaning |
 |---------|---------|

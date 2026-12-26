@@ -38,6 +38,7 @@ services:
         environment:
             BAANDER_LOG_DIR: /var/log/baander/web/${BAANDER_LOG_BOOT_ID:?Set a fresh boot ID for retained web logs}
             BAANDER_LOG_NODES: ${BAANDER_LOG_NODES:?Configure deployment log nodes}
+            BAANDER_LOG_LEVEL:
         # The web server drains within WEB_DRAIN_SECONDS (default 30); Docker must wait a
         # little longer before it sends SIGKILL.
         stop_grace_period: 35s

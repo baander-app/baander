@@ -116,7 +116,7 @@ The admin API offers the same operations. Users are addressed by public ID:
 | `PUT` | `/api/admin/users/{publicId}/settings/{key}` | `ROLE_SUPER_ADMIN` | Set the user's choice; the body is `{"value": <value>}` |
 | `DELETE` | `/api/admin/users/{publicId}/settings/{key}` | `ROLE_SUPER_ADMIN` | Remove the user's choice |
 
-Super administrators can set every user setting, including any that users cannot change themselves. Each change made through the admin API or the CLI writes an info log entry with the acting administrator's ID (`cli` for the command), the user's ID, the key, and the old and new stored values.
+Super administrators can set every user setting, including any that users cannot change themselves. Each change made through the admin API or the CLI writes a log entry at `info`, which production leaves out unless [`BAANDER_LOG_LEVEL`](../operations/health-and-metrics.md#log-level) says otherwise, with the acting administrator's ID (`cli` for the command), the user's ID, the key, and the old and new stored values.
 
 ## Disabling and Enabling Users
 

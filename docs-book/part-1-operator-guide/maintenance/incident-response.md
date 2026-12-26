@@ -73,6 +73,10 @@ application logs can be inspected with:
 dc logs --since 24h web
 ```
 
+Production logs errors only. For the time after an incident, set `BAANDER_LOG_LEVEL` to
+`warning`, which adds refused sign-ins over a limit and reused tokens; see
+[Log level](../operations/health-and-metrics.md#log-level).
+
 Confirm fresh authentication, refusal of the accounts/grants you disabled or
 invalidated, protected API access for an authorized account, component health and
 worker progress. Verify webhook signatures at receivers and check for missing or

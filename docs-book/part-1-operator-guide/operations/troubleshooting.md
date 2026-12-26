@@ -57,9 +57,10 @@ dc logs -f web gateway
 dc logs --since=1h --tail=100 redis
 ```
 
-Docker logs carry the gateway's access log and the application's warnings and
-errors. The complete application log is `<environment>.log` in the web container's
-log directory, which `BAANDER_LOG_DIR` names: a directory per rendered boot under
+Docker logs carry the gateway's access log and the application's errors. Set
+[`BAANDER_LOG_LEVEL`](health-and-metrics.md#log-level) to log warnings or every request
+and background message as well. The application log is also `<environment>.log` in the
+web container's log directory, which `BAANDER_LOG_DIR` names: a directory per rendered boot under
 `/var/log/baander/web`, on the deployment's logs volume. Swoole's configured log is
 in the same directory. The deployment's PostgreSQL configuration enables no logging
 collector, so PostgreSQL's server log is its container output, `dc logs postgres`.

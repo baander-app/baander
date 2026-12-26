@@ -34,7 +34,7 @@ On a terminal the command asks before it removes the user. Without a terminal an
 
 The removal ends the member's participation, withdraws their invitation and stops their transcodes. It also bars them: they cannot join or ask to join the party again, and no host can invite them back. A host's invitation answers `409 Conflict` with the reason `party_invitee_removed_by_administrator`. Removing the host passes the host role on, as when a host leaves.
 
-The web server tells the party within about a second. The removed user's connections get the `removed_by_administrator` notice and leave the party's room, and the remaining members get a leave event with the same reason. Neither names the administrator. The server log records the removal with the actor `cli`.
+The web server tells the party within about a second. The removed user's connections get the `removed_by_administrator` notice and leave the party's room, and the remaining members get a leave event with the same reason. Neither names the administrator. The server log records the removal with the actor `cli` at the [log level](../operations/health-and-metrics.md#log-level) `notice`.
 
 Naming a user who takes no part in the party, such as one who left, withdraws their invitation and bars nobody, so they may still ask to join. The command then exits with code 0 as well.
 

@@ -157,6 +157,8 @@ final class Command
             'APP_DEBUG=0',
             '-e',
             'XDEBUG_MODE=off',
+            '-e',
+            'BAANDER_LOG_LEVEL=info',
             ...FixtureSecrets::dockerFlags(),
             '-e',
             'CONVERT_STORAGE_PATH=' . $workspace . '/storage/conversions',

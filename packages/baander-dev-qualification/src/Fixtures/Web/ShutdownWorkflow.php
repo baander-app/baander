@@ -53,6 +53,8 @@ final class ShutdownWorkflow
             'XDEBUG_MODE=off',
             '-e',
             'OTEL_ENABLED=false',
+            '-e',
+            'BAANDER_LOG_LEVEL=info',
             ...FixtureSecrets::dockerFlags(),
             '-e',
             'APP_URL=https://baander.app',

@@ -31,7 +31,7 @@ make exec cmd="php bin/console app:party:room:delete aB3dE5fG7hJ9kL1mN3pQr --for
 
 On a terminal the command asks before it deletes the room. Without a terminal and without `--force` it changes nothing and exits with code 2. `--json` does not stand in for `--force`.
 
-The deletion is the one the room's owner makes: the room goes with the list of people it remembers and with its ended parties, so their recaps go too. A party running in the room plays on without it, and the [daily purge](app-party-purge.md) deletes that party 30 days after it ends. The room's link then answers `404 Not Found`. The owner is not told; the server log records the deletion with the actor `cli`.
+The deletion is the one the room's owner makes: the room goes with the list of people it remembers and with its ended parties, so their recaps go too. A party running in the room plays on without it, and the [daily purge](app-party-purge.md) deletes that party 30 days after it ends. The room's link then answers `404 Not Found`. The owner is not told; the server log records the deletion with the actor `cli` at the [log level](../operations/health-and-metrics.md#log-level) `notice`.
 
 ## Exit codes
 

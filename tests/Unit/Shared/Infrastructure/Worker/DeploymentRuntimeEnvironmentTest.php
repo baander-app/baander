@@ -116,6 +116,11 @@ final class DeploymentRuntimeEnvironmentTest extends TestCase
         });
     }
 
+    public function testPassesTheLogLevel(): void
+    {
+        self::assertSame(['BAANDER_LOG_LEVEL' => 'warning'], new DeploymentRuntimeEnvironment(['BAANDER_LOG_LEVEL' => 'warning'])->variables);
+    }
+
     public function testPassesTheVideoEncoderTheMediaWorkerQualifies(): void
     {
         $environment = new DeploymentRuntimeEnvironment(['VIDEO_ENCODER' => 'h264_vaapi']);

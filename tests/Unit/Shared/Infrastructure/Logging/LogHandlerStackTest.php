@@ -36,12 +36,12 @@ final class LogHandlerStackTest extends TestCase
     }
 
     #[DataProvider('environments')]
-    public function testACommandsWarningReachesStderrOnceWithItsPlaceholdersFilledAndBothFiles(string $environment): void
+    public function testACommandsErrorReachesStderrOnceWithItsPlaceholdersFilledAndBothFiles(string $environment): void
     {
         [$logger, $console] = $this->stack($environment);
         $written = $this->attach($console, OutputInterface::VERBOSITY_NORMAL);
 
-        $logger->warning('Cannot read {path}', ['path' => '/music/a.flac']);
+        $logger->error('Cannot read {path}', ['path' => '/music/a.flac']);
         $logger->info('Read {path}', ['path' => '/music/b.flac']);
 
         self::assertSame(1, substr_count($written(), 'Cannot read /music/a.flac'));
@@ -99,6 +99,9 @@ final class LogHandlerStackTest extends TestCase
         $container->setParameter('kernel.environment', $environment);
         $container->setParameter('kernel.logs_dir', $this->directory);
         $container->setParameter('kernel.debug', false);
+        foreach ($file['when@' . $environment]['parameters'] ?? [] as $name => $value) {
+            $container->setParameter($name, $value);
+        }
         foreach ([EscapingLineFormatter::class, ConsoleLineFormatter::class, EscapingJsonFormatter::class, ConsoleJsonFormatter::class] as $formatter) {
             $container->register($formatter);
         }
@@ -110,7 +113,7 @@ final class LogHandlerStackTest extends TestCase
         $bundle->build($container);
         $container->setAlias('test.logger', 'monolog.logger')->setPublic(true);
         $container->setAlias('test.console', 'monolog.handler.console')->setPublic(true);
-        $container->compile();
+        $container->compile(true);
 
         $logger = $container->get('test.logger');
         $console = $container->get('test.console');

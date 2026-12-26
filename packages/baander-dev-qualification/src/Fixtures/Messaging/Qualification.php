@@ -159,6 +159,7 @@ final class Qualification
                     'APP_ENV=prod',
                     'APP_DEBUG=0',
                     'XDEBUG_MODE=off',
+                    'BAANDER_LOG_LEVEL=info',
                     ...FixtureSecrets::assignments(),
                     // Building server control, as every handler that closes sockets does, creates
                     // the QoL state directory under the conversions root; .env.example's /storage

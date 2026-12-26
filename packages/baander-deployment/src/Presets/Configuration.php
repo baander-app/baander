@@ -37,6 +37,8 @@ final readonly class Configuration
     public const array PASSWORDS = ['DB_PASSWORD', EnvironmentVariable::REDIS_PASSWORD];
     /** The shortest drain deadline the web server starts with. */
     public const int MINIMUM_WEB_DRAIN_SECONDS = 8;
+
+    private const array LOG_LEVELS = ['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'];
     /** @param list<string> $frontProxies Addresses and CIDR ranges of the reverse proxies in front of the gateway.
      * @param array<string,ImageSelection> $images
      * @param array<string,string> $environment
@@ -136,6 +138,9 @@ final readonly class Configuration
         // The web server refuses any other value, and a start stops the running deployment first.
         if (!in_array($environment[EnvironmentVariable::OAUTH_ACCESS_TOKEN_SIGNING] ?? 'hmac', ['hmac', 'rsa'], true)) {
             throw new \InvalidArgumentException('OAUTH_ACCESS_TOKEN_SIGNING must be hmac, the default, or rsa.');
+        }
+        if (!in_array($environment[EnvironmentVariable::BAANDER_LOG_LEVEL] ?? 'error', self::LOG_LEVELS, true)) {
+            throw new \InvalidArgumentException('BAANDER_LOG_LEVEL must be error, the default, or one of ' . implode(', ', array_diff(self::LOG_LEVELS, ['error'])) . '.');
         }
         if (array_key_exists(EnvironmentVariable::WEB_DRAIN_SECONDS, $environment)
             && filter_var($environment[EnvironmentVariable::WEB_DRAIN_SECONDS], FILTER_VALIDATE_INT, ['options' => ['min_range' => self::MINIMUM_WEB_DRAIN_SECONDS]]) === false) {

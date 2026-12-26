@@ -847,17 +847,18 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         self::assertSame($runtime, new DeploymentRuntimeEnvironment($runtime)->variables);
     }
 
-    public function testWorkerCredentialsCarryTheConfiguredTvdbKey(): void
+    public function testWorkerCredentialsCarryTheConfiguredTvdbKeyAndLogLevel(): void
     {
         AtomicFile::writeJson(
             $this->store->directory('persistent') . '/env.json',
-            $this->environment() + ['TVDB_API_KEY' => 'fixture-tvdb-key'],
+            $this->environment() + ['TVDB_API_KEY' => 'fixture-tvdb-key', 'BAANDER_LOG_LEVEL' => 'info'],
         );
 
         new WorkerDeployment($this->store, $this->preparationRunner())->prepare($this->instance, $this->release);
         $runtime = AtomicFile::readJson($this->instance['workers']['directory'] . '/credentials.json')['runtimeEnvironment'];
 
         self::assertSame('fixture-tvdb-key', $runtime['TVDB_API_KEY'] ?? null);
+        self::assertSame('info', $runtime['BAANDER_LOG_LEVEL'] ?? null);
         ksort($runtime);
         self::assertSame($runtime, new DeploymentRuntimeEnvironment($runtime)->variables);
     }

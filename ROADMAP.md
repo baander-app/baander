@@ -259,7 +259,9 @@ Server:
 - A replay that races its own first add answers 404 if the media becomes invisible
   inside that window.
 - The acting super admin of an administrator end or removal is recorded only in the
-  log.
+  log, at `notice`, which production does not log by default. The same holds for a
+  cleared rate limiter and, at `info`, for a member's setting that an administrator
+  changed. A record in the database would keep these.
 - A member with no following device renews no lease and shows as away after 60 s. The web
   app and the Qt client claim a device as soon as they join or start a party.
 - Notifications of repeated invitations are not limited: a host who withdraws an

@@ -31,7 +31,7 @@ make exec cmd="php bin/console app:party:end aB3dE5fG7hJ9kL1mN3pQr --force"
 
 On a terminal the command asks before it ends the party. Without a terminal and without `--force` it changes nothing and exits with code 2. `--json` does not stand in for `--force`.
 
-The party ends as when its host ends it: every member's participation ends, their transcodes stop, and each member may read the party's recap afterwards. The party also records that an administrator ended it. The web server tells the members within about a second: each connected member gets the `party_ended_by_administrator` notice instead of the `party_ended` a host's end sends, and the party's room closes. The party's link preview and [app:party:show](app-party-show.md) show that an administrator ended it. Neither the notice nor the preview names the administrator. The server log records the end with the actor `cli`.
+The party ends as when its host ends it: every member's participation ends, their transcodes stop, and each member may read the party's recap afterwards. The party also records that an administrator ended it. The web server tells the members within about a second: each connected member gets the `party_ended_by_administrator` notice instead of the `party_ended` a host's end sends, and the party's room closes. The party's link preview and [app:party:show](app-party-show.md) show that an administrator ended it. Neither the notice nor the preview names the administrator. The server log records the end with the actor `cli` at the [log level](../operations/health-and-metrics.md#log-level) `notice`.
 
 Ending a party that has already ended changes nothing and exits with code 0. An ended party cannot be started again.
 

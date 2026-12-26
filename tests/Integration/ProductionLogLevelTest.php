@@ -7,6 +7,8 @@ namespace App\Tests\Integration;
 use App\Kernel;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
+use PHPUnit\Framework\Attributes\BackupGlobals;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -14,8 +16,21 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class ProductionLogLevelTest extends TestCase
 {
-    public function testTheCompiledProductionConfigurationLogsBothCopiesAtInfo(): void
+    /** @return iterable<string, array{?string, Level}> */
+    public static function levels(): iterable
     {
+        yield 'no variable' => [null, Level::Error];
+        yield 'an empty variable' => ['', Level::Error];
+        yield 'a lowered level' => ['info', Level::Info];
+    }
+
+    #[DataProvider('levels')]
+    #[BackupGlobals(true)]
+    public function testTheCompiledProductionConfigurationLogsErrorsUnlessTheEnvironmentLowersTheLevel(?string $variable, Level $level): void
+    {
+        $before = getenv('BAANDER_LOG_LEVEL');
+        unset($_ENV['BAANDER_LOG_LEVEL'], $_SERVER['BAANDER_LOG_LEVEL']);
+        putenv('BAANDER_LOG_LEVEL' . ($variable === null ? '' : '=' . $variable));
         $directory = sys_get_temp_dir() . '/baander-log-level-' . (random_bytes(8) |> bin2hex(...));
         $kernel = new ProductionLogLevelKernel($directory);
         try {
@@ -28,11 +43,12 @@ final class ProductionLogLevelTest extends TestCase
             }
 
             self::assertSame([
-                $directory . '/log/prod.log' => Level::Info,
-                $directory . '/log/error.log' => Level::Warning,
-                'php://stderr' => Level::Info,
+                $directory . '/log/prod.log' => $level,
+                $directory . '/log/error.log' => Level::Error,
+                'php://stderr' => $level,
             ], $levels);
         } finally {
+            putenv('BAANDER_LOG_LEVEL' . ($before === false ? '' : '=' . $before));
             $kernel->shutdown();
             new Filesystem()->remove($directory);
         }

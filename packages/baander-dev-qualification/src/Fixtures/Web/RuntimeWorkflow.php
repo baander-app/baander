@@ -318,6 +318,7 @@ final class RuntimeWorkflow
             'APP_DEBUG=0',
             'XDEBUG_MODE=off',
             'OTEL_ENABLED=false',
+            'BAANDER_LOG_LEVEL=info',
             ...FixtureSecrets::assignments(),
             'APP_URL=https://baander.app',
             'DEFAULT_URI=https://baander.app',

@@ -93,6 +93,7 @@ class WorkerDeployment
             }
             $allowed = [
                 EnvironmentVariable::APP_SECRET,
+                EnvironmentVariable::BAANDER_LOG_LEVEL,
                 EnvironmentVariable::DATABASE_URL,
                 EnvironmentVariable::DATABASE_CONTROL_URL,
                 EnvironmentVariable::REDIS_URL,
