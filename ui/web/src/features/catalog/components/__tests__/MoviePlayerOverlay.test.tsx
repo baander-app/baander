@@ -621,6 +621,35 @@ describe('waiting screen', () => {
     expect(request).toHaveBeenLastCalledWith({ action: 'pause' })
   })
 
+  it.each([
+    { player: 'playing', observed: 'paused', desired: 'playing', offers: 'Pause' },
+    { player: 'paused', observed: 'playing', desired: 'playing', offers: 'Play' },
+    { player: 'loaded', observed: 'paused', desired: 'playing', offers: 'Pause' },
+    { player: 'preparing', observed: 'playing', desired: 'paused', offers: 'Play' },
+    { player: 'error', observed: 'paused', desired: 'playing', offers: 'Play' },
+  ])('offers $offers for a $player player of this tab that the session observes as $observed', ({ player, observed, desired, offers }) => {
+    playback.state = player
+    session.snapshot.observedState = observed
+    session.snapshot.desiredState = desired
+    renderOverlay()
+
+    fireEvent.click(screen.getByRole('button', { name: offers }))
+
+    expect(request).toHaveBeenLastCalledWith({ action: offers.toLowerCase() })
+  })
+
+  it.each([
+    { of: 'another destination', active: 'remote', video: 'video' },
+    { of: 'another video', active: 'local', video: 'earlier' },
+  ])('follows the session while the player of this tab stands for $of', ({ active, video }) => {
+    playback.state = 'paused'
+    playback.videoId = video
+    session.snapshot.activeIncarnationId = active
+    renderOverlay()
+
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+  })
+
   it('keeps the time at the position of a change while the element empties for the new source', () => {
     playback.currentTime = 24
     playback.waiting = {

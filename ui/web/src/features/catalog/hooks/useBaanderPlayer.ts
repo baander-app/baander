@@ -2135,7 +2135,8 @@ export function useBaanderPlayer({
       if (!active()) return
       updateDuration()
       restorePendingLoad()
-      if (!completed()) changeState('loaded')
+      // An attachment that is ready plays before its metadata arrives.
+      if (!completed()) changeState(video.paused ? 'loaded' : 'playing')
     })
     for (const event of [
       'durationchange',
@@ -2411,17 +2412,23 @@ export function useBaanderPlayer({
         await new Promise<void>((resolve) => window.setTimeout(resolve, 20))
       }
     }
+    const settled = () =>
+      attachmentReady &&
+      attachmentRestored &&
+      !pendingLoad &&
+      !seekChain &&
+      sourceSeekPosition === null &&
+      (!video.seeking || settledWhileSeeking)
+    const standsAt = (position: number) =>
+      settled() &&
+      video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+      Math.abs(cursor() - position) <= 0.05
     const ready = async (signal: AbortSignal) => {
       await waitFor(() => {
         restorePendingLoad()
         return (
-          attachmentReady &&
-          attachmentRestored &&
-          !pendingLoad &&
-          !seekChain &&
-          sourceSeekPosition === null &&
-          (!waitingForRecoveryBuffer || !playbackStarted || desiredStatus() !== 'running') &&
-          (!video.seeking || settledWhileSeeking)
+          settled() &&
+          (!waitingForRecoveryBuffer || !playbackStarted || desiredStatus() !== 'running')
         )
       }, signal)
     }
@@ -2561,7 +2568,9 @@ export function useBaanderPlayer({
       observe,
       prepare: async (position, playing, signal) => {
         signal.throwIfAborted()
-        joinWaiting('start', position > 0 ? position : null)
+        // The start of a player prepared before finds its first frame on screen: nothing to wait for.
+        if (callbacks.current.waiting?.read() || !standsAt(position))
+          joinWaiting('start', position > 0 ? position : null)
         preparingPlayback++
         try {
           preparedStart = { position, paused: !playing }

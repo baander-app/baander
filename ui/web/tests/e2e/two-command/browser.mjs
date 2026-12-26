@@ -751,8 +751,9 @@ async function resumeReleasedPlayback(owner, position, label, started, { beforeR
   }, `resuming after ${label} to decode from the recovered position`)
   // The session hands playback to this browser once the runner acknowledges the start; a
   // native pause before that acknowledgement would leave the transfer unconfirmed.
-  await until(async () => await page.getByRole('button', { name: 'Pause', exact: true }).count() > 0,
-    `the playback session to confirm the local playback resumed after ${label}`)
+  await until(async () => apiResponses.some(answer => answer.at >= resumeStarted && answer.status === 200
+    && answer.path === '/api/session/ack' && answer.outcome === 'started'),
+  `the playback session to confirm the local playback resumed after ${label}`)
   let restarted = {}
   if (departed) {
     // The reloaded page signs nothing before Play, and an answer to a request the departed page
@@ -2715,7 +2716,7 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     // reaches the session only with the next presence observation, so the pause before
     // the reload goes through the overlay, whose command is acknowledged with its position.
     const pauseButton = page.getByRole('button', { name: 'Pause', exact: true })
-    await until(async () => await pauseButton.count() > 0, 'the playback session to observe the resumed playback', 20000)
+    await until(async () => await pauseButton.count() > 0, 'the overlay to offer Pause for the resumed playback', 20000)
     await pauseOverlayAndRecord(owner, 'pause-before-remount')
     const pausedPosition = await seekablePausedPosition('before reload')
     samePlayback(owner)
@@ -2764,7 +2765,7 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     // report, or its next page registering for the same tab. The pause that precedes it goes
     // through the overlay and is acknowledged, so the session has a recorded cursor to fall back to.
     // The page plays the stream when it goes away, and that stream ends with it as well.
-    await until(async () => await pauseButton.count() > 0, 'the playback session to observe the playback resumed after the reload', 20000)
+    await until(async () => await pauseButton.count() > 0, 'the overlay to offer Pause for the playback resumed after the reload', 20000)
     await pauseOverlayAndRecord(owner, 'pause-before-pending-start')
     await seekablePausedPosition('before the pending start')
     samePlayback(owner)

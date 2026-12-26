@@ -51,6 +51,15 @@ the session with the target as its position and stops the media element at once.
 new generation then attaches paused instead of playing first. A play in that
 window goes to the session in the same way, and the generation attaches playing.
 
+### Which state the Play button shows
+
+The film overlay's Play button follows the player of its own tab. The playback session
+learns only from an acknowledgement or the next presence report whether that player
+plays. When the browser pauses the element on its own, that report can be ten seconds
+away. While the player prepares, waits or has yet to begin, the button shows the state
+the session wants, so a press does what its label says. For a video on another
+destination the button shows the state the session last observed.
+
 ### Progress, pause and resume after temporary failures
 
 If a progress report fails because of a temporary network, timeout or server error,

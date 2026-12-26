@@ -1535,6 +1535,21 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(negotiateMediaDelivery).toHaveBeenCalledTimes(2)
   })
 
+  it('stays playing when the metadata of a source arrives after it began to play', async () => {
+    const { rendered, video, execution } = await mount()
+    act(() => {
+      video.dispatchEvent(new Event('loadedmetadata'))
+    })
+    expect(rendered.result.current.state).toBe('loaded')
+
+    await act(async () => {
+      await execution.execute('play', undefined, signal())
+      video.dispatchEvent(new Event('loadedmetadata'))
+    })
+
+    expect(rendered.result.current.state).toBe('playing')
+  })
+
   it('begins at zero with one seek when it is prepared to play at the source end', async () => {
     // The tab's transcode session still stands where the finished movie left it.
     server = {
@@ -4762,6 +4777,29 @@ describe('useBaanderPlayer sessions and source end', () => {
       })
       expect(starts).toBe(2)
       expect(presentation().waiting).toBeNull()
+    })
+
+    it('begins no second wait when the start of a prepared player finds its picture on screen', async () => {
+      presentation().beginWaiting('start', null, 1000)
+      const { execution, video } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        await execution.prepare(0, true, signal())
+      })
+      await canplay(video)
+      expect(presentation().waiting).toBeNull()
+
+      const { seen, unsubscribe } = recordWaiting()
+      await act(async () => {
+        await execution.prepare(0, true, signal())
+        await execution.execute('play', undefined, signal())
+      })
+      expect(seen).toEqual([])
+
+      await act(async () => {
+        await execution.prepare(30, true, signal())
+      })
+      unsubscribe()
+      expect(seen[0]).toMatchObject({ cause: 'start', target: 30 })
     })
 
     it('shows a stall only outside another wait, once it lasts half a second short of the recovery runway', async () => {

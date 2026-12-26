@@ -444,8 +444,14 @@ export function MoviePlayerOverlay({
         : (destination?.observedVolume ?? 1)
     )
   )
-  // The player reports paused while it waits, so the toggle follows the state the viewer asked for.
-  const playing = selected && (shownWait ? snapshot?.desiredState : snapshot?.observedState) === 'playing'
+  // The session learns only from an answer or a report that this tab's player plays or stands, so
+  // the toggle asks the player itself. A player that waits or has yet to begin says neither, and
+  // the toggle follows the state the viewer asked for.
+  const ownState = playsHere && localVideoId === videoId ? presentationState : null
+  const playbackState = shownWait || ownState === 'preparing' || ownState === 'loaded'
+    ? snapshot?.desiredState
+    : ownState === 'playing' || ownState === 'paused' ? ownState : snapshot?.observedState
+  const playing = selected && playbackState === 'playing'
   const disabled = !connected || !selected
   const submit = (intent: PlaybackIntent) =>
     requestPlayback(intent).catch(useVideoPresentation.getState().reportError)
