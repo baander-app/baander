@@ -253,6 +253,8 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
             $this->downloads(fn (): array => $this->launched('download') ? [] : [new DownloadWorkItem($download)], 1),
             2,
             function () use (&$times): void {
+                // The quiet period runs from the step that finds the video waiting, before its process shows itself.
+                $times['before'] ??= microtime(true);
                 foreach (['video', 'download'] as $kind) {
                     if ($this->launched($kind)) {
                         $times[$kind] ??= microtime(true);
@@ -263,7 +265,7 @@ final class MediaWorkerRunnerDownloadTest extends TestCase
         );
 
         self::assertSame(['video', 'download'], array_column($this->launches(), 0));
-        self::assertGreaterThanOrEqual(0.6, $times['download'] - $times['video'], 'The download waits out the quiet period.');
+        self::assertGreaterThanOrEqual(0.6, $times['download'] - $times['before'], 'The download waits out the quiet period.');
     }
 
     public function testASlotThatFreesWhileLiveWorkWaitsGoesToTheLiveWork(): void

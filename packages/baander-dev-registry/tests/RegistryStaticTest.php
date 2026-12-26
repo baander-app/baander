@@ -164,8 +164,18 @@ PHP;
             $process->close(false);
         }
         self::assertSame(143, $code, $process->stderr);
-        $stat = @file_get_contents('/proc/' . trim(Pins::read($pidFile)) . '/stat');
-        self::assertTrue($stat === false || preg_match('/\) Z /', $stat) === 1, 'The download descendant must have exited.');
+        $stat = '/proc/' . trim(Pins::read($pidFile)) . '/stat';
+        $hasExited = static function () use ($stat): bool {
+            $status = @file_get_contents($stat);
+
+            return $status === false || str_contains($status, ') Z ');
+        };
+        // The command can end before the signal has ended its descendant.
+        $until = Runtime::now() + 5;
+        while (!$hasExited() && Runtime::now() < $until) {
+            usleep(5000);
+        }
+        self::assertTrue($hasExited(), 'The download descendant must have exited.');
     }
 
     public function testDownloadFailurePreservesItsCommandStatus(): void
