@@ -12,6 +12,7 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -36,8 +37,8 @@ final class SchedulerOccurrenceDispatchStoreTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($this->params);
-        $this->second = DriverManager::getConnection($this->params);
+        $this->first = RecordedConnection::open($this->params);
+        $this->second = RecordedConnection::open($this->params);
         $this->schema = 'scheduler_dispatch_test_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {

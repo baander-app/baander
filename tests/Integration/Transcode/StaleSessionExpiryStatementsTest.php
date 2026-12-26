@@ -14,6 +14,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\StaleTranscodeSessionExpiry;
@@ -30,7 +31,6 @@ use App\Transcode\Infrastructure\Transcode\TranscodeJobService;
 use App\Transcode\Infrastructure\Transcode\TranscodeSessionService;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -72,7 +72,7 @@ final class StaleSessionExpiryStatementsTest extends TestCase
         $configuration->setMiddlewares([...$initial->getConfiguration()->getMiddlewares(), new Middleware($logger)]);
         $parameters = $initial->getParams();
         $initial->close();
-        $this->connection = DriverManager::getConnection($parameters, $configuration);
+        $this->connection = RecordedConnection::open($parameters, $configuration);
         $this->manager = ArtistImportIdentityRace::entityManager($this->connection);
         $this->connection->beginTransaction();
     }

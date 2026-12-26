@@ -30,7 +30,7 @@ class Runtime
     public const string RUN_DIRECTORY = '/tmp/baander-run';
     public const string SWOOLE_LOADER = '/usr/local/etc/php/conf.d/docker-php-ext-swoole.ini';
     /** The reports scripts/backend-test-runner.php writes for a lane, named after the lane. */
-    private const array LANE_REPORTS = ['.junit.xml', '.cov', '.result.json'];
+    private const array LANE_REPORTS = ['.junit.xml', '.cov', '.locks.json', '.result.json'];
     /** Each live process of a container: PID, state, the kernel function it waits in, and its command line. */
     private const string PROCESS_LISTING = <<<'SH'
         for process in /proc/[0-9]*; do

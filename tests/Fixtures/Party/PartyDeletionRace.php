@@ -45,6 +45,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
+use App\Tests\Support\LockOrder\RecordingConnection;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Transcode\Infrastructure\Doctrine\TranscodeAccountDeletionLock;
 use Doctrine\DBAL\Connection;
@@ -175,7 +176,7 @@ final class PartyDeletionRace
             [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection())],
         );
 
-        new DeleteUserHandler(
+        $handler = new DeleteUserHandler(
             new UserLookup($users),
             $users,
             $transaction,
@@ -183,7 +184,8 @@ final class PartyDeletionRace
             self::noLiveConnections(),
             new NullLogger(),
             [$departure],
-        )(new DeleteUserCommand($email));
+        );
+        RecordingConnection::withoutRecording(static fn () => $handler(new DeleteUserCommand($email)));
     }
 
     public static function invite(EntityManager $manager, Uuid $host, Uuid $party, PublicId $user): void

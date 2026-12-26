@@ -7,7 +7,7 @@ namespace App\Tests\Integration;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
 use App\Tests\Support\FinalSchemaBootstrap;
-use Doctrine\DBAL\DriverManager;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
 
@@ -20,8 +20,8 @@ final class MediaWorkerAuthorityTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $first = DriverManager::getConnection($params);
-        $second = DriverManager::getConnection($params);
+        $first = RecordedConnection::open($params);
+        $second = RecordedConnection::open($params);
         $schema = 'media_authority_test_' . bin2hex(random_bytes(8));
         $first->executeStatement('CREATE SCHEMA ' . $schema);
         try {

@@ -7,6 +7,9 @@ namespace App\Tests\Integration;
 use App\Activity\Application\DTO\WatchedMarkEpisodeMerge;
 use App\Activity\Application\DTO\WatchedMarkVideoMove;
 use App\Activity\Application\Port\WatchedMarkMovePortInterface;
+use App\Activity\Domain\Model\WatchedMark;
+use App\Activity\Infrastructure\Doctrine\Repository\WatchedMarkRepository;
+use App\Activity\Infrastructure\Doctrine\WatchedMarkMove;
 use App\Catalog\Application\Service\VideoMatch\EpisodePlacer;
 use App\Catalog\Domain\Model\TvEpisode;
 use App\Catalog\Domain\Model\TvSeason;
@@ -42,6 +45,7 @@ final class VideoMatchApplyStructureTest extends TestCase
     private LibraryEntity $library;
     private TvSeries $series;
     private WatchedMarkMovePortInterface&MockObject $marks;
+    private TransactionPortInterface $transaction;
     private VideoPlacementService $service;
     private string $schema;
 
@@ -66,7 +70,7 @@ final class VideoMatchApplyStructureTest extends TestCase
         $this->catalog->saveSeries($this->series);
         $this->catalog->flush();
         $this->marks = $this->createMock(WatchedMarkMovePortInterface::class);
-        $transaction = new class($this->manager) implements TransactionPortInterface {
+        $this->transaction = new class($this->manager) implements TransactionPortInterface {
             public function __construct(private EntityManager $manager) {}
 
             public function run(callable $operation): mixed
@@ -79,7 +83,7 @@ final class VideoMatchApplyStructureTest extends TestCase
                 });
             }
         };
-        $this->service = new VideoPlacementService($this->catalog, new EpisodePlacer(), $this->marks, $transaction, $this->createStub(MovieRepositoryInterface::class));
+        $this->service = $this->placements($this->marks);
     }
 
     protected function tearDown(): void
@@ -133,6 +137,31 @@ final class VideoMatchApplyStructureTest extends TestCase
             self::assertSame('name_disagreement', $this->stored($placement)->getReviewReason());
             self::assertEquals($placement->getEpisodeIds(), $this->stored($placement)->getEpisodeIds());
         }
+    }
+
+    public function testAnAssignmentMovesTheMarkOfItsFileInItsOwnTransaction(): void
+    {
+        $this->marks->expects(self::never())->method('move');
+        FixtureTables::copy($this->connection, ['users', 'resume_positions', 'series_viewing_progress', 'watched_marks', 'watched_mark_moves']);
+        $first = $this->episode(1, 1, 'First');
+        $second = $this->episode(1, 2, 'Second');
+        $file = $this->placement('Show/Show.S01E01.mkv', ['seasonNumber' => 1, 'episodeNumbers' => [1]], [$first->getId()]);
+        $member = Uuid::v7();
+        $this->connection->insert('users', [
+            'id' => $member->toString(),
+            'public_id' => new PublicId()->toString(),
+            'name' => 'Member',
+            'created_at' => '2026-11-28T00:00:00+00:00',
+            'updated_at' => '2026-11-28T00:00:00+00:00',
+        ]);
+        $marks = new WatchedMarkRepository($this->connection, $this->manager);
+        $marks->save(WatchedMark::episode($member, $first->getId()));
+        $service = $this->placements(new WatchedMarkMove($this->connection, $marks));
+
+        self::assertTrue($service->replaceAssignment(Uuid::v7(), $this->series->getId(), $file->getId(), [$second->getId()]));
+
+        self::assertSame([], $marks->findByEpisodeIds([$first->getId()]));
+        self::assertCount(1, $marks->findByEpisodeIds([$second->getId()]));
     }
 
     public function testMatchPlacesProvisionalAbsoluteAndDateFilesAndRetainsUnlistedAndHandAssignedFiles(): void
@@ -275,6 +304,11 @@ final class VideoMatchApplyStructureTest extends TestCase
         self::assertNull($stored->getSeasonId());
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM tv_seasons'));
         self::assertEquals([$episode->getId()], $this->stored($placement)->getEpisodeIds());
+    }
+
+    private function placements(WatchedMarkMovePortInterface $marks): VideoPlacementService
+    {
+        return new VideoPlacementService($this->catalog, new EpisodePlacer(), $marks, $this->transaction, $this->createStub(MovieRepositoryInterface::class));
     }
 
     private function episode(

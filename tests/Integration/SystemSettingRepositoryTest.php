@@ -7,9 +7,9 @@ namespace App\Tests\Integration;
 use App\Shared\Infrastructure\Doctrine\Entity\SystemSettingEntity;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Repository\SystemSettingRepository;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
@@ -196,7 +196,7 @@ final class SystemSettingRepositoryTest extends TestCase
         self::assertIsString($url);
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware()]);
-        $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $configuration);
+        $connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $configuration);
         $this->independent[] = $connection;
 
         return $connection;

@@ -7,8 +7,8 @@ namespace App\Tests\Integration;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerWorkerAuthority;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,8 +35,8 @@ final class SchedulerWorkerAuthorityTest extends TestCase
         }
         $this->databaseUrl = $url;
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($this->params);
-        $this->second = DriverManager::getConnection($this->params);
+        $this->first = RecordedConnection::open($this->params);
+        $this->second = RecordedConnection::open($this->params);
         $this->schema = 'scheduler_authority_test_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {
@@ -66,7 +66,7 @@ final class SchedulerWorkerAuthorityTest extends TestCase
 
     public function testAbsentAuthorityDeniesBeforeOpeningTheConnection(): void
     {
-        $connection = DriverManager::getConnection($this->params);
+        $connection = RecordedConnection::open($this->params);
         try {
             (new DoctrineSchedulerWorkerAuthority($connection))->assertActive();
             self::fail('Missing authority must deny scheduler work.');

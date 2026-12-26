@@ -22,6 +22,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -48,7 +49,7 @@ final class SchedulerOccurrenceRelayTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $parameters = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->writer = DriverManager::getConnection($parameters);
+        $this->writer = RecordedConnection::open($parameters);
         $this->observer = DriverManager::getConnection($parameters);
         $this->schema = 'scheduler_relay_test_' . bin2hex(random_bytes(8));
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);

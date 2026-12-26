@@ -11,6 +11,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
@@ -29,7 +30,6 @@ use App\Transcode\Infrastructure\Transcode\TranscodeJobService;
 use App\Transcode\Infrastructure\Transcode\TranscodeSessionService;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -57,7 +57,7 @@ final class CopyStartRace
         CustomTypesRegistrar::register();
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware()]);
-        $connection = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url), $configuration);
+        $connection = RecordedConnection::open(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url), $configuration);
         if ($schema !== null) {
             $connection->executeStatement('SET search_path TO ' . $connection->quoteIdentifier($schema) . ', public');
         }

@@ -39,6 +39,7 @@ use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Transcode\Application\Service\CopyPresentationService;
 use App\Transcode\Application\Service\DiscMenuSessions;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
@@ -578,7 +579,7 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
         $params = new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url);
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware()]);
-        $writer = DriverManager::getConnection($params, $configuration);
+        $writer = RecordedConnection::open($params, $configuration);
         $observer = DriverManager::getConnection($params, $configuration);
         $schema = 'transcode_share_race_' . (random_bytes(6) |> bin2hex(...));
         $process = null;

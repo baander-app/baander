@@ -14,8 +14,8 @@ use App\Shared\Infrastructure\Worker\DockerDeploymentCreate;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -40,8 +40,8 @@ final class DockerDeploymentCreateTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($this->params);
-        $this->second = DriverManager::getConnection($this->params);
+        $this->first = RecordedConnection::open($this->params);
+        $this->second = RecordedConnection::open($this->params);
         $this->schema = 'docker_create_test_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {
@@ -275,7 +275,7 @@ final class DockerDeploymentCreateTest extends TestCase
     {
         $params = $this->params;
         $params['wrapperClass'] = DockerCreateCommitThenThrowConnection::class;
-        $uncertain = DriverManager::getConnection($params);
+        $uncertain = RecordedConnection::open($params);
         self::assertInstanceOf(DockerCreateCommitThenThrowConnection::class, $uncertain);
         $this->extras[] = $uncertain;
         $uncertain->executeStatement('SET search_path TO ' . $this->schema . ', public');

@@ -14,6 +14,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -39,7 +40,7 @@ final class PushSubscriptionRemovalTransactionTest extends TestCase
         $params = new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url);
         $dbal = new Configuration();
         $dbal->setMiddlewares([new BaanderDriverMiddleware()]);
-        $this->writer = DriverManager::getConnection($params, $dbal);
+        $this->writer = RecordedConnection::open($params, $dbal);
         $this->observer = DriverManager::getConnection($params, $dbal);
         $this->schema = 'push_removal_tx_' . (random_bytes(8) |> bin2hex(...));
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);

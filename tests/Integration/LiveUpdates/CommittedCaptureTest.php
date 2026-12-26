@@ -9,6 +9,7 @@ use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Event\OutboxEventDispatcher;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
@@ -35,7 +36,7 @@ final class CommittedCaptureTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->writer = DriverManager::getConnection($params);
+        $this->writer = RecordedConnection::open($params);
         $this->observer = DriverManager::getConnection($params);
         $this->schema = 'live_capture_' . bin2hex(random_bytes(8));
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);

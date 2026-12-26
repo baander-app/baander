@@ -9,8 +9,8 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
@@ -33,8 +33,8 @@ final class WorkerDeploymentLeaseTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($this->params);
-        $this->second = DriverManager::getConnection($this->params);
+        $this->first = RecordedConnection::open($this->params);
+        $this->second = RecordedConnection::open($this->params);
         $this->schema = 'worker_lease_test_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {
@@ -229,7 +229,7 @@ PHP;
     {
         $params = $this->params;
         $params['wrapperClass'] = CommitThenThrowLeaseConnection::class;
-        $connection = DriverManager::getConnection($params);
+        $connection = RecordedConnection::open($params);
         self::assertInstanceOf(CommitThenThrowLeaseConnection::class, $connection);
         $this->extras[] = $connection;
         $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');

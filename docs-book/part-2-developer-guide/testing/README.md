@@ -120,6 +120,71 @@ under `docs/` select none, and `build`, `production-image` and `production-image
 always run. Without `--head`, the comparison includes the working tree and untracked
 files. `ci.yaml` does not use the selection yet: each of its runs still runs every check.
 
+## Lock Orders
+
+A backend run records in which order each transaction locks rows of which tables, and
+compares them. Two transactions can wait for each other when one holds a row of table A
+and wants one of table B, the other holds B and wants A, and PostgreSQL's row lock modes
+conflict on both tables. The two do not have to meet in the test run.
+
+The run fails on such a pair when one side is the deletion of an account, whose cascades
+reach the rows of nearly every member feature. The report names the method that opened
+each transaction, the tables, the modes and the statements:
+
+```text
+Two transactions can deadlock:
+  App\Activity\Application\CommandHandler\SetWatchedHandler::__invoke
+    holds watched_marks FOR UPDATE: DELETE FROM watched_marks WHERE user_id = ? AND episode_id IN (?)
+    wants users FOR KEY SHARE: INSERT INTO resume_positions (id, user_id, video_id, …
+  App\Auth\Application\CommandHandler\User\DeleteUserHandler::__invoke
+    holds users FOR UPDATE: DELETE FROM users WHERE id = ?
+    wants watched_marks FOR UPDATE: DELETE FROM users WHERE id = ?
+  Table pairs of these two: [["watched_marks","users"]]
+```
+
+It is in `finalize.log` of the run's artifacts. `run/lock-orders.json` there also counts the
+conflicts between other transactions by table pair, and lists the statements that the reader
+did not understand; their locks are missing from the check. The check runs when the lanes
+are joined, so a backend shard alone does not run it.
+
+When a run reports a new pair, let the writer lock the account before the member's rows, or
+lock the tables in the order of the deletion. If a deadlock costs nothing or the two cannot
+meet, add the table pairs to `tests/Fixtures/LockOrder/accepted.json`:
+
+```json
+{
+    "openers": [
+        "App\\UserPreference\\Infrastructure\\VersionedPreferencesAdapter::saveForUser",
+        "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+    ],
+    "tables": [["user_settings", "users"]],
+    "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
+}
+```
+
+The first opener locks the first table of each pair before the second. An entry covers
+these two methods and these pairs only. A run of the whole suite also fails on a pair of
+the list that no recorded transaction needs any more, and when a lane with a database or
+the deletion of an account was not recorded. A run of selected files checks neither.
+
+- **What a statement locks:** `SELECT … FOR` locks the tables it names. A write also locks
+  the parents of the foreign keys it sets, a second update of a table all its parents, and
+  a `DELETE` everything its cascades and `SET NULL` actions reach. The schema supplies these from the migrated database, except
+  for triggers: add a new trigger function to `tests/Support/LockOrder/TriggerLocks.php`
+  with the rows it locks, or the run fails. Rows that the transaction inserted itself do
+  not count, because no other transaction can hold them.
+- **What keeps two transactions apart:** a row of a third table that both lock before, in
+  modes that conflict, when cascades from that table reach both tables of the pair.
+- **Which transactions count:** those that a method in `src/` opens. A test that builds its
+  own connection for application code opens it with `RecordedConnection::open()` instead of
+  `DriverManager::getConnection()`; the test kernel's connection is recorded already.
+- **What the check does not see:** advisory locks, locks on whole tables, waits for a
+  unique key, the order of rows within one table, and statements outside a transaction.
+- **Tables, not rows:** the check takes rows of one table for the same row. It can
+  therefore report two transactions that never meet, and it can miss a deadlock: an earlier
+  lock on another account's row counts like one on the right account. A writer that locks
+  its own account and then writes another member's rows passes.
+
 ## Backend & Conventions
 
 | Guide | Coverage |

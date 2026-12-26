@@ -37,11 +37,11 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Tests\Unit\Party\Application\PartySettings;
 use DateTimeImmutable;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -68,7 +68,7 @@ final class PartyCreationRace
         CustomTypesRegistrar::register();
         $dbal = new Configuration();
         $dbal->setMiddlewares([new BaanderDriverMiddleware()]);
-        $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $dbal);
+        $connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $dbal);
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         if ($applicationName !== null) {
             $connection->executeQuery("SELECT set_config('application_name', :name, false)", ['name' => $applicationName])->free();

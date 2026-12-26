@@ -824,15 +824,14 @@ stays open for its hardware checks. Open:
 
 ## Tests and CI
 
-- **Lock orders.** No check finds two transactions that lock the same rows in opposite
-  orders; a review or a race test written for the pair has to. A recorder in the backend
-  suite could note, for each transaction, the tables whose rows it locks or writes, add
-  what foreign keys and cascades lock from the database catalog, and fail on two tables
-  taken both ways unless an inventory gives the reason. It must find the
-  order of `WatchedMarkMove` against an account deletion when the move's lock on the
-  members is taken out. The 164 places that open a transaction have not been read for their order as a whole. On
-  2026-12-26 `pg_stat_database` of a development instance counted no deadlock in 10.5
-  million commits, and nothing shows an administrator that counter.
+- **Lock orders.** A complete backend run fails on a new conflict with an account deletion
+  and only counts the others ([Lock
+  Orders](docs-book/part-2-developer-guide/testing/README.md#lock-orders)): 3,808 table
+  pairs of other transactions on 2026-12-26, most often `resume_positions` with
+  `watched_marks` (56), `images` with `playlist_song` (51) and `catalog_intro_runs` with
+  `video_placements` (51). Most are two cascades whose order is not fixed; none has been read
+  for whether the two can meet. The check does not see advisory locks, the order of rows
+  within one table, or whose row a lock is on.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are
@@ -848,6 +847,15 @@ stays open for its hardware checks. Open:
   dependency files. Every GitHub check job builds the movie player again, about 28 s
   each. Outside the lanes a backend run spends about 25 s in discovery, 55 s in finalize
   (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
+- **Slow backend runs** (owner, 2026-12-26: an hour is too much). Three complete runs at once
+  shared 16 threads that evening; the runner should let only one complete run at a time onto
+  a host. In a run of 31 minutes with six database lanes, these lanes held 8,490 s of tests.
+  About 880 s were the first tests of 32 files that build a production container of their
+  own, up to 107 s each. Most of the rest is 5,600 tests at 0.5 to 1.5 s; what each spends
+  has not been profiled. With `opcache.file_cache`, starting PHPUnit for one unit file took
+  0.18 s of CPU time instead of 0.42 s. Single tests that took minutes:
+  `WorkerOwnedTreeTest` on a directory with very many entries (389 s) and
+  `DiscMenuExecutorTest` on one-byte cells (248 s).
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
   check jobs use the `ghcr.io/baander-app/mirror-*` copies.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on

@@ -24,9 +24,9 @@ use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Configuration;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Psr\Log\AbstractLogger;
 use Closure;
@@ -70,7 +70,7 @@ final class MemberViewingReadTest extends TestCase
         };
         $configuration->setMiddlewares([...$initial->getConfiguration()->getMiddlewares(), new Middleware($logger)]);
         $initial->close();
-        $this->connection = DriverManager::getConnection($parameters, $configuration);
+        $this->connection = RecordedConnection::open($parameters, $configuration);
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         foreach (['libraries', 'movies', 'movie_video', 'tv_series', 'tv_seasons', 'tv_episodes', 'videos', 'video_placements', 'video_placement_episode', 'watched_marks', 'resume_positions', 'series_viewing_progress'] as $table) {

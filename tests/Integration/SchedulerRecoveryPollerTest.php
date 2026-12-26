@@ -15,6 +15,7 @@ use App\Scheduler\Infrastructure\Doctrine\Entity\ScheduledJobEntity;
 use App\Scheduler\Infrastructure\Doctrine\Repository\ScheduledJobRepository;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
@@ -51,7 +52,7 @@ final class SchedulerRecoveryPollerTest extends TestCase
         }
         $this->parameters = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->parameters['serverVersion'] = '18';
-        $this->writer = DriverManager::getConnection($this->parameters);
+        $this->writer = RecordedConnection::open($this->parameters);
         $this->observer = DriverManager::getConnection($this->parameters);
         $this->schema = 'scheduler_recovery_test_' . bin2hex(random_bytes(8));
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
@@ -324,7 +325,7 @@ final class SchedulerRecoveryPollerTest extends TestCase
 
     private function connection(): Connection
     {
-        $connection = DriverManager::getConnection($this->parameters);
+        $connection = RecordedConnection::open($this->parameters);
         $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         $this->extraConnections[] = $connection;
         return $connection;

@@ -23,9 +23,9 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\GenreImportRace;
 use App\Tests\Fixtures\Catalog\IndexedMovie;
 use App\Tests\Support\FixtureTables;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -202,7 +202,7 @@ final class DirectorCreditPersistenceTest extends TestCase
         };
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware(), new Middleware($logger)]);
-        $connection = DriverManager::getConnection($this->writer->getParams(), $configuration);
+        $connection = RecordedConnection::open($this->writer->getParams(), $configuration);
         $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         try {
             $manager = ArtistImportIdentityRace::entityManager($connection);

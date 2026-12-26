@@ -12,6 +12,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -35,7 +36,7 @@ final class ManualTriggerTest extends TestCase
         parent::setUp();
         $this->client->setServerParameter('HTTP_HOST', 'baander.app');
         $this->client->setServerParameter('SERVER_NAME', 'baander.app');
-        $this->scheduler = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
+        $this->scheduler = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
         $this->schema = 'scheduler_trigger_test_' . bin2hex(random_bytes(8));
         $this->scheduler->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->scheduler->executeStatement('SET search_path TO ' . $this->schema . ', public');

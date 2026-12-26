@@ -14,8 +14,8 @@ use App\Shared\Application\LiveUpdates\LiveFamily;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveRevisionStore;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveSnapshotReader;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
@@ -37,8 +37,8 @@ final class LiveAudienceTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->reader = DriverManager::getConnection($params);
-        $this->writer = DriverManager::getConnection($params);
+        $this->reader = RecordedConnection::open($params);
+        $this->writer = RecordedConnection::open($params);
         $this->schema = 'live_audience_' . bin2hex(random_bytes(8));
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->reader, $this->writer] as $connection) {

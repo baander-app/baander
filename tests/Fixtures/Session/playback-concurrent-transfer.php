@@ -37,6 +37,7 @@ use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Shared\Infrastructure\Pagination\CursorCodec;
 use App\Shared\Infrastructure\Pagination\CursorPaginator;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\Decorator\EntityManagerDecorator;
 use Doctrine\ORM\EntityManager;
@@ -60,7 +61,8 @@ final class PlaybackPersistenceFixture
         if (!is_string($url) || $url === '') {
             throw new \LogicException('Requires disposable PostgreSQL.');
         }
-        $connection = DedicatedConnectionFactory::fromUrl($url);
+        $dedicated = DedicatedConnectionFactory::fromUrl($url);
+        $connection = RecordedConnection::open($dedicated->getParams(), $dedicated->getConfiguration());
         $connection->executeStatement('SET search_path TO ' . $connection->quoteIdentifier($schema) . ', public');
         $connection->executeStatement("SET lock_timeout = '10s'");
         if ($application !== null) {

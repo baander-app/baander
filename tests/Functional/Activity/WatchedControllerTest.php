@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Activity;
 
-use App\Tests\Fixtures\Activity\PresentMembers;
 use App\Activity\Application\CommandHandler\RecordVideoProgressHandler;
 use App\Activity\Application\CommandHandler\SetWatchedHandler;
+use App\Activity\Application\Port\ViewingMemberLockInterface;
 use App\Activity\Application\Port\ViewingStatePortInterface;
 use App\Activity\Application\Settings\ActivitySettingDefinitions;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
@@ -241,8 +241,9 @@ final class WatchedControllerTest extends TestCase
         $positions = $container->get(ResumePositionRepositoryInterface::class);
         $marks = $container->get(WatchedMarkRepositoryInterface::class);
         $transaction = $container->get(TransactionPortInterface::class);
+        $members = $container->get(ViewingMemberLockInterface::class);
         $container->set(RecordVideoProgressHandler::class, new RecordVideoProgressHandler(
-            new PresentMembers(),
+            $members,
             $titles,
             $container->get(WatchMembershipPortInterface::class),
             $positions,
@@ -253,7 +254,7 @@ final class WatchedControllerTest extends TestCase
             $container->get(SeriesViewingProgressPortInterface::class),
             $container->get(PlaybackViewingAuthorityInterface::class),
         ));
-        $container->set(SetWatchedHandler::class, new SetWatchedHandler(new PresentMembers(), $titles, $positions, $marks, $transaction, $clock));
+        $container->set(SetWatchedHandler::class, new SetWatchedHandler($members, $titles, $positions, $marks, $transaction, $clock));
     }
 
     private function assertObservationTimes(User $member, VideoEntity $video, DateTimeImmutable $reportedAt, DateTimeImmutable $lastPlayedAt): void

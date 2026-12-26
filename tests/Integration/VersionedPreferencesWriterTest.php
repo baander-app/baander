@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\UserPreference\Application\Settings\VersionedPreference;
 use App\UserPreference\Infrastructure\Doctrine\UserSettingRepository;
 use Doctrine\DBAL\Connection;
@@ -28,7 +29,7 @@ final class VersionedPreferencesWriterTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable migrated PostgreSQL.');
         }
         $parameters = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->connection = DriverManager::getConnection($parameters);
+        $this->connection = RecordedConnection::open($parameters);
         $this->observer = DriverManager::getConnection($parameters);
         $this->schema = 'preference_version_test_' . bin2hex(random_bytes(8));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);

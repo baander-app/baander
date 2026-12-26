@@ -11,8 +11,8 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -33,9 +33,9 @@ final class WorkerDeploymentRetirementTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->connection = DriverManager::getConnection($params);
+        $this->connection = RecordedConnection::open($params);
         $params['wrapperClass'] = RetirementBarrierConnection::class;
-        $writer = DriverManager::getConnection($params);
+        $writer = RecordedConnection::open($params);
         self::assertInstanceOf(RetirementBarrierConnection::class, $writer);
         $this->writer = $writer;
         $this->schema = 'worker_retirement_test_' . bin2hex(random_bytes(8));

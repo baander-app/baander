@@ -15,8 +15,8 @@ use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Bridge\Redis\Transport\Connection as RedisConnection;
@@ -46,7 +46,7 @@ final class SchedulerWorkerRunnerTest extends TestCase
         if (!$url || !$redis) {
             self::markTestSkipped('Use the disposable PostgreSQL/Redis functional runner.');
         }
-        $this->database = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
+        $this->database = RecordedConnection::open(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
         $this->schema = 'scheduler_loop_' . (random_bytes(8) |> bin2hex(...));
         $this->database->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->database->executeStatement('SET search_path TO ' . $this->schema . ', public');

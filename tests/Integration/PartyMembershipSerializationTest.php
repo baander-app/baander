@@ -52,10 +52,10 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Tests\Unit\Party\Application\PartySettings;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
@@ -97,8 +97,8 @@ final class PartyMembershipSerializationTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $dbal = new Configuration();
         $dbal->setMiddlewares([new BaanderDriverMiddleware()]);
-        $this->first = DriverManager::getConnection($params, $dbal);
-        $this->second = DriverManager::getConnection($params, $dbal);
+        $this->first = RecordedConnection::open($params, $dbal);
+        $this->second = RecordedConnection::open($params, $dbal);
         $this->schema = 'party_membership_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {

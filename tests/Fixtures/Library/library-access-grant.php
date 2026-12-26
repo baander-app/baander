@@ -14,8 +14,8 @@ use App\Library\Infrastructure\Doctrine\Repository\LibraryAccessRepository;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -37,7 +37,7 @@ if ($url === false || $url === '') {
 CustomTypesRegistrar::register();
 $dbal = new Configuration();
 $dbal->setMiddlewares([new BaanderDriverMiddleware()]);
-$connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $dbal);
+$connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $dbal);
 $connection->executeStatement('SET search_path TO ' . $schema . ', public');
 $connection->executeQuery("SELECT set_config('application_name', :name, false)", ['name' => $application])->free();
 // Bounds a wait the test does not release; the test fails on the resulting error.

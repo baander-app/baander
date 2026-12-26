@@ -26,8 +26,8 @@ use App\Shared\Infrastructure\Messaging\AsyncWorkloadCatalog;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManagerInterface;
@@ -56,8 +56,8 @@ final class OutboxNotificationReplayTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($params);
-        $this->second = DriverManager::getConnection($params);
+        $this->first = RecordedConnection::open($params);
+        $this->second = RecordedConnection::open($params);
         $this->schema = 'outbox_replay_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {

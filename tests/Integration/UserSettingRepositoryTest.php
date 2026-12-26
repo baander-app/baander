@@ -9,13 +9,13 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\UserPreference\Application\Settings\VersionedPreference;
 use App\UserPreference\Infrastructure\Doctrine\Entity\UserSettingEntity;
 use App\UserPreference\Infrastructure\Doctrine\UserSettingRepository;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -296,6 +296,6 @@ final class UserSettingRepositoryTest extends TestCase
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware()]);
 
-        return DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $configuration);
+        return RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $configuration);
     }
 }

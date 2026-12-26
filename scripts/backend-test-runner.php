@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+use App\Tests\Support\LockOrder\LaneReport;
+use App\Tests\Support\LockOrder\LockOrderMiddleware;
+use App\Tests\Support\LockOrder\SchemaLocks;
 use App\Tests\Support\RunningTestRecorder;
+use Baander\DevCi\Backend\LockOrders;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\TextUI\Configuration\Builder;
 use PHPUnit\TextUI\Configuration\SourceMapper;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
@@ -27,9 +33,14 @@ final class BackendTestRunner
     public const string UNCOVERED = 'uncovered';
 
     /** The suffixes of a lane's reports; Runtime::LANE_REPORTS copies the same files out of a lane. */
-    private const array LANE_REPORTS = ['.junit.xml', '.cov', '.result.json'];
+    private const array LANE_REPORTS = ['.junit.xml', '.cov', '.locks.json', '.result.json'];
     /** The suffix of the directory that holds each test process's log of started tests; Runtime::collectLane() copies it. */
     private const string STARTED_TESTS = '.started';
+    /** The suffix of the directory in which each test process records the statements of its transactions. */
+    private const string TRANSACTIONS = '.transactions';
+    /** The lock order conflicts of a finalized run, with the statements the reader did not understand. */
+    private const string LOCK_ORDERS = 'lock-orders';
+    private const string ACCEPTED_LOCK_ORDERS = '/tests/Fixtures/LockOrder/accepted.json';
 
     public static function readJson(string $path): array
     {
@@ -110,6 +121,7 @@ final class BackendTestRunner
         $selectionOptions = ['--testsuite', '--exclude-testsuite'];
         $flags = ['--no-progress', '--display-all-issues', '--no-coverage', '--do-not-record-test-run-history', '--resolve-dependencies', '--do-not-resolve-dependencies'];
         $discoveryArguments = [];
+        $selective = false;
         $runId = bin2hex(random_bytes(16));
         for ($i = 0; $i < count($input); $i++) {
             $argument = $input[$i];
@@ -130,6 +142,7 @@ final class BackendTestRunner
                 } elseif (in_array($option, ['--coverage-text', '--coverage-clover'], true)) {
                     $reports[$option] = $value;
                 } else {
+                    $selective = $selective || in_array($option, ['--filter', '--group', '--exclude-group', ...$selectionOptions], true);
                     $discoveryArguments[] = $option . '=' . $value;
                     if (!in_array($option, $selectionOptions, true)) {
                         $arguments[] = $option . '=' . $value;
@@ -143,6 +156,7 @@ final class BackendTestRunner
                     $discoveryArguments[] = $argument;
                 }
             } elseif (!str_starts_with($argument, '-') && file_exists($argument)) {
+                $selective = true;
                 $discoveryArguments[] = $argument;
             } else {
                 throw new RuntimeException('Unsupported runner argument: ' . $argument);
@@ -201,7 +215,7 @@ final class BackendTestRunner
             }
             $coverageFilter = self::coverageFilter($configuration, $filters);
         }
-        self::writeJson($directory . '/discovery.json', ['files' => $files, 'arguments' => $arguments, 'config' => $configuration, 'seed' => $seed, 'coverage' => $reports !== [], 'reports' => $reports, 'coverageFilter' => $coverageFilter, 'runId' => $runId]);
+        self::writeJson($directory . '/discovery.json', ['files' => $files, 'arguments' => $arguments, 'config' => $configuration, 'seed' => $seed, 'coverage' => $reports !== [], 'reports' => $reports, 'coverageFilter' => $coverageFilter, 'runId' => $runId, 'complete' => !$selective && $configuration === realpath('phpunit.xml.dist')]);
     }
 
     /**
@@ -298,6 +312,12 @@ final class BackendTestRunner
             throw new RuntimeException('Cannot create ' . $started);
         }
         array_map(unlink(...), glob($started . '/*.log') ?: []);
+        $transactions = $prefix . self::TRANSACTIONS;
+        if (!is_dir($transactions) && !mkdir($transactions)) {
+            throw new RuntimeException('Cannot create ' . $transactions);
+        }
+        array_map(unlink(...), LaneReport::records($transactions));
+        putenv(LockOrderMiddleware::DIRECTORY . '=' . $transactions);
         self::laneConfiguration($discovery, $manifest['files'], $config, $started, $discovery['coverage'] ? $directory . '/' . self::COVERAGE_CACHE : null);
         foreach (self::LANE_REPORTS as $suffix) {
             if (is_file($prefix . $suffix)) {
@@ -320,12 +340,63 @@ final class BackendTestRunner
                 (new Unserializer())->unserialize($prefix . '.cov');
                 $hashes['coverage'] = self::artifactDigest($prefix . '.cov');
             }
+            try {
+                if (self::reportLocks($transactions, $prefix . '.locks.json')) {
+                    $hashes['locks'] = self::artifactDigest($prefix . '.locks.json');
+                }
+            } catch (Throwable $error) {
+                fwrite(STDERR, 'Lock orders: ' . $error->getMessage() . PHP_EOL);
+                $status = $status ?: 1;
+            }
             self::writeJson($prefix . '.result.json', ['status' => $status, 'identities' => $observed, 'count' => count($observed), 'runId' => $discovery['runId'], 'hashes' => $hashes]);
             if ($status !== 0) {
                 throw new RuntimeException('Lane failed with status ' . $status);
             }
         } finally {
             unlink($config);
+        }
+    }
+
+    /** Writes the lock orders of the transactions a lane recorded; false when it recorded none, as a lane without a database. */
+    private static function reportLocks(string $transactions, string $target): bool
+    {
+        $records = LaneReport::records($transactions);
+        if ($records === []) {
+            return false;
+        }
+        $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse((string) getenv('DATABASE_URL')));
+        self::writeJson($target, (new LaneReport(SchemaLocks::fromDatabase($connection)))->build($records));
+        return true;
+    }
+
+    /**
+     * Fails the run on a transaction that can deadlock with the deletion of an account and that the tracked list does
+     * not accept. A run of every test also fails on an entry of the list that no transaction needs, and when the
+     * recorder missed a lane or the deletion.
+     *
+     * @param list<array{orders: list<mixed>, owned: array<string, list<string>>, unread: array<string, string>}> $reports one per lane that recorded transactions
+     * @param list<string> $silent the lanes with a database that recorded none
+     */
+    private static function checkLockOrders(string $directory, array $reports, array $silent, bool $complete): void
+    {
+        $accepted = self::readJson(dirname(__DIR__) . self::ACCEPTED_LOCK_ORDERS);
+        $conflicts = LockOrders::conflicts($reports);
+        $problems = [...LockOrders::problems($conflicts, $accepted), ...$complete ? LockOrders::unneeded($conflicts, $accepted) : []];
+        if ($complete && $silent !== []) {
+            $problems[] = 'These lanes have a database and recorded no transaction: ' . implode(', ', $silent) . '.';
+        }
+        if ($complete && !LockOrders::recordAccountDeletion($reports)) {
+            $problems[] = 'No transaction was recorded under the name of the account deletion, ' . LockOrders::ACCOUNT_DELETION . ', so its conflicts were not checked.';
+        }
+        if ($reports !== []) {
+            $orders = array_merge(...array_column($reports, 'orders'));
+            $unread = array_merge(...array_column($reports, 'unread'));
+            $others = LockOrders::others($conflicts);
+            self::writeJson($directory . '/' . self::LOCK_ORDERS . '.json', ['problems' => $problems, 'others' => $others, 'unread' => $unread]);
+            printf("Lock orders: %d recorded, %d conflicts with an account deletion, %d others, %d statements not read; %s.json\n", count($orders), count($conflicts) - $others['conflicts'], $others['conflicts'], count($unread), self::LOCK_ORDERS);
+        }
+        if ($problems !== []) {
+            throw new RuntimeException(implode("\n\n", $problems) . "\n\n" . count($problems) . ' lock order problems; docs-book/part-2-developer-guide/testing/README.md says what to do.');
         }
     }
 
@@ -337,7 +408,7 @@ final class BackendTestRunner
 
     private static function validLane(string $lane): void
     {
-        if (!preg_match('/^[A-Za-z0-9_-]+$/D', $lane) || in_array($lane, ['discovery', 'finalize', self::UNCOVERED], true)) {
+        if (!preg_match('/^[A-Za-z0-9_-]+$/D', $lane) || in_array($lane, ['discovery', 'finalize', self::LOCK_ORDERS, self::UNCOVERED], true)) {
             throw new RuntimeException('Invalid lane name.');
         }
     }
@@ -364,7 +435,7 @@ final class BackendTestRunner
         $lanes = [];
         foreach (glob($directory . '/*.json') ?: [] as $path) {
             $lane = basename($path, '.json');
-            if (in_array($lane, ['discovery', 'finalize'], true) || str_ends_with($lane, '.result')) {
+            if (in_array($lane, ['discovery', 'finalize', self::LOCK_ORDERS], true) || str_ends_with($lane, '.result') || str_ends_with($lane, '.locks')) {
                 continue;
             }
             self::validLane($lane);
@@ -560,8 +631,11 @@ final class BackendTestRunner
         $observed = [];
         $coverage = [];
         $basePaths = [];
+        $locks = [];
+        $silent = [];
         foreach (self::lanes($directory) as $lane) {
-            $selected = self::selected($discovery, self::readJson($directory . '/' . $lane . '.json'));
+            $manifest = self::readJson($directory . '/' . $lane . '.json');
+            $selected = self::selected($discovery, $manifest);
             array_push($assigned, ...$selected);
             $result = self::readJson($directory . '/' . $lane . '.result.json');
             if ($result['status'] !== 0 || $result['runId'] !== $discovery['runId']) {
@@ -574,6 +648,14 @@ final class BackendTestRunner
             $identities = self::observed($prefix . '.junit.xml');
             self::equalIdentities($selected, $identities);
             array_push($observed, ...$identities);
+            if (isset($result['hashes']['locks'])) {
+                if (!is_file($prefix . '.locks.json') || self::artifactDigest($prefix . '.locks.json') !== $result['hashes']['locks']) {
+                    throw new RuntimeException('Changed lock orders: ' . $lane);
+                }
+                $locks[] = self::readJson($prefix . '.locks.json');
+            } elseif ($manifest['services'] ?? false) {
+                $silent[] = $lane;
+            }
             if ($discovery['coverage']) {
                 $data = (new Unserializer())->unserialize(self::verifiedCoverage($prefix, $result));
                 // A lane holds only the files it loaded; Xdebug and static analysis can classify
@@ -590,6 +672,7 @@ final class BackendTestRunner
         }
         self::equalIdentities($expected, $assigned);
         self::equalIdentities($expected, $observed);
+        self::checkLockOrders($directory, $locks, $silent, $discovery['complete'] ?? false);
         if ($discovery['coverage']) {
             $seed = $directory . '/' . self::UNCOVERED;
             $record = self::readJson($seed . '.result.json');

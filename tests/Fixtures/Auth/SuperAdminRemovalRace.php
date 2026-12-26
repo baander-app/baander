@@ -24,6 +24,7 @@ use App\Auth\Infrastructure\Repository\PasswordResetTokenRepository;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Support\LockOrder\RecordingConnection;
 use Doctrine\ORM\EntityManager;
 use Psr\Log\NullLogger;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
@@ -63,8 +64,9 @@ final class SuperAdminRemovalRace
                 new SetUserRolesCommand($email, self::DEMOTED_ROLES),
             ),
             SuperAdminRemoval::Disable => self::disableHandler($manager, $transaction)(new DisableUserCommand($email)),
-            SuperAdminRemoval::Deletion => new DeleteUserHandler($lookup, $users, $transaction, $continuity, self::noLiveConnections(), new NullLogger(), [])(
-                new DeleteUserCommand($email),
+            // No account departure participant takes part.
+            SuperAdminRemoval::Deletion => RecordingConnection::withoutRecording(
+                static fn () => new DeleteUserHandler($lookup, $users, $transaction, $continuity, self::noLiveConnections(), new NullLogger(), [])(new DeleteUserCommand($email)),
             ),
         };
     }

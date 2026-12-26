@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Ci;
 
 use App\Tests\Fixtures\BackendRunner\CrashFixtureTest;
+use Baander\DevCi\Backend\LockOrders;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
@@ -70,6 +71,7 @@ final class BackendTestRunnerTest extends TestCase
         self::assertCount(1, $discovery['files'][$fixture]);
         self::assertStringEndsWith('#beta', $discovery['files'][$fixture][0]);
         self::assertContains('--fail-on-skipped', $discovery['arguments']);
+        self::assertFalse($discovery['complete'], 'Only a run of the whole suite can say that nobody needs an accepted lock order.');
         \BackendTestRunner::writeJson($this->directory . '/ordinary.json', ['files' => [$fixture], 'processes' => 1, 'batch' => 1]);
         $this->runHelper(['run', $this->directory, 'ordinary']);
         self::assertSame(['junit' => hash_file('xxh3', $this->directory . '/ordinary.junit.xml')], \BackendTestRunner::readJson($this->directory . '/ordinary.result.json')['hashes']);
@@ -177,6 +179,77 @@ final class BackendTestRunnerTest extends TestCase
         }
         $this->expectException(\Throwable::class);
         \BackendTestRunner::finalize($this->directory);
+    }
+
+    public function testFinalizationFailsOnLockOrdersOfTwoLanesThatCanDeadlock(): void
+    {
+        $this->writeLockOrders();
+        $this->expectOutputString("Lock orders: 2 recorded, 1 conflicts with an account deletion, 0 others, 1 statements not read; lock-orders.json\n");
+        try {
+            \BackendTestRunner::finalize($this->directory);
+            self::fail('The run must fail.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString("Two transactions can deadlock:\n  App\\Writer::run\n    holds loves FOR UPDATE", $error->getMessage());
+        }
+        $report = \BackendTestRunner::readJson($this->directory . '/lock-orders.json');
+        self::assertCount(1, $report['problems']);
+        self::assertSame(['conflicts' => 0, 'tables' => []], $report['others']);
+        self::assertSame(['EXPLAIN' => 'unknown'], $report['unread']);
+        self::assertFileDoesNotExist($this->directory . '/finalize.json');
+    }
+
+    public function testFinalizationRefusesChangedLockOrders(): void
+    {
+        $this->writeLockOrders();
+        file_put_contents($this->directory . '/second.locks.json', '{"orders":[],"owned":{},"unread":{}}');
+        $this->expectExceptionMessage('Changed lock orders: second');
+        \BackendTestRunner::finalize($this->directory);
+    }
+
+    public function testACompleteRunWithoutAnAccountDeletionFails(): void
+    {
+        $this->writeLockOrders('App\\Renamed::delete', complete: true);
+        $this->expectOutputRegex('/0 conflicts with an account deletion, 1 others/');
+        $this->expectExceptionMessage('No transaction was recorded under the name of the account deletion');
+        \BackendTestRunner::finalize($this->directory);
+    }
+
+    #[DataProvider('completeness')]
+    public function testACompleteRunNamesADatabaseLaneWithoutARecord(bool $complete): void
+    {
+        $this->writeLockOrders(complete: $complete);
+        \BackendTestRunner::writeJson($this->directory . '/first.json', ['files' => ['/first.php'], 'processes' => 1, 'batch' => 1, 'services' => true]);
+        $this->writeLaneResult($this->directory, 'first', 'First');
+        $this->expectOutputRegex('/^Lock orders: 1 recorded/');
+        if ($complete) {
+            $this->expectExceptionMessage('These lanes have a database and recorded no transaction: first.');
+        }
+        \BackendTestRunner::finalize($this->directory);
+        self::assertFileExists($this->directory . '/finalize.json');
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function completeness(): iterable
+    {
+        yield 'every test' => [true];
+        yield 'selected files' => [false];
+    }
+
+    /** Two lanes with a writer and an account deletion that lock an account and a love in opposite orders. */
+    private function writeLockOrders(string $deletion = LockOrders::ACCOUNT_DELETION, bool $complete = false): void
+    {
+        \BackendTestRunner::writeJson($this->directory . '/discovery.json', ['files' => ['/first.php' => ['First::test'], '/second.php' => ['Second::test']], 'coverage' => false, 'runId' => 'current', 'complete' => $complete]);
+        foreach (['first' => ['App\Writer::run', 'loves', 'users'], 'second' => [$deletion, 'users', 'loves']] as $lane => [$opener, $held, $wanted]) {
+            $class = ucfirst($lane);
+            \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.json', ['files' => ['/' . $lane . '.php'], 'processes' => 1, 'batch' => 1]);
+            $locks = $this->directory . '/' . $lane . '.locks.json';
+            \BackendTestRunner::writeJson($locks, [
+                'orders' => [['opener' => $opener, 'steps' => array_map(static fn(string $table): array => ['source' => $table, 'locks' => [$table => 'FOR UPDATE'], 'waits' => true, 'without' => [], 'after' => [], 'statement' => $table], [$held, $wanted])]],
+                'owned' => [],
+                'unread' => ['EXPLAIN' => 'unknown'],
+            ]);
+            $this->writeLaneResult($this->directory, $lane, $class, ['locks' => hash_file('xxh3', $locks)]);
+        }
     }
 
     public function testCorruptCoverageIsRejectedBeforePublishing(): void
@@ -537,11 +610,12 @@ PHP_SOURCE;
         }
     }
 
-    private function writeLaneResult(string $run, string $lane, string $class): void
+    /** @param array<string, string|false> $hashes of reports beside the JUnit report */
+    private function writeLaneResult(string $run, string $lane, string $class, array $hashes = []): void
     {
         $report = $run . '/' . $lane . '.junit.xml';
         file_put_contents($report, '<testsuite><testcase classname="' . $class . '" name="test"/></testsuite>');
-        \BackendTestRunner::writeJson($run . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'identities' => [$class . '::test'], 'count' => 1, 'hashes' => ['junit' => hash_file('xxh3', $report)]]);
+        \BackendTestRunner::writeJson($run . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'identities' => [$class . '::test'], 'count' => 1, 'hashes' => ['junit' => hash_file('xxh3', $report), ...$hashes]]);
     }
 
     /**

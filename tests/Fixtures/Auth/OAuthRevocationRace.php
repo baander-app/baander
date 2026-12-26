@@ -26,8 +26,8 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -49,7 +49,7 @@ final class OAuthRevocationRace
         if ($url === false || $url === '') {
             throw new \LogicException('OUTBOX_TEST_DATABASE_URL must name a disposable PostgreSQL database.');
         }
-        $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
+        $connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         if ($applicationName !== null) {
             $connection->executeQuery("SELECT set_config('application_name', :name, false)", ['name' => $applicationName])->free();

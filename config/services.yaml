@@ -2116,6 +2116,9 @@ when@test:
     parameters:
         notification.push.allowed_domains: ['push.baander.app']
     services:
+        # Outside the test bundle's middleware, whose priority is 100, so it sees the application's own transactions.
+        App\Tests\Support\LockOrder\LockOrderMiddleware:
+            tags: [{ name: 'doctrine.middleware', priority: -100 }]
         test.tvdb_adapter:
             alias: App\Metadata\Infrastructure\Api\Tvdb\TvdbAdapter
             public: true

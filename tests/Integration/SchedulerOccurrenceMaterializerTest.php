@@ -14,6 +14,7 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
 use App\Scheduler\Infrastructure\Doctrine\Entity\ScheduledJobEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -46,7 +47,7 @@ final class SchedulerOccurrenceMaterializerTest extends TestCase
         }
         $parameters = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $parameters['serverVersion'] = '18';
-        $this->writer = DriverManager::getConnection($parameters);
+        $this->writer = RecordedConnection::open($parameters);
         $this->observer = DriverManager::getConnection($parameters);
         $this->kernel = new Kernel('test', false);
         $this->kernel->boot();

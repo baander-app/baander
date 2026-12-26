@@ -21,9 +21,9 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Shared\CollectedAdministratorActions;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Configuration;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -107,7 +107,7 @@ final class PersonIdentityPersistenceTest extends TestCase
         };
         $configuration = new Configuration();
         $configuration->setMiddlewares([new Middleware($logger)]);
-        $connection = DriverManager::getConnection($this->connection->getParams(), $configuration);
+        $connection = RecordedConnection::open($this->connection->getParams(), $configuration);
         try {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
             $identities = new PersonIdentityRepository($connection, $this->transaction, ArtistImportIdentityRace::entityManager($connection));

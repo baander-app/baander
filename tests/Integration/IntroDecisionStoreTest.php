@@ -14,12 +14,12 @@ use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FixtureTables;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use InvalidArgumentException;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -48,7 +48,7 @@ final class IntroDecisionStoreTest extends TestCase
         if (!$url) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->connection = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
+        $this->connection = RecordedConnection::open(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
         $this->schema = 'intro_decision_' . bin2hex(random_bytes(8));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
@@ -113,7 +113,7 @@ final class IntroDecisionStoreTest extends TestCase
     public function testPlaybackReadKeepsOneSnapshotAcrossAssignmentRemoval(): void
     {
         self::assertTrue($this->store->saveManual($this->decision('manual')));
-        $other = DriverManager::getConnection($this->connection->getParams());
+        $other = RecordedConnection::open($this->connection->getParams());
         $other->executeStatement('SET search_path TO ' . $this->schema . ', public');
         $actualFiles = new LibraryFileAvailability(new LibraryFileIndexRepository($this->manager));
         $files = $this->createStub(LibraryFileAvailabilityInterface::class);

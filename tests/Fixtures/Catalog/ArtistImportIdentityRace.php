@@ -10,9 +10,9 @@ use App\Catalog\Application\Port\IdentifiedArtist;
 use App\Catalog\Infrastructure\Doctrine\ImportIdentity\ArtistIdentityResolver;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -51,7 +51,7 @@ final class ArtistImportIdentityRace
         CustomTypesRegistrar::register();
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware()]);
-        $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $configuration);
+        $connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url), $configuration);
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         if ($applicationName !== null) {
             $connection->executeQuery("SELECT set_config('application_name', :name, false)", ['name' => $applicationName])->free();

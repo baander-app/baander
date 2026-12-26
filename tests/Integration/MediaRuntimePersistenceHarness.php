@@ -8,13 +8,13 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 
 trait MediaRuntimePersistenceHarness
@@ -35,8 +35,8 @@ trait MediaRuntimePersistenceHarness
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($params);
-        $this->second = DriverManager::getConnection($params);
+        $this->first = RecordedConnection::open($params);
+        $this->second = RecordedConnection::open($params);
         $this->schema = 'media_runtime_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {

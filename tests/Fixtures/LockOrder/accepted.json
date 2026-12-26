@@ -1,0 +1,1078 @@
+[
+    {
+        "openers": [
+            "App\\Activity\\Infrastructure\\Doctrine\\Repository\\MediaActivityRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "media_activities"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\CommandHandler\\OAuth\\CreateAuthorizationCodeHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["oauth_clients", "users"], ["oauth_pushed_authorization_requests", "oauth_clients"],
+            ["oauth_pushed_authorization_requests", "users"]
+        ],
+        "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\CommandHandler\\OAuth\\RefreshTokenHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["oauth_clients", "users"]],
+        "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the refresh for an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\CommandHandler\\User\\CreateGuestAccountHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["oauth_refresh_tokens", "oauth_access_tokens"]],
+        "reason": "They cannot meet: the tokens are those of the guest account that this transaction creates, which no other transaction sees yet."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["party_bars", "administrator_actions"], ["party_bars", "images"],
+            ["party_events", "administrator_actions"], ["party_events", "images"],
+            ["party_invitations", "administrator_actions"], ["party_invitations", "images"],
+            ["party_join_requests", "administrator_actions"], ["party_join_requests", "images"],
+            ["party_participants", "administrator_actions"], ["party_participants", "images"],
+            ["party_room_members", "administrator_actions"], ["party_room_members", "images"],
+            ["party_rooms", "administrator_actions"], ["party_rooms", "images"], ["party_rooms", "party_items"],
+            ["party_sessions", "party_rooms"], ["recommendation_jobs", "party_bars"],
+            ["recommendation_jobs", "party_events"], ["recommendation_jobs", "party_invitations"],
+            ["recommendation_jobs", "party_join_requests"], ["recommendation_jobs", "party_participants"],
+            ["recommendation_jobs", "party_room_members"], ["recommendation_jobs", "party_rooms"],
+            ["transcode_runtime_state", "administrator_actions"], ["transcode_runtime_state", "images"],
+            ["transcode_runtime_state", "party_items"], ["transcode_runtime_state", "recommendation_jobs"]
+        ],
+        "reason": "Both sides delete an account, and the one that PostgreSQL ends tries again."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\Service\\ClientRevoker::revoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["oauth_clients", "oauth_access_tokens"], ["oauth_clients", "oauth_refresh_tokens"],
+            ["oauth_refresh_tokens", "oauth_access_tokens"]
+        ],
+        "reason": "Nothing is lost: both run their transaction again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\Service\\TokenChainRevoker::revoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["oauth_refresh_tokens", "oauth_access_tokens"]],
+        "reason": "One session of the deleted member: the deletion tries again, or the revocation of tokens that go with the account fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Application\\Service\\TokenPairIssuer::issue",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["oauth_clients", "users"]],
+        "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Infrastructure\\Cache\\CachedAccessTokenRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["oauth_clients", "users"]],
+        "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Infrastructure\\Doctrine\\UserRepository::delete",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["administrator_actions", "album_loves"], ["administrator_actions", "album_ratings"],
+            ["administrator_actions", "artist_loves"], ["administrator_actions", "artist_ratings"],
+            ["administrator_actions", "download_estimates"], ["administrator_actions", "media_activities"],
+            ["administrator_actions", "offline_downloads"], ["administrator_actions", "party_bars"],
+            ["administrator_actions", "party_events"], ["administrator_actions", "party_invitations"],
+            ["administrator_actions", "party_items"], ["administrator_actions", "party_join_requests"],
+            ["administrator_actions", "party_participants"], ["administrator_actions", "party_room_members"],
+            ["administrator_actions", "party_rooms"], ["administrator_actions", "party_sessions"],
+            ["administrator_actions", "song_loves"], ["administrator_actions", "song_ratings"],
+            ["administrator_actions", "transcode_jobs"],
+            ["administrator_actions", "transcode_runtime_state"],
+            ["administrator_actions", "transcode_sessions"], ["album_loves", "party_sessions"],
+            ["album_ratings", "party_sessions"], ["app_keys", "party_items"], ["app_keys", "party_sessions"],
+            ["artist_loves", "party_sessions"], ["artist_ratings", "party_sessions"],
+            ["companion_associations", "party_items"], ["companion_associations", "party_sessions"],
+            ["companion_pairing_codes", "party_items"], ["companion_pairing_codes", "party_sessions"],
+            ["country_subscriptions", "party_items"], ["country_subscriptions", "party_sessions"],
+            ["devices", "party_items"], ["devices", "party_sessions"], ["disc_menu_sessions", "party_items"],
+            ["disc_menu_sessions", "party_sessions"], ["download_presets", "party_items"],
+            ["download_presets", "party_sessions"], ["email_verification_tokens", "party_items"],
+            ["email_verification_tokens", "party_sessions"], ["eq_device_profiles", "party_items"],
+            ["eq_device_profiles", "party_sessions"], ["eq_output_assignments", "party_items"],
+            ["eq_output_assignments", "party_sessions"], ["eq_profile_recoveries", "party_items"],
+            ["eq_profile_recoveries", "party_sessions"], ["guest_setup_tokens", "party_items"],
+            ["guest_setup_tokens", "party_sessions"], ["images", "album_loves"], ["images", "album_ratings"],
+            ["images", "artist_loves"], ["images", "artist_ratings"], ["images", "download_estimates"],
+            ["images", "media_activities"], ["images", "offline_downloads"], ["images", "party_bars"],
+            ["images", "party_events"], ["images", "party_invitations"], ["images", "party_items"],
+            ["images", "party_join_requests"], ["images", "party_participants"],
+            ["images", "party_room_members"], ["images", "party_rooms"], ["images", "party_sessions"],
+            ["images", "song_loves"], ["images", "song_ratings"], ["images", "transcode_jobs"],
+            ["images", "transcode_runtime_state"], ["images", "transcode_sessions"],
+            ["listening_sessions", "party_items"], ["listening_sessions", "party_sessions"],
+            ["media_activities", "party_sessions"], ["member_series_audio_preferences", "party_items"],
+            ["member_series_audio_preferences", "party_sessions"],
+            ["member_series_subtitle_preferences", "party_items"],
+            ["member_series_subtitle_preferences", "party_sessions"], ["movie_loves", "party_items"],
+            ["movie_loves", "party_sessions"], ["notification_preferences", "party_items"],
+            ["notification_preferences", "party_sessions"], ["notifications", "party_items"],
+            ["notifications", "party_sessions"], ["oauth_access_tokens", "party_items"],
+            ["oauth_access_tokens", "party_sessions"], ["oauth_auth_codes", "party_items"],
+            ["oauth_auth_codes", "party_sessions"], ["oauth_clients", "party_items"],
+            ["oauth_clients", "party_sessions"], ["oauth_device_codes", "party_items"],
+            ["oauth_device_codes", "party_sessions"], ["oauth_pushed_authorization_requests", "party_items"],
+            ["oauth_pushed_authorization_requests", "party_sessions"],
+            ["oauth_refresh_tokens", "party_items"], ["oauth_refresh_tokens", "party_sessions"],
+            ["oauth_token_metadata", "party_items"], ["oauth_token_metadata", "party_sessions"],
+            ["party_bars", "party_items"], ["party_bars", "party_sessions"], ["party_events", "party_items"],
+            ["party_events", "party_sessions"], ["party_invitations", "party_items"],
+            ["party_invitations", "party_sessions"], ["party_items", "album_loves"],
+            ["party_items", "album_ratings"], ["party_items", "artist_loves"],
+            ["party_items", "artist_ratings"], ["party_items", "download_estimates"],
+            ["party_items", "media_activities"], ["party_items", "offline_downloads"],
+            ["party_items", "party_bars"], ["party_items", "party_events"],
+            ["party_items", "party_invitations"], ["party_items", "party_join_requests"],
+            ["party_items", "party_participants"], ["party_items", "party_rooms"],
+            ["party_items", "party_sessions"], ["party_items", "song_loves"],
+            ["party_items", "song_ratings"], ["party_items", "transcode_jobs"],
+            ["party_items", "transcode_runtime_state"], ["party_items", "transcode_sessions"],
+            ["party_join_requests", "party_items"], ["party_join_requests", "party_sessions"],
+            ["party_participants", "party_items"], ["party_participants", "party_sessions"],
+            ["party_room_members", "party_items"], ["party_room_members", "party_sessions"],
+            ["party_rooms", "party_items"], ["party_rooms", "party_sessions"],
+            ["party_sessions", "download_estimates"], ["party_sessions", "offline_downloads"],
+            ["party_sessions", "party_rooms"], ["passkeys", "party_items"], ["passkeys", "party_sessions"],
+            ["password_reset_tokens", "party_items"], ["password_reset_tokens", "party_sessions"],
+            ["personal_movie_collection_items", "party_items"],
+            ["personal_movie_collection_items", "party_sessions"],
+            ["personal_movie_collections", "party_items"], ["personal_movie_collections", "party_sessions"],
+            ["playback_commands", "party_items"], ["playback_commands", "party_sessions"],
+            ["playback_destination_incarnations", "party_items"],
+            ["playback_destination_incarnations", "party_sessions"],
+            ["playback_destinations", "party_items"], ["playback_destinations", "party_sessions"],
+            ["playback_transfers", "party_items"], ["playback_transfers", "party_sessions"],
+            ["playlist_collaborators", "party_items"], ["playlist_collaborators", "party_sessions"],
+            ["playlist_song", "party_items"], ["playlist_song", "party_sessions"],
+            ["playlist_statistics", "party_items"], ["playlist_statistics", "party_sessions"],
+            ["playlists", "party_items"], ["playlists", "party_sessions"],
+            ["preference_history", "party_items"], ["preference_history", "party_sessions"],
+            ["push_subscriptions", "party_items"], ["push_subscriptions", "party_sessions"],
+            ["radio_sessions", "party_items"], ["radio_sessions", "party_sessions"],
+            ["receiver_playback_grants", "party_items"], ["receiver_playback_grants", "party_sessions"],
+            ["recommendation_jobs", "album_loves"], ["recommendation_jobs", "album_ratings"],
+            ["recommendation_jobs", "artist_loves"], ["recommendation_jobs", "artist_ratings"],
+            ["recommendation_jobs", "download_estimates"], ["recommendation_jobs", "media_activities"],
+            ["recommendation_jobs", "offline_downloads"], ["recommendation_jobs", "party_bars"],
+            ["recommendation_jobs", "party_events"], ["recommendation_jobs", "party_invitations"],
+            ["recommendation_jobs", "party_items"], ["recommendation_jobs", "party_join_requests"],
+            ["recommendation_jobs", "party_participants"], ["recommendation_jobs", "party_room_members"],
+            ["recommendation_jobs", "party_rooms"], ["recommendation_jobs", "party_sessions"],
+            ["recommendation_jobs", "song_loves"], ["recommendation_jobs", "song_ratings"],
+            ["recommendation_jobs", "transcode_jobs"], ["recommendation_jobs", "transcode_runtime_state"],
+            ["recommendation_jobs", "transcode_sessions"], ["recommendations", "party_items"],
+            ["recommendations", "party_sessions"], ["resume_positions", "party_items"],
+            ["resume_positions", "party_sessions"], ["saved_play_queues", "party_items"],
+            ["saved_play_queues", "party_sessions"], ["series_viewing_progress", "party_items"],
+            ["series_viewing_progress", "party_sessions"], ["song_loves", "party_sessions"],
+            ["song_ratings", "party_sessions"], ["starred_stations", "party_items"],
+            ["starred_stations", "party_sessions"], ["subsonic_credentials", "party_items"],
+            ["subsonic_credentials", "party_sessions"], ["third_party_credentials", "party_items"],
+            ["third_party_credentials", "party_sessions"], ["transcode_control_receipts", "party_items"],
+            ["transcode_control_receipts", "party_sessions"], ["transcode_jobs", "party_sessions"],
+            ["transcode_runtime_state", "party_items"], ["transcode_runtime_state", "party_sessions"],
+            ["transcode_sessions", "party_sessions"], ["user_library_access", "party_items"],
+            ["user_library_access", "party_sessions"], ["user_settings", "party_items"],
+            ["user_settings", "party_sessions"], ["user_sidebar_configs", "party_items"],
+            ["user_sidebar_configs", "party_sessions"], ["watched_marks", "party_items"],
+            ["watched_marks", "party_sessions"]
+        ],
+        "reason": "Only tests call this alone: DeleteUserHandler runs it again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Infrastructure\\Repository\\OAuth\\AuthCodeRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["oauth_clients", "users"]],
+        "reason": "They meet only when a member uses a client of their own: the deletion tries again, or the sign-in to an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Auth\\Infrastructure\\Security\\OAuth\\DoctrineOAuthTokenInvalidator::invalidate",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["oauth_auth_codes", "oauth_access_tokens"], ["oauth_auth_codes", "oauth_device_codes"],
+            ["oauth_device_codes", "oauth_access_tokens"], ["oauth_refresh_tokens", "oauth_access_tokens"],
+            ["oauth_refresh_tokens", "oauth_auth_codes"], ["oauth_refresh_tokens", "oauth_device_codes"],
+            ["oauth_token_metadata", "oauth_access_tokens"], ["oauth_token_metadata", "oauth_auth_codes"],
+            ["oauth_token_metadata", "oauth_device_codes"], ["oauth_token_metadata", "oauth_refresh_tokens"]
+        ],
+        "reason": "It runs only with --offline, while every instance is stopped, so nothing deletes an account beside it."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\Album\\DeleteAlbumHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["album_loves", "media_activities"], ["album_loves", "song_loves"], ["album_ratings", "album_loves"],
+            ["album_ratings", "media_activities"], ["album_ratings", "song_loves"],
+            ["album_ratings", "song_ratings"], ["images", "album_loves"], ["images", "album_ratings"],
+            ["images", "media_activities"], ["images", "party_items"], ["images", "playlist_song"],
+            ["images", "song_loves"], ["images", "song_ratings"], ["party_items", "album_loves"],
+            ["party_items", "album_ratings"], ["party_items", "media_activities"], ["party_items", "song_loves"],
+            ["party_items", "song_ratings"], ["playlist_song", "album_loves"], ["playlist_song", "album_ratings"],
+            ["playlist_song", "images"], ["playlist_song", "media_activities"], ["playlist_song", "party_items"],
+            ["playlist_song", "song_loves"], ["playlist_song", "song_ratings"], ["song_loves", "media_activities"],
+            ["song_ratings", "album_loves"], ["song_ratings", "media_activities"], ["song_ratings", "song_loves"]
+        ],
+        "reason": "Nothing is lost: both run their transaction again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\Movie\\DeleteMovieHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["disc_menu_sessions", "download_estimates"], ["disc_menu_sessions", "offline_downloads"],
+            ["disc_menu_sessions", "party_items"], ["disc_menu_sessions", "transcode_control_receipts"],
+            ["disc_menu_sessions", "transcode_jobs"], ["disc_menu_sessions", "transcode_runtime_state"],
+            ["disc_menu_sessions", "transcode_sessions"], ["download_estimates", "offline_downloads"],
+            ["media_activities", "download_estimates"], ["media_activities", "offline_downloads"],
+            ["movie_loves", "disc_menu_sessions"], ["movie_loves", "download_estimates"],
+            ["movie_loves", "media_activities"], ["movie_loves", "offline_downloads"],
+            ["movie_loves", "party_items"], ["movie_loves", "personal_movie_collection_items"],
+            ["movie_loves", "resume_positions"], ["movie_loves", "transcode_control_receipts"],
+            ["movie_loves", "transcode_jobs"], ["movie_loves", "transcode_runtime_state"],
+            ["movie_loves", "transcode_sessions"], ["movie_loves", "watched_marks"],
+            ["party_items", "download_estimates"], ["party_items", "offline_downloads"],
+            ["party_items", "transcode_jobs"], ["party_items", "transcode_runtime_state"],
+            ["party_items", "transcode_sessions"], ["personal_movie_collection_items", "disc_menu_sessions"],
+            ["personal_movie_collection_items", "download_estimates"],
+            ["personal_movie_collection_items", "media_activities"],
+            ["personal_movie_collection_items", "movie_loves"],
+            ["personal_movie_collection_items", "offline_downloads"],
+            ["personal_movie_collection_items", "party_items"],
+            ["personal_movie_collection_items", "resume_positions"],
+            ["personal_movie_collection_items", "transcode_control_receipts"],
+            ["personal_movie_collection_items", "transcode_jobs"],
+            ["personal_movie_collection_items", "transcode_runtime_state"],
+            ["personal_movie_collection_items", "transcode_sessions"],
+            ["personal_movie_collection_items", "watched_marks"], ["resume_positions", "disc_menu_sessions"],
+            ["resume_positions", "download_estimates"], ["resume_positions", "media_activities"],
+            ["resume_positions", "movie_loves"], ["resume_positions", "offline_downloads"],
+            ["resume_positions", "party_items"], ["resume_positions", "personal_movie_collection_items"],
+            ["resume_positions", "transcode_control_receipts"], ["resume_positions", "transcode_jobs"],
+            ["resume_positions", "transcode_runtime_state"], ["resume_positions", "transcode_sessions"],
+            ["resume_positions", "watched_marks"], ["transcode_control_receipts", "disc_menu_sessions"],
+            ["transcode_control_receipts", "download_estimates"],
+            ["transcode_control_receipts", "offline_downloads"], ["transcode_control_receipts", "party_items"],
+            ["transcode_control_receipts", "transcode_jobs"], ["transcode_jobs", "download_estimates"],
+            ["transcode_jobs", "offline_downloads"], ["transcode_jobs", "transcode_runtime_state"],
+            ["transcode_jobs", "transcode_sessions"], ["transcode_runtime_state", "disc_menu_sessions"],
+            ["transcode_runtime_state", "download_estimates"], ["transcode_runtime_state", "offline_downloads"],
+            ["transcode_runtime_state", "party_items"], ["transcode_runtime_state", "transcode_jobs"],
+            ["transcode_runtime_state", "transcode_sessions"], ["transcode_sessions", "download_estimates"],
+            ["transcode_sessions", "offline_downloads"], ["transcode_sessions", "transcode_runtime_state"],
+            ["watched_marks", "disc_menu_sessions"], ["watched_marks", "download_estimates"],
+            ["watched_marks", "media_activities"], ["watched_marks", "movie_loves"],
+            ["watched_marks", "offline_downloads"], ["watched_marks", "party_items"],
+            ["watched_marks", "personal_movie_collection_items"], ["watched_marks", "resume_positions"],
+            ["watched_marks", "transcode_control_receipts"], ["watched_marks", "transcode_jobs"],
+            ["watched_marks", "transcode_runtime_state"], ["watched_marks", "transcode_sessions"]
+        ],
+        "reason": "Nothing is lost: both run their transaction again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyAlbum",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["recommendations", "images"]],
+        "reason": "The deletion reaches images only through playlists, and no image names a playlist, so it locks none."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyAlbum",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["recommendations", "users"]],
+        "reason": "Nothing is lost: the apply answers a deadlock with a conflict that the administrator repeats, an automatic one runs again later, and so does the deletion."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyArtist",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["recommendations", "images"]],
+        "reason": "The deletion reaches images only through playlists, and no image names a playlist, so it locks none."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyArtist",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["recommendations", "users"]],
+        "reason": "Nothing is lost: the apply answers a deadlock with a conflict that the administrator repeats, an automatic one runs again later, and so does the deletion."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Application\\CommandHandler\\Song\\DeleteSongHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["party_items", "media_activities"], ["party_items", "song_loves"], ["party_items", "song_ratings"],
+            ["playlist_song", "media_activities"], ["playlist_song", "party_items"], ["playlist_song", "song_loves"],
+            ["playlist_song", "song_ratings"], ["song_loves", "media_activities"],
+            ["song_ratings", "media_activities"], ["song_ratings", "song_loves"]
+        ],
+        "reason": "Nothing is lost: both run their transaction again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Infrastructure\\AlbumMergeService::mergeAlbums",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["images", "party_items"], ["images", "playlist_song"], ["playlist_song", "images"],
+            ["playlist_song", "party_items"], ["playlist_song", "users"], ["playlists", "party_items"],
+            ["playlists", "users"], ["users", "party_items"]
+        ],
+        "reason": "Nothing is lost: the merge answers a deadlock with a conflict that the administrator repeats, and the deletion runs again."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Infrastructure\\ArtistService::delete",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["artist_loves", "media_activities"], ["artist_ratings", "artist_loves"],
+            ["artist_ratings", "media_activities"], ["images", "artist_loves"], ["images", "artist_ratings"],
+            ["images", "media_activities"], ["recommendations", "artist_loves"],
+            ["recommendations", "artist_ratings"], ["recommendations", "images"],
+            ["recommendations", "media_activities"]
+        ],
+        "reason": "Nothing is lost: both run their transaction again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Catalog\\Infrastructure\\Doctrine\\Repository\\MovieRepository::delete",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["movie_loves", "media_activities"], ["movie_loves", "personal_movie_collection_items"],
+            ["movie_loves", "resume_positions"], ["movie_loves", "watched_marks"],
+            ["personal_movie_collection_items", "media_activities"],
+            ["personal_movie_collection_items", "movie_loves"],
+            ["personal_movie_collection_items", "resume_positions"],
+            ["personal_movie_collection_items", "watched_marks"], ["resume_positions", "media_activities"],
+            ["resume_positions", "movie_loves"], ["resume_positions", "personal_movie_collection_items"],
+            ["resume_positions", "watched_marks"], ["watched_marks", "media_activities"],
+            ["watched_marks", "movie_loves"], ["watched_marks", "personal_movie_collection_items"],
+            ["watched_marks", "resume_positions"]
+        ],
+        "reason": "Only tests call this alone: DeleteMovieHandler runs it again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Download\\Application\\CommandHandler\\RequestDownloadHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["devices", "users"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Download\\Application\\CommandHandler\\RetryDownloadHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["devices", "users"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Download\\Application\\Service\\DownloadPresets::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["devices", "users"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Download\\Infrastructure\\Doctrine\\DownloadPresetRepository::add",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["devices", "users"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Download\\Infrastructure\\Doctrine\\OfflineDownloadRepository::add",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["devices", "users"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\Library\\Application\\CommandHandler\\DeleteLibraryHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["album_loves", "media_activities"], ["album_loves", "song_loves"], ["album_ratings", "album_loves"],
+            ["album_ratings", "media_activities"], ["album_ratings", "song_loves"],
+            ["album_ratings", "song_ratings"], ["images", "album_loves"], ["images", "album_ratings"],
+            ["images", "media_activities"], ["images", "member_series_audio_preferences"],
+            ["images", "member_series_subtitle_preferences"], ["images", "movie_loves"], ["images", "party_items"],
+            ["images", "personal_movie_collection_items"], ["images", "playlist_song"],
+            ["images", "resume_positions"], ["images", "series_viewing_progress"], ["images", "song_loves"],
+            ["images", "song_ratings"], ["images", "user_library_access"], ["images", "watched_marks"],
+            ["member_series_audio_preferences", "album_loves"], ["member_series_audio_preferences", "album_ratings"],
+            ["member_series_audio_preferences", "images"], ["member_series_audio_preferences", "media_activities"],
+            ["member_series_audio_preferences", "member_series_subtitle_preferences"],
+            ["member_series_audio_preferences", "movie_loves"], ["member_series_audio_preferences", "party_items"],
+            ["member_series_audio_preferences", "personal_movie_collection_items"],
+            ["member_series_audio_preferences", "playlist_song"],
+            ["member_series_audio_preferences", "resume_positions"],
+            ["member_series_audio_preferences", "series_viewing_progress"],
+            ["member_series_audio_preferences", "song_loves"], ["member_series_audio_preferences", "song_ratings"],
+            ["member_series_audio_preferences", "user_library_access"],
+            ["member_series_audio_preferences", "watched_marks"],
+            ["member_series_subtitle_preferences", "album_loves"],
+            ["member_series_subtitle_preferences", "album_ratings"],
+            ["member_series_subtitle_preferences", "images"],
+            ["member_series_subtitle_preferences", "media_activities"],
+            ["member_series_subtitle_preferences", "member_series_audio_preferences"],
+            ["member_series_subtitle_preferences", "movie_loves"],
+            ["member_series_subtitle_preferences", "party_items"],
+            ["member_series_subtitle_preferences", "personal_movie_collection_items"],
+            ["member_series_subtitle_preferences", "playlist_song"],
+            ["member_series_subtitle_preferences", "resume_positions"],
+            ["member_series_subtitle_preferences", "series_viewing_progress"],
+            ["member_series_subtitle_preferences", "song_loves"],
+            ["member_series_subtitle_preferences", "song_ratings"],
+            ["member_series_subtitle_preferences", "user_library_access"],
+            ["member_series_subtitle_preferences", "watched_marks"], ["movie_loves", "album_loves"],
+            ["movie_loves", "album_ratings"], ["movie_loves", "images"], ["movie_loves", "media_activities"],
+            ["movie_loves", "member_series_audio_preferences"],
+            ["movie_loves", "member_series_subtitle_preferences"], ["movie_loves", "party_items"],
+            ["movie_loves", "personal_movie_collection_items"], ["movie_loves", "playlist_song"],
+            ["movie_loves", "resume_positions"], ["movie_loves", "series_viewing_progress"],
+            ["movie_loves", "song_loves"], ["movie_loves", "song_ratings"], ["movie_loves", "user_library_access"],
+            ["movie_loves", "watched_marks"], ["party_items", "album_loves"], ["party_items", "album_ratings"],
+            ["party_items", "media_activities"], ["party_items", "song_loves"], ["party_items", "song_ratings"],
+            ["personal_movie_collection_items", "album_loves"], ["personal_movie_collection_items", "album_ratings"],
+            ["personal_movie_collection_items", "images"], ["personal_movie_collection_items", "media_activities"],
+            ["personal_movie_collection_items", "member_series_audio_preferences"],
+            ["personal_movie_collection_items", "member_series_subtitle_preferences"],
+            ["personal_movie_collection_items", "movie_loves"], ["personal_movie_collection_items", "party_items"],
+            ["personal_movie_collection_items", "playlist_song"],
+            ["personal_movie_collection_items", "resume_positions"],
+            ["personal_movie_collection_items", "series_viewing_progress"],
+            ["personal_movie_collection_items", "song_loves"], ["personal_movie_collection_items", "song_ratings"],
+            ["personal_movie_collection_items", "user_library_access"],
+            ["personal_movie_collection_items", "watched_marks"], ["playlist_song", "album_loves"],
+            ["playlist_song", "album_ratings"], ["playlist_song", "images"], ["playlist_song", "media_activities"],
+            ["playlist_song", "member_series_audio_preferences"],
+            ["playlist_song", "member_series_subtitle_preferences"], ["playlist_song", "movie_loves"],
+            ["playlist_song", "party_items"], ["playlist_song", "personal_movie_collection_items"],
+            ["playlist_song", "resume_positions"], ["playlist_song", "series_viewing_progress"],
+            ["playlist_song", "song_loves"], ["playlist_song", "song_ratings"],
+            ["playlist_song", "user_library_access"], ["playlist_song", "watched_marks"],
+            ["resume_positions", "album_loves"], ["resume_positions", "album_ratings"],
+            ["resume_positions", "images"], ["resume_positions", "media_activities"],
+            ["resume_positions", "member_series_audio_preferences"],
+            ["resume_positions", "member_series_subtitle_preferences"], ["resume_positions", "movie_loves"],
+            ["resume_positions", "party_items"], ["resume_positions", "personal_movie_collection_items"],
+            ["resume_positions", "playlist_song"], ["resume_positions", "series_viewing_progress"],
+            ["resume_positions", "song_loves"], ["resume_positions", "song_ratings"],
+            ["resume_positions", "user_library_access"], ["resume_positions", "watched_marks"],
+            ["series_viewing_progress", "album_loves"], ["series_viewing_progress", "album_ratings"],
+            ["series_viewing_progress", "images"], ["series_viewing_progress", "media_activities"],
+            ["series_viewing_progress", "member_series_audio_preferences"],
+            ["series_viewing_progress", "member_series_subtitle_preferences"],
+            ["series_viewing_progress", "movie_loves"], ["series_viewing_progress", "party_items"],
+            ["series_viewing_progress", "personal_movie_collection_items"],
+            ["series_viewing_progress", "playlist_song"], ["series_viewing_progress", "resume_positions"],
+            ["series_viewing_progress", "song_loves"], ["series_viewing_progress", "song_ratings"],
+            ["series_viewing_progress", "user_library_access"], ["series_viewing_progress", "watched_marks"],
+            ["song_loves", "media_activities"], ["song_ratings", "album_loves"],
+            ["song_ratings", "media_activities"], ["song_ratings", "song_loves"],
+            ["user_library_access", "album_loves"], ["user_library_access", "album_ratings"],
+            ["user_library_access", "images"], ["user_library_access", "media_activities"],
+            ["user_library_access", "member_series_audio_preferences"],
+            ["user_library_access", "member_series_subtitle_preferences"], ["user_library_access", "movie_loves"],
+            ["user_library_access", "party_items"], ["user_library_access", "personal_movie_collection_items"],
+            ["user_library_access", "playlist_song"], ["user_library_access", "resume_positions"],
+            ["user_library_access", "series_viewing_progress"], ["user_library_access", "song_loves"],
+            ["user_library_access", "song_ratings"], ["user_library_access", "watched_marks"],
+            ["watched_marks", "album_loves"], ["watched_marks", "album_ratings"], ["watched_marks", "images"],
+            ["watched_marks", "media_activities"], ["watched_marks", "member_series_audio_preferences"],
+            ["watched_marks", "member_series_subtitle_preferences"], ["watched_marks", "movie_loves"],
+            ["watched_marks", "party_items"], ["watched_marks", "personal_movie_collection_items"],
+            ["watched_marks", "playlist_song"], ["watched_marks", "resume_positions"],
+            ["watched_marks", "series_viewing_progress"], ["watched_marks", "song_loves"],
+            ["watched_marks", "song_ratings"], ["watched_marks", "user_library_access"]
+        ],
+        "reason": "Nothing is lost: both run their transaction again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Library\\Application\\CommandHandler\\RevokeLibraryAccessHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["user_library_access", "offline_downloads"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the revocation of access that goes with the account fails."
+    },
+    {
+        "openers": [
+            "App\\Library\\Infrastructure\\Doctrine\\Repository\\LibraryRepository::delete",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["album_loves", "media_activities"], ["album_loves", "song_loves"], ["album_ratings", "album_loves"],
+            ["album_ratings", "media_activities"], ["album_ratings", "song_loves"],
+            ["album_ratings", "song_ratings"], ["images", "album_loves"], ["images", "album_ratings"],
+            ["images", "media_activities"], ["images", "member_series_audio_preferences"],
+            ["images", "member_series_subtitle_preferences"], ["images", "movie_loves"], ["images", "party_items"],
+            ["images", "personal_movie_collection_items"], ["images", "playlist_song"],
+            ["images", "resume_positions"], ["images", "series_viewing_progress"], ["images", "song_loves"],
+            ["images", "song_ratings"], ["images", "user_library_access"], ["images", "watched_marks"],
+            ["member_series_audio_preferences", "album_loves"], ["member_series_audio_preferences", "album_ratings"],
+            ["member_series_audio_preferences", "images"], ["member_series_audio_preferences", "media_activities"],
+            ["member_series_audio_preferences", "member_series_subtitle_preferences"],
+            ["member_series_audio_preferences", "movie_loves"], ["member_series_audio_preferences", "party_items"],
+            ["member_series_audio_preferences", "personal_movie_collection_items"],
+            ["member_series_audio_preferences", "playlist_song"],
+            ["member_series_audio_preferences", "resume_positions"],
+            ["member_series_audio_preferences", "series_viewing_progress"],
+            ["member_series_audio_preferences", "song_loves"], ["member_series_audio_preferences", "song_ratings"],
+            ["member_series_audio_preferences", "user_library_access"],
+            ["member_series_audio_preferences", "watched_marks"],
+            ["member_series_subtitle_preferences", "album_loves"],
+            ["member_series_subtitle_preferences", "album_ratings"],
+            ["member_series_subtitle_preferences", "images"],
+            ["member_series_subtitle_preferences", "media_activities"],
+            ["member_series_subtitle_preferences", "member_series_audio_preferences"],
+            ["member_series_subtitle_preferences", "movie_loves"],
+            ["member_series_subtitle_preferences", "party_items"],
+            ["member_series_subtitle_preferences", "personal_movie_collection_items"],
+            ["member_series_subtitle_preferences", "playlist_song"],
+            ["member_series_subtitle_preferences", "resume_positions"],
+            ["member_series_subtitle_preferences", "series_viewing_progress"],
+            ["member_series_subtitle_preferences", "song_loves"],
+            ["member_series_subtitle_preferences", "song_ratings"],
+            ["member_series_subtitle_preferences", "user_library_access"],
+            ["member_series_subtitle_preferences", "watched_marks"], ["movie_loves", "album_loves"],
+            ["movie_loves", "album_ratings"], ["movie_loves", "images"], ["movie_loves", "media_activities"],
+            ["movie_loves", "member_series_audio_preferences"],
+            ["movie_loves", "member_series_subtitle_preferences"], ["movie_loves", "party_items"],
+            ["movie_loves", "personal_movie_collection_items"], ["movie_loves", "playlist_song"],
+            ["movie_loves", "resume_positions"], ["movie_loves", "series_viewing_progress"],
+            ["movie_loves", "song_loves"], ["movie_loves", "song_ratings"], ["movie_loves", "user_library_access"],
+            ["movie_loves", "watched_marks"], ["party_items", "album_loves"], ["party_items", "album_ratings"],
+            ["party_items", "media_activities"], ["party_items", "song_loves"], ["party_items", "song_ratings"],
+            ["personal_movie_collection_items", "album_loves"], ["personal_movie_collection_items", "album_ratings"],
+            ["personal_movie_collection_items", "images"], ["personal_movie_collection_items", "media_activities"],
+            ["personal_movie_collection_items", "member_series_audio_preferences"],
+            ["personal_movie_collection_items", "member_series_subtitle_preferences"],
+            ["personal_movie_collection_items", "movie_loves"], ["personal_movie_collection_items", "party_items"],
+            ["personal_movie_collection_items", "playlist_song"],
+            ["personal_movie_collection_items", "resume_positions"],
+            ["personal_movie_collection_items", "series_viewing_progress"],
+            ["personal_movie_collection_items", "song_loves"], ["personal_movie_collection_items", "song_ratings"],
+            ["personal_movie_collection_items", "user_library_access"],
+            ["personal_movie_collection_items", "watched_marks"], ["playlist_song", "album_loves"],
+            ["playlist_song", "album_ratings"], ["playlist_song", "images"], ["playlist_song", "media_activities"],
+            ["playlist_song", "member_series_audio_preferences"],
+            ["playlist_song", "member_series_subtitle_preferences"], ["playlist_song", "movie_loves"],
+            ["playlist_song", "party_items"], ["playlist_song", "personal_movie_collection_items"],
+            ["playlist_song", "resume_positions"], ["playlist_song", "series_viewing_progress"],
+            ["playlist_song", "song_loves"], ["playlist_song", "song_ratings"],
+            ["playlist_song", "user_library_access"], ["playlist_song", "watched_marks"],
+            ["resume_positions", "album_loves"], ["resume_positions", "album_ratings"],
+            ["resume_positions", "images"], ["resume_positions", "media_activities"],
+            ["resume_positions", "member_series_audio_preferences"],
+            ["resume_positions", "member_series_subtitle_preferences"], ["resume_positions", "movie_loves"],
+            ["resume_positions", "party_items"], ["resume_positions", "personal_movie_collection_items"],
+            ["resume_positions", "playlist_song"], ["resume_positions", "series_viewing_progress"],
+            ["resume_positions", "song_loves"], ["resume_positions", "song_ratings"],
+            ["resume_positions", "user_library_access"], ["resume_positions", "watched_marks"],
+            ["series_viewing_progress", "album_loves"], ["series_viewing_progress", "album_ratings"],
+            ["series_viewing_progress", "images"], ["series_viewing_progress", "media_activities"],
+            ["series_viewing_progress", "member_series_audio_preferences"],
+            ["series_viewing_progress", "member_series_subtitle_preferences"],
+            ["series_viewing_progress", "movie_loves"], ["series_viewing_progress", "party_items"],
+            ["series_viewing_progress", "personal_movie_collection_items"],
+            ["series_viewing_progress", "playlist_song"], ["series_viewing_progress", "resume_positions"],
+            ["series_viewing_progress", "song_loves"], ["series_viewing_progress", "song_ratings"],
+            ["series_viewing_progress", "user_library_access"], ["series_viewing_progress", "watched_marks"],
+            ["song_loves", "media_activities"], ["song_ratings", "album_loves"],
+            ["song_ratings", "media_activities"], ["song_ratings", "song_loves"],
+            ["user_library_access", "album_loves"], ["user_library_access", "album_ratings"],
+            ["user_library_access", "images"], ["user_library_access", "media_activities"],
+            ["user_library_access", "member_series_audio_preferences"],
+            ["user_library_access", "member_series_subtitle_preferences"], ["user_library_access", "movie_loves"],
+            ["user_library_access", "party_items"], ["user_library_access", "personal_movie_collection_items"],
+            ["user_library_access", "playlist_song"], ["user_library_access", "resume_positions"],
+            ["user_library_access", "series_viewing_progress"], ["user_library_access", "song_loves"],
+            ["user_library_access", "song_ratings"], ["user_library_access", "watched_marks"],
+            ["watched_marks", "album_loves"], ["watched_marks", "album_ratings"], ["watched_marks", "images"],
+            ["watched_marks", "media_activities"], ["watched_marks", "member_series_audio_preferences"],
+            ["watched_marks", "member_series_subtitle_preferences"], ["watched_marks", "movie_loves"],
+            ["watched_marks", "party_items"], ["watched_marks", "personal_movie_collection_items"],
+            ["watched_marks", "playlist_song"], ["watched_marks", "resume_positions"],
+            ["watched_marks", "series_viewing_progress"], ["watched_marks", "song_loves"],
+            ["watched_marks", "song_ratings"], ["watched_marks", "user_library_access"]
+        ],
+        "reason": "Only tests call this alone: DeleteLibraryHandler runs it again after a deadlock."
+    },
+    {
+        "openers": [
+            "App\\Party\\Application\\CommandHandler\\DeletePartyRoomHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["party_bars", "party_room_members"], ["party_bars", "party_rooms"], ["party_bars", "transcode_jobs"],
+            ["party_bars", "transcode_sessions"], ["party_command_receipts", "transcode_jobs"],
+            ["party_command_receipts", "transcode_sessions"], ["party_events", "party_room_members"],
+            ["party_events", "party_rooms"], ["party_events", "transcode_jobs"],
+            ["party_events", "transcode_sessions"], ["party_invitations", "party_room_members"],
+            ["party_invitations", "party_rooms"], ["party_invitations", "transcode_jobs"],
+            ["party_invitations", "transcode_sessions"], ["party_items", "transcode_jobs"],
+            ["party_items", "transcode_sessions"], ["party_join_requests", "party_room_members"],
+            ["party_join_requests", "party_rooms"], ["party_join_requests", "transcode_jobs"],
+            ["party_join_requests", "transcode_sessions"], ["party_participants", "party_room_members"],
+            ["party_participants", "transcode_jobs"], ["party_participants", "transcode_sessions"],
+            ["party_rooms", "party_bars"], ["party_rooms", "party_events"], ["party_rooms", "party_invitations"],
+            ["party_rooms", "party_items"], ["party_rooms", "party_join_requests"],
+            ["party_rooms", "party_participants"], ["party_rooms", "party_room_members"],
+            ["party_rooms", "party_sessions"], ["party_rooms", "transcode_jobs"],
+            ["party_rooms", "transcode_sessions"], ["transcode_jobs", "transcode_sessions"]
+        ],
+        "reason": "They cannot meet: both lock the room's parties FOR UPDATE in ID order (PartyRoomRepository::delete, SyncedPartySessionRepository::lockPartiesOf) before a row of a party or of a transcode, and the deletion of the room's owner waits at the room's row before that."
+    },
+    {
+        "openers": [
+            "App\\Party\\Application\\CommandHandler\\DeletePartyRoomHandler::deleteAsAdministrator",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["party_rooms", "party_items"], ["party_command_receipts", "transcode_jobs"],
+            ["party_command_receipts", "transcode_sessions"], ["party_items", "transcode_jobs"],
+            ["party_items", "transcode_sessions"], ["party_rooms", "party_sessions"]
+        ],
+        "reason": "They cannot meet: both lock the room's parties FOR UPDATE in ID order (PartyRoomRepository::delete, SyncedPartySessionRepository::lockPartiesOf) before a row of a party or of a transcode, and AdministratorActionStore::holdAccounts locks the administrator's and the owner's users rows first."
+    },
+    {
+        "openers": [
+            "App\\Party\\Application\\Service\\PartyTimelines::take",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["party_room_members", "party_participants"], ["users", "party_room_members"]
+        ],
+        "reason": "They cannot meet: the turn holds the named member's users row FOR KEY SHARE, which the DELETE waits for before it cascades to the member's room rows, and the deletion of the room's owner waits at the party's row."
+    },
+    {
+        "openers": [
+            "App\\Party\\Application\\Service\\PartyTimelines::take",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["users", "party_bars"], ["users", "party_invitations"], ["users", "party_items"],
+            ["users", "party_join_requests"], ["users", "party_participants"], ["users", "party_rooms"],
+            ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"],
+            ["party_join_requests", "users"], ["transcode_jobs", "transcode_sessions"]
+        ],
+        "reason": "They cannot meet: a turn locks the party's row FOR UPDATE before the rows below it, and the deletion locks every party that refers to the member (SyncedPartySessionRepository::lockPartiesOf) before a row of the party or of a transcode."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyBarRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_sessions"]],
+        "reason": "Only tests call this outside a turn: PartyTimelines holds the party's row FOR UPDATE before the insert, and the deletion waits there before its DELETE."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyItemRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_sessions"]],
+        "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyJoinRequestRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_sessions"]],
+        "reason": "Only tests call this outside a turn: PartyTimelines holds the party's row FOR UPDATE before the insert, and the deletion waits there before its DELETE."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\Doctrine\\Repository\\PartyParticipantRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_sessions"]],
+        "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\Doctrine\\Repository\\SyncedPartySessionRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["users", "party_rooms"], ["party_rooms", "users"]
+        ],
+        "reason": "Only tests call this outside a use case: CreatePartySessionHandler locks the users row of the host, who owns the room, FOR SHARE before the insert, so the host's deletion waits there or comes first."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\PartyInvitationService::invite",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_sessions"]],
+        "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
+    },
+    {
+        "openers": [
+            "App\\Party\\Infrastructure\\PartyMemberService::join",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_sessions"]],
+        "reason": "Only tests call this outside a use case: PartyTimelines holds the party's row FOR UPDATE before the insert, and CreatePartySessionHandler inserts into a party that no other transaction sees yet."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\AddCollaboratorHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
+        ],
+        "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\AddCollaboratorHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["playlists", "playlist_collaborators"]],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
+        ],
+        "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["playlists", "playlist_collaborators"]],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\ChangePlaylistHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
+        ],
+        "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\ChangePlaylistHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["playlists", "playlist_collaborators"]],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\DeletePlaylistHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["images", "playlist_collaborators"], ["images", "playlist_song"],
+            ["images", "playlist_statistics"], ["playlist_collaborators", "images"],
+            ["playlist_song", "images"], ["playlist_statistics", "images"],
+            ["playlists", "playlist_collaborators"]
+        ],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\UpdatePlaylistHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
+        ],
+        "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Application\\CommandHandler\\UpdatePlaylistHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["playlists", "playlist_collaborators"]],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::delete",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "images"], ["playlist_song", "images"], ["playlist_statistics", "images"],
+            ["playlists", "playlist_collaborators"], ["images", "playlist_collaborators"],
+            ["images", "playlist_song"], ["images", "playlist_statistics"]
+        ],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
+        ],
+        "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["playlists", "playlist_collaborators"]],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Playlist\\Infrastructure\\PlaylistService::delete",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playlist_collaborators", "images"], ["playlist_song", "images"], ["playlist_statistics", "images"],
+            ["playlists", "playlist_collaborators"], ["images", "playlist_collaborators"],
+            ["images", "playlist_song"], ["images", "playlist_statistics"]
+        ],
+        "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
+    },
+    {
+        "openers": [
+            "App\\Recommendation\\Infrastructure\\Swoole\\RecommendationJobCleanupService::onServerStarted",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["recommendation_jobs", "users"]],
+        "reason": "They cannot meet: the two updates take different jobs, by their status, so neither checks the foreign keys of a row again."
+    },
+    {
+        "openers": [
+            "App\\Session\\Infrastructure\\DeviceAdapter::forgetDevice",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["devices", "companion_associations"], ["download_presets", "companion_associations"],
+            ["eq_output_assignments", "companion_associations"], ["eq_output_assignments", "download_presets"],
+            ["companion_associations", "download_presets"], ["companion_associations", "eq_output_assignments"],
+            ["companion_associations", "offline_downloads"], ["devices", "download_presets"],
+            ["devices", "eq_output_assignments"], ["devices", "offline_downloads"],
+            ["download_presets", "eq_output_assignments"], ["download_presets", "offline_downloads"],
+            ["eq_output_assignments", "offline_downloads"]
+        ],
+        "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
+    },
+    {
+        "openers": [
+            "App\\Session\\Infrastructure\\DeviceAdapter::renameDevice",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["devices", "playback_destinations"]],
+        "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
+    },
+    {
+        "openers": [
+            "App\\Session\\Infrastructure\\Doctrine\\PlaybackStore::insert",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["playback_destination_incarnations", "listening_sessions"],
+            ["listening_sessions", "playback_destination_incarnations"]
+        ],
+        "reason": "Only tests call this alone: the playback coordinator first locks the users row FOR KEY SHARE in PlaybackStore::lockSession, which the DELETE waits for before it cascades to these rows."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Application\\CommandHandler\\CreateTranscodeSessionHandler::__invoke",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "party_items"]],
+        "reason": "They cannot meet: the start locks the party's row FOR KEY SHARE first (PartyTranscodeSessionStore::lockParty), and the deletion locks that party FOR UPDATE before it deletes the party's items."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Application\\Service\\DiscMenuSessions::open",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["disc_menu_sessions", "users"]],
+        "reason": "They cannot meet: TranscodeAccountDeletionLock locks the member's menus before the DELETE, and waits there for this writer while it holds the account only FOR NO KEY UPDATE."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Application\\Service\\TranscodePlaybackControl::apply",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["party_items", "party_sessions"], ["transcode_jobs", "party_sessions"],
+            ["transcode_runtime_state", "party_items"], ["transcode_runtime_state", "party_sessions"],
+            ["transcode_runtime_state", "users"], ["transcode_sessions", "party_sessions"], ["users", "party_items"],
+            ["users", "party_sessions"]
+        ],
+        "reason": "They cannot meet: a control updates each session and each job once, so no update checks the foreign keys of a row again."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Application\\Service\\TranscodePlaybackControl::apply",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
+        ],
+        "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Application\\Service\\TranscodeSessionControl::end",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
+        ],
+        "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Infrastructure\\Doctrine\\DiscMenuSessionStore::finish",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["disc_menu_sessions", "users"]],
+        "reason": "They cannot meet: TranscodeAccountDeletionLock locks the member's menus before the DELETE, and waits there for this writer while it holds the account only FOR NO KEY UPDATE."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Infrastructure\\Doctrine\\Repository\\TranscodeSessionRepository::save",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["users", "transcode_jobs"]],
+        "reason": "Only tests call this alone: a start writes the job's row before it inserts the session (CreateTranscodeSessionHandler, CopyPresentationService), so the deletion waits at the job before its DELETE."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::control",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["transcode_runtime_state", "transcode_sessions"]],
+        "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::expireAdmission",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
+        ],
+        "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::withOwnership",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
+        ],
+        "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
+    },
+    {
+        "openers": [
+            "App\\Transcode\\Infrastructure\\Transcode\\TranscodeJobService::cleanupOrphanedJobs",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["transcode_sessions", "transcode_runtime_state"], ["transcode_jobs", "transcode_runtime_state"],
+            ["transcode_jobs", "transcode_sessions"]
+        ],
+        "reason": "Nothing is lost: the cleanup removes each job in a transaction of its own, logs one that fails and goes on, and the next run removes it unless the deletion has."
+    },
+    {
+        "openers": [
+            "App\\UserPreference\\Infrastructure\\Doctrine\\UserSettingRepository::saveVersioned",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["user_settings", "users"]],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\UserPreference\\Infrastructure\\EqDeviceProfileAdapter::deleteProfile",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["eq_device_profiles", "eq_output_assignments"]],
+        "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
+    },
+    {
+        "openers": [
+            "App\\UserPreference\\Infrastructure\\EqOutputAssignmentAdapter::flush",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [
+            ["devices", "eq_device_profiles"], ["devices", "users"], ["eq_device_profiles", "devices"],
+            ["eq_device_profiles", "users"]
+        ],
+        "reason": "Only rows of the deleted member: the deletion tries again, or the write of an account that is going away fails."
+    },
+    {
+        "openers": [
+            "App\\UserPreference\\Infrastructure\\VersionedPreferencesAdapter::saveForUser",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["user_settings", "users"]],
+        "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
+    }
+]

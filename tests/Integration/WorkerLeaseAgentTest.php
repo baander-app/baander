@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Baander\Core\PhpRole;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -32,7 +33,7 @@ final class WorkerLeaseAgentTest extends TestCase
         if (!$url) {
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
-        $this->connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
+        $this->connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
         $this->schema = 'lease_agent_test_' . bin2hex(random_bytes(8));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');

@@ -24,10 +24,10 @@ use App\Shared\Domain\ValueObject\MediaReadScope;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\DBAL\ParameterType;
 use App\Tests\Fixtures\Catalog\NoDiscTitles;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Stringable;
@@ -347,7 +347,7 @@ final class PeopleReadRepositoryTest extends TestCase
         };
         $configuration = new Configuration();
         $configuration->setMiddlewares([new Middleware($logger)]);
-        $connection = DriverManager::getConnection($this->connection->getParams(), $configuration);
+        $connection = RecordedConnection::open($this->connection->getParams(), $configuration);
         try {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
             $reads = $this->reader($connection);

@@ -23,6 +23,7 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Party\PartyDeletionRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver;
@@ -32,7 +33,6 @@ use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
 use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 use Doctrine\DBAL\Driver\Result;
 use Doctrine\DBAL\Driver\Statement;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
@@ -407,7 +407,7 @@ final class EpisodeCreditsReportTest extends TestCase
         CustomTypesRegistrar::register();
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware(), self::statementObserver($this->reached(...))]);
-        $connection = DriverManager::getConnection(
+        $connection = RecordedConnection::open(
             new DsnParser(['postgresql' => 'pdo_pgsql'])->parse((string) getenv('OUTBOX_TEST_DATABASE_URL')),
             $configuration,
         );

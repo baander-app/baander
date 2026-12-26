@@ -9,11 +9,11 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\UserPreference\Domain\Model\EqDeviceProfile;
 use App\UserPreference\Infrastructure\Doctrine\Repository\EqDeviceProfileDoctrineRepository;
 use App\UserPreference\Infrastructure\EqDeviceProfileAdapter;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -44,7 +44,7 @@ final class EqDeviceProfileWriteTest extends TestCase
         if (!$url) {
             throw new \LogicException('A disposable database is required.');
         }
-        $connection = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
+        $connection = RecordedConnection::open(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
         if ($create) {
             $connection->executeStatement('CREATE SCHEMA ' . $schema);
             foreach (['eq_device_profiles', 'eq_profile_recoveries'] as $table) {

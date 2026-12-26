@@ -16,6 +16,7 @@ use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
 use App\Tests\Fixtures\Party\PartyCreationRace;
+use App\Tests\Support\LockOrder\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
@@ -89,7 +90,7 @@ final class DownloadDeletionRace
     {
         $users = SuperAdminRemovalRace::users($manager);
 
-        new DeleteUserHandler(
+        $handler = new DeleteUserHandler(
             new UserLookup($users),
             $users,
             PartyCreationRace::transaction($manager, null),
@@ -97,7 +98,8 @@ final class DownloadDeletionRace
             self::noLiveConnections(),
             new NullLogger(),
             [self::departure($manager), ...$after],
-        )(new DeleteUserCommand($email));
+        );
+        RecordingConnection::withoutRecording(static fn () => $handler(new DeleteUserCommand($email)));
     }
 
     /**

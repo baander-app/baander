@@ -9,6 +9,7 @@ use App\Auth\Infrastructure\Security\OAuth\DoctrineOAuthTokenInvalidator;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Cache\CacheTags;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -34,7 +35,7 @@ final class OAuthTokenInvalidationTest extends TestCase
         }
         $params = new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url);
         $params['wrapperClass'] = OAuthInvalidationCommitThenThrowConnection::class;
-        $this->writer = DriverManager::getConnection($params);
+        $this->writer = RecordedConnection::open($params);
         unset($params['wrapperClass']);
         $this->observer = DriverManager::getConnection($params);
         self::assertStringStartsWith('18.', (string) $this->writer->fetchOne('SHOW server_version'));

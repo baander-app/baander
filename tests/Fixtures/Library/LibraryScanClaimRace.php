@@ -7,8 +7,8 @@ namespace App\Tests\Fixtures\Library;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
@@ -27,7 +27,7 @@ final class LibraryScanClaimRace
         if ($url === false || $url === '') {
             throw new \LogicException('OUTBOX_TEST_DATABASE_URL must name a disposable PostgreSQL database.');
         }
-        $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
+        $connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $connection->executeStatement("SET TIME ZONE 'UTC'");
         if ($applicationName !== null) {

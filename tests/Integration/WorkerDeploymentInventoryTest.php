@@ -12,8 +12,8 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\DeploymentNamespaceLock;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,9 +36,9 @@ final class WorkerDeploymentInventoryTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($params);
+        $this->first = RecordedConnection::open($params);
         $params['wrapperClass'] = InventoryCommitThenThrowConnection::class;
-        $second = DriverManager::getConnection($params);
+        $second = RecordedConnection::open($params);
         self::assertInstanceOf(InventoryCommitThenThrowConnection::class, $second);
         $this->second = $second;
         $this->schema = 'deployment_inventory_test_' . bin2hex(random_bytes(8));

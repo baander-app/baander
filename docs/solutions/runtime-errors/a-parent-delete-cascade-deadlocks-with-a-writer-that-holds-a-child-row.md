@@ -278,6 +278,12 @@ member's row, and the love move never asks for it.
   more than one statement locks every row it will change, in the deletion's order, before its first
   write. A lock that writers which do not move those rows share, such as
   `ArtistMergePortInterface::lock()`, takes none of them.
+- `RepeatedTransaction` runs the deletion of an account, a library or a catalog item again when
+  PostgreSQL ended it for a deadlock. It repairs the deletion's side only: when PostgreSQL ends the
+  writer instead, that write fails, so a writer of several members' rows still locks first.
+  `DeletionDeadlockTest` forces the case where the deletion loses.
+- A complete backend run compares the lock orders of all recorded transactions and fails on a new
+  pair with an account deletion ([Lock Orders](../../../docs-book/part-2-developer-guide/testing/README.md#lock-orders)).
 - When writers lock two tables in one interleaved order, lock them one row at a time from one
   ordered read. PostgreSQL refuses `FOR UPDATE` on a `UNION`, so no single statement can.
 

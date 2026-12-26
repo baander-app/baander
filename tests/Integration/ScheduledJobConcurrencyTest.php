@@ -20,6 +20,7 @@ use App\Scheduler\Domain\ValueObject\ScheduleStatus;
 use App\Scheduler\Infrastructure\Doctrine\Repository\ScheduledJobRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
@@ -55,7 +56,7 @@ final class ScheduledJobConcurrencyTest extends TestCase
         $parameters = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $parameters['serverVersion'] = '18';
         $this->observer = DriverManager::getConnection($parameters);
-        $this->otherConnection = DriverManager::getConnection($parameters);
+        $this->otherConnection = RecordedConnection::open($parameters);
         $this->kernel = new Kernel('test', false);
         $this->kernel->boot();
         $container = $this->kernel->getContainer()->get('test.service_container');

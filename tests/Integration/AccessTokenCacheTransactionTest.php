@@ -15,6 +15,7 @@ use App\Auth\Infrastructure\Repository\OAuth\AccessTokenRepository;
 use App\Auth\Infrastructure\Repository\OAuth\ClientRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -49,7 +50,7 @@ final class AccessTokenCacheTransactionTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $params['serverVersion'] = '18';
         $params['charset'] = 'utf8';
-        $this->writer = DriverManager::getConnection($params);
+        $this->writer = RecordedConnection::open($params);
         $this->observer = DriverManager::getConnection($params);
         $this->writer->executeStatement('CREATE EXTENSION IF NOT EXISTS citext');
         $this->schema = 'access_token_cache_test_' . bin2hex(random_bytes(8));

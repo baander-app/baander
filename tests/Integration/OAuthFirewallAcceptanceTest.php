@@ -28,7 +28,7 @@ use App\Auth\Application\Port\WebSocketTicketStoreInterface;
 use App\Auth\Application\Port\WebSocketTokenStatusInterface;
 use App\Auth\Infrastructure\Cache\RedisWebSocketTicketStore;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
-use Doctrine\DBAL\DriverManager;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -251,7 +251,7 @@ class OAuthFirewallAcceptanceTest extends TestCase
     public function testARequestReadsTheCommittedTokenRowDespiteAStaleManagedToken(string $change): void
     {
         $jwt = $this->accessJwt();
-        $external = DriverManager::getConnection($this->manager->getConnection()->getParams());
+        $external = RecordedConnection::open($this->manager->getConnection()->getParams());
         try {
             match ($change) {
                 'revoked' => $external->executeStatement('UPDATE oauth_access_tokens SET revoked=true WHERE token_id=?', [$this->token->getTokenId()]),
@@ -592,7 +592,7 @@ class OAuthFirewallAcceptanceTest extends TestCase
         self::assertInstanceOf(UserEntity::class, $user);
         self::assertFalse($this->token->isRevoked());
         self::assertFalse($user->isDisabled());
-        $external = DriverManager::getConnection($this->manager->getConnection()->getParams());
+        $external = RecordedConnection::open($this->manager->getConnection()->getParams());
         try {
             match ($change) {
                 'revoked' => $external->executeStatement('UPDATE oauth_access_tokens SET revoked=true WHERE token_id=?', [$this->token->getTokenId()]),

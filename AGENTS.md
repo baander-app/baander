@@ -199,7 +199,12 @@ before its `DELETE` (rooms, parties, downloads, transcodes, plays, loves, rating
 otherwise `FOR SHARE` or `FOR NO KEY UPDATE`, which the deletion waits for before it
 holds anything else. Each pair that can meet gets a race test with a second session
 (`RacesAccountDeletion` and `BlockedLockWait` in `tests/Fixtures`), and the test must
-fail without the lock. [The learning on cascades](docs/solutions/runtime-errors/a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md)
+fail without the lock. A complete backend run compares the lock orders its tests recorded
+and fails on a new pair with an account deletion
+([Lock Orders](docs-book/part-2-developer-guide/testing/README.md#lock-orders)). A writer
+of that member's own rows alone may stay as it is, with its reason in
+`tests/Fixtures/LockOrder/accepted.json`: PostgreSQL ends one of the two, and the deletion
+runs again. [The learning on cascades](docs/solutions/runtime-errors/a-parent-delete-cascade-deadlocks-with-a-writer-that-holds-a-child-row.md)
 explains the most frequent pattern.
 
 ## Temporary pre-release policy

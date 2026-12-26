@@ -15,12 +15,12 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Transcode\Application\Service\PartyTranscodeSlots;
 use App\Transcode\Application\Service\TranscodePlaybackControl;
 use App\Transcode\Infrastructure\Doctrine\PartyTranscodeSessionStore;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Psr\Log\NullLogger;
 
@@ -42,7 +42,7 @@ final class PartySlotRace
         CustomTypesRegistrar::register();
         $configuration = new Configuration();
         $configuration->setMiddlewares([new BaanderDriverMiddleware()]);
-        $connection = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url), $configuration);
+        $connection = RecordedConnection::open(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url), $configuration);
         $connection->executeStatement('SET search_path TO ' . $connection->quoteIdentifier($schema) . ', public');
         $connection->executeStatement("SET lock_timeout = '10s'");
         $connection->executeQuery("SELECT set_config('application_name', ?, false)", [$application])->free();

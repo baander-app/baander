@@ -21,6 +21,7 @@ use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveChangeProjector;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveRevisionStore;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveSnapshotReader;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -55,7 +56,7 @@ final class DiscCaptureAudienceTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->writer = DriverManager::getConnection($params);
+        $this->writer = RecordedConnection::open($params);
         $this->observer = DriverManager::getConnection($params);
         $this->schema = 'live_disc_' . bin2hex(random_bytes(8));
         $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);

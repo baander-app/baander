@@ -11,9 +11,9 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\LockOrder\RecordedConnection;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,8 +37,8 @@ final class SchedulerOccurrenceStoreTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
-        $this->first = DriverManager::getConnection($this->params);
-        $this->second = DriverManager::getConnection($this->params);
+        $this->first = RecordedConnection::open($this->params);
+        $this->second = RecordedConnection::open($this->params);
         $this->schema = 'scheduler_occurrence_test_' . bin2hex(random_bytes(8));
         $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
         foreach ([$this->first, $this->second] as $connection) {
@@ -145,7 +145,7 @@ final class SchedulerOccurrenceStoreTest extends TestCase
     {
         $params = $this->params;
         $params['wrapperClass'] = OccurrenceCommitFailureConnection::class;
-        $connection = DriverManager::getConnection($params);
+        $connection = RecordedConnection::open($params);
         self::assertInstanceOf(OccurrenceCommitFailureConnection::class, $connection);
         $this->extras[] = $connection;
         $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
@@ -373,7 +373,7 @@ final class SchedulerOccurrenceStoreTest extends TestCase
     {
         $params = $this->params;
         $params['wrapperClass'] = OccurrenceCommitFailureConnection::class;
-        $connection = DriverManager::getConnection($params);
+        $connection = RecordedConnection::open($params);
         self::assertInstanceOf(OccurrenceCommitFailureConnection::class, $connection);
         $this->extras[] = $connection;
         $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
