@@ -130,16 +130,13 @@ DesktopCard {
                 onTextChanged: pause.restart()
             }
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "partyPeopleState"
                 width: parent.width
                 visible: root.searchState !== "found"
                 text: root.searchState === "loading" ? "Searching…"
                     : root.searchState === "nobody" ? "Nobody has a name like that." : people.errorMessage
-                typeRole: DesktopTheme.text.bodySm
-                color: root.searchState === "failed" ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+                failed: root.searchState === "failed"
             }
 
             Repeater {
@@ -186,14 +183,11 @@ DesktopCard {
                         }
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
                         visible: root.refusedUserId === person.userId
                         text: "Could not invite " + modelData.displayName + ": " + root.inviteError
                         typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
                 }
             }
@@ -266,26 +260,20 @@ DesktopCard {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "partySentInvitationsError"
                 width: parent.width
                 visible: root.sentError.length > 0
                 text: "Could not read whom you invited: " + root.sentError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "partyWithdrawError"
                 width: parent.width
                 visible: root.withdrawError.length > 0
                 text: "Could not withdraw the invitation: " + root.withdrawError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
     }

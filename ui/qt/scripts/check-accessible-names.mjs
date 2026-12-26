@@ -31,6 +31,8 @@ const POPUP_OWNER = 'DesktopPopup.qml';
 /** Tab goes on to the named input inside these. */
 const HANDS_FOCUS_ON = new Set(['DesktopTextField.qml', 'DesktopTextArea.qml']);
 const BUTTONS = new Set(['DesktopButton', 'DesktopIconButton']);
+/** These speak their error themselves, or are what speaks it. */
+const SPEAKS_ERROR = new Set(['DesktopErrorText.qml', 'DesktopTextField.qml', 'DesktopTextArea.qml']);
 const OBJECT = /(?:^|[\s{;:])([A-Z]\w*)\s*\{/g;
 const INLINE_COMPONENT = /\bcomponent\s+(\w+)\s*:\s*$/;
 const PROPERTY = /(?:^|[\n;{])\s*(?:(?:readonly\s+)?(?:default\s+)?property\s+[\w<>.]+\s+)?([A-Za-z_][\w.]*)\s*:/g;
@@ -101,6 +103,9 @@ export function auditSource(file, source, roots = new Map()) {
     }
     if (BUTTONS.has(type) && set.has('checked') && !set.has('twoState') && !set.has('checkable') && !set.has('Accessible.role')) {
       add('binds `checked` without `twoState: true`, so a reader hears no state while it is off');
+    }
+    if (type === 'DesktopText' && /\n\s*color\s*:\s*DesktopTheme\.color\.destructive\s*(?:\n|$)/.test(object.own) && !SPEAKS_ERROR.has(name)) {
+      add('shows an error that no reader hears; use DesktopErrorText, which speaks it');
     }
     if (/\bactiveFocusOnTab\s*:\s*true\b/.test(object.own) && !NAMING[type] && !NAMING[object.type] && !set.has('Accessible.role')
         && !(object.root && HANDS_FOCUS_ON.has(name))) {

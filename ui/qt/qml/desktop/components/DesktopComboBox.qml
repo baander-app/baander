@@ -5,7 +5,8 @@ import Baander.DesktopTheme
 
 /**
  * Select/combobox. `options` is a list of strings or {label, value, disabled} objects;
- * `value` is the selected value and selecting emits `optionSelected(string value)`.
+ * `value` is the selected value and selecting emits `optionSelected(string value)`. Typed letters go to
+ * the next option that begins with them, and open a closed list.
  */
 FocusScope {
     id: root
@@ -75,6 +76,37 @@ FocusScope {
     function toggle() {
         if (popup.opened) root.close()
         else root.open()
+    }
+
+    /** The letters typed so far; a pause begins again. */
+    property string typed: ""
+
+    Timer {
+        id: typingPause
+        interval: 1000
+        onTriggered: root.typed = ""
+    }
+
+    /** Goes to the option that begins with the letters typed so far. False for a key that is no letter. */
+    function typeAhead(event) {
+        if (event.text.length !== 1 || event.text < " " || event.text === "\x7f"
+                || event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+                || event.key === Qt.Key_Space && root.typed.length === 0) return false
+        root.typed += event.text.toLowerCase()
+        typingPause.restart()
+        // One letter again and again goes through all options with it.
+        const repeated = root.typed.split("").every(letter => letter === root.typed[0])
+        const wanted = repeated ? root.typed[0] : root.typed
+        const from = Math.max(0, (popup.opened ? list.currentIndex : root.currentIndex) + (repeated ? 1 : 0))
+        for (let step = 0; step < root.optionCount; ++step) {
+            const index = (from + step) % root.optionCount
+            const option = root.options[index]
+            if (root.optionDisabled(option) || !root.optionLabel(option).toLowerCase().startsWith(wanted)) continue
+            root.open()
+            list.currentIndex = index
+            break
+        }
+        return true
     }
 
     function preferredPopupHeight() {
@@ -259,12 +291,11 @@ FocusScope {
                 }
             }
             Keys.onPressed: function(event) {
-                const count = root.optionCount;
-                if (event.key === Qt.Key_Down) {
-                    list.currentIndex = Math.min(count - 1, list.currentIndex + 1);
+                const row = DesktopKeys.rowFor(event, list.currentIndex, root.optionCount);
+                if (row >= 0) {
+                    list.currentIndex = row;
                     event.accepted = true;
-                } else if (event.key === Qt.Key_Up) {
-                    list.currentIndex = Math.max(0, list.currentIndex - 1);
+                } else if (root.typeAhead(event)) {
                     event.accepted = true;
                 } else if (DesktopKeys.activates(event)) {
                     root.selectIndex(list.currentIndex >= 0 ? list.currentIndex : 0);
@@ -288,11 +319,11 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Down || event.key === Qt.Key_Up || DesktopKeys.activates(event)) {
+        if (event.key === Qt.Key_Down || event.key === Qt.Key_Up
+                || DesktopKeys.activates(event) && !(event.key === Qt.Key_Space && root.typed.length > 0)) {
             root.toggle()
             event.accepted = true
-        } else if (event.key === Qt.Key_Escape) {
-            root.close()
+        } else if (root.typeAhead(event)) {
             event.accepted = true
         }
     }

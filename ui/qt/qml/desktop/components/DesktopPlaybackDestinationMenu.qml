@@ -66,14 +66,13 @@ DesktopIconButton {
         visible: root.moving
     }
 
-    component Status: DesktopText {
+    component Status: DesktopErrorText {
         x: 10
         width: entries.width - 20
         topPadding: 4
         bottomPadding: 4
         typeRole: DesktopTheme.text.caption
-        color: DesktopTheme.color.mutedForeground
-        fit: "wrap"
+        failed: false
     }
 
     component Entry: DesktopButton {
@@ -241,9 +240,8 @@ DesktopIconButton {
 
                 Status {
                     objectName: "playbackDestinationMessage"
-                    visible: root.refusal.length > 0
+                    failed: true
                     text: root.refusal
-                    color: DesktopTheme.color.destructive
                 }
             }
         }

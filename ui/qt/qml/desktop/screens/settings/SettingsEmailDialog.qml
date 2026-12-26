@@ -155,16 +155,11 @@ DesktopPopup {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "settingsChangeEmailError"
                 width: parent.width
-                visible: root.errorText.length > 0
                 text: root.errorText
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             Row {

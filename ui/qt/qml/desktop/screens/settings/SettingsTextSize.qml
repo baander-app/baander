@@ -33,14 +33,13 @@ Rectangle {
             color: DesktopTheme.color.cardForeground
         }
 
-        DesktopText {
+        DesktopErrorText {
             objectName: "settingsTextSizeNote"
             width: parent.width
             text: root.saveFailed ? "Unable to save the text size. Try again."
                 : "Choose how large text is on this computer"
             typeRole: DesktopTheme.text.caption
-            color: root.saveFailed ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-            fit: "wrap"
+            failed: root.saveFailed
         }
 
         DesktopComboBox {

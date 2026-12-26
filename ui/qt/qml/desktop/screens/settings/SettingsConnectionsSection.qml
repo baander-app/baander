@@ -156,7 +156,7 @@ Column {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "settingsConnectionsError"
                 width: parent.width
@@ -164,9 +164,6 @@ Column {
                 text: root.createError.length > 0 ? root.createError
                     : (root.actionError.length > 0 ? root.actionError : root.errorMessage)
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopButton {

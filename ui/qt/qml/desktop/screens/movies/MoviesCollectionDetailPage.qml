@@ -276,15 +276,11 @@ FocusScope {
                         width: parent.width - 24
                         spacing: 8
 
-                        DesktopText {
+                        DesktopErrorText {
                             id: saveErrorLabel
                             objectName: "collectionSaveError"
                             width: parent.width
                             text: root.saveError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
 
                         DesktopButton {

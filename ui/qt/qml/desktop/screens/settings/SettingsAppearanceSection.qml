@@ -297,7 +297,7 @@ Column {
         visible: root.localError.length > 0 || root.loadError.length > 0 || root.busy
         spacing: 8
 
-        DesktopText {
+        DesktopErrorText {
             id: errorLabel
             objectName: "settingsAppearanceError"
             Layout.fillWidth: true
@@ -306,10 +306,7 @@ Column {
                 : (root.localError.length > 0 ? root.localError
                     : (root.loadError.length > 0 ? root.loadError : ""))
             typeRole: DesktopTheme.text.caption
-            color: root.localError.length > 0 || root.loadError.length > 0
-                ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+            failed: root.localError.length > 0 || root.loadError.length > 0
         }
 
         DesktopButton {

@@ -190,14 +190,10 @@ FocusScope {
                 width: parent.width
                 spacing: 8
                 visible: !root.loading && root.orderError.length > 0
-                DesktopText {
+                DesktopErrorText {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.orderError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
                 DesktopButton {
                     id: retryOrderButton
@@ -307,14 +303,9 @@ FocusScope {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.saveError.length > 0
                 text: root.saveError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopText {
@@ -389,14 +380,10 @@ FocusScope {
                     width: parent.width
                     spacing: 8
                     visible: !root.previewLoading && root.previewError.length > 0
-                    DesktopText {
+                    DesktopErrorText {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: root.previewError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
                     DesktopButton {
                         Layout.alignment: Qt.AlignTop
@@ -449,14 +436,9 @@ FocusScope {
                     }
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.rematchError.length > 0
                     text: root.rematchError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
         }

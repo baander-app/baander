@@ -129,15 +129,11 @@ FocusScope {
                 border.width: 1
                 border.color: DesktopTheme.color.destructive
 
-                DesktopText {
+                DesktopErrorText {
                     id: errorLabel
                     anchors.fill: parent
                     anchors.margins: 9
                     text: root.actionError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
 

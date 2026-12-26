@@ -733,13 +733,26 @@ reader its name, role and state. The shared controls carry most of that:
 - A layer over the page that is no popup holds a `TabFence`, which keeps Tab inside it. The fence works only while the
   focus is in the layer, so the layer takes the focus when it opens and gives it back when it closes.
 - `DesktopRouteView` names each page from the `title` of its route, and the page takes the focus when it opens.
-- What appears without taking the focus is announced: toasts, a field's error, the chosen result of quick search and
-  the alerts of the sign-in pages.
+- Page Up, Page Down, Home and End scroll the list or area around the focused control, or the page when nothing in it
+  has the focus. The shell and `DesktopPopup` pass their keys to `DesktopKeys.scrolls(event, scope)`; another layer over
+  the page does the same. An area without controls, such as a long text, sets `readable`, a role and a name, which makes
+  it a Tab stop that the arrow keys scroll.
+- A popup opens with the focus in its first control, unless its content has taken it. In a `DesktopDialog` that is the
+  first control of the content, or the button that goes on; a dialog with `danger` starts on Cancel unless its content
+  begins with a field. Return in a text field accepts the dialog while its main button is enabled; a dialog whose fields
+  search sets `returnAccepts: false`. Escape closes the dialog from every field. A click outside closes only a dialog without
+  content of its own, so nobody loses what they typed.
+- Tab leaves a `DesktopTextArea`, and letters typed in a `DesktopComboBox` go to the next option that begins with them.
+- The title of a page or of a part of it sets `heading` on its `DesktopText`.
+- What appears without taking the focus is announced. An error beside a form, a list or a control is a
+  `DesktopErrorText`, which speaks when it appears or changes; `failed: false` turns it into an ordinary line. For other
+  text `DesktopAnnouncement` speaks `text` while `item` is in sight, at once or, with `urgent: false`, after what is being
+  read. Fields, `DesktopErrorState`, `OpsNotice`, the alerts of the sign-in pages, toasts and quick search do so already.
 
 `ui/qt/scripts/check-accessible-names.mjs` fails on a control without a name, on `checked` without `twoState`, on a Tab
-stop without a role and on a raw `Popup`. It runs as `tst_accessible_names_audit` and its self-test as
+stop without a role, on a raw `Popup` and on a `DesktopText` in the error colour. It runs as `tst_accessible_names_audit` and its self-test as
 `tst_accessible_names_audit_self`. `tst_desktop_accessibility.qml` reads the shared controls through Qt's accessibility
-interface, and `tst_desktop_shell.qml` walks through every page with Tab and fails on a stop without a name or role.
+interface, `tst_desktop_forms.qml` works in dialogs, forms and long pages by key, and `tst_desktop_shell.qml` walks through every page with Tab and fails on a stop without a name or role.
 
 ### Object literals
 
@@ -960,20 +973,21 @@ separate popup surface over the fullscreen shell.
 |---|---|
 | `DesktopButton` | `text`, `variant` (`primary`, `secondary`, `ghost`, `outline`, `destructive`, `link`), `size` (`sm`, `md`, `lg`, `iconSm`, `icon`, `iconLg`, `iconXs`), `iconName`, `iconOnly`, `alignment`, `checkable`/`checked`, `twoState`, `enabled`; signals `clicked()`, `activated()`; `activate()` |
 | `DesktopIconButton` | icon-only button with `iconName`, `tooltip`, `accessibleName`, optional `size`/`variant` |
-| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), plain text with `typeRole`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
-| `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signals `accepted()`/`escapePressed()` (text field) |
-| `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()` |
+| `DesktopIcon`, `DesktopText`, `DesktopArtwork` | Lucide icon (`name`, `size`, `color`, `filled`), plain text with `typeRole`, `heading`, `fontWeight`/`mono` overrides, artwork with `source`, `iconName`, fallback |
+| `DesktopErrorText`, `DesktopAnnouncement` | an error line that a screen reader speaks, with `failed`; has a reader speak `text` while `item` is in sight, with `urgent` |
+| `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signal `accepted()` (text field) |
+| `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()`; typed letters find an option |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
 | `DesktopSlider` | `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `pressed`, `moved(value)`, `committed(value)`, `control` |
 | `DesktopTabs` | `model` of `{key, label, icon}`, `currentKey`, `tabSelected(key)`, `select(key)`, `compact` |
 | `DesktopMenu` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()` |
-| `DesktopPopup` | Qt's `Popup` with `accessibleName` and `accessibleRole` |
+| `DesktopPopup` | Qt's `Popup` with `accessibleName`, `accessibleRole` and `firstControl()`, which gets the focus when it opens |
 | `DesktopLyricList` | the synced lines of a song: the arrow keys choose a line, Return emits `lineActivated`; `focusLost` tells the owner to centre `activeIndex` again |
 | `DesktopFocusRing`, `DesktopKeys` | the ring around the focused control (`control`, `controlRadius`, `inset` for a row whose list would clip it); singleton for the control that shows the focus and the keys that press, open a menu and move in a list |
 | `InputMode` | singleton whose `keyboard` is true when the last input was a key |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
 | `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid` |
-| `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`; `accepted()`/`rejected()`, `accept()`/`reject()` |
+| `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`, `returnAccepts`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
@@ -985,7 +999,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopUuid` | singleton with `create()`, a version 4 UUID for request IDs |
 | `DesktopSkeleton`, `DesktopSpinner` | loading placeholder (`animated`) and rotating indicator (`running`) |
 | `DesktopEmptyState`, `DesktopErrorState` | `title`, `description`/`message`, `iconName`, `actionText`/`retryText`; `actionActivated()`/`retryRequested()`, `focusInitial()` |
-| `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem`, and `bleed` for cards that begin at its edge |
+| `DesktopScrollArea` | Basic `ScrollView` wrapper with `availableWidth`, `flickableItem`, `readable` for one without controls, and `bleed` for cards that begin at its edge |
 | `DesktopLiveReload` | reads a page again when its data `families` change; see [Live updates](#live-updates) |
 | `DesktopListRow`, `DesktopListView`, `DesktopTable` | clickable row (`title`, `subtitle`, `detail`, `iconName`, `trailingText`, `selected`, `clicked()`), list helper with `model`/`delegate`/`emptyTitle`, table helper with `columns`/`rows`/`rowClicked(index)` |
 

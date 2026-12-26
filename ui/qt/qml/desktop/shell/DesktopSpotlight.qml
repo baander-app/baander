@@ -158,7 +158,6 @@ DesktopPopup {
                 leadingIconName: "search"
                 placeholderText: "Search albums, artists, songs…"
                 onAccepted: root.choose(list.currentIndex)
-                onEscapePressed: root.close()
             }
 
             DesktopText {

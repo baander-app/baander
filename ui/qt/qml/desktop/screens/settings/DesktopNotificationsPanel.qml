@@ -174,16 +174,13 @@ FocusScope {
                 color: DesktopTheme.color.border
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: actionErrorLabel
                 objectName: "desktopNotificationsActionError"
                 Layout.fillWidth: true
                 visible: root.center ? root.center.actionError.length > 0 : false
                 text: root.center ? root.center.actionError : ""
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopScrollArea {
@@ -226,7 +223,7 @@ FocusScope {
                         visible: root.center ? (root.center.errorMessage.length > 0) : false
                         spacing: 8
 
-                        DesktopText {
+                        DesktopErrorText {
                             id: errorLabel
                             objectName: "desktopNotificationsError"
                             Layout.fillWidth: true
@@ -234,9 +231,6 @@ FocusScope {
                             Layout.alignment: Qt.AlignTop
                             text: root.center ? root.center.errorMessage : ""
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
 
                         DesktopButton {
@@ -382,14 +376,11 @@ FocusScope {
                         }
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
                         visible: text.length > 0
                         text: root.center ? root.center.read.moreError : ""
                         typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     DesktopButton {

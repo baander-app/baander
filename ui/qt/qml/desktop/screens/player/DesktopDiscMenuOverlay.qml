@@ -250,15 +250,11 @@ FocusScope {
             width: parent.width - 32
             spacing: 10
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "desktopDiscMenuErrorMessage"
                 width: parent.width
                 text: root.errorMessage
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             Row {

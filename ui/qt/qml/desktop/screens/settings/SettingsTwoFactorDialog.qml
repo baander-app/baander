@@ -164,7 +164,6 @@ DesktopPopup {
                 readOnly: true
                 wrapMode: TextEdit.WordWrap
                 text: root.scanning ? root.setup.key : ""
-                onEscapePressed: if (!root.busy) root.close()
             }
 
             DesktopTextField {
@@ -203,16 +202,11 @@ DesktopPopup {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "settingsTwoFactorError"
                 width: parent.width
-                visible: root.errorText.length > 0
                 text: root.errorText
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             Row {

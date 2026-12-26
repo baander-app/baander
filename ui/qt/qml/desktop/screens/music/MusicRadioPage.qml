@@ -198,12 +198,10 @@ FocusScope {
             width: parent.width
             spacing: 12
 
-            DesktopText {
+            DesktopErrorText {
                 width: Math.min(implicitWidth, parent.width - subscriptionsRetry.width - parent.spacing)
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Your subscribed countries are missing: " + root.subscriptions.subscriptionsFailure
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
             }
 
             DesktopButton {

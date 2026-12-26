@@ -43,6 +43,8 @@ QtObject {
             { keys: ["Alt+Right"], label: "Go forward" },
             { keys: ["F6", "Shift+F6"], label: "Next or previous part of the window" },
             { keys: ["Arrow keys"], label: "Move inside a grid or list" },
+            { keys: ["Page Up", "Page Down"], label: "Scroll by a page" },
+            { keys: ["Home", "End"], label: "Go to the start or the end" },
             { keys: ["G"], label: "Go to the playing track", key: Qt.Key_G, run: () => root.shell.selectPlayingAlbum() }
         ] },
         { title: "Search", entries: [

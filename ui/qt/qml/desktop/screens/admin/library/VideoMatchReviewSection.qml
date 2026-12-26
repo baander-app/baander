@@ -130,14 +130,10 @@ FocusScope {
             Layout.fillWidth: true
             spacing: 8
             visible: root.librariesError.length > 0
-            DesktopText {
+            DesktopErrorText {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: root.librariesError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
             DesktopButton {
                 Layout.alignment: Qt.AlignTop
@@ -194,14 +190,10 @@ FocusScope {
             Layout.fillWidth: true
             spacing: 8
             visible: root.errorText.length > 0
-            DesktopText {
+            DesktopErrorText {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: root.errorText
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
             DesktopButton {
                 Layout.alignment: Qt.AlignTop
@@ -213,14 +205,10 @@ FocusScope {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             Layout.fillWidth: true
             visible: reviewsRead.moreError.length > 0
             text: "More video reviews could not be loaded. Try again."
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopScrollArea {

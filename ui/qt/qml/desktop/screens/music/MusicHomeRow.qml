@@ -64,12 +64,10 @@ Column {
         visible: !root.loading && root.errorMessage.length > 0
         spacing: 12
 
-        DesktopText {
+        DesktopErrorText {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, root.width - retryButton.width - 12)
             text: root.errorMessage
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.destructive
         }
 
         DesktopButton {

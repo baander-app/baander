@@ -12,6 +12,7 @@ DesktopDialog {
     confirmText: "Close"
     showCancel: false
     danger: false
+    returnAccepts: false
 
     property var client: null
     /** A row of `videoMatches.reviews`. */
@@ -258,14 +259,10 @@ DesktopDialog {
                     elide: Text.ElideNone
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
                     visible: text.length > 0
                     text: root.errorText.length > 0 ? root.errorText : filesRead.errorMessage
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Row {
@@ -380,14 +377,10 @@ DesktopDialog {
                                 color: DesktopTheme.color.foreground
                             }
 
-                            DesktopText {
+                            DesktopErrorText {
                                 width: parent.width
                                 visible: text.length > 0
                                 text: providerEntry.problem || ""
-                                typeRole: DesktopTheme.text.bodySm
-                                color: DesktopTheme.color.destructive
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
                             }
 
                             DesktopText {
@@ -463,14 +456,9 @@ DesktopDialog {
                         color: DesktopTheme.color.mutedForeground
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
-                        visible: root.orderingError.length > 0
                         text: root.orderingError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     DesktopButton {
@@ -486,14 +474,10 @@ DesktopDialog {
                         spacing: 8
                         visible: !root.orderingLoading && root.orderingError.length === 0 && root.orderingChoices !== null
 
-                        DesktopText {
+                        DesktopErrorText {
                             width: parent.width
                             visible: text.length > 0
                             text: root.orderingChoices && root.orderingChoices.problem ? root.orderingChoices.problem : ""
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
 
                         DesktopComboBox {
@@ -654,14 +638,10 @@ DesktopDialog {
                             elide: Text.ElideNone
                         }
 
-                        DesktopText {
+                        DesktopErrorText {
                             width: parent.width
                             visible: text.length > 0
                             text: root.assignmentError.length > 0 ? root.assignmentError : episodesRead.errorMessage
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
 
                         DesktopComboBox {

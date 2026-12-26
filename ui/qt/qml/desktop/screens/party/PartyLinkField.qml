@@ -99,14 +99,10 @@ Item {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             width: parent.width
-            visible: root.errorMessage.length > 0
             text: root.errorMessage
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
     }
 }

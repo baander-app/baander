@@ -416,14 +416,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.createError.length > 0
                     text: root.createError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Column {
@@ -637,14 +632,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.rotateError.length > 0
                     text: root.rotateError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Column {
@@ -719,14 +709,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.replaceError.length > 0
                     text: root.replaceError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopComboBox {
@@ -789,14 +774,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.revokeError.length > 0
                 text: root.revokeError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 

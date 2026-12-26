@@ -42,15 +42,12 @@ DesktopCard {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             objectName: "settingsHardwareDecodingError"
             width: parent.width
             visible: root.saveFailed
             text: "Unable to save the hardware decoding setting. Try again."
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
     }
 }

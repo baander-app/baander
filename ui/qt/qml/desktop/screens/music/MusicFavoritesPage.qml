@@ -167,16 +167,12 @@ FocusScope {
             onTabSelected: function(key) { page.selectTab(key); }
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: actionErrorText
             objectName: "musicFavoritesError"
-            visible: page.actionError.length > 0
             width: parent.width
             text: page.actionError
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopText {

@@ -332,14 +332,11 @@ FocusScope {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "downloadsMoreError"
                 width: parent.width
                 visible: text.length > 0
                 text: list.moreError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                fit: "wrap"
             }
 
             DesktopButton {

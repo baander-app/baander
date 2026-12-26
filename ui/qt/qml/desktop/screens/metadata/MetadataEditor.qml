@@ -111,10 +111,10 @@ Item {
             objectName: "metadataSaveError"
             visible: root.draft.failed
 
-            NoticeText {
+            DesktopErrorText {
                 objectName: "metadataSaveErrorText"
+                width: parent.width
                 text: root.draft.saveError
-                color: DesktopTheme.color.destructive
             }
 
             DesktopButton {

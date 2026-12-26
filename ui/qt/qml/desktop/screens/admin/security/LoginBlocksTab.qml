@@ -350,14 +350,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.deleteError.length > 0
                 text: root.deleteError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -379,14 +374,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.clearError.length > 0
                 text: root.clearError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 

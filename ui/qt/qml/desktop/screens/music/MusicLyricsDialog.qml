@@ -53,7 +53,7 @@ DesktopPopup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.popover
@@ -186,17 +186,13 @@ DesktopPopup {
                 height: 22
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorText
                 anchors.centerIn: parent
                 width: Math.min(440, parent.width)
                 visible: root.state === "error"
                 text: root.errorMessage
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopText {

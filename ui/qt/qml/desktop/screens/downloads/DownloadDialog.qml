@@ -566,14 +566,13 @@ DesktopPopup {
                         width: parent.width
                         spacing: 4
 
-                        DesktopText {
+                        DesktopErrorText {
                             objectName: "downloadEstimate"
                             width: parent.width
                             visible: root.estimateState !== "idle"
                             text: root.estimateState === "error" ? estimate.errorMessage : root.estimated ? root.estimated.text : ""
-                            typeRole: DesktopTheme.text.bodySm
-                            color: root.estimateState === "error" ? DesktopTheme.color.destructive : DesktopTheme.color.popoverForeground
-                            fit: "wrap"
+                            failed: root.estimateState === "error"
+                            color: failed ? DesktopTheme.color.destructive : DesktopTheme.color.popoverForeground
                         }
 
                         Note {
@@ -633,14 +632,11 @@ DesktopPopup {
             rightPadding: 20
             spacing: 12
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "downloadError"
                 width: parent.width - 40
                 visible: text.length > 0
                 text: root.errorText || root.described.problem
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                fit: "wrap"
             }
 
             Row {

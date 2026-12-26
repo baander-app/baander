@@ -69,14 +69,9 @@ DesktopDialog {
         width: parent ? parent.width : 420
         spacing: 8
 
-        DesktopText {
+        DesktopErrorText {
             width: parent.width
-            visible: root.errorText.length > 0
             text: root.errorText
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopText {

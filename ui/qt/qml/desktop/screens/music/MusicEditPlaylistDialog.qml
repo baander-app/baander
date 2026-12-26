@@ -47,7 +47,7 @@ DesktopPopup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Popup.CloseOnEscape
 
     background: Rectangle {
         color: DesktopTheme.color.popover
@@ -203,16 +203,12 @@ DesktopPopup {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: errorText
             objectName: "musicEditPlaylistError"
             width: parent.width
-            visible: root.errorMessage.length > 0
             text: root.errorMessage
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         Row {

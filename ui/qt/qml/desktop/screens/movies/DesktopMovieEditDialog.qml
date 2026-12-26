@@ -167,15 +167,11 @@ DesktopDialog {
                 width: editorScroll.availableWidth
                 spacing: 10
 
-                DesktopText {
+                DesktopErrorText {
                     id: errorLabelItem
                     width: parent.width
                     visible: text.length > 0
                     text: root.errorText
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopText {
@@ -359,16 +355,13 @@ DesktopDialog {
                             }
                         }
 
-                        DesktopText {
+                        DesktopErrorText {
                             id: posterErrorItem
                             objectName: "movieEditPosterError"
                             width: parent.width
                             visible: text.length > 0
                             text: root.posterError
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                     }
 
@@ -425,16 +418,13 @@ DesktopDialog {
                             }
                         }
 
-                        DesktopText {
+                        DesktopErrorText {
                             id: backdropErrorItem
                             objectName: "movieEditBackdropError"
                             width: parent.width
                             visible: text.length > 0
                             text: root.backdropError
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                     }
                 }

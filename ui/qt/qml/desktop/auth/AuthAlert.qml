@@ -10,12 +10,11 @@ Rectangle {
 
     Accessible.role: Accessible.AlertMessage
     Accessible.name: root.text
-    onVisibleChanged: Qt.callLater(root.announce)
-    onTextChanged: Qt.callLater(root.announce)
 
-    /** Once, although the text and the visibility change together. */
-    function announce() {
-        if (root.visible) root.Accessible.announce(root.text, root.tone === "error" ? Accessible.Assertive : Accessible.Polite)
+    DesktopAnnouncement {
+        item: root
+        text: root.text
+        urgent: root.tone === "error"
     }
 
     width: parent ? parent.width : 0

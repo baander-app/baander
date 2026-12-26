@@ -300,16 +300,12 @@ FocusScope {
             elide: Text.ElideNone
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: actionErrorText
             objectName: "musicPlaylistDetailError"
-            visible: page.actionError.length > 0
             width: parent.width
             text: page.actionError
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopText {

@@ -140,7 +140,8 @@ FocusScope {
 
     Keys.onPressed: event => {
         const focused = root.Window.activeFocusItem;
-        if (focused instanceof TextInput || focused instanceof TextEdit) return;
+        event.accepted = DesktopKeys.scrolls(event, root.panelHasFocus() ? contextPanel : routeView);
+        if (event.accepted || focused instanceof TextInput || focused instanceof TextEdit) return;
         event.accepted = shortcuts.handle(event);
     }
 

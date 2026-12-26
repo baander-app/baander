@@ -95,20 +95,16 @@ Column {
         color: DesktopTheme.color.mutedForeground
     }
 
-    DesktopText {
+    DesktopErrorText {
         objectName: "presetStatus"
         width: parent.width
-        visible: text.length > 0
         text: {
             if (root.actionError.length > 0) return root.actionError;
             if (list.loading) return "Loading presets…";
             if (list.errorMessage.length > 0) return list.errorMessage;
             return list.empty ? "No presets saved yet." : "";
         }
-        typeRole: DesktopTheme.text.bodySm
-        color: root.actionError.length > 0 || list.errorMessage.length > 0
-            ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-        fit: "wrap"
+        failed: root.actionError.length > 0 || list.errorMessage.length > 0
     }
 
     DesktopButton {

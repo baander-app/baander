@@ -680,14 +680,9 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.actionError.length > 0
                 text: root.actionError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -998,14 +993,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.createError.length > 0
                     text: root.createError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopTextField {
@@ -1073,14 +1063,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.guestError.length > 0
                     text: root.guestError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Column {
@@ -1175,14 +1160,11 @@ FocusScope {
                         width: parent.width
                         spacing: 8
                         visible: !root.guestLibrariesLoading && root.guestLibrariesError.length > 0
-                        DesktopText {
+                        DesktopErrorText {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: root.guestLibrariesError
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                         DesktopButton {
                             objectName: "guestLibrariesRetry"
@@ -1249,14 +1231,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.editError.length > 0
                     text: root.editError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopTextField {
@@ -1285,14 +1262,11 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
                     visible: !root.editSettingsLoading && root.editSettingsError.length > 0
                     text: "Unable to load the language. " + root.editSettingsError
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopComboBox {
@@ -1345,14 +1319,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.rolesError.length > 0
                     text: root.rolesError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopCheckBox {
@@ -1417,14 +1386,10 @@ FocusScope {
                     width: parent.width
                     spacing: 8
                     visible: !root.librariesLoading && root.librariesError.length > 0
-                    DesktopText {
+                    DesktopErrorText {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: root.librariesError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
                     DesktopButton {
                         Layout.alignment: Qt.AlignTop
@@ -1443,14 +1408,9 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.librariesSaveError.length > 0
                     text: root.librariesSaveError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Repeater {
@@ -1491,14 +1451,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.resetPasswordError.length > 0
                     text: root.resetPasswordError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopTextField {
@@ -1541,14 +1496,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.resetTotpError.length > 0
                 text: root.resetTotpError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -1572,14 +1522,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.deleteError.length > 0
                 text: root.deleteError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -1606,14 +1551,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.extendError.length > 0
                     text: root.extendError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopComboBox {
@@ -1657,14 +1597,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.setupLinkError.length > 0
                     text: root.setupLinkError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Column {
@@ -1738,14 +1673,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.toggleError.length > 0
                 text: root.toggleError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -1757,6 +1687,7 @@ FocusScope {
         id: settingsDialog
         objectName: "userSettingsDialog"
         title: "User settings"
+        returnAccepts: false
         message: root.settingsTarget ? "Settings for "
             + root.settingsTarget.label : ""
         confirmText: "Close"
@@ -1784,14 +1715,10 @@ FocusScope {
                         width: parent.width
                         spacing: 8
                         visible: !root.settingsLoading && root.settingsError.length > 0
-                        DesktopText {
+                        DesktopErrorText {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: root.settingsError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                         DesktopButton {
                             Layout.alignment: Qt.AlignTop

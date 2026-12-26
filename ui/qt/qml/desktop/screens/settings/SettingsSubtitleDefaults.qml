@@ -218,7 +218,7 @@ Column {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "settingsSubtitleError"
                 width: parent.width
@@ -226,9 +226,6 @@ Column {
                 text: root.localError.length > 0 ? root.localError
                     : (root.showLoadError ? "Unable to load subtitle defaults." : "")
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
     }

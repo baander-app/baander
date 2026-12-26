@@ -91,7 +91,7 @@ Item {
         height: 22
     }
 
-    DesktopText {
+    DesktopErrorText {
         objectName: "musicLyricsSearchHint"
         anchors.centerIn: parent
         width: Math.min(440, parent.width)
@@ -99,11 +99,8 @@ Item {
         text: root.errorMessage.length > 0 ? root.errorMessage
             : root.answered.length > 0 ? "No results found for “" + root.answered + "”."
             : "Press “Auto” to search for “" + root.suggestion + "”."
-        typeRole: DesktopTheme.text.bodySm
-        color: root.errorMessage.length > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
+        failed: root.errorMessage.length > 0
         horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
     }
 
     DesktopScrollArea {

@@ -5,8 +5,8 @@ import Baander.Typography
 
 /**
  * Single-line text input on the desktop kit. Properties: `text`, `placeholderText`, `label`,
- * `errorText`, `readOnly`, `echoMode`, `inputMethodHints`; signals `accepted()` and
- * `escapePressed()`. Use `focusInput()` to place the input caret.
+ * `errorText`, `readOnly`, `echoMode`, `inputMethodHints`; signal `accepted()`. Use `focusInput()` to
+ * place the input caret. Return and Escape also go on to the dialog around it.
  */
 FocusScope {
     id: root
@@ -30,7 +30,6 @@ FocusScope {
     readonly property real inputLineHeight: Typography.inputLineHeight
 
     signal accepted()
-    signal escapePressed()
 
     implicitWidth: 220
     implicitHeight: column.implicitHeight
@@ -44,9 +43,13 @@ FocusScope {
     function selectAll() { input.selectAll() }
     function insert(text) { input.insert(input.length, text) }
 
-    onErrorTextChanged: if (root.errorText.length > 0) input.Accessible.announce(root.errorText, Accessible.Assertive)
     onActiveFocusChanged: {
         if (root.activeFocus && !input.activeFocus) input.forceActiveFocus();
+    }
+
+    DesktopAnnouncement {
+        item: input
+        text: root.errorText
     }
 
     Column {
@@ -85,10 +88,6 @@ FocusScope {
             Accessible.description: [input.echoMode === TextInput.Password ? input.accessibleLabel : "", root.errorText]
                 .filter(part => part.length > 0).join(". ")
             onAccepted: root.accepted()
-            Keys.onEscapePressed: function(event) {
-                root.escapePressed()
-                event.accepted = true
-            }
             background: Rectangle {
                 id: background
                 radius: DesktopTheme.radius.md

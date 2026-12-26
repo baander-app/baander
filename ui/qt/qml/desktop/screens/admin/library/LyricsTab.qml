@@ -118,14 +118,9 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.bulkError.length > 0
                 text: root.bulkError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             GridLayout {

@@ -14,14 +14,10 @@ Column {
     visible: !root.read.complete
     spacing: 8
 
-    DesktopText {
-        visible: root.read.moreError.length > 0
+    DesktopErrorText {
         width: parent.width
         text: root.read.moreError
         typeRole: DesktopTheme.text.caption
-        color: DesktopTheme.color.destructive
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
     }
 
     DesktopButton {

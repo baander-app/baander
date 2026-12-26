@@ -215,14 +215,9 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.actionError.length > 0
                 text: root.actionError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -361,14 +356,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 10
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.dialogError.length > 0
                     text: root.dialogError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopTextField {
@@ -445,14 +435,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.deleteError.length > 0
                 text: root.deleteError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 
@@ -463,6 +448,7 @@ FocusScope {
         id: manageDialog
         objectName: "genreMembersDialog"
         title: "Genre members"
+        returnAccepts: false
         message: root.manageTarget ? "Add or remove songs and albums for " + String(root.manageTarget.name || "") + "." : ""
         confirmText: "Close"
         showCancel: false
@@ -473,14 +459,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 10
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.manageError.length > 0
                     text: root.manageError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopTextField {

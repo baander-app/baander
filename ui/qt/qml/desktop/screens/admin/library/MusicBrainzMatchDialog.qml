@@ -15,6 +15,8 @@ DesktopDialog {
     confirmText: "Close"
     showCancel: false
     danger: false
+    // Return searches.
+    returnAccepts: false
 
     property var client: null
     property string itemType: "album"
@@ -109,14 +111,9 @@ DesktopDialog {
                 width: parent.width
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.candidatesError.length > 0
                     text: root.candidatesError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Row {
@@ -272,9 +269,9 @@ DesktopDialog {
 
             Message { text: root.comparisonLoading ? "Comparing with MusicBrainz…" : "" }
             Message { objectName: "mbChangedNotice"; text: root.comparisonLoading ? "" : root.match.notice }
-            Message {
+            DesktopErrorText {
+                width: parent.width
                 text: root.comparisonLoading ? "" : [root.applyError, root.comparisonError].filter(part => part.length > 0).join(" ")
-                color: DesktopTheme.color.destructive
             }
 
             MusicBrainzComparison {

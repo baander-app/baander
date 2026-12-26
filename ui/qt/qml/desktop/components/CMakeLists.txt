@@ -27,6 +27,7 @@ qt_add_qml_module(desktop_components
         ../../../src/desktop/tab_fence.cpp
         ../../../src/desktop/tab_fence.h
     QML_FILES
+        DesktopAnnouncement.qml
         DesktopArtwork.qml
         DesktopBadge.qml
         DesktopButton.qml
@@ -36,6 +37,7 @@ qt_add_qml_module(desktop_components
         DesktopDialog.qml
         DesktopEmptyState.qml
         DesktopErrorState.qml
+        DesktopErrorText.qml
         DesktopFact.qml
         DesktopFocusRing.qml
         DesktopIcon.qml

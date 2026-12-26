@@ -5,8 +5,9 @@ import Baander.DesktopTheme
 /**
  * Modal dialog. Properties `title`, `message`, `confirmText`, `cancelText`, `showCancel`,
  * `danger`, `contentComponent`; signals `accepted()` and `rejected()`. Call `accept()` or
- * `reject()` from custom content; Escape or clicking outside rejects. `alternativeText` adds a
- * second way to go on, which emits `alternativeChosen()`.
+ * `reject()` from custom content; Escape rejects, and so does a click outside a dialog without
+ * content of its own. The first control of the content has the focus. Return in a text field accepts, unless
+ * `returnAccepts` is false. `alternativeText` adds a second way to go on, which emits `alternativeChosen()`.
  */
 DesktopPopup {
     id: root
@@ -19,6 +20,7 @@ DesktopPopup {
     property bool showCancel: true
     property bool danger: false
     property Component contentComponent: null
+    property bool returnAccepts: true
     property bool decisionMade: false
 
     readonly property alias confirmButton: confirmButton
@@ -33,7 +35,7 @@ DesktopPopup {
     modal: true
     focus: true
     padding: 20
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: root.contentComponent === null ? Popup.CloseOnEscape | Popup.CloseOnPressOutside : Popup.CloseOnEscape
     width: parent && parent.width > 0 ? Math.min(480, Math.max(0, parent.width - 48)) : 480
     height: Math.min(bodyColumn.implicitHeight + topPadding + bottomPadding, maxDialogHeight())
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -56,6 +58,19 @@ DesktopPopup {
         decision()
     }
 
+    function firstControl() {
+        const inContent = root.firstStopIn(extraLoader)
+        if (inContent && (!root.danger || typeof inContent.focusInput === "function")) return inContent
+        const button = root.danger && root.showCancel ? cancelButton : confirmButton
+        return button.visible && button.enabled ? button : root.firstStopIn(root.contentItem)
+    }
+
+    function acceptFromField(event) {
+        event.accepted = root.returnAccepts && confirmButton.visible && confirmButton.enabled
+            && !event.isAutoRepeat && DesktopKeys.holds(extraLoader, bodyFlick.Window.activeFocusItem)
+        if (event.accepted) root.accept()
+    }
+
     function maxDialogHeight() {
         const available = root.parent && root.parent.height > 0
             ? root.parent.height - 48 : bodyColumn.implicitHeight + root.topPadding + root.bottomPadding;
@@ -72,6 +87,9 @@ DesktopPopup {
         clip: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        // Buttons and text areas keep the key; a text field passes it on.
+        Keys.onReturnPressed: event => root.acceptFromField(event)
+        Keys.onEnterPressed: event => root.acceptFromField(event)
 
         FocusReveal {
             view: bodyFlick
@@ -87,6 +105,7 @@ DesktopPopup {
                 width: parent.width
                 visible: root.title.length > 0
                 text: root.title
+                heading: true
                 typeRole: DesktopTheme.text.title
                 color: DesktopTheme.color.popoverForeground
                 wrapMode: Text.WordWrap
@@ -144,10 +163,6 @@ DesktopPopup {
     }
 
     onAboutToShow: decisionMade = false
-    onOpened: Qt.callLater(function() {
-        const target = root.danger && root.showCancel ? cancelButton : confirmButton
-        if (target.visible) target.forceActiveFocus()
-    })
     onClosed: {
         if (!decisionMade) {
             decisionMade = true

@@ -155,16 +155,12 @@ FocusScope {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: actionErrorText
             objectName: "musicPlaylistsError"
-            visible: page.actionError.length > 0
             width: parent.width
             text: page.actionError
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopText {
@@ -245,14 +241,10 @@ FocusScope {
                     onRulesEdited: function(rules) { page.smartRules = rules; }
                 }
 
-                DesktopText {
-                    visible: page.createError.length > 0
+                DesktopErrorText {
                     width: parent.width
                     text: page.createError
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Row {

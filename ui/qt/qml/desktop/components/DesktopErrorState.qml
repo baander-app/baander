@@ -21,6 +21,11 @@ FocusScope {
     Accessible.description: root.message
     Accessible.focusable: true
 
+    DesktopAnnouncement {
+        item: root
+        text: root.message.length > 0 ? root.title + ". " + root.message : root.title
+    }
+
     function focusInitial() {
         if (retryButton.visible) retryButton.forceActiveFocus();
         else root.forceActiveFocus();

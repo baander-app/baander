@@ -936,26 +936,17 @@ FocusScope {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "equalizerSaveError"
-                visible: equalizerModel.saveError.length > 0
                 width: parent.width
                 text: equalizerModel.saveError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 objectName: "equalizerEqValidationError"
-                visible: root.eqValidationError.length > 0
                 width: parent.width
                 text: root.eqValidationError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             // Conflict resolution
@@ -1330,15 +1321,11 @@ FocusScope {
                                 mono: true
                             }
 
-                            DesktopText {
+                            DesktopErrorText {
                                 objectName: "equalizerFilterError"
-                                visible: root.filterError.length > 0
                                 width: parent.width
                                 text: root.filterError
                                 typeRole: DesktopTheme.text.caption
-                                color: DesktopTheme.color.destructive
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
                             }
 
                             Column {
@@ -2161,15 +2148,11 @@ FocusScope {
                             }
                         }
 
-                        DesktopText {
+                        DesktopErrorText {
                             objectName: "equalizerImportFileError"
-                            visible: root.importFileError.length > 0
                             width: parent.width
                             text: root.importFileError
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
 
                         Row {
@@ -2521,15 +2504,11 @@ FocusScope {
                                 elide: Text.ElideNone
                             }
 
-                            DesktopText {
+                            DesktopErrorText {
                                 objectName: "equalizerOutputError"
-                                visible: root.outputError.length > 0
                                 width: parent.width
                                 text: root.outputError
                                 typeRole: DesktopTheme.text.caption
-                                color: DesktopTheme.color.destructive
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
                             }
 
                             DesktopText {
@@ -2924,15 +2903,11 @@ FocusScope {
                     }
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     objectName: "equalizerImportError"
-                    visible: root.importProfileError.length > 0
                     width: parent.width
                     text: root.importProfileError
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
         }
@@ -3015,15 +2990,11 @@ FocusScope {
                     }
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     objectName: "equalizerExportError"
-                    visible: root.exportError.length > 0
                     width: parent.width
                     text: root.exportError
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
         }

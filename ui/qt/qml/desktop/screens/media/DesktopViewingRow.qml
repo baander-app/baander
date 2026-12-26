@@ -108,10 +108,9 @@ Column {
         }
     }
 
-    DesktopText {
+    DesktopErrorText {
         id: messageLabel
         width: parent.width
-        visible: text.length > 0
         text: {
             if (root.failed) {
                 return root.items.length > 0 ? "Unable to refresh " + root.title + ". " + root.errorMessage
@@ -120,10 +119,7 @@ Column {
             if (root.loading || root.items.length > 0) return "";
             return root.upNext ? "No episodes up next." : "Nothing to continue yet.";
         }
-        typeRole: DesktopTheme.text.bodySm
-        color: root.failed ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
+        failed: root.failed
     }
 
     DesktopButton {

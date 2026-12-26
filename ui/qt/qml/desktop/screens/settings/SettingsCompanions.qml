@@ -169,16 +169,13 @@ Rectangle {
             color: DesktopTheme.color.mutedForeground
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: errorLabel
             objectName: "settingsCompanionsError"
             width: parent.width
             visible: text.length > 0
             text: root.actionError || list.errorMessage
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopButton {

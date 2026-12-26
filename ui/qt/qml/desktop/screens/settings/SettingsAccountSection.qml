@@ -347,14 +347,26 @@ Column {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.resendMessage.length > 0 || root.resendError.length > 0
-                text: root.resendError.length > 0 ? root.resendError : root.resendMessage
+                text: root.resendError
                 typeRole: DesktopTheme.text.caption
-                color: root.resendError.length > 0 ? DesktopTheme.color.destructive : DesktopTheme.color.success
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+            }
+
+            DesktopText {
+                id: resentLabel
+                width: parent.width
+                visible: root.resendError.length === 0 && root.resendMessage.length > 0
+                text: root.resendMessage
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.success
+                fit: "wrap"
+
+                DesktopAnnouncement {
+                    item: resentLabel
+                    text: resentLabel.text
+                    urgent: false
+                }
             }
 
             Rectangle {
@@ -450,7 +462,7 @@ Column {
                 visible: root.languageError.length > 0 || root.languageLoadError.length > 0 || root.languageLoading
                 spacing: 8
 
-                DesktopText {
+                DesktopErrorText {
                     id: languageErrorLabel
                     objectName: "settingsLanguageError"
                     Layout.fillWidth: true
@@ -461,9 +473,6 @@ Column {
                                 : (!root.languageAvailable && root.store && root.store.settingsLoaded
                                     ? "Unable to load your language." : "")))
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopButton {
@@ -529,16 +538,12 @@ Column {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "settingsAccountError"
                 width: parent.width
-                visible: root.profileError.length > 0
                 text: root.profileError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
     }

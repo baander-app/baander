@@ -219,14 +219,10 @@ FocusScope {
                 width: parent.width
                 spacing: 8
                 visible: !root.loading && root.errorText.length > 0
-                DesktopText {
+                DesktopErrorText {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.errorText
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
                 DesktopButton {
                     Layout.alignment: Qt.AlignTop
@@ -271,14 +267,9 @@ FocusScope {
                     color: DesktopTheme.color.mutedForeground
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.saveError.length > 0
                     text: root.saveError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopText {
@@ -348,14 +339,9 @@ FocusScope {
                         color: DesktopTheme.color.success
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
-                        visible: root.analyzeError.length > 0
                         text: root.analyzeError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     DesktopText {
@@ -373,14 +359,10 @@ FocusScope {
                         color: DesktopTheme.color.mutedForeground
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
                         visible: !root.seasonLoading && root.seasonError.length > 0
                         text: root.seasonError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     DesktopText {
@@ -539,14 +521,9 @@ FocusScope {
                     elide: Text.ElideNone
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.correctError.length > 0
                     text: root.correctError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
         }

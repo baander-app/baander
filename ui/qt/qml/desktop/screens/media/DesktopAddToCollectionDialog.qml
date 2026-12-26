@@ -137,11 +137,8 @@ DesktopPopup {
                     spacing: 8
                     visible: !root.loading && root.errorMessage.length > 0
 
-                    DesktopText {
+                    DesktopErrorText {
                         text: root.errorMessage
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
                         width: Math.min(parent.width, 360)
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -202,14 +199,10 @@ DesktopPopup {
                 }
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.saveError.length > 0
                 text: root.saveError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             Row {

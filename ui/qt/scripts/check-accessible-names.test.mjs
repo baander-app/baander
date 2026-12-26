@@ -63,6 +63,14 @@ test('a control of another file needs what its own type needs', () => {
   assert.equal(inPage('Chip { checked: open }'), 1);
 });
 
+test('an error is spoken', () => {
+  const error = '\n    text: root.error\n    color: DesktopTheme.color.destructive\n';
+  assert.deepEqual(found(`DesktopText {${error}}`), ['DesktopText shows an error that no reader hears; use DesktopErrorText, which speaks it']);
+  assert.equal(found(`component Notice: DesktopText {}\nNotice {${error}}`).length, 1);
+  assert.deepEqual(found(`DesktopErrorText {${error}}`), []);
+  assert.deepEqual(found('DesktopText {\n    color: failed ? DesktopTheme.color.destructive : DesktopTheme.color.foreground\n}'), []);
+});
+
 test('comments do not count', () => {
   assert.equal(found('DesktopSwitch { // text: "On"\n}').length, 1);
 });

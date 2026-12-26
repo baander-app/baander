@@ -122,13 +122,10 @@ FocusScope {
                     spacing: 6
                     visible: !root.loading && root.errorMessage.length > 0
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
                         text: root.errorMessage
                         typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                         horizontalAlignment: Text.AlignHCenter
                     }
 

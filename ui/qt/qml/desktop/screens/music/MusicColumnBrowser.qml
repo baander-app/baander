@@ -427,14 +427,10 @@ FocusScope {
                         visible: !songsRead.loading && songsRead.errorMessage.length > 0
                         spacing: 6
 
-                        DesktopText {
+                        DesktopErrorText {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: Math.min(implicitWidth, 360)
                             text: songsRead.errorMessage
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                             horizontalAlignment: Text.AlignHCenter
                         }
 

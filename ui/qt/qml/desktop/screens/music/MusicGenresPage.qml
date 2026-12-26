@@ -186,7 +186,7 @@ FocusScope {
         width: parent && parent.width > 0 ? Math.min(440, parent.width - 48) : 440
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        closePolicy: Popup.CloseOnEscape
         background: Rectangle {
             color: DesktopTheme.color.popover
             border.color: DesktopTheme.color.border
@@ -248,14 +248,10 @@ FocusScope {
                 onTextChanged: page.newMbid = text
             }
 
-            DesktopText {
-                visible: page.createError.length > 0
+            DesktopErrorText {
                 width: parent.width
                 text: page.createError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             Row {

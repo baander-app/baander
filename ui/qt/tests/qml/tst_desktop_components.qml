@@ -143,12 +143,10 @@ TestCase {
         DesktopIconButton { tooltip: "Search" }
     }
 
-    function test_text_field_accepts_text_and_escape() {
+    function test_text_field_accepts_text() {
         const field = create(textFieldComponent, { placeholderText: "Search..." });
         let accepted = 0;
-        let escaped = 0;
         field.accepted.connect(function() { accepted += 1; });
-        field.escapePressed.connect(function() { escaped += 1; });
         field.focusInput();
         wait(0);
         keyClick(Qt.Key_A);
@@ -156,8 +154,6 @@ TestCase {
         compare(field.text, "ab");
         pressKey(Qt.Key_Return);
         compare(accepted, 1);
-        pressKey(Qt.Key_Escape);
-        compare(escaped, 1);
         field.errorText = "Required";
         wait(0);
         verify(field.hasError);

@@ -17,6 +17,8 @@ Text {
      */
     property string fit: "elide"
     property int maxLines: 0
+    /** The title of a page or of a part of it, by which a screen reader moves through the page. */
+    property bool heading: false
     readonly property bool monoFont: root.typeRole.mono || root.mono
     readonly property var scriptRules: Typography.textRules(root.text, root.typeRole, DesktopTheme.font, root.mono)
     readonly property string family: root.scriptRules.family
@@ -42,7 +44,7 @@ Text {
     textFormat: Text.PlainText
 
     // A control that names itself with this text sets `Accessible.ignored` on it.
-    Accessible.role: Accessible.StaticText
+    Accessible.role: root.heading ? Accessible.Heading : Accessible.StaticText
     Accessible.name: root.text
     Accessible.ignored: root.text.length === 0
 }

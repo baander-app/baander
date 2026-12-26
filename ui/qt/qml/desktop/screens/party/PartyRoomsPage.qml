@@ -205,14 +205,11 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
                 visible: hostingRead.errorMessage.length > 0
                 text: "Could not read the party hosting permission: " + hostingRead.errorMessage
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             Rectangle {
@@ -225,15 +222,11 @@ FocusScope {
                 border.width: 1
                 border.color: DesktopTheme.color.destructive
 
-                DesktopText {
+                DesktopErrorText {
                     id: roomsActionErrorLabel
                     anchors.fill: parent
                     anchors.margins: 9
                     text: root.actionError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
 

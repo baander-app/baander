@@ -129,15 +129,12 @@ Rectangle {
             visible: root.errorMessage.length > 0
             spacing: 8
 
-            DesktopText {
+            DesktopErrorText {
                 id: errorLabel
                 objectName: "settingsCrossfadeError"
                 width: Math.max(100, parent.width - (retryButton.visible ? retryButton.width + 8 : 0))
                 text: root.errorMessage
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopButton {

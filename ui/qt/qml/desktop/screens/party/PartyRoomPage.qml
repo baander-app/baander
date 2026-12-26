@@ -356,14 +356,10 @@ FocusScope {
                         anchors.horizontalCenter: parent.horizontalCenter
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
                         visible: root.recapsState === "error"
                         text: recapsRead.errorMessage
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     DesktopButton {

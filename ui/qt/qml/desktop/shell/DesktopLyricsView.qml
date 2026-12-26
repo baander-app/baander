@@ -212,8 +212,19 @@ Item {
         }
 
         DesktopScrollArea {
+            id: plainArea
+            objectName: "contextPlainLyrics"
             anchors.fill: parent
             visible: !root.synced
+            readable: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: root.playback.plainLyrics
+
+            DesktopFocusRing {
+                parent: plainArea
+                control: plainArea
+                inset: true
+            }
 
             DesktopText {
                 x: 12

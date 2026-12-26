@@ -179,6 +179,7 @@ TestCase {
         hears(name.input, "EditableText", "Name");
         name.errorText = "Give a name";
         compare(reader.read(name.input).description, "Give a name");
+        wait(0);
         verify(reader.spoken().indexOf("Give a name") >= 0);
         hears(create(area).area, "EditableText", "Notes");
         hears(create(field, { label: "", placeholderText: "Search" }).input, "EditableText", "Search");

@@ -178,7 +178,7 @@ Rectangle {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: errorLabel
             objectName: "settingsError-" + root.settingKey
             width: parent.width
@@ -186,9 +186,6 @@ Rectangle {
             text: root.errorMessage.length > 0 ? root.errorMessage
                 : ("Unable to load your " + root.failureLabel + " preference.")
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
     }
 }

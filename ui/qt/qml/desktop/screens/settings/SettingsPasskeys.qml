@@ -80,16 +80,12 @@ Rectangle {
             color: DesktopTheme.color.mutedForeground
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: errorLabel
             objectName: "settingsPasskeysError"
             width: parent.width
-            visible: list.errorMessage.length > 0
             text: list.errorMessage
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         DesktopButton {

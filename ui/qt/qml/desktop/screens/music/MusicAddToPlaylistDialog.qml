@@ -147,14 +147,10 @@ DesktopPopup {
                 visible: root.state === "error"
                 spacing: 6
 
-                DesktopText {
+                DesktopErrorText {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(400, parent.width)
                     text: playlistsRead.errorMessage
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                     horizontalAlignment: Text.AlignHCenter
                 }
 
@@ -273,16 +269,12 @@ DesktopPopup {
             }
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: errorText
             objectName: "musicAddToPlaylistError"
             width: parent.width
-            visible: root.actionError.length > 0
             text: root.actionError
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         Row {

@@ -265,16 +265,12 @@ FocusScope {
                     }
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     id: createErrorLabel
                     objectName: "collectionCreateError"
                     width: parent.width
                     visible: text.length > 0
                     text: root.createError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
             }
 

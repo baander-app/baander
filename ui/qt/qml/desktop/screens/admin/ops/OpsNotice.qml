@@ -23,6 +23,8 @@ Rectangle {
         }
     }
 
+    Accessible.role: Accessible.AlertMessage
+    Accessible.name: root.text
     visible: root.text.length > 0
     height: visible ? implicitHeight : 0
     implicitHeight: contentRow.implicitHeight + 16
@@ -31,6 +33,12 @@ Rectangle {
     border.width: 1
     border.color: root.tint()
     clip: true
+
+    DesktopAnnouncement {
+        item: root
+        text: root.text
+        urgent: root.kind === "error"
+    }
 
     Row {
         id: contentRow
@@ -53,6 +61,7 @@ Rectangle {
             id: messageLabel
             width: Math.max(0, parent.width - 14 - (actionButton.visible ? actionButton.width + 10 : 0))
             text: root.text
+            Accessible.ignored: true
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.foreground
             wrapMode: Text.WordWrap

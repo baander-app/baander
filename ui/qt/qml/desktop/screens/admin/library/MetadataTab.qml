@@ -170,14 +170,9 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
+            DesktopErrorText {
                 width: parent.width
-                visible: root.actionError.length > 0
                 text: root.actionError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             // Sync summary
@@ -206,11 +201,10 @@ FocusScope {
                         y: 12
                         width: parent.width - 28
                         spacing: 6
-                        DesktopText {
+                        DesktopErrorText {
                             width: parent.width
                             text: "Failed to load metadata status."
                             typeRole: DesktopTheme.text.body
-                            color: DesktopTheme.color.destructive
                         }
                         DesktopText {
                             width: parent.width
@@ -376,13 +370,9 @@ FocusScope {
                         width: parent.width
                         spacing: 4
                         visible: !root.providersLoading && root.providersError.length > 0
-                        DesktopText {
+                        DesktopErrorText {
                             width: parent.width
                             text: "Unable to load metadata providers."
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                         DesktopText {
                             width: parent.width
@@ -402,14 +392,9 @@ FocusScope {
                         }
                     }
 
-                    DesktopText {
+                    DesktopErrorText {
                         width: parent.width
-                        visible: root.providerError.length > 0
                         text: root.providerError
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.destructive
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
                     }
 
                     Repeater {
@@ -536,14 +521,10 @@ FocusScope {
                             width: parent.width
                             spacing: 8
                             visible: !root.reviewsLoading && root.reviewsError.length > 0
-                            DesktopText {
+                            DesktopErrorText {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 text: root.reviewsError
-                                typeRole: DesktopTheme.text.bodySm
-                                color: DesktopTheme.color.destructive
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
                             }
                             DesktopButton {
                                 Layout.alignment: Qt.AlignTop
@@ -616,11 +597,10 @@ FocusScope {
                             }
                         }
 
-                        DesktopText {
+                        DesktopErrorText {
                             visible: reviewsRead.moreError.length > 0
                             text: "Unable to load more albums."
                             typeRole: DesktopTheme.text.caption
-                            color: DesktopTheme.color.destructive
                         }
 
                         DesktopButton {

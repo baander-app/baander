@@ -257,16 +257,12 @@ DesktopPopup {
             color: DesktopTheme.color.mutedForeground
         }
 
-        DesktopText {
+        DesktopErrorText {
             id: errorText
             objectName: "musicShareError"
             width: parent.width
-            visible: root.errorMessage.length > 0
             text: root.errorMessage
             typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
 
         Row {

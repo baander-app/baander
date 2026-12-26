@@ -40,6 +40,47 @@ QtObject {
         return (event.modifiers & ~Qt.KeypadModifier) !== 0;
     }
 
+    /**
+     * Page Up, Page Down, Home and End scroll the list or area that holds the focus. When none does, the largest one in
+     * `scope` moves. False for another key and when nothing overflows.
+     */
+    function scrolls(event, scope) {
+        const pages = event.key === Qt.Key_PageDown ? 1 : event.key === Qt.Key_PageUp ? -1 : 0;
+        const edge = event.key === Qt.Key_Home || event.key === Qt.Key_End;
+        if (pages === 0 && !edge || modified(event)) return false;
+        const view = scrollableAround(scope.Window.activeFocusItem, scope) || largestScrollableIn(scope);
+        if (!view) return false;
+        const first = view.originY;
+        const last = first + view.contentHeight - view.height;
+        // A line of the page before stays in sight.
+        const target = edge ? (event.key === Qt.Key_Home ? first : last) : view.contentY + pages * view.height * 0.9;
+        view.contentY = Math.max(first, Math.min(last, target));
+        return true;
+    }
+
+    function overflows(item) {
+        return item instanceof Flickable && item.visible && item.contentHeight > item.height + 1;
+    }
+
+    function scrollableAround(item, scope) {
+        while (item && item !== scope) {
+            if (overflows(item)) return item;
+            item = item.parent;
+        }
+        return null;
+    }
+
+    function largestScrollableIn(item) {
+        if (!item.visible) return null;
+        if (overflows(item)) return item;
+        let largest = null;
+        for (const child of item.children) {
+            const found = largestScrollableIn(child);
+            if (found && (!largest || found.width * found.height > largest.width * largest.height)) largest = found;
+        }
+        return largest;
+    }
+
     /** The row that Up, Down, Home or End goes to from the row `current`, or -1 for another key or an empty list. */
     function rowFor(event, current, count) {
         if (modified(event)) return -1;

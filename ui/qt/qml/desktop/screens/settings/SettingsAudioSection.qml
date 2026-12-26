@@ -338,15 +338,13 @@ Column {
         visible: root.localError.length > 0 || root.loading
         spacing: 8
 
-        DesktopText {
+        DesktopErrorText {
             id: errorLabel
             objectName: "settingsAudioError"
             width: Math.max(100, root.width - retryButton.width - 8)
             text: root.loading ? "Loading audio preferences…" : root.localError
             typeRole: DesktopTheme.text.caption
-            color: root.loading ? DesktopTheme.color.mutedForeground : DesktopTheme.color.destructive
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+            failed: !root.loading
         }
 
         DesktopButton {

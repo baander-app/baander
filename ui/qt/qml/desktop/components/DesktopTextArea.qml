@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Typography
 
-/** Multi-line text input with its own scroll view. Properties mirror DesktopTextField. */
+/** Multi-line text input with its own scroll view. Properties mirror DesktopTextField. Tab leaves it. */
 FocusScope {
     id: root
     property alias text: area.text
@@ -19,8 +19,6 @@ FocusScope {
     readonly property var inputRules: Typography.inputRules(DesktopTheme.text.body)
     readonly property real inputLineHeight: Typography.inputLineHeight
 
-    signal escapePressed()
-
     implicitWidth: 260
     implicitHeight: column.implicitHeight
     activeFocusOnTab: true
@@ -28,9 +26,21 @@ FocusScope {
     function focusInput() { area.forceActiveFocus() }
     function selectAll() { area.selectAll() }
 
-    onErrorTextChanged: if (root.errorText.length > 0) area.Accessible.announce(root.errorText, Accessible.Assertive)
+    /** Moves the focus on as Tab does, which the text itself would take as a character. */
+    function leave(forward) {
+        const next = root.nextItemInFocusChain(forward)
+        if (next) reveal.focusByTab(next, forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+    }
+
+    FocusReveal { id: reveal }
+
     onActiveFocusChanged: {
         if (root.activeFocus && !area.activeFocus) area.forceActiveFocus();
+    }
+
+    DesktopAnnouncement {
+        item: area
+        text: root.errorText
     }
 
     Column {
@@ -72,10 +82,8 @@ FocusScope {
                 rightPadding: 10
                 topPadding: 8
                 bottomPadding: 8
-                Keys.onEscapePressed: function(event) {
-                    root.escapePressed()
-                    event.accepted = true
-                }
+                Keys.onTabPressed: root.leave(true)
+                Keys.onBacktabPressed: root.leave(false)
                 background: Rectangle {
                     radius: DesktopTheme.radius.md
                     color: "transparent"

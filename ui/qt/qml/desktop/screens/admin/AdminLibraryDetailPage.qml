@@ -284,14 +284,9 @@ FocusScope {
                             elide: Text.ElideNone
                         }
 
-                        DesktopText {
+                        DesktopErrorText {
                             width: parent.width
-                            visible: root.actionError.length > 0
                             text: root.actionError
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.destructive
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
                         }
                     }
 
@@ -510,14 +505,9 @@ FocusScope {
                 width: parent ? parent.width : 420
                 spacing: 10
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.scanError.length > 0
                     text: root.scanError
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 DesktopCheckBox {
@@ -558,14 +548,9 @@ FocusScope {
         }
 
         contentComponent: Component {
-            DesktopText {
+            DesktopErrorText {
                 width: parent ? parent.width : 420
-                visible: root.deleteError.length > 0
                 text: root.deleteError
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
         }
 

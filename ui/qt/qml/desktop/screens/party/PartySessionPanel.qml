@@ -254,14 +254,9 @@ FocusScope {
         client: root.client
     }
 
-    component Message: DesktopText {
-        property bool failed: false
+    component Message: DesktopErrorText {
         width: parent.width
-        visible: text.length > 0
-        typeRole: DesktopTheme.text.bodySm
-        color: failed ? DesktopTheme.color.destructive : DesktopTheme.color.mutedForeground
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
+        failed: false
     }
 
     Rectangle {

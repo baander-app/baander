@@ -202,16 +202,12 @@ Column {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: devicesErrorLabel
                 objectName: "settingsDevicesError"
                 width: parent.width
-                visible: root.devicesError.length > 0
                 text: root.devicesError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopButton {
@@ -353,16 +349,12 @@ Column {
                 color: DesktopTheme.color.mutedForeground
             }
 
-            DesktopText {
+            DesktopErrorText {
                 id: signedInErrorLabel
                 objectName: "settingsSignedInDevicesError"
                 width: parent.width
-                visible: root.signedInError.length > 0
                 text: root.signedInError
                 typeRole: DesktopTheme.text.caption
-                color: DesktopTheme.color.destructive
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
             }
 
             DesktopButton {
@@ -458,14 +450,10 @@ Column {
         }
     }
 
-    DesktopText {
+    DesktopErrorText {
         width: root.width
-        visible: root.actionError.length > 0
         text: root.actionError
         typeRole: DesktopTheme.text.caption
-        color: DesktopTheme.color.destructive
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
     }
 
     // Rename dialog
@@ -559,26 +547,19 @@ Column {
                     }
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     id: renameGoneNote
                     objectName: "settingsRenameGone"
                     width: parent.width
                     visible: root.renameGone
                     text: "This device is no longer available. Your name is retained for recovery."
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
-                DesktopText {
+                DesktopErrorText {
                     width: parent.width
-                    visible: root.renameError.length > 0
                     text: root.renameError
                     typeRole: DesktopTheme.text.caption
-                    color: DesktopTheme.color.destructive
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
                 }
 
                 Row {
