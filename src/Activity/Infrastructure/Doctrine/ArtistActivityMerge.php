@@ -6,6 +6,7 @@ namespace App\Activity\Infrastructure\Doctrine;
 
 use App\Activity\Application\Port\ArtistActivityMergePortInterface;
 use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\RatingKind;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\ArrayParameterType;
@@ -20,6 +21,7 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
     public function __construct(
         private EntityManagerInterface $entityManager,
         private LoveStore $loves,
+        private RatingStore $ratings,
     ) {
     }
 
@@ -35,6 +37,7 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
             ['artists' => ArrayParameterType::STRING],
         )->free();
         $this->loves->lock(LoveKind::Artist, $artistIds);
+        $this->ratings->lock(RatingKind::Artist, $artistIds);
     }
 
     #[\Override]
@@ -47,5 +50,6 @@ final readonly class ArtistActivityMerge implements ArtistActivityMergePortInter
             ->setParameter('target', $target)
             ->execute();
         $this->loves->move(LoveKind::Artist, $source, $target);
+        $this->ratings->move(RatingKind::Artist, $source, $target);
     }
 }

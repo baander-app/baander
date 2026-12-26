@@ -148,6 +148,53 @@ final class AlbumMergeRaceTest extends TestCase
         self::assertSame([[$seed['target'], '2026-11-15 12:00:00.5+00']], $this->lovesOf('album', $member));
     }
 
+    /** The same race for a rating: the member keeps the rating of the target, its time and no other. */
+    public function testAMemberWhoRatesTheTargetWhileTheMergeMovesTheirRatingOfTheSourceKeepsTheNewRating(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        AlbumMergeRace::rate($this->observer, 'album', $member, $seed['source'], 5);
+        $this->writer->beginTransaction();
+        AlbumMergeRace::rate($this->writer, 'album', $member, $seed['target'], 2, '2026-12-15 12:00:00.5+00');
+
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        $waiting = BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+
+        self::assertStringStartsWith('UPDATE album_ratings SET album_id', $this->statementOf($waiting['pid']));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame([[$seed['target'], 2, '2026-12-15 12:00:00.5+00']], $this->ratingsOf('album', $member));
+    }
+
+    /**
+     * A merge moves the ratings of the source album and of its copy of the target's song. A member
+     * who rated both sides keeps the rating of the side that survives.
+     */
+    public function testAMergeMovesTheRatingsOfTheSourceAndItsCopyAndKeepsThoseOfTheTarget(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        [$moving, $keeping] = [AlbumMergeRace::member($this->observer), AlbumMergeRace::member($this->observer)];
+        foreach ([$moving, $keeping] as $member) {
+            AlbumMergeRace::rate($this->observer, 'album', $member, $seed['source'], 5);
+            AlbumMergeRace::rate($this->observer, 'song', $member, $seed['duplicate'], 5);
+            AlbumMergeRace::rate($this->observer, 'song', $member, $seed['moved'], 1);
+        }
+        AlbumMergeRace::rate($this->observer, 'album', $keeping, $seed['target'], 2, '2026-11-01 10:00:00+00');
+        AlbumMergeRace::rate($this->observer, 'song', $keeping, $seed['kept'], 3, '2026-11-01 10:00:00+00');
+
+        self::assertSame(
+            ['merged' => $seed['target']],
+            AlbumMergeRace::merge(ArtistImportIdentityRace::entityManager($this->writer), $seed['target'], $seed['source']),
+        );
+
+        $time = '2026-12-01 10:00:00.123456+00';
+        self::assertSame([[$seed['target'], 5, $time]], $this->ratingsOf('album', $moving));
+        self::assertSame([[$seed['target'], 2, '2026-11-01 10:00:00+00']], $this->ratingsOf('album', $keeping));
+        self::assertEqualsCanonicalizing([[$seed['kept'], 5, $time], [$seed['moved'], 1, $time]], $this->ratingsOf('song', $moving));
+        self::assertEqualsCanonicalizing([[$seed['kept'], 3, '2026-11-01 10:00:00+00'], [$seed['moved'], 1, $time]], $this->ratingsOf('song', $keeping));
+    }
+
     /**
      * An account deletion meets a merge that has moved the member's loves of the source album and
      * of the source's copy of a song and not committed. The moves only updated the loves' items, so
@@ -592,6 +639,19 @@ final class AlbumMergeRaceTest extends TestCase
         return array_map(
             static fn (array $row): array => [(string) $row[0], (string) $row[1]],
             $this->observer->fetchAllNumeric("SELECT {$kind}_id, loved_at FROM {$kind}_loves WHERE user_id = ? ORDER BY {$kind}_id", [$member]),
+        );
+    }
+
+    /**
+     * @param 'album'|'song' $kind
+     *
+     * @return list<array{string, int, string}> the item, rating and time of each of the member's ratings of the kind
+     */
+    private function ratingsOf(string $kind, string $member): array
+    {
+        return array_map(
+            static fn (array $row): array => [(string) $row[0], (int) $row[1], (string) $row[2]],
+            $this->observer->fetchAllNumeric("SELECT {$kind}_id, rating, rated_at FROM {$kind}_ratings WHERE user_id = ? ORDER BY {$kind}_id", [$member]),
         );
     }
 

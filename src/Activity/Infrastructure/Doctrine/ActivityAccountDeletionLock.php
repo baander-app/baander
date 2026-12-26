@@ -9,9 +9,9 @@ use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
 
 /**
- * Locks the plays and loves a user's deletion cascades to, in the order a catalog merge locks them
- * before it moves them: the plays in ID order, then the song, album and artist loves, each table in
- * item order. The cascades reach these tables in the order of their triggers' names, which carry
+ * Locks the plays, loves and ratings a user's deletion cascades to, in the order a catalog merge
+ * locks them before it moves them: the plays in ID order, then the song, album and artist loves,
+ * then the song, album and artist ratings, each table in item order. The cascades reach these tables in the order of their triggers' names, which carry
  * OIDs and so differ between installations, and an album merge changes a member's rows in several
  * statements, its folds and then its album move. Each side alone could hold a row the other waits
  * for while it waits for one the other holds. With both locking in one order before they write,
@@ -30,6 +30,9 @@ final readonly class ActivityAccountDeletionLock implements AccountDeletionCasca
         'SELECT love.song_id FROM song_loves love WHERE love.user_id = :user ORDER BY love.song_id FOR UPDATE',
         'SELECT love.album_id FROM album_loves love WHERE love.user_id = :user ORDER BY love.album_id FOR UPDATE',
         'SELECT love.artist_id FROM artist_loves love WHERE love.user_id = :user ORDER BY love.artist_id FOR UPDATE',
+        'SELECT rated.song_id FROM song_ratings rated WHERE rated.user_id = :user ORDER BY rated.song_id FOR UPDATE',
+        'SELECT rated.album_id FROM album_ratings rated WHERE rated.user_id = :user ORDER BY rated.album_id FOR UPDATE',
+        'SELECT rated.artist_id FROM artist_ratings rated WHERE rated.user_id = :user ORDER BY rated.artist_id FOR UPDATE',
     ];
 
     public function __construct(private Connection $connection)
@@ -40,7 +43,7 @@ final readonly class ActivityAccountDeletionLock implements AccountDeletionCasca
     public function lockFor(Uuid $userId): void
     {
         if (!$this->connection->isTransactionActive()) {
-            throw new \LogicException('Lock a user\'s plays and loves inside the transaction that deletes the user.');
+            throw new \LogicException('Lock a user\'s plays, loves and ratings inside the transaction that deletes the user.');
         }
 
         foreach (self::IN_LOCK_ORDER as $statement) {

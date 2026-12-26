@@ -7,17 +7,17 @@ namespace App\Activity\Application\Port;
 use App\Shared\Domain\Model\Uuid;
 
 /**
- * Keeps play history and loves with the artist that survives when Catalog merges one artist into
+ * Keeps play history, loves and ratings with the artist that survives when Catalog merges one artist into
  * another. A removed artist needs no call: its activities keep their song and lose the artist
- * through the foreign key, and its loves go with it.
+ * through the foreign key, and its loves and ratings go with it.
  */
 interface ArtistActivityMergePortInterface
 {
     /**
-     * Locks, FOR UPDATE, the plays and loves of the artists, which a merge or a deletion of any
-     * of them changes: the plays in ID order, then the loves in artist and then member order. That
-     * is the order in which an account deletion locks a member's plays and loves before it deletes
-     * them, so a transaction that merges or removes several artists, locking them all in one call
+     * Locks, FOR UPDATE, the plays, loves and ratings of the artists, which a merge or a deletion of
+     * any of them changes: the plays in ID order, then the loves and then the ratings, each in
+     * artist and then member order. That is the order in which an account deletion locks a member's
+     * rows before it deletes them, so a transaction that merges or removes several artists, locking them all in one call
      * before the first, and a deletion never each hold a row the other waits for.
      *
      * @param list<Uuid> $artistIds
@@ -25,10 +25,10 @@ interface ArtistActivityMergePortInterface
     public function lock(array $artistIds): void;
 
     /**
-     * Points every activity and love of $source at $target, inside the caller's transaction, as
+     * Points every activity, love and rating of $source at $target, inside the caller's transaction, as
      * statements. Activities are kept per song, so none collide. A member who loves both artists
      * keeps the love of $target and its time, also one stored and committed by another session
-     * while the merge ran.
+     * while the merge ran; so does a member who rated both with the rating.
      */
     public function merge(Uuid $source, Uuid $target): void;
 }

@@ -59,7 +59,7 @@ final class ArtistMergeRaceTest extends TestCase
         $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
         // Every table the merge writes, so none of its statements reaches the shared public schema.
-        foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'artist_loves', 'media_activities', 'recommendations'] as $table) {
+        foreach (['artists', 'albums', 'songs', 'artist_song', 'artist_album', 'artist_loves', 'artist_ratings', 'media_activities', 'recommendations'] as $table) {
             ArtistImportIdentityRace::copyTableWithoutPgroonga($this->observer, $table);
         }
         foreach (['artist_song', 'artist_album'] as $table) {

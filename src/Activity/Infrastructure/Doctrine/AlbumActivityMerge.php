@@ -6,6 +6,7 @@ namespace App\Activity\Infrastructure\Doctrine;
 
 use App\Activity\Application\Port\AlbumActivityMergePortInterface;
 use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\RatingKind;
 use App\Activity\Infrastructure\Doctrine\Entity\MediaActivityEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\ArrayParameterType;
@@ -16,6 +17,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
     public function __construct(
         private EntityManagerInterface $entityManager,
         private LoveStore $loves,
+        private RatingStore $ratings,
     ) {
     }
 
@@ -39,8 +41,11 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
             ['source' => $source->toString(), 'songs' => [...$duplicates, ...$kept], 'duplicates' => $duplicates],
             ['songs' => ArrayParameterType::STRING, 'duplicates' => ArrayParameterType::STRING],
         )->free();
-        $this->loves->lock(LoveKind::Song, array_map(static fn (array $fold): Uuid => $fold[0], $folds));
+        $copies = array_map(static fn (array $fold): Uuid => $fold[0], $folds);
+        $this->loves->lock(LoveKind::Song, $copies);
         $this->loves->lock(LoveKind::Album, [$source]);
+        $this->ratings->lock(RatingKind::Song, $copies);
+        $this->ratings->lock(RatingKind::Album, [$source]);
     }
 
     #[\Override]
@@ -53,6 +58,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
             ->setParameter('target', $target)
             ->execute();
         $this->loves->move(LoveKind::Album, $source, $target);
+        $this->ratings->move(RatingKind::Album, $source, $target);
         // Reading the album's ID does not load a lazy album.
         $this->release(static fn (MediaActivityEntity $activity): bool => $activity->getAlbum()?->getId()->equals($source) === true);
     }
@@ -118,6 +124,7 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
             );
         }
         $this->loves->move(LoveKind::Song, $duplicate, $kept);
+        $this->ratings->move(RatingKind::Song, $duplicate, $kept);
 
         // A play of either song the manager holds would otherwise be handed back as it was before
         // the statements, by a find of its ID and by the repository's lookup of a user's play of

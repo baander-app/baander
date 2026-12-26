@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Catalog;
 
 use App\Activity\Infrastructure\Doctrine\ArtistActivityMerge;
 use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Catalog\Infrastructure\ArtistMergeService;
 use App\Recommendation\Infrastructure\Doctrine\ArtistRecommendationMerge;
 use Doctrine\ORM\EntityManager;
@@ -22,7 +23,7 @@ final class ArtistMergeRace
     {
         return new ArtistMergeService(
             $manager,
-            new ArtistActivityMerge($manager, new LoveStore($manager, new NativeClock())),
+            new ArtistActivityMerge($manager, new LoveStore($manager, new NativeClock()), new RatingStore($manager, new NativeClock())),
             new ArtistRecommendationMerge($manager),
         );
     }

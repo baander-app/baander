@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Catalog;
 
 use App\Activity\Infrastructure\Doctrine\AlbumActivityMerge;
 use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Service\CoverImageDiscarder;
 use App\Catalog\Infrastructure\AlbumMergeService;
@@ -32,13 +33,13 @@ final class AlbumMergeRace
 {
     /**
      * Copies the tables a merge reads or writes, as {@see MatchApplyRace::copyTables()} does, with
-     * the playlists and lyrics a fold of a duplicate writes and the members who love songs and
-     * albums, and adds back the foreign keys onto songs, albums and members the race meets on. An
+     * the playlists and lyrics a fold of a duplicate writes and the members who love and rate songs
+     * and albums, and adds back the foreign keys onto songs, albums and members the race meets on. An
      * insert into an album the merge holds waits on the album's key, and the database deletes a
      * deleted album's songs through it. A playlist entry, lyrics or a play stored for a song takes
      * the song's key, which the merge needs before it deletes a duplicate, and the database deletes
-     * the duplicate's entries and lyrics with it and clears its plays of it. A love goes with its
-     * song, its album and its member.
+     * the duplicate's entries and lyrics with it and clears its plays of it. A love and a rating go
+     * with their song or album and with their member.
      */
     public static function copyTables(Connection $connection): void
     {
@@ -50,16 +51,19 @@ final class AlbumMergeRace
         $connection->executeStatement('ALTER TABLE playlist_song ADD CONSTRAINT fk_playlist_song_song_id FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE');
         $connection->executeStatement('ALTER TABLE lyrics ADD CONSTRAINT fk_lyrics_song_id FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE');
         $connection->executeStatement('ALTER TABLE media_activities ADD CONSTRAINT fk_media_activities_song_id FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE SET NULL');
-        foreach (['song' => 'songs', 'album' => 'albums'] as $item => $items) {
-            $connection->executeStatement(sprintf(
-                'ALTER TABLE %1$s_loves ADD CONSTRAINT fk_%1$s_loves_%1$s_id FOREIGN KEY (%1$s_id) REFERENCES %2$s (id) ON DELETE CASCADE',
-                $item,
-                $items,
-            ));
-            $connection->executeStatement(sprintf(
-                'ALTER TABLE %1$s_loves ADD CONSTRAINT fk_%1$s_loves_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE',
-                $item,
-            ));
+        foreach (['song', 'album'] as $item) {
+            foreach (['loves', 'ratings'] as $mark) {
+                $connection->executeStatement(sprintf(
+                    'ALTER TABLE %1$s_%2$s ADD CONSTRAINT fk_%1$s_%2$s_%1$s_id FOREIGN KEY (%1$s_id) REFERENCES %1$ss (id) ON DELETE CASCADE',
+                    $item,
+                    $mark,
+                ));
+                $connection->executeStatement(sprintf(
+                    'ALTER TABLE %1$s_%2$s ADD CONSTRAINT fk_%1$s_%2$s_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE',
+                    $item,
+                    $mark,
+                ));
+            }
         }
     }
 
@@ -86,7 +90,7 @@ final class AlbumMergeRace
             new CoverImageDiscarder($services['images'], new FlysystemStorage(self::storage()), new NullLogger()),
             new AlbumPlaylistMerge($manager),
             new AlbumLyricsMerge($manager),
-            new AlbumActivityMerge($manager, new LoveStore($manager, new NativeClock())),
+            new AlbumActivityMerge($manager, new LoveStore($manager, new NativeClock()), new RatingStore($manager, new NativeClock())),
             new NullLogger(),
         );
     }
@@ -234,6 +238,15 @@ final class AlbumMergeRace
         $connection->executeStatement(
             sprintf('INSERT INTO %1$s_loves (%1$s_id, user_id, loved_at) VALUES (?, ?, ?)', $kind),
             [$item, $member, $lovedAt],
+        );
+    }
+
+    /** @param 'song'|'album'|'artist' $kind */
+    public static function rate(Connection $connection, string $kind, string $member, string $item, int $rating, string $ratedAt = '2026-12-01 10:00:00.123456+00'): void
+    {
+        $connection->executeStatement(
+            sprintf('INSERT INTO %1$s_ratings (%1$s_id, user_id, rating, rated_at) VALUES (?, ?, ?, ?)', $kind),
+            [$item, $member, $rating, $ratedAt],
         );
     }
 

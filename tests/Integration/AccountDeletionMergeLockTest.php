@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Activity\Infrastructure\Doctrine\ActivityAccountDeletionLock;
 use App\Activity\Infrastructure\Doctrine\AlbumActivityMerge;
 use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
@@ -36,18 +37,18 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\NativeClock;
 
 /**
- * An album or artist merge and the deletion of a member whose plays and loves the merge moves both
- * complete. The merge runs in the test process through the production merge services, and pauses
+ * An album or artist merge and the deletion of a member whose plays, loves and ratings the merge
+ * moves both complete. The merge runs in the test process through the production merge services, and pauses
  * before a chosen statement; a child process deletes the member's account through the production
  * account deletion over its own PostgreSQL session, and the test waits until that session waits
  * on the merge before the merge goes on.
  *
- * The deletion's cascades reach plays and loves in the order of their triggers' names, which carry
+ * The deletion's cascades reach these tables in the order of their triggers' names, which carry
  * the triggers' OIDs: a fresh installation reaches plays first, one whose OIDs gained a digit
  * between the migrations reaches the loves first. Every race runs in both orders.
  *
  * The schema copies the users, party and transcode tables the deletion reaches, with the foreign
- * keys among them, and the catalog, play and love tables a merge writes without their PGroonga
+ * keys among them, and the catalog, play, love and rating tables a merge writes without their PGroonga
  * indexes, with the foreign keys a merge and the deletion meet on added back.
  */
 final class AccountDeletionMergeLockTest extends TestCase
@@ -62,7 +63,12 @@ final class AccountDeletionMergeLockTest extends TestCase
     private const string ARTIST_LOVES_MOVE = '/^DELETE FROM artist_loves\b/';
 
     /** The tables a merge moves a member's rows in, as the deletion's cascades reach them on a fresh installation. */
-    private const array MEMBER_TABLES = ['media_activities', 'song_loves', 'album_loves', 'artist_loves'];
+    private const array MEMBER_TABLES = [
+        'media_activities', 'song_loves', 'album_loves', 'artist_loves', 'song_ratings', 'album_ratings', 'artist_ratings',
+    ];
+
+    /** The album merge's move of the source's ratings, its last write of a member's row. */
+    private const string ALBUM_RATINGS_MOVE = '/^DELETE FROM album_ratings\b/';
 
     private Connection $observer;
     private Connection $merger;
@@ -106,6 +112,9 @@ final class AccountDeletionMergeLockTest extends TestCase
             'ALTER TABLE song_loves ADD CONSTRAINT fk_song_loves_song_id FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE',
             'ALTER TABLE album_loves ADD CONSTRAINT fk_album_loves_album_id FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE CASCADE',
             'ALTER TABLE artist_loves ADD CONSTRAINT fk_artist_loves_artist_id FOREIGN KEY (artist_id) REFERENCES artists (id) ON DELETE CASCADE',
+            'ALTER TABLE song_ratings ADD CONSTRAINT fk_song_ratings_song_id FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE',
+            'ALTER TABLE album_ratings ADD CONSTRAINT fk_album_ratings_album_id FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE CASCADE',
+            'ALTER TABLE artist_ratings ADD CONSTRAINT fk_artist_ratings_artist_id FOREIGN KEY (artist_id) REFERENCES artists (id) ON DELETE CASCADE',
         ] as $key) {
             $this->observer->executeStatement($key);
         }
@@ -312,7 +321,36 @@ final class AccountDeletionMergeLockTest extends TestCase
         $this->assertBothComplete('committed', $merged, $departing['id']);
     }
 
-    public function testTheDeletionsLockTakesEveryPlayAndLoveOfTheMemberAndNoOther(): void
+    /** @return iterable<string, array{list<string>}> the order in which the deletion's cascades reach the rating tables */
+    public static function ratingCascadeOrders(): iterable
+    {
+        yield 'song ratings first' => [self::MEMBER_TABLES];
+        yield 'album ratings first' => [array_reverse(self::MEMBER_TABLES)];
+    }
+
+    /**
+     * The member holds nothing but ratings, of the source album and of its copy of the target's
+     * song. The merge has moved the song's rating when the deletion starts, and moves the album's
+     * after. Both complete, whichever of the two the deletion's cascades reach first.
+     *
+     * @param list<string> $cascades
+     */
+    #[DataProvider('ratingCascadeOrders')]
+    public function testADeletionWhileTheAlbumMergeMovesTheMembersRatingsBothComplete(array $cascades): void
+    {
+        $this->cascadeFromUsers($cascades);
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $departing = $this->member();
+        AlbumMergeRace::rate($this->observer, 'song', $departing['id'], $seed['duplicate'], 5);
+        AlbumMergeRace::rate($this->observer, 'album', $departing['id'], $seed['source'], 4);
+        $this->pauses[self::ALBUM_RATINGS_MOVE] = $this->deletionOf($departing);
+
+        $merged = AlbumMergeRace::merge($this->manager, $seed['target'], $seed['source']);
+
+        $this->assertBothComplete(['merged' => $seed['target']], $merged, $departing['id'], 'rated.song_id FROM song_ratings rated WHERE rated.user_id');
+    }
+
+    public function testTheDeletionsLockTakesEveryPlayLoveAndRatingOfTheMemberAndNoOther(): void
     {
         $this->cascadeFromUsers(self::MEMBER_TABLES);
         $seed = AlbumMergeRace::seed($this->observer, $this->tag);
@@ -324,23 +362,26 @@ final class AccountDeletionMergeLockTest extends TestCase
             AlbumMergeRace::love($this->observer, 'song', $member, $seed['moved']);
             $this->love('album', $member, $seed['source']);
             $this->love('artist', $member, $artist);
+            foreach (['song' => $seed['moved'], 'album' => $seed['source'], 'artist' => $artist] as $kind => $item) {
+                AlbumMergeRace::rate($this->observer, $kind, $member, $item, 4);
+            }
         }
 
         $this->merger->beginTransaction();
         new ActivityAccountDeletionLock($this->merger)->lockFor(Uuid::fromString($departing));
 
         self::assertSame(
-            ['the member\'s rows' => [true, true, true, true], 'another member\'s rows' => [false, false, false, false]],
+            ['the member\'s rows' => array_fill(0, 7, true), 'another member\'s rows' => array_fill(0, 7, false)],
             ['the member\'s rows' => $this->lockedRowsOf($departing), 'another member\'s rows' => $this->lockedRowsOf($staying)],
         );
     }
 
     /**
-     * The album merge's lock takes the plays its album move and its folds change, and the loves of
-     * the source and its copies, and leaves the rest: a play of the kept song by a member who never
-     * played the copy, a play of another album, and the loves of the target and its songs.
+     * The album merge's lock takes the plays its album move and its folds change, and the loves and
+     * ratings of the source and its copies, and leaves the rest: a play of the kept song by a member
+     * who never played the copy, a play of another album, and the marks of the target and its songs.
      */
-    public function testTheAlbumMergesLockTakesThePlaysAndLovesTheMergeChangesAndNoOther(): void
+    public function testTheAlbumMergesLockTakesThePlaysLovesAndRatingsTheMergeChangesAndNoOther(): void
     {
         $seed = AlbumMergeRace::seed($this->observer, $this->tag);
         $other = AlbumMergeRace::insertAlbum($this->observer, $seed['library'], 'Let It Be');
@@ -355,13 +396,15 @@ final class AccountDeletionMergeLockTest extends TestCase
         ];
         foreach ([$seed['duplicate'], $seed['kept'], $seed['moved']] as $song) {
             AlbumMergeRace::love($this->observer, 'song', $member, $song);
+            AlbumMergeRace::rate($this->observer, 'song', $member, $song, 4);
         }
         foreach ([$seed['source'], $seed['target']] as $album) {
             $this->love('album', $member, $album);
+            AlbumMergeRace::rate($this->observer, 'album', $member, $album, 4);
         }
 
         $this->merger->beginTransaction();
-        new AlbumActivityMerge($this->manager, new LoveStore($this->manager, new NativeClock()))
+        new AlbumActivityMerge($this->manager, new LoveStore($this->manager, new NativeClock()), new RatingStore($this->manager, new NativeClock()))
             ->lock(Uuid::fromString($seed['source']), [[Uuid::fromString($seed['duplicate']), Uuid::fromString($seed['kept'])]]);
 
         self::assertSame(
@@ -376,6 +419,11 @@ final class AccountDeletionMergeLockTest extends TestCase
                 'a love of a song the album move carries' => false,
                 'a love of the source' => true,
                 'a love of the target' => false,
+                'a rating of the copy' => true,
+                'a rating of the kept song' => false,
+                'a rating of a song the album move carries' => false,
+                'a rating of the source' => true,
+                'a rating of the target' => false,
             ],
             [
                 ...array_map(fn (string $play): bool => $this->isLocked('media_activities', ['id' => $play]), $plays),
@@ -384,6 +432,11 @@ final class AccountDeletionMergeLockTest extends TestCase
                 'a love of a song the album move carries' => $this->isLocked('song_loves', ['song_id' => $seed['moved'], 'user_id' => $member]),
                 'a love of the source' => $this->isLocked('album_loves', ['album_id' => $seed['source'], 'user_id' => $member]),
                 'a love of the target' => $this->isLocked('album_loves', ['album_id' => $seed['target'], 'user_id' => $member]),
+                'a rating of the copy' => $this->isLocked('song_ratings', ['song_id' => $seed['duplicate'], 'user_id' => $member]),
+                'a rating of the kept song' => $this->isLocked('song_ratings', ['song_id' => $seed['kept'], 'user_id' => $member]),
+                'a rating of a song the album move carries' => $this->isLocked('song_ratings', ['song_id' => $seed['moved'], 'user_id' => $member]),
+                'a rating of the source' => $this->isLocked('album_ratings', ['album_id' => $seed['source'], 'user_id' => $member]),
+                'a rating of the target' => $this->isLocked('album_ratings', ['album_id' => $seed['target'], 'user_id' => $member]),
             ],
         );
     }
@@ -401,10 +454,12 @@ final class AccountDeletionMergeLockTest extends TestCase
         foreach ([$merged, $kept] as $artist) {
             $this->play($member, artist: $artist);
             $this->love('artist', $member, $artist);
+            AlbumMergeRace::rate($this->observer, 'artist', $member, $artist, 4);
         }
         $rowsOf = fn (string $artist): array => [
             $this->isLocked('media_activities', ['artist_id' => $artist]),
             $this->isLocked('artist_loves', ['artist_id' => $artist, 'user_id' => $member]),
+            $this->isLocked('artist_ratings', ['artist_id' => $artist, 'user_id' => $member]),
         ];
         $merges = ArtistMergeRace::merges($this->manager);
 
@@ -414,19 +469,19 @@ final class AccountDeletionMergeLockTest extends TestCase
         $merges->lockPlaysAndLoves([Uuid::fromString($merged)]);
 
         self::assertSame(
-            ['after lock()' => [[false, false], [false, false]], 'after lockPlaysAndLoves() of one' => [[true, true], [false, false]]],
+            ['after lock()' => [[false, false, false], [false, false, false]], 'after lockPlaysAndLoves() of one' => [[true, true, true], [false, false, false]]],
             ['after lock()' => $afterLock, 'after lockPlaysAndLoves() of one' => [$rowsOf($merged), $rowsOf($kept)]],
         );
     }
 
     /**
      * Asserts that the merge ended as expected, that the deletion it raced completed, and that
-     * the member's account, plays and loves are gone.
+     * the member's account, plays, loves and ratings are gone.
      *
      * @param array<string, mixed>|string $expected
      * @param array<string, mixed>|string $merged
      */
-    private function assertBothComplete(array|string $expected, array|string $merged, string $member): void
+    private function assertBothComplete(array|string $expected, array|string $merged, string $member, string $waitedFor = 'activity.id FROM media_activities activity WHERE activity.user_id'): void
     {
         self::assertSame([], array_keys($this->pauses), 'The merge reached every statement it was to pause before.');
         self::assertNotSame([], $this->children, 'The deletion ran.');
@@ -434,13 +489,13 @@ final class AccountDeletionMergeLockTest extends TestCase
         $deleted = ArtistImportIdentityRace::finish($deletion, $this->observer);
         self::assertSame(['merge' => $expected, 'deletion' => ['done' => true]], ['merge' => $merged, 'deletion' => $deleted]);
         self::assertSame(
-            ['users' => 0, 'media_activities' => 0, 'song_loves' => 0, 'album_loves' => 0, 'artist_loves' => 0],
+            ['users' => 0, ...array_fill_keys(self::MEMBER_TABLES, 0)],
             $this->rowsOf($member),
         );
         self::assertStringStartsWith(
-            'SELECT activity.id FROM media_activities activity WHERE activity.user_id',
+            'SELECT ' . $waitedFor,
             (string) $this->deletionWaitedIn,
-            'The deletion waits for the merge in its lock of the member\'s plays, before it holds any of them.',
+            'The deletion waits for the merge in its lock of the first rows both change, before it holds any of them.',
         );
     }
 

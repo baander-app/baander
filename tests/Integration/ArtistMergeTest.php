@@ -104,6 +104,21 @@ final class ArtistMergeTest extends KernelTestCase
         );
     }
 
+    public function testAMergeMovesTheRatingsOfTheSourceUnlessTheMemberRatedTheTarget(): void
+    {
+        [$source] = $this->storeArtist('HeadHunterz');
+        [$target] = $this->storeArtist('Headhunterz');
+        [$ratedSource, $ratedBoth] = [$this->storeUser(), $this->storeUser()];
+        $this->storeRating($ratedSource, $source, 5);
+        $this->storeRating($ratedBoth, $source, 5);
+        $this->storeRating($ratedBoth, $target, 2);
+
+        $this->merge($source, $target);
+
+        self::assertSame([$target => 5], $this->artistRatingsOf($ratedSource));
+        self::assertSame([$target => 2], $this->artistRatingsOf($ratedBoth));
+    }
+
     /**
      * A member who loved only the source loves the target afterwards, at the time they loved the
      * source; a member who loved both keeps the love of the target with its time.
@@ -386,6 +401,20 @@ final class ArtistMergeTest extends KernelTestCase
         );
 
         return $id;
+    }
+
+    private function storeRating(string $userId, string $artistId, int $rating): void
+    {
+        $this->connection()->executeStatement(
+            "INSERT INTO artist_ratings (artist_id, user_id, rating, rated_at) VALUES (?, ?, ?, '2026-12-01 10:00:00+00')",
+            [$artistId, $userId, $rating],
+        );
+    }
+
+    /** @return array<string, int> the user's rating of each artist they rated */
+    private function artistRatingsOf(string $userId): array
+    {
+        return $this->connection()->fetchAllKeyValue('SELECT artist_id::text, rating FROM artist_ratings WHERE user_id = ?', [$userId]);
     }
 
     private function storeLove(string $userId, string $artistId, string $lovedAt): void
