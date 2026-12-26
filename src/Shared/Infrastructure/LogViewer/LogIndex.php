@@ -21,6 +21,11 @@ final class LogIndex
     private const int MAX_EVICTIONS = 4;
     private const int MAX_VACUUM_PAGES = 4096;
     private const int EXPIRY_BATCH = 2048;
+    /**
+     * Fewer bytes than a store takes for a byte of a log file. Measured: 4.3 for JSON records of
+     * stack traces, whose text repeats most, and 8 to 14 for ordinary records of 1 KB to 75 bytes.
+     */
+    private const int BYTES_PER_FILE_BYTE = 4;
 
     private \SQLite3 $db;
     private RecordBlocks $blocks;
@@ -841,6 +846,12 @@ final class LogIndex
     public function maxStorageBytes(): int
     {
         return $this->maxStorageBytes;
+    }
+
+    /** How much of the log files both stores can hold at most; the newest record always fits. */
+    public function fileCapacity(): int
+    {
+        return max(LogNormalizer::MAX_RECORD_BYTES, intdiv($this->maxStorageBytes + $this->memoryRetentionBytes, self::BYTES_PER_FILE_BYTE));
     }
 
     /**

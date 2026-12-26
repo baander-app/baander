@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\LogViewer\FileRecordReader;
 use App\Shared\Infrastructure\LogViewer\LogIndex;
 use App\Shared\Infrastructure\LogViewer\LogNormalizer;
 use App\Shared\Infrastructure\LogViewer\LogStorageLimitException;
+use Symfony\Component\Console\Helper\Helper;
 
 final class Collector
 {
@@ -16,6 +17,10 @@ final class Collector
     private const int QUIET_AFTER_SECONDS = 600;
     /** How long a cycle works before it pauses: the worker that collects also answers the queries. */
     private const int WORK_NANOSECONDS = 50_000_000;
+    private const int MAX_ARCHIVE_BYTES = 268435456;
+    private const string UNSUPPORTED_ARCHIVE = '/\.(bz2|xz|zst|tar|tgz|7z|rar)$/iD';
+    private const string STORAGE_REFUSAL = 'Log storage limit';
+    private const string SKIPPED_HISTORY = 'Unread history exceeded log storage; skipped its oldest ';
 
     private ?DockerClient $docker;
     /** @var array<string,DockerLogSession> */
@@ -76,6 +81,10 @@ final class Collector
     private bool $fileFailure = false;
     /** The time-based retention sweep needs no per-cycle cadence; the byte budget check below stays per cycle. */
     private float $retentionSweepAt = 0.0;
+    /** When the unread files are next compared with what the store can hold; a listing that finds files brings it forward. */
+    private float $backlogLook = 0.0;
+    /** @var array<string,int> the expanded bytes of the archive members to skip, by source ID */
+    private array $skippedMembers = [];
     /** @var array<string,bool> */
     private array $connectedSources = [];
     /**
@@ -240,6 +249,8 @@ final class Collector
         if (null !== $this->docker) {
             $this->containers($finalContainer);
         }
+        $roots = [];
+        $failure = null;
         foreach ($this->config->get('fileRoots', []) as $root) {
             if ($this->interrupted()) {
                 break;
@@ -247,7 +258,27 @@ final class Collector
             if ($this->final && null !== $this->finalService && $root['service'] !== $this->finalService) {
                 continue;
             }
+            try {
+                if ($this->inventory($root)) {
+                    $roots[] = $root;
+                }
+            } catch (\Throwable $failure) {
+                // The roots before one that cannot be listed are still collected.
+                break;
+            }
+        }
+        if (!$this->cut && !$this->final && microtime(true) >= $this->backlogLook) {
+            $this->skipBacklog($roots);
+            $this->backlogLook = microtime(true) + $this->sweepSeconds;
+        }
+        foreach ($roots as $root) {
+            if ($this->interrupted()) {
+                break;
+            }
             $this->files($root);
+        }
+        if (null !== $failure) {
+            throw $failure;
         }
         if (!$this->cut && !$this->final) {
             // Every root was visited, so what is still open belongs to an archive that is gone.
@@ -785,8 +816,11 @@ final class Collector
         $messages[$message] = $message;
     }
 
-    /** @param array<string, mixed> $root */
-    private function files(array $root): void
+    /**
+     * @param array<string, mixed> $root
+     * @return bool whether the root's files can be collected
+     */
+    private function inventory(array $root): bool
     {
         $rootPath = $root['path'];
         if (is_link($rootPath) || !is_dir($rootPath) || realpath($rootPath) !== rtrim($rootPath, '/')) {
@@ -795,7 +829,7 @@ final class Collector
             $this->reconcileFiles($rootPath, []);
             unset($this->fileInventories[$rootPath]);
             $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'available' => false, 'status' => $optionalMissing ? 'ready' : 'gap', 'issues' => $optionalMissing ? [] : ['Configured file root unavailable or not canonical.']], false);
-            return;
+            return false;
         }
         if (isset($this->sourceStates[LogIndex::sourceId('root:'.$rootPath)])) {
             $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'available' => true, 'status' => 'ready', 'issues' => []], false);
@@ -804,6 +838,87 @@ final class Collector
         if ($this->final || !($this->fileInventories[$rootPath]['complete'] ?? false) || $this->rootTreeChanged($rootPath)) {
             $this->discoverFiles($root, $rootPath);
         }
+
+        return true;
+    }
+
+    /**
+     * Moves the checkpoints past the oldest unread history when the roots hold more of it than the
+     * store does: collection would index it only for retention to drop it again.
+     * @param list<array<string, mixed>> $roots
+     */
+    private function skipBacklog(array $roots): void
+    {
+        $now = microtime(true);
+        $backlog = new Backlog($this->index->fileCapacity());
+        $sources = [];
+        foreach ($roots as $root) {
+            foreach ($this->fileInventories[$root['path']]['entries'] as ['path' => $path, 'archive' => $archive]) {
+                if ($now < $this->fileLooks[$path] || preg_match(self::UNSUPPORTED_ARCHIVE, $path) || !$this->readableOrigin($path, $root['path']) || false === ($stat = @stat($path))) {
+                    continue;
+                }
+                $identity = $this->config->get('nodeId').':file:'.$path;
+                if ($archive) {
+                    $backlog->addArchive($path, $stat['mtime'], $this->unreadMembers($identity, $path));
+                    continue;
+                }
+                $backlog->addFile($path, $stat, $this->index->checkpoint(LogIndex::sourceId($identity)) ?? []);
+                $sources[$path] = [$identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null]];
+            }
+        }
+        ['files' => $files, 'archives' => $this->skippedMembers] = $backlog->excess();
+        foreach ($files as $path => $skip) {
+            [$identity, $fields] = $sources[$path];
+            $sourceId = LogIndex::sourceId($identity);
+            $skippedBytes = $skip['skippedBytes'] + ($this->index->checkpoint($sourceId)['skippedBytes'] ?? 0);
+            $this->withdrawIssue($sourceId, self::SKIPPED_HISTORY);
+            $this->source($identity, [...$fields, 'status' => 'gap', 'issues' => [...$skip['issues'], self::skippedHistory($skippedBytes)]]);
+            $this->index->saveCheckpoint($sourceId, [...$skip['checkpoint'], 'skippedBytes' => $skippedBytes]);
+        }
+    }
+
+    /** @return array<string, string> names by source ID; none for the member a pause left open and for an archive its collection refuses */
+    private function unreadMembers(string $identity, string $path): array
+    {
+        if (($this->archiveObservations[$path]['read'] ?? false) || filesize($path) > self::MAX_ARCHIVE_BYTES) {
+            return [];
+        }
+        try {
+            $members = $this->archiveMembers($path);
+        } catch (\Throwable) {
+            return [];
+        }
+        $unread = [];
+        foreach ($members as $member) {
+            $sourceId = LogIndex::sourceId($identity.':member:'.$member);
+            if ($sourceId !== ($this->archiveRead['source'] ?? null) && !($this->index->checkpoint($sourceId)['complete'] ?? false)) {
+                $unread[$sourceId] = $member;
+            }
+        }
+
+        return $unread;
+    }
+
+    /** Takes back an issue that no longer holds; a source with a gap keeps every other. */
+    private function withdrawIssue(string $sourceId, string $start): void
+    {
+        $issues = $this->sourceStates[$sourceId]['issues'] ?? [];
+        $standing = array_filter($issues, static fn (string $issue): bool => !str_starts_with($issue, $start)) |> array_values(...);
+        if ($standing !== $issues) {
+            $this->sourceStates[$sourceId]['issues'] = $standing;
+            $this->index->upsertSource($this->sourceStates[$sourceId]);
+        }
+    }
+
+    private static function skippedHistory(int $bytes): string
+    {
+        return self::SKIPPED_HISTORY.Helper::formatMemory($bytes).'.';
+    }
+
+    /** @param array<string, mixed> $root */
+    private function files(array $root): void
+    {
+        $rootPath = $root['path'];
         $inventory = $this->fileInventories[$rootPath];
         $now = microtime(true);
         $readablePaths = [];
@@ -830,7 +945,7 @@ final class Collector
                 if (!is_readable($path)) {
                     throw new \RuntimeException('Admitted log file is unreadable.');
                 }
-                if (preg_match('/\.(bz2|xz|zst|tar|tgz|7z|rar)$/iD', $path)) {
+                if (preg_match(self::UNSUPPORTED_ARCHIVE, $path)) {
                     throw new \RuntimeException('Unsupported log archive format.');
                 }
                 if ($entry['archive']) {
@@ -840,7 +955,7 @@ final class Collector
                     // Timestamps count whole seconds, so an archive written shortly before its check is read once more.
                     $changed = null === $observation || $observation['signature'] !== $signature || ($now - $observation['checkedAt'] >= 60 && $observation['checkedAt'] - $stat['ctime'] < 60);
                     if ($changed) {
-                        if ($stat['size'] > 268435456) {
+                        if ($stat['size'] > self::MAX_ARCHIVE_BYTES) {
                             throw new \RuntimeException('Archive exceeds compressed byte bound.');
                         }
                         $observation = ['signature' => $signature, 'generation' => ($this->archiveHasher)($path), 'members' => $archive->members($path), 'checkedAt' => microtime(true), 'read' => false];
@@ -941,6 +1056,7 @@ final class Collector
         $this->fileObservations = array_diff_key($this->fileObservations, $removed);
         $this->archiveObservations = array_diff_key($this->archiveObservations, $removed);
         $this->fileInventories[$rootPath] = ['directories' => $directories, 'entries' => $entries, 'complete' => $complete];
+        $this->backlogLook = 0.0;
     }
 
     /**
@@ -1034,12 +1150,13 @@ final class Collector
             if (0 === $position && ($previousCheckpoint['graceFlushed'] ?? false) && (($previousCheckpoint['graceFlushedPartialLine'] ?? false) || !FileRecordReader::startsRecord(strtok($item['raw'], "\n") ?: ''))) {
                 $record['extra']['collectionFragment'] = ['previousGeneration' => $previousCheckpoint['generation'], 'previousSequence' => $previousCheckpoint['graceFlushedSequence'], 'reason' => 'Continuation arrived after the stable-file grace flush.'];
             }
-            $checkpoint = array_replace($result['checkpoint'], ['offset' => $result['records'][$position + 1]['offset'] ?? $result['checkpoint']['offset'], 'graceFlushed' => $graceFlush && $position === array_key_last($result['records']), 'graceFlushedSequence' => $item['offset'], 'graceFlushedPartialLine' => !str_ends_with($item['raw'], "\n")]);
+            $checkpoint = array_replace($result['checkpoint'], ['offset' => $result['records'][$position + 1]['offset'] ?? $result['checkpoint']['offset'], 'graceFlushed' => $graceFlush && $position === array_key_last($result['records']), 'graceFlushedSequence' => $item['offset'], 'graceFlushedPartialLine' => !str_ends_with($item['raw'], "\n")], array_intersect_key($previousCheckpoint, ['skippedBytes' => true]));
             $this->index->append($sourceId, (string) $result['checkpoint']['generation'], $item['offset'], $record, $checkpoint);
             if ($this->interrupted()) {
                 break;
             }
         }
+        $this->withdrawIssue($sourceId, self::STORAGE_REFUSAL);
         $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $root['path'], 'originError' => null, 'status' => [] === $result['issues'] ? 'following' : 'gap', 'issues' => $result['issues']]);
         $this->fileObservations[$path]['read'] = !$this->cut && $result['checkpoint']['offset'] >= $stat['size'];
     }
@@ -1059,6 +1176,11 @@ final class Collector
         $archived = [...$fields, 'status' => 'archived', 'issues' => []];
         if (($checkpoint['generation'] ?? '') === $generation && ($checkpoint['complete'] ?? false)) {
             $this->source($identity, $archived);
+            return true;
+        }
+        if (!$this->final && isset($this->skippedMembers[$sourceId])) {
+            $this->source($identity, [...$fields, 'status' => 'gap', 'issues' => [self::skippedHistory($this->skippedMembers[$sourceId])]]);
+            $this->index->saveCheckpoint($sourceId, ['generation' => $generation, 'complete' => true]);
             return true;
         }
         $this->source($identity, [...$fields, 'status' => 'catching_up']);

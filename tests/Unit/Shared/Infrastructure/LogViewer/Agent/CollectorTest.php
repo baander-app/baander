@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\LogViewer\Agent\Collector;
 use App\Shared\Infrastructure\LogViewer\LogIndex;
 use App\Shared\Infrastructure\LogViewer\LogNormalizer;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Helper\Helper;
 
 final class CollectorTest extends TestCase
 {
@@ -131,6 +132,25 @@ final class CollectorTest extends TestCase
         $reader->close();
     }
 
+    public function testARootThatCannotBeListedLeavesTheOnesBeforeItCollected(): void
+    {
+        $this->write('prod.log', 3);
+        mkdir($this->directory.'/other/sealed', 0700, true);
+        chmod($this->directory.'/other/sealed', 0);
+        if (is_readable($this->directory.'/other/sealed')) {
+            self::markTestSkipped('Root lists every directory.');
+        }
+        $configuration = new AgentConfiguration(['nodeId' => 'local', 'databasePath' => 'unused', 'tokenFile' => 'unused', 'checkpointTokenFile' => 'unused', 'fileRoots' => [['path' => $this->root, 'service' => 'web'], ['path' => $this->directory.'/other', 'service' => 'control']]]);
+        try {
+            new Collector($configuration, $this->index)->tick();
+            self::fail('The cycle reports the directory it cannot list.');
+        } catch (\UnexpectedValueException) {
+            self::assertSame(2, $this->stored());
+        } finally {
+            chmod($this->directory.'/other/sealed', 0700);
+        }
+    }
+
     public function testAnUnavailableRootForgetsNoSource(): void
     {
         $this->write('prod.log', 2);
@@ -143,6 +163,189 @@ final class CollectorTest extends TestCase
         $collector->tick();
         self::assertContains($source, array_column($this->index->sourceItems(), 'id'));
         rename($this->directory.'/unmounted', $this->root);
+    }
+
+    public function testHistoryTheStoreCannotKeepIsSkippedBeforeItIsRead(): void
+    {
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576);
+        $records = $this->history('prod.log', 1200, 7200, 60);
+        $this->collector()->tick();
+        $read = $this->stored();
+        self::assertEqualsWithDelta(262, $read, 2, 'A store of 1 MiB holds the records of at most 256 KiB of a file.');
+        self::assertSame(1200, $this->skippedRecords('prod.log') + $read + 1, 'Only the last record waits, for the grace of a second.');
+        self::assertSame($records[1198], $this->newest(1)[0]);
+        self::assertSame([], array_diff($this->newest(500), $records), 'Reading starts at a record, never inside one.');
+        $source = $this->source('prod.log');
+        self::assertSame('gap', $source['status']);
+        self::assertSame(['Unread history exceeded log storage; skipped its oldest '.Helper::formatMemory(1000 * $this->skippedRecords('prod.log')).'.'], $source['issues']);
+
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576);
+        $added = $this->history('prod.log', 3, 50, 10);
+        $this->collector()->tick();
+        self::assertSame($read + 3, $this->stored(), 'A restarted agent reads on where the last one stopped.');
+        self::assertSame([$added[1], $added[0], $records[1199]], $this->newest(3));
+        self::assertSame($source['issues'], $this->source('prod.log')['issues']);
+    }
+
+    public function testASourceNamesAllItsSkippedHistoryInOneIssue(): void
+    {
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576);
+        $collector = $this->collector();
+        $this->history('prod.log', 1200, 7200, 3600);
+        $collector->tick();
+        $skipped = $this->skippedRecords('prod.log');
+        $this->history('prod.log', 1200, 3500, 60);
+        $collector->tick();
+        self::assertSame(2400, $this->skippedRecords('prod.log') + $this->stored() + 1);
+        self::assertGreaterThan($skipped + 900, $this->skippedRecords('prod.log'));
+        self::assertSame(['Unread history exceeded log storage; skipped its oldest '.Helper::formatMemory(1000 * $this->skippedRecords('prod.log')).'.'], $this->source('prod.log')['issues']);
+    }
+
+    public function testAnAgentKilledBeforeItsFirstSpillNamesTheSkippedHistoryOnce(): void
+    {
+        $this->history('prod.log', 2000, 7200, 60);
+        $issues = [];
+        for ($start = 0; $start < 2; ++$start) {
+            $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576, memoryRetentionBytes: 4194304);
+            self::assertNull($this->index->checkpoint(LogIndex::sourceId('local:file:'.$this->root.'/prod.log')));
+            $this->collector()->tick(pause: static fn (): bool => true);
+            $issues[] = $this->source('prod.log')['issues'];
+        }
+        self::assertSame(['Unread history exceeded log storage; skipped its oldest 673 KiB.'], $issues[0]);
+        self::assertSame($issues[0], $issues[1]);
+    }
+
+    public function testARefusalDuringTheCatchUpLeavesOnlyTheSkippedHistoryAsAnIssue(): void
+    {
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576, memoryRetentionBytes: 1048576);
+        $this->history('prod.log', 1000, 7200, 60);
+        $collector = $this->collector();
+        $collector->tick();
+        $skipped = 'Unread history exceeded log storage; skipped its oldest 464 KiB.';
+        self::assertSame([$skipped, 'Log storage limit reached; ingestion is suspended until the in-memory tier spills.'], $this->source('prod.log')['issues']);
+        for ($cycle = 0; $cycle < 50 && [] === $this->newest(1, 'record 998 of'); ++$cycle) {
+            $this->index->compact();
+            $collector->tick();
+        }
+        self::assertCount(1, $this->newest(1, 'record 998 of'));
+        self::assertSame([$skipped], $this->source('prod.log')['issues']);
+    }
+
+    public function testTheNewestRecordsAreKeptWhicheverFileTheyAreIn(): void
+    {
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576);
+        $yesterday = $this->history('yesterday.log', 200, 90000, 86400);
+        // The last record of the quiet file is older than that of the busy one, whose last hour alone exceeds the store.
+        $this->history('quiet.log', 60, 3600, 20);
+        $this->history('busy.log', 1200, 3600, 1);
+        $this->collector()->tick();
+        // The store holds the last 12 minutes of both.
+        self::assertEqualsWithDelta(48, $this->skippedRecords('quiet.log'), 3);
+        self::assertEqualsWithDelta(950, $this->skippedRecords('busy.log'), 10);
+        self::assertSame(199, $this->skippedRecords('yesterday.log'));
+
+        $read = $this->stored();
+        $added = $this->history('yesterday.log', 2, 5, 1);
+        // A larger store, so that retention takes none of the records compared below.
+        $this->index = new LogIndex($this->directory.'/logs.sqlite');
+        $this->collector()->tick();
+        self::assertSame($read + 2, $this->stored());
+        self::assertSame([$added[0], $yesterday[199]], $this->newest(2, 'of yesterday'), 'A skipped file is collected from its last record on.');
+    }
+
+    public function testOnlyARegularCycleSkipsAndOnlyWhatExceedsTheStore(): void
+    {
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576);
+        $this->history('old.log', 100, 7200, 3600);
+        $this->history('new.log', 130, 7200, 60);
+        $collector = $this->collector();
+        $collector->tick();
+        self::assertSame(228, $this->stored());
+        self::assertSame(['following', 'following'], array_column($this->index->sourceItems(), 'status'));
+        $this->history('old.log', 400, 50, 1);
+        $collector->tick('abcdef123456');
+        self::assertSame(630, $this->stored(), 'A final collection reads the whole of what is unread.');
+        $this->history('new.log', 400, 50, 1);
+        $collector->tick();
+        self::assertSame(1030, $this->stored() + $this->skippedRecords('new.log') + 1);
+        self::assertGreaterThan(100, $this->skippedRecords('new.log'));
+    }
+
+    public function testAnArchiveOlderThanWhatTheStoreHoldsIsSkippedWhole(): void
+    {
+        $this->index = new LogIndex($this->directory.'/logs.sqlite', maxStorageBytes: 1048576);
+        $this->history('live.log', 200, 3600, 1800);
+        $contents = [];
+        foreach (['recent.log' => 1200, 'old.log' => 7200, 'old-a.log' => 7200, 'old-b.log' => 7200] as $name => $age) {
+            $this->history($name, 200, $age + 600, $age);
+            $contents[$name] = (string) file_get_contents($this->root.'/'.$name);
+            unlink($this->root.'/'.$name);
+        }
+        foreach (['recent.log' => 1200, 'old.log' => 7200] as $name => $age) {
+            file_put_contents($this->root.'/'.$name.'.gz', gzencode($contents[$name]));
+            touch($this->root.'/'.$name.'.gz', time() - $age);
+        }
+        $zip = new \ZipArchive();
+        $zip->open($this->root.'/old.zip', \ZipArchive::CREATE);
+        $zip->addFromString('old-a.log', $contents['old-a.log']);
+        $zip->addFromString('old-b.log', $contents['old-b.log'].$contents['old-b.log']);
+        $zip->close();
+        touch($this->root.'/old.zip', time() - 7200);
+        $this->collector()->tick();
+        self::assertSame('following', $this->source('live.log')['status'], 'An archive written later takes no room from a file.');
+        self::assertSame('archived', $this->source('recent.log.gz', 'recent.log')['status']);
+        foreach ([['old.log.gz', 'old.log', '195 KiB'], ['old.zip', 'old-a.log', '195 KiB'], ['old.zip', 'old-b.log', '390 KiB']] as [$archive, $member, $amount]) {
+            $skipped = $this->source($archive, $member);
+            self::assertSame('gap', $skipped['status']);
+            self::assertSame(['Unread history exceeded log storage; skipped its oldest '.$amount.'.'], $skipped['issues']);
+        }
+        $read = $this->stored();
+        self::assertCount(0, $this->newest(1, 'of old'));
+        $this->collector()->tick();
+        self::assertSame($read, $this->stored(), 'A restarted agent does not read the skipped archive.');
+    }
+
+    /**
+     * Appends two-line records of 1,000 bytes, spread evenly between two ages in seconds.
+     * @return list<string>
+     */
+    private function history(string $name, int $records, int $from, int $to): array
+    {
+        $written = [];
+        for ($record = 0; $record < $records; ++$record) {
+            $at = time() - $from + ($from - $to) * $record / $records;
+            $line = sprintf("[%s.%06d+00:00] app.DEBUG: record %d of %s\n  ", gmdate('Y-m-d\TH:i:s', (int) $at), ($at - (int) $at) * 1000000, $record, $name);
+            $written[] = substr($line.(random_bytes(500) |> bin2hex(...)), 0, 999)."\n";
+        }
+        file_put_contents($this->root.'/'.$name, $written, FILE_APPEND);
+        touch($this->root.'/'.$name, time() - $to);
+
+        return $written;
+    }
+
+    /** @return array<string, mixed> */
+    private function source(string $file, ?string $member = null): array
+    {
+        return array_column($this->index->sourceItems(), null, 'id')[LogIndex::sourceId('local:file:'.$this->root.'/'.$file.(null === $member ? '' : ':member:'.$member))];
+    }
+
+    private function skippedRecords(string $file): int
+    {
+        return intdiv($this->index->checkpoint($this->source($file)['id'])['skippedBytes'] ?? 0, 1000);
+    }
+
+    /** @return list<string> the newest retained records first */
+    private function newest(int $records, string $search = ''): array
+    {
+        return array_column($this->index->query(new LogQuery(search: $search, limit: $records))['items'], 'raw');
+    }
+
+    /** How many records the index ever stored, the pruned ones included. */
+    private function stored(): int
+    {
+        $reader = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
+
+        return (int) $reader->querySingle("SELECT seq FROM sqlite_sequence WHERE name='logs'");
     }
 
     private function collector(float $quietLookSeconds = 10.0, float $sweepSeconds = 0.0): Collector

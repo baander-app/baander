@@ -709,14 +709,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   that asked waits with it. PgBouncer's `query_timeout` releases the client without the
   server's help. It is set per user, so the web server would need a role and a pool of its
   own, and PostgreSQL more connections.
-- **Log agent behind a backlog.** Whatever log files a boot leaves are indexed from the
-  oldest on, also when the store cannot hold them and drops each record again. On a
-  preview with 3.2 GB of debug logs and a full 1 GB store, the agent took half a core,
-  read about 100 records a second and wrote 4.8 MB a second, so it would have needed more
-  than a day (2026-12-25). A raw byte takes 8.6 bytes of the memory tier, one transaction
-  for each record limits the tier to about 2,000 records a second on a full core, and one
-  block of 2 MB for each cycle moves to disk. Skipping history that cannot fit would bound
-  the work, but the log viewer has to say what was skipped.
 - **Scan workers.** An earlier scan-worker pair's exit is unexplained, though later
   workers and scans were healthy.
 - **Remote log viewing.** Physical remote-host TLS deployment of the
