@@ -90,6 +90,16 @@ final class PlaylistResource extends AbstractResource
     }
 
     /**
+     * @param list<PlaylistReadView> $sources
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function allAt(string $baseUrl, array $sources): array
+    {
+        return array_map(static fn (PlaylistReadView $source): array => self::at($baseUrl, $source), $sources);
+    }
+
+    /**
      * With the addresses of the covers at this origin.
      *
      * @return array<string, mixed>

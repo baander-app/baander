@@ -22,7 +22,6 @@ use App\Playlist\Application\Port\PlaylistPortInterface;
 use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Model\PlaylistSong;
-use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Playlist\Interface\Request\AddSongRequest;
 use App\Playlist\Interface\Request\CreatePlaylistRequest;
 use App\Playlist\Interface\Request\ReorderSongsRequest;
@@ -172,10 +171,7 @@ final class PlaylistController
         );
 
         return new JsonResponse([
-            'data' => array_map(
-                fn (PlaylistReadView $playlist): array => PlaylistResource::at($this->publicOrigins->forRequest($request), $playlist),
-                $playlists,
-            ),
+            'data' => PlaylistResource::allAt($this->publicOrigins->forRequest($request), $playlists),
             'meta' => [
                 'total' => $this->playlistService->countReadByUser($actorId),
                 'limit' => $pagination->limit,
