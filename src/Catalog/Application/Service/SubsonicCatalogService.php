@@ -9,6 +9,7 @@ use App\Activity\Application\Port\LovePortInterface;
 use App\Activity\Application\Port\MemberPlaysOrder;
 use App\Activity\Application\Port\MemberPlaysReadInterface;
 use App\Activity\Application\Port\PlaybackActivityRecorderInterface;
+use App\Activity\Application\Port\RatingPortInterface;
 use App\Auth\Application\DTO\SubsonicAccount;
 use App\Catalog\Application\Dto\SubsonicAlbum;
 use App\Catalog\Application\Dto\SubsonicArtist;
@@ -16,6 +17,7 @@ use App\Catalog\Application\Dto\SubsonicMember;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\ArtistPortInterface;
 use App\Catalog\Application\Port\MemberLoveInterface;
+use App\Catalog\Application\Port\MemberRatingInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\SubsonicAlbumOrder;
 use App\Catalog\Application\Port\SubsonicCatalogReadInterface;
@@ -55,6 +57,8 @@ final readonly class SubsonicCatalogService
         private ArtistPortInterface $artists,
         private MemberLoveInterface $loves,
         private LovePortInterface $loveTimes,
+        private MemberRatingInterface $memberRating,
+        private RatingPortInterface $ratings,
         private MemberPlaysReadInterface $plays,
         private SubsonicEntryWriter $entries,
         private LibraryReadScopeProviderInterface $scopes,
@@ -154,7 +158,7 @@ final readonly class SubsonicCatalogService
             $entry = $this->entries->albums([$album], $member, directories: true)[0];
 
             return [
-                ...array_intersect_key($entry, array_flip(['id', 'parent', 'starred', 'playCount'])),
+                ...array_intersect_key($entry, array_flip(['id', 'parent', 'starred', 'userRating', 'playCount'])),
                 'name' => $album->title,
                 'child' => $this->entries->songs($this->catalog->songIdsOfAlbum($album->id, $member->scope), $member),
             ];
@@ -212,8 +216,8 @@ final readonly class SubsonicCatalogService
                 $size,
             ),
             'starred' => $this->lovedIds($member, LoveKind::Album),
-            // The protocol also ranks albums by rating, and Bånder has no ratings.
-            'highest' => [],
+            // By the member's own ratings: an average would tell a small household what the others rated.
+            'highest' => $this->ratings->bestAlbums($member->id, $member->scope, $offset, $size),
             default => throw new InvalidInputException(sprintf('Unsupported album list type "%s".', $type)),
         };
 
@@ -334,6 +338,18 @@ final readonly class SubsonicCatalogService
         }
 
         return true;
+    }
+
+    /**
+     * Sets the member's rating of a song, album or artist.
+     *
+     * @param int<0, 5> $rating 0 removes it
+     *
+     * @throws NotFoundException when the item does not exist for the member
+     */
+    public function rate(SubsonicMember $member, PublicId $item, int $rating): void
+    {
+        $this->memberRating->rate($member->id, $member->scope, $item, $rating);
     }
 
     /** @return list<array{value: string, songCount: int, albumCount: int}> */

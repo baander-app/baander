@@ -54,9 +54,9 @@ final class MovieService implements MoviePortInterface
         return $this->movieRepository->findByUuid($uuid);
     }
 
-    public function lockForLove(Uuid $id): bool
+    public function lockForMark(Uuid $id): bool
     {
-        return $this->movieRepository->lockForLove($id);
+        return $this->movieRepository->lockForMark($id);
     }
 
     /**

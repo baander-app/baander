@@ -44,9 +44,9 @@ final class SongService implements SongPortInterface
         return $this->songRepository->findVisibleByPublicIds($publicIds, $scope);
     }
 
-    public function lockForLove(Uuid $id): bool
+    public function lockForMark(Uuid $id): bool
     {
-        return $this->songRepository->lockForLove($id);
+        return $this->songRepository->lockForMark($id);
     }
 
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult

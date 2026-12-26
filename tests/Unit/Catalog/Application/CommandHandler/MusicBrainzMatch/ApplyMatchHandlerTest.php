@@ -1460,7 +1460,7 @@ final class ApplyMatchHandlerTest extends TestCase
 
             return $credited;
         });
-        $merges->method('lockPlaysAndLoves')->willReturnCallback(function (array $artistIds): void {
+        $merges->method('lockMemberRows')->willReturnCallback(function (array $artistIds): void {
             $this->calls[] = 'lock plays and loves of ' . implode(', ', array_map(fn (Uuid $id): string => $this->catalogArtist($id)?->getName() ?? $id->toString(), $artistIds));
         });
         $merges->method('merge')->willReturnCallback(function (Uuid $sourceId, Uuid $targetId): ArtistRemoval {

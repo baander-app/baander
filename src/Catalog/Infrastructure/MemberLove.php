@@ -138,10 +138,10 @@ final readonly class MemberLove implements MemberLoveInterface
     private function lock(LoveKind $kind, Uuid $id): bool
     {
         return match ($kind) {
-            LoveKind::Song => $this->songs->lockForLove($id),
-            LoveKind::Album => $this->albums->lockForLove($id),
-            LoveKind::Artist => $this->artists->lockForLove($id),
-            LoveKind::Movie => $this->movies->lockForLove($id),
+            LoveKind::Song => $this->songs->lockForMark($id),
+            LoveKind::Album => $this->albums->lockForMark($id),
+            LoveKind::Artist => $this->artists->lockForMark($id),
+            LoveKind::Movie => $this->movies->lockForMark($id),
         };
     }
 

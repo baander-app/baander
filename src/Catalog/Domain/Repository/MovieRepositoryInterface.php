@@ -69,7 +69,7 @@ interface MovieRepositoryInterface extends Searchable
      *
      * @throws \LogicException outside a transaction, before locking anything
      */
-    public function lockForLove(Uuid $id): bool;
+    public function lockForMark(Uuid $id): bool;
 
     public function findByPublicId(PublicId $publicId): ?Movie;
 

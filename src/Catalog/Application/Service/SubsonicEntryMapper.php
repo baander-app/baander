@@ -25,7 +25,7 @@ use DateTimeImmutable;
 final class SubsonicEntryMapper
 {
     /** @return array<string, mixed> a `Child` */
-    public static function song(SubsonicSong $song, ?DateTimeImmutable $starred, ?MemberPlays $plays): array
+    public static function song(SubsonicSong $song, ?DateTimeImmutable $starred, ?int $rating, ?MemberPlays $plays): array
     {
         $artists = $song->artists === [] ? $song->albumArtists : $song->artists;
         $extension = pathinfo($song->path, PATHINFO_EXTENSION);
@@ -54,7 +54,7 @@ final class SubsonicEntryMapper
             'albumId' => $song->albumPublicId,
             'artistId' => $artists[0]['id'] ?? null,
             'type' => 'music',
-            ...self::marks($starred, $plays),
+            ...self::marks($starred, $rating, $plays),
             'genres' => self::genres($song->genres),
             'artists' => $artists,
             'displayArtist' => self::names($artists),
@@ -64,7 +64,7 @@ final class SubsonicEntryMapper
     }
 
     /** @return array<string, mixed> an `AlbumID3` */
-    public static function album(SubsonicAlbum $album, ?DateTimeImmutable $starred, ?MemberPlays $plays): array
+    public static function album(SubsonicAlbum $album, ?DateTimeImmutable $starred, ?int $rating, ?MemberPlays $plays): array
     {
         return self::withValues([
             'id' => $album->publicId,
@@ -77,7 +77,7 @@ final class SubsonicEntryMapper
             'created' => self::time($album->createdAt),
             'year' => $album->year,
             'genre' => $album->genres[0] ?? null,
-            ...self::marks($starred, $plays),
+            ...self::marks($starred, $rating, $plays),
             'genres' => self::genres($album->genres),
             'artists' => $album->artists,
             'displayArtist' => self::names($album->artists),
@@ -85,7 +85,7 @@ final class SubsonicEntryMapper
     }
 
     /** @return array<string, mixed> a `Child` that is a directory */
-    public static function albumDirectory(SubsonicAlbum $album, ?DateTimeImmutable $starred, ?MemberPlays $plays): array
+    public static function albumDirectory(SubsonicAlbum $album, ?DateTimeImmutable $starred, ?int $rating, ?MemberPlays $plays): array
     {
         return self::withValues([
             'id' => $album->publicId,
@@ -100,12 +100,12 @@ final class SubsonicEntryMapper
             'duration' => (int) round($album->length),
             'created' => self::time($album->createdAt),
             'artistId' => $album->artists[0]['id'] ?? null,
-            ...self::marks($starred, $plays),
+            ...self::marks($starred, $rating, $plays),
         ]);
     }
 
     /** @return array<string, mixed> an `ArtistID3` */
-    public static function artist(SubsonicArtist $artist, ?DateTimeImmutable $starred): array
+    public static function artist(SubsonicArtist $artist, ?DateTimeImmutable $starred, ?int $rating): array
     {
         return self::withValues([
             'id' => $artist->publicId,
@@ -113,16 +113,18 @@ final class SubsonicEntryMapper
             'coverArt' => $artist->hasCover ? $artist->publicId : null,
             'albumCount' => $artist->albumCount,
             'starred' => self::time($starred),
+            'userRating' => $rating,
         ]);
     }
 
     /** @return array<string, mixed> an `Artist` */
-    public static function artistDirectory(SubsonicArtist $artist, ?DateTimeImmutable $starred): array
+    public static function artistDirectory(SubsonicArtist $artist, ?DateTimeImmutable $starred, ?int $rating): array
     {
         return self::withValues([
             'id' => $artist->publicId,
             'name' => $artist->name,
             'starred' => self::time($starred),
+            'userRating' => $rating,
         ]);
     }
 
@@ -156,12 +158,13 @@ final class SubsonicEntryMapper
     }
 
     /** @return array<string, mixed> */
-    private static function marks(?DateTimeImmutable $starred, ?MemberPlays $plays): array
+    private static function marks(?DateTimeImmutable $starred, ?int $rating, ?MemberPlays $plays): array
     {
         return [
             'playCount' => $plays->count ?? 0,
             'played' => self::time($plays?->lastPlayedAt),
             'starred' => self::time($starred),
+            'userRating' => $rating,
         ];
     }
 

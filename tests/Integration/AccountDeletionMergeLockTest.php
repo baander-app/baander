@@ -240,7 +240,7 @@ final class AccountDeletionMergeLockTest extends TestCase
             $this->merger->transactional(function () use ($merges, $target, $first, $second, $departing): void {
                 $sources = [Uuid::fromString($first), Uuid::fromString($second)];
                 $merges->lock($sources);
-                $merges->lockPlaysAndLoves($sources);
+                $merges->lockMemberRows($sources);
                 $removals = [$merges->merge(Uuid::fromString($first), Uuid::fromString($target))];
                 $this->deletionOf($departing)();
                 $removals[] = $merges->merge(Uuid::fromString($second), Uuid::fromString($target));
@@ -444,7 +444,7 @@ final class AccountDeletionMergeLockTest extends TestCase
     /**
      * The artist merge port's lock() takes the artists' rows and none of their plays or loves,
      * which a hand change to an artist's credits would then hold while it waits for a song's row.
-     * lockPlaysAndLoves() takes the plays and loves of the artists it names, and no others.
+     * lockMemberRows() takes the plays and loves of the artists it names, and no others.
      */
     public function testTheArtistMergePortLocksPlaysAndLovesOnlyForTheArtistsItIsToldToMergeOrRemove(): void
     {
@@ -466,11 +466,11 @@ final class AccountDeletionMergeLockTest extends TestCase
         $this->merger->beginTransaction();
         $merges->lock([Uuid::fromString($merged), Uuid::fromString($kept)]);
         $afterLock = [$rowsOf($merged), $rowsOf($kept)];
-        $merges->lockPlaysAndLoves([Uuid::fromString($merged)]);
+        $merges->lockMemberRows([Uuid::fromString($merged)]);
 
         self::assertSame(
-            ['after lock()' => [[false, false, false], [false, false, false]], 'after lockPlaysAndLoves() of one' => [[true, true, true], [false, false, false]]],
-            ['after lock()' => $afterLock, 'after lockPlaysAndLoves() of one' => [$rowsOf($merged), $rowsOf($kept)]],
+            ['after lock()' => [[false, false, false], [false, false, false]], 'after lockMemberRows() of one' => [[true, true, true], [false, false, false]]],
+            ['after lock()' => $afterLock, 'after lockMemberRows() of one' => [$rowsOf($merged), $rowsOf($kept)]],
         );
     }
 

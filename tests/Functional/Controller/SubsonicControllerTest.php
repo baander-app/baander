@@ -103,7 +103,7 @@ final class SubsonicControllerTest extends TestCase
         yield 'by genre, as a genre is named' => [['type' => 'byGenre', 'genre' => 'rock'], ['Abbey Road', 'Let It Be']];
         yield 'never played' => [['type' => 'frequent'], []];
         yield 'never starred' => [['type' => 'starred'], []];
-        yield 'by rating, which Bånder does not have' => [['type' => 'highest'], []];
+        yield 'never rated' => [['type' => 'highest'], []];
     }
 
     /**
@@ -126,6 +126,7 @@ final class SubsonicControllerTest extends TestCase
         yield 'a list by genre without the genre' => ['getAlbumList2', ['type' => 'byGenre']];
         yield 'an unknown list' => ['getAlbumList2', ['type' => 'loudest']];
         yield 'a size that is not a number' => ['getAlbumList2', ['type' => 'newest', 'size' => 'many']];
+        yield 'a rating without an item' => ['setRating', ['rating' => '3']];
     }
 
     /** @param array<string, string> $parameters */
@@ -249,6 +250,126 @@ final class SubsonicControllerTest extends TestCase
     {
         self::assertSame(70, $this->failure('star', 'id=' . $this->ids['Something'] . '&id=' . $this->ids['Taxman']));
         self::assertSame([], $this->answer('getStarred2')['starred2']['song']);
+    }
+
+    public function testARatingShowsOnTheItemWhereverTheItemIsListed(): void
+    {
+        $this->rate('Something', 4);
+        $this->rate('Something', 2);
+        $this->rate('Abbey Road', 5);
+        $this->rate('The Beatles', 3);
+        $this->answer('star', ['id' => $this->ids['Something'], 'albumId' => $this->ids['Abbey Road'], 'artistId' => $this->ids['The Beatles']]);
+        $this->answer('savePlayQueue', $this->songs('id', 'Something'));
+        $playlist = $this->answer('createPlaylist', 'name=Evening&' . $this->songs('songId', 'Something', 'Get Back'))['playlist'];
+        $song = ['id' => $this->ids['Something']];
+        $album = ['id' => $this->ids['Abbey Road']];
+        $artist = ['id' => $this->ids['The Beatles']];
+
+        self::assertSame(2, $this->answer('getSong', $song)['song']['userRating']);
+        self::assertSame(5, $this->answer('getAlbum', $album)['album']['userRating']);
+        self::assertSame(3, $this->answer('getArtist', $artist)['artist']['userRating']);
+        self::assertSame(5, $this->answer('getMusicDirectory', $album)['directory']['userRating']);
+        self::assertSame(3, $this->answer('getMusicDirectory', $artist)['directory']['userRating']);
+        self::assertStringContainsString('userRating="2"', (string) $this->call('getSong', $song, null)->getContent());
+
+        $rated = ['Something' => 2, 'Abbey Road' => 5, 'The Beatles' => 3];
+        $lists = [
+            'an album' => [$this->answer('getAlbum', $album)['album']['song'], 'title'],
+            'an album folder' => [$this->answer('getMusicDirectory', $album)['directory']['child'], 'title'],
+            'an artist' => [$this->answer('getArtist', $artist)['artist']['album'], 'name'],
+            'an artist folder' => [$this->answer('getMusicDirectory', $artist)['directory']['child'], 'title'],
+            'the artists' => [array_merge(...array_column($this->answer('getArtists')['artists']['index'], 'artist')), 'name'],
+            'the indexes' => [array_merge(...array_column($this->answer('getIndexes')['indexes']['index'], 'artist')), 'name'],
+            'a search' => [$this->answer('search3', ['query' => ''])['searchResult3']['song'], 'title'],
+            'starred songs' => [$this->answer('getStarred2')['starred2']['song'], 'title'],
+            'starred albums' => [$this->answer('getStarred2')['starred2']['album'], 'name'],
+            'starred artists' => [$this->answer('getStarred2')['starred2']['artist'], 'name'],
+            'a playlist' => [$this->answer('getPlaylist', ['id' => $playlist['id']])['playlist']['entry'], 'title'],
+            'a play queue' => [$this->answer('getPlayQueue')['playQueue']['entry'], 'title'],
+        ];
+        foreach ($lists as $list => [$entries, $name]) {
+            $shown = array_column($entries, 'userRating', $name);
+            self::assertNotSame([], $shown, 'The rating shows in ' . $list . '.');
+            self::assertSame(array_intersect_key($rated, $shown), array_intersect_key($shown, $rated), 'In ' . $list . ' each item has its own rating.');
+            self::assertCount(count($shown), array_intersect_key($shown, $rated), 'An item without a rating has no such field in ' . $list . '.');
+        }
+    }
+
+    public function testARatingOfZeroRemovesTheRatingAlsoWhenThereIsNone(): void
+    {
+        $this->rate('Arrival', 5);
+
+        $this->rate('Arrival', 0);
+        $this->rate('Arrival', 0);
+
+        self::assertArrayNotHasKey('userRating', $this->answer('getAlbum', ['id' => $this->ids['Arrival']])['album']);
+        self::assertSame([], $this->bestAlbums());
+    }
+
+    public function testAnItemTheMemberCannotSeeIsNotRated(): void
+    {
+        foreach ([$this->ids['Taxman'], $this->ids['Revolver'], str_repeat('x', 21), 'not-an-id'] as $id) {
+            self::assertSame(70, $this->failure('setRating', ['id' => $id, 'rating' => 5]), $id);
+        }
+        foreach (['song', 'album', 'artist'] as $kind) {
+            self::assertSame(0, (int) $this->entityManager->getConnection()->fetchOne("SELECT count(*) FROM {$kind}_ratings"));
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function refusedRatings(): iterable
+    {
+        yield 'too high' => ['&rating=6'];
+        yield 'below zero' => ['&rating=-1'];
+        yield 'a word' => ['&rating=good'];
+        yield 'a half star' => ['&rating=4.5'];
+        yield 'empty' => ['&rating='];
+        yield 'missing' => [''];
+    }
+
+    #[DataProvider('refusedRatings')]
+    public function testARefusedRatingLeavesTheStoredOne(string $rating): void
+    {
+        $this->rate('Something', 4);
+
+        self::assertSame(10, $this->failure('setRating', 'id=' . $this->ids['Something'] . $rating));
+        self::assertSame(4, $this->answer('getSong', ['id' => $this->ids['Something']])['song']['userRating']);
+    }
+
+    public function testNoAnswerShowsWhatAnotherMemberRated(): void
+    {
+        $other = $this->createTestUser('other@baander.app', password: self::PASSWORD);
+        $this->service(LibraryAccessPortInterface::class)->grant($other->getId(), $this->album('Arrival')->getLibrary()->getId());
+        $this->rate('Arrival', 5);
+
+        $album = (string) $this->call('getAlbum', 'id=' . $this->ids['Arrival'] . '&u=other@baander.app')->getContent();
+        self::assertStringContainsString('Arrival', $album);
+        self::assertStringNotContainsStringIgnoringCase('rating', $album);
+        self::assertSame([], $this->answer('getAlbumList2', 'type=highest&u=other@baander.app')['albumList2']['album']);
+        self::assertStringNotContainsString('averageRating', (string) $this->call('getAlbum', ['id' => $this->ids['Arrival']])->getContent());
+    }
+
+    public function testTheBestRatedAlbumsAreListedBestAndThenLatestFirstWithoutThoseOfALostLibrary(): void
+    {
+        $library = $this->library($this->member);
+        $this->newAlbum($library, $this->artist('The Beatles'), 'Help!', 1965, [['Yesterday', 1, 'Rock', 125.0, 'mp3', 320_000]]);
+        $this->rate('Let It Be', 3);
+        $this->rate('Abbey Road', 5);
+        $this->rate('Help!', 4);
+        $this->rate('Arrival', 5);
+
+        self::assertSame(['Arrival', 'Abbey Road', 'Help!', 'Let It Be'], $this->bestAlbums());
+        self::assertSame(['Help!'], $this->bestAlbums('&size=1&offset=2'));
+
+        $this->service(LibraryAccessPortInterface::class)->revoke($this->member->getId(), $library->getId());
+
+        self::assertSame(70, $this->failure('setRating', ['id' => $this->ids['Help!'], 'rating' => 1]));
+        self::assertSame(['Arrival', 'Abbey Road', 'Let It Be'], $this->bestAlbums());
+        self::assertSame(['Let It Be'], $this->bestAlbums('&size=1&offset=2'));
+        self::assertSame(['Arrival', 'Abbey Road', 'Let It Be'], array_column($this->answer('getAlbumList', ['type' => 'highest'])['albumList']['album'], 'title'));
+
+        $this->service(LibraryAccessPortInterface::class)->grant($this->member->getId(), $library->getId());
+        self::assertSame(['Arrival', 'Abbey Road', 'Help!', 'Let It Be'], $this->bestAlbums());
     }
 
     /** A client that was offline reports its plays together, each with its own time. */
@@ -694,6 +815,17 @@ final class SubsonicControllerTest extends TestCase
 
         $this->answer('savePlayQueue');
         self::assertSame($none, $this->answer('getPlayQueue')['playQueue']);
+    }
+
+    private function rate(string $name, int $rating): void
+    {
+        $this->answer('setRating', ['id' => $this->ids[$name], 'rating' => $rating]);
+    }
+
+    /** @return list<string> */
+    private function bestAlbums(string $parameters = ''): array
+    {
+        return array_column($this->answer('getAlbumList2', 'type=highest' . $parameters)['albumList2']['album'], 'name');
     }
 
     /** The titles' IDs as repeated parameters. */

@@ -33,15 +33,15 @@ interface ArtistPortInterface
     public function findVisibleByPublicIds(array $publicIds, LibraryReadScope $scope): array;
 
     /**
-     * Locks the artist's row FOR KEY SHARE until the caller's transaction ends, so a member's love of
-     * it can be stored: a merge or deletion of the artist, which locks the row FOR UPDATE, commits
+     * Locks the artist's row FOR KEY SHARE until the caller's transaction ends, so a member's love or
+     * rating of it can be stored: a merge or deletion of the artist, which locks the row FOR UPDATE, commits
      * before this returns or waits for the caller.
      *
      * @return bool false when the artist no longer exists
      *
      * @throws \LogicException outside a transaction, before locking anything
      */
-    public function lockForLove(Uuid $id): bool;
+    public function lockForMark(Uuid $id): bool;
 
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult;
 

@@ -83,12 +83,12 @@ final class ArtistRepository implements ArtistRepositoryInterface
         return $artists;
     }
 
-    public function lockForLove(Uuid $id): bool
+    public function lockForMark(Uuid $id): bool
     {
         $connection = $this->entityManager->getConnection();
         // A row lock taken outside a transaction ends with its own statement.
         if (!$connection->isTransactionActive()) {
-            throw new \LogicException('Lock an artist for a love inside the transaction that stores the love.');
+            throw new \LogicException('Lock an artist for a member\'s mark inside the transaction that stores the mark.');
         }
 
         // SQL because DQL has no FOR KEY SHARE.

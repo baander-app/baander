@@ -32,7 +32,7 @@ use Psr\Log\LoggerInterface;
  * for the source meanwhile waits for the source's row and then fails. A source song whose file the
  * target holds already is removed, and what users hold on it, playlist entries, lyrics, plays and
  * loves, is first folded into the target's song of that file, through the ports of Playlist,
- * Lyrics and Activity. The source's plays and loves move to the target in the same transaction.
+ * Lyrics and Activity. The source's plays, loves and ratings move to the target in the same transaction.
  * The source's cover is discarded and a match of the target requested once the merge committed.
  */
 final readonly class AlbumMergeService implements AlbumMergePortInterface
@@ -110,7 +110,7 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
 
         usort($duplicates, static fn (array $one, array $other): int => strcmp($one[0]->getId()->toBinary(), $other[0]->getId()->toBinary()));
 
-        // Before the first write: the folds and the album move change a member's plays and loves in
+        // Before the first write: the folds and the album move change a member's plays, loves and ratings in
         // several statements, which an account deletion would otherwise lock between them.
         $this->activities->lock($sourceAlbumId, self::folds($duplicates));
         $this->moveSongs($moved, $targetAlbumId);

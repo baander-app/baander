@@ -73,7 +73,7 @@ interface SongPortInterface
      * order every catalog writer takes its locks: first the import locks of every artist identity
      * and genre the transaction may find or create, in one sorted pass, then the rows of the songs
      * in ID order. A play or credit recorded for one of the songs meanwhile does not wait; a love
-     * does, through {@see lockForLove()}. Read the songs again after this call to see what a writer
+     * does, through {@see lockForMark()}. Read the songs again after this call to see what a writer
      * that held a lock first committed.
      *
      * The artist and genre lookups that run later in the transaction then take only locks it holds
@@ -105,7 +105,7 @@ interface SongPortInterface
     /**
      * Locks the rows of these songs FOR NO KEY UPDATE, inside the caller's transaction and in ID
      * order, after the import identity locks. A play or credit recorded for one of the songs
-     * meanwhile does not wait; a love does, through {@see lockForLove()}. Read the songs again
+     * meanwhile does not wait; a love does, through {@see lockForMark()}. Read the songs again
      * after this call, with findFreshByUuid(), to see what a writer that held a lock first
      * committed.
      *
@@ -116,18 +116,18 @@ interface SongPortInterface
     public function lockInIdOrder(array $songIds): void;
 
     /**
-     * Locks the song's row FOR SHARE until the caller's transaction ends, so a member's love of it
-     * can be stored. A merge or deletion that holds the row, also FOR NO KEY UPDATE as an album
+     * Locks the song's row FOR SHARE until the caller's transaction ends, so a member's love or
+     * rating of it can be stored. A merge or deletion that holds the row, also FOR NO KEY UPDATE as an album
      * merge holds the songs it folds, commits before this returns, and one that comes later waits
-     * for the caller. FOR KEY SHARE, which the love's foreign key takes, would pass that merge: the
-     * set could then wait on the love the merge moves while the merge's delete of the song waits
+     * for the caller. FOR KEY SHARE, which the mark's foreign key takes, would pass that merge: the
+     * set could then wait on the mark the merge moves while the merge's delete of the song waits
      * on the set.
      *
      * @return bool false when the song no longer exists
      *
      * @throws \LogicException outside a transaction, before locking anything
      */
-    public function lockForLove(Uuid $id): bool;
+    public function lockForMark(Uuid $id): bool;
 
     /**
      * The songs of the library stored at these paths, whatever the availability of their files.

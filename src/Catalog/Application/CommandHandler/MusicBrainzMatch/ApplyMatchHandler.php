@@ -625,7 +625,7 @@ final readonly class ApplyMatchHandler
         // deletion could lock a member's plays of a later source between two of them.
         $uncredited = array_values(array_filter($sources, static fn (Uuid $source): bool => !($credited[$source->toString()] ?? true)));
         if ($uncredited !== []) {
-            $this->merges->lockPlaysAndLoves($uncredited);
+            $this->merges->lockMemberRows($uncredited);
         }
         $merged = [];
         $removed = [];

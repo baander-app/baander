@@ -277,12 +277,12 @@ final class SongRepository implements SongRepositoryInterface
         return $result;
     }
 
-    public function lockForLove(Uuid $id): bool
+    public function lockForMark(Uuid $id): bool
     {
         $connection = $this->entityManager->getConnection();
         // A row lock taken outside a transaction ends with its own statement.
         if (!$connection->isTransactionActive()) {
-            throw new \LogicException('Lock a song for a love inside the transaction that stores the love.');
+            throw new \LogicException('Lock a song for a member\'s mark inside the transaction that stores the mark.');
         }
 
         // SQL, so the row is locked without loading the song.

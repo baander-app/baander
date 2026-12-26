@@ -37,7 +37,7 @@ interface MoviePortInterface
      *
      * @throws \LogicException outside a transaction, before locking anything
      */
-    public function lockForLove(Uuid $id): bool;
+    public function lockForMark(Uuid $id): bool;
 
     /**
      * @return Movie[]

@@ -44,7 +44,7 @@ interface AlbumRepositoryInterface extends Searchable
      *
      * @throws \LogicException outside a transaction, before locking anything
      */
-    public function lockForLove(Uuid $id): bool;
+    public function lockForMark(Uuid $id): bool;
 
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult;
 

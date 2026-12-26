@@ -112,6 +112,7 @@ final class SubsonicController
             'getstarred2' => ['starred2' => $this->catalog->starred($member)],
             'star' => $this->star(true, $parameters, $member),
             'unstar' => $this->star(false, $parameters, $member),
+            'setrating' => $this->rate($parameters, $member),
             'scrobble' => $this->scrobble($parameters, $member),
             'getlyrics' => ['lyrics' => $this->catalog->lyrics($parameters->optional('artist') ?? '', $parameters->optional('title') ?? '', $member)],
             'getlyricsbysongid' => ['lyricsList' => [
@@ -233,6 +234,19 @@ final class SubsonicController
         self::assertWritable($items);
 
         return $this->catalog->setStar($member, $items, $starred) ? [] : throw SubsonicError::notFound();
+    }
+
+    /** @return array{} */
+    private function rate(SubsonicParameters $parameters, SubsonicMember $member): array
+    {
+        $item = $parameters->id();
+        $rating = $parameters->optionalInteger('rating') ?? throw new InvalidInputException('Required parameter is missing: rating');
+        if ($rating < 0 || $rating > 5) {
+            throw new InvalidInputException('Parameter must be from 0 to 5: rating');
+        }
+        $this->catalog->rate($member, $item, $rating);
+
+        return [];
     }
 
     /** @return array{} */

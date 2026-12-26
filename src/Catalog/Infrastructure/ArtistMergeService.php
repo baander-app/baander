@@ -58,7 +58,7 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
     }
 
     #[\Override]
-    public function lockPlaysAndLoves(array $artistIds): void
+    public function lockMemberRows(array $artistIds): void
     {
         $this->assertTransaction();
         $this->activities->lock($artistIds);
@@ -77,7 +77,7 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
         $artists = $this->lockedArtists([$sourceId, $targetId]);
         $source = $artists[$sourceId->toString()] ?? throw self::notFound($sourceId);
         $target = $artists[$targetId->toString()] ?? throw self::notFound($targetId);
-        // Held already when the caller took them for all its merges through lockPlaysAndLoves().
+        // Held already when the caller took them for all its merges through lockMemberRows().
         $this->activities->lock([$sourceId]);
 
         $this->personLinks?->beforeArtistMerge($sourceId, $targetId);

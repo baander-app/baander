@@ -50,9 +50,9 @@ final class AlbumService implements AlbumPortInterface
         return $this->albumRepository->findVisibleByPublicIds($publicIds, $scope);
     }
 
-    public function lockForLove(Uuid $id): bool
+    public function lockForMark(Uuid $id): bool
     {
-        return $this->albumRepository->lockForLove($id);
+        return $this->albumRepository->lockForMark($id);
     }
 
     public function searchVisible(SearchOptions $options, LibraryReadScope $scope): SearchResult
