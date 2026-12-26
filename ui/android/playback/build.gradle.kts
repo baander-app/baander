@@ -12,5 +12,42 @@ android {
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    testOptions.targetSdk = libs.versions.targetSdk.get().toInt()
+}
+
+// Robolectric would download the Android that it runs by itself, without the checksums of this build.
+val robolectricAndroid = configurations.create("robolectricAndroid") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.withType<Test>().configureEach {
+    val android: FileCollection = robolectricAndroid
+    inputs.files(android).withPropertyName("robolectricAndroid").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${android.singleFile.parent}")
+        },
+    )
+}
+
+dependencies {
+    api(project(":client"))
+    api(libs.okhttp)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.test.junit)
+    robolectricAndroid(libs.robolectric.android)
+
+    androidTestImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(libs.test.core)
+    androidTestImplementation(libs.test.junit)
+    androidTestImplementation(libs.test.runner)
 }

@@ -13,7 +13,7 @@ draws, navigates and supplies what Android offers.
 |---|---|
 | `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; screens |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
-| `playback` | the player, the playback service and what the device can decode; empty so far |
+| `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
 
 The application id and the package are `app.baander`. The app runs on Android 9 (API level 28) and newer, on
@@ -54,6 +54,9 @@ The tests of `app/src/androidTest` bring their own small server. `CertificateTes
 keeps those that a person has installed. That takes `su`, which the phone's image has. The TV's image has none, and
 the tests are skipped there.
 
+The tests of `playback` play short files from `playback/src/androidTest/assets`. `scripts/make-test-songs.sh` makes
+them with FFmpeg, and its comments say what is in them.
+
 ## What the client core gets from Android
 
 `PlatformServices` in `app/src/main/kotlin/app/baander/platform` supplies the client core. `RunningClient` holds a
@@ -86,6 +89,10 @@ on each other:
   and Gradle up to 9.8.1 as tested, so the newer plugin 9.5 stays out until Kotlin covers it.
 - With plugin 9.4.1, Gradle 9.8.1 reports a deprecated call of the plugin and Gradle 9.7.1 reports none.
 - Compose 1.13 compiles only against the platform of API level 37.1. The app targets API level 37.
+
+Media3 is at the release candidate 1.12.0-rc02, because 1.11 cannot join every two songs without a gap. It cuts 529
+samples too many from the start of an MP3 file that LAME has made, and it plays the padding at the end of an AAC file
+that FFmpeg has written. Take 1.12.0 as soon as it is out.
 
 ## Dependency checksums
 

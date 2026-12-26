@@ -89,9 +89,10 @@ notices belonging to bundled or installed dependencies.
   Lucide under the ISC License, some of them MIT-licensed icons of Feather. The app
   carries both texts, [Geist-OFL.txt](ui/android/design/src/main/assets/licenses/Geist-OFL.txt)
   and [Lucide-LICENSE.txt](ui/android/design/src/main/assets/licenses/Lucide-LICENSE.txt).
-  It contains AndroidX with Jetpack Compose, Kotlin's standard library, coroutines and
-  serialization, and OkHttp with Okio, all Apache-2.0. The build alone uses Google's Brotli decoder 0.1.2 (MIT), and
-  its tests use Robolectric (MIT) and Roborazzi (Apache-2.0).
+  It contains AndroidX with Jetpack Compose and Media3, Kotlin's standard library,
+  coroutines and serialization, and OkHttp with Okio, all Apache-2.0. The build alone uses
+  Google's Brotli decoder 0.1.2 (MIT), and its tests use Robolectric (MIT) and Roborazzi
+  (Apache-2.0).
 
 The [application inventory procedure](docs-book/part-2-developer-guide/contributing/packaged-inventory.md)
 collects installed Debian and Composer packages, native build evidence, copied
