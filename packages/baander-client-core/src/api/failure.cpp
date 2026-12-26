@@ -8,6 +8,10 @@ namespace baander::client {
 
 namespace {
 
+/** What the server says of a proof whose address or time it does not take, whatever its code. */
+constexpr std::string_view kForeignAddress = "DPoP proof \"htu\" does not match request URI.";
+constexpr std::string_view kWrongTime = "DPoP proof \"iat\" is outside acceptable clock skew.";
+
 struct Described
 {
     const char *code;
@@ -157,6 +161,11 @@ Failure failureOf(const ApiAnswer &answer, WallTime now)
         explain(failure, "The server is at another address: " + answer.movedTo);
     } else {
         readServerError(failure, answer.json());
+        if (failure.message == kForeignAddress) {
+            failure.message = "This server does not accept the address " + answer.server + ". Its administrator has to set it as the server's address.";
+        } else if (failure.message == kWrongTime) {
+            failure.message = "The clocks of this device and the server do not agree. Check the date and time of this device.";
+        }
     }
     if (!failure.explained) failure.message = "The server answered with status " + std::to_string(answer.status) + '.';
     return failure;

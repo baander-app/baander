@@ -15,6 +15,12 @@ namespace baander::client {
  */
 std::expected<Url, std::string> serverAddress(std::string_view text);
 
+/**
+ * Whether a host, as Url::host() has it, is on this device or in its own network by its text alone: a
+ * loopback or private address, or an mDNS `.local` name. Another name can lead to such an address too.
+ */
+bool isLocalHost(std::string_view host);
+
 /** What to tell a person who has saved this address, or none. */
 std::string savedSentence(const Url &address);
 

@@ -195,6 +195,27 @@ TEST_CASE("a refused registration")
     CHECK(f.asked("/api/devices") == 2);
 }
 
+TEST_CASE("a server that does not know this kind of device is asked again at the next connection")
+{
+    Fixture f;
+    const auto refuse = [&f](const char *message) { f.webSocket.last().receive(Json::object({{"type", "session.error"}, {"message", message}})); };
+    f.http.last().answer(200);
+    refuse("Unsupported playback destination kind.");
+    CHECK(f.failures == Strings{"This server is older than this app, so playback cannot move between this device and your other ones. Ask the server's administrator to update it."});
+
+    // Another message of the session on this connection starts nothing either.
+    refuse("Playback coordination failed.");
+    f.clock.advance(2min);
+    CHECK(f.asked("/api/devices") == 1);
+
+    f.webSocket.last().close();
+    f.clock.advance(5s);
+    f.connect();
+    CHECK(f.asked("/api/devices") == 2);
+    f.join();
+    CHECK(f.endpoint->isRegistered());
+}
+
 TEST_CASE("a new connection registers the same endpoint and page again")
 {
     Fixture f;

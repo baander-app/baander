@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/api/answer.h"
+#include "baander/client/api/failure.h"
 #include "baander/client/api/tokens.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/base/scope.h"
@@ -13,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,6 +41,8 @@ struct ApiRequest
     /** Replace the ones the client sets. */
     HttpHeaders headers;
     milliseconds inactivityTimeout{0};
+    /** A request with credentials or a body is never redirected, whatever this says. */
+    bool followRedirects = true;
     std::size_t maximumBody = kMaximumBody;
     /** Takes the body of a 2xx answer. Any other answer arrives whole. */
     std::shared_ptr<HttpSink> sink;
@@ -90,6 +94,11 @@ public:
     RequestId requestToken(const Json &parameters, Callback callback);
     /** Asks whether the server takes requests. One that is silent for five seconds or shutting down does not. */
     RequestId checkLive(std::function<void(bool live)> callback);
+    /**
+     * Asks whether a Bånder server is at the address, before anybody signs in there. The answer is what is
+     * wrong, or nothing. A redirect counts as another address, because a sign-in would not follow it.
+     */
+    RequestId checkServer(std::function<void(const std::optional<Failure> &problem)> callback);
     /** No callback follows, and an unknown or finished request is ignored. */
     void cancel(RequestId id);
     /** Cancels the request when the connection goes, which may be after this client has gone. */

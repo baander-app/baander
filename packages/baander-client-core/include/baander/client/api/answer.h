@@ -34,6 +34,8 @@ struct ApiAnswer
     std::string detail;
     /** Where a redirect that was not followed leads. */
     std::string movedTo;
+    /** The origin of the server that was asked. */
+    std::string server;
 
     bool ok() const { return error == HttpError::None && status >= 200 && status < 300; }
     std::string_view header(std::string_view name) const { return headerValue(headers, name); }

@@ -1,65 +1,19 @@
 #include "desktop/server_discovery.h"
 
-#include "desktop/desktop_server_config.h"
+#include "core/bridge/convert.h"
+#include "core/bridge/qt_loop_host.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
-#include <QUrl>
-
-#include <algorithm>
 
 namespace baander::desktop {
 
-namespace {
-
-constexpr qsizetype kMaxServers = 64;
-constexpr qsizetype kMaxFieldLength = 256;
-
-/** Loopback, RFC 1918 and unique local addresses, IPv4-mapped forms included, or an mDNS name. */
-bool isLocalHost(const QString &host)
-{
-    if (host.endsWith(QLatin1String(".local")) && host.size() > 6) return true;
-    QHostAddress address;
-    if (!address.setAddress(host)) return false;
-    bool mapped = false;
-    const quint32 ipv4 = address.toIPv4Address(&mapped);
-    if (mapped) address.setAddress(ipv4);
-    static const QList<std::pair<QHostAddress, int>> localNetworks{
-        QHostAddress::parseSubnet(QStringLiteral("127.0.0.0/8")),
-        QHostAddress::parseSubnet(QStringLiteral("10.0.0.0/8")),
-        QHostAddress::parseSubnet(QStringLiteral("172.16.0.0/12")),
-        QHostAddress::parseSubnet(QStringLiteral("192.168.0.0/16")),
-        QHostAddress::parseSubnet(QStringLiteral("::1/128")),
-        QHostAddress::parseSubnet(QStringLiteral("fc00::/7")),
-    };
-    return std::ranges::any_of(localNetworks,
-                               [&address](const auto &network) { return address.isInSubnet(network); });
-}
-
-/** The origin of an announced URL, or an empty string when it may not be offered. */
-QString announcedOrigin(const QString &announced)
-{
-    const QUrl url(announced);
-    const QString scheme = url.scheme();
-    const bool encrypted = scheme == QLatin1String("https");
-    if (!url.isValid() || url.host().isEmpty()) return {};
-    if (!encrypted && (scheme != QLatin1String("http") || !isLocalHost(url.host()))) return {};
-    QUrl origin;
-    origin.setScheme(scheme);
-    origin.setHost(url.host());
-    if (url.port() != (encrypted ? 443 : 80)) origin.setPort(url.port());
-    return DesktopServerConfig::normalize(origin.toString(QUrl::FullyEncoded));
-}
-
-} // namespace
-
 ServerDiscovery::ServerDiscovery(const ServerDiscoveryOptions &options, QObject *parent)
-    : QObject(parent), options_(options)
+    : QObject(parent), options_(options), nearby_(core::appLoop(), client::milliseconds(options.expiryMs))
 {
+    scope_.connect(nearby_.changed, [this] { emit serversChanged(); });
     timer_.setInterval(options_.broadcastIntervalMs);
-    connect(&timer_, &QTimer::timeout, this, &ServerDiscovery::tick);
+    connect(&timer_, &QTimer::timeout, this, &ServerDiscovery::ask);
 }
 
 ServerDiscovery::~ServerDiscovery() = default;
@@ -67,13 +21,13 @@ ServerDiscovery::~ServerDiscovery() = default;
 QVariantList ServerDiscovery::servers() const
 {
     QVariantList result;
-    for (const Server &server : servers_) {
+    for (const client::AnnouncedServer &server : nearby_.servers()) {
         result.append(QVariantMap{
-            {QStringLiteral("name"), server.name},
-            {QStringLiteral("url"), server.url},
-            {QStringLiteral("version"), server.version},
-            {QStringLiteral("address"), server.address},
-            {QStringLiteral("encrypted"), server.encrypted},
+            {QStringLiteral("name"), core::toQt(server.name)},
+            {QStringLiteral("url"), core::toQt(server.url)},
+            {QStringLiteral("version"), core::toQt(server.version)},
+            {QStringLiteral("address"), core::toQt(server.sender)},
+            {QStringLiteral("encrypted"), server.isEncrypted()},
         });
     }
     return result;
@@ -89,10 +43,9 @@ void ServerDiscovery::start()
     }
     socket_ = std::move(socket);
     connect(socket_.get(), &QUdpSocket::readyRead, this, &ServerDiscovery::readAnswers);
-    clock_.start();
     timer_.start();
     emit searchingChanged();
-    tick();
+    ask();
 }
 
 void ServerDiscovery::stop()
@@ -101,17 +54,11 @@ void ServerDiscovery::stop()
     timer_.stop();
     socket_.reset();
     emit searchingChanged();
-    if (servers_.isEmpty()) return;
-    servers_.clear();
-    emit serversChanged();
+    nearby_.clear();
 }
 
-void ServerDiscovery::tick()
+void ServerDiscovery::ask()
 {
-    const qint64 oldest = clock_.elapsed() - options_.expiryMs;
-    if (servers_.removeIf([oldest](const Server &server) { return server.lastSeen < oldest; }) > 0) {
-        emit serversChanged();
-    }
     // A destination that cannot be reached fails alone; the others still receive the request.
     for (const QHostAddress &target : targets()) {
         socket_->writeDatagram(QByteArrayLiteral("BAANDER_DISCOVER"), target, options_.port);
@@ -144,37 +91,8 @@ void ServerDiscovery::readAnswers()
 {
     while (socket_ && socket_->hasPendingDatagrams()) {
         const QNetworkDatagram datagram = socket_->receiveDatagram();
-        acceptAnswer(datagram.data(), datagram.senderAddress());
+        nearby_.receive(core::bytesToCore(datagram.data()), core::toCore(datagram.senderAddress().toString()));
     }
-}
-
-void ServerDiscovery::acceptAnswer(const QByteArray &payload, const QHostAddress &sender)
-{
-    const QJsonObject answer = QJsonDocument::fromJson(payload).object();
-    for (const char *field : {"name", "url", "version", "api_version", "timestamp"}) {
-        const QJsonValue value = answer.value(QLatin1String(field));
-        if (!value.isString() || value.toString().size() > kMaxFieldLength) return;
-    }
-    const QString url = announcedOrigin(answer.value(QLatin1String("url")).toString());
-    if (url.isEmpty()) return;
-    const Server server{answer.value(QLatin1String("name")).toString(), url,
-                        answer.value(QLatin1String("version")).toString(), sender.toString(),
-                        url.startsWith(QLatin1String("https:")), clock_.elapsed()};
-
-    const auto known = std::ranges::find(servers_, url, &Server::url);
-    if (known != servers_.end()) {
-        const bool changed = known->name != server.name || known->version != server.version
-            || known->address != server.address;
-        *known = server;
-        // The list is only announced when it shows something else, which keeps its rows in place.
-        if (changed) emit serversChanged();
-        return;
-    }
-    if (servers_.size() >= kMaxServers) {
-        servers_.erase(std::ranges::min_element(servers_, {}, &Server::lastSeen));
-    }
-    servers_.append(server);
-    emit serversChanged();
 }
 
 } // namespace baander::desktop

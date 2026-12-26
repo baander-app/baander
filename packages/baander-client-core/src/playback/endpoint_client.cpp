@@ -17,6 +17,12 @@ namespace {
 constexpr seconds kRegistrationAnswer{15};
 constexpr seconds kRegistrationRetry{1};
 
+/** Only the text tells it: every refusal has the reason `playback_refused`. */
+constexpr std::string_view kUnknownKind = "Unsupported playback destination kind.";
+constexpr const char *kOlderServer =
+    "This server is older than this app, so playback cannot move between this device and your other ones. "
+    "Ask the server's administrator to update it.";
+
 constexpr const char *kInvalidSnapshot = "The server sent an invalid playback snapshot.";
 
 /** A position the server takes. */
@@ -88,6 +94,7 @@ void PlaybackEndpointClient::attach(ApiClient &api, LiveSocket &socket)
     socket_ = &socket;
     registering_ = true;
     attachment_.connect(socket.connected, [this] {
+        kindRefusal_.clear();
         // A request from before the connection may hang, and its answer would register twice.
         api_->cancel(std::exchange(deviceRequest_, 0));
         registerDevice();
@@ -107,6 +114,7 @@ void PlaybackEndpointClient::detach()
     stopRegistering();
     handleSocketClosed();
     deviceRequest_ = 0;
+    kindRefusal_.clear();
     api_ = nullptr;
     socket_ = nullptr;
     endpoint_ = {};
@@ -137,7 +145,7 @@ void PlaybackEndpointClient::registerDevice()
 
 void PlaybackEndpointClient::retryRegistration()
 {
-    if (registering_ && !registered_ && !registrationTimer_.isActive()) registrationTimer_.start(kRegistrationRetry);
+    if (registering_ && !registered_ && kindRefusal_.empty() && !registrationTimer_.isActive()) registrationTimer_.start(kRegistrationRetry);
 }
 
 void PlaybackEndpointClient::stopRegistering()
@@ -194,8 +202,13 @@ void PlaybackEndpointClient::receive(const Json &message)
     if (type == "session.snapshot") return acceptSnapshot(message["data"]);
     if (type != "session.error") return;
     registrationPending_ = false;
-    retryRegistration();
     const std::string text = message["message"].string();
+    if (text == kUnknownKind) {
+        kindRefusal_ = kOlderServer;
+        registrationTimer_.stop();
+        return failed(kOlderServer);
+    }
+    retryRegistration();
     failed(text.empty() ? "Playback coordination was refused." : text);
 }
 

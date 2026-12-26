@@ -3,6 +3,7 @@
 #include "baander/client/app/live_names.h"
 #include "baander/client/app/playback_names.h"
 #include "baander/client/app/server_names.h"
+#include "baander/client/app/server_search_names.h"
 #include "baander/client/app/session_names.h"
 
 namespace baander::client {
@@ -17,6 +18,7 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     , player_({.loop = services.loop, .storage = services.storage, .log = services.log, .player = services.player, .device = services.device})
     , listener_(player_, session_, socket_, updates_)
 {
+    addServerSearchNames(names, services.loop, services.http);
     addSessionNames(names, services.loop, session_, server_);
     addLiveStates(names, services.loop, updates_);
     addPauseNames(names, [this](const std::function<void()> &done) {

@@ -257,7 +257,12 @@ while the app has set it inactive.
 
 `PendingKey` removes the key of a sign-in that did not succeed. `serverAddress` checks the
 address a person enters. The app stores the address and turns an international host name into
-its ASCII form first.
+its ASCII form first. `ApiClient::checkServer` asks whether a Bånder server is at an address,
+before anybody signs in there.
+
+`ServerAnnouncements` in `src/live` lists the servers that answer a search of the local network.
+The app has the socket and hands over what it receives. The class decides which answers count,
+because anybody on the network can send one.
 
 ## Stored sign-ins
 

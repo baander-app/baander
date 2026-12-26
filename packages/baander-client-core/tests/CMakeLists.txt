@@ -37,6 +37,7 @@ add_executable(baander_client_tests
     app/radio_names_test.cpp
     app/registry_test.cpp
     app/search_names_test.cpp
+    app/server_search_names_test.cpp
     app/settings_names_test.cpp
     app/video_names_test.cpp
     auth/account_session_test.cpp
@@ -92,6 +93,7 @@ add_executable(baander_client_tests
     live/live_message_test.cpp
     live/live_socket_test.cpp
     live/live_updates_test.cpp
+    live/server_announcements_test.cpp
     main.cpp
     media/audio_outputs_test.cpp
     media/audio_settings_test.cpp

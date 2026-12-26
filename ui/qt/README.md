@@ -274,8 +274,9 @@ on Linux), beside the desktop foundation's `uiMode` key. Without a saved value i
 `http` or `https` with no path, credentials, query or fragment; `setServerUrl` saves a new address. The
 session of the previous server stays stored and unused until its address returns or someone signs in at the new
 one; that sign-in ends it at its own server. While the server setup screen shows, `ServerDiscovery` broadcasts
-`BAANDER_DISCOVER` on UDP port 41234 every second and lists the servers that answer; choosing one fills the
-address field. The Bånder server has no responder yet. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
+`BAANDER_DISCOVER` on UDP port 41234 every second and gives the answers to the client core's `ServerAnnouncements`,
+which decides which servers the list shows; choosing one fills the address field. A server answers once its
+[deployment](../../deploy/preset/README.md#local-network-search) announces it. Qt's normal TLS verification and `SSL_CERT_FILE` trust, which the preview
 setup uses, apply to the API client.
 
 libmpv opens media addresses itself and checks no certificates by default, so `MpvPlayer` sets `tls-verify=yes`, and

@@ -26,6 +26,16 @@ void setHeader(HttpHeaders &headers, std::string_view name, std::string value)
     headers.emplace_back(name, std::move(value));
 }
 
+/** What every Bånder server answers to anybody. */
+ApiRequest liveRequest()
+{
+    ApiRequest request;
+    request.path = "/live";
+    request.credentials = Credentials::None;
+    request.inactivityTimeout = kLiveTimeout;
+    return request;
+}
+
 /** Without its query, which can hold a signature. */
 std::string redirectTarget(const Url &asked, std::string_view location)
 {
@@ -103,12 +113,21 @@ ApiClient::RequestId ApiClient::requestToken(const Json &parameters, Callback ca
 
 ApiClient::RequestId ApiClient::checkLive(std::function<void(bool live)> callback)
 {
-    ApiRequest request;
-    request.path = "/live";
-    request.credentials = Credentials::None;
-    request.inactivityTimeout = kLiveTimeout;
-    return send(std::move(request), [callback = std::move(callback)](const ApiAnswer &answer) {
+    return send(liveRequest(), [callback = std::move(callback)](const ApiAnswer &answer) {
         callback(answer.ok() && !answer.json()["draining"].boolean());
+    });
+}
+
+ApiClient::RequestId ApiClient::checkServer(std::function<void(const std::optional<Failure> &problem)> callback)
+{
+    ApiRequest request = liveRequest();
+    request.followRedirects = false;
+    return send(std::move(request), [this, callback = std::move(callback)](const ApiAnswer &answer) {
+        if (answer.ok() && answer.json()["status"].string() == "alive" && answer.json()["checks"].isArray()) return callback(std::nullopt);
+        const bool answered = answer.error == HttpError::None && answer.notSent == NotSent::None && answer.movedTo.empty();
+        // A proxy whose server is away has a transient status, and the server may be a Bånder server.
+        if (!answered || isTransientStatus(answer.status)) return callback(failureOf(answer, loop_.wallNow()));
+        callback(failure("no_baander_server", "There is no Bånder server at this address."));
     });
 }
 
@@ -159,7 +178,7 @@ void ApiClient::start(const RequestPtr &request)
     http.method = asked.method;
     http.url = request->url;
     http.body = asked.body;
-    http.followRedirects = asked.credentials == Credentials::None && asked.body.empty();
+    http.followRedirects = asked.followRedirects && asked.credentials == Credentials::None && asked.body.empty();
     http.inactivityTimeout = asked.inactivityTimeout > milliseconds(0) ? asked.inactivityTimeout : inactivityTimeout_;
     http.maximumBody = asked.maximumBody;
     http.sink = asked.sink;
@@ -207,6 +226,7 @@ void ApiClient::answered(const RequestPtr &request, HttpResult result)
     answer.body = std::move(result.body);
     answer.error = result.error;
     answer.detail = std::move(result.detail);
+    answer.server = request->url.origin();
     if (isRedirect(answer.status)) answer.movedTo = redirectTarget(request->url, answer.header("Location"));
 
     const Credentials credentials = request->request.credentials;

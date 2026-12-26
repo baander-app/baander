@@ -70,7 +70,7 @@ A client sends the ASCII text `BAANDER_DISCOVER`, without a line end, to UDP por
 | `api_version` | `info.version` of `openapi.json` |
 | `timestamp` | Time of the answer, UTC |
 
-`LanDiscoveryResponder` decides which datagrams get an answer. The Qt client's `ServerDiscovery` accepts an answer whose five fields are strings of at most 256 characters and whose URL is HTTPS, or HTTP on a private or loopback address or a `.local` name. The preset refuses an origin that the client would drop.
+`LanDiscoveryResponder` decides which datagrams get an answer. The `ServerAnnouncements` of the [client core](../development/client-core.md#signing-in), which the Qt client uses, accepts an answer whose five fields are strings of at most 256 characters and whose URL is HTTPS, or HTTP on a private or loopback address or a `.local` name. The preset refuses an origin that the client would drop.
 
 ## Cross-Context Relationships
 

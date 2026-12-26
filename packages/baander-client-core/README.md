@@ -32,7 +32,7 @@ the Swift package and runs its tests.
 | `include/baander/client/platform` | What the app supplies, the player among it |
 | `include/baander/client/auth` | DPoP proofs, the choice of a key store, the signed-in account and its sign-in, the sign-in of a shared device, stored sessions and members, pending logouts |
 | `include/baander/client/api` | Requests to the server, tokens and failures |
-| `include/baander/client/live` | The live connection and what a change on the server makes stale |
+| `include/baander/client/live` | The live connection and what a change on the server makes stale, and the servers that the local network announces |
 | `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The members of a shared device: their API clients and live sessions, who uses the device now, PINs, the choice of a member and signing one out, who watches together, and the progress reported for them |
 | `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations; what administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules; and what the rows and reports say |
@@ -64,14 +64,15 @@ no `playback.devices`, `playback.moveTo`, `playback.checkDevice`, `playback.play
 on the device, and the second none that begin with `playback`, `queue`, `video` or `together`, nor
 `radio.play`, `radio.stop`, `members.send` and the operations on a send.
 
-On a shared device `server.set`, `live.pause`, `live.resume`, the names that begin with `members` or
-`together`, and the states `playback`, `playback.position`, `queue` and `video` belong to the device.
-A watch of them goes on when the member changes. All others, the operations on what plays among them,
-belong to the member who uses the device. They fail with `no_active_member` while nobody does. When
-that member's turn ends, their calls and watches fail with `member_changed`, and nothing follows; the
-app watches again for the next member. The server refuses the sign-in of a shared device the
-administration, the account's own data, notifications, parties, movie collections, the search for
-movies, the sidebar, the layout and the theme, so those names fail there with its answer.
+On a shared device `server.set`, `server.check`, `servers.nearby`, `servers.receive`, `live.pause`,
+`live.resume`, the names that begin with `members` or `together`, and the states `playback`,
+`playback.position`, `queue` and `video` belong to the device. A watch of them goes on when the
+member changes. All others, the operations on what plays among them, belong to the member who uses
+the device. They fail with `no_active_member` while nobody does. When that member's turn ends, their
+calls and watches fail with `member_changed`, and nothing follows; the app watches again for the next
+member. The server refuses the sign-in of a shared device the administration, the account's own data,
+notifications, parties, movie collections, the search for movies, the sidebar, the layout and the
+theme, so those names fail there with its answer.
 
 ### States
 
@@ -81,11 +82,12 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `members.pair` | The sign-in of a member by code, which goes on while it is watched and shown. With `member` that member approves the device again, and with `forgetPin` loses their PIN by it. See below |
 | `members.send` | What another device sent to a member here: `question`, `failure`, `playerOnly` and `pin`. See below |
 | `together` | The group that watches together: `members`, their ids, `starter`, `playing`, `denied`, those with `id` and `name` who cannot see the title that is shown or plays, and the `warning` about them, or an empty one |
+| `servers.nearby` | The `servers` found on the local network, each with `name`, `url`, `version`, `address` (where its answer came from) and `encrypted`. Name and version are what anybody on the network may have sent. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
 | `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek` |
 | `playback.position` | `position` in seconds |
-| `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
+| `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`. While the server is too old to know this kind of device, `message` says so, and the client asks it again at the next connection. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
 | `queue` | The music that plays and follows: `tracks`, `index`, `sourceId` and `name` of the album or list they are from, `shuffled`, `repeat` (`off`, `all` or `one`), and `canUndoClear` while `queue.undoClear` can put back the queue that `queue.clear` emptied |
 | `video` | The video player: `open`, `title`, `error`, `state` (`idle`, `negotiating`, `loading`, `playing`, `paused`, `ended` or `error`), `waiting`, `audioTracks` and `subtitleTracks` with `key`, `label` and `language`, `audioTrack`, `subtitleTrack`, `quality`, `canSkipIntro`, `notice`, and `nextEpisode` with `title` and the `seconds` until it begins, or null |
 | `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
@@ -256,6 +258,17 @@ another account signs in.
 | `conflict` | the version another device saved in the meantime, or null |
 | `failure` | why the last read or save that was asked for did not succeed |
 
+To find the servers of the local network, the app sends the datagram `BAANDER_DISCOVER` to UDP port 41234
+each second while its list is shown. It hands each datagram that it receives to `servers.receive`, whatever is
+in it. The core keeps at most 64 servers and drops one that has not answered for five seconds. It lists a server
+with `https`, and one with `http` only on a private or loopback address or a `.local` name.
+
+`server.check` belongs before the first sign-in at an address: it asks whether a Bånder server is there and shows
+it nothing of an account. It follows no redirect, because a sign-in would not. `localNetwork` is true for a private
+or loopback address and for a `.local` name, which work only in this network. The core sees the address alone, so
+another name that leads to a private address counts as public. A server tells its name only to a search of the local
+network, so `name` is empty unless `servers.nearby` has this address.
+
 `members.pair` has these members. A watch joins the sign-in that is under way, or begins one. A code
 that expires is replaced. The end of the last watch ends the sign-in, and a watch with other
 parameters takes the place of those before, which fail with `abandoned`. The command `retry` begins
@@ -294,6 +307,8 @@ again after a failure.
 | Name | Parameters | Value |
 |---|---|---|
 | `server.set` | `address`, or an empty one for no server | `message` |
+| `server.check` | `address` | `address` as `server.set` would save it, `name`, `localNetwork` and `encrypted`, which the text above the operations explains. It fails with `server_address` for a text that is no address and with `no_baander_server` when something else answers there |
+| `servers.receive` | an answer to the search as the bytes of the call, and its `sender` | nothing: `servers.nearby` shows what follows |
 | `members.choose` | `member` | nothing. It fails with `pin_needed` for a member with a PIN |
 | `members.unlock` | `member`, `pin` | nothing. The member uses the device as after `members.choose`. A wrong PIN fails with `pin_wrong`; the fifth one in a row and all others for a minute fail with `pin_locked` |
 | `members.leave` | | nothing. Nobody uses the device then |

@@ -87,6 +87,30 @@ TEST_CASE("a refused step gives its call the failure that the session shows")
     CHECK(f.call("session")->value()["failure"].isNull());
 }
 
+TEST_CASE("a sign-in that cannot work at this address or with this clock says who can mend it")
+{
+    Fixture f("http://192.168.1.10:8080");
+    const auto refusedWith = [&f](const std::string &code, const std::string &description) {
+        const auto login = f.login();
+        const auto challenge = [&f, &code](const std::string &why) {
+            f.asked("/api/auth/login").answer(400, Json::object({{"error", code}, {"error_description", why}}), {{"DPoP-Nonce", "nonce"}});
+        };
+        if (code == "use_dpop_nonce") challenge("Authorization server requires nonce in DPoP proof.");
+        challenge(description);
+        const std::string failure = login->failure();
+        f.call("session.dismiss");
+        return failure.substr(failure.find(' ') + 1);
+    };
+    for (const std::string code : {"use_dpop_nonce", "invalid_dpop_proof"}) {
+        CAPTURE(code);
+        CHECK(refusedWith(code, "DPoP proof \"htu\" does not match request URI.")
+              == "This server does not accept the address http://192.168.1.10:8080. Its administrator has to set it as the server's address.");
+        CHECK(refusedWith(code, "DPoP proof \"iat\" is outside acceptable clock skew.")
+              == "The clocks of this device and the server do not agree. Check the date and time of this device.");
+        CHECK(refusedWith(code, "DPoP proof \"jti\" has been reused.") == "DPoP proof \"jti\" has been reused.");
+    }
+}
+
 TEST_CASE("each call is answered once, whatever comes in between")
 {
     Fixture f;

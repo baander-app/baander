@@ -54,6 +54,7 @@ add_library(baander-client STATIC
     src/app/registry.cpp
     src/app/search_names.cpp
     src/app/server_names.cpp
+    src/app/server_search_names.cpp
     src/app/session_names.cpp
     src/app/settings_names.cpp
     src/app/steps.cpp
@@ -128,6 +129,7 @@ add_library(baander-client STATIC
     src/live/live_message.cpp
     src/live/live_socket.cpp
     src/live/live_updates.cpp
+    src/live/server_announcements.cpp
     src/media/audio_outputs.cpp
     src/media/audio_settings.cpp
     src/media/delivery.cpp

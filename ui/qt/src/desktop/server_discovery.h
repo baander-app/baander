@@ -1,6 +1,8 @@
 #pragma once
 
-#include <QElapsedTimer>
+#include "baander/client/base/scope.h"
+#include "baander/client/live/server_announcements.h"
+
 #include <QHostAddress>
 #include <QList>
 #include <QObject>
@@ -24,10 +26,8 @@ struct ServerDiscoveryOptions
 };
 
 /**
- * Finds servers on the local network: sends the `BAANDER_DISCOVER` datagram at an interval and
- * lists the JSON answers. An answer is accepted only when its name, url, version, api_version and
- * timestamp are strings of at most 256 characters and its URL is https, or http on a loopback or
- * private address or an mDNS `.local` name. Names and versions are untrusted text.
+ * Finds servers on the local network: sends the `BAANDER_DISCOVER` datagram at an interval and gives
+ * the answers to the client core, which decides what the list shows. Names and versions are untrusted text.
  */
 class ServerDiscovery : public QObject
 {
@@ -51,26 +51,15 @@ signals:
     void searchingChanged();
 
 private:
-    struct Server
-    {
-        QString name;
-        QString url;
-        QString version;
-        QString address;
-        bool encrypted = false;
-        qint64 lastSeen = 0;
-    };
-
-    void tick();
+    void ask();
     void readAnswers();
-    void acceptAnswer(const QByteArray &payload, const QHostAddress &sender);
     QList<QHostAddress> targets() const;
 
     ServerDiscoveryOptions options_;
-    QList<Server> servers_;
+    client::ServerAnnouncements nearby_;
     std::unique_ptr<QUdpSocket> socket_;
     QTimer timer_;
-    QElapsedTimer clock_;
+    client::Scope scope_;
 };
 
 } // namespace baander::desktop

@@ -12,6 +12,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -276,6 +277,29 @@ TEST_CASE("playback moves to another device and back")
     app.call("playback.playHere");
     REQUIRE(app.reaches("playback", "remote", false));
     CHECK(app.plays("The song-1"));
+}
+
+TEST_CASE("the devices say when the server is too old for this one")
+{
+    App app;
+    const auto devices = app.watch("playback.devices");
+    const Json older = "This server is older than this app, so playback cannot move between this device and your other ones. Ask the server's administrator to update it.";
+    const auto reconnect = [&app](std::deque<std::string> refusals) {
+        app.server.refusals = std::move(refusals);
+        app.server.dropSockets();
+    };
+    reconnect({"Unsupported playback destination kind."});
+    REQUIRE(app.clock.advanceUntil([&] { return devices->value["message"] == older; }));
+    CHECK(devices->value["connected"] == Json(false));
+    reconnect({});
+    REQUIRE(app.clock.advanceUntil([&] { return devices->value["connected"].boolean(); }));
+    CHECK(devices->value["message"] == Json(""));
+
+    // The reason why a move failed does not take the place of it.
+    reconnect({"Unsupported playback destination kind."});
+    REQUIRE(app.clock.advanceUntil([&] { return devices->value["message"] == older; }));
+    app.call("playback.moveTo", Json::object({{"device", "kitchen"}}));
+    CHECK(app.get("playback.devices")["message"] == older);
 }
 
 TEST_CASE("a radio station asks first while a party plays here")

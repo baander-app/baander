@@ -113,6 +113,8 @@ public:
     /** -1 without a snapshot. */
     std::int64_t revision() const { return revision_; }
     bool isRegistered() const { return registered_; }
+    /** The sentence for a server that does not know this kind of device, until the next connection; otherwise empty. */
+    const std::string &kindRefusal() const { return kindRefusal_; }
     /** Whether this endpoint registered the incarnation, now or before a reconnect. */
     bool ownsIncarnation(std::string_view incarnationId) const { return incarnations_.contains(incarnationId); }
 
@@ -167,6 +169,7 @@ private:
     Timer registrationTimer_;
     bool registrationPending_ = false;
     bool registered_ = false;
+    std::string kindRefusal_;
     PlaybackEndpoint endpoint_;
     std::set<std::string, std::less<>> incarnations_;
 

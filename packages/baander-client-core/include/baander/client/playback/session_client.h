@@ -145,8 +145,8 @@ public:
     bool isResumable() const;
     /** A request of the listener is on its way, or a transfer is open. */
     bool isBusy() const;
-    /** Why the last request failed; the next one clears it. */
-    const std::string &message() const { return message_; }
+    /** Why the server refuses this kind of device, or why the last request failed, which the next one clears. */
+    const std::string &message() const { return endpoint_.kindRefusal().empty() ? message_ : endpoint_.kindRefusal(); }
     std::string recoveryMessage() const;
     /** The recovery of earlier local playback got no answer and can be tried again. */
     bool isRecoveryRetryable() const { return recovery_ == Recovery::Retryable; }

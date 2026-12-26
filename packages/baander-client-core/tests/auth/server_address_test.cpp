@@ -51,6 +51,22 @@ TEST_CASE("a text that is no server address says what is wrong")
     }
 }
 
+TEST_CASE("a host is local by its address or its mDNS name")
+{
+    for (const char *host : {"127.0.0.1", "127.8.9.10", "10.0.0.7", "172.16.0.1", "172.31.255.1", "192.168.1.10", "nas.local", "[::1]",
+                             "[0:0:0:0:0:0:0:1]", "[fc00::1]", "[fd12:3456::7]", "[fdff:1:2:3:4:5:6:7]", "[::ffff:192.168.1.10]", "[::ffff:c0a8:10a]"}) {
+        CAPTURE(host);
+        CHECK(isLocalHost(host));
+    }
+    for (const char *host : {"", "music.baander.app", "local", ".local", "local.baander.app", "localhost", "126.0.0.1", "11.0.0.1", "172.15.0.1",
+                             "172.32.0.1", "192.169.0.1", "169.254.10.1", "100.64.0.1", "203.0.113.5", "10.0.0", "10.0.0.256", "010.0.0.1",
+                             "10.0.0.7.baander.app", "[::]", "[::2]", "[1::1]", "[fe80::1]", "[2001:db8::1]", "[::ffff:203.0.113.5]", "[::192.168.1.10]",
+                             "[fd12:3456]", "[fd12::1::2]", "[fd12::zz]", "[fd12:1:2:3:4:5:6:7:8]", "[]", "[", "fd12:3456::7"}) {
+        CAPTURE(host);
+        CHECK_FALSE(isLocalHost(host));
+    }
+}
+
 TEST_CASE("the server of this device is stored as its origin")
 {
     test::FakeStorage storage;

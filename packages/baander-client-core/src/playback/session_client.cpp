@@ -198,7 +198,10 @@ PlaybackSessionClient::PlaybackSessionClient(Loop &loop, Log &log, PlaybackAutho
     scope_.connect(endpoint_.snapshotChanged, [this] { act([this] { handleSnapshot(); }); });
     scope_.connect(endpoint_.registered, [this] { act([this] { handleRegistered(); }); });
     scope_.connect(endpoint_.socketClosed, [this] { act([this] { handleSocketClosed(); }); });
-    scope_.connect(endpoint_.failed, [this](const std::string &message) { log_.warning("Playback session: " + message); });
+    scope_.connect(endpoint_.failed, [this](const std::string &message) {
+        log_.warning("Playback session: " + message);
+        if (!endpoint_.kindRefusal().empty()) act([this] { changed_ = true; });
+    });
     scope_.connect(authority_.ownerChanged, [this] {
         if (authority_.owner() != PlaybackOwner::Party) return publishTimer_.start(timings_.publish);
         // The party took the player, so the session is told that its own playback has ended.

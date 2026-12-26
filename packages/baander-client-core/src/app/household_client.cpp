@@ -6,6 +6,7 @@
 #include "baander/client/app/member_names.h"
 #include "baander/client/app/playback_names.h"
 #include "baander/client/app/server_names.h"
+#include "baander/client/app/server_search_names.h"
 #include "baander/client/auth/signed_in_account.h"
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
@@ -188,6 +189,7 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
     scope_.connect(sessions_.ended, [this](const std::string &) { followMember(); });
 
     addDataNames(services, names);
+    addServerSearchNames(names, services.loop, services.http);
     addPauseNames(names, [this](std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
     names.addAction("server.set", [this](const NamedCall &call) -> NamedOutcome {
         const auto saved = server_.save(call.parameters["address"].string());
