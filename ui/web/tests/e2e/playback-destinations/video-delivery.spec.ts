@@ -166,13 +166,6 @@ for (const delivery of ['original', 'copy'] as const) {
         .locator('..')
         .getByRole('button', { name: 'Play', exact: true })
         .click()
-      await page
-        .getByRole('dialog', {
-          name: `Owned playback movie ${run}`,
-          exact: true
-        })
-        .getByRole('button', { name: 'Play', exact: true })
-        .click()
       await expect
         .poll(() => requests.length, { timeout: 60_000 })
         .toBeGreaterThan(beforeReload)
