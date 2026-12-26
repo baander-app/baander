@@ -730,12 +730,14 @@ Five phases, each ending in a state that `master` can carry:
 - **Dependencies:** U9
 - **Files:** `packages/baander-client-core/src/media/music_recovery.cpp`, `packages/baander-client-core/src/media/viewing_progress.cpp`, `packages/baander-client-core/src/playback/video_playback.cpp`, `packages/baander-client-core/src/playback/music_playback.cpp`, `packages/baander-client-core/src/members/offline_report_queue.cpp`, `packages/baander-client-core/src/app/personal_player.cpp`, `packages/baander-client-core/src/app/device_player.cpp`, `src/Activity/Interface/Request/PlayActivityRequest.php`, `src/Activity/`, `openapi.json`, `ui/web/src/shared/api-client/gen/`, and tests beside them
 - **Approach:** Per KTD10 and KTD12. The time that music may wait becomes ten minutes for clients of the C interface; the Qt client keeps two. Music in the client of a household reconnects by the same rule. A film waits as music does and shows it. A report keeps the time at which it was made.
+  A signed-in request whose DPoP proof is refused for its time or its address gets a stable code of its own, because `ExceptionSubscriber` replaces the reason of every 403 with a general sentence. The core then says what sign-in says already: check the clock of the device, or the address.
 - **Test scenarios:**
   - Covers AE19. A film whose request fails waits, and goes on at its position after five minutes.
   - Music goes on after nine minutes and stays paused after eleven.
   - Covers AE12. A pause during the outage ends the waiting.
   - A report made without a connection is sent by the next process.
   - A play sent twice with the same id is counted once, at the time it happened.
+  - A signed-in request from a device whose clock is an hour off is answered with the sentence about the clock.
   - Reports of an account that signed out are dropped.
   - A sign-in expires with reports in storage, and another account signs in after a restart: no report is sent, and the entries are gone.
   - A household's report goes to the member who watched.
@@ -905,10 +907,12 @@ Five phases, each ending in a state that `master` can carry:
   2. The app draws subtitle cues itself, from the tokens for text and as bitmaps for picture subtitles.
   3. A segment that the server has not made yet answers 503 with a time; the player waits that long instead of giving up.
   4. On a TV the app asks for the film's frame rate and leaves the switch to Android's setting.
+  5. A `copy` delivery keeps the server's copy job: the core reads its `jobId` and refreshes that job, as `useBaanderPlayer.ts` does. Today it signs the delivery as a new start, which a server that does not convert refuses. The change belongs in `packages/baander-client-core/src/media/` and `packages/baander-client-core/src/playback/video_session.cpp`.
 - **Test scenarios:**
   - Covers AE6. A codec the device lacks leads to a server stream, and an ASS subtitle comes drawn into the picture.
   - Covers AE1. The film changes to 720p at its position on a metered connection.
   - The second audio track of an MKV and of an MP4 file is the one the person chose, also when an unreadable track stands before it.
+  - A second sound that the server supplies as a copy plays on a server whose conversion is off.
   - A PGS subtitle of an original MKV is drawn at its place.
   - Turning the device during a film neither crashes nor stops it.
 - **Verification:** The tests pass on an emulator with H.264 and HEVC files. HDR, surround sound and frame rates wait for U24.
