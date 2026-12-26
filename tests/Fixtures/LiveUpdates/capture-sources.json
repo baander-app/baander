@@ -1,6 +1,15 @@
 {
   "version": 1,
   "families": ["catalog", "activity", "playlists", "libraries", "notifications", "account", "preferences", "devices", "downloads", "sessions", "radio", "lyrics", "recommendations", "admin-users", "admin-settings", "admin-jobs", "admin-runtime", "admin-alerts", "admin-security", "admin-metadata", "admin-media", "deployment-definitions"],
+  "client_dependencies": {
+    "admin-users": ["account", "libraries"],
+    "admin-alerts": ["notifications"],
+    "account": ["admin-users"],
+    "catalog": ["activity", "playlists", "libraries", "recommendations", "lyrics"],
+    "activity": ["recommendations"],
+    "libraries": ["catalog", "activity", "recommendations"],
+    "notifications": ["admin-alerts"]
+  },
   "scope_routes": {
     "user": {
       "kind": "user",

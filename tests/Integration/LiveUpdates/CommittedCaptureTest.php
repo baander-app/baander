@@ -1048,14 +1048,9 @@ final class CommittedCaptureTest extends TestCase
      */
     private static function expanded(array $families): array
     {
-        $descriptors = file_get_contents(dirname(__DIR__, 3) . '/ui/web/src/shared/live/descriptors.ts');
-        self::assertSame(1, preg_match('/LIVE_FAMILY_DEPENDENCIES\b.*?= \{(.*?)^\}/ms', $descriptors, $dependencies));
-        preg_match_all("/^\s+'?([\w-]+)'?: \[(.*?)\]/ms", $dependencies[1], $entries, PREG_SET_ORDER);
-        $dependents = [];
-        foreach ($entries as [, $family, $names]) {
-            preg_match_all("/'([\w-]+)'/", $names, $matches);
-            $dependents[$family] = $matches[1];
-        }
+        // The web client's census compares this list with the families it expands.
+        $manifest = json_decode(file_get_contents(dirname(__DIR__, 2) . '/Fixtures/LiveUpdates/capture-sources.json'), true, flags: JSON_THROW_ON_ERROR);
+        $dependents = $manifest['client_dependencies'];
         do {
             $known = count($families);
             foreach ($families as $family) {

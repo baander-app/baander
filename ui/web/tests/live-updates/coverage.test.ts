@@ -1,11 +1,16 @@
 import captureSources from '../../../../tests/Fixtures/LiveUpdates/capture-sources.json'
 import { LIVE_PROTOCOL_CONTROLS } from '@/shared/live/coverage-assets'
 import { LIVE_COVERAGE } from '@/shared/live/coverage'
+import { LIVE_FAMILY_DEPENDENCIES } from '@/shared/live/descriptors'
 import { LIVE_FAMILIES } from '@/shared/live/protocol'
 import { describe, expect, it } from 'vitest'
 import { consumerId, findConsumers, unclassified } from './coverage-census'
 
 describe('live query coverage census', () => {
+  it('expands the families that the server relies on when it records a change', () => {
+    expect(LIVE_FAMILY_DEPENDENCIES).toEqual(captureSources.client_dependencies)
+  })
+
   it('rejects a new consuming hook including an aliased import', () => {
     const consumers = findConsumers('src/features/catalog/NewView.tsx', `
       import { useGetSongIndex as useSongs } from '@/shared/api-client/gen/endpoints'
