@@ -38,15 +38,13 @@ final class AlbumActivityMergeTest extends TestCase
     }
 
     /**
-     * Every play of the source names the target afterwards, also two rows one user holds for one
-     * song, which no key forbids; its song, counts and times stay. A play of another album is left
-     * as it was.
+     * Every play of the source names the target afterwards; its song, counts and times stay. A play
+     * of another album is left as it was.
      */
     public function testEveryPlayOfTheSourceNamesTheTargetAndKeepsEverythingElse(): void
     {
         $listener = $this->createTestUser()->getId();
         $plays = [
-            $this->play($listener, $this->song, $this->source),
             $this->play($listener, $this->song, $this->source),
             $this->play($this->createTestUser()->getId(), $this->song, $this->source),
         ];
@@ -105,22 +103,17 @@ final class AlbumActivityMergeTest extends TestCase
 
     /**
      * A user who only played the copy keeps that row and its public ID, now naming the target's
-     * song. A user who holds two rows of the copy ends with one, the older, with the
-     * plays of both. A user who played only the target's song, in two rows, and a play of another
-     * song are left as they were.
+     * song. The row of a user who played only the target's song and a play of another song are
+     * left as they were.
      */
-    public function testAUserWhoOnlyPlayedTheDuplicateKeepsThatRowAndTwoRowsOfOneSongBecomeOne(): void
+    public function testAUserWhoOnlyPlayedTheDuplicateKeepsThatRowAndOneWhoOnlyPlayedTheKeptSongIsLeftAlone(): void
     {
         [$kept, $duplicate] = $this->copiedSong();
         $copyFan = $this->createTestUser()->getId();
         $copyPlay = $this->songPlay($copyFan, $duplicate, $this->source, count: 3, lastPlayedAt: '2026-11-10 20:00:00.5+00', platform: 'web', player: 'Firefox');
         $publicId = $this->publicIdOf($copyPlay);
         $otherPlay = $this->play($copyFan, $this->otherSong, $this->other);
-        $twice = $this->createTestUser()->getId();
-        $older = $this->songPlay($twice, $duplicate, $this->source, count: 3, lastPlayedAt: '2026-11-03 07:00:00+00', platform: 'web', player: 'Firefox');
-        $this->songPlay($twice, $duplicate, $this->source, count: 4, lastPlayedAt: '2026-11-04 07:00:00+00', platform: 'android', player: 'Baander');
         $keptFan = $this->createTestUser()->getId();
-        $this->songPlay($keptFan, $kept, $this->target, count: 1, lastPlayedAt: '2026-11-05 07:00:00+00', platform: 'web', player: 'Firefox');
         $this->songPlay($keptFan, $kept, $this->target, count: 2, lastPlayedAt: '2026-11-06 07:00:00+00', platform: 'web', player: 'Firefox');
         $keptFanBefore = $this->playsOf($keptFan);
 
@@ -134,11 +127,7 @@ final class AlbumActivityMergeTest extends TestCase
             $this->playsOf($copyFan),
         );
         $this->assertSame($publicId, $this->publicIdOf($copyPlay));
-        $this->assertSame(
-            [[$older->toString(), $kept->toString(), $this->source->toString(), 7, '2026-11-04 07:00:00+00', 'android', 'Baander', '2026-11-04 07:00:00+00']],
-            $this->playsOf($twice),
-        );
-        $this->assertCount(2, $keptFanBefore);
+        $this->assertCount(1, $keptFanBefore);
         $this->assertSame($keptFanBefore, $this->playsOf($keptFan));
     }
 

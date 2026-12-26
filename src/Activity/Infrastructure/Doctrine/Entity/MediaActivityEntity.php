@@ -15,7 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'media_activities')]
-#[ORM\Index(name: 'idx_media_activities_user_id', columns: ['user_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_media_activities_user_id_song_id', columns: ['user_id', 'song_id'])]
 #[ORM\Index(name: 'idx_media_activities_song_id', columns: ['song_id'])]
 #[ORM\Index(name: 'idx_media_activities_album_id', columns: ['album_id'])]
 #[ORM\Index(name: 'idx_media_activities_artist_id', columns: ['artist_id'])]

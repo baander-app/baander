@@ -95,7 +95,7 @@ final class StaleAlbumsReadQueryTest extends KernelTestCase
         );
 
         self::assertMatchesRegularExpression(
-            '/Index Scan using idx_media_activities_user_id on|Bitmap Index Scan on idx_media_activities_user_id/',
+            '/Index Scan using uniq_media_activities_user_id_song_id on|Bitmap Index Scan on uniq_media_activities_user_id_song_id/',
             implode("\n", $plan),
         );
     }
