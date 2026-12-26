@@ -73,7 +73,7 @@ use OpenApi\Spec as OA;
             nullable: true,
         ),
         'bitrate' => new OA\Schema(
-            description: 'Bitrate in bps',
+            description: 'Bits per second of the audio stream, or of the whole file when the file does not name them, as FLAC and Opus files do not',
             type: 'integer',
             nullable: true,
         ),
@@ -129,7 +129,7 @@ final class SongResource extends AbstractResource
             'length' => $song->getLength(),
             'track' => $song->getTrack(),
             'disc' => $song->getDisc(),
-            'bitrate' => $song->getBitrate(),
+            'bitrate' => $song->getBitrate() ?? self::fileBitrate($song),
             'explicit' => $song->isExplicit(),
             'mbid' => $song->getMbid(),
             'lockedFields' => $song->getLockedFields(),
@@ -197,5 +197,12 @@ final class SongResource extends AbstractResource
         }
 
         return $result;
+    }
+
+    private static function fileBitrate(Song $song): ?int
+    {
+        $length = $song->getLength();
+
+        return $length > 0 ? (int) round($song->getSize() * 8 / $length) : null;
     }
 }

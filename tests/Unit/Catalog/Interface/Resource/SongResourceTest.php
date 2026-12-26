@@ -62,6 +62,14 @@ final class SongResourceTest extends TestCase
         self::assertSame(['jpn', 'kor'], array_column($data, 'albumLanguage'));
     }
 
+    public function testSongWithoutABitrateOfItsStreamCarriesThatOfItsFile(): void
+    {
+        self::assertSame(320_000, SongResource::from($this->song(size: 9_000_000, length: 200.0, bitrate: 320_000))['bitrate']);
+        self::assertSame(96_000, SongResource::from($this->song(size: 2_400_000, length: 200.0))['bitrate']);
+        self::assertNull(SongResource::from($this->song(size: 2_400_000, length: null))['bitrate']);
+        self::assertNull(SongResource::from($this->song(size: 2_400_000, length: 0.0))['bitrate']);
+    }
+
     public function testSongCarriesItsMusicBrainzRecordingId(): void
     {
         $song = $this->song();
@@ -96,12 +104,13 @@ final class SongResourceTest extends TestCase
         self::assertSame(array_diff_key($full, ['path' => true]), $member);
     }
 
-    private function song(): Song
+    private function song(int $size = 1, ?float $length = null, ?int $bitrate = null): Song
     {
-        $song = Song::create(new Uuid(), 'Song', '/music/song.flac', 1, 'audio/flac');
+        $song = Song::create(new Uuid(), 'Song', '/music/song.flac', $size, 'audio/flac');
 
         return Song::reconstitute(new SongState(...array_replace(
-            get_object_vars($song->getState()), ['albumPublicId' => new PublicId()],
+            get_object_vars($song->getState()),
+            ['albumPublicId' => new PublicId(), 'length' => $length, 'bitrate' => $bitrate],
         )));
     }
 }

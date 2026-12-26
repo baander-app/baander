@@ -3774,7 +3774,7 @@ export interface SongResource {
      */
   disc?: number | null;
   /**
-     * Bitrate in bps
+     * Bits per second of the audio stream, or of the whole file when the file does not name them, as FLAC and Opus files do not
      * @nullable
      */
   bitrate?: number | null;
