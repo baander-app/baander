@@ -71,13 +71,7 @@ final readonly class ArtistRecommendationMerge implements ArtistRecommendationMe
         $this->release($artist);
     }
 
-    /**
-     * Runs one end's delete and update. The delete's snapshot misses a duplicate that another
-     * session has stored under the target and not committed, on which the update then fails; run
-     * again, the delete sees it and drops the source's copy.
-     *
-     * @param array<string, string> $ids
-     */
+    /** @param array<string, string> $ids */
     private function move(string $delete, string $update, array $ids): void
     {
         UniqueConflictRetry::run($this->entityManager->getConnection(), self::SAME_RECOMMENDATION_KEY, function () use ($delete, $update, $ids): void {

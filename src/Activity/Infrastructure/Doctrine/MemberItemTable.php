@@ -97,10 +97,6 @@ final readonly class MemberItemTable
      * Points the rows of $source at $target inside the caller's transaction, before the merge
      * deletes $source. A member with a row of both keeps the one of $target; the others keep theirs.
      *
-     * The delete's snapshot misses a row of $target that another session has stored and not
-     * committed, on which the update then fails; run again, the delete sees it
-     * ({@see UniqueConflictRetry}).
-     *
      * No statement inserts. An update that leaves user_id as it is queues no foreign-key check of
      * the member, unless this transaction changed the row before, so the move takes no lock on a
      * member's row, and an account deletion waits for the merge instead of holding that row

@@ -21,7 +21,7 @@ No value objects.
 
 Plays of one song that arrive together all count. In one transaction, `RecordPlayHandler` locks the member's row of the song `FOR UPDATE` through `SongPlayRowsInterface::lock()`, reads the count after the lock is granted, adds the play and writes the row. A member without a row gets one from `insertUnlessStored()`, an insert with `ON CONFLICT DO NOTHING`. When another session stored the row first, the insert stores nothing and the handler starts again with that row, at most three times. Only the first play locks the song, `FOR KEY SHARE` through its foreign key, so no play waits for a scan or an import.
 
-A first play whose album no longer exists takes the song's own album, and one whose artist or movie no longer exists is stored without it. A play of a song that no longer exists raises `NotFoundException`, and one of a deleted account `MemberGoneException`. Movie plays take turns under an advisory lock instead (`MovieActivityWrite`).
+A first play whose album no longer exists takes the song's own album, and one whose artist or movie no longer exists is stored without it. A play of a song that no longer exists raises `NotFoundException`, and one of a deleted account `MemberGoneException`. The insert locks the named album before the row exists, because an album merge holds the album when it locks its duplicates. Movie plays take turns under an advisory lock instead (`MovieActivityWrite`).
 
 `RecordPartyHistoryHandler` records one song for several members in one transaction. It locks all their rows in one statement first, in ID order as the merges do.
 

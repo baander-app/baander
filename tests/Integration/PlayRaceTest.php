@@ -102,6 +102,19 @@ final class PlayRaceTest extends TestCase
         self::assertSame([[$row, 7]], $this->plays());
     }
 
+    /** A worker's entity manager still holds the row from an earlier play in the same request. */
+    public function testAPlayReadsTheCountAgainWhenItsManagerHoldsTheRow(): void
+    {
+        $this->played(count: 5);
+        $manager = ArtistImportIdentityRace::entityManager($this->writer);
+        $play = ['member' => $this->member, 'song' => $this->seed['kept']];
+        self::assertSame(6, PlayRace::record($manager, $play));
+        self::assertSame(['plays' => 7], $this->start() |> $this->finish(...));
+
+        self::assertSame(8, PlayRace::record($manager, $play));
+        self::assertSame([8], array_column($this->plays(), 1));
+    }
+
     public function testTwoFirstPlaysAtOnceLeaveOneRowThatCountsBoth(): void
     {
         $this->writer->beginTransaction();

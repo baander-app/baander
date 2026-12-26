@@ -48,7 +48,6 @@ final class RecordPlayHandler
         return $this->movieWrites->run($command->getUserId(), $movie, fn (): MediaActivity => $this->recordMovie($command, $movie));
     }
 
-    /** Raises the count under the row's lock. Without a row it stores one, or starts again with the one another session stored first. */
     private function recordSong(RecordPlayCommand $command, Uuid $song): MediaActivity
     {
         $member = $command->getUserId();

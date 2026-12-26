@@ -5,14 +5,23 @@ declare(strict_types=1);
 namespace App\Tests\Fixtures\Activity;
 
 use App\Activity\Application\Command\RecordPlayCommand;
+use App\Activity\Application\CommandHandler\RecordPartyHistoryHandler;
 use App\Activity\Application\CommandHandler\RecordPlayHandler;
+use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
+use App\Activity\Domain\Repository\WatchedMarkRepositoryInterface;
 use App\Activity\Infrastructure\Doctrine\MovieActivityWrite;
 use App\Activity\Infrastructure\Doctrine\Repository\MediaActivityRepository;
+use App\Catalog\Application\Port\SongLookupInterface;
+use App\Catalog\Application\Port\WatchableTitlePortInterface;
+use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\MatchApplyRace;
+use App\Tests\Unit\Party\Application\PartySettings;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The production play recorder over a disposable schema, shared by the tests that race a play and
@@ -40,6 +49,32 @@ final class PlayRace
         $activities = new MediaActivityRepository($manager);
 
         return new RecordPlayHandler($activities, $activities, new MovieActivityWrite($manager, $transaction), $transaction);
+    }
+
+    /**
+     * The handler that records a finished party item, for members who count party playback in their
+     * history and see every song. It dispatches each play on the bus.
+     *
+     * @param \Closure(class-string): object $stub creates a stub of an interface
+     */
+    public static function partyHandler(EntityManager $manager, MessageBusInterface $bus, \Closure $stub): RecordPartyHistoryHandler
+    {
+        $scopes = $stub(LibraryReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn(LibraryReadScope::unrestricted());
+        $songs = $stub(SongLookupInterface::class);
+        $songs->method('visibleSongIds')->willReturnArgument(0);
+
+        return new RecordPartyHistoryHandler(
+            new PartySettings()->userSettings(),
+            $stub(WatchableTitlePortInterface::class),
+            $stub(WatchedMarkRepositoryInterface::class),
+            $stub(ResumePositionRepositoryInterface::class),
+            new MediaActivityRepository($manager),
+            $scopes,
+            $songs,
+            $bus,
+            MatchApplyRace::services($manager, null)['transaction'],
+        );
     }
 
     /**

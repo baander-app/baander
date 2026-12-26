@@ -33,13 +33,16 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface,
     /**
      * SQL, because DQL has no INSERT. Under READ COMMITTED an insert that meets another session's
      * uncommitted row of the user and song waits for that session and stores nothing if it commits.
+     *
+     * The album is locked before the row exists. Its foreign key would take the same lock, but
+     * possibly after the song's, and an album merge holds the album when it comes to lock the song.
      */
     private const string INSERT_UNLESS_STORED = <<<'SQL'
         INSERT INTO media_activities (id, public_id, user_id, activity_type, song_id, album_id, artist_id, movie_id,
             play_count, last_played_at, last_platform, last_player, created_at, updated_at)
         VALUES (:id, :publicId, :user, :type, :song,
             CASE WHEN CAST(:album AS uuid) IS NOT NULL THEN COALESCE(
-                (SELECT album.id FROM albums album WHERE album.id = :album),
+                (SELECT album.id FROM albums album WHERE album.id = :album FOR KEY SHARE),
                 (SELECT song.album_id FROM songs song WHERE song.id = :song)
             ) END,
             (SELECT artist.id FROM artists artist WHERE artist.id = :artist),

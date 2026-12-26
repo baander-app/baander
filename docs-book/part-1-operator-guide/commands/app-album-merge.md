@@ -63,7 +63,7 @@ A source song whose file hash is set and held by a target song is a duplicate of
 - A user's plays of both songs become one play of the kept song: the play counts add up, the later last-played time stays with its platform and player, and the song is loved when either was.
 - A user's favorite of the duplicate becomes a favorite of the kept song, and a user who favorited both keeps one.
 
-The duplicate's own fields, credits and genres are deleted with it. Recommendations, listening-session queues and cached renditions that name it are not moved to the kept song. A playlist entry, lyrics, or a user's first play that names no album, stored for a duplicate while the merge runs, goes with the duplicate. The duplicate's audio file stays on disk with its file index entry, and a later scan creates no song for it, because the kept song holds its content.
+The duplicate's own fields, credits and genres are deleted with it. Recommendations, listening-session queues and cached renditions that name it are not moved to the kept song. While the merge removes a duplicate, a play, a playlist entry or lyrics stored for it wait for the merge and are then refused. An entry that another playlist stored just before that goes with the duplicate. The duplicate's audio file stays on disk with its file index entry, and a later scan creates no song for it, because the kept song holds its content.
 
 ## Exit codes
 

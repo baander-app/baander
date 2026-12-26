@@ -109,9 +109,6 @@ final readonly class AlbumActivityMerge implements AlbumActivityMergePortInterfa
         if ($plays === []) {
             return;
         }
-        // Per user, the row that stays is the kept song's, else the duplicate's, and it takes the sum
-        // of the counts, the latest last play with its platform and player and the latest change; the
-        // other row goes. The created time stays the row's own.
         $connection->executeStatement(
             <<<'SQL'
                 WITH plays AS (

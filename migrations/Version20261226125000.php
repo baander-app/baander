@@ -16,9 +16,9 @@ final class Version20261226125000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        // A play recorded between the two statements below could store a second row again.
-        $this->addSql('LOCK TABLE media_activities IN SHARE ROW EXCLUSIVE MODE');
-        // The member's oldest row of the song stays, with the counts added up and the latest play.
+        // No play is stored between the statements below, and DROP INDEX, which needs this mode,
+        // upgrades no weaker lock.
+        $this->addSql('LOCK TABLE media_activities IN ACCESS EXCLUSIVE MODE');
         $this->addSql(<<<'SQL'
             WITH plays AS (
                 SELECT id, user_id, song_id, play_count, last_played_at, last_platform, last_player, updated_at,

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Activity\Application\Command\RecordPartyHistoryCommand;
+use App\Activity\Application\Command\RecordPlayCommand;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Activity\PlayRace;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
@@ -15,6 +17,8 @@ use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * An album merge runs in one transaction. It locks both album rows in ID order, the source FOR
@@ -433,6 +437,32 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /**
+     * An app names the copy's album with the play. The merge holds that album and waits for a
+     * playlist, before it locks the copy for its removal, when the play is stored. The play waits
+     * for the album and holds nothing the merge needs. The table's foreign key to the song is the
+     * older one here, so PostgreSQL checks it before the one to the album.
+     */
+    public function testAFirstPlayOfACopyThatNamesItsAlbumWaitsForTheMergeWithoutHoldingTheCopy(): void
+    {
+        $this->observer->executeStatement('ALTER TABLE media_activities ADD CONSTRAINT fk_media_activities_album_id FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE SET NULL');
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        $playlist = AlbumMergeRace::playlist($this->observer, (new Uuid())->toString(), [$seed['duplicate'] => 0]);
+        $this->writer->beginTransaction();
+        $this->writer->executeQuery('SELECT id FROM playlists WHERE id = ? FOR UPDATE', [$playlist])->free();
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        $mergePid = BlockedLockWait::await($this->observer, $merge, $this->writerPid())['pid'];
+
+        $play = $this->startPlay($member, $seed['duplicate'], $seed['source']);
+        BlockedLockWait::await($this->observer, $play, $mergePid);
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame(['notFound' => true], $this->finish($play));
+        self::assertSame([], $this->playsOf($member));
+    }
+
+    /**
      * A party records the source's copy for two followers in one transaction: it has locked and
      * raised the row of the one who played the copy before when the merge comes to lock the plays,
      * and then stores the first play of the other. The merge holds the song in a mode that insert
@@ -455,6 +485,47 @@ final class AlbumMergeRaceTest extends TestCase
         self::assertSame(['merged' => $seed['target']], $this->finish($merge));
         self::assertSame([[$seed['kept'], 4]], $this->playsOf($listener));
         self::assertSame([[$seed['kept'], 1]], $this->playsOf($newcomer));
+    }
+
+    /**
+     * A party records the source's copy for two followers who both have a row of it, the one with
+     * the higher row ID first, and the merge starts after that first play. The party has locked
+     * both rows by then, so the merge waits with none of them held. Locked one play at a time, the
+     * second row would be the merge's while the merge waits for the first.
+     */
+    public function testAPartyThatReachesItsFollowersRowsAgainstTheMergesOrderCompletesAndSoDoesTheMerge(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $rows = [];
+        foreach ([AlbumMergeRace::member($this->observer), AlbumMergeRace::member($this->observer)] as $member) {
+            $rows[AlbumMergeRace::play($this->observer, $member, $seed['duplicate'], $seed['source'], count: 3)] = $member;
+        }
+        krsort($rows);
+        $manager = ArtistImportIdentityRace::entityManager($this->writer);
+        $merge = null;
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (RecordPlayCommand $play) use ($manager, $seed, &$merge): Envelope {
+            PlayRace::handler($manager)($play);
+            if ($merge === null) {
+                $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+                BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+            }
+
+            return new Envelope($play);
+        });
+
+        PlayRace::partyHandler($manager, $bus, $this->createStub(...))(new RecordPartyHistoryCommand(
+            array_map(Uuid::fromString(...), array_values($rows)),
+            null,
+            Uuid::fromString($seed['duplicate']),
+            new \DateTimeImmutable(),
+        ));
+
+        self::assertNotNull($merge);
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        foreach ($rows as $member) {
+            self::assertSame([[$seed['kept'], 4]], $this->playsOf($member));
+        }
     }
 
     /**
@@ -738,9 +809,9 @@ final class AlbumMergeRaceTest extends TestCase
     }
 
     /** @return array{process: resource, output: resource, application: string} */
-    private function startPlay(string $member, string $song): array
+    private function startPlay(string $member, string $song, ?string $album = null): array
     {
-        $child = PlayRace::start($this->schema, ['member' => $member, 'song' => $song]);
+        $child = PlayRace::start($this->schema, array_filter(['member' => $member, 'song' => $song, 'album' => $album]));
         $this->children[] = $child;
 
         return $child;
