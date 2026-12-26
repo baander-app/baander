@@ -703,11 +703,16 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Workers, logs and runtime
 
-- **Queries that hang.** A Swoole worker's PostgreSQL I/O does not yield, so a web
-  worker waits as long as its query does. The pooler ends the queries of a PostgreSQL
-  that answers no connection, but no general bound covers a query that waits on a lock
-  or a stalled disk while PostgreSQL still accepts connections; only some callers set a
-  `lock_timeout` or `statement_timeout`.
+- **Queries on a disk that stops answering.** The web server's queries end after 5
+  seconds of waiting for a lock and 20 seconds of running, but a PostgreSQL process in an
+  uninterruptible wait for its disk does not act on its own limits, and the web worker
+  that asked waits with it. PgBouncer's `query_timeout` releases the client without the
+  server's help. It is set per user, so the web server would need a role and a pool of its
+  own, and PostgreSQL more connections.
+- **Deleting a large library in the background.** The request that deletes a library runs
+  every foreign key's deletion in one statement and holds its web worker for that long: 16
+  seconds for 100,000 songs in a disposable database (2026-12-26). A background job that
+  keeps the library hidden meanwhile would free the worker.
 - **Log agent behind a backlog.** Whatever log files a boot leaves are indexed from the
   oldest on, also when the store cannot hold them and drops each record again. On a
   preview with 3.2 GB of debug logs and a full 1 GB store, the agent took half a core,

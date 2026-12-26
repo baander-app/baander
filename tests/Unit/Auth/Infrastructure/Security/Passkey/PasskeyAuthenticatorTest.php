@@ -21,10 +21,12 @@ use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\Platform\LockWaitExceeded;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Tests\Fixtures\Auth\AuthenticationFailureMessages;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use PHPUnit\Framework\TestCase;
+use Doctrine\DBAL\Driver\AbstractException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -119,6 +121,24 @@ final class PasskeyAuthenticatorTest extends TestCase
             self::assertEqualsCanonicalizing(['retry-after' => '1', 'cache-control' => 'no-store'], array_change_key_case($headers, CASE_LOWER));
             self::assertSame($outage, $exception->getPrevious());
         }
+    }
+
+    /** Neither is a lock that the sign-in waited for in vain: it says nothing about the passkey. */
+    public function testADatabaseLimitIsPassedOnInsteadOfRefusingTheCredential(): void
+    {
+        $redis = $this->createStub(RedisClientFactory::class);
+        $redis->method('borrow')->willReturn(true);
+        $fault = new LockWaitExceeded(new class ('SQLSTATE[55P03]: Lock not available', '55P03') extends AbstractException {}, null);
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static fn (object $command): never => throw new HandlerFailedException(new Envelope($command), [$fault]));
+        $verifier = new DpopTokenRequestVerifier(new DpopProofValidator($this->createStub(DpopJtiCacheInterface::class), new PublicOrigins('https://baander.app')), new DpopNonceManager($redis));
+        $authenticator = new PasskeyAuthenticator($bus, $this->createStub(UserRepositoryInterface::class), $this->createStub(LoggerInterface::class), new JsonEncoder(), $verifier, AuthenticationFailureMessages::create());
+        $request = Request::create('https://baander.app/api/auth/login/passkey', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{"challengeKey":"key","response":{}}');
+        $request->headers->set('DPoP', (new SignedDpopProof())->createWithNonce('POST', 'https://baander.app/api/auth/login/passkey', 'issued-nonce'));
+
+        $this->expectExceptionObject($fault);
+
+        $authenticator->authenticate($request);
     }
 
     public function testOnAuthenticationSuccessReturnsNull(): void

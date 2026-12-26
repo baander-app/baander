@@ -275,6 +275,28 @@ authentication, database-name and schema errors occur later and need their own f
    connection does not establish that the schema is compatible with the running
    code; check [Upgrading](../maintenance/upgrading.md) if failures began after a release change.
 
+### Database queries that reach a time limit
+
+The web server gives each of its database queries 5 seconds to wait for a lock and
+20 seconds to run. Past either limit, PostgreSQL cancels the query and rolls its
+transaction back, so nothing is half written. Background workers, console commands
+and migrations have no such general limit.
+
+| The web log names | What happened | What the client gets |
+|---|---|---|
+| `LockWaitExceeded` | Another transaction held a row or a claim for longer than 5 seconds. | `503` with `Retry-After`; the same request can succeed a moment later. |
+| `QueryTimeExceeded` | The query itself ran longer than 20 seconds. | `503` with the reason `query_time_limit`; the apps do not repeat it by themselves. |
+
+1. For a lock, find who holds it while it lasts:
+   `dc exec -T postgres psql -U postgres -d <DB_DATABASE> -c "SELECT pid, pg_blocking_pids(pid), state, left(query, 80) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0"`.
+   A long import or a console command is the usual holder; let it finish.
+2. For a slow query, note the request and the time from the log line and report both.
+   Repeating the request loads the database again for as long.
+3. `unsupported startup parameter in options: statement_timeout` in the web log means
+   that the web server is newer than the connection pooler. Every connection fails
+   until both run the same release: finish the update, or start the deployment again
+   with the images of one release.
+
 ### OAuth token issues
 
 First distinguish a login rejection, an expired token, a DPoP proof rejection and

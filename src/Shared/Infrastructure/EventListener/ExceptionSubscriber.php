@@ -12,9 +12,9 @@ use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
 use App\Shared\Application\Exception\RetryableFault;
 use App\Shared\Application\Exception\ServiceUnavailableException;
 use App\Shared\Application\Http\RequestLocale;
+use App\Shared\Infrastructure\Doctrine\Platform\QueryTimeExceeded;
 use App\Shared\Infrastructure\Http\ApiRequestPath;
 use App\Shared\Interface\DTO\ApiError;
-use Doctrine\DBAL\Exception\DriverException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,9 +29,6 @@ use Throwable;
 #[AsEventListener(event: KernelEvents::EXCEPTION, priority: 0)]
 final class ExceptionSubscriber
 {
-    /** PostgreSQL's lock_not_available: a lock wait passed the transaction's lock_timeout. */
-    private const string LOCK_NOT_AVAILABLE = '55P03';
-
     /** The message of each client error status with wording of its own, in the `messages` catalog. */
     private const array CLIENT_ERROR_MESSAGES = [
         Response::HTTP_BAD_REQUEST => 'errors.bad_request.default',
@@ -59,7 +56,7 @@ final class ExceptionSubscriber
             $event->setThrowable($exception);
         }
 
-        if ($this->respondWithOutcome($event, $exception) || $this->respondWithRetryAfter($event, $exception) || $this->respondToClientError($event, $exception)) {
+        if ($this->respondWithOutcome($event, $exception) || $this->respondToServerFault($event, $exception) || $this->respondToClientError($event, $exception)) {
             return;
         }
 
@@ -133,13 +130,13 @@ final class ExceptionSubscriber
 
     /**
      * 503 with Retry-After for a fault that decided nothing about the request, so the client
-     * retries it with the same credentials: a RetryableFault, or a lock wait that passed the
-     * transaction's lock timeout and rolled the transaction back. The fault is logged; its
-     * message is not shown.
+     * retries it with the same credentials: a RetryableFault, a lock wait past its limit
+     * included. A QueryTimeExceeded is a 503 without Retry-After that names its reason. The
+     * fault is logged; its message is not shown.
      */
-    private function respondWithRetryAfter(ExceptionEvent $event, Throwable $exception): bool
+    private function respondToServerFault(ExceptionEvent $event, Throwable $exception): bool
     {
-        if (!$exception instanceof RetryableFault && !self::isLockTimeout($exception)) {
+        if (!$exception instanceof RetryableFault && !$exception instanceof QueryTimeExceeded) {
             return false;
         }
 
@@ -148,18 +145,18 @@ final class ExceptionSubscriber
             'message'         => $exception->getMessage(),
             'exception'       => $exception,
         ]);
-        $error = new ApiError('The server is temporarily unavailable; retry after the Retry-After delay.', Response::HTTP_SERVICE_UNAVAILABLE);
-        $event->setResponse(new JsonResponse($error->toArray(), Response::HTTP_SERVICE_UNAVAILABLE, [
-            'Retry-After' => (string) ($exception instanceof RetryableFault ? $exception::RETRY_AFTER_SECONDS : RetryableFault::RETRY_AFTER_SECONDS),
-            'Cache-Control' => 'no-store',
-        ]));
+        [$error, $headers] = $exception instanceof RetryableFault
+            ? [
+                new ApiError('The server is temporarily unavailable; retry after the Retry-After delay.', Response::HTTP_SERVICE_UNAVAILABLE),
+                ['Retry-After' => (string) $exception::RETRY_AFTER_SECONDS],
+            ]
+            : [
+                new ApiError('The database took too long to answer.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => QueryTimeExceeded::REASON]),
+                [],
+            ];
+        $event->setResponse(new JsonResponse($error->toArray(), Response::HTTP_SERVICE_UNAVAILABLE, [...$headers, 'Cache-Control' => 'no-store']));
 
         return true;
-    }
-
-    private static function isLockTimeout(Throwable $exception): bool
-    {
-        return $exception instanceof DriverException && $exception->getSQLState() === self::LOCK_NOT_AVAILABLE;
     }
 
     /**

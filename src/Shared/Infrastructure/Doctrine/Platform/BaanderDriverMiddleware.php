@@ -23,6 +23,7 @@ use Doctrine\DBAL\ServerVersionProvider;
  * not depend on the server's or the client's default zone.
  *
  * Every pdo_pgsql connection carries libpq's tcp_user_timeout and TCP keepalive settings.
+ * Those of the web server carry its limits on queries as well.
  * DoctrineBundle's connection and DedicatedConnectionFactory's both pass through this middleware.
  */
 #[AsMiddleware(priority: 1)]
@@ -83,7 +84,7 @@ class BaanderDriverMiddleware implements MiddlewareInterface
 
             public function getExceptionConverter(): Driver\API\ExceptionConverter
             {
-                return $this->inner->getExceptionConverter();
+                return new BaanderExceptionConverter($this->inner->getExceptionConverter());
             }
 
             /**
@@ -103,7 +104,8 @@ class BaanderDriverMiddleware implements MiddlewareInterface
                 $params['host'] = $host
                     . ';tcp_user_timeout=' . BaanderDriverMiddleware::TCP_USER_TIMEOUT_MILLISECONDS
                     . ';keepalives_idle=' . BaanderDriverMiddleware::KEEPALIVE_IDLE_SECONDS
-                    . ';keepalives_interval=' . BaanderDriverMiddleware::KEEPALIVE_INTERVAL_SECONDS;
+                    . ';keepalives_interval=' . BaanderDriverMiddleware::KEEPALIVE_INTERVAL_SECONDS
+                    . QueryLimits::dsnParameter();
 
                 return $params;
             }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Infrastructure\Security;
 
+use App\Auth\Application\Exception\PasskeyChallengeUnavailableException;
 use App\Auth\Infrastructure\Security\ApiRateLimitListener;
 use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
 use App\Shared\Infrastructure\EventListener\ExceptionSubscriber;
@@ -29,19 +30,20 @@ use Symfony\Component\Translation\Translator;
 
 final class ApiRateLimitAvailabilityTest extends TestCase
 {
-    /** @return iterable<string, array{string, bool, bool}> */
+    /** @return iterable<string, array{string, bool, \Throwable|null}> the route, whether signed in, and what ended the request in the firewall */
     public static function deniedRequests(): iterable
     {
-        yield 'anonymous' => ['api_example', false, false];
-        yield 'authenticated' => ['api_example', true, false];
-        yield 'firewall denial' => ['api_example', false, true];
-        yield 'similarly named route' => ['auth_logout_other', true, false];
+        yield 'anonymous' => ['api_example', false, null];
+        yield 'authenticated' => ['api_example', true, null];
+        yield 'firewall denial' => ['api_example', false, new AccessDeniedException()];
+        yield 'server fault during a sign-in' => ['api_example', false, new PasskeyChallengeUnavailableException('Passkey challenge storage is unavailable.')];
+        yield 'similarly named route' => ['auth_logout_other', true, null];
     }
 
     #[DataProvider('deniedRequests')]
-    public function testUnavailableBudgetStopsTheController(string $route, bool $authenticated, bool $accessDenied): void
+    public function testUnavailableBudgetStopsTheController(string $route, bool $authenticated, ?\Throwable $firewallFailure): void
     {
-        [$response, $calls] = $this->request($route, $authenticated, $accessDenied);
+        [$response, $calls] = $this->request($route, $authenticated, $firewallFailure);
 
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('1', $response->headers->get('Retry-After'));
@@ -61,7 +63,7 @@ final class ApiRateLimitAvailabilityTest extends TestCase
     #[DataProvider('revocationRoutes')]
     public function testUnavailableGenericBudgetAllowsRevocation(string $route, bool $authenticated): void
     {
-        [$response, $calls] = $this->request($route, $authenticated, false);
+        [$response, $calls] = $this->request($route, $authenticated, null);
 
         self::assertSame(204, $response->getStatusCode());
         self::assertSame(1, $calls);
@@ -70,7 +72,7 @@ final class ApiRateLimitAvailabilityTest extends TestCase
     #[DataProvider('revocationRoutes')]
     public function testExhaustedGenericBudgetStillRejectsRevocation(string $route, bool $authenticated): void
     {
-        [$response, $calls] = $this->request($route, $authenticated, false, true);
+        [$response, $calls] = $this->request($route, $authenticated, null, true);
 
         self::assertSame(429, $response->getStatusCode());
         self::assertMatchesRegularExpression('/^[1-9]\d*$/', (string) $response->headers->get('Retry-After'));
@@ -78,7 +80,7 @@ final class ApiRateLimitAvailabilityTest extends TestCase
     }
 
     /** @return array{Response, int} */
-    private function request(string $route, bool $authenticated, bool $accessDenied, bool $exhausted = false): array
+    private function request(string $route, bool $authenticated, ?\Throwable $firewallFailure, bool $exhausted = false): array
     {
         $factory = $this->createMock(RateLimiterFactoryInterface::class);
         if ($exhausted) {
@@ -95,13 +97,11 @@ final class ApiRateLimitAvailabilityTest extends TestCase
         }
         $listener = new ApiRateLimitListener($factory, $factory, $storage, new NullLogger(), 'test');
         $events = new EventDispatcher();
-        if ($accessDenied) {
-            $events->addListener(KernelEvents::REQUEST, static function (): never {
-                throw new AccessDeniedException();
-            }, 8);
+        if ($firewallFailure !== null) {
+            $events->addListener(KernelEvents::REQUEST, static fn (): never => throw $firewallFailure, 8);
         }
         $events->addListener(KernelEvents::REQUEST, $listener->onKernelRequest(...), 7);
-        $events->addListener(KernelEvents::EXCEPTION, $listener->onAccessDenied(...), 2);
+        $events->addListener(KernelEvents::EXCEPTION, $listener->onException(...), 2);
         $events->addListener(KernelEvents::EXCEPTION, new ExceptionSubscriber(new NullLogger(), new Translator('en')));
         $calls = 0;
         $request = Request::create('/api/example', 'POST', server: ['REMOTE_ADDR' => '127.0.0.1']);

@@ -9,6 +9,7 @@ use App\Media\Interface\Resource\ReceiverGrantResource;
 use App\Session\Application\Port\CompanionAssociationInterface;
 use App\Session\Application\Port\ReceiverPlaybackGrantInterface;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
@@ -117,7 +118,7 @@ final readonly class CompanionReceiverGrantController
                 $companionId,
                 $request->headers->get('X-Baander-Companion-Credential', ''),
             )['ownerId']);
-        } catch (\Throwable) {
+        } catch (ConflictException) {
             return null;
         }
     }

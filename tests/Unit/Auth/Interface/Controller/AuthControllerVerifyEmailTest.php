@@ -20,8 +20,10 @@ use App\Auth\Interface\Request\User\VerifyEmailRequest;
 use App\Shared\Application\Http\AcceptLanguageMatcher;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Email;
+use App\Shared\Infrastructure\Doctrine\Platform\LockWaitExceeded;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Tests\Fixtures\Auth\InMemoryPasskeyChallengeStore;
+use Doctrine\DBAL\Driver\AbstractException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -150,6 +152,18 @@ final class AuthControllerVerifyEmailTest extends TestCase
         self::assertSame('valid-verification-token', $dispatched->token);
         self::assertSame($this->user->getId()->toString(), $dispatched->userId);
         self::assertSame('alice-session-token', $dispatched->currentAccessTokenId);
+    }
+
+    /** The database's limits say nothing about the link, so ExceptionSubscriber answers them. */
+    public function testVerifyEmailPassesADatabaseLimitOn(): void
+    {
+        $request = $this->signIn();
+        $fault = new LockWaitExceeded(new class ('SQLSTATE[55P03]: Lock not available', '55P03') extends AbstractException {}, null);
+        $this->commandBus->expects($this->once())->method('dispatch')->willReturnCallback(static fn (object $command): never => throw new HandlerFailedException(new Envelope($command), [$fault]));
+
+        $this->expectExceptionObject($fault);
+
+        $this->controller->verifyEmail(new VerifyEmailRequest(token: 'valid-verification-token'), $request);
     }
 
     /** @return iterable<string, array{bool}> */

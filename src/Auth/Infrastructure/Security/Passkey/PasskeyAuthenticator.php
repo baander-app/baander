@@ -22,6 +22,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use App\Shared\Application\Exception\HandlerFailure;
+use App\Shared\Application\Exception\ServerFault;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
@@ -119,6 +120,9 @@ final class PasskeyAuthenticator extends AbstractAuthenticator
                     $cause,
                     headers: ['Cache-Control' => 'no-store'],
                 );
+            }
+            if ($cause instanceof ServerFault) {
+                throw $cause;
             }
             $this->logger->debug('Passkey authentication failed.', ['exception' => $e]);
             throw new BadCredentialsException(AuthenticationFailureMessage::INVALID_CREDENTIALS, 0, $e);

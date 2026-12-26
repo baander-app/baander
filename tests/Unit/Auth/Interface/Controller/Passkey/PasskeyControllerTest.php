@@ -25,9 +25,11 @@ use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\Platform\LockWaitExceeded;
 use App\Tests\Fixtures\Auth\InMemoryPasskeyChallengeStore;
 use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
 use DateTimeImmutable;
+use Doctrine\DBAL\Driver\AbstractException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -36,6 +38,7 @@ use Psr\Log\NullLogger;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Translation\Translator;
@@ -207,6 +210,31 @@ final class PasskeyControllerTest extends TestCase
         $data = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame($owner->getPublicId()->toString(), base64_decode(strtr($data['data']['options']['user']['id'], '-_', '+/'), true));
         self::assertStringNotContainsString($owner->getId()->toString(), $response->getContent());
+    }
+
+    /** The database's limits refuse nobody's passkey, so ExceptionSubscriber answers them. */
+    public function testRegistrationPassesADatabaseLimitOn(): void
+    {
+        $owner = User::register(new Email('passkey@baander.app'), 'hash', 'Owner');
+        $owner->verifyEmail();
+        $this->security->method('getUser')->willReturn(new SecurityUser(id: $owner->getId()->toString(), email: $owner->getEmail(), password: 'hash'));
+        $users = $this->createStub(UserPortInterface::class);
+        $users->method('findByUuid')->willReturn($owner);
+        $this->passkeyRepository->method('forUser')->willReturn([]);
+        $fault = new LockWaitExceeded(new class ('SQLSTATE[55P03]: Lock not available', '55P03') extends AbstractException {}, null);
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static fn (object $command): never => throw new HandlerFailedException(new Envelope($command), [$fault]));
+        $this->setPrivate($this->controller, 'users', $users);
+        $this->setPrivate($this->controller, 'passkeyService', $this->passkeyService());
+        $this->setPrivate($this->controller, 'stepUp', $this->stepUp());
+        $this->setPrivate($this->controller, 'commandBus', $bus);
+        $credential = new WebAuthnTestCredential($owner->getPublicId()->toString(), 'baander.app');
+        $options = json_decode($this->controller->registrationOptions(new PasskeyRegistrationOptionsRequest('current-password'))->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
+        $attestation = self::asTheWebClientSendsIt($credential->attest($options['options']['challenge'], 'https://baander.app'));
+
+        $this->expectExceptionObject($fault);
+
+        $this->controller->register(new RegisterPasskeyRequest($options['challengeKey'], $attestation, 'Laptop'), new Request());
     }
 
     public function testARegistrationCeremonyCompletesForTheUserTheChallengeWasIssuedTo(): void

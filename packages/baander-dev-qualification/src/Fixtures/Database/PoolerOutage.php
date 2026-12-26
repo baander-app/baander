@@ -15,7 +15,7 @@ use Baander\Process\Execution\RunningProcess;
 /**
  * Baander's pooler in front of a PostgreSQL that is restarted, frozen and taken off the network,
  * as a client of either alias sees it. Every bound is the documented one plus the time a client
- * container takes to run psql.
+ * container takes to run psql. The limits one client asks for stay with that client.
  */
 final class PoolerOutage
 {
@@ -61,6 +61,7 @@ final class PoolerOutage
         try {
             $this->provision();
             $this->signIn();
+            $this->limits();
             $this->restart();
             $this->shortFreeze();
             $this->longFreeze();
@@ -90,6 +91,25 @@ final class PoolerOutage
         $this->awaitPostgres();
 
         $this->expectAnswer('a query after a restart of PostgreSQL', $this->query(self::USER, 'SELECT 1'), 3);
+    }
+
+    /** The same server connection serves a client with limits and one without. */
+    private function limits(): void
+    {
+        $limits = '-c statement_timeout=1000 -c lock_timeout=500';
+        $this->expectFailure('a query longer than its client\'s limit', $this->query(self::USER, 'SELECT 1 FROM pg_sleep(3)', options: $limits), 1, 'statement timeout');
+        $backend = trim($this->query(self::USER, 'SELECT pg_backend_pid()', options: $limits)->stdout);
+        $this->expectAnswer(
+            'the same query of a client without limits on that connection',
+            $this->query(self::USER, "SELECT 1 FROM pg_sleep(3) WHERE pg_backend_pid() = {$backend} AND current_setting('lock_timeout') = '0'"),
+            3,
+        );
+        $this->expectAnswer(
+            'a query within the longer limit of its own transaction',
+            $this->query(self::USER, "BEGIN; SET LOCAL statement_timeout = '5s'; SELECT 1 FROM pg_sleep(3); COMMIT", options: $limits),
+            3,
+        );
+        $this->expectFailure('the next query of such a client', $this->query(self::USER, 'SELECT 1 FROM pg_sleep(3)', options: $limits), 1, 'statement timeout');
     }
 
     /** A freeze shorter than the pooler's patience ends nothing. */
@@ -153,18 +173,19 @@ final class PoolerOutage
         }
     }
 
-    private function query(string $user, string $sql, string $password = self::PASSWORD): ProcessResult
+    private function query(string $user, string $sql, string $password = self::PASSWORD, string $options = ''): ProcessResult
     {
-        return $this->finish($this->start($user, $sql, $password));
+        return $this->finish($this->start($user, $sql, $password, $options));
     }
 
-    private function start(string $user, string $sql, string $password = self::PASSWORD): RunningProcess
+    /** @param string $options libpq's start-up options, as the web server's connections carry them */
+    private function start(string $user, string $sql, string $password = self::PASSWORD, string $options = ''): RunningProcess
     {
         $alias = $user === self::USER ? self::DATABASE : self::DATABASE . Pooler::CONTROL_SUFFIX;
 
         return $this->runtime->executor->start($this->docker->command([
-            'exec', '-e', 'PGPASSWORD=' . $password, $this->id . '-client',
-            'psql', '-X', '-At', '-h', Pooler::SERVICE, '-p', (string) Pooler::PORT, '-U', $user, '-d', $alias, '-c', $sql,
+            'exec', '-e', 'PGPASSWORD=' . $password, '-e', 'PGOPTIONS=' . $options, $this->id . '-client',
+            'psql', '-X', '-qAt', '-h', Pooler::SERVICE, '-p', (string) Pooler::PORT, '-U', $user, '-d', $alias, '-c', $sql,
         ], timeout: 60));
     }
 

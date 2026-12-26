@@ -18,6 +18,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Infrastructure\Doctrine\Platform\QueryLimits;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -32,6 +33,9 @@ final class LibraryRepository implements LibraryRepositoryInterface
      * locks of the application; a hash collision only makes two libraries wait for each other.
      */
     private const int IMPORT_LOCK_SEED = 20261010120000;
+
+    /** The foreign keys delete everything the library holds: about 20 seconds for 100,000 songs. */
+    private const int DELETE_SECONDS = 900;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -178,10 +182,14 @@ final class LibraryRepository implements LibraryRepositoryInterface
             ->getRepository(LibraryEntity::class)
             ->find($library->getId());
 
-        if ($entity !== null) {
-            $this->entityManager->remove($entity);
-            $this->entityManager->flush();
+        if ($entity === null) {
+            return;
         }
+
+        $this->entityManager->wrapInTransaction(function (EntityManagerInterface $entityManager) use ($entity): void {
+            QueryLimits::extendStatements($entityManager->getConnection(), self::DELETE_SECONDS);
+            $entityManager->remove($entity);
+        });
     }
 
     public function claimScan(Uuid $libraryId, Uuid $claimId, int $leaseSeconds): LibraryClaimAttempt

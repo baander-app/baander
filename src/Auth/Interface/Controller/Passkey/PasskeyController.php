@@ -24,6 +24,7 @@ use App\Auth\Interface\Request\Passkey\RegisterPasskeyRequest;
 use App\Auth\Interface\Request\Passkey\StepUpPasskeyRequest;
 use App\Auth\Interface\Request\Passkey\VerifyPasskeyChallengeRequest;
 use App\Shared\Application\Exception\HandlerFailure;
+use App\Shared\Application\Exception\ServerFault;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -501,8 +502,12 @@ final class PasskeyController
                 response: $payload->response,
             ))->last(HandledStamp::class)?->getResult();
         } catch (\Throwable $exception) {
-            if (HandlerFailure::cause($exception) instanceof PasskeyChallengeUnavailableException) {
+            $cause = HandlerFailure::cause($exception);
+            if ($cause instanceof PasskeyChallengeUnavailableException) {
                 return $this->challengeStoreUnavailable();
+            }
+            if ($cause instanceof ServerFault) {
+                throw $cause;
             }
             $this->logger->debug('Passkey check refused.', ['exception' => $exception]);
 
@@ -760,6 +765,10 @@ final class PasskeyController
     /** Every refused registration gets one answer; why it was refused goes to the log only. */
     private function registrationRefused(\Throwable $reason): JsonResponse
     {
+        $cause = HandlerFailure::cause($reason);
+        if ($cause instanceof ServerFault) {
+            throw $cause;
+        }
         $this->logger->info('Passkey registration refused.', ['exception' => $reason]);
 
         return $this->errorResponse(

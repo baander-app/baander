@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Infrastructure\Security;
 
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
+use App\Shared\Application\Exception\ServerFault;
 use App\Shared\Infrastructure\Http\ApiRequestPath;
 use App\Shared\Infrastructure\Http\RateLimitSubject;
 use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
@@ -112,13 +113,15 @@ final class ApiRateLimitListener
     }
 
     /**
-     * Runs before the firewall's exception listener (priority 1) turns the denial
-     * into a 401 or 403, so an exhausted bucket answers 429 instead.
+     * Runs before the firewall's exception listener (priority 1) turns a denial
+     * into a 401 or 403, so an exhausted bucket answers 429 instead. A ServerFault
+     * that ended a sign-in reaches neither listener above.
      */
     #[AsEventListener(event: KernelEvents::EXCEPTION, priority: 2)]
-    public function onAccessDenied(ExceptionEvent $event): void
+    public function onException(ExceptionEvent $event): void
     {
-        if (!$event->isMainRequest() || !$event->getThrowable() instanceof AccessDeniedException) {
+        $exception = $event->getThrowable();
+        if (!$event->isMainRequest() || !($exception instanceof AccessDeniedException || $exception instanceof ServerFault)) {
             return;
         }
 

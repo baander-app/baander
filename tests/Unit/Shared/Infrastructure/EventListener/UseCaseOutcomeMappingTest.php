@@ -12,6 +12,8 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
 use App\Shared\Application\Exception\RetryableFault;
+use App\Shared\Infrastructure\Doctrine\Platform\LockWaitExceeded;
+use App\Shared\Infrastructure\Doctrine\Platform\QueryTimeExceeded;
 use App\Shared\Application\Exception\ServiceUnavailableException;
 use App\Shared\Application\Http\RequestLocale;
 use App\Shared\Infrastructure\EventListener\ExceptionSubscriber;
@@ -240,12 +242,12 @@ final class UseCaseOutcomeMappingTest extends TestCase
 
     /**
      * A transaction whose lock wait passed its lock timeout decided nothing, so its handler's
-     * failure is a 503 the client retries; PostgreSQL reports it only by SQLSTATE.
+     * failure is a 503 the client retries.
      */
     public function testALockTimeoutFromAHandlerIsA503WithRetryAfterAndNoStore(): void
     {
         $response = $this->handle($this->dispatching($this->bus(static function (): never {
-            throw new DriverException(new class ('SQLSTATE[55P03]: Lock not available: canceling statement due to lock timeout', '55P03') extends AbstractException {}, null);
+            throw new LockWaitExceeded(new class ('SQLSTATE[55P03]: Lock not available: canceling statement due to lock timeout', '55P03') extends AbstractException {}, null);
         })));
 
         $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
@@ -253,6 +255,22 @@ final class UseCaseOutcomeMappingTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertSame(
             ['error' => ['message' => 'The server is temporarily unavailable; retry after the Retry-After delay.', 'code' => 503]],
+            $this->body($response),
+        );
+    }
+
+    /** The same query would run as long again, so the answer asks for no retry and says why. */
+    public function testAQueryPastItsTimeLimitIsA503WithItsReasonAndNoRetryAfter(): void
+    {
+        $response = $this->handle($this->dispatching($this->bus(static function (): never {
+            throw new QueryTimeExceeded(new class ('SQLSTATE[57014]: Query canceled: canceling statement due to statement timeout', '57014') extends AbstractException {}, null);
+        })));
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        $this->assertFalse($response->headers->has('Retry-After'));
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertSame(
+            ['error' => ['message' => 'The database took too long to answer.', 'code' => 503, 'details' => ['reason' => 'query_time_limit']]],
             $this->body($response),
         );
     }

@@ -817,6 +817,14 @@ final class PresetDeploymentTest extends TestCase
         self::assertGreaterThan($bounds['server_login_retry'], $bounds['query_wait_timeout'], 'A queued query must outlive the pause before the next login.');
     }
 
+    public function testThePoolerKeepsTheLimitsOfTheWebServersQueriesPerClient(): void
+    {
+        $settings = parse_ini_file(dirname(__DIR__, 3) . '/docker/postgres/pooler/pgbouncer.ini', true, INI_SCANNER_RAW);
+        self::assertIsArray($settings);
+
+        self::assertSame('statement_timeout, lock_timeout', $settings['pgbouncer']['track_extra_parameters']);
+    }
+
     public function testEachCapabilityRefusesTheOtherCapabilitysMediaSlots(): void
     {
         foreach ([

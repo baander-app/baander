@@ -32,6 +32,22 @@ pair, so restarting web ends its client connections while work in the pair
 continues. Replacing the pair is a separate retirement; see
 [Stop, replace or recover workers](../../part-1-operator-guide/workers/background-work.md#stop-replace-or-recover-workers).
 
+PostgreSQL I/O of a Swoole worker does not yield, so a query that waits holds every
+request and WebSocket of its worker.
+[QueryLimits](../../../src/Shared/Infrastructure/Doctrine/Platform/QueryLimits.php)
+therefore bounds the web server's queries: 5 seconds for each wait on a lock and 20
+seconds for a statement. The server master turns the limits on before it forks its
+workers, each connection asks for them in its start-up options, and PgBouncer keeps
+them per client, so a worker or a console command that gets the same server connection
+next has none. A request with a good reason to run longer calls
+`QueryLimits::extendStatements()` inside its transaction.
+
+A cancelled query reaches the application as `LockWaitExceeded` or
+`QueryTimeExceeded`. Both are a `ServerFault`, which
+[ExceptionSubscriber](../../../src/Shared/Infrastructure/EventListener/ExceptionSubscriber.php)
+answers with `503`. A `catch` that turns every failure into a refusal, as a sign-in
+does, has to let a `ServerFault` through.
+
 ### Worker units
 
 `bin/worker-supervisor.php` is PID 1 of each worker container;
