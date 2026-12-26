@@ -42,6 +42,9 @@ Nobody in the owner's household needs the app yet, and no Android user has asked
 ### Key Decisions
 
 - **A native Kotlin app on the client core.** The owner asked for modern Android techniques and for the client core if it can be used. It can: it compiles and links for Android without a change (Dependencies / Assumptions). Governs R1, R4.
+- **A film stands on its page.** (session-settled: user-directed — chosen over a player that always takes the whole screen and over one without buttons that is moved by touch: the owner tried all three in a prototype.) Governs R53, R54.
+- **The icon is the blue cassette on black.** (session-settled: user-directed — chosen over the white cassette on violet and on blue.) Governs R55.
+- **The TV, the first start, the settings, the messages and the controls look as in the second prototype.** (session-settled: user-approved — one proposal each, shown and approved on 2026-12-26.) Governs R5, R8, R10, R28, R48.
 - **The app is for the people who will install Bånder, so phone, tablet and TV all count.** (session-settled: user-directed — chosen over building for the owner's living-room TV first and over phones and tablets at home first: nobody at home needs it yet.) Governs R1, R7, R8.
 - **Bånder's design language, and no Material.** (session-settled: user-directed — chosen over Google's Material design: the owner's design language is more important.) Governs R5, R6.
 - **People get around by kind of media.** (session-settled: user-directed — chosen over keeping the whole player console at the bottom with the page title as the switch, and over one home page with a field for titles and places: the owner tried all three in a prototype and chose this one.) Governs R7, R37 to R41.
@@ -90,6 +93,7 @@ Nobody in the owner's household needs the app yet, and no Android user has asked
 - R38. A kind's sections, such as Albums and Artists, are tabs under its title on a phone, and a kind opens at the section last shown in it.
 - R39. While music or a station is loaded, a slim player strip lies above the bottom bar on every page of the phone, with the artwork, the title, play and next. A tap or an upward swipe opens the page of R21, and a downward swipe closes it.
 - R40. On a tablet a sidebar holds search, the kinds and the sections of the open one, a side panel shows the queue or the lyrics and can be closed, and the music console lies along the bottom. On an upright tablet the panel lies over the page and starts closed.
+- R55. The app's icon and its TV banner show the blue cassette of the logo on black.
 - R41. Pressing and holding a song, a cover or a poster opens its menu.
 
 **Connecting and signing in**
@@ -123,6 +127,8 @@ Nobody in the owner's household needs the app yet, and no Android user has asked
 **Films and series**
 
 - R24. Films and episodes offer Resume and Start Over, Skip Intro, the person's setting to skip intros automatically, and the countdown to the next episode.
+- R53. On a phone held upright a film stands above its page, which has the controls, the sound and subtitles, the quality and the next episodes. Turned, it fills the screen, and a tap shows a title bar and one console.
+- R54. On a tablet the film stands beside a panel with its text and the next episodes, with the console below it. The player is dark in every look.
 - R25. The person can choose the sound, the subtitles and the quality, and a choice of sound or subtitles for a series holds for its next episodes.
 
 **Quality and network**
@@ -301,12 +307,11 @@ This plan covers the Android app, together with the changes to the client core a
 
 **Deferred to implementation**
 
-- What the video player looks like on a phone and a tablet. The prototype showed a placeholder, so U19 starts with a sketch in Bånder's design language for the owner to see.
-- Whether a disc backup's titles play without the menu through the C interface. U19 tries it. If they do not, the app leaves out the play button on such a title and says why.
+- Whether a disc backup's titles play without the menu through the C interface. U26 tries it. If they do not, the app leaves out the play button on such a title and says why.
 
 ### Sources / Research
 
-- `/home/martin/dev/baander/.context/compound-engineering/ce-prototype/2026-12-26-android-navigation`: the prototype behind R37 to R41, on the owner's machine only and kept as long as that folder is. `decisions.md` has the outcome, and version A in `01-getting-around/screens/001-getting-around.html` is the one that was chosen. Planning does not need it, and where the two differ, the requirements here hold.
+- `/home/martin/dev/baander/.context/compound-engineering/ce-prototype/2026-12-26-android-navigation`: the prototypes behind R37 to R41 and R53 to R55, on the owner's machine only and kept as long as that folder is. `decisions.md` has the outcome, version A in `01-getting-around/screens/001-getting-around.html` is the navigation that was chosen, and `02-all-screens/screens/001-all-screens.html` has the player, the icon, the TV and all other screens. Planning does not need it, and where the two differ, the requirements here hold.
 - `packages/baander-client-core/include/baander_client.h`: what an app supplies, the player and its optional abilities, and the clients for one person and for a household.
 - `packages/baander-client-core/README.md`: the names each client offers, and what the server refuses a shared device.
 - `packages/baander-client-core/swift`: the Swift layer over the same C interface, a model for the Kotlin one.
@@ -323,7 +328,7 @@ This plan covers the Android app, together with the changes to the client core a
 
 ## Planning Contract
 
-**Product Contract preservation:** changed, each change confirmed by the owner on 2026-12-26. New: R42 to R52 and AE11 to AE19. Sharpened: R10 (permission), R19 (phones and tablets), R23 (equalizer and normalization apply), R26 (starting values), R29 (start a title elsewhere), R33 (reports survive a restart), AE10.
+**Product Contract preservation:** changed, each change confirmed by the owner on 2026-12-26. New: R42 to R55 and AE11 to AE19. Sharpened: R10 (permission), R19 (phones and tablets), R23 (equalizer and normalization apply), R26 (starting values), R29 (start a title elsewhere), R33 (reports survive a restart), AE10.
 
 ### Key Technical Decisions
 
@@ -555,7 +560,7 @@ Five phases, each ending in a state that `master` can carry:
 ### U1. Project, build and CI
 
 - **Goal:** An empty app builds for all processors, installs on a phone and a TV emulator, and is checked in CI.
-- **Requirements:** R1, R2, R5
+- **Requirements:** R1, R2, R5, R55
 - **Dependencies:** none
 - **Files:** `ui/android/settings.gradle.kts`, `ui/android/gradle/libs.versions.toml`, `ui/android/app/`, `ui/android/.gitignore`, `ui/android/README.md`, `.dockerignore`, `.github/workflows/ci.yaml`, `.github/workflows/android-emulator.yml`, `packages/baander-configuration/resources/test-suites.json`, `packages/baander-dev-ci/tests/Suites/SelectionTest.php`, `packages/baander-dev-ci/tests/Suites/SelectTest.php`, `tests/Unit/Shared/Infrastructure/Ci/PublicationWorkflowTest.php`, `ROADMAP.md`, `STRATEGY.md`, `PRODUCT.md`
 - **Approach:**
@@ -623,13 +628,13 @@ Five phases, each ending in a state that `master` can carry:
   1. Components: text by role, button, icon button, field, tabs, bottom words, row, card, shelf, grid, seek bar, the well, switch, menu, sheet, dialog, notice, loading and error states.
   2. One indication draws pressed, focused and selected from the tokens; there is no ripple.
   3. `ui/DESIGN.md` gets sections for phone, tablet and TV with the rules of R37 to R41, the minimum touch size of 48 dp, and the bottom words that wrap into two rows when they do not fit.
-- **Patterns to follow:** `ui/design-tokens/qml.mjs`, `ui/web/src/shared/theme/well.ts`, version A of the prototype
+- **Patterns to follow:** `ui/design-tokens/qml.mjs`, `ui/web/src/shared/theme/well.ts`, the controls of the second prototype
 - **Test scenarios:**
   - The generated theme has every mood and accent, and `--check` fails after a manual change.
   - Screenshots of each component in dark and light, at 100 and 200 percent text, focused and unfocused.
   - The seek bar moves by touch, by arrow keys and by a screen reader's actions.
   - Only one surface on a screen draws the well.
-- **Verification:** The screenshot tests pass in CI, and the owner has seen the component sheet.
+- **Verification:** The screenshot tests pass in CI, and the controls match the approved sheet of the second prototype.
 
 ### Phase 2: Server and core
 
@@ -826,6 +831,7 @@ Five phases, each ending in a state that `master` can carry:
 ### U15. First start, sign-in and settings
 
 - **Goal:** A person gets from the first start to their library, and understands it when something is in the way.
+- **Patterns to follow:** start, settings and messages of the second prototype
 - **Requirements:** R10, R11, R12, R14, R42; F1
 - **Dependencies:** U3, U4, U5, U7, U8, U9
 - **Files:** `ui/android/app/src/main/kotlin/app/baander/start/`, `ui/android/app/src/main/kotlin/app/baander/settings/`, `ui/android/app/src/test/`
@@ -886,7 +892,7 @@ Five phases, each ending in a state that `master` can carry:
   - An upright tablet starts with the side panel closed, and the panel lies over the page.
   - Turning the device during a song does not interrupt it.
   - A phone held sideways keeps the bottom words and the strip.
-- **Verification:** Screenshots of phone, foldable and tablet sizes in both directions, and the owner has seen them.
+- **Verification:** Screenshots of phone, foldable and tablet sizes in both directions match version A of the first prototype.
 
 ### U19. Video player
 
@@ -910,13 +916,14 @@ Five phases, each ending in a state that `master` can carry:
 ### U26. Film and series pages
 
 - **Goal:** A person finds, starts and controls films and episodes on a phone and a tablet.
-- **Requirements:** R24, R25, R47
+- **Requirements:** R24, R25, R47, R53, R54
 - **Dependencies:** U17, U19
 - **Files:** `ui/android/app/src/main/kotlin/app/baander/viewing/`, `ui/android/app/src/test/`
-- **Approach:** Start with a sketch of the player for phone and tablet and show it to the owner. A film pauses when its window is no longer visible.
+- **Approach:** The player follows version A of the second prototype. A film pauses when its window is no longer visible.
 - **Test scenarios:**
   - The countdown starts the next episode with the series' choice of sound and subtitles.
   - Covers AE16. A film that the server cannot make smaller asks before it uses the metered connection.
+  - Turning the phone fills the screen at the same position, and turning it back shows the page again.
   - Leaving the app pauses the film and reports the position.
   - A film that was open when Android ended the app returns to its page with Resume.
   - A disc backup's title plays, or its page says why not.
@@ -931,7 +938,7 @@ Five phases, each ending in a state that `master` can carry:
 - **Dependencies:** U15, U16
 - **Files:** `ui/android/app/src/main/kotlin/app/baander/tv/`, `ui/android/app/src/test/`, `ui/android/app/src/androidTest/`
 - **Approach:** The client is `baander_client_create_for_household`. A rail leads to Music, Movies, TV, Radio, Search, Now playing, Who's listening and Settings. The settings hold the member's PIN, signing a member out, the server's address and the sound settings without effect. Films are found with `movies.list` and `q`, because the server refuses a TV the film search. The look is the fixed TV look of the tokens. Radio has no model in the Qt client, so its pages follow the other TV grids.
-- **Patterns to follow:** `ui/qt/qml/screens`, `ui/qt/qml/components/Rail.qml`; `docs-book/part-2-developer-guide/development/client-core.md`, "The members of a shared device"
+- **Patterns to follow:** the TV of the second prototype; `ui/qt/qml/screens`, `ui/qt/qml/components/Rail.qml`; `docs-book/part-2-developer-guide/development/client-core.md`, "The members of a shared device"
 - **Test scenarios:**
   - Every page has exactly one focused element after opening, after Back and after a list changed.
   - Every action is reached with arrows, OK, Back and play/pause alone.
