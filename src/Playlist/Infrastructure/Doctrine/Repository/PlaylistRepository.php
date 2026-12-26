@@ -16,6 +16,7 @@ use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistCollaboratorEntity;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistEntity;
 use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistSongEntity;
+use App\Playlist\Infrastructure\Doctrine\Query\PlaylistCoversReadQuery;
 use App\Shared\Application\Exception\TransactionDeadlockException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -39,6 +40,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
         private readonly EntityManagerInterface $entityManager,
         private readonly SongLookupInterface $songs,
         private readonly TransactionPortInterface $transaction,
+        private readonly PlaylistCoversReadQuery $covers,
     ) {
     }
 
@@ -209,8 +211,8 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
     }
 
     /**
-     * Runs the projection and completes each row with its collaborators and
-     * the number of songs visible under the scope.
+     * Runs the projection and completes each row with its collaborators, and
+     * with the number and the covers of the songs visible under the scope.
      *
      * @return list<PlaylistReadView>
      */
@@ -238,6 +240,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
 
         $playlistIds = array_map(static fn (array $row): Uuid => $row['id'], $rows);
         $collaborators = $this->loadCollaboratorsByPlaylist($playlistIds);
+        $covers = $this->covers->of($playlistIds, $scope);
         if (!$scope->isUnrestricted()) {
             $visibleCounts = $this->countVisibleSongsByPlaylist($playlistIds, $scope);
             foreach ($rows as $index => $row) {
@@ -259,6 +262,7 @@ final class PlaylistRepository implements PlaylistRepositoryInterface
             createdAt: $row['createdAt'],
             updatedAt: $row['updatedAt'],
             songCount: (int) $row['songCount'],
+            covers: $covers[$row['id']->toString()] ?? [],
         ), $rows);
     }
 

@@ -23,6 +23,7 @@ use App\Playlist\Domain\Repository\PlaylistRepositoryInterface;
 use App\Playlist\Interface\Controller\PlaylistController;
 use App\Playlist\Interface\Request\AddSongRequest;
 use App\Playlist\Interface\Request\ReorderSongsRequest;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -30,6 +31,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
@@ -218,7 +220,7 @@ final class PlaylistSongIdentityTest extends TestCase
         $revision = $playlist->getRevision();
         $view = new PlaylistReadView(
             $playlist->getId(), $playlist->getPublicId(), new PublicId(), [], 'Later read', null,
-            false, false, false, [], $playlist->getCreatedAt(), $playlist->getUpdatedAt(), 99,
+            false, false, false, [], $playlist->getCreatedAt(), $playlist->getUpdatedAt(), 99, [],
         );
         $playlists = $this->createMock(PlaylistPortInterface::class);
         $playlists->expects(self::once())->method('findByPublicId')->willReturn($playlist);
@@ -231,9 +233,9 @@ final class PlaylistSongIdentityTest extends TestCase
         $songs->method('getVisibleAlbumTitlesAndLanguagesByIds')->willReturn([]);
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(LibraryReadScope::none());
-        $controller = new PlaylistController($security, $playlists, $songs, $this->createStub(MessageBusInterface::class), $scopes, $this->createStub(PlaylistCollaboratorResolverInterface::class), $this->createStub(PlaylistSongVisibilityInterface::class), $this->createStub(SongAvailabilityPortInterface::class));
+        $controller = new PlaylistController($security, $playlists, $songs, $this->createStub(MessageBusInterface::class), $scopes, $this->createStub(PlaylistCollaboratorResolverInterface::class), $this->createStub(PlaylistSongVisibilityInterface::class), $this->createStub(SongAvailabilityPortInterface::class), new PublicOrigins('https://baander.app'));
 
-        $response = $controller->show($playlist->getPublicId()->toString());
+        $response = $controller->show($playlist->getPublicId()->toString(), new Request());
         $data = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
 
         self::assertSame($revision, $data['revision']);
@@ -258,7 +260,7 @@ final class PlaylistSongIdentityTest extends TestCase
         $playlist->addSong($visible[1]->getId(), 2);
         $view = new PlaylistReadView(
             $playlist->getId(), $playlist->getPublicId(), new PublicId(), [], 'Mixed availability', null,
-            false, false, false, [], $playlist->getCreatedAt(), $playlist->getUpdatedAt(), 3,
+            false, false, false, [], $playlist->getCreatedAt(), $playlist->getUpdatedAt(), 3, [],
         );
         $playlists = $this->createStub(PlaylistPortInterface::class);
         $playlists->method('findByPublicId')->willReturn($playlist);
@@ -277,9 +279,9 @@ final class PlaylistSongIdentityTest extends TestCase
         ]);
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(LibraryReadScope::unrestricted());
-        $controller = new PlaylistController($security, $playlists, $songs, $this->createStub(MessageBusInterface::class), $scopes, $this->createStub(PlaylistCollaboratorResolverInterface::class), $this->createStub(PlaylistSongVisibilityInterface::class), $availability);
+        $controller = new PlaylistController($security, $playlists, $songs, $this->createStub(MessageBusInterface::class), $scopes, $this->createStub(PlaylistCollaboratorResolverInterface::class), $this->createStub(PlaylistSongVisibilityInterface::class), $availability, new PublicOrigins('https://baander.app'));
 
-        $response = $controller->show($playlist->getPublicId()->toString());
+        $response = $controller->show($playlist->getPublicId()->toString(), new Request());
 
         self::assertSame(200, $response->getStatusCode());
         $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
@@ -303,7 +305,7 @@ final class PlaylistSongIdentityTest extends TestCase
         $playlists->expects(self::never())->method('save');
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(LibraryReadScope::none());
-        $controller = new PlaylistController($security, $playlists, $this->createStub(SongPortInterface::class), $bus, $scopes, $this->createStub(PlaylistCollaboratorResolverInterface::class), $lookup, $this->createStub(SongAvailabilityPortInterface::class));
+        $controller = new PlaylistController($security, $playlists, $this->createStub(SongPortInterface::class), $bus, $scopes, $this->createStub(PlaylistCollaboratorResolverInterface::class), $lookup, $this->createStub(SongAvailabilityPortInterface::class), new PublicOrigins('https://baander.app'));
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnArgument(0);
         $controller->setTranslator($translator);

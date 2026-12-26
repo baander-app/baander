@@ -16,6 +16,7 @@ use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Interface\Controller\PlaylistController;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -70,6 +71,7 @@ final class PlaylistCollaboratorRoutesTest extends TestCase
             $this->users,
             $this->createStub(PlaylistSongVisibilityInterface::class),
             $this->createStub(SongAvailabilityPortInterface::class),
+            new PublicOrigins('https://baander.app'),
         );
         $this->controller->setTranslator(new Translator('en'));
     }

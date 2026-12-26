@@ -13,6 +13,7 @@ use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Interface\Controller\PlaylistController;
 use App\Playlist\Interface\Request\CreatePlaylistRequest;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -41,11 +42,12 @@ final class PlaylistIdentityTest extends TestCase
             $this->createStub(PlaylistCollaboratorResolverInterface::class),
             $this->createStub(PlaylistSongVisibilityInterface::class),
             $this->createStub(SongAvailabilityPortInterface::class),
+            new PublicOrigins('https://baander.app'),
         );
         $controller->setTranslator(new Translator('en'));
 
         self::assertSame(401, $controller->index(new Request())->getStatusCode());
-        self::assertSame(401, $controller->store(new CreatePlaylistRequest('Playlist'))->getStatusCode());
+        self::assertSame(401, $controller->store(new CreatePlaylistRequest('Playlist'), new Request())->getStatusCode());
     }
 
     public function testDeniedPlaylistDoesNotFetchSongMetadata(): void
@@ -70,9 +72,10 @@ final class PlaylistIdentityTest extends TestCase
             $this->createStub(PlaylistCollaboratorResolverInterface::class),
             $this->createStub(PlaylistSongVisibilityInterface::class),
             $this->createStub(SongAvailabilityPortInterface::class),
+            new PublicOrigins('https://baander.app'),
         );
 
         $this->expectException(AccessDeniedException::class);
-        $controller->show($playlist->getPublicId()->toString());
+        $controller->show($playlist->getPublicId()->toString(), new Request());
     }
 }

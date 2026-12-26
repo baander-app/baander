@@ -21,6 +21,7 @@ use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Application\Command\ReorderSongsCommand;
 use App\Playlist\Application\CommandHandler\ReorderSongsHandler;
 use App\Playlist\Domain\Model\Playlist;
+use App\Playlist\Infrastructure\Doctrine\Query\PlaylistCoversReadQuery;
 use App\Playlist\Infrastructure\Doctrine\Repository\PlaylistRepository;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
@@ -681,7 +682,12 @@ final class PlaylistConcurrencyTest extends TestCase
         $transaction->method('run')->willThrowException(new TransactionDeadlockException(new \RuntimeException('deadlock detected')));
 
         $this->expectException(PlaylistWriteConflictException::class);
-        new PlaylistRepository($manager, $this->createStub(SongLookupInterface::class), $transaction)->save($playlist);
+        new PlaylistRepository(
+            $manager,
+            $this->createStub(SongLookupInterface::class),
+            $transaction,
+            new PlaylistCoversReadQuery($manager->getConnection()),
+        )->save($playlist);
     }
 
     public function testRejectedStaleSaveClearsTheManagerForFreshReloadAndWrite(): void

@@ -22,12 +22,15 @@ use App\Playlist\Application\Port\PlaylistPortInterface;
 use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
 use App\Playlist\Domain\Model\Playlist;
 use App\Playlist\Domain\Model\PlaylistSong;
+use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Playlist\Interface\Request\AddSongRequest;
 use App\Playlist\Interface\Request\CreatePlaylistRequest;
 use App\Playlist\Interface\Request\ReorderSongsRequest;
 use App\Playlist\Interface\Request\UpdatePlaylistRequest;
 use App\Playlist\Interface\Resource\PlaylistCollaboratorResource;
+use App\Playlist\Interface\Resource\PlaylistCoverResource;
 use App\Playlist\Interface\Resource\PlaylistResource;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -73,6 +76,7 @@ final class PlaylistController
         private readonly PlaylistCollaboratorResolverInterface $collaborators,
         private readonly PlaylistSongVisibilityInterface $songLookup,
         private readonly SongAvailabilityPortInterface $availability,
+        private readonly PublicOrigins $publicOrigins,
     ) {
     }
 
@@ -168,7 +172,10 @@ final class PlaylistController
         );
 
         return new JsonResponse([
-            'data' => PlaylistResource::collection($playlists),
+            'data' => array_map(
+                fn (PlaylistReadView $playlist): array => PlaylistResource::at($this->publicOrigins->forRequest($request), $playlist),
+                $playlists,
+            ),
             'meta' => [
                 'total' => $this->playlistService->countReadByUser($actorId),
                 'limit' => $pagination->limit,
@@ -222,7 +229,7 @@ final class PlaylistController
         ],
     )]
     #[Route('/', name: 'store', methods: ['POST'])]
-    public function store(#[MapRequestPayload] CreatePlaylistRequest $payload): JsonResponse
+    public function store(#[MapRequestPayload] CreatePlaylistRequest $payload, Request $request): JsonResponse
     {
         $user = $this->security->getUser();
         if (!$user instanceof AuthenticatedUserIdentityInterface) {
@@ -241,7 +248,7 @@ final class PlaylistController
 
         $playlist = $this->handledPlaylist($envelope, 'creation');
 
-        return $this->created($this->readResource($playlist));
+        return $this->created($this->readResource($playlist, $request));
     }
 
     /**
@@ -316,6 +323,12 @@ final class PlaylistController
                                         type: 'integer',
                                         minimum: 0,
                                         example: 25,
+                                    ),
+                                    'coverImages' => new OA\Schema(
+                                        description: 'The covers of the first different albums among the songs, in their order',
+                                        type: 'array',
+                                        items: new OA\Schema(ref: PlaylistCoverResource::class),
+                                        maxItems: 4,
                                     ),
                                     'createdAt' => new OA\Schema(type: 'string', format: 'date-time'),
                                     'revision' => new OA\Schema(
@@ -409,7 +422,7 @@ final class PlaylistController
         ],
     )]
     #[Route('/{publicId}', name: 'show', methods: ['GET'])]
-    public function show(string $publicId): JsonResponse
+    public function show(string $publicId, Request $request): JsonResponse
     {
         try {
             $resolvedPublicId = PublicId::fromString($publicId);
@@ -456,7 +469,7 @@ final class PlaylistController
         }
 
         return $this->successResponse(array_merge(
-            $this->readResource($playlist),
+            $this->readResource($playlist, $request),
             ['songs' => $songs, 'songCount' => count($songs), 'revision' => $playlist->getRevision()],
         ));
     }
@@ -539,7 +552,7 @@ final class PlaylistController
         ],
     )]
     #[Route('/{publicId}', name: 'update', methods: ['PATCH'])]
-    public function update(string $publicId, #[MapRequestPayload] UpdatePlaylistRequest $payload): JsonResponse
+    public function update(string $publicId, #[MapRequestPayload] UpdatePlaylistRequest $payload, Request $request): JsonResponse
     {
         $playlist = $this->resolvePlaylist($publicId);
         if ($playlist === null) {
@@ -567,7 +580,7 @@ final class PlaylistController
 
         $updatedPlaylist = $this->handledPlaylist($envelope, 'update');
 
-        return $this->successResponse($this->readResource($updatedPlaylist));
+        return $this->successResponse($this->readResource($updatedPlaylist, $request));
     }
 
     /**
@@ -1226,12 +1239,12 @@ final class PlaylistController
      *
      * @return array<string, mixed>
      */
-    private function readResource(Playlist $playlist): array
+    private function readResource(Playlist $playlist, Request $request): array
     {
         $view = $this->playlistService->findRead($playlist->getId(), $this->libraryScopes->current())
             ?? throw new \LogicException(sprintf('Playlist %s vanished while answering.', $playlist->getId()->toString()));
 
-        return PlaylistResource::from($view);
+        return PlaylistResource::at($this->publicOrigins->forRequest($request), $view);
     }
 
     /**

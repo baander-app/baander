@@ -10,13 +10,14 @@ use DateTimeImmutable;
 
 /**
  * A playlist as a viewer reads it: the owner by public id, the collaborators, and the
- * number of songs the viewer can see.
+ * number of songs the viewer can see with the first covers of their albums.
  */
 final readonly class PlaylistReadView
 {
     /**
      * @param list<PlaylistCollaborator> $collaborators
      * @param array<array-key, mixed> $smartRules
+     * @param list<PlaylistCover> $covers
      */
     public function __construct(
         private Uuid $id,
@@ -32,6 +33,7 @@ final readonly class PlaylistReadView
         private DateTimeImmutable $createdAt,
         private DateTimeImmutable $updatedAt,
         private int $songCount,
+        private array $covers,
     ) {
     }
 
@@ -100,5 +102,11 @@ final readonly class PlaylistReadView
     public function getSongCount(): int
     {
         return $this->songCount;
+    }
+
+    /** @return list<PlaylistCover> */
+    public function getCovers(): array
+    {
+        return $this->covers;
     }
 }

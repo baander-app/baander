@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Playlist\Interface\Resource;
 
 use App\Playlist\Domain\ReadModel\PlaylistCollaborator;
+use App\Playlist\Domain\ReadModel\PlaylistCover;
 use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Playlist\Interface\Resource\PlaylistResource;
 use App\Shared\Domain\Model\PublicId;
@@ -35,6 +36,7 @@ final class PlaylistResourceTest extends TestCase
             isCollaborative: true,
             songCount: 3,
             createdAt: $createdAt,
+            covers: [new PlaylistCover('firstCoverPublicId001', 'LKO2:N%2Tw=w]~RBVZRi'), new PlaylistCover('nextCoverPublicId0002', null)],
         ));
 
         $this->assertSame([
@@ -51,9 +53,20 @@ final class PlaylistResourceTest extends TestCase
             'isCollaborative' => true,
             'isSmart' => false,
             'songCount' => 3,
+            'coverImages' => [
+                ['url' => '/api/images/firstCoverPublicId001/file', 'blurhash' => 'LKO2:N%2Tw=w]~RBVZRi'],
+                ['url' => '/api/images/nextCoverPublicId0002/file', 'blurhash' => null],
+            ],
             'createdAt' => '2025-06-01T12:00:00+00:00',
         ], $result);
         $this->assertArrayNotHasKey('userId', $result);
+    }
+
+    public function testAtPutsTheCoversAtAnOrigin(): void
+    {
+        $result = PlaylistResource::at('https://baander.app', $this->view(covers: [new PlaylistCover('firstCoverPublicId001', null)]));
+
+        $this->assertSame([['url' => 'https://baander.app/api/images/firstCoverPublicId001/file', 'blurhash' => null]], $result['coverImages']);
     }
 
     public function testFromWithSmartPlaylistAndNoCollaborators(): void
@@ -71,6 +84,7 @@ final class PlaylistResourceTest extends TestCase
         $this->assertSame([], $result['collaboratorPublicIds']);
         $this->assertSame([], $result['collaborators']);
         $this->assertSame(0, $result['songCount']);
+        $this->assertSame([], $result['coverImages']);
     }
 
     public function testCollectionTransformsMultiplePlaylists(): void
@@ -90,6 +104,7 @@ final class PlaylistResourceTest extends TestCase
     /**
      * @param list<PlaylistCollaborator> $collaborators
      * @param array<array-key, mixed> $smartRules
+     * @param list<PlaylistCover> $covers
      */
     private function view(
         ?Uuid $id = null,
@@ -104,6 +119,7 @@ final class PlaylistResourceTest extends TestCase
         array $smartRules = [],
         int $songCount = 0,
         ?DateTimeImmutable $createdAt = null,
+        array $covers = [],
     ): PlaylistReadView {
         $createdAt ??= new DateTimeImmutable();
 
@@ -121,6 +137,7 @@ final class PlaylistResourceTest extends TestCase
             createdAt: $createdAt,
             updatedAt: $createdAt,
             songCount: $songCount,
+            covers: $covers,
         );
     }
 }

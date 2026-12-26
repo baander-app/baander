@@ -8407,6 +8407,16 @@ export interface PlaylistCollaboratorResource {
   name: string;
 }
 
+export interface PlaylistCoverResource {
+  /** Address of the image file. An app needs the `library` scope to load it, not only `playlist` */
+  url: string;
+  /**
+     * Placeholder for the time until the image is loaded
+     * @nullable
+     */
+  blurhash: string | null;
+}
+
 export interface PlaylistResource {
   /**
      * Public identifier
@@ -8446,6 +8456,11 @@ export interface PlaylistResource {
   isSmart: boolean;
   /** Number of songs the viewer can see */
   songCount: number;
+  /**
+     * The covers of the first different albums among the songs the viewer can see, in the order of the songs
+     * @maxItems 4
+     */
+  coverImages: PlaylistCoverResource[];
   /** Creation timestamp */
   createdAt: string;
 }
@@ -14081,6 +14096,11 @@ export type GetPlaylistShow200Data = {
      * @minimum 0
      */
   songCount?: number;
+  /**
+     * The covers of the first different albums among the songs, in their order
+     * @maxItems 4
+     */
+  coverImages?: PlaylistCoverResource[];
   createdAt?: string;
   /**
      * Revision of the snapshot used to return songs

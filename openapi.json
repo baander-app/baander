@@ -26192,6 +26192,14 @@
                                                     "minimum": 0,
                                                     "example": 25
                                                 },
+                                                "coverImages": {
+                                                    "type": "array",
+                                                    "description": "The covers of the first different albums among the songs, in their order",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PlaylistCoverResource"
+                                                    },
+                                                    "maxItems": 4
+                                                },
                                                 "createdAt": {
                                                     "type": "string",
                                                     "format": "date-time"
@@ -49880,6 +49888,14 @@
                         "type": "integer",
                         "description": "Number of songs the viewer can see"
                     },
+                    "coverImages": {
+                        "type": "array",
+                        "description": "The covers of the first different albums among the songs the viewer can see, in the order of the songs",
+                        "items": {
+                            "$ref": "#/components/schemas/PlaylistCoverResource"
+                        },
+                        "maxItems": 4
+                    },
                     "createdAt": {
                         "type": "string",
                         "format": "date-time",
@@ -49896,6 +49912,7 @@
                     "isCollaborative",
                     "isSmart",
                     "songCount",
+                    "coverImages",
                     "createdAt"
                 ]
             },
@@ -49917,6 +49934,24 @@
                 "required": [
                     "publicId",
                     "name"
+                ]
+            },
+            "PlaylistCoverResource": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "Address of the image file. An app needs the `library` scope to load it, not only `playlist`"
+                    },
+                    "blurhash": {
+                        "type": "string",
+                        "description": "Placeholder for the time until the image is loaded",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "url",
+                    "blurhash"
                 ]
             },
             "QoLStatusResource": {

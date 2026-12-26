@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Playlist\Interface\Resource;
 
 use App\Playlist\Domain\ReadModel\PlaylistCollaborator;
+use App\Playlist\Domain\ReadModel\PlaylistCover;
 use App\Playlist\Domain\ReadModel\PlaylistReadView;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
@@ -52,6 +53,12 @@ use OpenApi\Spec as OA;
         'isCollaborative' => new OA\Schema(description: 'Whether collaborators may change the songs', type: 'boolean'),
         'isSmart' => new OA\Schema(description: 'Whether the playlist is auto-generated', type: 'boolean'),
         'songCount' => new OA\Schema(description: 'Number of songs the viewer can see', type: 'integer'),
+        'coverImages' => new OA\Schema(
+            description: 'The covers of the first different albums among the songs the viewer can see, in the order of the songs',
+            type: 'array',
+            items: new OA\Schema(ref: PlaylistCoverResource::class),
+            maxItems: 4,
+        ),
         'createdAt' => new OA\Schema(
             description: 'Creation timestamp',
             type: 'string',
@@ -68,6 +75,7 @@ use OpenApi\Spec as OA;
         'isCollaborative',
         'isSmart',
         'songCount',
+        'coverImages',
         'createdAt',
     ],
     component: 'PlaylistResource',
@@ -78,6 +86,16 @@ final class PlaylistResource extends AbstractResource
     {
         assert($source instanceof PlaylistReadView);
 
+        return self::at('', $source);
+    }
+
+    /**
+     * With the addresses of the covers at this origin.
+     *
+     * @return array<string, mixed>
+     */
+    public static function at(string $baseUrl, PlaylistReadView $source): array
+    {
         return [
             'publicId' => $source->getPublicId()->toString(),
             'ownerPublicId' => $source->getOwnerPublicId()->toString(),
@@ -92,6 +110,10 @@ final class PlaylistResource extends AbstractResource
             'isCollaborative' => $source->isCollaborative(),
             'isSmart' => $source->isSmart(),
             'songCount' => $source->getSongCount(),
+            'coverImages' => array_map(
+                static fn (PlaylistCover $cover): array => PlaylistCoverResource::at($baseUrl, $cover),
+                $source->getCovers(),
+            ),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
         ];
     }

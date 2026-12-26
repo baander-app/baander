@@ -10,7 +10,7 @@ The Playlist context manages user-created playlists: ordered song collections wh
 | `SmartPlaylist` | Domain helper | Static validation of smart playlist rules (`field`, `operator`, and a `value` for every operator except `is_empty` and `is_not_empty`) and the list of valid operators; nothing calls it |
 | `PlaylistSong` | Model | A song within a playlist with an ordered position |
 | `PlaylistPersistenceSnapshot` | Value Object | Captures persistence version, song positions, and collaborator IDs for compare-and-swap writes and revision hashing |
-| `PlaylistReadView` | Read Model | Viewer-scoped projection with owner and collaborator public IDs and visible song count |
+| `PlaylistReadView` | Read Model | Viewer-scoped projection with owner and collaborator public IDs, visible song count and the covers of the first albums |
 
 ## Domain Events
 
@@ -71,6 +71,13 @@ All endpoints are prefixed with `/api`.
 A playlist belongs to its owner and may be shared with named collaborators. The owner names and removes collaborators by the user's public id; a value that is not a public id answers `404` from the router before any lookup, an unknown user answers `404`, and the owner naming themself answers `422`. A collaborator may view the playlist and, while the owner keeps `isCollaborative` on, add, remove and reorder its songs; turning the flag off keeps the collaborator rows and ends their editing until it is turned on again. A collaborator may leave by deleting their own public id; a user who holds no collaborator row is refused as a leaver before the named user is looked up, so a second leave answers `403`. The owner alone updates metadata, deletes the playlist and manages collaborators; an administrator who is not the owner may view and nothing more; anyone else is refused.
 
 `PlaylistVoter` decides every route on the aggregate with six attributes (`VIEW`, `EDIT_SONGS`, `EDIT`, `DELETE`, `MANAGE_COLLABORATORS`, `LEAVE`), and the controller refuses with one message per attribute, so a refusal names the rule that decided. A song is added only when the acting user can see it through their own library membership, judged by `PlaylistSongVisibilityInterface`; an unknown or invisible song answers `404`. Reordering places the listed songs first and keeps the entries it was not told about after them, so a client that sees only part of a playlist cannot delete the rest. Every song count a response carries is the viewer's visible count, and the list includes the playlists the actor collaborates on. Responses name the owner and the collaborators by public id; no user UUID leaves the API.
+
+Every answer with a playlist names up to four `coverImages`: the covers of the first different albums among the songs
+the viewer can see, in the order of the songs, each with `url` and `blurhash` as an album's `coverImage` has them. An
+album without a cover is passed over. `PlaylistCoversReadQuery` reads them for all playlists of an answer at once. It
+looks at the first 100 songs of each, and at the rest only for a playlist that has fewer than four covers there. An app
+loads the images with the `library` scope; the playlists themselves need `playlist` only. A changed cover announces the
+`playlists` family to the owner and the collaborators, as any change of a song in the playlist does.
 
 Playlist detail responses include an opaque `revision` of 16 lowercase hexadecimal
 characters. It describes the complete stored playlist snapshot used to assemble the

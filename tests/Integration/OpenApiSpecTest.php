@@ -442,7 +442,12 @@ final class OpenApiSpecTest extends KernelTestCase
         self::assertSame('^[a-f0-9]{16}$', $result['properties']['revision']['pattern']);
         $detail = $spec['paths']['/api/playlists/{publicId}']['get']['responses']['200']['content']['application/json']['schema']['properties']['data'];
         self::assertSame('^[a-f0-9]{16}$', $detail['properties']['revision']['pattern']);
-        self::assertArrayNotHasKey('revision', $spec['components']['schemas']['PlaylistResource']['properties']);
+        $playlist = $spec['components']['schemas']['PlaylistResource'];
+        self::assertArrayNotHasKey('revision', $playlist['properties']);
+        self::assertContains('coverImages', $playlist['required']);
+        foreach ([$playlist, $detail] as $schema) {
+            self::assertSame(['$ref' => '#/components/schemas/PlaylistCoverResource'], $schema['properties']['coverImages']['items']);
+        }
         self::assertArrayHasKey('409', $spec['paths']['/api/playlists/{publicId}/collaborators/{userPublicId}']['put']['responses']);
     }
 

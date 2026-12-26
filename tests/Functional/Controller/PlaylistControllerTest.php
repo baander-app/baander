@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Controller;
 
 use App\Auth\Domain\Model\User;
+use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
 use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Media\Infrastructure\Doctrine\Entity\ImageEntity;
+use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 
 final class PlaylistControllerTest extends TestCase
 {
@@ -117,6 +121,33 @@ final class PlaylistControllerTest extends TestCase
         $this->assertIsArray($show['data']['songs']);
         $this->assertCount(1, $show['data']['songs']);
         $this->assertSame($songId->toString(), $show['data']['songs'][0]['publicId']);
+    }
+
+    public function testEveryAnswerWithAPlaylistNamesItsCoversAndTheViewerLoadsThem(): void
+    {
+        $user = $this->createTestUser();
+        $libraryId = $this->createLibraryFixture($user->getId());
+        $albumId = $this->createAlbumFixture($libraryId, 'Album');
+        $songId = $this->createSongFixture($albumId, 'track.mp3', 'hash1', 'Track');
+        $cover = new ImageEntity('/covers/album.webp', 'webp', 'image/webp', new PublicId(), 32, 2, 2, 'album');
+        $cover->setBlurhash('LKO2:N%2Tw=w]~RBVZRi');
+        $this->entityManager->persist($cover);
+        $this->entityManager->find(AlbumEntity::class, $albumId)?->setCoverImage($cover);
+        $this->entityManager->flush();
+
+        $created = json_decode((string) $this->authenticatedRequest('POST', '/api/playlists/', $user, ['name' => 'Covered'])->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $path = '/api/playlists/' . $created['publicId'];
+        $this->assertSame([], $created['coverImages']);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', $path . '/songs', $user, ['songId' => $songId->toString()]), 201);
+
+        $image = '/api/images/' . $cover->getPublicId()->toString();
+        $origin = static::getContainer()->get(PublicOrigins::class)->forRequest(Request::create('/'));
+        $covers = [['url' => $origin . $image . '/file', 'blurhash' => 'LKO2:N%2Tw=w]~RBVZRi']];
+        $this->assertSame($covers, $this->assertJsonResponse($this->authenticatedRequest('GET', $path, $user), 200, 'data')['data']['coverImages']);
+        $this->assertSame($covers, $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/playlists/', $user), 200, 'data')['data'][0]['coverImages']);
+        $this->assertSame($covers, $this->assertJsonResponse($this->authenticatedRequest('PATCH', $path, $user, ['name' => 'Renamed']), 200, 'data')['data']['coverImages']);
+        $this->assertSame(200, $this->authenticatedRequest('GET', $image, $user)->getStatusCode());
+        $this->assertSame(404, $this->authenticatedRequest('GET', $image, $this->createTestUser())->getStatusCode());
     }
 
     public function testUpdateMetadataKeepsSongs(): void

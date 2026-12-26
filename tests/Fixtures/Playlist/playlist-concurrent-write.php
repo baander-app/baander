@@ -14,6 +14,7 @@ use App\Playlist\Application\CommandHandler\CreatePlaylistHandler;
 use App\Playlist\Application\CommandHandler\ReorderSongsHandler;
 use App\Playlist\Application\Port\PlaylistCollaboratorResolverInterface;
 use App\Playlist\Application\Port\PlaylistSongVisibilityInterface;
+use App\Playlist\Infrastructure\Doctrine\Query\PlaylistCoversReadQuery;
 use App\Playlist\Infrastructure\Doctrine\Repository\PlaylistRepository;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
@@ -170,7 +171,7 @@ final class PlaylistWriteRace
             }
         };
 
-        return new PlaylistRepository($manager, $songs, self::transaction($manager));
+        return new PlaylistRepository($manager, $songs, self::transaction($manager), new PlaylistCoversReadQuery($manager->getConnection()));
     }
 }
 

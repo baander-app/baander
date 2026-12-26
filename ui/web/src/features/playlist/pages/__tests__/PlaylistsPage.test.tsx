@@ -40,6 +40,7 @@ function playlist(overrides: Partial<PlaylistResource>): PlaylistResource {
     isCollaborative: false,
     isSmart: false,
     songCount: 0,
+    coverImages: [],
     createdAt: '2026-10-14T10:00:00+00:00',
     ...overrides,
   }
