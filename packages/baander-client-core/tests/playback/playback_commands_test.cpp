@@ -221,6 +221,24 @@ TEST_CASE("what moves away from the listener's own device is paused and keeps it
     CHECK(held.media["publicId"].string() == "s1");
 }
 
+TEST_CASE("a film that waits for a yes is paused to the other devices, and can move away")
+{
+    CommandFixture f(true);
+    f.information["video-1"] = Json::object({{"qualityChoices", Json::array({Json::object({{"id", "source"}, {"width", 1920}, {"height", 1080}})})}});
+    REQUIRE(f.execute("start", f.movie(42)).state() == "playing");
+    f.videoSession.setQualityLimit(720);
+    REQUIRE_FALSE(f.videoSession.question().empty());
+    CHECK(f.commands.observe() == PlaybackObservation{.state = "paused", .position = 42, .volume = 1.0});
+    CHECK(f.commands.content().loaded);
+    CommandFixture::Step step;
+    f.commands.quiesce(f.to(step));
+    CHECK(step.state() == "paused");
+    CommandFixture::Step end;
+    f.commands.stop(f.to(end));
+    CHECK(end.state() == "stopped");
+    CHECK(f.videoSession.question().empty());
+}
+
 TEST_CASE("a box forgets what it was sent when that moves away")
 {
     CommandFixture f(false);

@@ -366,6 +366,25 @@ TEST_CASE("a start waits from the request until the first picture")
     CHECK(f.waiting().empty());
 }
 
+TEST_CASE("a title that takes the place of one that plays leaves the word where that one was")
+{
+    VideoFixture f;
+    f.playTo(30);
+    f.player.items.at(0).position = 31;
+    f.video->awaitStart(f.film(31));
+    CHECK(f.actions().back() == "pause 31");
+    const std::size_t told = f.reported.size();
+    f.video->awaitStart(f.film(31));
+    CHECK(f.reported.size() == told);
+
+    // It has said so when it was paused.
+    f.playTo(40);
+    f.video->pause();
+    const std::size_t paused = f.reported.size();
+    f.video->awaitStart(f.film(40));
+    CHECK(f.reported.size() == paused);
+}
+
 TEST_CASE("a skip and a stall wait for the picture to move")
 {
     VideoFixture f;

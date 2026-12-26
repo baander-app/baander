@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/app/app_client.h"
+#include "baander/client/base/scope.h"
 #include "baander/client/media/audio_outputs.h"
 #include "baander/client/media/audio_settings.h"
 #include "baander/client/media/delivery.h"
@@ -19,8 +20,9 @@
 #include "baander/client/playback/recovery_store.h"
 #include "baander/client/playback/session_client.h"
 #include "baander/client/playback/shared_player.h"
+#include "baander/client/settings/quality_limit.h"
 
-#include <string>
+#include <optional>
 
 namespace baander::client {
 
@@ -58,6 +60,8 @@ public:
     PartyPlayback &party() { return party_; }
     PlaybackCoordinator &coordinator() { return coordinator_; }
     NowPlaying &nowPlaying() { return nowPlaying_; }
+    /** Null in an app without a player, and on any device but a telephone or a tablet. */
+    QualityLimit *qualityLimit() { return limit_ ? &*limit_ : nullptr; }
 
 private:
     /** An app of the C interface runs once. */
@@ -90,6 +94,8 @@ private:
     const PlaybackCoordinator::Parts parts_;
     PlaybackCoordinator coordinator_;
     NowPlaying nowPlaying_;
+    std::optional<QualityLimit> limit_;
+    Scope scope_;
 };
 
 } // namespace baander::client

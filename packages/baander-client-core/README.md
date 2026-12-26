@@ -51,7 +51,7 @@ a call from a wrong thread ends the tests.
 | `include/baander/client/playback` | The music queue and its stored copy, music and video playback on the app's player, encoded streams, what a video player shows, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |
 | `include/baander/client/party` | The party the account takes part in: its state and requests, the server's clock, and playback that keeps to the party's position; what a party, a room and a recap show an account and let it do, and the sentence for each refusal |
 | `include/baander/client/downloads` | Downloads: names, the stored list, transfers, progress made offline, and what one account sees; what the server prepares, joined with the files of this computer, the choices and presets for it, and the estimate of its size |
-| `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files |
+| `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files, and the device's limit for metered connections |
 | `include/baander/client/app` | The client of one person and the one of a household, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
 | `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums |
@@ -76,7 +76,8 @@ no `playback.devices`, `playback.moveTo`, `playback.startOn`, `playback.checkDev
 `party.messages`, `party.playHere` and `party.resolveStart`. Without a player the first client has no
 `live.picture` and no names that play on the device, and the second none that begin with `playback`,
 `queue`, `video` or `together`, nor `live.picture`, `radio.play`, `radio.stop`, `members.send` and the
-operations on a send.
+operations on a send. `network.changed` belongs to the first client, and `playback.qualityLimit` and
+`playback.setQualityLimit` to one of the kind `mobile` with a player.
 
 On a shared device `server.set`, `server.check`, `servers.nearby`, `servers.receive`, `live.pause`,
 `live.resume`, `live.picture`, the names that begin with `members` or `together`, and the states `playback`,
@@ -99,12 +100,13 @@ layout and the theme, so those names fail there with its answer.
 | `servers.nearby` | The `servers` found on the local network, each with `name`, `url`, `version`, `address` (where its answer came from) and `encrypted`. Name and version are what anybody on the network may have sent. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
-| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek`. The music and the radio of this device also have `waiting` (it should sound and waits for data), `reconnecting` (it was interrupted and is being connected again) and `message`: why it stopped, or which songs before this one were skipped and why, see below |
+| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek`. The music and the radio of this device also have `waiting` (it should sound and waits for data), `reconnecting` (it was interrupted and is being connected again) and `message`: why it stopped, which songs before this one were skipped and why, or that this one plays above the quality limit, see below |
 | `playback.position` | `position` in seconds |
 | `playback.unavailableSettings` | `settings`: the sound settings that have no effect on this device, of `eq`, `compressor`, `stereo`, `crossfeed`, `loudness` (the loudness contour), `normalization` and `crossfade` |
+| `playback.qualityLimit` | The most that this device streams over a metered connection: `on`, `video` (lines of the picture) and `music` (kilobits in a second), and as `videoChoices` and `musicChoices` what each can be, with `value` and `label`. See below |
 | `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`. While the server is too old to know this kind of device, `message` says so, and the client asks it again at the next connection. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
 | `queue` | The music that plays and follows: `tracks`, `index`, `sourceId` and `name` of the album or list they are from, `shuffled`, `repeat` (`off`, `all` or `one`), and `canUndoClear` while `queue.undoClear` can put back the queue that `queue.clear` emptied |
-| `video` | The video player: `open`, `title`, `error`, `state` (`idle`, `negotiating`, `loading`, `playing`, `paused`, `ended` or `error`), `waiting`, `audioTracks` and `subtitleTracks` with `key`, `label` and `language`, `audioTrack`, `subtitleTrack`, `quality`, `canSkipIntro`, `notice`, and `nextEpisode` with `title` and the `seconds` until it begins, or null |
+| `video` | The video player: `open`, `title`, `error`, `state` (`idle`, `negotiating`, `loading`, `playing`, `paused`, `ended` or `error`), `waiting`, `audioTracks` and `subtitleTracks` with `key`, `label` and `language`, `audioTrack`, `subtitleTrack`, the `quality` that plays and the `qualities` to choose from, each with `key` and `label`, `delivery`, how the server sends the video in words, `canSkipIntro`, `notice`, `question`, a sentence while the video waits for a yes to play above the quality limit and otherwise an empty one, and `nextEpisode` with `title` and the `seconds` until it begins, or null |
 | `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
 | `library.artists` | A list, with `q`, `sort`, `order`, `genre`. A row also has `artworkUrl` |
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
@@ -354,11 +356,13 @@ again after a failure.
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
 | `live.pause`, `live.resume` | | nothing. An app calls them when the system puts it to sleep and wakes it. In a household `live.pause` answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too |
 | `live.picture` | `shown`, whether a film can be seen on this device | nothing. An app says no when it is hidden and goes on with its music. A phone then refuses films from other devices as busy and takes music, and a shared device refuses everything that is sent. It is yes from the start, and holds through `live.pause` and `live.resume` |
+| `network.changed` | `metered`, whether the use of the connection costs something | nothing. An app calls it once it has a connection, when the device moves to another one, and when the present one begins or ceases to be metered. Before the first call the connection counts as not metered |
 | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
 | `playback.seek`, `playback.setVolume` | `position` in seconds; `volume` from 0 to 1 | nothing |
 | `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |
 | `playback.startOn` | `device`, an `id` of `playback.devices`, and a title: what `queue.start` or `video.open` is given | nothing. The title starts on that device and is never loaded on this one, also while this one or a third one plays, which then stops. When the device refuses, everything goes on as it was, and `message` in `playback.devices` says why. With this device's own `id` the title plays here, also while another one is playing |
 | `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery` | | nothing. The second one ends the hold of a device that is gone |
+| `playback.setQualityLimit` | what changes of `on`, `video` and `music`, each one of the choices | nothing |
 | `queue.start` | what `music.tracks` answers | nothing |
 | `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
 | `queue.add` | `tracks`, and `next` for right after the one that plays | nothing |
@@ -367,6 +371,7 @@ again after a failure.
 | `radio.play`, `radio.stop` | `station`, a row of `radio.stations` | nothing |
 | `video.open` | `videoId`, `titleKind` (`movie` or `episode`), `titleId`, `title`, and the `position` to begin at | nothing |
 | `video.close`, `video.retry`, `video.skipIntro`, `video.cancelCountdown` | | nothing |
+| `video.playAnyway` | | nothing. It answers `question` with a yes, which holds for that title. A no is `video.close` |
 | `video.selectAudio`, `video.selectSubtitle`, `video.selectQuality` | `key` of a track, an empty one for no subtitles; `quality` | nothing |
 | `party.playHere` | | nothing. This device plays for the member from now on |
 | `party.resolveStart` | `choice`: `leave` the party for it, `add` it to the party, or `cancel` | nothing |
@@ -527,6 +532,20 @@ A song that the server refuses for itself is skipped: one that this device canno
 convert, or one whose file or access to it is missing. Once another song plays, `message` of `playback` names
 the last one skipped, says how many more there were, and why. When no song is left, playback stops with that
 message. A server that cannot be reached or answers with an error of its own skips nothing.
+
+On a metered connection a telephone or a tablet streams within `playback.qualityLimit`, which begins with 720 lines
+and 160 kilobits a second. The device stores it, so it stays the same when another account signs in.
+
+- **Music.** The song that plays goes on as it began. A later song with a higher or an unknown bitrate is requested in
+  Opus within the limit, also one that the player already holds. When the server does not convert it, the original
+  plays, and `message` says so with the first such song after the app has started or an account has signed in.
+- **Video.** A title with more lines plays in its best quality within the limit. One that has begun changes to that
+  quality at its position. When the server has no such quality, the title waits with `question`, wherever it is, and
+  other devices see it paused. It goes on without an answer when the limit no longer holds.
+
+A quality that the person picks in the player holds for its title, whatever the limit is. When the limit no longer
+holds, the song and the title that play stay as they are, and it ends for those after them. Radio has no limit, because
+its stream comes from the station.
 
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
 the files, their transfers and the folder. The C interface does not have them.

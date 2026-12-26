@@ -104,6 +104,7 @@ Json trackFromSong(const Json &song, const Json &from)
         {"available", song["available"].boolean(true)},
         {"year", song["year"].isNull() ? from["year"] : song["year"]},
     });
+    track.setPresent("bitrate", song["bitrate"]);
     if (std::string artistId = either("artistId"); !artistId.empty()) track.set("artistId", std::move(artistId));
     std::string artwork = from["artworkUrl"].string();
     if (artwork.empty()) artwork = song.contains("artworkUrl") ? song["artworkUrl"].string() : coverOf(song, albumId);

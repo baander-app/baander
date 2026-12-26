@@ -146,6 +146,11 @@ public:
     void setLocalPlayback(bool local, std::string platform);
     /** The same device plays for another account. */
     void setLocalPlayback(bool local) { setLocalPlayback(local, platform_); }
+    /**
+     * The most kilobits in a second that a song may have from now on; nothing for no limit. The song that has begun
+     * goes on, and those behind it are asked for again.
+     */
+    void setQualityLimit(std::optional<int> kilobits);
     /** The account whose queue and preferences this device keeps; an empty one keeps nothing. */
     void setAccount(const std::string &account);
     /** Keeps the outputs up to date from now on, also before anything has played. */
@@ -214,7 +219,10 @@ public:
     void setPlayerPreferences(const PlayerPreferences &preferences);
 
     MusicState state() const { return state_; }
-    /** Why playback stopped. While a song plays, which ones before it were skipped, and why. */
+    /**
+     * Why playback stopped. While a song plays, which ones before it were skipped, and why, or that it plays above
+     * the limit, which only the first such song says.
+     */
     const std::string &errorMessage() const { return errorMessage_; }
     /** The server's code for a refusal that ended playback, such as `party_no_stream_free`. */
     const std::string &errorReason() const { return errorReason_; }
@@ -363,8 +371,14 @@ private:
     bool offered(Action action, double value = 0, std::optional<int> index = {}) const;
     bool offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState = false, std::optional<double> comesBackAt = {}) const;
 
+    /** The track at this place of the queue; null without one. */
+    const Json &songAt(int index) const;
     std::string trackAt(int index) const;
+    /** What plays, unless it is a radio stream. */
+    const Json &song() const { return party_ ? party_->track : songAt(index_); }
     std::string track() const;
+    /** The current item reads a buffer. */
+    bool playsEncode() const;
     /** What plays is a radio stream or a party's track, not one of the queue. */
     bool isBesideQueue() const { return radio_ || party_; }
     /** The queue is another device's and nothing plays here, so `index_` belongs to the queue that is held back. */
@@ -403,7 +417,10 @@ private:
     /** What this device has measured, read from the storage on first use. */
     LoudnessCache &measurements() const;
     void extendFollowing();
+    void dropFollowing();
     void replanFollowing();
+    /** Says, once for each member's client, that a song plays above the limit. */
+    void tellAboveLimit();
 
     bool openRadio();
     /** Opens the stream that dropped once more, and after that the station's others in turn. */
@@ -477,6 +494,7 @@ private:
     std::optional<Party> party_;
     std::optional<OwnTrack> own_;
     Skipped skipped_;
+    bool toldAboveLimit_ = false;
     double position_ = 0;
     double duration_ = 0;
     bool paused_ = false;

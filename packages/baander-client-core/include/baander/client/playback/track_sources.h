@@ -2,6 +2,7 @@
 
 #include "baander/client/api/api_client.h"
 #include "baander/client/api/failure.h"
+#include "baander/client/base/json.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
@@ -26,6 +27,9 @@ namespace baander::client {
  * says that it encodes the track. An encode takes the member's token and a new proof with every
  * request, which a player cannot make, so its bytes are requested here, into a buffer of the player,
  * once the player wants them. A running encode has no byte ranges.
+ *
+ * Under a limit a track with more bits comes as an encode, for which the server is not asked how its file plays.
+ * A server that makes none is asked for the file after all.
  */
 class TrackSources
 {
@@ -53,17 +57,29 @@ public:
     /** Asks as part of this party from now on; empty for the member alone. */
     void setParty(const std::string &party);
 
+    /**
+     * The most kilobits in a second that a track may have from now on; nothing for no limit. Forgets every answer and
+     * every encode but those in `read`, and asks again for whoever waits.
+     */
+    void setLimit(std::optional<int> kilobits, const std::set<BufferId> &read);
+    std::optional<int> limit() const { return limit_; }
+    /** The track plays with more bits than the limit allows, because the server has nothing smaller. */
+    bool exceedsLimit(const std::string &track) const;
+    /**
+     * Gives the limit up for a track whose encode the server has refused. False when the limit was not the reason
+     * for the encode, or was given up for it before. Otherwise resolve() asks for the file.
+     */
+    bool liftLimit(const std::string &track);
+
     /** Whether resolve() has an answer that is good for another minute. */
     bool isKnown(const std::string &track) const;
-    /** Calls back at once when the answer is known. */
-    void resolve(const std::string &track, Callback done);
+    /** Takes a track of the queue. Calls back at once when the answer is known. */
+    void resolve(const Json &track, Callback done);
     /** Forgets the answer, and whoever waits for one. Returns whether the address had expired. */
     bool forget(const std::string &track);
     /** The track's own file does not play here, so that an encode is asked for from now on. */
     void refuseFile(const std::string &track);
 
-    /** The server encodes this track. */
-    bool isEncoded(const std::string &track) const;
     /** The encode has arrived whole. */
     bool isWhole(const std::string &track) const;
     /** Why the encode did not arrive. */
@@ -93,6 +109,10 @@ private:
         /** The number of the running request; 0 without one. */
         std::uint64_t request = 0;
         std::vector<Callback> waiting;
+        /** The bits of the track's file in a second; 0 when unknown. */
+        double bitrate = 0;
+        /** What plays from the address has more bits than the limit allows. */
+        bool exceeds = false;
     };
 
     struct Encode
@@ -101,6 +121,8 @@ private:
         BufferId buffer = 0;
         bool wanted = false;
         bool whole = false;
+        /** It was requested within a limit. */
+        bool limited = false;
         std::optional<Failure> failure;
         /** When the wait for a free slot ends. */
         MonotonicTime patience{};
@@ -108,6 +130,11 @@ private:
         Connection request;
     };
 
+    void resolve(const std::string &track, double bitrate, Callback done);
+    /** A track without a known bitrate is above every limit. */
+    bool isAboveLimit(double bitrate) const;
+    /** The server has not refused to make an encode of this track within the limit. */
+    bool servesLimit(const std::string &track) const { return servesLimit_ && !lifted_.contains(track); }
     void answered(const std::string &track, std::uint64_t request, const std::expected<Delivery, Failure> &delivery);
     std::vector<Encode>::iterator find(const std::string &track);
     std::vector<Encode>::const_iterator find(const std::string &track) const;
@@ -116,13 +143,19 @@ private:
     void arrived(BufferId id, const ApiAnswer &answer);
     void fail(Encode &encode, Failure failure);
     void drop(std::vector<Encode>::iterator encode);
-    void dropEncodes();
+    /** Drops all but those in `read`. */
+    void dropEncodes(const std::set<BufferId> &read = {});
 
     Loop &loop_;
     Player &player_;
     DestinationCapabilities capabilities_;
     ApiClient *api_ = nullptr;
     std::string party_;
+    std::optional<int> limit_;
+    /** False once the server has shown that it makes no encodes, so that no other track is asked for in vain. */
+    bool servesLimit_ = true;
+    /** The tracks that the limit was given up for, and whether the reason lies in the server and not in the track. */
+    std::map<std::string, bool> lifted_;
     std::map<std::string, Answer> answers_;
     std::uint64_t lastRequest_ = 0;
     std::set<std::string> refusedFiles_;

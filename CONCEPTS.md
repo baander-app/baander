@@ -929,6 +929,10 @@ A client reaches the network, its keys, its files and its player only through it
 
 What a native client supplies to the **client core**: HTTP, WebSocket, DPoP keys, storage, clocks, the player and, where files last, a place for downloads. A client whose platform lacks a service or an ability of the player goes without the features that need it.
 
+### Quality limit
+
+The most that a phone or tablet streams while its connection is metered: 720 lines for films and episodes and 160 kbit/s for music until its owner changes that or turns it off. The app reports whether the connection is metered, and the **client core** picks what to request. The device keeps the limit, so it stays the same when another account signs in. Music above the limit that the server cannot convert plays as its original, and the app says so once; a film or episode that the server cannot make smaller waits for a yes. A quality chosen in the player replaces the limit for that title. A TV has no quality limit.
+
 ### Household
 
 The people who share one device, such as a television. Each is a member who signs in with their own account; one of them at a time is the **active member**, whose libraries, history and settings the device shows. A member's sign-in, PIN and stored data on the device are kept apart from the others'.

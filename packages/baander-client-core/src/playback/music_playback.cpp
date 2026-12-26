@@ -26,6 +26,7 @@ constexpr double kRecoveredAfterSeconds = 0.5;
 constexpr int kDefaultSampleRate = 48'000;
 constexpr const char *kLoudnessEntry = "loudness-cache.json";
 constexpr const char *kCannotPlay = "The track could not be played.";
+constexpr const char *kAboveLimit = "The server cannot send this song within your quality limit, so its original plays.";
 constexpr const char *kRadioCannotPlay = "The radio stream could not be played.";
 /** A server that takes the connection and sends nothing keeps the player waiting without an end. */
 constexpr seconds kRadioStartsWithin{30};
@@ -172,6 +173,7 @@ void MusicPlayback::setApiClient(ApiClient *api)
     api_ = api;
     asking_.restart();
     sources_.setApiClient(api);
+    toldAboveLimit_ = false;
     preferencesSync_.reset();
     settings_.reset();
     outputs_.setApiClient(api);
@@ -243,6 +245,19 @@ void MusicPlayback::setLocalPlayback(bool local, std::string platform)
     reshuffle();
     applyMute();
     change_.modes = true;
+}
+
+void MusicPlayback::setQualityLimit(std::optional<int> kilobits)
+{
+    if (sources_.limit() == kilobits) return;
+    const Update update(*this);
+    std::set<BufferId> read;
+    for (const ItemId id : {current_, fade_ ? fade_->item : 0}) {
+        if (const auto item = items_.find(id); item != items_.end()) read.insert(item->second.buffer);
+    }
+    dropFollowing();
+    sources_.setLimit(kilobits, read);
+    extendFollowing();
 }
 
 void MusicPlayback::setAccount(const std::string &account)
@@ -654,7 +669,7 @@ void MusicPlayback::seek(double seconds)
     change_.position = true;
     if (recovery_.moveTo(position_)) return;
     // An encode has no position before the whole of it has arrived, so the item is opened again and waits for it.
-    if (hasEnded || !started_ || (sources_.isEncoded(id) && !sources_.isWhole(id))) return load(position_);
+    if (hasEnded || !started_ || (playsEncode() && !sources_.isWhole(id))) return load(position_);
     settling_ = true;
     player_.seek(current_, position_);
 }
@@ -774,15 +789,27 @@ void MusicPlayback::setPlayerPreferences(const PlayerPreferences &preferences)
 
 // The current track.
 
+const Json &MusicPlayback::songAt(int index) const
+{
+    static const Json none;
+    const Json::Array &tracks = queue_->state().tracks;
+    return index < 0 || index >= sizeOf(tracks) ? none : tracks[static_cast<std::size_t>(index)];
+}
+
 std::string MusicPlayback::trackAt(int index) const
 {
-    const Json::Array &tracks = queue_->state().tracks;
-    return index < 0 || index >= sizeOf(tracks) ? std::string() : idOf(tracks[static_cast<std::size_t>(index)]);
+    return idOf(songAt(index));
 }
 
 std::string MusicPlayback::track() const
 {
-    return party_ ? idOf(party_->track) : trackAt(index_);
+    return idOf(song());
+}
+
+bool MusicPlayback::playsEncode() const
+{
+    const auto item = items_.find(current_);
+    return item != items_.end() && item->second.buffer != 0;
 }
 
 Json MusicPlayback::currentTrack() const
@@ -799,10 +826,7 @@ Json MusicPlayback::currentTrack() const
             {"stationId", radio_->stationId},
         });
     }
-    if (party_) return party_->track;
-    const Json::Array &tracks = queue_->state().tracks;
-    const int index = currentIndex();
-    return index < 0 || index >= sizeOf(tracks) ? Json() : tracks[static_cast<std::size_t>(index)];
+    return party_ ? party_->track : songAt(currentIndex());
 }
 
 int MusicPlayback::following(int index) const
@@ -880,7 +904,7 @@ void MusicPlayback::load(double start)
     if (id.empty()) return fail("The queued track has no public id.");
     // The previous track would play on under the new one's title until the server answers.
     if (!sources_.isKnown(id)) release();
-    sources_.resolve(id, scope_.callback([this, number, id, start](const TrackSources::Address &address) {
+    sources_.resolve(song(), scope_.callback([this, number, id, start](const TrackSources::Address &address) {
         if (number != load_) return;
         const Update update(*this);
         if (!address) {
@@ -897,7 +921,7 @@ void MusicPlayback::load(double start)
         });
         const int next = fades() || !abilities_.followingItems ? -1 : following(index_);
         if (next < 0) opening(address);
-        else sources_.resolve(trackAt(next), opening);
+        else sources_.resolve(songAt(next), opening);
     }));
 }
 
@@ -933,7 +957,7 @@ void MusicPlayback::extendFollowing()
     const auto next = [this] { return following(following_.empty() ? index_ : items_[following_.back()].index); };
     const int index = next();
     if (index < 0) return;
-    sources_.resolve(trackAt(index), scope_.callback([this, next, index, plan = plan_](const TrackSources::Address &address) {
+    sources_.resolve(songAt(index), scope_.callback([this, next, index, plan = plan_](const TrackSources::Address &address) {
         // Playback may have moved on by one track while the server answered.
         if (plan != plan_ || !address || index != next()) return;
         const PlayerItem item = newItem(trackAt(index), *address, 0, index);
@@ -946,14 +970,18 @@ void MusicPlayback::extendFollowing()
     }));
 }
 
-void MusicPlayback::replanFollowing()
+void MusicPlayback::dropFollowing()
 {
     ++plan_;
-    if (!following_.empty()) {
-        // They stay in `items_`: the player may have moved on to one a moment ago.
-        player_.dropFollowing();
-        following_.clear();
-    }
+    if (following_.empty()) return;
+    // They stay in `items_`: the player may have moved on to one a moment ago.
+    player_.dropFollowing();
+    following_.clear();
+}
+
+void MusicPlayback::replanFollowing()
+{
+    dropFollowing();
     extendFollowing();
 }
 
@@ -1220,10 +1248,18 @@ void MusicPlayback::started(ItemId id)
     updateStall();
     if (radio_) return;
     if (const Skipped skipped = std::exchange(skipped_, {}); !skipped.songs.empty()) errorMessage_ = skipped.message;
+    else tellAboveLimit();
     recordPlay();
     measure(index_);
     prepareNext();
     extendFollowing();
+}
+
+void MusicPlayback::tellAboveLimit()
+{
+    if (toldAboveLimit_ || !sources_.exceedsLimit(track())) return;
+    toldAboveLimit_ = true;
+    errorMessage_ = kAboveLimit;
 }
 
 void MusicPlayback::settled(ItemId id)
@@ -1321,7 +1357,7 @@ bool MusicPlayback::endedEarly()
     const std::string id = track();
     // Without an id the track has left the queue, and nothing can be opened again.
     if (id.empty()) return false;
-    if (sources_.isEncoded(id)) return !sources_.isWhole(id);
+    if (playsEncode()) return !sources_.isWhole(id);
     if (!local_ || duration_ <= 0 || position_ >= duration_ - kEndToleranceSeconds) return false;
     // A track that ends at the same place again is shorter than its duration says.
     const bool sameEnd = earlyEnd_ && std::abs(*earlyEnd_ - position_) < kEndToleranceSeconds;
@@ -1334,6 +1370,8 @@ bool MusicPlayback::endedEarly()
 void MusicPlayback::interrupted(MusicRecovery::Cause cause, double position)
 {
     const std::string id = track();
+    // Its original can still play where the server makes no encode within the limit.
+    if (sources_.liftLimit(id)) return load(position);
     if (party_) {
         // The server gives the party's streams to its members in turn, so asking again at once does not help.
         const Failure *refusal = sources_.failure(id);
@@ -1402,7 +1440,7 @@ void MusicPlayback::maybeFade()
     const int next = following(index_);
     if (next < 0) return;
     fadeAsked_ = true;
-    sources_.resolve(trackAt(next), scope_.callback([this, next, number = load_](const TrackSources::Address &address) {
+    sources_.resolve(songAt(next), scope_.callback([this, next, number = load_](const TrackSources::Address &address) {
         if (number != load_ || !fadeAsked_ || !address) return;
         const Update update(*this);
         startFade(next, *address);
@@ -1484,6 +1522,7 @@ void MusicPlayback::finishFade()
     player_.setLevel(current_, levelOf(track()));
     updateSound();
     if (!started_) return;
+    tellAboveLimit();
     recordPlay();
     measure(index_);
     prepareNext();
@@ -1588,7 +1627,7 @@ void MusicPlayback::measure(int index)
 {
     const std::string id = trackAt(index);
     if (id.empty() || loudness(id)) return;
-    sources_.resolve(id, scope_.callback([this, id](const TrackSources::Address &address) {
+    sources_.resolve(songAt(index), scope_.callback([this, id](const TrackSources::Address &address) {
         if (address) measure(id, *address);
     }));
 }

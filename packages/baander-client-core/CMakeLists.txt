@@ -205,6 +205,7 @@ add_library(baander-client STATIC
     src/settings/equalizer.cpp
     src/settings/equalizer_files.cpp
     src/settings/preferences.cpp
+    src/settings/quality_limit.cpp
     src/settings/sidebar.cpp
     third_party/qrcodegen/qrcodegen.cpp
 )

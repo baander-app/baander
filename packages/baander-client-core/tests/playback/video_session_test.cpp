@@ -1008,3 +1008,382 @@ TEST_CASE("those who watch together get the reports and the credits of the start
     f.video->pause();
     CHECK(sent.size() == 2);
 }
+
+namespace {
+
+constexpr const char *kAsks = "The server cannot send this video within your quality limit for metered connections. Play it anyway?";
+
+/** Films with the qualities that the server makes of them, and the limit of a telephone. */
+struct LimitedFixture : Fixture
+{
+    LimitedFixture()
+    {
+        offer("video-1", {quality("source", 1080), quality("360p", 360), quality("480p", 480), quality("720p", 720), quality("1080p", 1080)});
+        offer("video-2", {quality("source", 1080), quality("720p", 720), quality("1080p", 1080)});
+    }
+
+    void offer(const std::string &video, Json::Array choices)
+    {
+        Json known = information({audioTrack("a-en", 1, "eng", true), audioTrack("a-da", 2, "dan")}, {});
+        known.set("qualityChoices", std::move(choices));
+        inform(video, std::move(known));
+    }
+
+    /** The quality of each delivery, `auto` where the server is to choose. */
+    Names asked() const
+    {
+        Names tiers;
+        for (const Json &one : deliveries) tiers.push_back(one["qualityTier"].string("auto"));
+        return tiers;
+    }
+    std::string question() const { return session.question(); }
+};
+
+} // namespace
+
+TEST_CASE("a film that plays goes on within a limit that comes, and the next title without one plays as it is")
+{
+    LimitedFixture f;
+    f.follow(Json::object({{"successor", viewing("ep-2", "video-2", "Second")}}));
+    f.openTo(42);
+    REQUIRE(f.asked() == Names{"auto"});
+    f.session.setQualityLimit(720);
+    f.run();
+    CHECK(f.asked() == Names{"auto", "720p"});
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 42);
+    CHECK(f.session.quality() == "720p");
+    CHECK(f.question().empty());
+
+    // The film stays as it is when the limit no longer holds.
+    f.session.setQualityLimit({});
+    f.run();
+    CHECK(f.deliveries.size() == 2);
+    f.player.reportDuration(120);
+    f.player.playTo(101);
+    f.run();
+    f.wait(std::chrono::seconds(11));
+    REQUIRE(f.video->request().videoId == "video-2");
+    CHECK(f.asked() == Names{"auto", "720p", "auto"});
+    CHECK(f.session.quality() == "auto");
+}
+
+TEST_CASE("a title starts in its best quality within the limit")
+{
+    LimitedFixture f;
+    f.session.setQualityLimit(720);
+    std::string expected = "720p";
+    SUBCASE("which is the limit") {}
+    SUBCASE("which is less than the limit")
+    {
+        f.offer("video-1", {quality("source", 1080), quality("360p", 360), quality("480p", 480), quality("1080p", 1080)});
+        expected = "480p";
+    }
+    SUBCASE("of a film that is wider than its lines tell")
+    {
+        f.offer("video-1", {Json::object({{"id", "source"}, {"width", 1920}, {"height", 800}}), quality("720p", 720)});
+    }
+    SUBCASE("of a film that stands upright")
+    {
+        const auto upright = [](const char *id, int lines) { return Json::object({{"id", id}, {"width", lines}, {"height", lines * 16 / 9}}); };
+        f.offer("video-1", {upright("source", 1080), upright("480p", 480), upright("720p", 720)});
+    }
+    SUBCASE("which another one takes the place of when the limit is less")
+    {
+        f.openTo(30);
+        REQUIRE(f.asked() == Names{"720p"});
+        f.session.setQualityLimit(480);
+        expected = "480p";
+    }
+    f.openTo(30);
+    CHECK(f.asked().back() == expected);
+    CHECK(f.session.quality() == expected);
+    CHECK(f.state() == "playing");
+}
+
+TEST_CASE("a film within the limit is not asked for in another quality")
+{
+    LimitedFixture f;
+    f.offer("video-1", {quality("source", 480), quality("360p", 360), quality("480p", 480)});
+    SUBCASE("at its start")
+    {
+        f.session.setQualityLimit(720);
+        f.openTo(30);
+    }
+    SUBCASE("while it plays")
+    {
+        f.openTo(30);
+        f.session.setQualityLimit(720);
+        f.run();
+    }
+    CHECK(f.asked() == Names{"auto"});
+    CHECK(f.state() == "playing");
+}
+
+TEST_CASE("a quality that the viewer picks holds for its title")
+{
+    LimitedFixture f;
+    f.follow(Json::object({{"successor", viewing("ep-2", "video-2", "Second")}}));
+    f.session.setQualityLimit(720);
+    f.openTo(30);
+    REQUIRE(f.session.selectQuality("1080p"));
+    f.run();
+    CHECK(f.asked() == Names{"720p", "1080p"});
+    f.session.setQualityLimit({});
+    f.session.setQualityLimit(480);
+    f.run();
+    CHECK(f.deliveries.size() == 2);
+    REQUIRE(f.session.retry());
+    f.run();
+    CHECK(f.asked().back() == "1080p");
+
+    f.player.reportDuration(120);
+    f.player.playTo(101);
+    f.run();
+    f.wait(std::chrono::seconds(11));
+    REQUIRE(f.video->request().videoId == "video-2");
+    // Nothing of the next one is within 480 lines.
+    CHECK(f.question() == kAsks);
+    CHECK(f.asked().back() == "1080p");
+}
+
+TEST_CASE("a retry asks for the quality anew when the limit chose it")
+{
+    LimitedFixture f;
+    f.session.setQualityLimit(720);
+    f.openTo(30);
+    REQUIRE(f.asked() == Names{"720p"});
+    f.session.setQualityLimit({});
+    REQUIRE(f.session.retry());
+    f.run();
+    CHECK(f.asked() == Names{"720p", "auto"});
+}
+
+TEST_CASE("a film without a smaller quality waits for the viewer's yes")
+{
+    LimitedFixture f;
+    f.session.setQualityLimit(720);
+    f.offer("video-1", {quality("source", 1080)});
+    f.session.open(f.episode(30));
+    CHECK(f.question().empty());
+    CHECK_FALSE(f.session.playAnyway());
+    f.run();
+    CHECK(f.question() == kAsks);
+    CHECK(f.session.state() == State::Loading);
+    CHECK(f.deliveries.empty());
+    CHECK(f.player.opens.empty());
+    // A play that is not the answer starts nothing.
+    f.video->resume();
+    f.run();
+    CHECK(f.deliveries.empty());
+    f.video->seek(50);
+
+    SUBCASE("which plays it where it is to begin")
+    {
+        REQUIRE(f.session.playAnyway());
+        CHECK(f.question().empty());
+        f.run();
+        CHECK(f.asked() == Names{"auto"});
+        CHECK(f.state() == "playing");
+        CHECK(f.player.current().start == 50);
+        CHECK_FALSE(f.session.playAnyway());
+        // The answer holds for the title.
+        f.session.setQualityLimit(480);
+        f.run();
+        CHECK(f.question().empty());
+        REQUIRE(f.session.retry());
+        f.run();
+        CHECK(f.state() == "playing");
+        CHECK(f.question().empty());
+    }
+    SUBCASE("which it does not need when the limit no longer holds")
+    {
+        f.session.setQualityLimit({});
+        f.run();
+        CHECK(f.question().empty());
+        CHECK(f.asked() == Names{"auto"});
+        CHECK(f.player.current().start == 50);
+    }
+    SUBCASE("and ends with the title")
+    {
+        f.session.close();
+        CHECK(f.question().empty());
+        CHECK(f.session.state() == State::Idle);
+        f.session.setQualityLimit({});
+        f.run();
+        CHECK(f.deliveries.empty());
+    }
+    SUBCASE("while a title that needs none takes its place")
+    {
+        VideoRequest other = f.episode();
+        other.videoId = "video-2";
+        f.session.open(other);
+        CHECK(f.question().empty());
+        f.run();
+        CHECK(f.question().empty());
+        CHECK(f.asked() == Names{"720p"});
+    }
+}
+
+TEST_CASE("a film that plays stops for the viewer's yes, and goes on where it was")
+{
+    LimitedFixture f;
+    f.offer("video-1", {quality("source", 1080)});
+    f.openTo(42);
+    REQUIRE(f.session.selectAudio("a-da"));
+    const int paused = static_cast<int>(f.reported.size());
+    f.session.setQualityLimit(720);
+    f.run();
+    CHECK(f.question() == kAsks);
+    CHECK(f.player.items.empty());
+    CHECK(f.deliveries.size() == 1);
+    CHECK(f.video->position() == 42);
+    // It may stay there, so the server learns how far it was watched.
+    REQUIRE(f.reported.size() == paused + 1);
+    CHECK(f.actions().back() == "pause 42");
+    REQUIRE(f.session.playAnyway());
+    f.run();
+    CHECK(f.asked() == Names{"auto", "auto"});
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 42);
+    CHECK(f.track(TrackKind::Audio) == 2);
+}
+
+TEST_CASE("the countdown to the next episode waits with a film that waits for a yes")
+{
+    LimitedFixture f;
+    f.offer("video-1", {quality("source", 1080)});
+    f.follow(Json::object({{"successor", viewing("ep-2", "video-2", "Second")}}));
+    f.openTo(101);
+    REQUIRE(f.session.nextEpisode());
+    f.session.setQualityLimit(720);
+    f.wait(std::chrono::seconds(30));
+    CHECK(f.session.request().videoId == "video-1");
+    CHECK(f.question() == kAsks);
+    REQUIRE(f.session.playAnyway());
+    f.run();
+    f.player.reportDuration(120);
+    f.player.playTo(102);
+    CHECK(f.session.countdown() == std::chrono::seconds(10));
+}
+
+TEST_CASE("a title of which nothing is known waits for the viewer's yes too")
+{
+    LimitedFixture f;
+    f.data.clear();
+    f.session.setQualityLimit(720);
+    f.session.open(f.episode());
+    f.run();
+    REQUIRE(f.session.informationState() == Information::Failed);
+    CHECK(f.question() == kAsks);
+    CHECK(f.deliveries.empty());
+}
+
+TEST_CASE("a server that does not make the quality of the limit after all has the viewer asked")
+{
+    LimitedFixture f;
+    f.missingQuality = "720p";
+    SUBCASE("because it is no longer there") {}
+    SUBCASE("because it encodes no video") { f.missingReason = "requested_quality_requires_encoding"; }
+    SUBCASE("while the film plays") { f.openTo(42); }
+    const std::size_t opened = f.player.opens.size();
+    f.session.setQualityLimit(720);
+    if (opened == 0) f.session.open(f.episode(42));
+    f.run();
+    CHECK(f.question() == kAsks);
+    CHECK(f.session.qualityMessage().empty());
+    CHECK(f.player.opens.size() == opened);
+    CHECK(f.player.items.empty());
+    REQUIRE(f.session.playAnyway());
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 42);
+    CHECK(f.asked().back() == "auto");
+}
+
+TEST_CASE("a quality of the limit that the server no longer makes is left when the limit no longer holds")
+{
+    LimitedFixture f;
+    f.session.setQualityLimit(720);
+    f.openTo(42);
+    REQUIRE(f.asked() == Names{"720p"});
+    f.session.setQualityLimit({});
+    f.missingQuality = "720p";
+    f.player.end(PlayerEnd::Failed);
+    f.run();
+    CHECK(f.asked() == Names{"720p", "720p", "auto"});
+    CHECK(f.state() == "playing");
+    CHECK(f.question().empty());
+    CHECK(f.session.quality() == "auto");
+    // The viewer chose nothing that is missing now.
+    CHECK(f.session.qualityMessage().empty());
+}
+
+TEST_CASE("a limit that comes after the end holds when the viewer goes back into the film")
+{
+    LimitedFixture f;
+    f.openTo(118);
+    f.player.end();
+    f.run();
+    REQUIRE(f.state() == "ended");
+    SUBCASE("in a smaller quality")
+    {
+        f.session.setQualityLimit(720);
+        f.run();
+        CHECK(f.deliveries.size() == 1);
+        f.video->seek(30);
+        f.run();
+        CHECK(f.asked() == Names{"auto", "720p"});
+        CHECK(f.player.current().start == 30);
+        CHECK(f.question().empty());
+    }
+    SUBCASE("which waits for a yes without one")
+    {
+        f.session.setQualityLimit(240);
+        f.run();
+        CHECK(f.question().empty());
+        f.video->seek(30);
+        f.run();
+        CHECK(f.question() == kAsks);
+        CHECK(f.video->position() == 30);
+    }
+}
+
+TEST_CASE("a limit that comes while the stream is renewed holds once that is over")
+{
+    LimitedFixture f;
+    f.openTo(42);
+    f.holdsDeliveries = true;
+    f.player.end(PlayerEnd::Failed);
+    f.run();
+    REQUIRE(f.state() == "negotiating");
+    f.session.setQualityLimit(720);
+    f.run();
+    f.holdsDeliveries = false;
+    f.run();
+    CHECK(f.asked() == Names{"auto", "auto", "720p"});
+    CHECK(f.state() == "playing");
+    CHECK(f.player.current().start == 42);
+}
+
+TEST_CASE("what plays from this device or from a disc knows no limit")
+{
+    LimitedFixture f;
+    f.session.setQualityLimit(360);
+    SUBCASE("a downloaded file")
+    {
+        f.session.open(f.file());
+        f.run();
+        CHECK(f.deliveries.empty());
+    }
+    SUBCASE("a title of a disc")
+    {
+        VideoRequest disc = f.episode();
+        disc.discTitle = true;
+        f.session.open(disc);
+        f.run();
+        CHECK(f.asked() == Names{"source"});
+    }
+    CHECK(f.state() == "playing");
+    CHECK(f.question().empty());
+}

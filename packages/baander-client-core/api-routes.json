@@ -506,6 +506,7 @@
           "data.songs.artistName",
           "data.songs.albumName",
           "data.songs.length",
+          "data.songs.bitrate",
           "data.barcode",
           "data.country"
         ]
@@ -749,6 +750,7 @@
           "data.songs.artistName",
           "data.songs.albumName",
           "data.songs.length",
+          "data.songs.bitrate",
           "data.ownerPublicId",
           "data.collaboratorPublicIds",
           "data.collaborators.publicId",
@@ -960,6 +962,15 @@
         "200": [],
         "206": [],
         "403": [
+          "error.message"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "500": [
           "error.message"
         ]
       }

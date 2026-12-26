@@ -22,9 +22,11 @@ struct Fixture : test::ApiFixture
         scope.connect(sources.progressed, [this](const std::string &) { ++progress; });
     }
 
-    void resolve(const std::string &track)
+    void resolve(const std::string &track, int kilobits = 0)
     {
-        sources.resolve(track, [this](const TrackSources::Address &address) { addresses.push_back(address); });
+        Json song = Json::object({{"publicId", track}});
+        if (kilobits > 0) song.set("bitrate", kilobits * 1000);
+        sources.resolve(song, [this](const TrackSources::Address &address) { addresses.push_back(address); });
         clock.settle();
     }
 
@@ -177,7 +179,6 @@ TEST_CASE("forgetting tells whether the address had expired, and a refused file 
     CHECK(f.http.last().json()["sourcePlaybackFailed"].boolean());
     f.answer(Json::object({{"kind", "encoded"}}));
     CHECK(f.addresses.back().value() == "");
-    CHECK(f.sources.isEncoded("a"));
 }
 
 TEST_CASE("the bytes of an encode go to the player's buffer, once it wants them")
@@ -269,4 +270,153 @@ TEST_CASE("dropped encodes are not requested any more")
     f.sources.dropEncode("a");
     f.clock.advance(1min);
     CHECK(f.http.count() == 2);
+}
+
+TEST_CASE("under a limit a track with more bits comes as an encode within it")
+{
+    Fixture f;
+    f.sources.setLimit(160, {});
+    f.resolve("flac", 900);
+    // Nobody asks how the file plays.
+    CHECK(f.http.count() == 0);
+    CHECK(f.addresses.back().value() == "");
+    CHECK(f.sources.isKnown("flac"));
+    f.want("flac");
+    CHECK(f.target(0) == "/api/stream/track?bitrate=160000&format=opus&id=flac");
+    CHECK_FALSE(f.sources.exceedsLimit("flac"));
+
+    // Nor does anybody know how many bits this one has.
+    f.resolve("unknown");
+    CHECK(f.http.count() == 1);
+    CHECK(f.addresses.back().value() == "");
+}
+
+TEST_CASE("under a limit a track with as many bits keeps its file")
+{
+    Fixture f;
+    f.sources.setLimit(160, {});
+    for (const int kilobits : {128, 160}) {
+        const std::string track = std::to_string(kilobits);
+        f.resolve(track, kilobits);
+        CHECK(f.target(f.http.count() - 1) == "/api/stream/delivery");
+        f.answerUrl(1h);
+        CHECK(f.addresses.back()->starts_with("https://media.baander.app/a?exp="));
+        CHECK_FALSE(f.sources.exceedsLimit(track));
+    }
+}
+
+TEST_CASE("under a limit a track that needs an encode gets one within it")
+{
+    Fixture f;
+    f.sources.setLimit(96, {});
+    f.resolve("wma", 64);
+    SUBCASE("which the server makes") { f.answer(Json::object({{"kind", "encoded"}})); }
+    SUBCASE("in place of one that the server has kept with more bits")
+    {
+        f.answer(Json::object({{"kind", "cached"}, {"url", "https://media.baander.app/a?bitrate=320000&exp=4102444800"}}));
+    }
+    REQUIRE(f.addresses.size() == 1);
+    CHECK(f.addresses.back().value() == "");
+    f.want("wma");
+    CHECK(f.target(f.http.count() - 1) == "/api/stream/track?bitrate=96000&format=opus&id=wma");
+}
+
+TEST_CASE("under a limit an encode that the server has kept plays when it has as many bits")
+{
+    Fixture f;
+    f.sources.setLimit(160, {});
+    f.resolve("wma", 128);
+    f.answer(Json::object({{"kind", "cached"}, {"url", "https://media.baander.app/a?bitrate=160000&exp=4102444800"}}));
+    CHECK(f.addresses.back().value() == "https://media.baander.app/a?bitrate=160000&exp=4102444800");
+}
+
+TEST_CASE("a new limit asks again for whoever waits, and drops what nobody reads")
+{
+    Fixture f;
+    f.resolve("a", 900);
+    f.resolve("b", 128);
+    const BufferId read = f.want("c");
+    const BufferId waiting = f.want("d");
+    REQUIRE(f.addresses.empty());
+    f.sources.setLimit(160, {read});
+    f.clock.settle();
+    CHECK_FALSE(f.player.buffers[read].dropped);
+    CHECK(f.player.buffers[waiting].dropped);
+    // The song above the limit has its answer. The other one is asked for once more.
+    REQUIRE(f.addresses.size() == 1);
+    CHECK(f.addresses.back().value() == "");
+    CHECK(f.target(f.http.count() - 1) == "/api/stream/delivery");
+    f.answerUrl(1h);
+    REQUIRE(f.addresses.size() == 2);
+    CHECK(f.addresses.back()->starts_with("https://media.baander.app/a?exp="));
+
+    const std::size_t asked = f.http.count();
+    f.sources.setLimit(std::nullopt, {});
+    CHECK(f.player.buffers[read].dropped);
+    f.resolve("a", 900);
+    CHECK(f.http.count() == asked + 1);
+    CHECK(f.target(asked) == "/api/stream/delivery");
+}
+
+TEST_CASE("a server that makes no encodes gives the file, and is not asked for the next encode")
+{
+    Fixture f;
+    f.sources.setLimit(160, {});
+    f.resolve("a", 900);
+    f.resolve("b", 900);
+    CHECK_FALSE(f.sources.liftLimit("a"));
+    f.want("a");
+    bool forAll = true;
+    SUBCASE("because conversion is off") { f.answer(test::refusal("Off."), 403); }
+    SUBCASE("because it has no slots for it") { f.answer(test::refusal("None."), 409); }
+    SUBCASE("though it converts other songs")
+    {
+        f.answer(test::refusal("Failed."), 500);
+        forAll = false;
+    }
+    REQUIRE(f.sources.liftLimit("a"));
+    CHECK_FALSE(f.sources.isRefused("a"));
+    CHECK_FALSE(f.sources.isKnown("a"));
+    f.resolve("a", 900);
+    CHECK(f.target(f.http.count() - 1) == "/api/stream/delivery");
+    f.answerUrl(1h);
+    CHECK(f.addresses.back()->starts_with("https://media.baander.app/a?exp="));
+    CHECK(f.sources.exceedsLimit("a"));
+
+    const std::size_t asked = f.http.count();
+    f.resolve("b", 900);
+    CHECK(f.http.count() == asked + (forAll ? 1 : 0));
+}
+
+TEST_CASE("the limit is given up once for a track")
+{
+    Fixture f;
+    f.sources.setLimit(160, {});
+    f.resolve("a", 900);
+    f.want("a");
+    SUBCASE("a server that is busy or gone is no reason")
+    {
+        f.http.last().answer(503, {}, {{"Retry-After", "200"}});
+        f.clock.settle();
+        REQUIRE(f.sources.failure("a") != nullptr);
+        CHECK_FALSE(f.sources.liftLimit("a"));
+        return;
+    }
+    f.answer(test::refusal("Off."), 403);
+    REQUIRE(f.sources.liftLimit("a"));
+    f.resolve("a", 900);
+    f.answer(Json::object({{"kind", "encoded"}}));
+    f.want("a");
+    f.answer(test::refusal("Off."), 403);
+    CHECK_FALSE(f.sources.liftLimit("a"));
+    CHECK(f.sources.isRefused("a"));
+}
+
+TEST_CASE("without a limit a refused encode is no reason to ask for the file")
+{
+    Fixture f;
+    f.want("a");
+    f.answer(test::refusal("Off."), 403);
+    CHECK_FALSE(f.sources.liftLimit("a"));
+    CHECK(f.sources.isRefused("a"));
 }

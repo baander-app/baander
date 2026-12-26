@@ -14,6 +14,7 @@ namespace {
 constexpr milliseconds kSecond{1000};
 /** How a playback session names the choice of no subtitles. */
 constexpr const char *kNoSubtitle = "off";
+constexpr const char *kAsks = "The server cannot send this video within your quality limit for metered connections. Play it anyway?";
 constexpr const char *kPreparingSubtitle = "The subtitles are being prepared. They appear when they are ready.";
 
 /** Stream -1, because without any stream the player shows the one that the file marks as default. */
@@ -37,6 +38,12 @@ VideoSubtitle subtitleOf(const SubtitleTrack &track)
         .codec = track.codec,
         .isText = track.isText,
     };
+}
+
+/** A film that stands upright has as many as it is wide, as in the server's names for the qualities. */
+int linesOf(const QualityChoice &choice)
+{
+    return choice.width > 0 ? std::min(choice.width, choice.height) : choice.height;
 }
 
 template<class Track>
@@ -101,7 +108,7 @@ bool VideoSession::retry()
     request.startPosition = played_;
     request.startPaused = false;
     request.qualityTier.reset();
-    if (quality_ != kAutomaticQuality) request.qualityTier = quality_;
+    if (quality_ != kAutomaticQuality && !limited_) request.qualityTier = quality_;
     begin(std::move(request), chosen_);
     return true;
 }
@@ -127,6 +134,7 @@ void VideoSession::begin(VideoRequest request, Chosen chosen)
     quality_ = request_.qualityTier.value_or(std::string());
     if (quality_.empty()) quality_ = kAutomaticQuality;
     qualityMessage_.clear();
+    limited_ = limitWaits_ = asksFirst_ = false;
     episode_ = {};
     setNext({});
     change_.state = change_.tracks = change_.quality = change_.intro = true;
@@ -194,13 +202,25 @@ void VideoSession::askInformation(std::function<void()> done)
 void VideoSession::answered()
 {
     if (--unanswered_ > 0) return;
+    start();
+}
+
+void VideoSession::start()
+{
     const Update update(*this);
+    VideoRequest request = request_;
+    if (isAboveLimit(request.qualityTier.value_or(kAutomaticQuality))) {
+        const QualityChoice *best = bestWithinLimit();
+        if (best == nullptr) return askFirst();
+        request.qualityTier = best->id;
+        limited_ = true;
+    }
+    if (std::exchange(asksFirst_, false)) change_.quality = true;
     const AudioTrack *audio = openingAudio();
     const SubtitleTrack *subtitle = openingSubtitle();
     // The viewer can have moved or paused the title while it loaded.
-    request_.startPosition = played_ = video_.position();
-    request_.startPaused = video_.isPaused();
-    VideoRequest request = request_;
+    request.startPosition = request_.startPosition = played_ = video_.position();
+    request.startPaused = request_.startPaused = video_.isPaused();
     if (audio != nullptr) {
         audioKey_ = audio->key;
         if (audio->index) request.audioStreamIndex = audio->index;
@@ -245,6 +265,7 @@ void VideoSession::close()
     const Update update(*this);
     title_.restart();
     unanswered_ = 0;
+    if (std::exchange(asksFirst_, false)) change_.quality = true;
     if (state_ == State::Loading) {
         state_ = State::Idle;
         change_.state = true;
@@ -426,9 +447,76 @@ bool VideoSession::selectQuality(const std::string &quality)
     const Update update(*this);
     if (!video_.selectQuality(quality)) return false;
     quality_ = quality;
+    chosen_.quality = true;
+    limited_ = limitWaits_ = false;
     qualityMessage_.clear();
     change_.quality = true;
     return true;
+}
+
+bool VideoSession::isAboveLimit(const std::string &quality) const
+{
+    if (!limit_ || chosen_.quality || request_.discTitle || !request_.localFile.empty()) return false;
+    // The server may send the source when it chooses.
+    const std::string id = quality == kAutomaticQuality ? kSourceQuality : quality;
+    const auto choice = std::ranges::find(information_.qualityChoices, id, &QualityChoice::id);
+    return choice == information_.qualityChoices.end() || choice->height <= 0 || linesOf(*choice) > *limit_;
+}
+
+const QualityChoice *VideoSession::bestWithinLimit() const
+{
+    // The best comes first.
+    const auto best = std::ranges::find_if(information_.qualityChoices, [this](const QualityChoice &choice) {
+        return choice.id != kSourceQuality && choice.height > 0 && linesOf(choice) <= *limit_;
+    });
+    return best == information_.qualityChoices.end() ? nullptr : &*best;
+}
+
+void VideoSession::setQualityLimit(std::optional<int> lines)
+{
+    if (limit_ == lines) return;
+    const Update update(*this);
+    limit_ = lines;
+    if (asksFirst_) start();
+    else followLimit();
+}
+
+void VideoSession::followLimit()
+{
+    limitWaits_ = false;
+    if (state_ != State::Ready || !isAboveLimit(video_.request().qualityTier.value_or(kAutomaticQuality))) return;
+    const QualityChoice *best = bestWithinLimit();
+    // The viewer can go back into a title that has ended.
+    if (!isOpen() && video_.state() != VideoState::Negotiating) limitWaits_ = true;
+    else if (best == nullptr) askFirst();
+    else if (video_.selectQuality(best->id)) limited_ = true;
+    else limitWaits_ = true;
+}
+
+void VideoSession::askFirst()
+{
+    state_ = State::Loading;
+    asksFirst_ = change_.state = change_.quality = true;
+    // The next episode would begin by itself.
+    setNext({});
+    VideoRequest title = request_;
+    title.startPosition = video_.playhead();
+    title.startPaused = video_.isPaused();
+    video_.awaitStart(std::move(title));
+}
+
+bool VideoSession::playAnyway()
+{
+    if (!asksFirst_) return false;
+    const Update update(*this);
+    chosen_.quality = true;
+    start();
+    return true;
+}
+
+std::string VideoSession::question() const
+{
+    return asksFirst_ ? kAsks : "";
 }
 
 void VideoSession::setSubtitleOffset(int milliseconds)
@@ -499,8 +587,11 @@ void VideoSession::videoChanged(const VideoChange &change)
         if (std::exchange(quality_, quality) != quality) change_.quality = true;
     }
     if (!change.refusedQuality.empty()) {
-        qualityMessage_ = "The chosen quality is not available for this video, so it plays in Auto quality.";
-        change_.quality = true;
+        if (!std::exchange(limited_, false)) {
+            qualityMessage_ = "The chosen quality is not available for this video, so it plays in Auto quality.";
+            change_.quality = true;
+        }
+        if (isAboveLimit(kAutomaticQuality)) askFirst();
     }
     if (change.subtitlePreparation) {
         if (video_.isPreparingSubtitle()) setNotice(kPreparingSubtitle);
@@ -514,6 +605,7 @@ void VideoSession::videoChanged(const VideoChange &change)
         setNotice(change.subtitleFailure);
     }
     if (change.contents) readFile();
+    if (limitWaits_) followLimit();
     follow();
 }
 

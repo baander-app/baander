@@ -85,6 +85,8 @@ TEST_CASE("a track takes from its album what the song does not say")
     CHECK(bare["length"] == Json(7));
     CHECK(bare["available"] == Json(false));
     CHECK(bare["artistId"] == Json("p"));
+    CHECK_FALSE(bare.contains("bitrate"));
+    CHECK(trackFromSong(json(R"({"publicId": "s", "bitrate": 903000})"))["bitrate"] == Json(903000));
 }
 
 TEST_CASE("a page tells what is known of an item")

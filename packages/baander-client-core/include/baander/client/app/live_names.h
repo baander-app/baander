@@ -21,4 +21,10 @@ void addPauseNames(Registry &names, std::function<void(std::function<void()> don
 /** `live.picture`, for an app with a player that goes on while nobody sees it: whether a film can be `shown`. */
 void addPictureName(Registry &names, std::function<void(bool shown)> show);
 
+/**
+ * `network.changed`: the device has got a connection or moved to another one, or the use of the present one costs
+ * something now, or no longer does. `metered` says whether it does.
+ */
+void addNetworkName(Registry &names, std::function<void(bool metered)> changed);
+
 } // namespace baander::client

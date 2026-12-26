@@ -236,6 +236,95 @@ TEST_CASE("a telephone plays at its own volume and changes that of another devic
     CHECK(app.player.volume == 1);
 }
 
+TEST_CASE("a telephone keeps music on a metered connection within the limit that its person sets")
+{
+    App app(true, "jam", "mobile");
+    app.data["/api/stream/track"] = {.status = 403, .body = Json::object({{"error", Json::object({{"message", "Off."}})}})};
+    const auto limit = app.watch("playback.qualityLimit");
+    CHECK(limit->value["on"] == Json(true));
+    CHECK(limit->value["music"] == Json(160));
+    CHECK(app.call("playback.setQualityLimit", Json::object({{"music", 96}})).empty());
+    CHECK(limit->value["music"] == Json(96));
+    CHECK(app.call("playback.setQualityLimit", Json::object({{"music", 100}})) == "not_possible");
+    CHECK(app.storage.entries.contains("quality-limit.json"));
+
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    CHECK(app.player.current().buffer == 0);
+    CHECK(app.call("network.changed", Json::object({{"metered", true}})).empty());
+    app.call("playback.next");
+    REQUIRE(app.clock.advanceUntil([&] { return app.player.current().buffer != 0; }));
+    app.player.handlers().bufferWanted(app.player.current().buffer);
+    app.clock.settle();
+    app.player.end(PlayerEnd::Failed);
+    REQUIRE(app.plays("The song-2"));
+    CHECK(app.player.current().buffer == 0);
+    CHECK(app.reaches("playback", "message", "The server cannot send this song within your quality limit, so its original plays."));
+
+    CHECK(app.call("playback.setQualityLimit", Json::object({{"on", false}})).empty());
+    app.call("queue.start", app.album({"song-3"}));
+    REQUIRE(app.plays("The song-3"));
+    CHECK(app.player.current().buffer == 0);
+    CHECK(app.get("playback")["message"] == Json(""));
+}
+
+TEST_CASE("a telephone asks before a film exceeds the limit")
+{
+    App app(true, "jam", "mobile");
+    app.information["video-1"] = Json::object({{"qualityChoices", Json::array({
+        Json::object({{"id", "source"}, {"label", "Source (1080p)"}, {"width", 1920}, {"height", 1080}})})}});
+    const auto video = app.watch("video");
+    app.call("network.changed", Json::object({{"metered", true}}));
+    CHECK(app.call("video.playAnyway") == "not_possible");
+    CHECK(app.call("video.open", app.film()).empty());
+    REQUIRE(app.reaches("video", "question", "The server cannot send this video within your quality limit for metered connections. Play it anyway?"));
+    CHECK(video->value["open"] == Json(true));
+    CHECK(app.player.items.empty());
+    CHECK(app.call("video.playAnyway").empty());
+    REQUIRE(app.plays("Heat"));
+    CHECK(video->value["question"] == Json(""));
+
+    // While it waits it is paused to the other devices, which does not pause it for good.
+    app.call("network.changed", Json::object({{"metered", false}}));
+    app.call("video.open", app.film());
+    REQUIRE(app.plays("Heat"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.desired == "playing"; }));
+    app.call("network.changed", Json::object({{"metered", true}}));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.desired == "paused"; }));
+    app.clock.advance(std::chrono::seconds(5));
+    CHECK(app.call("video.playAnyway").empty());
+    REQUIRE(app.plays("Heat"));
+    CHECK(app.reaches("video", "state", "playing"));
+
+    app.call("network.changed", Json::object({{"metered", false}}));
+    app.call("video.close");
+    app.information["video-1"] = Json::object({{"qualityChoices", Json::array({
+        Json::object({{"id", "source"}, {"label", "Source (1080p)"}, {"width", 1920}, {"height", 1080}}),
+        Json::object({{"id", "720p"}, {"label", "720p"}, {"width", 1280}, {"height", 720}})})}});
+    app.call("video.open", app.film());
+    REQUIRE(app.plays("Heat"));
+    CHECK(video->value["quality"] == Json("auto"));
+    app.call("network.changed", Json::object({{"metered", true}}));
+    REQUIRE(app.reaches("video", "quality", "720p"));
+    CHECK(app.plays("Heat"));
+    CHECK(app.deliveries.back()["qualityTier"] == Json("720p"));
+}
+
+TEST_CASE("only the player of a telephone or a tablet has a limit")
+{
+    for (const auto &[withPlayer, kind] : std::vector<std::pair<bool, std::string>>{{true, "tv"}, {true, "browser"}, {false, "mobile"}}) {
+        CAPTURE(kind);
+        App app(withPlayer, "jam", kind);
+        CHECK(app.call("playback.qualityLimit") == "unknown_name");
+        CHECK(app.call("playback.setQualityLimit", Json::object({{"on", true}})) == "unknown_name");
+        CHECK(app.call("network.changed", Json::object({{"metered", true}})).empty());
+        if (!withPlayer) continue;
+        app.call("queue.start", app.album({"song-1"}));
+        REQUIRE(app.plays("The song-1"));
+        CHECK(app.player.current().buffer == 0);
+    }
+}
+
 TEST_CASE("an app clears the queue and takes that back")
 {
     App app;

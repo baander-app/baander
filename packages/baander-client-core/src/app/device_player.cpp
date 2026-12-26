@@ -56,6 +56,12 @@ DevicePlayer::DevicePlayer(const Services &services)
     music_.setLocalPlayback(plays_, services.device.kind);
     commands_.setLocalPlayback(true);
     outputs_.setDeviceId(endpoint_.id);
+    if (!plays_ || endpoint_.kind != "mobile") return;
+    limit_.emplace(services.storage, services.log);
+    scope_.connect(limit_->changed, [this] {
+        music_.setQualityLimit(limit_->music());
+        videoSession_.setQualityLimit(limit_->video());
+    });
 }
 
 } // namespace baander::client

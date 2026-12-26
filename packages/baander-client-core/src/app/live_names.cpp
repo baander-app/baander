@@ -57,4 +57,12 @@ void addPictureName(Registry &names, std::function<void(bool shown)> show)
     });
 }
 
+void addNetworkName(Registry &names, std::function<void(bool metered)> changed)
+{
+    names.addAction("network.changed", [changed = std::move(changed)](const NamedCall &call) {
+        changed(call.parameters["metered"].boolean());
+        return NamedReply{};
+    });
+}
+
 } // namespace baander::client

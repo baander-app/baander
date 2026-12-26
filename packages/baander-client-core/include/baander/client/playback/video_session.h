@@ -40,7 +40,7 @@ struct VideoSessionChange
     bool state = false;
     /** The audio and subtitle tracks, or which of them play. */
     bool tracks = false;
-    /** The qualities, the chosen one and its message. */
+    /** The qualities, the chosen one and its message, or the question about the limit. */
     bool quality = false;
     bool information = false;
     /** Whether there is an intro to skip. */
@@ -79,6 +79,12 @@ public:
     /** Reports what is watched for the members who watch with this one; it stays alive until it is replaced. */
     void setWatchTogether(WatchTogetherReporter *reporter) { together_ = reporter; }
     void setCountdownDuration(milliseconds duration) { countdownDuration_ = duration; }
+    /**
+     * The most lines that a picture may have from now on; nothing for no limit. A title with more takes its best
+     * quality within the limit, also one that plays, which goes on at its position. A title without such a quality
+     * waits for playAnyway(). A quality that the viewer picks holds for its title, whatever the limit is.
+     */
+    void setQualityLimit(std::optional<int> lines);
 
     void open(VideoRequest request);
     /**
@@ -101,6 +107,8 @@ public:
     bool selectSubtitle(const std::string &key, bool remember = true);
     /** kAutomaticQuality leaves it to the server. */
     bool selectQuality(const std::string &quality);
+    /** Answers question() with a yes, for this title. False when nothing waits for one. */
+    bool playAnyway();
     /** Moves the subtitles or the sound for this title, also when it is opened again; positive is later. */
     void setSubtitleOffset(int milliseconds);
     void setAudioOffset(int milliseconds);
@@ -128,6 +136,7 @@ public:
     const std::string &audioKey() const { return audioKey_; }
     /** Empty for no subtitles. */
     const std::string &subtitleKey() const { return subtitleKey_; }
+    /** The one that plays, whether the viewer or the limit chose it. */
     const std::string &quality() const { return quality_; }
     /** What can be chosen now, automatic first and then from the best to the least. */
     std::vector<QualityChoice> qualityOptions() const;
@@ -135,6 +144,9 @@ public:
     std::string deliveryLabel() const;
     /** Why another quality plays than the chosen one. */
     const std::string &qualityMessage() const { return qualityMessage_; }
+    /** What the viewer is asked before the title plays above the limit, empty while it does not wait for that. */
+    std::string question() const;
+    bool asksFirst() const { return asksFirst_; }
     bool canSkipIntro() const { return episode_.intro && !episode_.introSkipped; }
     /** The episode that follows when the countdown is over. */
     const std::optional<NextEpisode> &nextEpisode() const { return next_; }
@@ -168,6 +180,8 @@ private:
     {
         std::optional<std::string> audio;
         std::optional<std::string> subtitle;
+        /** The viewer picked a quality too, or let the title play above the limit. */
+        bool quality = false;
     };
 
     /** What the server knows of the episode, and where the video is in it. */
@@ -187,8 +201,16 @@ private:
     void askServer();
     void ask(std::string path, std::function<void(const Json &)> take);
     void askInformation(std::function<void()> done);
-    /** Starts the video once everything is known. */
     void answered();
+    /** Starts the video, of which everything is known now, or asks about the limit first. */
+    void start();
+    /** Moves the title that plays below a limit that it exceeds. */
+    void followLimit();
+    /** Lets the title wait for a yes where it is, as it waited for its start. */
+    void askFirst();
+    bool isAboveLimit(const std::string &quality) const;
+    /** Null when the server makes none. */
+    const QualityChoice *bestWithinLimit() const;
     void startFile();
     void fail(const char *message);
     void setInformation(PlaybackInformation information, Information state);
@@ -240,6 +262,12 @@ private:
     std::string subtitleKey_;
     std::string quality_ = kAutomaticQuality;
     std::string qualityMessage_;
+    std::optional<int> limit_;
+    /** The limit chose `quality_`. */
+    bool limited_ = false;
+    /** The title exceeds the limit, and its stream could not be changed yet. */
+    bool limitWaits_ = false;
+    bool asksFirst_ = false;
 
     Episode episode_;
     std::optional<NextEpisode> next_;

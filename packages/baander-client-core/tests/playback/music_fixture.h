@@ -15,10 +15,11 @@
 
 namespace baander::client::test {
 
-inline Json song(const std::string &id, double length = 0)
+inline Json song(const std::string &id, double length = 0, int kilobits = 0)
 {
     Json track = Json::object({{"publicId", id}, {"title", "The " + id}});
     if (length > 0) track.set("length", length);
+    if (kilobits > 0) track.set("bitrate", kilobits * 1000);
     return track;
 }
 

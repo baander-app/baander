@@ -42,6 +42,12 @@ bool isStyled(std::string_view codec)
     return codec == "ass" || codec == "ssa";
 }
 
+/** Another quality of the video can still play. */
+bool isAboutQuality(std::string_view reason)
+{
+    return reason == "requested_quality_unavailable" || reason == "requested_quality_requires_encoding";
+}
+
 /** The stream with its place among those of its kind. A file beside the video has no index and does not count. */
 template<class Track>
 TrackChoice choiceAmong(const std::vector<Track> &tracks, TrackKind kind, int stream)
@@ -250,6 +256,8 @@ void VideoPlayback::play(VideoRequest request)
 void VideoPlayback::awaitStart(VideoRequest title)
 {
     const Update update(*this);
+    // Nobody pauses what waits from here on, so the server learns now how far it was watched.
+    if (isActive() && seen_ && !paused_) report("pause", isShown() ? shownPosition() : position_);
     begin();
     request_ = std::move(title);
     setState(VideoState::Idle);
@@ -473,7 +481,7 @@ void VideoPlayback::askDelivery()
 void VideoPlayback::deliver(const Delivery &delivery)
 {
     if (delivery.kind == DeliveryKind::Incompatible) {
-        if (request_.discTitle || !request_.qualityTier || delivery.reason != "requested_quality_unavailable") {
+        if (request_.discTitle || !request_.qualityTier || !isAboutQuality(delivery.reason)) {
             return fail(incompatibilityText(delivery.reason), delivery.reason);
         }
         change_.refusedQuality = *std::exchange(request_.qualityTier, {});

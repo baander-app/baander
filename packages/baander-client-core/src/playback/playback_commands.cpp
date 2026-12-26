@@ -148,6 +148,8 @@ PlaybackObservation PlaybackCommands::observe()
     } else if (kind == Kind::Video) {
         const bool opens = local_ && players_.videoSession.state() == VideoSession::State::Loading;
         seen.state = opens ? kUnderWay : observedState(players_.video.state());
+        // It can wait for a yes for long, and may move to another device meanwhile.
+        if (players_.videoSession.asksFirst()) seen.state = kPaused;
         seen.position = std::max(0.0, players_.video.position());
     }
     return seen;

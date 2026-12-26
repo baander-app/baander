@@ -96,6 +96,7 @@ Json openVideoOf(const DevicePlayers &players, const PlaybackCoordinator &coordi
         {"canSkipIntro", session.canSkipIntro()},
         {"nextEpisode", std::move(next)},
         {"notice", session.notice()},
+        {"question", session.question()},
     });
 }
 
@@ -235,6 +236,7 @@ void addVideo(const Wishes &wishes, DevicePlayer &player, const VideoDoor &door)
     wishes.addRefusable("video.selectQuality", "This video has no such quality.", [&video](const Json &given) {
         return video.selectQuality(given["quality"].string(VideoSession::kAutomaticQuality));
     });
+    wishes.addRefusable("video.playAnyway", "This video does not wait for an answer.", [&video](const Json &) { return video.playAnyway(); });
     wishes.add("video.skipIntro", [&video] { video.skipIntro(); });
     wishes.add("video.cancelCountdown", [&video] { video.cancelCountdown(); });
 }
@@ -263,6 +265,12 @@ void addSession(const Wishes &wishes, Loop &loop, DevicePlayer &player)
     wishes.add("playback.playHere", [&session] { session.playHere(); });
     wishes.add("playback.playHereAnyway", [&session] { session.playHereAnyway(); });
     wishes.add("playback.retryRecovery", [&session] { session.retryRecovery(); });
+}
+
+void addQualityLimit(const Wishes &wishes, Loop &loop, QualityLimit &limit)
+{
+    wishes.names.addState("playback.qualityLimit", loop, [&limit] { return toJson(limit); }, limit.changed);
+    wishes.addRefusable("playback.setQualityLimit", "This limit is not one of the choices.", [&limit](const Json &given) { return limit.choose(given); });
 }
 
 void addPartyPlaying(const Wishes &wishes, Loop &loop, PartyPlayback &party)
@@ -328,6 +336,7 @@ void addPlaybackNames(Registry &names, Loop &loop, DevicePlayer &player)
     const Wishes wishes{names};
     addSession(wishes, loop, player);
     if (player.plays()) addPartyPlaying(wishes, loop, player.party());
+    if (QualityLimit *const limit = player.qualityLimit()) addQualityLimit(wishes, loop, *limit);
 }
 
 } // namespace baander::client

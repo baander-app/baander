@@ -63,6 +63,7 @@ struct VideoServerFixture : ApiFixture
     /** The members that a delivery has besides. */
     Json delivery = Json::object();
     std::string missingQuality;
+    std::string missingReason = "requested_quality_unavailable";
     std::optional<std::pair<int, Json>> refusedDelivery;
     /** For how long an address is signed. */
     seconds signedFor{3600};
@@ -122,7 +123,7 @@ private:
         const bool missing = !missingQuality.empty() && quality == missingQuality;
         answer.set("requestId", body["requestId"]);
         answer.set("kind", missing ? "incompatible" : kind);
-        if (missing) answer.set("reason", "requested_quality_unavailable");
+        if (missing) answer.set("reason", missingReason);
         if (!missing && (kind == "original" || kind == "cached")) {
             const auto expires = std::chrono::duration_cast<seconds>((clock.loop.wallNow() + signedFor).time_since_epoch()).count();
             answer.set("url", "https://media.baander.app/video?exp=" + std::to_string(expires) + "&n=" + std::to_string(deliveries.size()));

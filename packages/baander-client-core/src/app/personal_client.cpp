@@ -27,6 +27,9 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
         done();
     }, [this] { live_.resume(); });
     if (player_.plays()) addPictureName(names, [this](bool shown) { player_.commands().setShowsPicture(shown); });
+    addNetworkName(names, [this](bool metered) {
+        if (QualityLimit *const limit = player_.qualityLimit()) limit->setMetered(metered);
+    });
     addServerNames(names, services.loop, session_, updates_, &player_.parties());
     addPlaybackNames(names, services.loop, player_);
 

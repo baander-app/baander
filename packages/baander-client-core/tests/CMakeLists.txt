@@ -140,6 +140,7 @@ add_executable(baander_client_tests
     playback/encoded_session_test.cpp
     playback/endpoint_client_test.cpp
     playback/music_interruption_test.cpp
+    playback/music_limit_test.cpp
     playback/music_playback_test.cpp
     playback/music_queue_store_test.cpp
     playback/music_sound_test.cpp
@@ -162,6 +163,7 @@ add_executable(baander_client_tests
     settings/appearance_test.cpp
     settings/equalizer_files_test.cpp
     settings/equalizer_test.cpp
+    settings/quality_limit_test.cpp
     settings/sidebar_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)

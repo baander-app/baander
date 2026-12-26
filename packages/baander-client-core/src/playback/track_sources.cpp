@@ -5,6 +5,7 @@
 #include "baander/client/media/signed_url.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace baander::client {
@@ -57,6 +58,8 @@ void TrackSources::setApiClient(ApiClient *api)
     asking_.restart();
     answers_.clear();
     refusedFiles_.clear();
+    servesLimit_ = true;
+    lifted_.clear();
     dropEncodes();
 }
 
@@ -69,6 +72,42 @@ void TrackSources::setParty(const std::string &party)
     dropEncodes();
 }
 
+void TrackSources::setLimit(std::optional<int> kilobits, const std::set<BufferId> &read)
+{
+    limit_ = kilobits;
+    servesLimit_ = true;
+    lifted_.clear();
+    dropEncodes(read);
+    const auto before = std::exchange(answers_, {});
+    for (const auto &[track, answer] : before) {
+        for (const Callback &done : answer.waiting) resolve(track, answer.bitrate, done);
+    }
+}
+
+bool TrackSources::isAboveLimit(double bitrate) const
+{
+    return limit_ && (bitrate <= 0 || std::lround(bitrate / 1000) > *limit_);
+}
+
+bool TrackSources::exceedsLimit(const std::string &track) const
+{
+    const auto answer = answers_.find(track);
+    return answer != answers_.end() && answer->second.exceeds;
+}
+
+bool TrackSources::liftLimit(const std::string &track)
+{
+    const auto encode = find(track);
+    if (encode == encodes_.end() || !encode->failure || !encode->limited || lifted_.contains(track)) return false;
+    const bool isRefusal = isRefused(track);
+    // With 500 it says that this one track cannot be converted.
+    if (!isRefusal && encode->failure->status != 500) return false;
+    lifted_.emplace(track, isRefusal);
+    drop(encode);
+    answers_.erase(track);
+    return true;
+}
+
 bool TrackSources::isKnown(const std::string &track) const
 {
     const auto answer = answers_.find(track);
@@ -76,14 +115,24 @@ bool TrackSources::isKnown(const std::string &track) const
         && (!answer->second.expires || *answer->second.expires - loop_.wallNow() > kExpiryMargin);
 }
 
-void TrackSources::resolve(const std::string &track, Callback done)
+void TrackSources::resolve(const Json &track, Callback done)
+{
+    resolve(track["publicId"].string(), track["bitrate"].number(), std::move(done));
+}
+
+void TrackSources::resolve(const std::string &track, double bitrate, Callback done)
 {
     if (track.empty()) return done(std::unexpected(Refusal{.message = "The track has no public id.", .reason = {}}));
     if (isKnown(track)) return done(*answers_[track].address);
     if (api_ == nullptr) return done(std::unexpected(Refusal{.message = kNoClient, .reason = {}}));
     Answer &answer = answers_[track];
+    if (answer.request == 0 && isAboveLimit(bitrate) && servesLimit(track)) {
+        answer = {.address = std::string(), .expires = {}, .waiting = {}, .bitrate = bitrate};
+        return done(std::string());
+    }
     answer.waiting.push_back(std::move(done));
     if (answer.request != 0) return;
+    answer.bitrate = bitrate;
     answer.request = ++lastRequest_;
     DeliveryRequest request;
     request.kind = "track";
@@ -100,11 +149,27 @@ void TrackSources::answered(const std::string &track, std::uint64_t request, con
 {
     const auto found = answers_.find(track);
     if (found == answers_.end() || found->second.request != request) return;
-    const Address address = addressOf(delivery);
+    Address address = addressOf(delivery);
     const std::vector<Callback> waiting = std::move(found->second.waiting);
+    const double bitrate = found->second.bitrate;
     found->second = {};
-    if (address) found->second = {.address = *address, .expires = signedUrlExpiry(*address), .request = 0, .waiting = {}};
-    if (address) resolved(track);
+    if (address) {
+        // The server keeps its encodes with the most bits it allows, whatever the file has.
+        const auto kept = keptBitrate(*address);
+        bool exceeds = !address->empty() && isAboveLimit(kept ? static_cast<double>(*kept) : bitrate);
+        if (exceeds && servesLimit(track)) {
+            address = std::string();
+            exceeds = false;
+        }
+        found->second = {.address = *address, .expires = signedUrlExpiry(*address), .waiting = {}, .bitrate = bitrate, .exceeds = exceeds};
+        if (const auto lifted = lifted_.find(track); exceeds && lifted != lifted_.end() && lifted->second) {
+            servesLimit_ = false;
+            std::erase_if(answers_, [this](const auto &other) {
+                return other.second.address && other.second.address->empty() && isAboveLimit(other.second.bitrate);
+            });
+        }
+        resolved(track);
+    }
     for (const Callback &done : waiting) done(address);
 }
 
@@ -132,12 +197,6 @@ std::vector<TrackSources::Encode>::const_iterator TrackSources::find(const std::
 std::vector<TrackSources::Encode>::iterator TrackSources::find(BufferId id)
 {
     return std::ranges::find(encodes_, id, &Encode::buffer);
-}
-
-bool TrackSources::isEncoded(const std::string &track) const
-{
-    const auto answer = answers_.find(track);
-    return answer != answers_.end() && answer->second.address && answer->second.address->empty();
 }
 
 bool TrackSources::isWhole(const std::string &track) const
@@ -178,9 +237,13 @@ void TrackSources::dropEncode(const std::string &track)
     if (const auto encode = find(track); encode != encodes_.end()) drop(encode);
 }
 
-void TrackSources::dropEncodes()
+void TrackSources::dropEncodes(const std::set<BufferId> &read)
 {
-    while (!encodes_.empty()) drop(encodes_.begin());
+    std::vector<std::string> unread;
+    for (const Encode &encode : encodes_) {
+        if (!read.contains(encode.buffer)) unread.push_back(encode.track);
+    }
+    for (const std::string &track : unread) dropEncode(track);
 }
 
 void TrackSources::fill(BufferId id, const std::set<BufferId> &read)
@@ -205,7 +268,9 @@ void TrackSources::request(BufferId id)
     if (encode == encodes_.end()) return;
     if (api_ == nullptr) return fail(*encode, {.message = kNoClient, .code = {}, .reason = {}});
     ApiRequest request = getRequest(withQuery("/api/stream/track", Json::object({
-        {"id", encode->track}, {"format", "opus"}, {"party", party_.empty() ? Json() : Json(party_)}})));
+        {"id", encode->track}, {"format", "opus"}, {"bitrate", limit_ ? Json(*limit_ * 1000) : Json()},
+        {"party", party_.empty() ? Json() : Json(party_)}})));
+    encode->limited = limit_.has_value();
     request.headers = {{"Accept", "*/*"}};
     request.sink = player_.fillBuffer(id);
     encode->request = api_->cancelAtEnd(api_->send(std::move(request), asking_.callback([this, id](const ApiAnswer &answer) {
