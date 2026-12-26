@@ -65,7 +65,9 @@ jobs:
                     # Where the runner sets XDG_CONFIG_HOME, avdmanager writes to a folder that the emulator does not read.
                     ANDROID_AVD_HOME: ${{ runner.temp }}/avd
                 run: |
-                    mkdir -p "$ANDROID_AVD_HOME"
+                    mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+                    # The TV's image takes only the key that the emulator finds when it starts.
+                    "$ANDROID_HOME/platform-tools/adb" keygen "$HOME/.android/adbkey"
                     echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name baander --package '${{ matrix.image }}' --device '${{ matrix.profile }}'
                     "$ANDROID_HOME/emulator/emulator" -avd baander -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
                     timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' \
