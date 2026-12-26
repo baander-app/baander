@@ -480,6 +480,29 @@ final class CommittedCaptureTest extends TestCase
         self::assertSame([$private], array_column($recommendations, 'scope_id'));
     }
 
+    /** Every changed song asks this for each recommendation that names it, so the cost must not grow with the members. */
+    public function testReadersOfASharedRecommendationResolveEachSideOnceWhateverTheMemberCount(): void
+    {
+        $library = $this->library();
+        $readers = array_map(fn(): string => $this->user(), range(1, 12));
+        foreach ($readers as $reader) {
+            $this->writer->insert('user_library_access', ['user_id' => $reader, 'library_id' => $library]);
+        }
+        $this->user();
+        $this->writer->executeStatement('CREATE SEQUENCE library_lookups');
+        $this->writer->executeStatement(<<<SQL
+            CREATE OR REPLACE FUNCTION query_live_libraries(route text, row_data jsonb) RETURNS TABLE(scope_id text)
+                LANGUAGE plpgsql STABLE AS $$ BEGIN PERFORM nextval('library_lookups'); RETURN QUERY SELECT '{$library}'::text; END $$
+            SQL);
+
+        // Read per row, as the capture reads it: PostgreSQL evaluates constant arguments once by itself.
+        self::assertEqualsCanonicalizing($readers, $this->writer->fetchFirstColumn(<<<'SQL'
+            WITH naming AS MATERIALIZED (SELECT 'song' AS source_type, 'source' AS source_id, 'song' AS target_type, 'target' AS target_id)
+            SELECT reader.scope_id FROM naming r CROSS JOIN LATERAL query_live_recommendation_readers(r.source_type, r.source_id, r.target_type, r.target_id) reader
+            SQL));
+        self::assertSame(2, (int) $this->writer->fetchOne('SELECT last_value FROM library_lookups'));
+    }
+
     public function testReverseCoverReferenceCapturesOwnersBeforeImageDeletion(): void
     {
         $user = $this->user();
