@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace baander::client {
 
@@ -251,6 +252,10 @@ void addPlayingStates(Registry &names, Loop &loop, DevicePlayer &player)
     names.addState("queue", loop, [&players, &playing] { return queueOf(players, playing); }, players.queue.changed,
                    players.music.changed, playing.changed);
     if (!player.plays()) return;
+    names.addState("playback.unavailableSettings", loop, [&players] {
+        const std::vector<std::string> unavailable = players.music.unavailableSettings();
+        return Json::object({{"settings", Json::Array(unavailable.begin(), unavailable.end())}});
+    });
     names.addState("video", loop, [&players, &coordinator] { return openVideoOf(players, coordinator); }, coordinator.changed,
                    players.video.changed, players.videoSession.changed);
 }

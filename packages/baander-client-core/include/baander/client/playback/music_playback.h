@@ -61,6 +61,8 @@ struct MusicChange
     bool exactness = false;
     bool crossfade = false;
     bool recovering = false;
+    /** The player waits for data, or no longer does. */
+    bool waiting = false;
     /** An open or a seek has reached its position. */
     bool settled = false;
     /** The queue, or the party's track, has come to its end. */
@@ -104,7 +106,8 @@ struct QueueSnapshot
  *
  * With local playback, as on a computer or a telephone, it also owns volume, mute, shuffle and repeat
  * as saved preferences, keeps the queue on the device, connects an interrupted track again and plays on
- * the output that was chosen. A television's client leaves these to its device.
+ * the output that was chosen. A television's client leaves these to its device, and that of a telephone
+ * or a tablet leaves it the volume and mute: its player stays at full level.
  *
  * It asks a PlaybackAuthority before it carries out what the listener wants. A radio stream asks only
  * before it starts, because no other device can play it. A stream that has played and drops is connected
@@ -113,12 +116,17 @@ struct QueueSnapshot
 class MusicPlayback
 {
 public:
-    /** What the server learns about this app. */
+    /** What the server learns about this app, and how the app wants its queue. */
     struct Client
     {
         /** `player` in the play history. */
         std::string player;
         DestinationCapabilities capabilities;
+        /**
+         * The queue goes on after a song that the server refuses for itself, and errorMessage() names it as soon as
+         * another one plays. Without this playback stops there.
+         */
+        bool skipsRefused = false;
     };
 
     /** The player keeps what it plays when this goes; its owner ends it. */
@@ -134,7 +142,7 @@ public:
     void setAuthority(PlaybackAuthority *authority);
     /** Without a meter no track is measured. */
     void setLoudnessMeter(LoudnessMeter *meter);
-    /** `platform` names the device in the play history. */
+    /** `platform` is the kind of the device, also for the play history. A `mobile` one has a volume of its own. */
     void setLocalPlayback(bool local, std::string platform);
     /** The same device plays for another account. */
     void setLocalPlayback(bool local) { setLocalPlayback(local, platform_); }
@@ -206,6 +214,7 @@ public:
     void setPlayerPreferences(const PlayerPreferences &preferences);
 
     MusicState state() const { return state_; }
+    /** Why playback stopped. While a song plays, which ones before it were skipped, and why. */
     const std::string &errorMessage() const { return errorMessage_; }
     /** The server's code for a refusal that ended playback, such as `party_no_stream_free`. */
     const std::string &errorReason() const { return errorReason_; }
@@ -233,9 +242,14 @@ public:
     Json currentTrack() const;
     const std::optional<RadioStream> &radio() const { return radio_; }
 
+    /**
+     * The device's own volume is the only one, as on a telephone or a tablet: its player stays at full level, and
+     * the volume and mute of the account are neither applied nor written.
+     */
+    bool deviceSetsVolume() const { return platform_ == "mobile"; }
     /** From 0 to 1. */
     double volume() const { return volume_; }
-    bool isMuted() const { return local_ && playerPreferences_.muted; }
+    bool isMuted() const { return local_ && !deviceSetsVolume() && playerPreferences_.muted; }
     bool isShuffled() const { return local_ && playerPreferences_.shuffle; }
     RepeatMode repeat() const { return local_ ? playerPreferences_.repeat : RepeatMode::Off; }
     const AudioPreferences &audioPreferences() const { return audioPreferences_; }
@@ -314,6 +328,16 @@ private:
         bool unrecorded = false;
     };
 
+    /** The refused songs since the listener started one or one has played. */
+    struct Skipped
+    {
+        std::set<std::string> songs;
+        /** Names the last of them and says why. */
+        std::string message;
+        /** The listener went back to the first of them, so what comes before it is wanted next. */
+        bool backwards = false;
+    };
+
     using Action = PlaybackIntent::Action;
 
     void endUpdate();
@@ -364,6 +388,8 @@ private:
     void leaveRadio();
     void leaveParty();
     void fail(std::string message, std::string reason = {});
+    /** The current track is refused for itself. The queue goes on behind it in an app that wants that. */
+    void refuse(std::string message, std::string reason);
     void finish();
     void applyVolume(double volume);
     void applyMute();
@@ -450,6 +476,7 @@ private:
     bool radioRetried_ = false;
     std::optional<Party> party_;
     std::optional<OwnTrack> own_;
+    Skipped skipped_;
     double position_ = 0;
     double duration_ = 0;
     bool paused_ = false;

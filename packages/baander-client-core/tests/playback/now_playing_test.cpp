@@ -4,6 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 using namespace baander::client;
 using namespace std::chrono_literals;
 
@@ -143,6 +147,72 @@ TEST_CASE("a station whose streams have all failed is played again")
     f.musicPlayer.opening = test::FakePlayer::Opening::Works;
     f.now.togglePause();
     CHECK(f.until([&] { return f.radio.state() == RadioPlayer::State::Playing; }));
+}
+
+TEST_CASE("a song says that it waits, that it is being connected again, and why it stopped")
+{
+    Fixture f;
+    f.server.addDevice("Kitchen");
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1"}));
+    REQUIRE(f.until([&] { return f.item().playing && !f.item().waiting; }));
+    f.musicPlayer.handlers().waitingChanged(f.musicPlayer.currentId(), true);
+    CHECK(f.until([&] { return f.item().waiting; }));
+    CHECK(f.item().playing);
+    CHECK_FALSE(f.item().reconnecting);
+    f.musicPlayer.handlers().waitingChanged(f.musicPlayer.currentId(), false);
+    CHECK(f.until([&] { return !f.item().waiting; }));
+
+    f.data["/live"] = {.status = 503, .body = {}};
+    f.musicPlayer.end(PlayerEnd::Failed);
+    CHECK(f.until([&] { return f.item().reconnecting; }));
+    CHECK(f.item().playing);
+    CHECK(f.item().waiting);
+    CHECK(f.item().message.empty());
+    REQUIRE(f.clock.advanceUntil([&] { return !f.item().playing; }, 3min));
+    CHECK(f.item().message == "Playback was interrupted and could not reconnect. Press play to try again.");
+    CHECK_FALSE(f.item().reconnecting);
+    CHECK_FALSE(f.item().waiting);
+
+    // None of it is about another device.
+    f.server.playOn("Kitchen", {"song-1"}, 0, 10);
+    REQUIRE(f.until([&] { return f.item().remote && f.item().playing; }));
+    CHECK(f.item().message.empty());
+}
+
+TEST_CASE("a station says why it stopped once all of its streams have failed")
+{
+    Fixture f;
+    f.use(true);
+    std::vector<std::string> messages;
+    f.scope.connect(f.now.changed, [&] { messages.push_back(f.item().message); });
+    f.musicPlayer.opening = test::FakePlayer::Opening::NeverAnswers;
+    Json station = f.station();
+    station.set("streams", Json::array({Json::object({{"url", "https://radio.baander.app/1"}}), Json::object({{"url", "https://radio.baander.app/2"}})}));
+    REQUIRE(f.radio.play(station));
+    REQUIRE(f.until([&] { return f.item().waiting; }));
+    f.musicPlayer.end(PlayerEnd::Failed);
+    f.clock.settle();
+    REQUIRE(f.musicPlayer.opens.size() == 2);
+    CHECK(f.item().waiting);
+    CHECK(std::ranges::count(messages, std::string()) == std::ssize(messages));
+    f.musicPlayer.end(PlayerEnd::Failed);
+    CHECK(f.until([&] { return !f.item().waiting; }));
+    CHECK(f.item().message == "The radio stream could not be played.");
+    CHECK_FALSE(f.item().playing);
+}
+
+TEST_CASE("a film plays at the full level of a telephone")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    f.music.setLocalPlayback(true, "mobile");
+    f.coordinator.playVideo(f.film());
+    REQUIRE(f.videoIs(VideoState::Playing));
+    REQUIRE(f.shows("Arrival"));
+    f.now.setVolume(0.2);
+    CHECK(f.videoPlayer.volume == 1);
+    CHECK(f.item().volume == 1);
 }
 
 TEST_CASE("a film is shown with its poster and comes before the music")

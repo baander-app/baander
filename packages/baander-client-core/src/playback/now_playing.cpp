@@ -56,6 +56,9 @@ Json toJson(const PlayingItem &item)
         {"remote", item.remote},
         {"live", item.live},
         {"playing", item.playing},
+        {"waiting", item.waiting},
+        {"reconnecting", item.reconnecting},
+        {"message", item.message},
         {"duration", item.duration},
         {"volume", item.volume},
         {"canSkip", item.canSkip},
@@ -73,7 +76,7 @@ NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackC
     const auto soon = [this] { refreshSoon(); };
     scope_.connect(players_.music.changed, [this](const MusicChange &change) {
         if (change.position) followPosition();
-        if (change.state || change.track || change.duration || change.volume || change.paused) refreshSoon();
+        if (change.state || change.track || change.duration || change.volume || change.paused || change.waiting || change.recovering) refreshSoon();
     });
     scope_.connect(players_.queue.changed, [this](const QueueChange &change) {
         followQueue(change);
@@ -116,8 +119,7 @@ PlayingItem NowPlaying::read() const
     PlayingItem item;
     if (isRemote()) readRemote(item);
     else if (isVideoHere()) readVideo(item);
-    else if (players_.music.radio()) readStation(item);
-    else readSong(item);
+    else readMusic(item);
     if (item.kind == PlayingItem::Kind::None) return {};
 
     const bool hasControl = players_.authority.hasControl();
@@ -127,6 +129,16 @@ PlayingItem NowPlaying::read() const
     item.canSeek = hasControl && item.duration > 0 && !isMenu;
     if (std::string artwork = parts_.party.artworkPath(); !artwork.empty()) item.artworkUrl = std::move(artwork);
     return item;
+}
+
+void NowPlaying::readMusic(PlayingItem &item) const
+{
+    const MusicPlayback &music = players_.music;
+    if (music.radio()) readStation(item);
+    else readSong(item);
+    item.waiting = music.isBuffering();
+    item.reconnecting = music.isRecovering();
+    item.message = music.errorMessage();
 }
 
 void NowPlaying::readSong(PlayingItem &item) const
@@ -283,8 +295,8 @@ void NowPlaying::seek(double seconds)
 
 void NowPlaying::setVolume(double volume)
 {
-    if (isVideoHere()) players_.video.setVolume(volume);
-    else players_.music.setVolume(volume);
+    if (!isVideoHere()) players_.music.setVolume(volume);
+    else if (!players_.music.deviceSetsVolume()) players_.video.setVolume(volume);
 }
 
 void NowPlaying::clearQueue()

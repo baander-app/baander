@@ -120,6 +120,9 @@ struct MusicFixture : ApiFixture
         playback->setPlayerPreferences(preferences);
     }
 
+    /** The kind of this device and whether its app skips refused songs, from the next restart() on. */
+    std::string platform = "desktop";
+    bool skipsRefused = false;
     /** Every request is refused with 503. */
     bool down = false;
     /** The server does not answer for these tracks yet. */
@@ -129,6 +132,8 @@ struct MusicFixture : ApiFixture
     std::string refusalReason;
     int refusalStatus = 409;
     std::string incompatibility;
+    /** The tracks that these two are about; empty for all. */
+    std::set<std::string> refusedTracks;
     /** For how long an address is signed. */
     seconds signedFor{3600};
     /** The answers by path, in place of the usual ones. */
@@ -157,12 +162,12 @@ private:
     void make()
     {
         playback = std::make_unique<MusicPlayback>(clock.loop, player, storage, log, settings, outputs,
-                                                   MusicPlayback::Client{.player = "baander-test", .capabilities = {}});
+                                                   MusicPlayback::Client{.player = "baander-test", .capabilities = {}, .skipsRefused = skipsRefused});
         scope.connect(playback->changed, [this](const MusicChange &change) { changes.push_back(change); });
         playback->setQueue(&queue);
         playback->setAuthority(&authority);
         playback->setLoudnessMeter(&meter);
-        playback->setLocalPlayback(true, "desktop");
+        playback->setLocalPlayback(true, platform);
         AudioPreferences preferences;
         preferences.equalizerEnabled = false;
         playback->setAudioPreferences(preferences);
@@ -194,9 +199,10 @@ private:
     {
         deliveries.push_back(body);
         const std::string id = body["id"].string();
-        if (!refusalReason.empty()) {
+        const bool plays = !refusedTracks.empty() && !refusedTracks.contains(id);
+        if (!refusalReason.empty() && !plays) {
             exchange.answer(refusalStatus, refusal("Refused.", Json::object({{"reason", refusalReason}})));
-        } else if (!incompatibility.empty()) {
+        } else if (!incompatibility.empty() && !plays) {
             exchange.answer(200, Json::object({{"kind", "incompatible"}, {"reason", incompatibility}}));
         } else if (encodedTracks.contains(id)) {
             exchange.answer(200, Json::object({{"kind", "encoded"}}));

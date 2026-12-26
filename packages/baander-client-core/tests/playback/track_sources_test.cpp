@@ -101,6 +101,33 @@ TEST_CASE("a refusal says whether asking again helps")
     CHECK(f.resolved.empty());
 }
 
+TEST_CASE("a refusal says whether its reason lies in the track")
+{
+    Fixture f;
+    f.resolve("a");
+    f.answer(Json::object({{"kind", "incompatible"}, {"reason", "audio_transcoding_disabled"}}));
+    CHECK(f.addresses.back().error().ofTrack);
+    // A 403 or 404 here is about the member or the server, which answers for every track in this way.
+    for (const auto &[status, ofTrack] : std::vector<std::pair<int, bool>>{{409, true}, {400, false}, {403, false}, {404, false}, {429, false}, {503, false}}) {
+        CAPTURE(status);
+        f.resolve("a");
+        f.answer(test::refusal("Refused."), status);
+        CHECK(f.addresses.back().error().ofTrack == ofTrack);
+    }
+    f.sources.setApiClient(nullptr);
+    f.resolve("a");
+    CHECK_FALSE(f.addresses.back().error().ofTrack);
+
+    for (const auto &[status, refused] : std::vector<std::pair<int, bool>>{{403, true}, {404, true}, {409, true}, {429, false}, {500, false}}) {
+        CAPTURE(status);
+        Fixture encoded;
+        encoded.want("a");
+        CHECK_FALSE(encoded.sources.isRefused("a"));
+        encoded.answer(test::refusal("Refused."), status);
+        CHECK(encoded.sources.isRefused("a") == refused);
+    }
+}
+
 TEST_CASE("without an id, a member or an address a track has no source")
 {
     Fixture f;

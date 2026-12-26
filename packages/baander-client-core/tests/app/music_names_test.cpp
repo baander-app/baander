@@ -77,6 +77,51 @@ TEST_CASE_FIXTURE(Fixture, "the offered media types follow the libraries")
     CHECK(offered.size() == 2);
 }
 
+TEST_CASE_FIXTURE(Fixture, "an app that asks for them hears which media types the libraries fill")
+{
+    std::vector<Json> reports;
+    const auto commands = std::make_shared<Signal<WatchCommand>>();
+    connection = names.watch("library.mediaTypes", {.parameters = json(R"({"filled": true})"), .commands = commands}, [&reports](const NamedOutcome &outcome) {
+        REQUIRE(outcome);
+        reports.push_back(outcome->value["value"]);
+    });
+    // Nothing is known before the libraries have been read, which is not the same as no library.
+    CHECK(reports == std::vector{json(R"({"types": ["music", "movies", "tv"], "filled": null})")});
+    CHECK(asked() == "GET /api/libraries");
+    answer(R"({"data": [{"publicId": "m", "type": "music"}]})");
+    REQUIRE(reports.size() == 2);
+    CHECK(reports.back() == json(R"({"types": ["music", "movies", "tv"], "filled": ["music"]})"));
+
+    (*commands)(WatchCommand::Refresh);
+    answer(R"({"data": [{"publicId": "t", "type": "tv_show"}, {"publicId": "m", "type": "music"}]})");
+    REQUIRE(reports.size() == 3);
+    CHECK(reports.back()["filled"] == Json::array({"music", "tv"}));
+    (*commands)(WatchCommand::Refresh);
+    answer(R"({"error": {"message": "Down"}})", 500);
+    CHECK(reports.size() == 3);
+
+    call("library.mediaTypes", R"({"filled": true})");
+    answer(R"({"data": []})");
+    CHECK(value()["value"]["filled"] == Json::array());
+    call("library.mediaTypes", R"({"filled": true})");
+    answer(R"({"error": {"message": "Down"}})", 500);
+    CHECK(value()["value"]["filled"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the albums that were not played for a while are rows like the recent ones")
+{
+    call("activity.notPlayed", "{}");
+    REQUIRE(asked() == "GET /api/user/albums/not-played");
+    answer(R"({"data": [{"publicId": "a", "songTitle": null, "albumTitle": "Arrival", "albumPublicId": "a", "artistName": "ABBA",
+                         "coverImage": {"url": "/api/images/i/file"}, "playCount": 12}]})");
+    const Json &album = value()["rows"].at(0);
+    CHECK(album["title"] == Json("Arrival"));
+    CHECK(album["subtitle"] == Json("ABBA"));
+    CHECK(album["artworkUrl"] == Json("/api/images/i/file"));
+    CHECK(album["openKind"] == Json("album"));
+    CHECK(album["openId"] == Json("a"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "one call for the offered media types waits for the libraries")
 {
     call("library.mediaTypes", "{}");

@@ -14,7 +14,9 @@ PlaybackDevice DevicePlayer::endpointOf(const Services &services)
     endpoint.name = services.device.name;
     endpoint.kind = services.device.kind;
     if (services.player != nullptr) {
-        endpoint.capabilities = {"song", "video", "volume"};
+        endpoint.capabilities = {"song", "video"};
+        // Its own volume is not one that another device can change.
+        if (endpoint.kind != "mobile") endpoint.capabilities.emplace_back("volume");
         if (services.player->abilities().subtitles) endpoint.capabilities.emplace_back("subtitle-rendering");
     }
     endpoint.pageId = services.loop.uuid();
@@ -30,7 +32,7 @@ DevicePlayer::DevicePlayer(const Services &services)
         sendProgress(coordinator_.account(), report, std::move(done));
     })
     , music_(services.loop, shared_.music(), services.storage, services.log, settings_, outputs_,
-             {.player = "baander", .capabilities = services.device.music})
+             {.player = "baander", .capabilities = services.device.music, .skipsRefused = true})
     , radio_(services.loop, music_)
     , video_(services.loop, shared_.video(), progress_, services.device.video)
     , videoSession_(services.loop, video_, progress_)

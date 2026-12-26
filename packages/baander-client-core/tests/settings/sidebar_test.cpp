@@ -27,6 +27,15 @@ TEST_CASE("podcasts are offered beside a library of them")
     CHECK(offeredMediaTypes(Json::array({library("podcast"), library("podcast")})) == Json::array({"music", "movies", "tv", "podcasts"}));
 }
 
+TEST_CASE("the filled media types are the offered ones with a library")
+{
+    const auto library = [](const char *type) { return Json::object({{"type", type}}); };
+    CHECK(filledMediaTypes(Json::array({library("music"), library("audiobook")})) == Json::array({"music"}));
+    CHECK(filledMediaTypes(Json::array({library("podcast"), library("tv_show"), library("movie"), library("tv_show")}))
+          == Json::array({"movies", "tv", "podcasts"}));
+    CHECK(filledMediaTypes(Json::array()) == Json::array());
+}
+
 TEST_CASE("a new item is a link or opens a tab of the panel")
 {
     const Json sections = defaultSidebar("tv");

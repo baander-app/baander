@@ -3,7 +3,9 @@
 #include "baander/client/base/text.h"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
+#include <string_view>
 #include <utility>
 
 namespace baander::client {
@@ -87,6 +89,11 @@ Json homeSidebar(const std::string &mediaType)
     })});
 }
 
+bool hasLibrary(const Json &libraries, std::string_view type)
+{
+    return std::ranges::any_of(libraries.items(), [type](const Json &library) { return library["type"].string() == type; });
+}
+
 std::unexpected<Failure> refused(std::string sentence)
 {
     return client::refused("sidebar_item_invalid", std::move(sentence));
@@ -97,7 +104,18 @@ std::unexpected<Failure> refused(std::string sentence)
 Json offeredMediaTypes(const Json &libraries)
 {
     Json types = Json::array({"music", "movies", "tv"});
-    if (std::ranges::any_of(libraries.items(), [](const Json &library) { return library["type"] == Json("podcast"); })) types.append("podcasts");
+    if (hasLibrary(libraries, "podcast")) types.append("podcasts");
+    return types;
+}
+
+Json filledMediaTypes(const Json &libraries)
+{
+    static constexpr auto kLibraries = std::to_array<std::pair<std::string_view, std::string_view>>(
+        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}});
+    Json types = Json::array();
+    for (const auto &[type, library] : kLibraries) {
+        if (hasLibrary(libraries, library)) types.append(type);
+    }
     return types;
 }
 

@@ -68,7 +68,8 @@ private:
 
     /** What the players hold, nothing while they are idle or play what no other device could. */
     Kind loadedKind() const;
-    double volume() const;
+    /** Nothing where the device has a volume of its own. */
+    std::optional<double> volume() const;
     Json heldVideo() const;
 
     void begin(Kind kind, bool paused, Done done);

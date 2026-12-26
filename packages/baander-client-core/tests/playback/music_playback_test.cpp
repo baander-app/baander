@@ -264,6 +264,52 @@ TEST_CASE("a client of a television leaves volume, order and reconnecting to its
     CHECK(f.deliveriesOf("b").back()["sourcePlaybackFailed"].boolean());
 }
 
+TEST_CASE("a telephone keeps its own volume, and the rest of the account's choices")
+{
+    Fixture f;
+    f.platform = "mobile";
+    const auto account = [&f](double volume, int version) {
+        f.data["/api/user/player-preferences/"] = Json::object({
+            {"payload", Json::object({{"volume", volume}, {"muted", true}, {"repeat", "all"}})}, {"version", version}});
+    };
+    account(0.3, 3);
+    f.restart();
+    f.playback->setAccount(kAnna);
+    f.run();
+    f.start(songs({"a", "b"}));
+    CHECK(f.plays.at(0)["platform"].string() == "mobile");
+    CHECK(f.playback->repeat() == RepeatMode::All);
+    CHECK(f.player.volume == 1);
+    CHECK_FALSE(f.player.muted);
+    CHECK(f.playback->volume() == 1);
+    CHECK_FALSE(f.playback->isMuted());
+
+    const std::size_t asked = f.http.count();
+    f.playback->setVolume(0.2);
+    f.playback->setMuted(true);
+    f.advance(1s);
+    CHECK(f.player.volume == 1);
+    CHECK_FALSE(f.player.muted);
+    CHECK(f.http.count() == asked);
+
+    // The choices kept on this device are older than those of the account, which another device has made louder.
+    f.playback->pause();
+    f.advance(1s);
+    account(0.8, 4);
+    f.restart();
+    f.playback->setAccount(kAnna);
+    f.playback->toggleShuffle();
+    f.run();
+    f.advance(1s);
+    CHECK(f.player.volume == 1);
+    CHECK_FALSE(f.player.muted);
+    REQUIRE(f.http.last().request.method == "PUT");
+    const Json saved = f.http.last().json()["payload"];
+    CHECK(saved["shuffle"].boolean());
+    CHECK(saved["volume"].number() == 0.8);
+    CHECK(saved["muted"].boolean());
+}
+
 TEST_CASE("shuffle plays every track once, from the one that was chosen")
 {
     Fixture f;

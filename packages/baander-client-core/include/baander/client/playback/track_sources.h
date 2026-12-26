@@ -38,6 +38,8 @@ public:
         std::string reason;
         /** Asking again may help: no answer came, or the server is busy or failing. */
         bool temporary = false;
+        /** The reason lies in the track, so that the server may well play another one. */
+        bool ofTrack = false;
     };
 
     /** The signed address of the track; empty for an encode. */
@@ -66,6 +68,8 @@ public:
     bool isWhole(const std::string &track) const;
     /** Why the encode did not arrive. */
     const Failure *failure(const std::string &track) const;
+    /** The server does not encode this track: it converts none, or the file or the access to it is missing. */
+    bool isRefused(const std::string &track) const;
     /** The buffer to play the encode from: the one there is, unless that has failed. */
     BufferId buffer(const std::string &track);
     /** Drops what has arrived of the encode, so that the next buffer() begins again. */

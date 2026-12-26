@@ -78,6 +78,8 @@ void addReads(NamedRoutes &routes, Loop &loop)
         const std::chrono::minutes utcOffset(parameters.take("utcOffset").integer());
         return history([&loop, utcOffset](const Json::Array &entries) { return playsByPeriod(entries, loop.wallNow(), utcOffset); });
     });
+    routes.read("activity.notPlayed", {.path = "/api/user/albums/not-played", .families = {"activity"}, .describeRow = describeRecent,
+                                       .failure = "The albums could not be loaded."});
     routes.read("activity.recent", [](Json &parameters) -> ResourceRequest {
         // The answer for every other kind leaves out the names and ids of movies.
         const bool movies = parameters["mediaType"].string() == "movies";
@@ -146,14 +148,23 @@ void addSongFacts(Registry &names)
 void addMediaTypes(Registry &names)
 {
     names.addState("library.mediaTypes", [&names](const NamedCall &call, Registry::Report report) {
-        // Clients build controls from the types, so only a changed list is worth a report.
-        const auto tell = [report = std::move(report), told = std::make_shared<Json>()](const NamedOutcome &libraries) {
-            Json types = offeredMediaTypes(libraries ? libraries->value["rows"] : Json::array());
+        // Clients build controls from the types, so only a changed list is worth a report. Which ones are filled is
+        // known later than what to offer, so it is told to those that ask.
+        const auto tell = [report = std::move(report), wantsFilled = call.parameters["filled"].boolean(),
+                           told = std::make_shared<Json>()](const NamedOutcome &answer) {
+            const Json libraries = answer ? answer->value : Json();
+            const Json &rows = libraries["rows"];
+            Json types = Json::object({{"types", offeredMediaTypes(rows)}});
+            if (wantsFilled) {
+                const bool isKnown = !rows.items().empty() || (answer && !libraries["loading"].boolean() && libraries["failure"].isNull());
+                types.set("filled", isKnown ? filledMediaTypes(rows) : Json());
+            }
             if (types == *told) return;
             *told = types;
-            report(NamedReply{.value = Json::object({{"value", Json::object({{"types", std::move(types)}})}})});
+            report(NamedReply{.value = Json::object({{"value", std::move(types)}})});
         };
-        return call.commands ? names.watch("library.libraries", call, tell) : names.call("library.libraries", call, tell);
+        const NamedCall read{.commands = call.commands};
+        return read.commands ? names.watch("library.libraries", read, tell) : names.call("library.libraries", read, tell);
     });
 }
 

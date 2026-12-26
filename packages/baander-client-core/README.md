@@ -66,13 +66,13 @@ on the device, and the second none that begin with `playback`, `queue`, `video` 
 
 On a shared device `server.set`, `server.check`, `servers.nearby`, `servers.receive`, `live.pause`,
 `live.resume`, the names that begin with `members` or `together`, and the states `playback`,
-`playback.position`, `queue` and `video` belong to the device. A watch of them goes on when the
-member changes. All others, the operations on what plays among them, belong to the member who uses
-the device. They fail with `no_active_member` while nobody does. When that member's turn ends, their
-calls and watches fail with `member_changed`, and nothing follows; the app watches again for the next
-member. The server refuses the sign-in of a shared device the administration, the account's own data,
-notifications, parties, movie collections, the search for movies, the sidebar, the layout and the
-theme, so those names fail there with its answer.
+`playback.position`, `playback.unavailableSettings`, `queue` and `video` belong to the device. A watch
+of them goes on when the member changes. All others, the operations on what plays among them, belong to
+the member who uses the device. They fail with `no_active_member` while nobody does. When that member's
+turn ends, their calls and watches fail with `member_changed`, and nothing follows; the app watches
+again for the next member. The server refuses the sign-in of a shared device the administration, the
+account's own data, notifications, parties, movie collections, the search for movies, the sidebar, the
+layout and the theme, so those names fail there with its answer.
 
 ### States
 
@@ -85,8 +85,9 @@ theme, so those names fail there with its answer.
 | `servers.nearby` | The `servers` found on the local network, each with `name`, `url`, `version`, `address` (where its answer came from) and `encrypted`. Name and version are what anybody on the network may have sent. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
-| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek` |
+| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek`. The music and the radio of this device also have `waiting` (it should sound and waits for data), `reconnecting` (it was interrupted and is being connected again) and `message`: why it stopped, or which songs before this one were skipped and why, see below |
 | `playback.position` | `position` in seconds |
+| `playback.unavailableSettings` | `settings`: the sound settings that have no effect on this device, of `eq`, `compressor`, `stereo`, `crossfeed`, `loudness` (the loudness contour) and `crossfade` |
 | `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`. While the server is too old to know this kind of device, `message` says so, and the client asks it again at the next connection. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
 | `queue` | The music that plays and follows: `tracks`, `index`, `sourceId` and `name` of the album or list they are from, `shuffled`, `repeat` (`off`, `all` or `one`), and `canUndoClear` while `queue.undoClear` can put back the queue that `queue.clear` emptied |
 | `video` | The video player: `open`, `title`, `error`, `state` (`idle`, `negotiating`, `loading`, `playing`, `paused`, `ended` or `error`), `waiting`, `audioTracks` and `subtitleTracks` with `key`, `label` and `language`, `audioTrack`, `subtitleTrack`, `quality`, `canSkipIntro`, `notice`, and `nextEpisode` with `title` and the `seconds` until it begins, or null |
@@ -95,7 +96,7 @@ theme, so those names fail there with its answer.
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
 | `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText` |
 | `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, and its songs are those of a list |
-| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, and `podcasts` when the account can see a library of them. The server has no libraries of concerts or ebooks yet |
+| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, and `podcasts` when the account can see a library of them. The server has no libraries of concerts or ebooks yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
@@ -115,6 +116,7 @@ theme, so those names fail there with its answer.
 | `activity.history` | A list of the music that was played: `title`, `song`, `album`, `playedAt`, `playsText` |
 | `activity.periods` | The same in rows with `label` and `items`, from today on back. `utcOffset` is that of the clock of the device, in minutes |
 | `activity.recent` | What was played last in `mediaType`, at most `limit`: `title`, `subtitle`, `artworkUrl`, `openKind` and `openId` |
+| `activity.notPlayed` | At most 20 albums that the member has not played for 90 days, the most played first, in rows like those of `activity.recent` |
 | `favorites.state` | `favorite` of the song, album, artist or movie with `kind` and `publicId` |
 | `favorites.songs`, `favorites.albums`, `favorites.artists` | Lists of 48 rows in a part |
 | `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
@@ -498,6 +500,14 @@ An app without a player is a remote control. It has the states `playback`, `play
 `playback.devices` and `queue`, and of the operations `playback.play`, `pause`, `toggle`, `next`, `previous`,
 `seek`, `setVolume`, `moveTo` and `checkDevice`, and `queue.playAt`. The other names of playing are unknown to it. An
 operation that cannot be carried out now fails with `not_possible`.
+
+A device of the kind `mobile` plays at its own volume. Its player stays at full level, whatever the volume and
+the mute of the account are, and `playback.setVolume` changes the volume only while another device plays.
+
+A song that the server refuses for itself is skipped: one that this device cannot play and the server does not
+convert, or one whose file or access to it is missing. Once another song plays, `message` of `playback` names
+the last one skipped, says how many more there were, and why. When no song is left, playback stops with that
+message. A server that cannot be reached or answers with an error of its own skips nothing.
 
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
 the files, their transfers and the folder. The C interface does not have them.

@@ -203,6 +203,10 @@ TEST_CASE("a player without processing gets the loudness as one gain, and the se
     CHECK(f.inPlayer() == Ids{"a", "b"});
 
     CHECK(Fixture().playback->unavailableSettings().empty());
+    // The loudness contour follows a volume that a telephone keeps to itself.
+    Fixture telephone;
+    telephone.playback->setLocalPlayback(true, "mobile");
+    CHECK(telephone.playback->unavailableSettings() == Ids{"loudness"});
 }
 
 TEST_CASE("the rate of the media sets the filters while it is not measured")

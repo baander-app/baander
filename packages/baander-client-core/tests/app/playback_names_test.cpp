@@ -36,7 +36,7 @@ struct App : FakeMedia
         Connection connection;
     };
 
-    explicit App(bool withPlayer = true, std::string partyKind = "jam")
+    explicit App(bool withPlayer = true, std::string partyKind = "jam", const std::string &kind = "tv")
         : party(clock.loop, server, std::move(partyKind))
     {
         party.takesPart = false;
@@ -48,7 +48,7 @@ struct App : FakeMedia
         client = std::make_unique<PersonalClient>(
             ClientServices{.loop = clock.loop, .http = server, .webSocket = server, .storage = storage, .keyStores = {&keys},
                            .log = log, .player = withPlayer ? &player : nullptr,
-                           .device = appDeviceOf(*Json::parse(R"({"name":"Living room","kind":"tv","music":{"audioCodecs":["flac"]}})"))},
+                           .device = appDeviceOf(*Json::parse(R"({"name":"Living room","kind":")" + kind + R"(","music":{"audioCodecs":["flac"]}})"))},
             names);
         call("session.login", Json::object({{"email", "bo@baander.app"}, {"password", "secret123"}}));
         REQUIRE(clock.advanceUntil([this] { return get("playback.devices")["connected"].boolean(); }));
@@ -172,6 +172,58 @@ TEST_CASE("an app starts a queue, skips in it and hears of each step")
     CHECK(app.call("playback.setVolume", Json::object({{"volume", 0.4}})).empty());
     CHECK(app.player.volume == doctest::Approx(0.4));
     CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.client()->name == "Living room"; }));
+}
+
+TEST_CASE("a song that the server does not convert is skipped, and the app reads which and why")
+{
+    App app;
+    app.incompatibility = "audio_transcoding_disabled";
+    app.incompatibleIds = {"wma"};
+    CHECK(app.call("queue.start", app.album({"wma", "flac"})).empty());
+    CHECK(app.reaches("playback", "message", "“The wma” cannot be played. This audio needs re-encoding, which is disabled in the server's settings."));
+    CHECK(app.plays("The flac"));
+    CHECK(app.get("queue")["index"] == Json(1));
+
+    app.incompatibleIds.clear();
+    CHECK(app.call("queue.start", app.album({"wma", "alac"})).empty());
+    REQUIRE(app.reaches("playback", "playing", false));
+    const Json stopped = app.get("playback");
+    CHECK(stopped["waiting"] == Json(false));
+    CHECK(stopped["reconnecting"] == Json(false));
+    CHECK(stopped["message"] == Json("“The alac” and 1 more song cannot be played. This audio needs re-encoding, which is disabled in the server's settings."));
+}
+
+TEST_CASE("a telephone plays at its own volume and changes that of another device")
+{
+    App app(true, "jam", "mobile");
+    app.data["/api/user/player-preferences/"] = {.status = 200, .body = Json::object({{"data", Json::object({
+        {"payload", Json::object({{"volume", 0.2}, {"muted", true}, {"repeat", "all"}})}, {"version", 1}})}})};
+    app.server.addDevice("Kitchen");
+    app.call("session.logout");
+    REQUIRE(app.reaches("session", "signedIn", false));
+    app.call("session.login", Json::object({{"email", "bo@baander.app"}, {"password", "secret123"}}));
+    REQUIRE(app.reaches("queue", "repeat", "all"));
+    app.call("queue.start", app.album({"song-1"}));
+    REQUIRE(app.plays("The song-1"));
+    app.call("playback.setVolume", Json::object({{"volume", 0.4}}));
+    app.clock.advance(std::chrono::seconds(2));
+    CHECK(app.player.volume == 1);
+    CHECK_FALSE(app.player.muted);
+    CHECK(app.get("playback")["volume"] == Json(1.0));
+    CHECK(app.get("playback.unavailableSettings") == Json::object({{"settings", Json::array({"loudness"})}}));
+    CHECK(std::ranges::none_of(app.server.requests, [](const FakePlaybackServer::Request &request) {
+        return request.path == "/api/user/player-preferences/" && request.method == "PUT";
+    }));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive(); }));
+    CHECK(app.server.client()->capabilities == Json::array({"song", "video", "subtitle-rendering"}));
+    CHECK(std::ranges::none_of(app.server.messages, [](const Json &message) { return message.contains("volume"); }));
+
+    app.call("playback.pause");
+    app.server.playOn("Kitchen", {"song-2"}, 0, 10);
+    REQUIRE(app.reaches("playback", "remote", true));
+    app.call("playback.setVolume", Json::object({{"volume", 0.4}}));
+    CHECK(app.clock.advanceUntil([&] { return app.server.device("Kitchen").volume == 0.4; }));
+    CHECK(app.player.volume == 1);
 }
 
 TEST_CASE("an app clears the queue and takes that back")

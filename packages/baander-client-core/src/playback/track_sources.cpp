@@ -24,6 +24,8 @@ TrackSources::Address refused(const Failure &failure)
         .message = failure.message,
         .reason = failure.reason,
         .temporary = isTransientStatus(failure.status),
+        // Another status is about the member or the server, and every other track gets it as well.
+        .ofTrack = failure.status == 409,
     });
 }
 
@@ -31,7 +33,7 @@ TrackSources::Address addressOf(const std::expected<Delivery, Failure> &delivery
 {
     if (!delivery) return refused(delivery.error());
     if (delivery->kind == DeliveryKind::Incompatible) {
-        return std::unexpected(TrackSources::Refusal{.message = incompatibilityText(delivery->reason), .reason = delivery->reason});
+        return std::unexpected(TrackSources::Refusal{.message = incompatibilityText(delivery->reason), .reason = delivery->reason, .ofTrack = true});
     }
     if (delivery->kind == DeliveryKind::Encoded) return std::string();
     if (delivery->url.empty()) {
@@ -148,6 +150,12 @@ const Failure *TrackSources::failure(const std::string &track) const
 {
     const auto encode = find(track);
     return encode != encodes_.end() && encode->failure ? &*encode->failure : nullptr;
+}
+
+bool TrackSources::isRefused(const std::string &track) const
+{
+    const Failure *why = failure(track);
+    return why != nullptr && (why->status == 403 || why->status == 404 || why->status == 409);
 }
 
 BufferId TrackSources::buffer(const std::string &track)

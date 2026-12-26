@@ -2,7 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace baander::client;
@@ -29,6 +31,25 @@ struct PlayingFixture : Fixture
         player.end(PlayerEnd::Failed);
     }
 };
+
+constexpr const char *kNotConverted = "This audio needs re-encoding, which is disabled in the server's settings.";
+
+/** An app that skips the songs which need an encode, beside a server that makes none. */
+struct SkippingFixture : Fixture
+{
+    explicit SkippingFixture(std::set<std::string> refused)
+    {
+        skipsRefused = true;
+        incompatibility = "audio_transcoding_disabled";
+        refusedTracks = std::move(refused);
+        restart();
+    }
+};
+
+std::string named(const std::string &songs, const std::string &why = kNotConverted)
+{
+    return songs + " cannot be played. " + why;
+}
 
 } // namespace
 
@@ -301,4 +322,164 @@ TEST_CASE("the bytes of an encode show that the server still works on it")
     CHECK_FALSE(f.playback->isRecovering());
     f.advance(11s);
     CHECK(f.playback->isRecovering());
+}
+
+TEST_CASE("a song that is refused for itself is skipped and named")
+{
+    SkippingFixture f({"b"});
+    f.start(songs({"a", "b", "c", "d"}));
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->errorMessage().empty());
+    f.player.end();
+    f.run();
+    CHECK(f.playback->state() == MusicState::Playing);
+    CHECK(f.shown() == "c");
+    CHECK(f.playing() == "c");
+    CHECK(f.queue.state().currentIndex == 2);
+    CHECK(f.playback->errorMessage() == named("“The b”"));
+    CHECK(f.playback->errorReason().empty());
+    CHECK(f.count(&MusicChange::failed) == 0);
+    CHECK(f.playedIds() == Ids{"a", "c"});
+    f.player.end();
+    CHECK(f.shown() == "d");
+    CHECK(f.playback->errorMessage().empty());
+}
+
+TEST_CASE("a fade into the next song ends the word about a skipped one")
+{
+    SkippingFixture f({"a"});
+    f.prefer([](PlayerPreferences &preferences) {
+        preferences.crossfadeEnabled = true;
+        preferences.crossfadeDuration = 2;
+    });
+    f.start({song("a", 10), song("b", 10), song("c", 10)});
+    REQUIRE(f.shown() == "b");
+    REQUIRE(f.playback->errorMessage() == named("“The a”"));
+    f.player.playTo(8);
+    f.run();
+    REQUIRE(f.playback->isCrossfading());
+    f.advance(3s);
+    CHECK(f.shown() == "c");
+    CHECK(f.playback->errorMessage().empty());
+}
+
+TEST_CASE("a queue in which nothing can play stops with one message")
+{
+    SkippingFixture f({"a", "b", "c"});
+    f.playback->toggleRepeat();
+    REQUIRE(f.playback->repeat() == RepeatMode::All);
+    f.start(songs({"a", "b", "c"}));
+    CHECK(f.playback->state() == MusicState::Error);
+    CHECK(f.playback->errorMessage() == named("“The c” and 2 more songs"));
+    CHECK(f.playback->errorReason() == "audio_transcoding_disabled");
+    CHECK(f.count(&MusicChange::failed) == 1);
+    CHECK(f.deliveries.size() == 3);
+    CHECK(f.player.opens.empty());
+
+    // It asks again, and for each song once more.
+    f.refusedTracks = {"c"};
+    f.playback->togglePause();
+    f.run();
+    CHECK(f.playback->state() == MusicState::Playing);
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->errorMessage() == named("“The c”"));
+}
+
+TEST_CASE("the listener goes back past a refused song")
+{
+    SkippingFixture f({"b"});
+    f.start(songs({"a", "b", "c"}), 2);
+    f.playback->previous();
+    f.run();
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->state() == MusicState::Playing);
+
+    // With nothing before it that plays, the queue goes on behind it.
+    f.refusedTracks = {"x"};
+    f.start(songs({"x", "y"}), 1);
+    f.playback->previous();
+    f.run();
+    CHECK(f.shown() == "y");
+    CHECK(f.playback->errorMessage() == named("“The x”"));
+}
+
+TEST_CASE("the song after a refused one stays paused when the listener paused meanwhile")
+{
+    SkippingFixture f({"a"});
+    f.queue.start("album", "Album", songs({"a", "b"}));
+    f.playback->pause();
+    f.run();
+    CHECK(f.shown() == "b");
+    REQUIRE(f.playback->state() == MusicState::Paused);
+    CHECK(f.player.items.front().paused);
+    CHECK(f.playback->errorMessage() == named("“The a”"));
+    CHECK(f.plays.empty());
+}
+
+TEST_CASE("a song whose encode the server refuses is skipped")
+{
+    SkippingFixture f({});
+    f.incompatibility.clear();
+    f.encodedTracks = {"a"};
+    SUBCASE("on a telephone") {}
+    SUBCASE("on a television") { f.playback->setLocalPlayback(false, "tv"); }
+    f.start(songs({"a", "b"}));
+    REQUIRE(f.shown() == "a");
+    f.player.handlers().bufferWanted(f.player.current().buffer);
+    f.run();
+    const char *why = "Audio transcoding is turned off on this server.";
+    f.http.at(f.encodes.at(0)).answer(403, test::refusal(why));
+    f.clock.settle();
+    f.player.end(PlayerEnd::Failed);
+    f.run();
+    CHECK(f.shown() == "b");
+    CHECK(f.playback->state() == MusicState::Playing);
+    CHECK(f.playback->errorMessage() == named("“The a”", why));
+    CHECK(f.encodes.size() == 1);
+}
+
+TEST_CASE("a failure of the network or of the whole server skips nothing")
+{
+    SkippingFixture f({});
+    f.incompatibility.clear();
+    bool recovers = true;
+    SUBCASE("no server") { f.down = true; }
+    SUBCASE("a busy server")
+    {
+        f.refusalReason = "too_many";
+        f.refusalStatus = 429;
+    }
+    SUBCASE("an account without the right to play")
+    {
+        f.refusalReason = "forbidden";
+        f.refusalStatus = 403;
+        recovers = false;
+    }
+    f.start(songs({"a", "b"}));
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->isRecovering() == recovers);
+    CHECK(f.deliveriesOf("b").empty());
+    f.advance(3min);
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->state() == MusicState::Error);
+}
+
+TEST_CASE("a refused song ends playback in an app that skips none, and in a party")
+{
+    Fixture f;
+    f.incompatibility = "audio_transcoding_disabled";
+    f.refusedTracks = {"a"};
+    SUBCASE("in an app that skips none") { f.start(songs({"a", "b"})); }
+    SUBCASE("in a party")
+    {
+        f.skipsRefused = true;
+        f.restart();
+        f.queue.restore({}, {}, songs({"a", "b"}), 0);
+        f.playback->loadPartyTrack("party_friday0000000001", song("a"), 0);
+        f.run();
+    }
+    CHECK(f.playback->state() == MusicState::Error);
+    CHECK(f.shown() == "a");
+    CHECK(f.playback->errorMessage() == kNotConverted);
+    CHECK(f.player.opens.empty());
 }

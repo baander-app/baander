@@ -96,6 +96,14 @@ TEST_CASE("a volume from another device reaches music and video")
     CHECK(f.musicPlayer.volume == 0.8);
 }
 
+TEST_CASE("a telephone reports no volume to the other devices")
+{
+    CommandFixture f(true);
+    f.music.setLocalPlayback(true, "mobile");
+    CHECK(f.commands.observe() == PlaybackObservation{.state = "stopped", .position = 0, .volume = {}});
+    CHECK(f.execute("start", f.movie()).outcome->value().volume == std::nullopt);
+}
+
 TEST_CASE("a queue from another device leaves the current song playing")
 {
     CommandFixture f(false);

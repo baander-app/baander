@@ -5,6 +5,7 @@
 #include <chrono>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +22,8 @@ struct FakeMedia
     std::vector<Json> deliveries;
     /** Why this device cannot play what it asks for, empty when it can. */
     std::string incompatibility;
+    /** What that is about; empty for everything. */
+    std::set<std::string> incompatibleIds;
 
     std::optional<FakePlaybackServer::Reply> answer(WallTime now, const FakePlaybackServer::Request &request)
     {
@@ -28,7 +31,8 @@ struct FakeMedia
         if (const auto found = data.find(request.path); found != data.end()) return found->second;
         if (request.path == "/api/stream/delivery") {
             deliveries.push_back(request.body);
-            if (!incompatibility.empty()) {
+            const bool plays = !incompatibleIds.empty() && !incompatibleIds.contains(request.body["id"].string());
+            if (!incompatibility.empty() && !plays) {
                 return good(Json::object({{"requestId", request.body["requestId"]}, {"kind", "incompatible"}, {"reason", incompatibility}}));
             }
             const auto expires = std::chrono::duration_cast<seconds>((now + std::chrono::hours(6)).time_since_epoch()).count();

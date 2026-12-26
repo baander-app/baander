@@ -34,6 +34,12 @@ struct PlayingItem
     bool live = false;
     /** Also while it loads. */
     bool playing = false;
+    /** It should sound and waits for data. This and the next two are about the music and the radio of this device. */
+    bool waiting = false;
+    /** It was interrupted and is being connected again. */
+    bool reconnecting = false;
+    /** Why it stopped, or which songs before it were skipped and why. */
+    std::string message;
     /** Seconds; 0 when unknown. */
     double duration = 0;
     double volume = 1;
@@ -100,6 +106,8 @@ private:
     bool isVideoHere() const;
     bool isRemote() const;
     PlayingItem read() const;
+    /** The song or the station of this device, and how it goes. */
+    void readMusic(PlayingItem &item) const;
     void readSong(PlayingItem &item) const;
     void readStation(PlayingItem &item) const;
     void readVideo(PlayingItem &item) const;

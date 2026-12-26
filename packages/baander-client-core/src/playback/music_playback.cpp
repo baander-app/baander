@@ -3,6 +3,7 @@
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
 #include "baander/client/media/equalizer_chain.h"
 
 #include <algorithm>
@@ -633,7 +634,9 @@ void MusicPlayback::previous()
     if (offered(Action::Previous, 0, index) || party_) return;
     if (local_ && state_ != MusicState::Error && position_ > kRestartAfterSeconds) return seek(0);
     // Only local playback goes from the first track to the last.
-    if (index >= 0 && (local_ || queue.currentIndex > 0)) startTrack(index);
+    if (index < 0 || (!local_ && queue.currentIndex <= 0)) return;
+    startTrack(index);
+    skipped_.backwards = true;
 }
 
 void MusicPlayback::seek(double seconds)
@@ -685,6 +688,7 @@ void MusicPlayback::setVolume(double volume)
 
 void MusicPlayback::applyVolume(double volume)
 {
+    if (deviceSetsVolume()) return;
     const double clamped = std::clamp(volume, 0.0, 1.0);
     if (std::abs(volume_ - clamped) < 1e-9) return;
     volume_ = clamped;
@@ -706,7 +710,7 @@ void MusicPlayback::applyMute()
 
 void MusicPlayback::setMuted(bool muted)
 {
-    if (!local_) return;
+    if (!local_ || deviceSetsVolume()) return;
     PlayerPreferences preferences = playerPreferences_;
     preferences.muted = muted;
     changePlayerPreferences(preferences);
@@ -736,7 +740,14 @@ void MusicPlayback::changePlayerPreferences(const PlayerPreferences &preferences
 {
     const Update update(*this);
     setPlayerPreferences(preferences);
-    if (preferencesSync_) preferencesSync_->change(preferences.toPayload());
+    if (!preferencesSync_) return;
+    Json payload = preferences.toPayload();
+    if (deviceSetsVolume()) {
+        // What this device knows of them may be older than what the account has.
+        payload.remove("volume");
+        payload.remove("muted");
+    }
+    preferencesSync_->change(payload);
 }
 
 void MusicPlayback::setPlayerPreferences(const PlayerPreferences &preferences)
@@ -837,6 +848,7 @@ void MusicPlayback::startTrack(int index, double start, bool paused)
 void MusicPlayback::begin(double start, bool paused)
 {
     recovery_.cancel();
+    skipped_ = {};
     fadeAsked_ = false;
     retriedAt_.reset();
     earlyEnd_.reset();
@@ -870,8 +882,9 @@ void MusicPlayback::load(double start)
         if (number != load_) return;
         const Update update(*this);
         if (!address) {
-            const auto &[message, reason, temporary] = address.error();
+            const auto &[message, reason, temporary, ofTrack] = address.error();
             if (temporary && local_) interrupted(MusicRecovery::Cause::Stall, start);
+            else if (ofTrack) refuse(message, reason);
             else fail(message, reason);
             return;
         }
@@ -967,6 +980,7 @@ void MusicPlayback::adopt(ItemId id)
     started_ = false;
     waiting_ = false;
     index_ = items_[id].index;
+    errorMessage_.clear();
     fadeAsked_ = false;
     unrecorded_ = true;
     retriedAt_.reset();
@@ -1023,6 +1037,28 @@ void MusicPlayback::fail(std::string message, std::string reason)
     if (recovery_.isWorking()) recovery_.cancel();
     updateStall();
     change_.paused = change_.exactness = change_.failed = true;
+}
+
+void MusicPlayback::refuse(std::string message, std::string reason)
+{
+    if (!client_.skipsRefused || party_) return fail(std::move(message), std::move(reason));
+    Skipped skipped = std::move(skipped_);
+    skipped.songs.insert(track());
+    const auto others = static_cast<std::int64_t>(skipped.songs.size()) - 1;
+    skipped.message = "“" + currentTrack()["title"].string() + "” " + (others > 0 ? "and " + countText(others, "more song", "more songs") + " " : "")
+        + "cannot be played. " + message;
+
+    const QueueState &queue = queue_->state();
+    const auto available = [&](int index) {
+        const Json &track = queue.tracks[static_cast<std::size_t>(index)];
+        return isAvailable(track) && !skipped.songs.contains(idOf(track));
+    };
+    const int length = sizeOf(queue.tracks);
+    int next = skipped.backwards ? previousIndex(length, index_, available) : -1;
+    if (next < 0 || next > index_) next = nextIndex(length, index_, repeat(), queue.shuffleOrder, available);
+    if (next < 0) return fail(std::move(skipped.message), std::move(reason));
+    startTrack(next, 0, paused_);
+    skipped_ = std::move(skipped);
 }
 
 void MusicPlayback::recordPlay()
@@ -1181,6 +1217,7 @@ void MusicPlayback::started(ItemId id)
     setState(paused_ ? MusicState::Paused : MusicState::Playing);
     updateStall();
     if (radio_) return;
+    if (const Skipped skipped = std::exchange(skipped_, {}); !skipped.songs.empty()) errorMessage_ = skipped.message;
     recordPlay();
     measure(index_);
     prepareNext();
@@ -1235,6 +1272,7 @@ void MusicPlayback::waitingChanged(ItemId id, bool waiting)
     if (fade_ && fade_->item == id) fade_->waiting = waiting;
     if (id != current_) return;
     waiting_ = waiting;
+    change_.waiting = true;
     updateStall();
 }
 
@@ -1298,6 +1336,9 @@ void MusicPlayback::interrupted(MusicRecovery::Cause cause, double position)
         // The server gives the party's streams to its members in turn, so asking again at once does not help.
         const Failure *refusal = sources_.failure(id);
         if (refusal != nullptr && !refusal->reason.empty()) return fail(kCannotPlay, refusal->reason);
+    } else if (client_.skipsRefused && sources_.isRefused(id)) {
+        const Failure *refusal = sources_.failure(id);
+        return refuse(refusal->message, refusal->reason);
     }
     addressExpired_ = sources_.forget(id);
     if (!local_) return retrySource(position);
@@ -1423,6 +1464,7 @@ void MusicPlayback::finishFade()
     std::erase_if(items_, [&](const auto &item) { return item.first != fade.item; });
     ++plan_;
     index_ = items_[current_].index;
+    errorMessage_.clear();
     fadeAsked_ = false;
     started_ = fade.started;
     settling_ = !fade.started;
@@ -1523,6 +1565,8 @@ std::vector<std::string> MusicPlayback::unavailableSettings() const
 {
     std::vector<std::string> names;
     if (!abilities_.processing) names = {"eq", "compressor", "stereo", "crossfeed", "loudness"};
+    // The contour follows the volume, which stays the same here.
+    else if (deviceSetsVolume()) names = {"loudness"};
     if (!abilities_.secondItem) names.emplace_back("crossfade");
     return names;
 }

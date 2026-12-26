@@ -15,6 +15,9 @@ namespace baander::client {
  */
 Json offeredMediaTypes(const Json &libraries);
 
+/** Those of the offered media types that the account has a library of. */
+Json filledMediaTypes(const Json &libraries);
+
 /**
  * The sections of a sidebar that nobody has changed, for `music`, `movies`, `tv`, `podcasts`, `concerts`
  * or `ebooks`. Any other medium has those of music.

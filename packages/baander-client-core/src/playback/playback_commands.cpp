@@ -131,8 +131,9 @@ PlaybackCommands::Kind PlaybackCommands::loadedKind() const
     return players_.music.state() != MusicState::Idle && !players_.music.radio() ? Kind::Song : Kind::Nothing;
 }
 
-double PlaybackCommands::volume() const
+std::optional<double> PlaybackCommands::volume() const
 {
+    if (players_.music.deviceSetsVolume()) return {};
     return loadedKind() == Kind::Video ? players_.video.volume() : players_.music.volume();
 }
 

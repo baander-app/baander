@@ -457,6 +457,7 @@
           "data.albumTitle",
           "data.albumPublicId",
           "data.artistName",
+          "data.coverImage",
           "data.lastPlayedAt",
           "data.playCount"
         ]
