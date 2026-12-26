@@ -51,13 +51,16 @@ final class NativeExecutionDaemon
         ) {
             throw new \RuntimeException('Native launcher requires a fresh socket in an owned private directory.');
         }
-        $server = @stream_socket_server('unix://' . $socketPath, $errno, $error);
+        // Clients connect as soon as they see the socket, and between bind() and listen() it refuses them.
+        $unannounced = $directory . '/starting';
+        $server = @stream_socket_server('unix://' . $unannounced, $errno, $error);
         if ($server === false) {
             throw new \RuntimeException('Native launcher could not bind its socket.');
         }
-        if (!chmod($socketPath, 0600)) {
+        if (!chmod($unannounced, 0600) || !rename($unannounced, $socketPath)) {
             fclose($server);
-            throw new \RuntimeException('Native launcher could not restrict its socket.');
+            @unlink($unannounced);
+            throw new \RuntimeException('Native launcher could not restrict and announce its socket.');
         }
         stream_set_blocking($server, false);
         pcntl_async_signals(true);

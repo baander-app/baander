@@ -71,6 +71,16 @@ final class NativeExecutionDaemonTest extends TestCase
         rmdir($this->directory);
     }
 
+    public function testTheSocketTakesItsNameOnlyOnceItAcceptsConnections(): void
+    {
+        $socket = $this->directory . '/native.sock';
+
+        // The kernel lists a socket under the name it was bound to, which is visible before listen().
+        self::assertStringNotContainsString($socket, (string) file_get_contents('/proc/net/unix'));
+        self::assertSame(0600, fileperms($socket) & 0777);
+        self::assertTrue($this->client->handshake()['ready'] ?? null);
+    }
+
     public function testSubmitReplayRetainsResultAndReleaseNeverRelaunches(): void
     {
         self::assertTrue($this->client->handshake()['ready']);
