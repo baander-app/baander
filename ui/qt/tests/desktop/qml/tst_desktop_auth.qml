@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Baander.Desktop.Auth
+import Baander.Desktop.Components
 import Baander.DesktopTheme
 import Baander.Test
 
@@ -1113,8 +1114,11 @@ TestCase {
         root.anchors.fill = undefined;
         root.height = 300;
         root.openRegister();
-        settle();
         const name = root.currentPage.nameInput;
+        tryCompare(name, "activeFocus", true);
+        // Until the layout has given the form its height, nothing overflows and the key does nothing.
+        tryVerify(() => DesktopKeys.scrollableAround(name, root));
+        settle();
         const top = name.mapToItem(root, 0, 0).y;
         keyClick(Qt.Key_PageDown);
         verify(name.mapToItem(root, 0, 0).y < top);
