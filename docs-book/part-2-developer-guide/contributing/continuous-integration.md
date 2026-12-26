@@ -14,7 +14,7 @@ store. The workflows select them at run time; nothing is edited per forge.
 
 | File | Name | Trigger | Does |
 | --- | --- | --- | --- |
-| `ci.yaml` | CI | Pushes to `master`, pull requests, `17 3 * * *` (03:17 UTC) and manual dispatch | Backend, frontend, DSP and Registry gates, then builds the production application, worker and operator images, which a push to `master` publishes; see [Full runs](#full-runs) |
+| `ci.yaml` | CI | Pushes to `master`, pull requests, `17 3 * * *` (03:17 UTC) and manual dispatch | Backend, frontend, native client, DSP and Registry gates, then builds the production application, worker and operator images, which a push to `master` publishes; see [Full runs](#full-runs) |
 | `website.yaml` | Public website | Pushes to `master` and pull requests that touch the website paths | Builds, validates and browser-checks the static website, then keeps the archive |
 | `dsp-analysis.yaml` | DSP analysis qualification | Pushes to `master` and pull requests that touch the DSP paths | Builds and qualifies the analysis modules with the pinned Emscripten |
 | `registry-nightly.yaml` | Registry nightly qualification | `17 2 * * *` (02:17 UTC) and manual dispatch | Five-voter Registry qualification and parser fuzzing |
@@ -24,6 +24,7 @@ store. The workflows select them at run time; nothing is edited per forge.
 | `nginx.yaml` | Build Nginx Image | Pushes to `master` that touch `docker/nginx/**`, and dispatch | Publishes `baander-nginx` |
 | `ffmpeg.yaml` | Build FFmpeg Image | Pushes to `master` that touch `packages/baander-audio-core/**`, `docker/ffmpeg/**` or the capability gate script, and dispatch | Publishes `ffmpeg-baander-static` (amd64, with a multi-architecture index on GitHub) |
 | `audio-core.yml` | Audio Core | Pushes to `master` and pull requests that touch `packages/baander-audio-core/**`, and dispatch | GitHub only; tests the codec, see below |
+| `android-emulator.yml` | Android emulator | Pushes to `master` and pull requests that touch `ui/android/**`, `ui/design-tokens/**`, `packages/baander-client-core/**` or `packages/baander-audio-core/**`, and dispatch | GitHub only; runs the instrumented tests of the [Android client](../../../ui/android/README.md) on a phone and a TV emulator |
 
 A workflow with path filters lists its own file among them, so editing the
 workflow runs it. The README's badges show GitHub's status for CI, Public website,

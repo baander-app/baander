@@ -83,8 +83,8 @@ The last run that passed every job is 51703140725 on `3524ba4f3` (2026-12-25). O
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
   `ffmpeg.yaml` has published it there.
 - `registry.opensuse.org` deletes Tumbleweed images after about three months, so the
-  digest that `qt-client-quality` and `qt-release.yaml` pin has to be renewed or mirrored
-  before March 2027.
+  digest that `qt-client-quality`, `android-client-quality` and `qt-release.yaml` pin has to
+  be renewed or mirrored before March 2027.
 - GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the Client
   core workflow in runs 51345124436 and 51576407584, so the run counts as failed although no
   check did.
@@ -762,8 +762,8 @@ stays open for its hardware checks. Open:
   met libmpv. The Swift package's `MediaPlaying` covers what every player does. Following
   items, equalizer, outputs, choice of tracks, subtitles, chapters and HDR reports are
   still missing there. Songs that the server encodes arrive as Opus in Ogg, and whether
-  `AVPlayer` plays those is not checked. The Kotlin and C# bindings of the core's C interface
-  wait for an app that needs them.
+  `AVPlayer` plays those is not checked. The Kotlin binding of the core's C interface comes
+  with the [Android client](#native-android-client); a C# one waits for an app that needs it.
 - Not met outside the tests, for the features that came with the desktop mode and
   with the client core:
   - Between people and devices: a film party, requests to join, handing over the host role,
@@ -793,6 +793,18 @@ stays open for its hardware checks. Open:
   systems: the release workflow has never run, and CI compiles the client on Linux only.
   There the player's check of certificates depends on a file with the system's
   roots that the client writes.
+
+## Native Android client
+
+The [Android client plan](docs/plans/2026-12-26-1919-feat-android-client-plan.md) covers one
+native Kotlin app in `ui/android` for phones, tablets and Android TV, on the client core.
+Open:
+
+- Every feature: the project builds an empty app. The plan's units are the list.
+- For the first public APK, from the owner: one real phone and one real Android TV, the
+  release key, and the developer identity verified with Google.
+- A native app for HarmonyOS 5 and newer, which does not run Android apps, is planned
+  after this one (owner, 2026-12-26). It has no plan yet.
 
 ## Development environment and tooling
 
@@ -1090,10 +1102,9 @@ budgets; container limits or a brief local smoke cannot meet them.
 
 ## Deferred scope
 
-- `ui/rn`, Android and Android TV included, is owner-deferred (2026-10-05): no
-  feature, API or tooling reconciliation or CI lane resumes without the owner. The
-  separate `ui/android` app was removed on 2026-10-26. Essentia is out of scope under
-  [AGENTS.md](AGENTS.md).
+- `ui/rn` is owner-deferred (2026-10-05): no feature, API or tooling reconciliation or
+  CI lane resumes without the owner. The [native Android client](#native-android-client)
+  neither uses nor changes it. Essentia is out of scope under [AGENTS.md](AGENTS.md).
 - Forgejo acceptance is deferred (owner, 2026-11-05), and on 2026-12-16 the owner said
   to ignore Forgejo. Set aside with it: `ci.yaml` points Forgejo at the FFmpeg image
   tagged `7aa5172fb` (2026-11-26), which predates the disc title inputs and `libvvenc`.

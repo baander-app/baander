@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android's Material and DeviceDefault themes are Google's design, and the second takes
+         colours from the wallpaper. -->
+    <style name="Theme.Baander" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+</resources>

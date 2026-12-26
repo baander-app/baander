@@ -614,16 +614,16 @@
         ],
         "checks": [
             {
-                "summary": "the backend suites start the CI image and claim its build context except the web client's sources, which no file under src or tests reads, and the Qt client, which the build context leaves out",
+                "summary": "the backend suites start the CI image and claim its build context except the web client's sources, which no file under src or tests reads, and the native clients, which the build context leaves out",
                 "jobs": ["backend-runtime", "backend-shard", "quality-gate"],
                 "claims": ["**"],
-                "exclusions": ["ui/web/src/**", "ui/qt/**"]
+                "exclusions": ["ui/web/src/**", "ui/qt/**", "ui/android/**"]
             },
             {
-                "summary": "jobs that start the CI image or its worker target claim its whole build context, which leaves out the Qt client",
+                "summary": "jobs that start the CI image or its worker target claim its whole build context, which leaves out the native clients",
                 "jobs": ["static-checks", "tooling-regressions", "tooling-runner-image", "development-safety", "browser-playback", "worker-chromium", "worker-firefox", "worker-runtime-drills", "web-runtime-drills"],
                 "claims": ["**"],
-                "exclusions": ["ui/qt/**"]
+                "exclusions": ["ui/qt/**", "ui/android/**"]
             },
             {
                 "summary": "the web, shared and token checks, with the repository files their tests read",
@@ -648,6 +648,11 @@
                 "summary": "the Qt client's build, Qt Test and Qt Quick Test suites and route manifest check, with the design tokens and API description they read",
                 "jobs": ["qt-client-quality"],
                 "claims": ["ui/qt/**", "ui/design-tokens/**", "openapi.json"]
+            },
+            {
+                "summary": "the Android client's build and Gradle checks, with the design tokens and the native cores that it is built from",
+                "jobs": ["android-client-quality"],
+                "claims": ["ui/android/**", "ui/design-tokens/**", "packages/baander-client-core/**", "packages/baander-audio-core/**"]
             },
             {
                 "summary": "the DSP analysis modules and the shipped copies of their artifacts",

@@ -3503,6 +3503,47 @@ jobs:
             -   name: Qt Test and Qt Quick Test
                 run: ctest --test-dir ui/qt/build -j 4 --output-on-failure
 
+    android-client-quality:
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 30
+        # The distribution qt-client-quality builds in; its image carries neither git nor a JDK.
+        container:
+            image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
+        permissions:
+            contents: read
+        env:
+            ANDROID_HOME: /opt/android-sdk
+        steps:
+            -   name: Install the JDK
+                run: |
+                    # The install leaves out a repository whose mirror timed out.
+                    for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
+                    zypper --non-interactive install --no-recommends git-core java-21-openjdk-devel
+            -   name: Checkout
+                env:
+                    GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: |
+                    if [ "$GITHUB_SERVER_URL" = https://github.com ]; then
+                        auth="basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
+                    else
+                        auth="token $GIT_TOKEN"
+                    fi
+                    git config --global --add safe.directory "$PWD"
+                    git init -q
+                    git remote add origin ${{ github.event.repository.clone_url }}
+                    git -c http.extraHeader="Authorization: $auth" fetch -q origin "${{ github.event.pull_request.head.sha || github.sha }}"
+                    git checkout -q --detach "${{ github.event.pull_request.head.sha || github.sha }}"
+                    test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+            -   name: Accept the Android SDK licence
+                # Gradle then installs the platform and build tools that the project names. The
+                # value is the hash that sdkmanager writes when a person accepts the licence.
+                run: |
+                    mkdir -p "$ANDROID_HOME/licenses"
+                    echo 24333f8a63b6825ea9c5514f83c2829b004d1fee > "$ANDROID_HOME/licenses/android-sdk-license"
+            -   name: Build and check the Android client
+                working-directory: ui/android
+                run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest check
+
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 30

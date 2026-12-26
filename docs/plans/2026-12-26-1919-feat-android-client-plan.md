@@ -1024,7 +1024,7 @@ Five phases, each ending in a state that `master` can carry:
 | Qt client | the `qt-client-quality` job's build and `ctest`, run by hand, because a change in the core does not select it | U6 to U12 |
 | Swift layer | `swift test` in `packages/baander-client-core`, on GitHub | U12 |
 | Android, no device | `./gradlew check` in `ui/android`: lint, host tests, screenshots, Material check, route check | U1 to U4, U13 to U23, U25, U26 |
-| Android, emulator without a Bånder server | the workflow `android-emulator.yml`: phone and TV images without Google's services, with a small HTTP and WebSocket server inside the test | U3, U13 to U23, U25, U26 |
+| Android, emulator without a Bånder server | the workflow `android-emulator.yml`: a phone image without Google's services and a TV image, which Google publishes only with them, with a small HTTP and WebSocket server inside the test | U3, U13 to U23, U25, U26 |
 | Android flows, by hand | local emulators against the preview's loopback port, with `adb reverse tcp:<port> tcp:<port>`; the commit message records the result | U15 to U17, U19 to U23, U26 |
 | Design tokens | `node build.mjs --check` and `node --test tests/*.test.mjs` in `ui/design-tokens` | U4 |
 | Backend | `make test SUITE=backend`, `make phpstan`, `composer check:imports` | U5, U6 |

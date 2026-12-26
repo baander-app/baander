@@ -99,6 +99,18 @@ final class SelectionTest extends TestCase
         self::assertContains('qt-client-quality', self::running(['ui/design-tokens/build/qml/Theme.qml']));
     }
 
+    public function testAnAndroidClientChangeSelectsOnlyTheClientJob(): void
+    {
+        self::assertRunning(['android-client-quality'], ['ui/android/app/build.gradle.kts', 'ui/android/app/src/main/kotlin/app/baander/MainActivity.kt']);
+    }
+
+    public function testTheDesignTokensAndTheNativeCoresAlsoSelectTheAndroidClientThatBuildsThem(): void
+    {
+        foreach (['ui/design-tokens/tokens/base/type.json', 'packages/baander-client-core/kotlin/build.gradle.kts', 'packages/baander-audio-core/CMakeLists.txt'] as $path) {
+            self::assertContains('android-client-quality', self::running([$path]), $path);
+        }
+    }
+
     /** @return iterable<string,array{string}> */
     public static function sharedInputs(): iterable
     {

@@ -1,0 +1,72 @@
+name: Android emulator
+
+# Runs the instrumented tests of ui/android on a phone without Google's services and on a TV, for
+# which Google publishes no image without them. android-client-quality in ci.yaml builds and checks
+# the client without a device.
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'ui/android/**'
+            - 'ui/design-tokens/**'
+            - 'packages/baander-client-core/**'
+            - 'packages/baander-audio-core/**'
+            - '.github/workflows/android-emulator.yml'
+    pull_request:
+        types: [ opened, synchronize, reopened ]
+        paths:
+            - 'ui/android/**'
+            - 'ui/design-tokens/**'
+            - 'packages/baander-client-core/**'
+            - 'packages/baander-audio-core/**'
+            - '.github/workflows/android-emulator.yml'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: android-emulator-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    device:
+        name: ${{ matrix.device }}
+        if: github.server_url == 'https://github.com'
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    -   device: phone
+                        image: system-images;android-36;default;x86_64
+                        profile: pixel_8
+                    -   device: tv
+                        image: system-images;android-36;android-tv;x86_64
+                        profile: tv_1080p
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Give the runner's user access to KVM
+                run: |
+                    echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+                    sudo udevadm control --reload-rules
+                    sudo udevadm trigger --name-match=kvm
+
+            -   name: Install the emulator and the device's image
+                run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools '${{ matrix.image }}' > /dev/null
+
+            -   name: Start the device
+                run: |
+                    echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name baander --package '${{ matrix.image }}' --device '${{ matrix.profile }}'
+                    "$ANDROID_HOME/emulator/emulator" -avd baander -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+                    timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' \
+                      || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+            -   name: Instrumented tests
+                working-directory: ui/android
+                run: ./gradlew --no-daemon connectedCheck

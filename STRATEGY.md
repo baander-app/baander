@@ -69,7 +69,7 @@ The music vertical is substantially complete end-to-end. This is not alpha-quali
 | **Mediator bus** | Custom event bus with devtools, store registry | Decoupled feature communication |
 | **DPoP (RFC 9449)** | Shared crypto layer — proof generation, key pair management, IndexedDB auth storage | Security-grade auth |
 | **Video player** | Web video player on dash.js and hls.js, loaded on demand, with quality tiers, subtitles and the disc menu overlay | Video streams without a custom player package; the earlier `baander-player` package is gone. |
-| **React Native scaffold** | `ui/rn` — mobile, desktop and TV layouts | Out of scope with no end date (AGENTS.md). Native iOS and Android apps are planned instead. |
+| **React Native scaffold** | `ui/rn` — mobile, desktop and TV layouts | Out of scope with no end date (AGENTS.md). A native Android app is in development in `ui/android` instead, and a native iOS app is planned. |
 
 ### Video — Movies, TV and Disc Backups
 
@@ -119,9 +119,9 @@ Music and movies are the main browser workflows; other media categories have inc
 *A UX worth switching for has to reach every device, at home and away, with no vendor account between people and their server.*
 
 - **Contexts:** Auth, UserPreference, Session, Discovery, Shared, Notification, Command, Scheduler, QoL
-- **Beyond `src/`:** `relay/` (the registry relay; Baander hosts the official one), `ui/qt` (native desktop and TV client), `packages/baander-client-core` (the rules native clients share), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). An Apple TV app and native iOS and Android apps are planned.
+- **Beyond `src/`:** `relay/` (the registry relay; Baander hosts the official one), `ui/qt` (native desktop and TV client), `ui/android` (native Android app, in development), `packages/baander-client-core` (the rules native clients share), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). An Apple TV app and native iOS and HarmonyOS apps are planned.
 - **Maturity:** Mature (Auth) / Partial (UserPreference, Session, Notification, Scheduler, registry relay) / Utility (Shared, Command)
-- **Focus:** Devices first: native iOS and Android apps, an Apple TV app beside the Qt client's TV mode, casting to TVs through AirPlay, Chromecast and DLNA, and the registry relay, which lets a client find a server by its public identity. They rest on a platform that is multi-user from day one: OAuth2, WebAuthn and DPoP sign-in and their security hardening, per-user preferences, session and device management, the API surface and generated client, real-time updates, scheduled tasks, and capacity bounded by transcode slots. The website and guides are how people find, judge and run Bånder: they present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep up with the product.
+- **Focus:** Devices first: a native Android app, then native iOS and HarmonyOS apps, an Apple TV app beside the Qt client's TV mode, casting to TVs through AirPlay, Chromecast and DLNA, and the registry relay, which lets a client find a server by its public identity. They rest on a platform that is multi-user from day one: OAuth2, WebAuthn and DPoP sign-in and their security hardening, per-user preferences, session and device management, the API surface and generated client, real-time updates, scheduled tasks, and capacity bounded by transcode slots. The website and guides are how people find, judge and run Bånder: they present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep up with the product.
 
 ## Technical Debt
 
@@ -172,7 +172,7 @@ Music and movies are the main browser workflows; other media categories have inc
 - **Backend:** 22 bounded contexts under `src/`.
 - **Video:** Movies, TV episodes and DVD/Blu-ray disc backups play in the browser through copy or encode delivery; disc backups also offer their authored menus (since 2026-12-02).
 - **Native client:** The Qt client is the desktop app, with a TV mode beside it, and runs on Linux. Its macOS and Windows packages and the TV box have not run on real hardware.
-- **Mobile:** Native iOS and Android apps are planned. The React Native scaffold in `ui/rn` is out of scope.
+- **Mobile:** A native Android app for phones, tablets and Android TV is in development in `ui/android`; it starts and has no features yet. A native HarmonyOS app is planned after it, and a native iOS app is planned. The React Native scaffold in `ui/rn` is out of scope.
 - **Status:** Internal daily use on the developer's own instance. Not yet released.
 
 ## Near-Term Goals
@@ -188,7 +188,7 @@ Polish music and movies for daily use. Playback reliability comes first.
 
 ## Out of Scope
 
-- The React Native app in `ui/rn` and Essentia: no plans, fixes, CI jobs or gates, with no end date (native iOS and Android apps are planned instead)
+- The React Native app in `ui/rn` and Essentia: no plans, fixes, CI jobs or gates, with no end date (the native Android app and the planned native iOS app take its place)
 - User-generated content / upload flows
 - Federation between Baander instances
 - Full compatibility with other products' client protocols. The approved Subsonic-compatible API is a bridge for independent music clients to a member's library, playlists and play queue; Baander's own apps remain the primary client path.
