@@ -259,7 +259,7 @@ int main(int argc, char *argv[])
     baander::app::PlaybackOverlay overlay;
     baander::app::PlaybackOverlay desktopPlayerOverlay;
     desktopPlayerOverlay.setScope(QStringLiteral("baander-desktop-player"));
-    desktopPlayerOverlay.setKeyboardMode(baander::playback::KeyboardMode::None);
+    desktopPlayerOverlay.setKeyboardMode(baander::playback::KeyboardMode::OnDemand);
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("desktop"),
                             new baander::app::DesktopImageProvider(&authController));

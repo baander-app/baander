@@ -755,8 +755,8 @@ reader its name, role and state. The shared controls carry most of that:
 - What appears without taking the focus is announced. An error beside a form, a list or a control is a
   `DesktopErrorText`, which speaks when it appears or changes; `failed: false` turns it into an ordinary line. For
   other text `DesktopAnnouncement` speaks `text` while `item` is in sight, at once or, with `urgent: false`, after
-  what is being read. Fields, `DesktopErrorState`, `OpsNotice`, the alerts of the sign-in pages, toasts and quick
-  search do so already. A text that counts down is spoken once: `spokenText` of the alert stays the same.
+  what is being read. Fields, `DesktopErrorState`, `OpsNotice`, the alerts of the sign-in pages, toasts, quick
+  search and the film player do so already. A text that counts down is spoken once: `spokenText` of the alert stays the same.
 
 `ui/qt/scripts/check-accessible-names.mjs` fails on a control without a name, on `checked` without `twoState`, on a
 Tab stop without a role, on a raw `Popup` and on a `DesktopText` in the error colour. It runs as
@@ -1195,13 +1195,32 @@ subtitles keep their own look.
 
 While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that names
 the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds, Up and
-Down change the volume, M mutes and F toggles full screen. Escape closes an open panel, then leaves full screen, then
-closes the player. A film opens in the app's window on every platform, and going to full screen and back keeps its
-position, tracks, volume, speed, timing and pause state. While video plays, the chrome hides after three seconds without
-pointer or keyboard activity; pointer movement or a forwarded key shows it again. In full screen the mouse pointer hides
-and returns with it. The chrome stays visible while playback is paused or waiting and while a panel is open. Error and
-disc-menu states replace it. A drag on the timeline that ends without a release, because the player closed or moved to
-the other window, does not seek.
+Down change the volume, M mutes and F or F11 toggles full screen. Escape ends the first of these that applies: an open
+menu or list, an open panel, the Up Next countdown, the focus on a control, full screen, the player. Over a disc it
+closes the pop-up menu, returns from a title to the disc's menu, leaves full screen and then closes the player. A film
+opens in the app's window on every platform, and going to full screen and back keeps its position, tracks, volume,
+speed, timing and pause state.
+
+On the picture a double click toggles full screen, the wheel changes the volume, and a right click, the Menu key or
+Shift+F10 opens a menu with the main actions. A single click shows the controls, as on the web, and does not pause. Disc
+menus have pointer handling of their own, and `PictureCover` keeps the mouse on a bar or card from the picture behind
+it.
+
+While video plays, the chrome hides after three seconds without pointer or keyboard activity; pointer movement, Tab or a
+forwarded key shows it again. In full screen the mouse pointer hides and returns with it. The chrome stays visible while
+playback is paused or waiting, while a panel or menu is open, and while a control holds the focus that a key gave it. A
+click on a control leaves the keys with the film, so Space still pauses. Tab stays in the player. Error and disc-menu
+states replace the chrome.
+
+An error gives the focus to Retry, and a failed disc menu gives it to "Play the film". Both are announced, and so are
+the resume notice, Skip Intro, a wait once it has a line, and the notices about subtitles, quality, credit and the
+party. Up Next is announced once, with its title. A drag on the timeline that ends without a release, because the player
+closed or moved to the other window, does not seek.
+
+In full screen on Linux with LayerShellQt two windows can have the keyboard: the layer surface with the controls, whose
+keyboard mode is OnDemand, and mpv's window below it. The compositor gives it to the one that appears last or is clicked.
+mpv's window forwards the keys that `src/app/input.conf` lists. Tab among them shows the controls and asks for the
+keyboard to go to their window, so that the next Tab moves through them.
 
 Every page outside the admin area starts with `DesktopPageHeader`, `layout.pageMargin` (24 px) from the page's edges:
 the title, an optional subtitle, and the page's actions on the right, which move below the title when they do not fit

@@ -5,8 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Desktop disc menu layer above the video player: shows the server's current overlay revision,
- * loading and error states, and routes arrow/OK keys and the pointer to the DiscMenuClient. Back
- * closes the menu, or a pop-up menu over a playing title. A failed menu offers the film itself.
+ * loading and error states, and routes the pointer to the DiscMenuClient. The player around it
+ * routes the keys. A failed menu offers the film itself.
  */
 FocusScope {
     id: root
@@ -108,24 +108,8 @@ FocusScope {
         root.closeRequested();
     }
 
-    function handleKey(name) {
-        if (!root.shown) return false;
-        if (name === "escape" || name === "back") {
-            root.close();
-            return true;
-        }
-        if (root.client && root.client.accepting === true
-                && typeof root.client.key === "function") {
-            if (name === "enter" || name === "ok" || name === "space") {
-                root.client.key("enter");
-                return true;
-            }
-            if (name === "up" || name === "down" || name === "left" || name === "right") {
-                root.client.key(name);
-                return true;
-            }
-        }
-        return root.shown;
+    function offerFeature() {
+        if (errorPanelBox.visible) playFeatureControl.forceActiveFocus();
     }
 
     z: 40
@@ -134,17 +118,7 @@ FocusScope {
     enabled: root.shown
     focus: false
 
-    Keys.onPressed: function(event) {
-        let name = "";
-        if (event.key === Qt.Key_Left) name = "left";
-        else if (event.key === Qt.Key_Right) name = "right";
-        else if (event.key === Qt.Key_Up) name = "up";
-        else if (event.key === Qt.Key_Down) name = "down";
-        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) name = "enter";
-        else if (event.key === Qt.Key_Space) name = "space";
-        else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace) name = "escape";
-        if (name.length > 0 && root.handleKey(name)) event.accepted = true;
-    }
+    onErrorMessageChanged: Qt.callLater(root.offerFeature)
 
     Rectangle {
         id: backdrop
@@ -227,6 +201,8 @@ FocusScope {
             text: "Preparing the disc menu…"
             typeRole: DesktopTheme.text.bodySm
             color: DesktopTheme.color.mutedForeground
+
+            DesktopAnnouncement { item: loadingLabel; text: loadingLabel.text; urgent: false }
         }
     }
 
@@ -312,5 +288,7 @@ FocusScope {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
+
+        DesktopAnnouncement { item: noticeLabel; text: noticeLabel.text; urgent: false }
     }
 }

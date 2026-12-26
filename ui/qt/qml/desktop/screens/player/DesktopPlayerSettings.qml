@@ -91,6 +91,7 @@ Column {
             DesktopButton {
                 id: earlier
                 text: "Earlier"
+                Accessible.name: text + ": " + timing.title
                 variant: "outline"
                 size: "sm"
                 enabled: timing.offset > -timing.limit
@@ -105,11 +106,14 @@ Column {
                 typeRole: DesktopTheme.text.timecode
                 color: DesktopTheme.color.popoverForeground
                 horizontalAlignment: Text.AlignHCenter
+                // The focus stays on the button that has changed it.
+                onTextChanged: if (visible) Accessible.announce(text, Accessible.Polite)
             }
 
             DesktopButton {
                 id: later
                 text: "Later"
+                Accessible.name: text + ": " + timing.title
                 variant: "outline"
                 size: "sm"
                 enabled: timing.offset < timing.limit
@@ -119,6 +123,7 @@ Column {
             DesktopButton {
                 id: reset
                 text: "Reset"
+                Accessible.name: text + ": " + timing.title
                 variant: "ghost"
                 size: "sm"
                 enabled: timing.offset !== 0
@@ -214,7 +219,7 @@ Column {
     }
 
     Hint {
-        text: "Space or K: play or pause. Left and Right: skip 10 seconds. Up and Down: volume. M: mute. F: full screen. Escape: close the panel, leave full screen or close the player."
+        text: "Space or K: play or pause. Left and Right: skip 10 seconds. Up and Down: volume. M: mute. F or F11: full screen. Menu or Shift+F10: menu. Escape: close the panel, cancel Up next, leave full screen or close the player."
     }
 
     Hint {

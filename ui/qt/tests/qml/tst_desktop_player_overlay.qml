@@ -13,6 +13,10 @@ TestCase {
     width: 1440
     height: 900
 
+    ScreenReader { id: reader }
+
+    function init() { reader.spoken(); }
+
     Component {
         id: overlayControllerComponent
         QtObject {
@@ -487,6 +491,7 @@ TestCase {
 
     function test_engine_key_messages_drive_playback_and_leave() {
         const controller = makeController(testCase.Window.window.contentItem);
+        controller.videoSession.countdownVisible = false;
         const overlay = makeOverlay(controller);
         wait(0);
         controller.videoEngine.clientMessage("key", ["space"]);
@@ -497,6 +502,7 @@ TestCase {
 
     function test_escape_leads_out_of_full_screen_before_it_ends_the_film() {
         const controller = makeController(testCase.Window.window.contentItem);
+        controller.videoSession.countdownVisible = false;
         const overlay = makeOverlay(controller);
         const toggles = createTemporaryQmlObject(
             'import QtTest; SignalSpy { signalName: "fullscreenRequested" }', testCase);
@@ -801,6 +807,7 @@ TestCase {
 
     function test_escape_closes_a_list_then_the_panel_then_full_screen_then_the_player() {
         const controller = makeController(testCase.Window.window.contentItem);
+        controller.videoSession.countdownVisible = false;
         const overlay = makeOverlay(controller);
         overlay.fullscreen = true;
         let toggles = 0;
@@ -969,5 +976,467 @@ TestCase {
         compare(overlay.panel, "party");
         client.tellParty({ type: "party.notice", sessionId: "friday", notice: "party_ended" });
         tryCompare(overlay, "panel", "");
+    }
+
+    /** An open player without the notices that the stand-in shows from the start. */
+    function makeQuietPlayer(properties) {
+        const controller = makeController(testCase.Window.window.contentItem);
+        controller.playbackCreditWarning = "";
+        controller.videoSession.skipIntroVisible = false;
+        controller.videoSession.countdownVisible = false;
+        const overlay = makeOverlay(controller);
+        overlay.fullscreenRequested.connect(() => controller.fullscreenCalls += 1);
+        for (const name in properties || {}) overlay[name] = properties[name];
+        wait(0);
+        verify(overlay.activeFocus);
+        return overlay;
+    }
+
+    function focused() { return testCase.Window.window.activeFocusItem; }
+
+    Component { id: neighbourComponent; DesktopButton { text: "Menu" } }
+
+    function test_tab_brings_the_controls_back_and_they_stay_while_one_has_the_focus() {
+        // The window has a stop of its own before the player, as the title bar does.
+        const neighbour = createTemporaryObject(neighbourComponent, testCase.Window.window.contentItem);
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        tryCompare(overlay, "chromeVisible", false);
+        keyClick(Qt.Key_Tab);
+        compare(overlay.chromeVisible, true);
+        compare(overlay.backButton.activeFocus, true);
+        wait(200);
+        compare(overlay.chromeVisible, true);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        compare(overlay.settingsButton.activeFocus, true);
+        compare(neighbour.activeFocus, false);
+
+        // The keys go back to the film first, so that the controls can hide without leaving it.
+        keyClick(Qt.Key_Escape);
+        compare(overlay.settingsButton.activeFocus, false);
+        compare(overlay.controller.leaveCalls, 0);
+        tryCompare(overlay, "chromeVisible", false);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        compare(overlay.settingsButton.activeFocus, true);
+        keyClick(Qt.Key_Escape);
+        keyClick(Qt.Key_Escape);
+        compare(overlay.controller.leaveCalls, 1);
+    }
+
+    function test_a_click_on_a_button_leaves_the_keys_with_the_film() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 200, fullscreen: true });
+        const engine = overlay.controller.videoEngine;
+        mouseClick(overlay.muteButton);
+        compare(engine.volume, 0);
+        wait(0);
+        keyClick(Qt.Key_Space);
+        compare(engine.volume, 0);
+        compare(engine.toggleCalls, 1);
+        keyClick(Qt.Key_Space);
+        compare(engine.toggleCalls, 2);
+        mouseClick(overlay.seekSlider);
+        wait(0);
+        keyClick(Qt.Key_Right);
+        compare(overlay.controller.videoSession.seekRelativeCalls, 1);
+        compare(overlay.chromeVisible, true);
+        tryCompare(overlay, "chromeVisible", false);
+        compare(findChild(overlay, "playerPointerArea").cursorShape, Qt.BlankCursor);
+    }
+
+    function test_a_menu_that_a_click_opens_keeps_the_keys() {
+        const overlay = makeQuietPlayer();
+        const button = findChild(overlay, "desktopPlayerDestination");
+        mouseClick(button);
+        tryCompare(button.menu, "opened", true);
+        wait(50);
+        keyClick(Qt.Key_Space);
+        compare(overlay.controller.videoEngine.toggleCalls, 0);
+        keyClick(Qt.Key_Escape);
+        tryCompare(button.menu, "visible", false);
+        compare(overlay.controller.leaveCalls, 0);
+    }
+
+    function test_a_control_that_goes_gives_the_keys_back() {
+        const overlay = makeQuietPlayer();
+        overlay.controller.videoSession.skipIntroVisible = true;
+        keyClick(Qt.Key_Tab);
+        while (!overlay.skipIntroButton.activeFocus) {
+            verify(focused() !== overlay.settingsButton);
+            keyClick(Qt.Key_Tab);
+        }
+        keyClick(Qt.Key_Space);
+        compare(overlay.controller.videoSession.skipIntroCalls, 1);
+        wait(0);
+        verify(!overlay.skipIntroButton.activeFocus);
+        keyClick(Qt.Key_Space);
+        compare(overlay.controller.videoEngine.toggleCalls, 1);
+    }
+
+    function test_an_error_is_spoken_and_gives_the_focus_to_retry() {
+        const overlay = makeQuietPlayer();
+        const controller = overlay.controller;
+        mouseMove(overlay, 100, 100);
+        mouseClick(overlay.settingsButton);
+        reader.spoken();
+        controller.videoError = "The server could not deliver this video.";
+        tryCompare(overlay.retryButton, "activeFocus", true);
+        wait(20);
+        compare(reader.spoken(), ["The server could not deliver this video."]);
+        const card = reader.read(overlay.errorPanel);
+        compare(card.role, "Dialog");
+        compare(card.name, "This video could not be played");
+        keyClick(Qt.Key_Return);
+        compare(controller.retryCalls, 1);
+
+        controller.videoError = "";
+        tryCompare(overlay.retryButton, "activeFocus", false);
+        keyClick(Qt.Key_Space);
+        compare(controller.videoEngine.toggleCalls, 1);
+    }
+
+    function test_up_next_is_spoken_once_and_escape_or_its_button_cancels_it() {
+        const overlay = makeQuietPlayer({ fullscreen: true });
+        const controller = overlay.controller;
+        const session = controller.videoSession;
+        reader.spoken();
+        session.countdownVisible = true;
+        let spoken = [];
+        for (let seconds = 8; seconds > 5; --seconds) {
+            session.countdownSeconds = seconds;
+            wait(20);
+            spoken = spoken.concat(reader.spoken());
+        }
+        compare(spoken.length, 1);
+        verify(spoken[0].startsWith("Up next: Episode 2"), spoken[0]);
+
+        keyClick(Qt.Key_Escape);
+        compare(session.cancelCalls, 1);
+        compare(controller.fullscreenCalls, 0);
+        keyClick(Qt.Key_Escape);
+        compare(controller.fullscreenCalls, 1);
+
+        session.countdownVisible = true;
+        controller.videoEngine.clientMessage("key", ["escape"]);
+        compare(session.cancelCalls, 2);
+
+        session.countdownVisible = true;
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        compare(overlay.countdownCancelButton.activeFocus, true);
+        keyClick(Qt.Key_Return);
+        compare(session.cancelCalls, 3);
+        compare(controller.leaveCalls, 0);
+    }
+
+    function test_what_appears_beside_the_film_is_spoken_data() {
+        return [
+            { tag: "resumed", change: controller => controller.videoSession.resumedAt = 754, text: "Resumed at 12:34" },
+            { tag: "intro", change: controller => controller.videoSession.skipIntroVisible = true, text: "Skip Intro is available." },
+            { tag: "notice", change: controller => controller.videoSession.notice = "The subtitle could not be loaded.", text: "The subtitle could not be loaded." },
+            { tag: "quality", change: controller => controller.videoSession.qualityMessage = "It plays in Auto quality.", text: "It plays in Auto quality." },
+            { tag: "credit", change: controller => controller.playbackCreditWarning = "Alice gets no credit.", text: "Alice gets no credit." },
+            { tag: "waiting", change: controller => controller.videoEngine.waiting = { cause: "stall", stage: "", startedAt: Date.now() - 3100 }, text: "Waiting for the server…" }
+        ];
+    }
+
+    function test_what_appears_beside_the_film_is_spoken(data) {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        wait(0);
+        reader.spoken();
+        data.change(overlay.controller);
+        wait(20);
+        compare(reader.spoken(), [data.text]);
+        // The controls that hide and return with it say nothing new.
+        overlay.controller.videoEngine.waiting = {};
+        tryCompare(overlay, "chromeVisible", false);
+        mouseMove(overlay, 200, 200);
+        mouseMove(overlay, 240, 200);
+        compare(overlay.chromeVisible, true);
+        wait(20);
+        compare(reader.spoken(), []);
+    }
+
+    /** QtTest keeps two mouse clicks too far apart in time for a double click, but not two taps. */
+    function doubleTap(item, x, y) {
+        const touch = touchEvent(item);
+        for (let i = 0; i < 2; ++i) {
+            touch.press(1, item, x, y).commit();
+            touch.release(1, item, x, y).commit();
+        }
+        wait(20);
+    }
+
+    function test_a_double_click_on_the_picture_fills_the_screen_without_a_pause() {
+        const overlay = makeQuietPlayer();
+        const controller = overlay.controller;
+        doubleTap(overlay, 700, 400);
+        compare(controller.fullscreenCalls, 1);
+        mouseClick(overlay, 700, 400);
+        compare(controller.videoEngine.toggleCalls, 0);
+        compare(controller.fullscreenCalls, 1);
+    }
+
+    function test_a_click_on_the_picture_takes_the_keys_from_a_control() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        keyClick(Qt.Key_Tab);
+        compare(overlay.backButton.activeFocus, true);
+        mouseClick(overlay, 700, 400);
+        compare(overlay.backButton.activeFocus, false);
+        tryCompare(overlay, "chromeVisible", false);
+    }
+
+    function test_the_wheel_over_the_picture_changes_the_volume_in_steps() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        const engine = overlay.controller.videoEngine;
+        tryCompare(overlay, "chromeVisible", false);
+        mouseWheel(overlay, 700, 400, 0, 120);
+        fuzzyCompare(engine.volume, 0.85, 0.001);
+        compare(overlay.chromeVisible, true);
+        mouseWheel(overlay, 700, 400, 0, -240);
+        fuzzyCompare(engine.volume, 0.75, 0.001);
+
+        // A touchpad turns a little at a time.
+        const calls = engine.volumeCalls;
+        for (let i = 0; i < 7; ++i) mouseWheel(overlay, 700, 400, 0, 15);
+        compare(engine.volumeCalls, calls);
+        mouseWheel(overlay, 700, 400, 0, 15);
+        fuzzyCompare(engine.volume, 0.8, 0.001);
+        // Turning back begins anew instead of undoing the rest.
+        mouseWheel(overlay, 700, 400, 0, 105);
+        mouseWheel(overlay, 700, 400, 0, -120);
+        fuzzyCompare(engine.volume, 0.75, 0.001);
+    }
+
+    function test_the_mouse_reaches_no_picture_through_what_lies_on_it_data() {
+        const over = name => overlay => findChild(overlay, name);
+        return [
+            { tag: "a button", item: overlay => findChild(overlay, "desktopPlayerSeekForward") },
+            { tag: "header", item: over("desktopPlayerTitle") },
+            { tag: "console", item: over("desktopPlayerChapter") },
+            { tag: "side panel", panel: "settings", item: over("desktopPlayerPanel") },
+            { tag: "chapters", panel: "chapters", item: overlay => overlay.chaptersPanel.chapterButtons.itemAt(1) },
+            { tag: "up next", prepare: controller => controller.videoSession.countdownVisible = true, item: over("desktopPlayerCountdownTitle") },
+            { tag: "error card", prepare: controller => controller.videoError = "It failed.", item: over("desktopPlayerErrorMessage") },
+            { tag: "beside the error card", prepare: controller => controller.videoError = "It failed.", item: over("desktopPlayerVideoSurface") },
+            { tag: "disc menu", prepare: controller => {
+                controller.discMenu.overlayImage = "file:///tmp/disc-overlay-1.png";
+                controller.discMenu.overlayVisible = true;
+            }, item: over("desktopDiscMenuPointer") },
+            { tag: "beside the disc menu", prepare: controller => {
+                controller.discMenu.overlay = { revision: 1, width: 640, height: 720, popup: false };
+                controller.discMenu.overlayImage = "file:///tmp/disc-overlay-1.png";
+                controller.discMenu.overlayVisible = true;
+            }, item: over("desktopDiscMenuOverlay"), x: 4 }
+        ];
+    }
+
+    function test_the_mouse_reaches_no_picture_through_what_lies_on_it(data) {
+        const overlay = makeQuietPlayer();
+        const controller = overlay.controller;
+        if (data.prepare) data.prepare(controller);
+        if (data.panel) overlay.openPanel(data.panel);
+        wait(0);
+        verify(waitForPolish(testCase.Window.window));
+        const item = data.item(overlay);
+        verify(item !== null);
+        const x = data.x || item.width / 2;
+        const volume = controller.videoEngine.volume;
+        mouseWheel(item, x, item.height / 2, 0, 240);
+        mouseClick(item, x, item.height / 2, Qt.RightButton);
+        compare(findChild(overlay, "desktopPlayerMenu").opened, false);
+        doubleTap(item, x, item.height / 2);
+        compare(controller.fullscreenCalls, 0);
+        compare(controller.videoEngine.volume, volume);
+        compare(controller.videoEngine.toggleCalls, 0);
+    }
+
+    function openedMenu(overlay) {
+        const menu = findChild(overlay, "desktopPlayerMenu");
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+
+    function menuLabels(menu) { return menu.model.filter(entry => !entry.separator).map(entry => entry.label); }
+
+    function choose(overlay, id) {
+        mouseClick(overlay, 700, 400, Qt.RightButton);
+        const menu = openedMenu(overlay);
+        menu.triggerIndex(menu.model.findIndex(entry => entry.id === id));
+        tryCompare(menu, "visible", false);
+    }
+
+    function test_a_right_click_opens_the_main_actions_of_the_player() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        const controller = overlay.controller;
+        mouseClick(overlay, 700, 400, Qt.RightButton);
+        const menu = openedMenu(overlay);
+        compare(menuLabels(menu), ["Pause", "Full screen", "Audio and subtitles", "Chapters", "Close"]);
+        wait(150);
+        compare(overlay.chromeVisible, true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        compare(controller.leaveCalls, 0);
+        tryCompare(overlay, "chromeVisible", false);
+
+        choose(overlay, "play");
+        compare(controller.videoEngine.toggleCalls, 1);
+        choose(overlay, "fullscreen");
+        compare(controller.fullscreenCalls, 1);
+        choose(overlay, "settings");
+        compare(overlay.panel, "settings");
+        compare(overlay.sidePanel.activeFocus, true);
+        choose(overlay, "chapters");
+        compare(overlay.panel, "chapters");
+        overlay.closePanel();
+        choose(overlay, "close");
+        compare(controller.leaveCalls, 1);
+
+        overlay.fullscreen = true;
+        controller.videoSession.chapters = [];
+        mouseClick(overlay, 700, 400, Qt.RightButton);
+        compare(menuLabels(openedMenu(overlay)), ["Play", "Exit full screen", "Audio and subtitles", "Close"]);
+    }
+
+    function test_the_keyboard_opens_the_menu_and_f11_fills_the_screen() {
+        const overlay = makeQuietPlayer();
+        const controller = overlay.controller;
+        for (const press of [[Qt.Key_Menu, Qt.NoModifier], [Qt.Key_F10, Qt.ShiftModifier]]) {
+            keyClick(press[0], press[1]);
+            const menu = openedMenu(overlay);
+            tryVerify(() => menu.listView.currentItem !== null && menu.listView.currentItem.Accessible.name.length > 0);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            tryCompare(menu, "visible", false);
+        }
+        compare(controller.fullscreenCalls, 2);
+        keyClick(Qt.Key_F11);
+        compare(controller.fullscreenCalls, 3);
+        overlay.openPanel("settings");
+        keyClick(Qt.Key_F11);
+        compare(controller.fullscreenCalls, 4);
+        // The controls of a panel may have a menu themselves.
+        overlay.settingsPanel.audioCombo.forceActiveFocus();
+        keyClick(Qt.Key_Menu);
+        compare(findChild(overlay, "desktopPlayerMenu").opened, false);
+    }
+
+    function test_the_menu_takes_the_keys_that_arrive_through_mpv() {
+        const overlay = makeQuietPlayer({ fullscreen: true });
+        const controller = overlay.controller;
+        const press = name => controller.videoEngine.clientMessage("key", [name]);
+        const volume = controller.videoEngine.volume;
+        press("menu");
+        const menu = openedMenu(overlay);
+        press("down");
+        press("enter");
+        tryCompare(menu, "visible", false);
+        compare(controller.fullscreenCalls, 1);
+        press("menu");
+        openedMenu(overlay);
+        press("escape");
+        tryCompare(menu, "visible", false);
+        compare(controller.fullscreenCalls, 1);
+        compare(controller.leaveCalls, 0);
+        compare(controller.videoEngine.volume, volume);
+    }
+
+    function test_a_panel_opens_with_the_focus_at_its_top() {
+        const overlay = makeQuietPlayer();
+        overlay.openPanel("settings");
+        overlay.settingsPanel.audioCombo.forceActiveFocus();
+        overlay.openPanel("chapters");
+        keyClick(Qt.Key_Space);
+        compare(overlay.settingsPanel.audioCombo.popup.visible, false);
+        keyClick(Qt.Key_Tab);
+        compare(overlay.sidePanel.closeButton.activeFocus, true);
+        keyClick(Qt.Key_Tab);
+        compare(overlay.chaptersPanel.chapterButtons.itemAt(0).activeFocus, true);
+    }
+
+    PointerShape { id: pointer }
+
+    function test_each_control_shows_the_hand_and_the_picture_does_not() {
+        const overlay = makeQuietPlayer();
+        overlay.controller.videoSession.skipIntroVisible = true;
+        overlay.controller.videoSession.countdownVisible = true;
+        verify(waitForPolish(testCase.Window.window));
+        const over = (item, x, y) => {
+            mouseMove(item, x - 3, y);
+            mouseMove(item, x, y);
+            return pointer.over(item);
+        };
+        for (const control of [overlay.playPauseButton, overlay.backButton, overlay.skipIntroButton, overlay.countdownCancelButton,
+                               overlay.volumeSlider, overlay.seekSlider]) {
+            compare(over(control, control.width / 2, control.height / 2), Qt.PointingHandCursor, control.objectName);
+        }
+        compare(over(overlay, 700, 400), Qt.ArrowCursor);
+        compare(over(overlay.chapterText, 5, 5), Qt.ArrowCursor);
+    }
+
+    function test_the_panels_tell_a_reader_what_they_hold_and_what_is_set() {
+        const overlay = makeQuietPlayer();
+        overlay.controller.videoSession.selectedSubtitleKey = "s1";
+        overlay.openPanel("chapters");
+        compare(reader.read(overlay.sidePanel).name, "Chapters");
+        compare(reader.read(focused()).name, "Chapters");
+        const rows = [0, 1, 2].map(index => overlay.chaptersPanel.chapterButtons.itemAt(index));
+        compare(rows.map(row => row.icon.opacity), [1, 0, 0]);
+        verify(reader.read(rows[0]).states.includes("checked"));
+        verify(!reader.read(rows[1]).states.includes("checked"));
+
+        overlay.openPanel("settings");
+        compare(reader.read(overlay.sidePanel).name, "Settings");
+        const settings = overlay.settingsPanel;
+        compare(reader.read(settings.audioTiming.laterButton).name, "Later: Audio timing");
+        compare(reader.read(settings.subtitleTiming.laterButton).name, "Later: Subtitle timing");
+        wait(0);
+        reader.spoken();
+        settings.audioTiming.laterButton.clicked();
+        wait(0);
+        compare(reader.spoken(), ["+100 ms"]);
+    }
+
+    function test_escape_leads_out_of_a_disc_menu_from_the_inside() {
+        const overlay = makeQuietPlayer({ fullscreen: true });
+        const controller = overlay.controller;
+        const menu = controller.discMenu;
+        overlay.fullscreenRequested.connect(() => overlay.fullscreen = false);
+        menu.titlePlaying = true;
+        menu.overlay = { revision: 2, width: 1920, height: 1080, popup: true };
+        menu.overlayVisible = true;
+        // The way out is the same from a button of the menu.
+        keyClick(Qt.Key_Tab);
+        compare(overlay.discMenuOverlay.closeButton.activeFocus, true);
+        keyClick(Qt.Key_Escape);
+        compare(menu.popupSeconds, [30]);
+        menu.overlay = { revision: 3, width: 1920, height: 1080, popup: false };
+        keyClick(Qt.Key_Escape);
+        compare(menu.returnCalls, 1);
+        menu.titlePlaying = false;
+        keyClick(Qt.Key_Escape);
+        compare(controller.fullscreenCalls, 1);
+        compare(menu.closeCalls, 0);
+        keyClick(Qt.Key_Escape);
+        compare(menu.closeCalls, 1);
+        compare(controller.leaveCalls, 1);
+        wait(0);
+        verify(overlay.activeFocus);
+    }
+
+    function test_a_disc_menu_speaks_its_state_and_offers_the_film_after_an_error() {
+        const overlay = makeQuietPlayer();
+        const menu = overlay.controller.discMenu;
+        reader.spoken();
+        menu.accepting = false;
+        menu.overlayVisible = true;
+        wait(20);
+        compare(reader.spoken(), ["Preparing the disc menu…"]);
+        menu.notice = "This disc asks for another player.";
+        wait(20);
+        compare(reader.spoken(), ["This disc asks for another player."]);
+        menu.errorMessage = "The disc menu stopped working.";
+        tryCompare(overlay.discMenuOverlay.playFeatureButton, "activeFocus", true);
+        wait(20);
+        compare(reader.spoken(), ["The disc menu stopped working."]);
+        keyClick(Qt.Key_Return);
+        compare(overlay.controller.playFeatureCalls, 1);
     }
 }

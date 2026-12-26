@@ -132,6 +132,8 @@ Item {
                 typeRole: DesktopTheme.text.body
                 color: DesktopTheme.color.mutedForeground
                 horizontalAlignment: Text.AlignHCenter
+
+                DesktopAnnouncement { item: lineLabel; text: lineLabel.text; urgent: false }
             }
         }
     }

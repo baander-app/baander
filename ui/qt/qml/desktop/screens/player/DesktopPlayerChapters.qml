@@ -28,6 +28,7 @@ Column {
         model: root.chapters
 
         DesktopButton {
+            id: chapterButton
             required property var modelData
             required property int index
             width: root.width
@@ -36,7 +37,11 @@ Column {
             variant: "ghost"
             twoState: true
             checked: index === root.currentIndex
+            iconName: "play"
             onClicked: root.chapterChosen(modelData.start)
+
+            // Every row keeps the place of the mark, so the times stay in one line.
+            Binding { target: chapterButton.icon; property: "opacity"; value: chapterButton.checked ? 1 : 0 }
         }
     }
 

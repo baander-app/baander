@@ -22,6 +22,7 @@
 #include <QTest>
 
 #include <functional>
+#include <utility>
 
 #ifdef Q_OS_UNIX
 #include <csignal>
@@ -535,6 +536,26 @@ private slots:
         QVERIFY(engine.usesRenderContext);
     }
 
+    void aTabInMpvsWindowHandsTheKeyboardToTheControls()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        QVERIFY(client.openPlayer(controller));
+        QTest::keyClick(client.desktop, Qt::Key_F);
+        QTRY_VERIFY(client.player->isVisible());
+        client.desktop->requestActivate();
+        QTRY_VERIFY(!client.player->isActive());
+        client.controls->setProperty("chromeVisible", false);
+
+        emit engine.clientMessage(u"key"_s, {u"tab"_s});
+        QTRY_VERIFY(client.player->isActive());
+        QVERIFY(client.controls->property("chromeVisible").toBool());
+        QTest::keyClick(client.player, Qt::Key_Tab);
+        QTRY_VERIFY(client.controls->property("backButton").value<QQuickItem *>()->hasActiveFocus());
+    }
+
     void withoutAWindowOfMpvsTheAppsWindowFillsTheScreen()
     {
         EngineStub engine;
@@ -574,6 +595,56 @@ private slots:
         controller.setPlayerOpen(false);
         QTest::qWait(20);
         QCOMPARE(client.desktop->visibility(), QWindow::FullScreen);
+    }
+
+    void aDoubleClickOnThePictureFillsTheScreenAndTheNextOneLeavesIt()
+    {
+        for (const bool native : {true, false}) {
+            EngineStub engine;
+            engine.nativeWindowPossible = native;
+            ShutdownControllerStub controller;
+            controller.engine = &engine;
+            ClientWindows client(&controller);
+            QVERIFY(client.openPlayer(controller));
+            const auto doubleClick = [&client](const char *name = nullptr) {
+                const QQuickItem *item = name ? client.controls->findChild<QQuickItem *>(QLatin1String(name)) : client.controls;
+                QTest::mouseDClick(item->window(), Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+            };
+            // Two quick clicks on a button are two clicks, and on a bar none at all.
+            QTest::qWait(20);
+            doubleClick("desktopPlayerPlayPause");
+            QCOMPARE(std::exchange(engine.toggles, 0), 2);
+            doubleClick("desktopPlayerTitle");
+            QTest::qWait(20);
+            QVERIFY(!client.controls->property("fullscreen").toBool());
+
+            doubleClick();
+            QTRY_VERIFY(client.controls->property("fullscreen").toBool());
+            QTRY_COMPARE(client.controls->window(), native ? client.player : client.desktop);
+            QTRY_VERIFY(client.controls->window()->isExposed());
+            doubleClick();
+            QTRY_VERIFY(!client.controls->property("fullscreen").toBool());
+            QCOMPARE(client.controls->window(), client.desktop);
+            QCOMPARE(engine.toggles, 0);
+            QVERIFY(controller.playerOpen());
+        }
+    }
+
+    void tabStaysInThePlayer()
+    {
+        EngineStub engine;
+        ShutdownControllerStub controller;
+        controller.engine = &engine;
+        ClientWindows client(&controller);
+        // The title bar has a Tab stop of its own.
+        QVERIFY(client.desktop->findChild<QQuickItem *>(u"desktopTitleBarMenu"_s)->isVisible());
+        QVERIFY(client.openPlayer(controller));
+        QTest::qWait(20);
+        const auto focused = [&client] { return client.desktop->activeFocusItem(); };
+        QTest::keyClick(client.desktop, Qt::Key_Tab);
+        QCOMPARE(focused(), client.controls->findChild<QQuickItem *>(u"desktopPlayerBackButton"_s));
+        QTest::keyClick(client.desktop, Qt::Key_Tab, Qt::ShiftModifier);
+        QCOMPARE(focused(), client.controls->findChild<QQuickItem *>(u"desktopPlayerSettings"_s));
     }
 
     void theShortcutsOfACoveredShellRest()

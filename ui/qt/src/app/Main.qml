@@ -201,6 +201,8 @@ QtObject {
         ignoreUnknownSignals: true
         function onClientMessage(name, args) {
             if (name === "window" && args[0] === "close") app.leavePlayer();
+            // The next Tab then moves through the controls themselves.
+            if (name === "key" && args[0] === "tab") desktopPlayerWindowObject.requestActivate();
         }
     }
 

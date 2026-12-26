@@ -13,6 +13,12 @@ FocusScope {
 
     signal closeRequested()
 
+    /** The title takes the focus, so Tab begins at the top, whichever control of the panel had it before. */
+    function takeFocus() { titleLabel.forceActiveFocus(); }
+
+    Accessible.role: Accessible.Pane
+    Accessible.name: root.title
+
     width: 416
     height: Math.min(root.maximumHeight, body.y + scroller.y + body.height + root.padding)
 
@@ -28,10 +34,15 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
         onWheel: function(wheel) { wheel.accepted = true; }
     }
 
     DesktopText {
+        id: titleLabel
+        focus: true
+        heading: true
+        Accessible.focusable: true
         x: root.padding
         anchors.verticalCenter: closeControl.verticalCenter
         width: closeControl.x - x - DesktopTheme.space.sm

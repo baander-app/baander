@@ -182,6 +182,13 @@ FocusScope {
     readonly property string countdownHeadline: root.nextEpisodeTitle.length > 0
         ? "Up next: " + root.nextEpisodeTitle : "Up next"
     readonly property string countdownRemainingText: "Starts in " + root.countdownSeconds + "s"
+    /** The control that holds the focus, or null while the keys are the film's. */
+    readonly property Item focusedControl: {
+        const item = root.Window.activeFocusItem;
+        return DesktopKeys.holds(chromeLayerItem, item) || DesktopKeys.holds(countdownCardItem, item) ? item : null;
+    }
+    /** A key has reached one of the controls, so they stay. */
+    readonly property bool controlReached: root.focusedControl !== null && DesktopKeys.keyboard
 
     readonly property alias titleText: titleLabel
     readonly property alias positionTextLabel: positionLabel
@@ -242,7 +249,7 @@ FocusScope {
             root.chromeVisible = true;
             root.noteActivity();
             root.applySubtitleAppearance();
-            Qt.callLater(function() { if (root.active) root.focusInitial(); });
+            Qt.callLater(root.takeKeys);
         } else {
             chromeHideTimer.stop();
             root.panel = "";
@@ -253,14 +260,20 @@ FocusScope {
         }
     }
     // Which may come with another window. Space then pauses, whichever button was clicked last.
-    onFullscreenChanged: Qt.callLater(function() { if (root.active) root.focusInitial(); })
+    onFullscreenChanged: Qt.callLater(root.takeKeys)
     onEngineChanged: root.applySubtitleAppearance()
     onSubtitleSizeChanged: root.applySubtitleAppearance()
     onSubtitleBackgroundChanged: root.applySubtitleAppearance()
     // Focusing this scope would give the focus back to the closed panel while the panel holds it.
     onPanelChanged: if (root.panel.length === 0) sidePanelItem.focus = false
     onLoadingChanged: Qt.callLater(root.scheduleChromeHide)
-    onHasErrorChanged: if (root.hasError) root.panel = ""
+    onHasErrorChanged: {
+        if (root.hasError) root.panel = "";
+        playerMenu.close();
+        Qt.callLater(root.takeKeys);
+    }
+    onFocusedControlChanged: Qt.callLater(root.leaveClickedControl)
+    onControlReachedChanged: root.scheduleChromeHide()
     onChromeAutoHideMsChanged: Qt.callLater(root.scheduleChromeHide)
     onPlayingChanged: Qt.callLater(root.scheduleChromeHide)
     onPausedChanged: {
@@ -268,6 +281,8 @@ FocusScope {
         Qt.callLater(root.scheduleChromeHide);
     }
     onDiscMenuVisibleChanged: {
+        playerMenu.close();
+        if (root.active) root.focusInitial();
         if (root.discMenuVisible) {
             chromeHideTimer.stop();
             root.panel = "";
@@ -319,13 +334,53 @@ FocusScope {
         anchors.fill: parent
         z: -1
         hoverEnabled: true
+        /** A disc menu points and clicks for itself, and an error covers the picture. */
+        readonly property bool open: !root.discMenuVisible && !root.hasError
+        enabled: open
         cursorShape: root.pointerHidden ? Qt.BlankCursor : Qt.ArrowCursor
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: Qt.NoButton
+        /** How far the wheel has turned towards the next step, in eighths of a degree. */
+        property real turned: 0
         onPositionChanged: function(mouse) { pointerActivity.moveTo(mouse.x, mouse.y); }
-        onPressed: function(mouse) {
+        onWheel: function(wheel) {
+            if (turned * wheel.angleDelta.y < 0) turned = 0;
+            turned += wheel.angleDelta.y;
+            // A notch of a wheel is 120; a touchpad sends many small turns.
+            const steps = Math.trunc(turned / 120);
+            if (steps === 0) return;
+            turned -= steps * 120;
+            root.adjustVolume(steps * root.volumeStep);
             root.noteActivity();
-            mouse.accepted = false;
         }
+
+        // Pointer handlers count the clicks on their own item only: the first of two may have closed a panel that lay here.
+        TapHandler {
+            enabled: backgroundActivity.open
+            onPressedChanged: if (pressed) root.noteActivity()
+            onTapped: root.focusInitial()
+            onDoubleTapped: root.fullscreenRequested()
+        }
+
+        TapHandler {
+            enabled: backgroundActivity.open
+            acceptedButtons: Qt.RightButton
+            // A finger has no button to tell it by.
+            acceptedDevices: PointerDevice.AllDevices & ~PointerDevice.TouchScreen
+            onTapped: function(point) { root.openMenu(point.position.x, point.position.y); }
+        }
+    }
+
+    /** Keeps the mouse on a bar or card from the picture behind it. */
+    component PictureCover: MouseArea {
+        anchors.fill: parent
+        cursorShape: backgroundActivity.cursorShape
+        acceptedButtons: Qt.AllButtons
+        onWheel: function(wheel) { wheel.accepted = true; }
+    }
+
+    TabFence {
+        scope: root
+        active: root.active
     }
 
     Component.onCompleted: {
@@ -335,9 +390,27 @@ FocusScope {
         }
     }
 
-    /** The keys are the player's again, not a button's. */
+    /** The keys are the player's again, not a button's. An error covers the film, so Retry has them. */
     function focusInitial() {
-        keyboard.forceActiveFocus();
+        (root.hasError && !root.discMenuVisible ? retryControl : keyboard).forceActiveFocus();
+    }
+
+    function takeKeys() {
+        if (root.active) root.focusInitial();
+    }
+
+    /** After a click Space pauses and the controls hide, whichever button it was. */
+    function leaveClickedControl() {
+        if (root.focusedControl !== null && !DesktopKeys.keyboard
+                && !DesktopKeys.holds(sidePanelItem, root.focusedControl)) root.focusInitial();
+    }
+
+    // A button such as Skip Intro goes once it is pressed. In a panel the focus stays for the next Tab.
+    Connections {
+        target: root.focusedControl
+        function onVisibleChanged() {
+            if (root.active && !root.focusedControl.visible && !sidePanelItem.activeFocus) root.focusInitial();
+        }
     }
 
     Item {
@@ -348,7 +421,8 @@ FocusScope {
     function chromeCanAutoHide() {
         return root.active && root.chromeVisible && root.playing && !root.paused
             && !root.hasError && !root.loading && !root.discMenuVisible && root.panel.length === 0
-            && !timelineItem.slider.pressed && !destinationControl.menu.opened;
+            && !timelineItem.slider.pressed && !destinationControl.menu.opened
+            && !playerMenu.opened && !root.controlReached;
     }
 
     function scheduleChromeHide() {
@@ -565,13 +639,37 @@ FocusScope {
     function openPanel(name) {
         root.panel = name;
         root.noteActivity();
-        sidePanelItem.forceActiveFocus();
+        sidePanelItem.takeFocus();
     }
 
     function closePanel() {
         root.panel = "";
         root.focusInitial();
         root.noteActivity();
+    }
+
+    /** Opens the menu of the main actions at a point of the player. */
+    function openMenu(x, y) {
+        if (!backgroundActivity.open) return;
+        root.noteActivity();
+        playerMenu.showAt(x, y);
+    }
+
+    function runMenuEntry(id) {
+        if (id === "play") root.togglePlayPause();
+        else if (id === "fullscreen") root.fullscreenRequested();
+        else if (id === "close") root.close();
+        else root.openPanel(id);
+    }
+
+    /** The menu's part of the keys that arrive through mpv; the others reach the menu itself. */
+    function handleMenuKey(name) {
+        if (!playerMenu.opened) return false;
+        if (name === "up" || name === "down") playerMenu.moveActive(name === "up" ? -1 : 1);
+        else if (name === "enter" || name === "space") playerMenu.triggerIndex(playerMenu.listView.currentIndex);
+        else if (name === "escape" || name === "back" || name === "menu") playerMenu.close();
+        else return false;
+        return true;
     }
 
     function chooseChapter(start) {
@@ -641,6 +739,10 @@ FocusScope {
                 return true;
             }
             if (root.discTitlePlaying && root.returnToDiscMenu()) return true;
+            if (root.fullscreen) {
+                root.fullscreenRequested();
+                return true;
+            }
             if (typeof root.discMenu.close === "function") root.discMenu.close();
             root.close();
             return true;
@@ -659,12 +761,15 @@ FocusScope {
     }
 
     function handleKey(name) {
+        if (root.handleMenuKey(name)) return true;
         if (name === "volumeUp") { root.adjustVolume(root.volumeStep); root.noteActivity(); return true; }
         if (name === "volumeDown") { root.adjustVolume(-root.volumeStep); root.noteActivity(); return true; }
-        if (name === "pointer") { root.noteActivity(); return true; }
-        if (name === "f") { root.fullscreenRequested(); root.noteActivity(); return true; }
+        // Tab comes by name only from mpv's window, whose controls are in another one.
+        if (name === "pointer" || name === "tab") { root.noteActivity(); return true; }
+        if (name === "f" || name === "f11") { root.fullscreenRequested(); root.noteActivity(); return true; }
         if (name === "m") { root.toggleMute(); root.noteActivity(); return true; }
         if (root.handleDiscMenuKey(name)) return true;
+        if (name === "menu") { root.openMenu((root.width - playerMenu.baseWidth) / 2, root.height / 2); return true; }
         if (name === "space" || name === "k" || name === "playPause") { root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "mediaPlay") { if (root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
         if (name === "mediaPause") { if (!root.paused) root.togglePlayPause(); root.noteActivity(); return true; }
@@ -675,6 +780,8 @@ FocusScope {
             }
             if (settingsItem.closeChoice()) return true;
             if (root.panel.length > 0) root.closePanel();
+            else if (countdownCardItem.visible) root.cancelCountdown();
+            else if (root.controlReached) root.focusInitial();
             else if (root.fullscreen) root.fullscreenRequested();
             else root.close();
             return true;
@@ -695,6 +802,7 @@ FocusScope {
         if (key === Qt.Key_Escape || key === Qt.Key_Back || key === Qt.Key_Backspace) return "escape";
         if (key === Qt.Key_Space) return "space";
         if (key === Qt.Key_F) return "f";
+        if (key === Qt.Key_F11) return "f11";
         if (key === Qt.Key_K) return "k";
         if (key === Qt.Key_M) return "m";
         if (key === Qt.Key_MediaTogglePlayPause) return "playPause";
@@ -705,11 +813,16 @@ FocusScope {
         return "";
     }
 
+    // The fence takes the key press itself, and hidden controls are no Tab stops, so they return before it.
+    Keys.onShortcutOverride: function(event) {
+        if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) root.noteActivity();
+    }
+
     Keys.onPressed: function(event) {
         if (event.modifiers & (Qt.AltModifier | Qt.ControlModifier | Qt.MetaModifier)) return;
-        const name = root.keyName(event.key);
-        // Inside a panel the arrows and letters belong to its controls.
-        if (sidePanelItem.activeFocus && ["space", "k", "m", "f", "left", "right", "up", "down"].indexOf(name) >= 0) {
+        const name = DesktopKeys.opensMenu(event) ? "menu" : root.keyName(event.key);
+        // Inside a panel the arrows, the letters and the menu key belong to its controls.
+        if (sidePanelItem.activeFocus && ["space", "k", "m", "f", "left", "right", "up", "down", "menu"].indexOf(name) >= 0) {
             return;
         }
         if (name.length > 0 && root.handleKey(name)) event.accepted = true;
@@ -770,6 +883,8 @@ FocusScope {
             anchors.top: parent.top
             height: DesktopTheme.scaled(56)
             color: DesktopTheme.color.card
+
+            PictureCover {}
 
             Rectangle {
                 anchors.left: parent.left
@@ -855,6 +970,8 @@ FocusScope {
             anchors.bottom: parent.bottom
             height: consoleColumn.implicitHeight + 28
             color: DesktopTheme.color.card
+
+            PictureCover {}
 
             Rectangle {
                 anchors.left: parent.left
@@ -1314,6 +1431,8 @@ FocusScope {
         border.color: DesktopTheme.color.border
         border.width: 1
         z: 20
+        Accessible.role: Accessible.Dialog
+        Accessible.name: errorTitle.text
 
         Column {
             id: errorColumn
@@ -1323,6 +1442,7 @@ FocusScope {
             spacing: 12
 
             DesktopText {
+                id: errorTitle
                 width: parent.width
                 text: "This video could not be played"
                 typeRole: DesktopTheme.text.title
@@ -1383,6 +1503,8 @@ FocusScope {
         border.width: 1
         z: 15
 
+        PictureCover {}
+
         Column {
             id: countdownColumn
             x: 14
@@ -1420,6 +1542,38 @@ FocusScope {
             }
         }
     }
+
+    DesktopMenu {
+        id: playerMenu
+        objectName: "desktopPlayerMenu"
+        accessibleName: "Player menu"
+        model: [
+            { id: "play", label: root.playing ? "Pause" : "Play", icon: root.playing ? "pause" : "play",
+              shortcut: "Space", enabled: root.engine !== null },
+            { id: "fullscreen", label: fullscreenControl.tooltip, icon: "fullscreen", shortcut: "F" },
+            { separator: true },
+            { id: "settings", label: "Audio and subtitles", icon: "sliders-horizontal" }
+        ].concat(root.chapters.length > 0 ? [{ id: "chapters", label: "Chapters", icon: "list" }] : [], [
+            { separator: true },
+            { id: "close", label: "Close", icon: "close" }
+        ])
+        onTriggered: function(id) { root.runMenuEntry(id); }
+        onClosed: root.scheduleChromeHide()
+    }
+
+    // What appears without the focus. The controls hide and return with some of it, so none of it is their text.
+    component Spoken: DesktopAnnouncement {
+        item: root
+        urgent: false
+    }
+
+    Spoken { text: root.errorMessage; urgent: true }
+    Spoken { text: countdownCardItem.visible ? root.countdownHeadline + ". It starts by itself. Escape cancels it." : ""; urgent: true }
+    Spoken { text: root.resumedAt > 0 ? resumeLabel.text : "" }
+    Spoken { text: root.skipIntroVisible ? "Skip Intro is available." : "" }
+    Spoken { text: root.playbackNotice }
+    Spoken { text: root.qualityMessage }
+    Spoken { text: root.creditWarning }
 
     DesktopDiscMenuOverlay {
         id: discOverlay
