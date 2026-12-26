@@ -21,6 +21,8 @@ Item {
     /** The largest page that the server gives. */
     readonly property int most: 100
     property int limit: root.least
+    /** The size that the number in the route counts in. `open` can show another page without changing the route. */
+    property int routeSize: 0
 
     visible: false
 
@@ -37,18 +39,21 @@ Item {
     function open(number) {
         const size = root.router && typeof root.router.recall === "function" ? root.router.recall("pageSize") : undefined;
         root.limit = root.fitting();
+        root.routeSize = size || root.limit;
         return size ? root.pageOf(number, size) : number;
     }
 
     function grow() {
+        // How many pages there are is known after the first answer.
+        if (root.read.loading) return settled.restart();
         const before = root.limit;
         const fitting = root.fitting();
         if (fitting <= before || root.read.pages <= 1) return;
         root.limit = fitting;
         const number = root.pageOf(root.read.page, before);
-        if (number === root.read.page) return;
-        if (root.router) root.router.navigate(root.routeOf(number), true);
-        else root.read.page = number;
+        if (root.router && root.routeOf(number) !== root.router.route) return root.router.navigate(root.routeOf(number), true);
+        root.read.page = number;
+        root.routeSize = fitting;
     }
 
     /** The present route with another page. */
@@ -75,6 +80,10 @@ Item {
     Connections {
         target: root.router
         ignoreUnknownSignals: true
-        function onLeaving() { if (typeof root.router.remember === "function") root.router.remember("pageSize", root.limit); }
+        function onLeaving() {
+            if (typeof root.router.remember === "function") root.router.remember("pageSize", root.routeSize);
+            // The page writes the next number itself.
+            root.routeSize = root.limit;
+        }
     }
 }

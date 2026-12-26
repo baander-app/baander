@@ -80,6 +80,9 @@ private:
     mutable QList<Row> rows_;
     mutable QJSValue stringify_;
     bool complete_ = false;
+    /** Rows are changing, and a delegate that hears of it may set other items. */
+    bool replacing_ = false;
+    bool syncAgain_ = false;
 };
 
 } // namespace baander::desktop

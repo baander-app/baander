@@ -118,6 +118,28 @@ private slots:
         QCOMPARE(server_->requests().size(), 2);
     }
 
+    void aWidePictureIsAskedForOnceMoreWhenItsHeightFallsShort()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &request) {
+            const int width = request.target.endsWith("preset=small") ? 300 : request.target.endsWith("preset=medium") ? 600 : 1600;
+            return LocalHttpServer::Response{200, {}, png({width, width * 9 / 16})};
+        });
+        const auto still = ask(u"/api/images/still/file"_s, {294, 294});
+        QTRY_COMPARE(still->finished, 1);
+        QCOMPARE(still->size().height(), 294);
+        QCOMPARE(server_->requests().size(), 2);
+        QCOMPARE(server_->requests().last().target, "/api/images/still/file?preset=medium");
+    }
+
+    void aPictureThatIsSmallItselfIsAskedForOnce()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({120, 60})}; });
+        const auto logo = ask(u"/api/images/logo/file"_s, {294, 294});
+        QTRY_COMPARE(logo->finished, 1);
+        QCOMPARE(logo->size(), QSize(120, 60));
+        QCOMPARE(server_->requests().size(), 1);
+    }
+
     void aFailureSaysWhy()
     {
         server_->setHandler([](const LocalHttpServer::Request &request) {
@@ -159,7 +181,11 @@ private:
     std::shared_ptr<Asked> askId(const QString &id, const QSize &size)
     {
         auto asked = std::make_shared<Asked>();
-        const std::unique_ptr<QThread> thread(QThread::create([&] { asked->response.reset(provider_->requestImageResponse(id, size)); }));
+        const std::unique_ptr<QThread> thread(QThread::create([&] {
+            asked->response.reset(provider_->requestImageResponse(id, size));
+            // The engine's thread goes on; this one ends.
+            asked->response->moveToThread(QCoreApplication::instance()->thread());
+        }));
         thread->start();
         thread->wait();
         // Nothing has run on this thread since, so no signal is missed.

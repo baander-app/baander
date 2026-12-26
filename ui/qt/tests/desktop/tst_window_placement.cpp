@@ -3,6 +3,7 @@
 
 #include <QGuiApplication>
 #include <QScreen>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -75,6 +76,33 @@ private slots:
         window.resize(500, 400);
         QVERIFY(placement.restore(&window));
         QCOMPARE(window.geometry(), QRect(corner + QPoint(40, 30), QSize(600, 450)));
+    }
+
+    void aChangeJustBeforeTheWindowGoesIsKept_data()
+    {
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("closed") << true;
+        QTest::newRow("hidden to the tray") << false;
+    }
+
+    void aChangeJustBeforeTheWindowGoesIsKept()
+    {
+        QFETCH(bool, closes);
+        const QTemporaryDir directory;
+        DesktopSettings settings(directory.filePath(QStringLiteral("desktop.ini")));
+        WindowPlacement placement(settings);
+        QWindow window;
+        window.setFlags(Qt::FramelessWindowHint);
+        window.resize(500, 400);
+        placement.restore(&window);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QSignalSpy resized(&window, &QWindow::heightChanged);
+        window.resize(620, 480);
+        QTRY_COMPARE(resized.size(), 1);
+        if (closes) window.close();
+        else window.hide();
+        QCOMPARE(settings.windowPlace().size, QSize(620, 480));
     }
 
 private:

@@ -22,6 +22,7 @@ class DesktopImageResponse : public QQuickImageResponse
     Q_OBJECT
 
 public:
+    /** Once, from any thread. */
     void complete(const QImage &image, const QString &error);
     bool isCancelled() const { return cancelled_; }
 
@@ -50,8 +51,18 @@ public:
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
 
 private:
-    void load(DesktopImageResponse *response, const QString &source, const QSize &requestedSize);
-    void receive(DesktopImageResponse *response, const QByteArray &body, const QString &cacheKey, const QSize &requestedSize);
+    /** What the engine asked for. */
+    struct Wanted
+    {
+        QString source;
+        QSize size;
+        QString cacheKey;
+    };
+
+    void load(DesktopImageResponse *response, const Wanted &wanted);
+    /** Asks the server for the picture at least `pixels` wide. */
+    void fetch(DesktopImageResponse *response, const Wanted &wanted, int pixels);
+    void receive(DesktopImageResponse *response, const Wanted &wanted, int pixels, const QByteArray &body);
 
     QPointer<baander::desktop::DesktopAuthController> auth_;
     QCache<QString, QImage> cache_;

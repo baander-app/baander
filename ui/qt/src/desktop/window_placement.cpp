@@ -2,7 +2,6 @@
 
 #include "desktop/desktop_settings.h"
 
-#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QScreen>
 
@@ -60,9 +59,6 @@ WindowPlacement::WindowPlacement(DesktopSettings &settings, QObject *parent)
     delay_.setSingleShot(true);
     delay_.setInterval(500);
     connect(&delay_, &QTimer::timeout, this, &WindowPlacement::keep);
-    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
-        if (delay_.isActive()) keep();
-    });
 }
 
 bool WindowPlacement::restore(QWindow *window)
@@ -73,21 +69,31 @@ bool WindowPlacement::restore(QWindow *window)
     if (!canBePlaced()) place.position.reset();
     place = fittedInto(place, usableScreens());
     window->resize(place.size.expandedTo(window->minimumSize()));
-    if (place.position) window->setFramePosition(*place.position);
+    if (place.position) {
+        // Windows takes the scale of the window's screen to place it.
+        if (QScreen *screen = QGuiApplication::screenAt(QRect(*place.position, place.size).center())) window->setScreen(screen);
+        window->setFramePosition(*place.position);
+    }
 
-    const auto moved = [this] { delay_.start(); };
+    const auto moved = [this] {
+        if (window_->isVisible()) delay_.start();
+    };
     connect(window, &QWindow::widthChanged, this, moved);
     connect(window, &QWindow::heightChanged, this, moved);
     connect(window, &QWindow::xChanged, this, moved);
     connect(window, &QWindow::yChanged, this, moved);
     connect(window, &QWindow::windowStateChanged, this, moved);
+    // Closing hides a window too, and an application that quits closes it first.
+    connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
+        if (!visible && delay_.isActive()) keep();
+    });
     return place.maximized;
 }
 
 void WindowPlacement::keep()
 {
     delay_.stop();
-    if (!window_ || !window_->isVisible() || window_->windowStates() & (Qt::WindowMinimized | Qt::WindowFullScreen)) return;
+    if (!window_ || window_->windowStates() & (Qt::WindowMinimized | Qt::WindowFullScreen)) return;
     WindowPlace place = settings_.windowPlace();
     place.maximized = window_->windowStates().testFlag(Qt::WindowMaximized);
     if (!place.maximized) {

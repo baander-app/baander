@@ -4,6 +4,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace baander::desktop {
 
@@ -112,6 +113,10 @@ QString RowModel::textOf(const Row &row) const
 
 void RowModel::sync()
 {
+    if (replacing_) {
+        syncAgain_ = true;
+        return;
+    }
     QList<Row> next;
     Keys keys;
     const quint32 length = lengthOf(items_);
@@ -122,7 +127,10 @@ void RowModel::sync()
         const QString name = known ? rows_[i].name : item.property(keyField_).toString();
         next.append({.name = name, .key = keys.of(name), .item = item});
     }
+    replacing_ = true;
     replace(std::move(next));
+    replacing_ = false;
+    if (std::exchange(syncAgain_, false)) sync();
 }
 
 void RowModel::replace(QList<Row> next)
@@ -170,8 +178,7 @@ void RowModel::replace(QList<Row> next)
         i = last;
     }
 
-    // A delegate that hears of its item can bring another list.
-    for (int i = 0; i < next.size() && i < count() && rows_[i].key == next[i].key; ++i) update(i, std::move(next[i]));
+    for (int i = 0; i < next.size(); ++i) update(i, std::move(next[i]));
     if (count() != before) emit countChanged();
 }
 

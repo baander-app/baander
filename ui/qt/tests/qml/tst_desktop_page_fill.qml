@@ -19,7 +19,8 @@ TestCase {
 
     readonly property var library: Array.from({ length: 300 }, (_, index) => ({ publicId: "m" + index, title: "Film " + index }))
 
-    function open(width, height, router) {
+    /** `prepare` gets the server and returns what to do with the page before its first answer. */
+    function open(width, height, router, prepare) {
         const server = createTemporaryObject(serverComponent, testCase)
         server.routes = {
             "/api/user/movies/loved": query => {
@@ -30,8 +31,10 @@ TestCase {
         }
         const client = createTemporaryObject(clientComponent, testCase, { server: server })
         tryCompare(client, "current", true)
+        const meanwhile = prepare ? prepare(server) : null
         const page = createTemporaryObject(movies, testCase.Window.window.contentItem,
                                            { client: client, router: router, width: width, height: height })
+        if (meanwhile) meanwhile(page)
         tryVerify(() => !page.loading && page.movies.length > 0)
         return page
     }
@@ -80,10 +83,51 @@ TestCase {
         const router = createTemporaryObject(routerComponent, testCase, { route: route, entries: [route] })
         const before = open(856, 776, router)
         const first = titles(before)[0]
-        router.navigate("/movies/m48")
-        before.destroy()
+        // As often as one likes, also when the size has changed in between.
+        let page = before
+        for (const [width, height] of [[1976, 1316], [1976, 1316], [856, 776], [1976, 1316]]) {
+            router.navigate("/movies/m48")
+            page.destroy()
+            wait(0)
+            router.back()
+            page = open(width, height, router)
+            verify(titles(page).indexOf(first) >= 0, width + ": " + titles(page)[0])
+        }
+        page.destroy()
+    }
+
+    function test_a_window_that_grows_back_finds_the_page_that_its_route_names() {
+        const route = "/movies/favorites?page=4"
+        const router = createTemporaryObject(routerComponent, testCase, { route: route, entries: [route] })
+        const wide = open(1656, 940, router)
+        const count = wide.movies.length
+        const first = titles(wide)[0]
+        verify(count > 24)
+        router.navigate("/movies/m96")
+        wide.destroy()
+        wait(0)
         router.back()
-        const page = open(1976, 1316, router)
+        const page = open(856, 776, router)
+        compare(page.movies.length, 24)
         verify(titles(page).indexOf(first) >= 0)
+        const shown = titles(page)[0]
+        page.width = 1656
+        page.height = 940
+        tryVerify(() => page.movies.length === count)
+        verify(titles(page).indexOf(shown) >= 0, titles(page)[0])
+    }
+
+    function test_a_window_that_grows_during_the_first_read_is_filled_too() {
+        const router = createTemporaryObject(routerComponent, testCase, { route: "/movies/favorites", entries: ["/movies/favorites"] })
+        const page = open(856, 776, router, server => {
+            server.hold = true
+            return page => {
+                page.width = 1976
+                page.height = 1316
+                wait(400)
+                server.release()
+            }
+        })
+        tryVerify(() => page.movies.length === 50)
     }
 }
