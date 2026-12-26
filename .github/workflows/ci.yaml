@@ -3505,7 +3505,8 @@ jobs:
 
     android-client-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
-        timeout-minutes: 30
+        # It compiles the client core four times: for this machine and for each processor of the app.
+        timeout-minutes: 60
         # The distribution qt-client-quality builds in; its image carries neither git nor a JDK.
         container:
             image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
@@ -3514,11 +3515,13 @@ jobs:
         env:
             ANDROID_HOME: /opt/android-sdk
         steps:
-            -   name: Install the JDK
+            -   name: Install the JDK and a compiler
+                # The compiler and the JDK's headers are for the client core, which the tests load on
+                # this machine. Gradle installs the NDK and its CMake for the app.
                 run: |
                     # The install leaves out a repository whose mirror timed out.
                     for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
-                    zypper --non-interactive install --no-recommends git-core java-21-openjdk-devel
+                    zypper --non-interactive install --no-recommends git-core java-21-openjdk-devel gcc-c++ cmake ninja
             -   name: Checkout
                 env:
                     GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -43,6 +43,8 @@ final class DockerContext
         'ui/rn/ios/DerivedData/sentinel',
         'ui/web/playwright-report/sentinel',
         'ui/web/test-results/sentinel',
+        'packages/baander-client-core/kotlin/.cxx/sentinel',
+        'packages/baander-client-core/kotlin/build/sentinel',
     ];
     private const array INCLUDED = [
         'src/Shared/sentinel.php',

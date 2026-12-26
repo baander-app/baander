@@ -2,8 +2,8 @@
 
 The rules Bånder's native clients share, as a C++23 library without Qt: how a request is
 signed and answered, how a session ends, what plays next, what a member may do. The Qt
-client in `ui/qt` calls its C++ classes, and clients in other languages use its C interface
-or, in Swift, the package on top of it. The [developer guide](../../docs-book/part-2-developer-guide/development/client-core.md)
+client in `ui/qt` calls its C++ classes. Clients in other languages use its C interface, with
+a layer on top of it for Swift and one for Kotlin on Android. The [developer guide](../../docs-book/part-2-developer-guide/development/client-core.md)
 explains the layers, how an app supplies its services and how to add an operation.
 
 ## Build and test
@@ -23,6 +23,18 @@ node packages/baander-client-core/scripts/check-api-routes.mjs
 `-DBAANDER_CLIENT_SANITIZE=ON` adds the address and undefined-behaviour sanitizers.
 The Qt client's build includes the library and its tests. `swift test` in this folder builds
 the Swift package and runs its tests.
+
+`kotlin` is the module `:client` of the Android client's Gradle build in `ui/android`:
+
+```sh
+cd ui/android
+./gradlew :client:assembleDebug :client:testDebugUnitTest
+```
+
+Gradle builds the library for `arm64-v8a`, `armeabi-v7a` and `x86_64` with the NDK and the CMake that
+`ui/android/gradle/libs.versions.toml` names. The tests need no device: a second build, with the
+compiler, CMake and Ninja of the computer, makes the library that they load. It is a debug build, so
+a call from a wrong thread ends the tests.
 
 ## Layout
 
@@ -46,6 +58,7 @@ the Swift package and runs its tests.
 | `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |
 | `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
+| `kotlin` | The Android library over the C interface: `src/main/kotlin` is what an app uses, `src/main/cpp` passes calls between Kotlin and C, and `src/test` has its tests |
 | `tests` | doctest suites in the same areas; `tests/support` has the services in memory, `tests/stored` entries that an earlier client wrote |
 | `third_party` | nlohmann/json 3.12.0, used only by `src/base/json.cpp`, Project Nayuki's QR code generator 1.8.0, used only by `src/base/qr_code.cpp`, and doctest 2.5.3, used only by the tests |
 

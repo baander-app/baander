@@ -435,6 +435,40 @@ do for it. A `LoudnessMeasuring` beside it decodes songs, and `Loudness.measured
 The Swift layer holds no rule. `swift test` runs its tests on macOS, and also on Linux with
 GCC 14's standard library installed.
 
+`kotlin` is the same layer for Android, as the module `:client` of the Gradle build in `ui/android`.
+The app implements `ClientServices` and creates a `BaanderClient` with a `Looper`. The core works on
+that looper's thread and calls every service there. The functions of `BaanderClient` may be called from
+any thread:
+
+```kotlin
+val client = BaanderClient(services, coreThread.looper)
+client.watch<Session>("session").conflate().collect { show(it) }
+
+val albums = client.watch<AlbumList, _>("library.albums", mapOf("sort" to "title"))
+albums.more()       // when the end of the list comes into view
+```
+
+- Each collection of a `Watch` is a watch of its own and ends with its coroutine scope. It gets every
+  value, however slowly it takes them. A screen that shows a state can `conflate()` it. The names that
+  report changes, `live.changes`, `party.news`, `notifications.arrived` and `adminLogs.entries`, are
+  collected as they are.
+- A looper's timers stand still while the device sleeps, and the core's clock goes on. The app calls
+  `deviceAwoke()` when the device wakes, and the core then does what has become due.
+- `MediaPlaying` has every function of the C interface's player. The player lists its `abilities`, and the
+  core calls only the functions that belong to them.
+- An app that can decode songs has a `LoudnessMeasuring`. It passes the samples to `Loudness.measured` on a
+  thread of its own, as 32-bit floats in direct buffers, and the core reads them there without a copy.
+- A service that throws has failed. The core gets the reason when it waits for an answer, and the app's
+  log gets it otherwise.
+- The app closes the client before it ends the looper. Until then the core holds the services.
+
+Text crosses between Kotlin and C++ as UTF-8 bytes, because JNI's own strings write emoji differently.
+`java.cpp` lists the methods that native code finds by name, and `consumer-rules.pro` keeps them in an
+app that R8 shrinks. The library exports `JNI_OnLoad` alone. When `BAANDER_CLIENT_INTERFACE` grows, an
+assertion in `library.cpp` stops the build until the layer has been adapted.
+
+The Kotlin layer holds no rule either. Its tests run on the computer that builds it, without a device.
+
 ## Portable C++
 
 GCC with libstdc++, Clang with libc++, Apple Clang and MSVC build the library.

@@ -50,6 +50,8 @@ qodana.yaml
 # No image ships or checks the native clients, so neither their sources nor their local builds enter the context.
 ui/qt/
 ui/android/
+packages/baander-client-core/kotlin/.cxx/
+packages/baander-client-core/kotlin/build/
 
 # Keep native sources, local packages, patches, licenses and public web assets.
 ui/rn/android/build/

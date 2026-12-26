@@ -11,7 +11,7 @@ let package = Package(
             name: "BaanderClientCore",
             dependencies: [.product(name: "BaanderLoudness", package: "baander-audio-core")],
             path: ".",
-            exclude: ["CMakeLists.txt", "README.md", "scripts", "swift", "tests"],
+            exclude: ["CMakeLists.txt", "README.md", "kotlin", "scripts", "swift", "tests"],
             sources: ["src", "third_party/qrcodegen/qrcodegen.cpp"],
             publicHeadersPath: "include",
             cxxSettings: [

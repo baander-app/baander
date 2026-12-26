@@ -14,9 +14,7 @@ draws, navigates and supplies what Android offers.
 | `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; platform services and screens |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | the player, the playback service and what the device can decode; empty so far |
-
-The Kotlin layer of the client core belongs beside the core, in `packages/baander-client-core/kotlin`.
-`settings.gradle.kts` says how it joins this build.
+| `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
 
 The application id and the package are `app.baander`. The app runs on Android 9 (API level 28) and newer, on
 `arm64-v8a`, `armeabi-v7a` and `x86_64`. One manifest serves every device: neither a touchscreen nor Android's TV
@@ -24,9 +22,13 @@ feature is required, and the activity stands in the launchers of phones and of T
 
 ## Build and test
 
-Set `ANDROID_HOME` to an Android SDK whose licence is accepted; Gradle installs the platform and the build tools that
-the project names. Any JDK that runs Gradle can start the build. The build itself runs on JDK 21, which Gradle downloads
-when the machine has none (`gradle/gradle-daemon-jvm.properties`).
+Set `ANDROID_HOME` to an Android SDK whose licence is accepted; Gradle installs the platform, the build tools, the NDK
+and the CMake that the project names. Any JDK that runs Gradle can start the build. The build itself runs on JDK 21,
+which Gradle downloads when the machine has none (`gradle/gradle-daemon-jvm.properties`).
+
+The tests of `client` run on this computer with a native library of their own. They need CMake, Ninja and a C++
+compiler on the `PATH`, as the
+[client core](../../packages/baander-client-core/README.md#build-and-test) does.
 
 ```sh
 cd ui/android

@@ -118,3 +118,29 @@ jobs:
                         xcodebuild build -quiet -scheme BaanderClient -destination "generic/platform=$platform" \
                             -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO
                     done
+
+    android:
+        name: Android, ${{ matrix.abi }}
+        if: github.server_url == 'https://github.com'
+        runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                abi: [ arm64-v8a, armeabi-v7a, x86_64 ]
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Install the NDK and the CMake that the app names
+                run: |
+                    version() { sed -n "s/^$1 = \"\(.*\)\"/\1/p" ui/android/gradle/libs.versions.toml; }
+                    { echo "NDK=$ANDROID_HOME/ndk/$(version ndk)"; echo "CMAKE=$ANDROID_HOME/cmake/$(version cmake)/bin"; echo "API=$(version minSdk)"; } >> "$GITHUB_ENV"
+                    yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(version ndk)" "cmake;$(version cmake)" > /dev/null
+
+            -   name: Build
+                run: |
+                    "$CMAKE/cmake" -S packages/baander-client-core -B build -G Ninja -DCMAKE_MAKE_PROGRAM="$CMAKE/ninja" \
+                      -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=${{ matrix.abi }} \
+                      -DANDROID_PLATFORM="$API" -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Debug -DBAANDER_CLIENT_BUILD_TESTS=OFF
+                    "$CMAKE/cmake" --build build
