@@ -34,6 +34,19 @@ TestCase {
         return value === undefined || value === null ? value : JSON.parse(JSON.stringify(value));
     }
 
+    ScreenReader { id: reader }
+
+    property var toasts: null
+    /** Whether a toast has said so. */
+    function said(text) { return testCase.toasts.shown.some(toast => toast.text === text); }
+
+    function init() {
+        testCase.toasts = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = testCase.toasts;
+    }
+
+    function cleanup() { DesktopToasts.host = null; }
+
     Component { id: clientComponent; ScriptedClient {} }
 
     /** The client core over the routes of the test. */
@@ -48,6 +61,9 @@ TestCase {
         QtObject {
             property var routes: ({})
             property var requests: []
+            /** The answer to a change waits in `held`. */
+            property bool holding: false
+            property var held: null
 
             function record(method, path, body, query) {
                 requests.push({ method: method, path: path, body: body || ({}), query: query || ({}) });
@@ -61,7 +77,9 @@ TestCase {
                 if (typeof handler === "function") response = handler(body, query, path, method);
                 else if (handler !== undefined) response = handler;
                 else response = failure(404, "Unexpected request " + key);
-                if (typeof callback === "function") callback(response);
+                if (typeof callback !== "function") return;
+                if (holding && method !== "GET") held = () => callback(response);
+                else callback(response);
             }
 
             function get(path, callback) { record("GET", path, null, {}); respond("GET", path, null, {}, callback); }
@@ -237,7 +255,7 @@ TestCase {
         compare(page.smartRules[0].operator, "greater_than");
         compare(page.smartRules[0].value, "2000");
         page.createSubmitButton.activate();
-        tryCompare(page, "statusMessage", "Smart playlist created.");
+        tryVerify(() => testCase.said("Smart playlist created."));
         const createRequest = api.lastRequest("POST", "/api/playlists/");
         compare(createRequest.body.name, "New List");
         compare(createRequest.body.description, "Desc");
@@ -268,7 +286,7 @@ TestCase {
         page.editDialog.isPublic = true;
         page.editDialog.errorMessage = "";
         page.editDialog.save();
-        tryCompare(page, "statusMessage", "Playlist updated.");
+        tryVerify(() => testCase.said("Playlist updated."));
         const patchRequest = api.lastRequest("PATCH", "/api/playlists/pl1");
         compare(patchRequest.body.name, "Renamed Trip");
         compare(patchRequest.body.description, "New description");
@@ -279,7 +297,7 @@ TestCase {
         wait(0);
         verify(page.deleteDialog.opened);
         page.deleteDialog.confirmButton.activate();
-        tryCompare(page, "statusMessage", "Playlist deleted.");
+        tryVerify(() => testCase.said("Playlist deleted."));
         verify(api.lastRequest("DELETE", "/api/playlists/pl1") !== null);
         tryVerify(() => page.playlists.length === 2);
     }
@@ -394,7 +412,7 @@ TestCase {
             params: { publicId: "pl1" }
         });
         tryCompare(page, "state", "ready");
-        compare(page.header.subtitle, "Drive · 3 songs · 8:20");
+        compare(page.header.subtitle, "Drive · 3 songs · 8 min");
         compare(page.playlistName, "Road Trip");
         compare(page.songs.length, 3);
         compare(page.revision, "rev0000000000001");
@@ -402,7 +420,7 @@ TestCase {
         verify(page.canEditSongs);
         verify(page.addSongButton.visible);
         verify(page.shareButton.visible);
-        verify(!page.leaveButton.visible);
+        verify(!page.menu.entries().some(entry => entry.id === "leave"));
 
         page.playButton.activate();
         tryVerify(() => controller.playbackQueue.calls.length === 1);
@@ -422,12 +440,13 @@ TestCase {
         page.editDialog.description = "Driving";
         page.editDialog.save();
         tryCompare(page, "playlistName", "Road Trip 2");
-        compare(page.statusMessage, "Playlist updated.");
+        verify(testCase.said("Playlist updated."));
 
         page.openShare();
         wait(0);
         verify(page.shareDialog.opened);
         compare(page.shareDialog.ownerPublicId, "viewer1");
+        testCase.toasts.shown = [];
         compare(page.shareDialog.collaborators.length, 1);
         compare(page.shareDialog.collaboratorRepeater.itemAt(0).name, "Ada");
         verify(!page.shareDialog.collaborativeSwitch.checked);
@@ -454,10 +473,17 @@ TestCase {
         tryCompare(page.shareDialog, "errorMessage", "Only the owner may manage the collaborators of this playlist.");
         failCollaborator = false;
         page.shareDialog.errorMessage = "";
+        compare(testCase.toasts.shown, []);
         page.shareDialog.close();
+        // It lay over the toasts until now.
+        tryVerify(() => testCase.said("Playlist updated."));
 
+        reader.spoken();
         page.reorderSong(0, 1);
-        tryCompare(page, "statusMessage", "Songs reordered.");
+        tryVerify(() => page.revision === "rev0000000000002");
+        // The list shows it, so only a screen reader is told.
+        verify(reader.spoken().includes("Songs reordered."));
+        verify(!testCase.said("Songs reordered."));
         const reorderRequest = api.lastRequest("POST", "/api/playlists/pl1/reorder");
         compare(reorderRequest.body.expectedRevision, "rev0000000000001");
         compare(reorderRequest.body.songIds[0], "s2");
@@ -467,16 +493,14 @@ TestCase {
         compare(page.songs[0].publicId, "s2");
         failReorder = true;
         page.reorderSong(0, 1);
-        tryVerify(() => page.actionError.length > 0);
-        verify(page.actionErrorText.visible);
+        tryVerify(() => testCase.said("The playlist changed and was read again. Move the song once more."));
         failReorder = false;
 
-        const toasts = createTemporaryObject(toastHostComponent, testCase);
-        DesktopToasts.host = toasts;
+        const toasts = testCase.toasts;
+        toasts.shown = [];
         page.removeSong(1);
         tryVerify(() => page.songs.length === 2);
         verify(api.lastRequest("DELETE", "/api/playlists/pl1/songs/s1") !== null);
-        DesktopToasts.host = null;
         compare(toasts.shown.map(toast => [toast.text, toast.actionText]), [["Song removed.", "Undo"]]);
         compare(page.revision, "rev0000000000003");
 
@@ -490,7 +514,7 @@ TestCase {
         tryVerify(() => page.songs.length === 3);
         const addRequest = api.lastRequest("POST", "/api/playlists/pl1/songs");
         compare(addRequest.body.songId, "s4");
-        compare(page.statusMessage, "Added to Road Trip 2.");
+        verify(testCase.said("Added to Road Trip 2."));
 
         playlist.isSmart = true;
         page.read.refresh();
@@ -564,7 +588,106 @@ TestCase {
         const calls = controller.playbackQueue.calls;
         compare(calls[0].tracks.map(track => track.publicId), ["s1", "s3"]);
         compare(calls[0].index, 1);
-        compare(page.actionError, "This song is unavailable.");
+        verify(testCase.said("This song is unavailable."));
+    }
+
+    function test_the_menu_of_a_playlist_edits_and_deletes_it() {
+        const playlist = { publicId: "pl1", name: "Trip", ownerPublicId: "viewer1", description: "For the car", songCount: 0, songs: [] };
+        const routes = { "GET /api/playlists/": ok(envelope([playlist], { total: 1 })), "GET /api/playlists/pl1": ok(envelope(playlist)) };
+        const list = createTemporaryObject(playlistsComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi(routes)), router: createRouter(), auth: createAuth("viewer1")
+        });
+        tryCompare(list, "state", "ready");
+        const row = findChild(list, "musicPlaylistRow-0");
+        waitForItemPolished(row.parent);
+        const button = findChild(list, "musicPlaylistMenu-0");
+        mouseClick(button);
+        const menu = findChild(row, "playlistMenu");
+        tryVerify(() => menu.opened);
+        compare(menu.model.filter(entry => entry.id).map(entry => entry.id), ["edit", "copy", "delete"]);
+        menu.triggerIndex(menu.model.findIndex(entry => entry.id === "edit"));
+        tryVerify(() => list.editDialog.opened);
+        compare(list.editDialog.name, "Trip");
+        list.editDialog.close();
+        mouseClick(row, 100, 20, Qt.RightButton);
+        tryVerify(() => menu.opened);
+        menu.triggerIndex(menu.model.findIndex(entry => entry.id === "delete"));
+        tryVerify(() => list.deleteDialog.opened);
+        list.deleteDialog.close();
+        compare(list.router.navigations, []);
+        list.visible = false;
+
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi(routes)), router: createRouter(), controller: createController(),
+            auth: createAuth("viewer1"), params: { publicId: "pl1" }
+        });
+        tryCompare(page, "state", "ready");
+        verify(findChild(page, "musicPlaylistDetailEmpty").visible);
+        waitForItemPolished(page.header);
+        mouseClick(page.menuButton);
+        const own = findChild(page.header, "playlistMenu");
+        tryVerify(() => own.opened);
+        own.triggerIndex(own.model.findIndex(entry => entry.id === "delete"));
+        tryVerify(() => page.deleteDialog.opened);
+        page.deleteDialog.close();
+    }
+
+    function test_the_buttons_of_a_song_show_on_the_row_in_use() {
+        const songs = [1, 2].map(n => ({ publicId: "s" + n, title: "Song " + n, available: true, length: 100, albumId: "album" + n }));
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi({ "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Trip", ownerPublicId: "viewer1", songs: songs })) })),
+            controller: createController(), router: createRouter(), auth: createAuth("viewer1"), params: { publicId: "pl1" }
+        });
+        tryCompare(page, "state", "ready");
+        waitForItemPolished(page.tracks);
+        const [first, second] = [0, 1].map(index => page.tracks.itemAtIndex(index));
+        verify(first.artworkSource.indexOf("album1") >= 0, first.artworkSource);
+        mouseMove(first, 100, 20);
+        const shown = row => row.removeButton.parent.opacity === 1;
+        tryVerify(() => shown(first) && !shown(second));
+        mouseMove(page.header, 5, 5);
+        tryVerify(() => !shown(first));
+        second.forceActiveFocus(Qt.TabFocusReason);
+        verify(shown(second));
+        second.moveUpButton.forceActiveFocus(Qt.TabFocusReason);
+        verify(shown(second));
+
+        // A finger that touches them unseen means the row, and shows them for the next time.
+        page.forceActiveFocus();
+        first.forceActiveFocus();
+        verify(!shown(second));
+        const server = page.client.server;
+        const tap = function() {
+            const touch = touchEvent(second.removeButton);
+            touch.press(0, second.removeButton, 12, 12).commit();
+            touch.release(0, second.removeButton, 12, 12).commit();
+        };
+        tap();
+        wait(50);
+        verify(shown(second) && second.marked);
+        verify(!server.requests.some(request => request.method === "DELETE"));
+        tryVerify(() => !findChild(second, "musicUnseenButtons").visible, 2000);
+        tap();
+        tryVerify(() => server.requests.some(request => request.method === "DELETE"));
+    }
+
+    function test_the_menu_waits_for_a_change_that_is_on_its_way() {
+        const answers = [];
+        const songs = [1, 2].map(n => ({ publicId: "s" + n, title: "Song " + n, available: true, length: 100 }));
+        const api = createApi({ "GET /api/playlists/pl1": ok(envelope({ publicId: "pl1", name: "Trip", ownerPublicId: "viewer1", revision: "r1", songs: songs })) });
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            client: createClient(api), controller: createController(), router: createRouter(), auth: createAuth("viewer1"), params: { publicId: "pl1" }
+        });
+        tryCompare(page, "state", "ready");
+        const usable = () => page.menu.entries().filter(entry => entry.id && entry.enabled !== false).map(entry => entry.id);
+        compare(usable(), ["edit", "copy", "delete"]);
+        api.routes["POST /api/playlists/pl1/reorder"] = ok(envelope({ revision: "r2" }));
+        api.holding = true;
+        page.reorderSong(0, 1);
+        tryVerify(() => api.held !== null);
+        compare(usable(), ["copy"]);
+        api.held();
+        tryVerify(() => usable().length === 3);
     }
 
     function test_playlist_detail_leave_and_error_retry() {
@@ -593,14 +716,14 @@ TestCase {
         verify(!page.isOwner);
         verify(page.isCollaborator);
         verify(page.canEditSongs);
-        verify(page.leaveButton.visible);
+        // Someone else's playlist can only be left.
+        compare(page.menu.entries().filter(entry => entry.id).map(entry => entry.id), ["copy", "leave"]);
         verify(!page.shareButton.visible);
         compare(page.songs.length, 0);
 
         leaveFailure = true;
         page.leavePlaylist();
-        tryCompare(page, "actionError", "You cannot leave this playlist.");
-        verify(page.actionErrorText.visible);
+        tryVerify(() => testCase.said("You cannot leave this playlist."));
         leaveFailure = false;
         page.leavePlaylist();
         tryVerify(() => router.navigations.length > 0);

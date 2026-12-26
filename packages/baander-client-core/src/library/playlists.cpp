@@ -182,7 +182,7 @@ void describePlaylistPage(Json &playlist, const std::string &viewer)
         playable = playable || song["available"].boolean(true);
     }
     const auto count = static_cast<std::int64_t>(songs.size());
-    playlist.set("detailText", dotted({playlist["description"].string(), countText(count, "song", "songs"), knownLength(length),
+    playlist.set("detailText", dotted({playlist["description"].string(), countText(count, "song", "songs"), roughLength(length),
                                        playlist["isSmart"].boolean() ? "Smart" : ""}));
     playlist.set("playable", playable);
     playlist.set("isOwned", isOwner(playlist, viewer));

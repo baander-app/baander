@@ -93,6 +93,7 @@ qt_add_qml_module(desktop_screens
         music/MusicGenresPage.qml
         music/MusicPlayer.qml
         music/MusicPlaylistAddSongDialog.qml
+        music/MusicPlaylistMenu.qml
         music/MusicPlaylistsPage.qml
         music/MusicPlaylistDetailPage.qml
         music/MusicFavoritesPage.qml

@@ -14,6 +14,8 @@ namespace baander::client {
 std::string lengthText(std::optional<double> seconds);
 /** The same for a length of the server's, which has 0 for one that it does not know. */
 std::string knownLength(double seconds);
+/** The length of several things together: `21 min`, or `1h 12m` from one hour on. Empty for one that nobody knows. */
+std::string roughLength(double seconds);
 /** `1h 50m` */
 std::string runtimeText(int minutes);
 /** `7.5` */

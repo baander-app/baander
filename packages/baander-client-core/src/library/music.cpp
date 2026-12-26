@@ -140,12 +140,10 @@ Json describeSongs(const Json::Array &songs)
 {
     double length = 0;
     for (const Json &song : songs) length += std::max(0.0, song["length"].number());
-    const int minutes = length > 0 ? std::max(1, static_cast<int>(std::lround(length / 60))) : 0;
     const std::string count = countText(static_cast<std::int64_t>(songs.size()), "song", "songs");
     return Json::object({
         {"count", count},
-        {"text", dotted({count,
-                         minutes == 0 || minutes >= 60 ? runtimeText(minutes) : std::to_string(minutes) + " min"})},
+        {"text", dotted({count, roughLength(length)})},
         {"playable", std::ranges::any_of(songs, isAvailable)},
     });
 }

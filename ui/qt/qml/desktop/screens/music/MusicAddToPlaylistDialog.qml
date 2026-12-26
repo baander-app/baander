@@ -173,7 +173,7 @@ DesktopPopup {
             DesktopText {
                 anchors.centerIn: parent
                 visible: root.state === "ready" && root.filteredPlaylists.length === 0
-                text: "No playlists yet. Create one below."
+                text: root.playlists.length > 0 && root.searchText.length > 0 ? "No playlist matches your search." : "No playlists yet. Create one below."
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.mutedForeground
             }

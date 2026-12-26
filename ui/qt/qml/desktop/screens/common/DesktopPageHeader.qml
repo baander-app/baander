@@ -41,8 +41,11 @@ Item {
         }
         return total
     }
-    readonly property bool actionsInline: root.width >= 220 + root.actionsNaturalWidth + 16
+    /** What stands before the title. */
+    readonly property real leadWidth: (backSlot.visible ? backSlot.width + titleRow.spacing : 0)
         + (artwork.visible ? artwork.width + titleRow.spacing : 0)
+    /** They stand beside the title while its two lines have the room for it there, and below it otherwise. */
+    readonly property bool actionsInline: titleProbe.width >= 180 && !titleProbe.truncated
 
     implicitHeight: root.actionsInline
         ? Math.max(44, titleRow.implicitHeight, actionRow.implicitHeight)
@@ -52,6 +55,17 @@ Item {
         if (!DesktopKeys.opensMenu(event)) return;
         root.menuRequested(0, root.height);
         event.accepted = true;
+    }
+
+    // The title as it would be beside the actions.
+    DesktopText {
+        id: titleProbe
+        visible: false
+        width: Math.max(0, root.width - root.leadWidth - root.actionsNaturalWidth - 12)
+        text: root.title
+        typeRole: titleText.typeRole
+        fit: titleText.fit
+        maxLines: titleText.maxLines
     }
 
     MouseArea {
@@ -69,16 +83,23 @@ Item {
             : root.width
         spacing: 10
 
-        DesktopIconButton {
-            id: backButton
-            objectName: "pageBackButton"
+        // With a cover it is as wide as the number of a song row, so covers and titles stand in line with those below.
+        Item {
+            id: backSlot
             visible: root.backVisible
             anchors.verticalCenter: parent.verticalCenter
-            iconName: "chevron-left"
-            tooltip: "Back"
-            size: "iconSm"
-            variant: "ghost"
-            onClicked: root.backRequested()
+            width: root.artworkIcon.length > 0 ? 38 : backButton.width
+            height: backButton.height
+
+            DesktopIconButton {
+                id: backButton
+                objectName: "pageBackButton"
+                iconName: "chevron-left"
+                tooltip: "Back"
+                size: "iconSm"
+                variant: "ghost"
+                onClicked: root.backRequested()
+            }
         }
 
         DesktopArtwork {
@@ -86,8 +107,8 @@ Item {
             objectName: "pageArtwork"
             visible: root.artworkIcon.length > 0
             anchors.verticalCenter: parent.verticalCenter
-            width: 32
-            height: 32
+            width: 36
+            height: 36
             radius: root.artworkRound ? width / 2 : DesktopTheme.radius.sm
             source: root.artworkSource
             iconName: root.artworkIcon
@@ -96,8 +117,7 @@ Item {
 
         Column {
             id: titleColumn
-            width: Math.max(0, titleRow.width - (backButton.visible ? backButton.width + titleRow.spacing : 0)
-                - (artwork.visible ? artwork.width + titleRow.spacing : 0))
+            width: Math.max(0, titleRow.width - root.leadWidth)
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
@@ -144,10 +164,10 @@ Item {
 
     Flow {
         id: actionRow
-        x: root.actionsInline ? Math.max(0, root.width - width) : 0
+        x: root.actionsInline ? Math.max(0, root.width - width) : root.leadWidth
         y: root.actionsInline ? Math.max(0, (root.height - height) / 2)
             : titleRow.y + titleRow.height + 10
-        width: root.actionsInline ? root.actionsNaturalWidth : root.width
+        width: root.actionsInline ? root.actionsNaturalWidth : root.width - root.leadWidth
         spacing: 8
     }
 }

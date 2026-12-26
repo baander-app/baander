@@ -20,9 +20,6 @@ FocusScope {
     property string title: "Playlist"
     property string subtitle: "Playlist details, tracks and editing actions."
 
-    property string actionError: ""
-    property string statusMessage: ""
-
     readonly property string publicId: page.param("publicId")
     readonly property string viewerPublicId: page.auth ? String(page.auth.publicId || "") : ""
     readonly property var playlist: playlistRead.value || ({})
@@ -42,16 +39,13 @@ FocusScope {
     readonly property alias header: header
     readonly property alias playButton: playButton
     readonly property alias addSongButton: addSongButton
-    readonly property alias editButton: editButton
     readonly property alias shareButton: shareButton
-    readonly property alias deleteButton: deleteButton
-    readonly property alias leaveButton: leaveButton
+    readonly property alias menuButton: menuButton
+    readonly property alias menu: playlistMenu
     readonly property alias stateView: stateView
     readonly property alias contentScroll: contentScroll
     readonly property alias tracks: tracks
     readonly property alias selection: selection
-    readonly property alias actionErrorText: actionErrorText
-    readonly property alias statusText: statusText
     readonly property alias shareDialog: shareDialog
     readonly property alias editDialog: editDialog
     readonly property alias addSongDialog: addSongDialog
@@ -76,26 +70,17 @@ FocusScope {
         else page.navigate("/music/playlists");
     }
 
-    function playAll() {
-        page.actionError = "";
-        page.statusMessage = "";
-        player.play(page.choice(), error => page.actionError = error);
-    }
+    function playAll() { player.play(page.choice()); }
 
     function choice() {
         return { kind: "songs", songs: page.songs, sourceId: page.publicId, name: page.playlistName, from: { albumName: page.playlistName } };
     }
 
     function playFrom(index) {
-        page.actionError = "";
-        page.statusMessage = "";
         const song = page.songs[index];
         if (!song) return;
-        if (song.available === false) {
-            page.actionError = "This song is unavailable.";
-            return;
-        }
-        player.play(Object.assign({ index: index }, page.choice()), error => page.actionError = error);
+        if (song.available === false) DesktopToasts.error("This song is unavailable.");
+        else player.play(Object.assign({ index: index }, page.choice()));
     }
 
     function removeSong(index) { MusicSongActions.removeFromPlaylist(page, page.playlist, [page.songs[index]]); }
@@ -103,7 +88,7 @@ FocusScope {
     /** Puts songs of the playlist into the gap before the one at `gap`, together and in their order. */
     function moveSongs(songs, gap) {
         page.change("playlists.moveSongs", { songIds: MusicSongActions.idsOf(songs), order: MusicSongActions.idsOf(page.songs),
-            gap: gap, expectedRevision: page.revision });
+            gap: gap, expectedRevision: page.revision }, page.tellMove);
     }
 
     /** Lets two songs trade places. */
@@ -111,26 +96,31 @@ FocusScope {
         if (toIndex < 0 || toIndex >= page.songs.length) return;
         const songIds = page.songs.map(song => song.publicId);
         [songIds[fromIndex], songIds[toIndex]] = [songIds[toIndex], songIds[fromIndex]];
-        page.change("playlists.reorder", { songIds: songIds, expectedRevision: page.revision });
+        page.change("playlists.reorder", { songIds: songIds, expectedRevision: page.revision }, page.tellMove);
     }
 
+    /** The list shows the new order, so only a screen reader is told of it. */
+    function tellMove(message) { if (message.length > 0) page.Accessible.announce(message, Accessible.Polite); }
+
     function leavePlaylist() {
-        page.change("playlists.leave", { viewer: page.viewerPublicId }, () => page.navigate("/music/playlists"));
+        page.change("playlists.leave", { viewer: page.viewerPublicId }, page.leaveAfter);
     }
 
     function confirmDelete() {
-        page.change("playlists.delete", {}, () => page.navigate("/music/playlists"));
+        page.change("playlists.delete", {}, page.leaveAfter);
     }
 
-    /** `done` replaces the message of a change that went well. */
+    function leaveAfter(message) {
+        DesktopToasts.success(message);
+        page.navigate("/music/playlists");
+    }
+
+    /** `done` receives the message of a change that went well. */
     function change(name, values, done) {
         if (actions.busy) return;
-        page.actionError = "";
-        page.statusMessage = "";
         actions.call(name, Object.assign({ publicId: page.publicId }, values), answer => {
-            if (!answer.ok) page.actionError = answer.error;
-            else if (done) done();
-            else page.statusMessage = answer.value.message;
+            if (answer.ok) done(answer.value.message);
+            else DesktopToasts.refused(answer);
         });
     }
 
@@ -175,27 +165,37 @@ FocusScope {
 
     MusicShareDialog {
         id: shareDialog
+        /** The dialog stays open after a change, and lies over the toasts. */
+        property string news: ""
         client: page.client
         playlist: page.playlist
-        onUpdated: message => page.statusMessage = message
+        onUpdated: message => shareDialog.news = message
+        onClosed: {
+            if (shareDialog.news.length > 0) DesktopToasts.success(shareDialog.news);
+            shareDialog.news = "";
+        }
     }
 
     MusicEditPlaylistDialog {
         id: editDialog
         client: page.client
         current: page.playlist
-        onUpdated: message => page.statusMessage = message
+        onUpdated: message => DesktopToasts.success(message)
     }
 
     MusicPlaylistAddSongDialog {
         id: addSongDialog
         client: page.client
-        onAdded: message => page.statusMessage = message
+        onAdded: message => DesktopToasts.success(message)
     }
 
-    DesktopCopyMenu {
-        id: copyMenu
-        text: page.playlistName
+    MusicPlaylistMenu {
+        id: playlistMenu
+        playlist: page.playlist
+        busy: page.mutationBusy
+        onEditRequested: page.openEdit()
+        onDeleteRequested: page.requestDelete()
+        onLeaveRequested: page.leavePlaylist()
     }
 
     DesktopDialog {
@@ -228,17 +228,18 @@ FocusScope {
     Column {
         anchors.fill: parent
         anchors.margins: 24
-        spacing: 10
+        spacing: 16
         visible: page.state === "ready"
 
         DesktopPageHeader {
             id: header
             width: parent.width
             backVisible: true
+            artworkIcon: page.isSmart ? "sparkles" : "playlists"
             title: page.playlistName
             subtitle: String(page.playlist.detailText || "")
             onBackRequested: page.goBack()
-            onMenuRequested: (x, y) => copyMenu.openAt(header, x, y)
+            onMenuRequested: (x, y) => playlistMenu.openAt(header, x, y)
 
             DesktopButton {
                 id: playButton
@@ -250,11 +251,6 @@ FocusScope {
                 visible: page.playlist.playable === true
                 onClicked: page.playAll()
             }
-        }
-
-        Row {
-            width: parent.width
-            spacing: 8
 
             DesktopButton {
                 id: addSongButton
@@ -269,56 +265,30 @@ FocusScope {
             }
 
             DesktopButton {
-                id: editButton
-                objectName: "musicPlaylistEdit"
-                visible: page.isOwner
-                text: "Edit"
-                iconName: "edit"
-                size: "sm"
-                variant: "secondary"
-                enabled: !page.mutationBusy
-                onClicked: page.openEdit()
-            }
-
-            DesktopButton {
                 id: shareButton
                 objectName: "musicPlaylistShare"
                 visible: page.isOwner
                 text: "Share"
                 iconName: "users"
                 size: "sm"
-                variant: "outline"
+                variant: "ghost"
                 enabled: !page.mutationBusy
                 onClicked: page.openShare()
             }
 
-            DesktopButton {
-                id: deleteButton
-                objectName: "musicPlaylistDelete"
-                visible: page.isOwner
-                text: "Delete"
-                iconName: "trash"
-                size: "sm"
-                variant: "destructive"
-                enabled: !page.mutationBusy
-                onClicked: page.requestDelete()
-            }
-
-            DesktopButton {
-                id: leaveButton
-                objectName: "musicPlaylistLeave"
-                visible: page.playlist.mayLeave === true
-                text: "Leave playlist"
-                iconName: "close"
-                size: "sm"
-                variant: "outline"
-                enabled: !page.mutationBusy
-                onClicked: page.leavePlaylist()
+            DesktopIconButton {
+                id: menuButton
+                objectName: "musicPlaylistMenu"
+                iconName: "more"
+                tooltip: "Options for " + page.playlistName
+                size: "iconSm"
+                variant: "ghost"
+                onClicked: playlistMenu.openBelow(menuButton, header)
             }
         }
 
         DesktopText {
-            visible: page.isSmart
+            visible: page.isSmart && page.songs.length > 0
             width: parent.width
             text: "Smart playlists are generated from their rules and cannot be edited manually here."
             typeRole: DesktopTheme.text.caption
@@ -327,37 +297,10 @@ FocusScope {
             elide: Text.ElideNone
         }
 
-        DesktopErrorText {
-            id: actionErrorText
-            objectName: "musicPlaylistDetailError"
-            width: parent.width
-            text: page.actionError
-            typeRole: DesktopTheme.text.caption
-        }
-
-        DesktopText {
-            id: statusText
-            objectName: "musicPlaylistDetailStatus"
-            visible: page.statusMessage.length > 0
-            width: parent.width
-            text: page.statusMessage
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.success
-        }
-
         Rectangle {
             width: parent.width
             height: 1
             color: DesktopTheme.color.border
-        }
-
-        DesktopText {
-            objectName: "musicPlaylistDetailEmpty"
-            visible: page.songs.length === 0
-            width: parent.width
-            text: page.isSmart ? "This smart playlist has no matching songs yet." : "This playlist has no songs yet."
-            typeRole: DesktopTheme.text.bodySm
-            color: DesktopTheme.color.mutedForeground
         }
 
         DesktopPageScrollArea {
@@ -424,6 +367,19 @@ FocusScope {
             selection: selection
             width: parent.width
         }
+    }
+
+    DesktopEmptyState {
+        objectName: "musicPlaylistDetailEmpty"
+        parent: contentScroll
+        anchors.fill: parent
+        visible: page.songs.length === 0
+        iconName: page.isSmart ? "sparkles" : "playlists"
+        title: page.isSmart ? "This smart playlist has no matching songs yet" : "This playlist has no songs yet"
+        description: page.isSmart ? "Its songs come from its rules. New ones that match appear by themselves."
+            : page.canEditSongs ? "Add one here, or drag songs from any list onto this playlist." : ""
+        actionText: page.canEditSongs ? "Add song" : ""
+        onActionActivated: page.openAddSong()
     }
 
     // Over the list, whose own songs are dropped between two others.

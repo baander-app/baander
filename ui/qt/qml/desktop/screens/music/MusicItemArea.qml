@@ -73,9 +73,10 @@ MouseArea {
         root.dragging = false;
     }
     Component.onDestruction: if (root.dragging) DesktopSongDrag.cancel()
-    onClicked: mouse => {
-        if (mouse.button !== Qt.LeftButton || root.dragged) return;
-        if (root.selection !== null && !root.selection.click(root.rowKey, mouse.modifiers)) {
+    onClicked: mouse => { if (mouse.button === Qt.LeftButton && !root.dragged) root.click(mouse.modifiers); }
+
+    function click(modifiers) {
+        if (root.selection !== null && !root.selection.click(root.rowKey, modifiers)) {
             panelDelay.stop();
             return;
         }

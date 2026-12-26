@@ -107,7 +107,7 @@ TEST_CASE("the page of a playlist")
     Json playlist = json(R"({"publicId": "p", "description": "Loud", "ownerPublicId": "you", "collaboratorPublicIds": ["me"], "isCollaborative": true,
         "songs": [{"publicId": "a", "position": 4, "artistName": "ABBA", "albumName": "Arrival", "length": 200, "available": false}, {"publicId": "b", "length": 31}]})");
     describePlaylistPage(playlist, "me");
-    CHECK(playlist["detailText"] == Json("Loud · 2 songs · 3:51"));
+    CHECK(playlist["detailText"] == Json("Loud · 2 songs · 4 min"));
     CHECK(playlist["songs"].at(0)["numberText"] == Json("5"));
     CHECK(playlist["songs"].at(0)["creditText"] == Json("ABBA · Arrival"));
     CHECK(playlist["songs"].at(0)["lengthText"] == Json("3:20"));

@@ -14,7 +14,7 @@ FocusScope {
     property string title: ""
     property string subtitle: ""
     property string songId: ""
-    property string artworkSource: ""
+    property string artworkSource: String(root.contextItem.artworkUrl || "")
     property string durationText: ""
     /** A note before the duration, such as the number of plays. */
     property string detailText: ""
@@ -110,7 +110,7 @@ FocusScope {
     Row {
         anchors.fill: parent
         anchors.leftMargin: 8
-        anchors.rightMargin: 6
+        anchors.rightMargin: 8
         spacing: 10
 
         MusicSongIndex {
@@ -157,11 +157,9 @@ FocusScope {
         }
 
         Item {
-            width: Math.max(0, parent.width - (root.numberText.length > 0 ? 40 : 10)
-                - (artwork.visible ? artwork.width + parent.spacing : 0)
-                - (detailLabel.visible ? detailLabel.width + parent.spacing : 0)
-                - (durationLabel.visible ? durationLabel.width : 0)
-                - actionRow.width - parent.spacing * 3)
+            // What the others leave.
+            width: Math.max(0, [indexCell, artwork, detailLabel, actionRow, durationLabel].reduce((left, item) =>
+                item.visible && item.width > 0 ? left - item.width - parent.spacing : left, parent.width))
             height: parent.height
 
             Column {
@@ -218,46 +216,80 @@ FocusScope {
             color: root.quietColor
         }
 
-        DesktopText {
-            id: durationLabel
-            visible: root.durationText.length > 0
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(48, implicitWidth)
-            text: root.durationText
-            typeRole: DesktopTheme.text.caption
-            color: root.quietColor
-            horizontalAlignment: Text.AlignRight
-        }
-
         Row {
             id: actionRow
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
             // Each button exists only where it is shown. A Loader would be a focus scope between the row and its button.
-            Repeater {
-                id: moveUpButtonMaker
-                model: root.showMoveUp ? 1 : 0
-                DesktopIconButton {
-                    enabled: root.canMoveUp
-                    iconName: "chevron-up"
-                    tooltip: "Move up"
-                    size: "iconXs"
-                    variant: "ghost"
-                    onClicked: root.moveUpRequested()
-                }
-            }
+            Item {
+                id: edits
+                /** On every row they would be louder than the songs. */
+                readonly property bool shown: pointer.hovered || root.activeFocus
+                width: editRow.width
+                height: editRow.height
 
-            Repeater {
-                id: moveDownButtonMaker
-                model: root.showMoveDown ? 1 : 0
-                DesktopIconButton {
-                    enabled: root.canMoveDown
-                    iconName: "chevron-down"
-                    tooltip: "Move down"
-                    size: "iconXs"
-                    variant: "ghost"
-                    onClicked: root.moveDownRequested()
+                Row {
+                    id: editRow
+                    spacing: 2
+                    opacity: edits.shown ? 1 : 0
+
+                    Repeater {
+                        id: moveUpButtonMaker
+                        model: root.showMoveUp ? 1 : 0
+                        DesktopIconButton {
+                            enabled: root.canMoveUp
+                            iconName: "chevron-up"
+                            tooltip: "Move up"
+                            size: "iconXs"
+                            variant: "ghost"
+                            onClicked: root.moveUpRequested()
+                        }
+                    }
+
+                    Repeater {
+                        id: moveDownButtonMaker
+                        model: root.showMoveDown ? 1 : 0
+                        DesktopIconButton {
+                            enabled: root.canMoveDown
+                            iconName: "chevron-down"
+                            tooltip: "Move down"
+                            size: "iconXs"
+                            variant: "ghost"
+                            onClicked: root.moveDownRequested()
+                        }
+                    }
+
+                    Repeater {
+                        id: removeButtonMaker
+                        model: root.showRemove ? 1 : 0
+                        DesktopIconButton {
+                            iconName: "trash"
+                            tooltip: "Remove from playlist"
+                            size: "iconXs"
+                            variant: "ghost"
+                            onClicked: root.removeRequested()
+                        }
+                    }
+                }
+
+                // A finger can touch the buttons before they show. It means the row then, and so does the second of two
+                // quick taps.
+                MouseArea {
+                    anchors.fill: parent
+                    objectName: "musicUnseenButtons"
+                    visible: !edits.shown || secondTap.running
+                    onPressed: {
+                        secondTap.restart();
+                        root.forceActiveFocus();
+                    }
+                    onClicked: mouse => activateMouse.click(mouse.modifiers)
+                    onDoubleClicked: mouse => activateMouse.doubleClicked(mouse)
+
+                    Timer {
+                        id: secondTap
+                        interval: Application.styleHints.mouseDoubleClickInterval
+                    }
                 }
             }
 
@@ -272,18 +304,17 @@ FocusScope {
                     onClicked: root.lovedToggled()
                 }
             }
+        }
 
-            Repeater {
-                id: removeButtonMaker
-                model: root.showRemove ? 1 : 0
-                DesktopIconButton {
-                    iconName: "trash"
-                    tooltip: "Remove from playlist"
-                    size: "iconXs"
-                    variant: "ghost"
-                    onClicked: root.removeRequested()
-                }
-            }
+        DesktopText {
+            id: durationLabel
+            visible: root.durationText.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(48, implicitWidth)
+            text: root.durationText
+            typeRole: DesktopTheme.text.caption
+            color: root.quietColor
+            horizontalAlignment: Text.AlignRight
         }
     }
 

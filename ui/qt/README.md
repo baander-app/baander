@@ -1280,10 +1280,13 @@ mpv's window forwards the keys that `src/app/input.conf` lists. Tab among them s
 keyboard to go to their window, so that the next Tab moves through them.
 
 Every page outside the admin area starts with `DesktopPageHeader`, `layout.pageMargin` (24 px) from the page's edges:
-the title, an optional subtitle, and the page's actions on the right, which move below the title when they do not fit
-beside it. An album, artist or song adds a Back button and a 32 px cover. The pages of a movie, series and episode have
-the title beside the poster instead, in the same type role. `layout.sectionGap` (32 px) separates the sections of a
-page.
+the title, an optional subtitle, and the page's actions on the right. They move below the title, in line with it, when
+its two lines do not fit beside them. An album, artist, song or playlist adds a Back button and a 36 px cover, which stand
+in line with the numbers and covers of the song rows below. The rarer actions are in the menu of its "…" button, which a
+right click on the header opens as well; for a playlist that is `MusicPlaylistMenu`, which its row in the overview shares.
+The controls that move and remove a playlist's song show on the row under the pointer or with the focus. The pages of a
+movie, series and episode have the title beside the poster instead, in the same type role. `layout.sectionGap` (32 px)
+separates the sections of a page.
 
 The movie, TV and people pages read through `ClientRead` and write through `ClientActions`, by the names in the
 [client core's README](../../packages/baander-client-core/README.md). The rows carry the words a page shows, such as a

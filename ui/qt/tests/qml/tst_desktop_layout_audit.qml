@@ -220,6 +220,46 @@ TestCase {
     }
 
     Component {
+        id: itemHeaderComponent
+        DesktopPageHeader {
+            width: 808
+            backVisible: true
+            artworkIcon: "playlists"
+            subtitle: "92 songs"
+            DesktopButton { text: "Play all"; iconName: "play"; size: "sm" }
+            DesktopButton { text: "Add song"; iconName: "plus"; size: "sm" }
+            DesktopButton { text: "Share"; iconName: "users"; size: "sm" }
+        }
+    }
+
+    function test_the_actions_of_a_header_make_way_for_a_long_title() {
+        const header = createTemporaryObject(itemHeaderComponent, testCase.Window.window.contentItem, { title: "Evening" });
+        waitForItemPolished(header);
+        const titleX = () => header.titleText.mapToItem(header, 0, 0).x;
+        verify(header.actionsInline);
+        fuzzyCompare(header.actionRow.x + header.actionRow.width, header.width, 0.5);
+        // Where the cover and the title of a song row below stand.
+        compare(header.artwork.mapToItem(header, 0, 0).x, 48);
+        compare(titleX(), 94);
+
+        header.title = "Long drive north, windows down, every song that still works at three in the morning";
+        waitForItemPolished(header);
+        verify(!header.actionsInline);
+        verify(!header.titleText.truncated, "the whole title shows");
+        compare(header.actionRow.x, titleX());
+        verify(header.actionRow.y >= header.titleRow.y + header.titleRow.height);
+        header.width = 1400;
+        waitForItemPolished(header);
+        verify(header.actionsInline && !header.titleText.truncated);
+
+        // One long word cannot use the second line.
+        header.title = "Sommernachtstraumkonzert";
+        header.width = 670;
+        waitForItemPolished(header);
+        verify(!header.titleText.truncated);
+    }
+
+    Component {
         id: songListComponent
         Column {
             id: songList

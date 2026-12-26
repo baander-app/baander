@@ -59,6 +59,13 @@ std::string knownLength(double seconds)
     return seconds > 0 ? lengthText(seconds) : std::string();
 }
 
+std::string roughLength(double seconds)
+{
+    if (seconds <= 0) return {};
+    const int minutes = std::max(1, static_cast<int>(std::lround(seconds / 60)));
+    return minutes < 60 ? std::to_string(minutes) + " min" : runtimeText(minutes);
+}
+
 std::string runtimeText(int minutes)
 {
     return minutes > 0 ? std::to_string(minutes / 60) + "h " + std::to_string(minutes % 60) + 'm' : std::string();

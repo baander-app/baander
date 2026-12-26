@@ -457,7 +457,7 @@ item and puts no text cursor into its text. Text that someone may want to copy s
 such as details, lyrics, log lines, error messages and IDs.
 
 ### Context menus
-Right-click opens the context menu. In the Qt client the Menu key or Shift+F10 opens it for the focused item. Movie cards and rows also show a More button with the same actions for keyboard and touch.
+Right-click opens the context menu. In the Qt client the Menu key or Shift+F10 opens it for the focused item. Movie cards and rows, and the playlists of the Qt client, also show a More button with the same actions for keyboard and touch.
 
 Each item type's menu is defined in its source. The song, album and artist menus live in
 `ui/web/src/features/catalog/components/menus/`. Movie and episode menus render through
@@ -596,7 +596,7 @@ View mode preference persists across sessions (Zustand + localStorage).
 ## Detail Pages
 
 ### Album Detail
-- **Compact fixed header** (one line): 32×32 cover thumbnail, title, artist, year, Play button, Shuffle button, Back button. Accent underline from blurhash.
+- **Compact fixed header** (one line): 32×32 cover thumbnail (36×36 in the Qt client, in line with the covers of its song rows), title, artist, year, Play button, Shuffle button, Back button. Accent underline from blurhash.
 - **Full-height track list**: The star. Virtualized. #, title, artist (compilations), duration. Playing track shows accent equalizer icon. Hover shows play button.
 - **Collapsible metadata**: One click expands. Format, bitrate, sample rate, bit depth, file size, replay gain, MusicBrainz IDs, label, catalog number, etc.
 
@@ -623,7 +623,7 @@ View mode preference persists across sessions (Zustand + localStorage).
 | Gradients on surfaces | Flat colors except the surface that holds the well |
 | Drop shadows on cards | No shadows except overlays and the well's shallow inset edge and faint lower lip |
 | Bounce/spring animations | ease-out only, 120ms or less |
-| Visible item menu buttons beyond Movies | Right-click opens item menus. Movie cards and rows also offer More for keyboard and touch. |
+| Visible item menu buttons beyond Movies and the Qt client's playlists | Right-click opens item menus. Those also offer More for keyboard and touch. |
 | Full-page reloads for navigation | React Router `<Link>` / `useNavigate()` |
 | Client-side filtering on paginated data | Server-side filtering via API params |
 | Inline component definitions in pages | Extract to `components/` |

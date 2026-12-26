@@ -18,8 +18,6 @@ FocusScope {
     property string title: "Playlists"
     property string subtitle: "Your playlists and playlists shared with you."
 
-    property string actionError: ""
-    property string statusMessage: ""
     property bool showCreate: false
     property string newName: ""
     property string newDescription: ""
@@ -45,8 +43,6 @@ FocusScope {
     readonly property alias cancelCreateButton: cancelCreateButton
     readonly property alias stateView: stateView
     readonly property alias playlistsColumn: playlistsColumn
-    readonly property alias actionErrorText: actionErrorText
-    readonly property alias statusText: statusText
     readonly property alias deleteDialog: deleteDialog
     readonly property alias editDialog: editDialog
 
@@ -84,8 +80,6 @@ FocusScope {
     function createPlaylist() {
         if (creating.busy) return;
         page.createError = "";
-        page.actionError = "";
-        page.statusMessage = "";
         creating.call("playlists.create", {
             name: page.newName, description: page.newDescription, isSmart: page.isSmart, smartRules: page.smartRules
         }, answer => {
@@ -93,7 +87,7 @@ FocusScope {
                 page.createError = answer.error;
                 return;
             }
-            page.statusMessage = answer.value.message;
+            DesktopToasts.success(answer.value.message);
             page.closeCreateForm();
         });
     }
@@ -106,11 +100,9 @@ FocusScope {
 
     function confirmDelete() {
         if (deleting.busy) return;
-        page.actionError = "";
-        page.statusMessage = "";
         deleting.call("playlists.delete", { publicId: page.deleteTargetId }, answer => {
-            if (answer.ok) page.statusMessage = answer.value.message;
-            else page.actionError = answer.error;
+            if (answer.ok) DesktopToasts.success(answer.value.message);
+            else DesktopToasts.refused(answer);
         });
     }
 
@@ -140,7 +132,7 @@ FocusScope {
     Column {
         anchors.fill: parent
         anchors.margins: 24
-        spacing: 12
+        spacing: 16
 
         DesktopPageHeader {
             width: parent.width
@@ -150,43 +142,22 @@ FocusScope {
             DesktopButton {
                 id: createButton
                 objectName: "musicPlaylistsCreate"
-                text: page.showCreate ? "Cancel" : "New playlist"
-                iconName: page.showCreate ? "close" : "plus"
-                Accessible.expandable: true
-                Accessible.expanded: page.showCreate
+                // The form has its own way out.
+                visible: !page.showCreate
+                text: "New playlist"
+                iconName: "plus"
                 size: "sm"
                 variant: "primary"
-                onClicked: {
-                    if (page.showCreate) page.closeCreateForm();
-                    else page.openCreateForm();
-                }
+                onClicked: page.openCreateForm()
             }
-        }
-
-        DesktopErrorText {
-            id: actionErrorText
-            objectName: "musicPlaylistsError"
-            width: parent.width
-            text: page.actionError
-            typeRole: DesktopTheme.text.caption
-        }
-
-        DesktopText {
-            id: statusText
-            objectName: "musicPlaylistsStatus"
-            visible: page.statusMessage.length > 0
-            width: parent.width
-            text: page.statusMessage
-            typeRole: DesktopTheme.text.caption
-            color: DesktopTheme.color.success
         }
 
         Rectangle {
             id: createPanel
             objectName: "musicPlaylistsCreatePanel"
             visible: page.showCreate
-            width: parent.width
-            height: visible ? createColumn.implicitHeight + 28 : 0
+            width: Math.min(parent.width, DesktopTheme.scaled(640))
+            height: visible ? createColumn.implicitHeight + 32 : 0
             color: DesktopTheme.color.card
             border.color: DesktopTheme.color.border
             border.width: 1
@@ -195,10 +166,10 @@ FocusScope {
 
             Column {
                 id: createColumn
-                x: 14
-                y: 14
-                width: Math.max(0, parent.width - 28)
-                spacing: 10
+                x: 16
+                y: 16
+                width: Math.max(0, parent.width - 32)
+                spacing: 16
 
                 DesktopText {
                     text: "New playlist"
@@ -309,7 +280,7 @@ FocusScope {
                     id: playlistsColumn
                     objectName: "musicPlaylistsList"
                     width: Math.max(0, parent.width)
-                    spacing: 4
+                    spacing: 2
 
                     ArrowGroup {}
 
@@ -317,11 +288,12 @@ FocusScope {
                         model: DesktopRowModel { items: page.playlists }
 
                         delegate: FocusScope {
+                            id: row
                             readonly property var playlist: JSON.parse(model.json)
                             readonly property string positionKey: String(playlist.publicId || "")
                             objectName: "musicPlaylistRow-" + index
                             width: playlistsColumn.width
-                            height: DesktopTheme.scaled(56)
+                            height: DesktopTheme.scaled(52)
                             activeFocusOnTab: true
 
                             Accessible.role: Accessible.ListItem
@@ -340,11 +312,11 @@ FocusScope {
 
                             Item {
                                 anchors.left: parent.left
-                                anchors.right: rowActions.left
+                                anchors.right: menuButton.left
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 8
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 10
 
                                 MouseArea {
                                     id: rowMouse
@@ -354,14 +326,27 @@ FocusScope {
                                     cursorShape: Qt.PointingHandCursor
                                     onPressed: mouse => {
                                         parent.forceActiveFocus();
-                                        if (mouse.button === Qt.RightButton) copyMenu.openAt(parent, mouse.x, mouse.y);
+                                        if (mouse.button === Qt.RightButton) playlistMenu.openAt(row, mouse.x + parent.x, mouse.y);
                                     }
                                     onClicked: mouse => { if (mouse.button === Qt.LeftButton) page.openPlaylist(playlist); }
                                 }
 
-                                Column {
+                                DesktopArtwork {
+                                    id: symbol
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width
+                                    width: 36
+                                    height: 36
+                                    radius: DesktopTheme.radius.sm
+                                    iconName: playlist.isSmart === true ? "sparkles" : "playlists"
+                                    iconSize: 16
+                                }
+
+                                Column {
+                                    anchors.left: symbol.right
+                                    anchors.leftMargin: 10
+                                    anchors.right: countText.left
+                                    anchors.rightMargin: 16
+                                    anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
 
                                     Row {
@@ -369,7 +354,7 @@ FocusScope {
                                         spacing: 8
 
                                         DesktopText {
-                                            width: Math.min(implicitWidth, parent.width - badges.width - 8)
+                                            width: Math.min(implicitWidth, parent.width - (badges.width > 0 ? badges.width + 8 : 0))
                                             text: String(playlist.name || "Playlist")
                                             typeRole: DesktopTheme.text.bodySm
                                             fontWeight: 500
@@ -396,55 +381,50 @@ FocusScope {
                                     }
 
                                     DesktopText {
+                                        visible: text.length > 0
                                         width: parent.width
-                                        text: playlist.detailText
+                                        text: String(playlist.description || "")
                                         typeRole: DesktopTheme.text.caption
                                         color: DesktopTheme.color.mutedForeground
                                         elide: Text.ElideRight
                                     }
                                 }
+
+                                DesktopText {
+                                    id: countText
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: playlist.songsText
+                                    typeRole: DesktopTheme.text.caption
+                                    color: DesktopTheme.color.mutedForeground
+                                }
                             }
 
                             Keys.onPressed: event => {
                                 if (DesktopKeys.presses(event)) page.openPlaylist(playlist);
-                                else if (DesktopKeys.opensMenu(event)) copyMenu.openAt(rowMouse.parent, rowMouse.width / 2, rowMouse.height);
+                                else if (DesktopKeys.opensMenu(event)) playlistMenu.openAt(row, row.width / 2, row.height);
                                 else return;
                                 event.accepted = true;
                             }
 
-                            DesktopCopyMenu {
-                                id: copyMenu
-                                text: String(playlist.name || "Playlist")
+                            MusicPlaylistMenu {
+                                id: playlistMenu
+                                playlist: row.playlist
+                                onEditRequested: page.openEdit(playlist)
+                                onDeleteRequested: page.requestDelete(playlist)
                             }
 
-                            Row {
-                                id: rowActions
+                            DesktopIconButton {
+                                id: menuButton
+                                objectName: "musicPlaylistMenu-" + index
                                 anchors.right: parent.right
-                                anchors.rightMargin: 6
+                                anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-
-                                DesktopIconButton {
-                                    objectName: "musicPlaylistEdit-" + index
-                                    visible: playlist.isOwned
-                                    iconName: "edit"
-                                    tooltip: "Edit playlist"
-                                    accessibleName: "Edit " + playlist.name
-                                    size: "iconXs"
-                                    variant: "ghost"
-                                    onClicked: page.openEdit(playlist)
-                                }
-
-                                DesktopIconButton {
-                                    objectName: "musicPlaylistDelete-" + index
-                                    visible: playlist.isOwned
-                                    iconName: "trash"
-                                    tooltip: "Delete playlist"
-                                    accessibleName: "Delete " + playlist.name
-                                    size: "iconXs"
-                                    variant: "ghost"
-                                    onClicked: page.requestDelete(playlist)
-                                }
+                                iconName: "more"
+                                tooltip: "Options for " + playlistMenu.name
+                                size: "iconXs"
+                                variant: "ghost"
+                                onClicked: playlistMenu.openBelow(menuButton, row)
                             }
                         }
                     }
@@ -469,6 +449,6 @@ FocusScope {
         id: editDialog
         client: page.client
         current: page.playlists.find(playlist => String(playlist.publicId || "") === editDialog.playlistPublicId) || ({})
-        onUpdated: message => page.statusMessage = message
+        onUpdated: message => DesktopToasts.success(message)
     }
 }
