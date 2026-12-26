@@ -57,6 +57,17 @@ final class AlbumDuplicateDetector
             ];
         }
 
+        // Duplicates share an artist, so an album is compared only with the albums of its own artists;
+        // comparing all pairs of 9,000 albums held a web worker for 15 seconds.
+        $albumsByArtist = [];
+        $position = 0;
+        foreach ($albumData as $id => $data) {
+            foreach ($data['artists'] as $artist) {
+                $albumsByArtist[$artist][$id] = $position;
+            }
+            ++$position;
+        }
+
         $groups = [];
         $processed = [];
 
@@ -66,13 +77,19 @@ final class AlbumDuplicateDetector
             }
 
             $matches = [$id1];
+            $candidates = [];
+            foreach ($data1['artists'] as $artist) {
+                $candidates += $albumsByArtist[$artist];
+            }
+            // A group lists its albums in the library's order.
+            asort($candidates);
 
-            foreach ($albumData as $id2 => $data2) {
+            foreach (array_keys($candidates) as $id2) {
                 if ($id1 === $id2 || isset($processed[$id2])) {
                     continue;
                 }
 
-                if ($this->isDuplicate($data1, $data2)) {
+                if ($this->isDuplicate($data1, $albumData[$id2])) {
                     $matches[] = $id2;
                     $processed[$id2] = true;
                 }
