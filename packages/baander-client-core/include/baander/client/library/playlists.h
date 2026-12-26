@@ -29,13 +29,13 @@ struct NewPlaylist
 };
 
 /**
- * A playlist in a list gets `songsText`; `detailText` with its description before that; `isOwned` and
+ * A playlist in a list gets `songsText`; `artworkUrls`, four covers, or one, or none; `detailText` with its description before that; `isOwned` and
  * `isShared`, both false without a `viewer`, the id of the member who looks; and `takesSongs`, which
  * is true as well while nobody says who looks.
  */
 void describePlaylist(Json &playlist, const std::string &viewer);
 /**
- * The one playlist of a page gets `detailText`, now with its length; `isOwned`, `isCollaborator`,
+ * The one playlist of a page gets `artworkUrls` too, and `detailText`, now with its length; `isOwned`, `isCollaborator`,
  * `mayEditSongs` and `mayLeave`; and `playable`, whether one of its songs can be played. Its songs get what
  * describeSong() adds, `numberText` and `creditText`, their artist and album.
  */

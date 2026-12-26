@@ -598,6 +598,7 @@ TestCase {
             client: createClient(createApi(routes)), router: createRouter(), auth: createAuth("viewer1")
         });
         tryCompare(list, "state", "ready");
+        tryVerify(() => findChild(list, "musicPlaylistRow-0") !== null);
         const row = findChild(list, "musicPlaylistRow-0");
         waitForItemPolished(row.parent);
         const button = findChild(list, "musicPlaylistMenu-0");
@@ -669,6 +670,70 @@ TestCase {
         tryVerify(() => !findChild(second, "musicUnseenButtons").visible, 2000);
         tap();
         tryVerify(() => server.requests.some(request => request.method === "DELETE"));
+    }
+
+    /** Pictures that load, which no server has to send, or that do not. */
+    function covers(count, missing) {
+        const picture = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8'/></svg>#";
+        return Array.from({ length: count }, (_, i) => ({ url: (missing ? "data:image/png;base64,none" : picture) + i, blurhash: null }));
+    }
+
+    function test_a_playlist_shows_the_covers_of_its_albums() {
+        const playlist = (id, images, isSmart) => ({ publicId: id, name: id, ownerPublicId: "viewer1", songCount: 0, songs: [],
+                                                    isSmart: isSmart === true, coverImages: images });
+        const list = createTemporaryObject(playlistsComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi({ "GET /api/playlists/": ok(envelope([playlist("four", covers(4)), playlist("two", covers(2)),
+                playlist("none", []), playlist("smart", [], true), playlist("lost", covers(4, true))], { total: 5 })) })),
+            router: createRouter(), auth: createAuth("viewer1")
+        });
+        tryCompare(list, "state", "ready");
+        tryVerify(() => list.list.itemAtIndex(4) !== null);
+        const [four, two, none, smart, lost] = [0, 1, 2, 3, 4].map(index => findChild(list.list.itemAtIndex(index), "musicPlaylistSymbol"));
+        const quarters = [0, 1, 2, 3].map(index => four.quarters.itemAt(index));
+        compare(quarters.map(quarter => quarter.source), covers(4).map(cover => cover.url));
+        tryCompare(four, "loaded", 4);
+        verify(!four.single.visible && quarters.every(quarter => quarter.visible));
+        compare(quarters.map(quarter => [quarter.x, quarter.y, quarter.width, quarter.height]),
+                [[0, 0, 18, 18], [18, 0, 18, 18], [0, 18, 18, 18], [18, 18, 18, 18]]);
+        // Only the corners of the whole are round.
+        compare(quarters.map(quarter => [quarter.topLeftRadius, quarter.topRightRadius, quarter.bottomLeftRadius, quarter.bottomRightRadius]
+                .map(radius => radius > 0)), [[true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true]]);
+        verify(quarters.every(quarter => quarter.hasRoundCorner));
+
+        compare([two, none, smart].map(symbol => [symbol.parted, symbol.single.visible, symbol.single.source, symbol.single.iconName]),
+                [[false, true, covers(1)[0].url, "playlists"], [false, true, "", "playlists"], [false, true, "", "sparkles"]]);
+        // None of its pictures can be loaded.
+        verify(lost.parted && lost.single.visible && !lost.quarters.itemAt(0).visible);
+        compare(lost.single.iconName, "playlists");
+        list.visible = false;
+
+        const page = createTemporaryObject(playlistDetailComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi({ "GET /api/playlists/four": ok(envelope(playlist("four", covers(4)))),
+                                             "GET /api/playlists/none": ok(envelope(playlist("none", []))) })), router: createRouter(),
+            controller: createController(), auth: createAuth("viewer1"), params: { publicId: "four" }
+        });
+        tryCompare(page.header.artwork, "loaded", 4);
+        page.params = { publicId: "none" };
+        tryVerify(() => !page.header.artwork.parted && page.header.artwork.single.visible);
+        compare([page.header.artwork.loaded, page.header.artwork.single.iconName], [0, "playlists"]);
+    }
+
+    function test_a_long_list_of_playlists_makes_the_rows_in_sight_only() {
+        const rows = Array.from({ length: 300 }, (_, i) => ({ publicId: "p" + i, name: "List " + i, ownerPublicId: "viewer1", songCount: 1, coverImages: covers(4) }));
+        const list = createTemporaryObject(playlistsComponent, testCase.Window.window.contentItem, {
+            client: createClient(createApi({ "GET /api/playlists/": (body, query) => {
+                const offset = Number(query.offset || 0);
+                return ok(envelope(rows.slice(offset, offset + Number(query.limit || 100)), { total: 300 }));
+            } })), router: createRouter(), auth: createAuth("viewer1")
+        });
+        tryVerify(() => list.list.count === 300 && list.list.itemAtIndex(0) !== null);
+        compare(list.list.itemAtIndex(150), null);
+        list.list.itemAtIndex(0).forceActiveFocus(Qt.TabFocusReason);
+        for (let i = 0; i < 40; ++i) keyClick(Qt.Key_Down);
+        const row = list.list.itemAtIndex(40);
+        verify(row !== null && row.activeFocus);
+        const y = row.mapToItem(list, 0, 0).y;
+        verify(y > 0 && y + row.height <= list.height, "the keys scroll to the row");
     }
 
     function test_the_menu_waits_for_a_change_that_is_on_its_way() {

@@ -188,10 +188,11 @@ TestCase {
         page.newName = "Half typed"
         compare(api.count(path), 1)
 
-        const shown = page.playlistsColumn.children[0]
+        tryVerify(() => page.list.itemAtIndex(0) !== null)
+        const shown = page.list.itemAtIndex(0)
         client.change(["playlists"])
         tryVerify(() => api.count(path) === 2)
-        verify(page.playlistsColumn.children[0] === shown, "equal data must keep the rows")
+        verify(page.list.itemAtIndex(0) === shown, "equal data must keep the rows")
 
         rows = [playlist("pl1", "Road Trip"), playlist("pl2", "Added elsewhere")]
         api.hold = true

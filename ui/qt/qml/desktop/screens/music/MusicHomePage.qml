@@ -252,6 +252,7 @@ FocusScope {
                     height: implicitHeight
                     title: String(playlist.name || "Playlist")
                     subtitle: playlist.description || playlist.songsText
+                    artworkSources: playlist.artworkUrls
                     iconName: "playlists"
                     badgeText: playlist.isSmart === true ? "Smart" : ""
                     onActivated: page.router.navigate("/music/playlists/" + encodeURIComponent(playlist.publicId))

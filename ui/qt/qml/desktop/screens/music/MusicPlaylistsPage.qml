@@ -42,7 +42,7 @@ FocusScope {
     readonly property alias createSubmitButton: createSubmitButton
     readonly property alias cancelCreateButton: cancelCreateButton
     readonly property alias stateView: stateView
-    readonly property alias playlistsColumn: playlistsColumn
+    readonly property alias list: list
     readonly property alias deleteDialog: deleteDialog
     readonly property alias editDialog: editDialog
 
@@ -276,156 +276,167 @@ FocusScope {
                 ready: page.state === "ready"
                 visible: page.state === "ready"
 
-                Column {
-                    id: playlistsColumn
+                // Only the rows in sight have their pictures.
+                contentItem: ListView {
+                    id: list
                     objectName: "musicPlaylistsList"
-                    width: Math.max(0, parent.width)
                     spacing: 2
+                    boundsBehavior: Flickable.StopAtBounds
+                    highlightFollowsCurrentItem: false
+                    Accessible.role: Accessible.List
+                    Accessible.name: page.title
+                    model: DesktopRowModel { items: page.playlists }
 
                     ArrowGroup {}
 
-                    Repeater {
-                        model: DesktopRowModel { items: page.playlists }
+                    /** For `DesktopPageScrollArea`: a view always has its current delegate. */
+                    function cardOf(key) {
+                        const index = page.playlists.findIndex(playlist => playlist.publicId === key);
+                        if (index < 0 || index >= list.count) return null;
+                        list.currentIndex = index;
+                        return list.currentItem;
+                    }
 
-                        delegate: FocusScope {
-                            id: row
-                            readonly property var playlist: JSON.parse(model.json)
-                            readonly property string positionKey: String(playlist.publicId || "")
-                            objectName: "musicPlaylistRow-" + index
-                            width: playlistsColumn.width
-                            height: DesktopTheme.scaled(52)
-                            activeFocusOnTab: true
+                    delegate: FocusScope {
+                        id: row
+                        readonly property var playlist: JSON.parse(model.json)
+                        readonly property string positionKey: String(playlist.publicId || "")
+                        objectName: "musicPlaylistRow-" + index
+                        width: ListView.view.width
+                        height: DesktopTheme.scaled(52)
+                        activeFocusOnTab: true
 
-                            Accessible.role: Accessible.ListItem
-                            Accessible.name: [String(playlist.name || "Playlist"), playlist.isShared ? "Shared with you" : "",
-                                              playlist.isSmart === true ? "Smart" : "", playlist.detailText]
-                                .filter(part => part).join(", ")
-                            Accessible.onPressAction: page.openPlaylist(playlist)
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: [String(playlist.name || "Playlist"), playlist.isShared ? "Shared with you" : "",
+                                          playlist.isSmart === true ? "Smart" : "", playlist.detailText]
+                            .filter(part => part).join(", ")
+                        Accessible.onPressAction: page.openPlaylist(playlist)
 
-                            Rectangle {
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: DesktopTheme.radius.md
+                            color: rowMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
+                        }
+
+                        DesktopFocusRing { inset: true; controlRadius: DesktopTheme.radius.md }
+
+                        Item {
+                            anchors.left: parent.left
+                            anchors.right: menuButton.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 10
+
+                            MouseArea {
+                                id: rowMouse
                                 anchors.fill: parent
-                                radius: DesktopTheme.radius.md
-                                color: rowMouse.containsMouse ? DesktopTheme.color.highlight : "transparent"
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: mouse => {
+                                    parent.forceActiveFocus();
+                                    if (mouse.button === Qt.RightButton) playlistMenu.openAt(row, mouse.x + parent.x, mouse.y);
+                                }
+                                onClicked: mouse => { if (mouse.button === Qt.LeftButton) page.openPlaylist(playlist); }
                             }
 
-                            DesktopFocusRing { inset: true; controlRadius: DesktopTheme.radius.md }
+                            DesktopMosaic {
+                                id: symbol
+                                objectName: "musicPlaylistSymbol"
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 36
+                                height: 36
+                                radius: DesktopTheme.radius.sm
+                                sources: playlist.artworkUrls
+                                iconName: playlist.isSmart === true ? "sparkles" : "playlists"
+                                iconSize: 16
+                            }
 
-                            Item {
-                                anchors.left: parent.left
-                                anchors.right: menuButton.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 10
+                            Column {
+                                anchors.left: symbol.right
+                                anchors.leftMargin: 10
+                                anchors.right: countText.left
+                                anchors.rightMargin: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
 
-                                MouseArea {
-                                    id: rowMouse
-                                    anchors.fill: parent
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onPressed: mouse => {
-                                        parent.forceActiveFocus();
-                                        if (mouse.button === Qt.RightButton) playlistMenu.openAt(row, mouse.x + parent.x, mouse.y);
-                                    }
-                                    onClicked: mouse => { if (mouse.button === Qt.LeftButton) page.openPlaylist(playlist); }
-                                }
-
-                                DesktopArtwork {
-                                    id: symbol
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 36
-                                    height: 36
-                                    radius: DesktopTheme.radius.sm
-                                    iconName: playlist.isSmart === true ? "sparkles" : "playlists"
-                                    iconSize: 16
-                                }
-
-                                Column {
-                                    anchors.left: symbol.right
-                                    anchors.leftMargin: 10
-                                    anchors.right: countText.left
-                                    anchors.rightMargin: 16
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 2
-
-                                    Row {
-                                        width: parent.width
-                                        spacing: 8
-
-                                        DesktopText {
-                                            width: Math.min(implicitWidth, parent.width - (badges.width > 0 ? badges.width + 8 : 0))
-                                            text: String(playlist.name || "Playlist")
-                                            typeRole: DesktopTheme.text.bodySm
-                                            fontWeight: 500
-                                            color: DesktopTheme.color.foreground
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Row {
-                                            id: badges
-                                            spacing: 6
-
-                                            DesktopBadge {
-                                                visible: playlist.isShared
-                                                text: "Shared with you"
-                                                variant: "info"
-                                            }
-
-                                            DesktopBadge {
-                                                visible: playlist.isSmart === true
-                                                text: "Smart"
-                                                variant: "outline"
-                                            }
-                                        }
-                                    }
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
 
                                     DesktopText {
-                                        visible: text.length > 0
-                                        width: parent.width
-                                        text: String(playlist.description || "")
-                                        typeRole: DesktopTheme.text.caption
-                                        color: DesktopTheme.color.mutedForeground
+                                        width: Math.min(implicitWidth, parent.width - (badges.width > 0 ? badges.width + 8 : 0))
+                                        text: String(playlist.name || "Playlist")
+                                        typeRole: DesktopTheme.text.bodySm
+                                        fontWeight: 500
+                                        color: DesktopTheme.color.foreground
                                         elide: Text.ElideRight
+                                    }
+
+                                    Row {
+                                        id: badges
+                                        spacing: 6
+
+                                        DesktopBadge {
+                                            visible: playlist.isShared
+                                            text: "Shared with you"
+                                            variant: "info"
+                                        }
+
+                                        DesktopBadge {
+                                            visible: playlist.isSmart === true
+                                            text: "Smart"
+                                            variant: "outline"
+                                        }
                                     }
                                 }
 
                                 DesktopText {
-                                    id: countText
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: playlist.songsText
+                                    visible: text.length > 0
+                                    width: parent.width
+                                    text: String(playlist.description || "")
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            Keys.onPressed: event => {
-                                if (DesktopKeys.presses(event)) page.openPlaylist(playlist);
-                                else if (DesktopKeys.opensMenu(event)) playlistMenu.openAt(row, row.width / 2, row.height);
-                                else return;
-                                event.accepted = true;
-                            }
-
-                            MusicPlaylistMenu {
-                                id: playlistMenu
-                                playlist: row.playlist
-                                onEditRequested: page.openEdit(playlist)
-                                onDeleteRequested: page.requestDelete(playlist)
-                            }
-
-                            DesktopIconButton {
-                                id: menuButton
-                                objectName: "musicPlaylistMenu-" + index
+                            DesktopText {
+                                id: countText
                                 anchors.right: parent.right
-                                anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                iconName: "more"
-                                tooltip: "Options for " + playlistMenu.name
-                                size: "iconXs"
-                                variant: "ghost"
-                                onClicked: playlistMenu.openBelow(menuButton, row)
+                                text: playlist.songsText
+                                typeRole: DesktopTheme.text.caption
+                                color: DesktopTheme.color.mutedForeground
                             }
+                        }
+
+                        Keys.onPressed: event => {
+                            if (DesktopKeys.presses(event)) page.openPlaylist(playlist);
+                            else if (DesktopKeys.opensMenu(event)) playlistMenu.openAt(row, row.width / 2, row.height);
+                            else return;
+                            event.accepted = true;
+                        }
+
+                        MusicPlaylistMenu {
+                            id: playlistMenu
+                            playlist: row.playlist
+                            onEditRequested: page.openEdit(playlist)
+                            onDeleteRequested: page.requestDelete(playlist)
+                        }
+
+                        DesktopIconButton {
+                            id: menuButton
+                            objectName: "musicPlaylistMenu-" + index
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconName: "more"
+                            tooltip: "Options for " + playlistMenu.name
+                            size: "iconXs"
+                            variant: "ghost"
+                            onClicked: playlistMenu.openBelow(menuButton, row)
                         }
                     }
                 }

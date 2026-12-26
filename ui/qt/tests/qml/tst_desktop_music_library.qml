@@ -307,7 +307,8 @@ TestCase {
             { publicId: "act1", songTitle: "Played Song", songPublicId: "song1", albumTitle: "Album One", albumPublicId: "album1", artistName: "Artist One", songAvailable: true, coverImage: { url: "http://baander.app/cover.jpg" } }
         ], { total: 1, limit: 10, offset: 0 })),
         "GET /api/playlists/": ok(envelope([
-            { publicId: "pl1", name: "Road Trip", songCount: 3, isSmart: false, ownerPublicId: "viewer1" }
+            { publicId: "pl1", name: "Road Trip", songCount: 3, isSmart: false, ownerPublicId: "viewer1",
+              coverImages: [1, 2, 3, 4].map(n => ({ url: "/api/images/cover" + n + "/file", blurhash: null })) }
         ], { total: 1, limit: 100, offset: 0 })),
         "GET /api/recommendations/for-you": ok(envelope([
             { target_id: "song2", target_type: "song", explanation: "Because you like Artist One", song: { public_id: "song2", title: "Recommended", album_id: "album2", length: 180, available: true } }
@@ -348,6 +349,8 @@ TestCase {
         compare(calls[1].tracks[0].publicId, "song2");
 
         page.contentScroll.flickableItem.contentY = page.playlistRow.y;
+        verify(named(page, "musicHomePlaylist-0").artwork.parted, "four covers stand for the playlist");
+        verify(!recent.artwork.parted && recent.artwork.single.visible);
         mouseClick(named(page, "musicHomePlaylist-0"), 60, 60);
         compare(router.navigations, ["/music/playlists/pl1"]);
     }

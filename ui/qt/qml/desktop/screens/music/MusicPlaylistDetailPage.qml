@@ -235,6 +235,7 @@ FocusScope {
             id: header
             width: parent.width
             backVisible: true
+            artworkSources: page.playlist.artworkUrls || []
             artworkIcon: page.isSmart ? "sparkles" : "playlists"
             title: page.playlistName
             subtitle: String(page.playlist.detailText || "")

@@ -25,8 +25,9 @@ Rectangle {
         && typeof desktopClient.imageSource === "function"
         ? String(desktopClient.imageSource(root.source)) : root.source
     readonly property bool hasImage: resolvedSource.length > 0 && image.status === Image.Ready
+    readonly property bool hasRoundCorner: Math.max(root.topLeftRadius, root.topRightRadius, root.bottomLeftRadius, root.bottomRightRadius) > 0
     /** `clip` cuts to a rectangle, so a shape filled with the image rounds the corners. The software renderer cannot fill one. */
-    readonly property bool rounded: root.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property bool rounded: root.hasRoundCorner && GraphicsInfo.api !== GraphicsInfo.Software
 
     DesktopIcon {
         anchors.centerIn: parent
@@ -67,6 +68,10 @@ Rectangle {
                 width: root.width
                 height: root.height
                 radius: root.radius
+                topLeftRadius: root.topLeftRadius
+                topRightRadius: root.topRightRadius
+                bottomLeftRadius: root.bottomLeftRadius
+                bottomRightRadius: root.bottomRightRadius
             }
         }
     }

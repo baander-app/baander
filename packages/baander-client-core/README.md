@@ -97,8 +97,8 @@ movies, the sidebar, the layout and the theme, so those names fail there with it
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
-| `library.playlists` | A list, whole with `all`. A row also has `songsText` and `detailText`, and `isOwned`, `isShared` and `takesSongs` as they are for the member `viewer` |
-| `library.playlist` | The playlist `publicId`, with `detailText`, `playable`, and `isOwned`, `isCollaborator`, `mayEditSongs` and `mayLeave` for `viewer`. Its songs are those of a list, with `numberText` and `creditText` |
+| `library.playlists` | A list, whole with `all`. A row also has `songsText`, `detailText` and `artworkUrls`, four covers, or one, or none, and `isOwned`, `isShared` and `takesSongs` as they are for the member `viewer` |
+| `library.playlist` | The playlist `publicId`, with `detailText`, `artworkUrls`, `playable`, and `isOwned`, `isCollaborator`, `mayEditSongs` and `mayLeave` for `viewer`. Its songs are those of a list, with `numberText` and `creditText` |
 | `playlists.rules` | What a rule of a smart playlist can be made of: `fields` and `operators`, each with `value` and `label`; an operator also with `needsValue`. `most` rules fit into a playlist, which `full` says, and `longest` characters into a value |
 | `lyrics.song` | The lyrics of the song `publicId`: `plainLyrics`, `source`, `isInstrumental`, `hasText`, and `lines` with `timestamp` in seconds, `timeText` and `content` |
 | `radio.countries` | The countries with stations, subscribed ones first: `code`, `name`, `stationsText`, `subscribed`, `sourceId`. The value has the `subscribed` codes, as `awaited` those whose stations the server has not fetched yet, and `subscriptionsKnown` and `subscriptionsFailure` for when only the subscriptions could not be read |

@@ -24,6 +24,8 @@ namespace {
 constexpr std::size_t kLongestName = 255;
 constexpr std::size_t kLongestDescription = 2000;
 constexpr std::size_t kLongestValue = 255;
+/** The covers that make a square. */
+constexpr std::size_t kSquare = 4;
 constexpr const char *kTooManyRules = "A smart playlist holds at most 50 rules.";
 
 struct Choice
@@ -143,6 +145,16 @@ Failure stoppedAfter(std::size_t done, std::size_t count, const std::string &wha
     return why;
 }
 
+/** Four covers make a square, and fewer do not, so the first of them stands alone. */
+Json artworkUrls(const Json &playlist)
+{
+    Json urls = Json::array();
+    for (const Json &cover : playlist["coverImages"].items()) {
+        if (std::string url = cover["url"].string(); !url.empty() && urls.size() < kSquare) urls.append(std::move(url));
+    }
+    return urls.size() == kSquare || urls.size() == 0 ? urls : Json::array({urls.at(0)});
+}
+
 } // namespace
 
 std::vector<std::string> movedTogether(const std::vector<std::string> &order, const std::vector<std::string> &moved, std::size_t gap)
@@ -161,6 +173,7 @@ void describePlaylist(Json &playlist, const std::string &viewer)
 {
     const std::string songs = countText(playlist["songCount"].integer(), "song", "songs");
     playlist.set("songsText", songs);
+    playlist.set("artworkUrls", artworkUrls(playlist));
     playlist.set("detailText", dotted({playlist["description"].string(), songs}));
     playlist.set("isOwned", isOwner(playlist, viewer));
     playlist.set("isShared", !viewer.empty() && !isOwner(playlist, viewer));
@@ -184,6 +197,7 @@ void describePlaylistPage(Json &playlist, const std::string &viewer)
     const auto count = static_cast<std::int64_t>(songs.size());
     playlist.set("detailText", dotted({playlist["description"].string(), countText(count, "song", "songs"), roughLength(length),
                                        playlist["isSmart"].boolean() ? "Smart" : ""}));
+    playlist.set("artworkUrls", artworkUrls(playlist));
     playlist.set("playable", playable);
     playlist.set("isOwned", isOwner(playlist, viewer));
     playlist.set("isCollaborator", isCollaborator(playlist, viewer));

@@ -1284,6 +1284,8 @@ the title, an optional subtitle, and the page's actions on the right. They move 
 its two lines do not fit beside them. An album, artist, song or playlist adds a Back button and a 36 px cover, which stand
 in line with the numbers and covers of the song rows below. The rarer actions are in the menu of its "…" button, which a
 right click on the header opens as well; for a playlist that is `MusicPlaylistMenu`, which its row in the overview shares.
+A playlist has the covers of its first four albums as its picture, which `DesktopMosaic` draws from the `artworkUrls` of
+the client core: four in a square, or the first alone, or a symbol.
 The controls that move and remove a playlist's song show on the row under the pointer or with the focus. The pages of a
 movie, series and episode have the title beside the poster instead, in the same type role. `layout.sectionGap` (32 px)
 separates the sections of a page.

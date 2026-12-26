@@ -86,6 +86,29 @@ TEST_CASE("what a list says of a playlist")
     CHECK(empty["isShared"] == Json(false));
 }
 
+TEST_CASE("a playlist is shown with four covers, or with the first, or with none")
+{
+    const auto shown = [](int covers) {
+        Json playlist = json(R"({"publicId": "p", "songs": []})");
+        Json images = Json::array();
+        for (int i = 0; i < covers; ++i) images.append(Json::object({{"url", "/" + std::to_string(i)}, {"blurhash", nullptr}}));
+        playlist.set("coverImages", images);
+        Json page = playlist;
+        describePlaylist(playlist, "me");
+        describePlaylistPage(page, "me");
+        CHECK(page["artworkUrls"] == playlist["artworkUrls"]);
+        return playlist["artworkUrls"];
+    };
+    CHECK(shown(4) == json(R"(["/0", "/1", "/2", "/3"])"));
+    CHECK(shown(3) == json(R"(["/0"])"));
+    CHECK(shown(1) == json(R"(["/0"])"));
+    CHECK(shown(0) == json("[]"));
+
+    Json older = json(R"({"publicId": "p"})");
+    describePlaylist(older, "me");
+    CHECK(older["artworkUrls"] == json("[]"));
+}
+
 TEST_CASE("which playlists take a song from whom")
 {
     const auto takes = [](const char *text, const char *viewer) {

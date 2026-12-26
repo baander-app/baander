@@ -13,6 +13,8 @@ FocusScope {
     property string subtitle: ""
     property string subtitle2: ""
     property string artworkSource: ""
+    /** Several covers in place of the one, as a `DesktopMosaic` shows them. */
+    property var artworkSources: root.artworkSource.length > 0 ? [root.artworkSource] : []
     property string iconName: "music"
     property string badgeText: ""
     property string badgeVariant: "default"
@@ -84,13 +86,13 @@ FocusScope {
         }
     }
 
-    DesktopArtwork {
+    DesktopMosaic {
         id: cover
         objectName: "musicCardArtwork"
         width: parent.width
         height: parent.width
         radius: DesktopTheme.radius.lg
-        source: root.artworkSource
+        sources: root.artworkSources
         iconName: root.iconName
         iconSize: 34
         opacity: root.dimmed ? 0.55 : 1.0

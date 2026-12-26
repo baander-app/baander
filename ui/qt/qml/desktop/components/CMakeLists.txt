@@ -60,6 +60,7 @@ qt_add_qml_module(desktop_components
         DesktopLyricList.qml
         DesktopLiveReload.qml
         DesktopMenu.qml
+        DesktopMosaic.qml
         DesktopPalette.qml
         DesktopPanel.qml
         DesktopPlaybackDestinationMenu.qml

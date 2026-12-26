@@ -14,6 +14,8 @@ Item {
     /** The icon that stands in for a missing cover. The header shows a cover only when this is set. */
     property string artworkIcon: ""
     property string artworkSource: ""
+    /** Several covers in place of the one, as a `DesktopMosaic` shows them. */
+    property var artworkSources: root.artworkSource.length > 0 ? [root.artworkSource] : []
     property bool artworkRound: false
     /** A link before the subtitle, such as an album's artist. */
     property string linkText: ""
@@ -102,7 +104,7 @@ Item {
             }
         }
 
-        DesktopArtwork {
+        DesktopMosaic {
             id: artwork
             objectName: "pageArtwork"
             visible: root.artworkIcon.length > 0
@@ -110,7 +112,7 @@ Item {
             width: 36
             height: 36
             radius: root.artworkRound ? width / 2 : DesktopTheme.radius.sm
-            source: root.artworkSource
+            sources: root.artworkSources
             iconName: root.artworkIcon
             iconSize: 16
         }
