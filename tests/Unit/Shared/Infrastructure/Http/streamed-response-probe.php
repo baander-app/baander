@@ -158,5 +158,7 @@ $server->on('request', static function (SwooleRequest $request, SwooleResponse $
         default => 'unknown',
     });
 });
-file_put_contents($directory . '/port', (string) $server->port);
+// The test waits for the file, which must not be there before its content.
+file_put_contents($directory . '/port.new', (string) $server->port);
+rename($directory . '/port.new', $directory . '/port');
 $server->start();

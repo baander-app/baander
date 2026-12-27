@@ -12,7 +12,9 @@ if ($server === false) {
     throw new RuntimeException($message);
 }
 $portSuffix = strrchr((string) stream_socket_get_name($server, false), ':');
-file_put_contents($root . '/port', substr($portSuffix, 1));
+// The test waits for the file, which must not be there before its content.
+file_put_contents($root . '/port.new', substr($portSuffix, 1));
+rename($root . '/port.new', $root . '/port');
 for ($attempt = 0; $attempt < 4; $attempt++) {
     $connection = stream_socket_accept($server, 15);
     if ($connection === false) {
