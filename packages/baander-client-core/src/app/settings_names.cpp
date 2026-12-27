@@ -245,6 +245,13 @@ void addSidebarNames(Registry &names, NamedRoutes &routes)
     names.addAction("sidebar.defaults", [](const NamedCall &call) {
         return NamedReply{.value = Json::object({{"sections", defaultSidebar(call.parameters["mediaType"].string())}})};
     });
+    names.addAction("sidebar.shown", [](const NamedCall &call) {
+        const Json &parameters = call.parameters;
+        return NamedReply{.value = Json::object({{"sections", shownSidebar(parameters["sections"], parameters["guest"].boolean(), parameters["tvLibraries"])}})};
+    });
+    names.addAction("sidebar.pinned", [](const NamedCall &call) {
+        return NamedReply{.value = Json::object({{"links", pinnedLinks(call.parameters["admin"].boolean())}})};
+    });
 }
 
 /** `settings` go to the server as a `payload`. */

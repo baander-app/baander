@@ -28,6 +28,15 @@ Json defaultSidebar(std::string_view mediaType);
 Json sidebarOf(const Json &saved, std::string_view mediaType);
 
 /**
+ * What the navigation shows of `sections`, which are what an editor changes: with a section of `tvLibraries` where
+ * there are any, and for a guest, who cannot own a party room, with the invitations in the place of the rooms.
+ */
+Json shownSidebar(Json sections, bool guest, const Json &tvLibraries);
+
+/** The links at the bottom of the sidebar, in their order: `key`, `label`, `icon` and `route` of each. */
+Json pinnedLinks(bool admin);
+
+/**
  * The sections with one more item at the end of `sectionId`, or of the first section when that is empty.
  * The item has `type`, `label`, `icon` and `route`; a `panel_action` opens the panel's `tab` instead of a route.
  */

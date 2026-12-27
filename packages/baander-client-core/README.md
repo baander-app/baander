@@ -450,6 +450,8 @@ again after a failure.
 | `devices.createPairingCode`, `devices.unpairCompanion` | nothing; `id` | `code` and `expiresAt`, given once; nothing |
 | `sidebar.save`, `sidebar.reset` | `mediaType`, and `sections` | `sections` |
 | `sidebar.defaults` | `mediaType` | `sections`, without asking the server |
+| `sidebar.shown` | `sections`, whether the account is a `guest`, and the member's `tvLibraries` | `sections` as the navigation shows them |
+| `sidebar.pinned` | whether the account is an `admin` | `links` at the bottom of the sidebar, in their order |
 | `sidebar.addItem` | `sections`, `sectionId`, `item` with `type`, `label`, `icon`, and `route` or `tab` | `sections` with the item |
 | `equalizer.change` | `settings`, `change` | `settings` after it, and whether they `changed` |
 | `equalizer.save` | `settings`, and `overwrite` to keep them in a conflict | nothing: `settings.audio` shows what follows |

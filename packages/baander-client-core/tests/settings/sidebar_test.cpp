@@ -9,8 +9,12 @@ using namespace baander::client;
 TEST_CASE("a sidebar without sections is the default one of its medium")
 {
     CHECK(defaultSidebar("music").at(1)["items"].at(0)["config"]["route"] == Json("/music/albums"));
-    CHECK(defaultSidebar("ebooks") == *Json::parse(R"([{"id": "ebooks-quick-jump", "label": "Quick Jump", "type": "navigation", "items": [
-        {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/ebooks"}}]}])"));
+    CHECK(defaultSidebar("ebooks") == *Json::parse(R"([
+        {"id": "ebooks-quick-jump", "label": "Quick Jump", "type": "navigation", "items": [
+            {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/ebooks"}}]},
+        {"id": "ebooks-yours", "label": "Yours", "type": "navigation", "items": [
+            {"id": "ebooks-parties", "type": "page_link", "label": "Party rooms", "icon": "users", "config": {"route": "/party/rooms"}},
+            {"id": "ebooks-downloads", "type": "page_link", "label": "Downloads", "icon": "download", "config": {"route": "/downloads"}}]}])"));
     CHECK(defaultSidebar("tv").at(1)["items"].at(0)["config"]["route"] == Json("/tv/shows"));
     CHECK(defaultSidebar("radio") == defaultSidebar("music"));
 
@@ -18,6 +22,50 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
     CHECK(sidebarOf(Json::object({{"sections", Json::array()}}), "tv") == defaultSidebar("tv"));
     const Json own = Json::array({Json::object({{"id", "mine"}})});
     CHECK(sidebarOf(Json::object({{"sections", own}}), "tv") == own);
+}
+
+TEST_CASE("every medium ends with the member's own places")
+{
+    for (const char *medium : {"music", "movies", "tv", "podcasts", "concerts", "ebooks"}) {
+        const Json sections = defaultSidebar(medium);
+        const Json &last = sections.at(sections.size() - 1);
+        CHECK(last["id"] == Json(std::string(medium) + "-yours"));
+        CHECK(last["items"].size() == 2);
+    }
+}
+
+TEST_CASE("a guest gets the invitations in the place of the rooms")
+{
+    const Json sections = defaultSidebar("movies");
+    CHECK(shownSidebar(sections, false, Json()) == sections);
+
+    const Json shown = shownSidebar(sections, true, Json());
+    const Json &yours = shown.at(shown.size() - 1);
+    CHECK(yours["items"].at(0)["label"] == Json("Party invitations"));
+    CHECK(yours["items"].at(0)["config"]["route"] == Json("/party/invitations"));
+    CHECK(yours["items"].at(1) == sections.at(sections.size() - 1)["items"].at(1));
+    CHECK(shown.at(0) == sections.at(0));
+}
+
+TEST_CASE("the TV libraries stand before the member's own places")
+{
+    const Json libraries = *Json::parse(R"([{"publicId": "a/b", "name": "Anime"}])");
+    const Json shown = shownSidebar(defaultSidebar("tv"), false, libraries);
+    REQUIRE(shown.size() == 4);
+    CHECK(shown.at(2) == *Json::parse(R"({"id": "tv-member-libraries", "label": "TV libraries", "type": "navigation", "items": [
+        {"id": "a/b", "type": "page_link", "label": "Anime", "icon": "tv", "config": {"route": "/tv/shows?library=a%2Fb", "library": "a/b"}}]})"));
+    CHECK(shown.at(3)["id"] == Json("tv-yours"));
+
+    // A saved sidebar has the sections that its account gave it.
+    const Json own = Json::array({Json::object({{"id", "mine"}, {"items", Json::array()}})});
+    CHECK(shownSidebar(own, false, libraries).at(1)["id"] == Json("tv-member-libraries"));
+}
+
+TEST_CASE("the pinned links are the settings, and the administration for those who may enter it")
+{
+    CHECK(pinnedLinks(false) == *Json::parse(R"([{"key": "settings", "label": "Settings", "icon": "settings", "route": "/settings"}])"));
+    CHECK(pinnedLinks(true).size() == 2);
+    CHECK(pinnedLinks(true).at(1) == *Json::parse(R"({"key": "admin", "label": "Admin", "icon": "admin", "route": "/admin"})"));
 }
 
 TEST_CASE("podcasts are offered beside a library of them")

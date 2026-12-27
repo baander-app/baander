@@ -1,6 +1,7 @@
 #include "baander/client/settings/sidebar.h"
 
 #include "baander/client/base/text.h"
+#include "baander/client/base/url.h"
 
 #include <algorithm>
 #include <array>
@@ -89,6 +90,29 @@ Json homeSidebar(const std::string &mediaType)
     })});
 }
 
+constexpr std::string_view kYours = "-yours";
+
+/** The last section of every medium. */
+Json yoursSection(const std::string &mediaType)
+{
+    return section((mediaType + std::string(kYours)).c_str(), "Yours", "navigation", {
+        page((mediaType + "-parties").c_str(), "Party rooms", "users", "/party/rooms"),
+        page((mediaType + "-downloads").c_str(), "Downloads", "download", "/downloads"),
+    });
+}
+
+Json librariesSection(const Json &libraries)
+{
+    Json items = Json::array();
+    for (const Json &library : libraries.items()) {
+        const std::string id = library["publicId"].string();
+        Json item = page(id.c_str(), library["name"].string().c_str(), "tv", ("/tv/shows?library=" + percentEncoded(id)).c_str());
+        item.member("config").set("library", id);
+        items.append(std::move(item));
+    }
+    return Json::object({{"id", "tv-member-libraries"}, {"label", "TV libraries"}, {"type", "navigation"}, {"items", std::move(items)}});
+}
+
 bool hasLibrary(const Json &libraries, std::string_view type)
 {
     return std::ranges::any_of(libraries.items(), [type](const Json &library) { return library["type"].string() == type; });
@@ -121,16 +145,48 @@ Json filledMediaTypes(const Json &libraries)
 
 Json defaultSidebar(std::string_view mediaType)
 {
-    if (mediaType == "movies") return moviesSidebar();
-    if (mediaType == "tv") return tvSidebar();
-    if (mediaType == "podcasts" || mediaType == "concerts" || mediaType == "ebooks") return homeSidebar(std::string(mediaType));
-    return musicSidebar();
+    const auto with = [](Json sections, std::string_view medium) {
+        sections.append(yoursSection(std::string(medium)));
+        return sections;
+    };
+    if (mediaType == "movies") return with(moviesSidebar(), mediaType);
+    if (mediaType == "tv") return with(tvSidebar(), mediaType);
+    if (mediaType == "podcasts" || mediaType == "concerts" || mediaType == "ebooks") return with(homeSidebar(std::string(mediaType)), mediaType);
+    return with(musicSidebar(), "music");
 }
 
 Json sidebarOf(const Json &saved, std::string_view mediaType)
 {
     const Json &sections = saved["sections"];
     return sections.items().empty() ? defaultSidebar(mediaType) : sections;
+}
+
+Json shownSidebar(Json sections, bool guest, const Json &tvLibraries)
+{
+    Json::Array &list = sections.mutableItems();
+    if (guest) {
+        for (Json &section : list) {
+            for (Json &item : section.member("items").mutableItems()) {
+                if (item["config"]["route"].string() != "/party/rooms") continue;
+                item.set("label", "Party invitations").member("config").set("route", "/party/invitations");
+            }
+        }
+    }
+    if (!tvLibraries.empty()) {
+        const auto yours = std::ranges::find_if(list, [](const Json &section) { return section["id"].string().ends_with(kYours); });
+        list.insert(yours, librariesSection(tvLibraries));
+    }
+    return sections;
+}
+
+Json pinnedLinks(bool admin)
+{
+    const auto link = [](const char *key, const char *label, const char *route) {
+        return Json::object({{"key", key}, {"label", label}, {"icon", key}, {"route", route}});
+    };
+    Json links = Json::array({link("settings", "Settings", "/settings")});
+    if (admin) links.append(link("admin", "Admin", "/admin"));
+    return links;
 }
 
 std::expected<Json, Failure> withSidebarItem(Json sections, const std::string &sectionId, const Json &item, const std::string &itemId)
