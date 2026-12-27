@@ -39,7 +39,7 @@ internal fun Lyrics(playing: Playing, song: String) = key(song) {
     val lyrics = remember { playing.lyricsOf(song) }
     Following(lyrics)
     val text = lyrics.value
-    Readable(lyrics.reading.isAnswered, lyrics.reading.failure, lyrics::retry) {
+    Readable(lyrics) {
         val lines = text?.items("lines").orEmpty()
         when {
             lines.isNotEmpty() -> TimedLines(playing, lines)

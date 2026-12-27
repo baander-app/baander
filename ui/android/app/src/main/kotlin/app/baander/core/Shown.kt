@@ -35,14 +35,22 @@ class Shown(private val watched: Watched<Reading>, val isWhole: (Reading) -> Boo
     var reading by mutableStateOf(Reading(loading = true))
         private set
 
+    /** Why the [reading], which is there, could not be read again. */
+    var problem by mutableStateOf<Problem?>(null)
+        private set
+
     val rows get() = reading.rows
     val value get() = reading.value
+    val failure get() = reading.failure ?: problem
 
     fun retry() = watched.retry()
 
     /** Follows the state for as long as the caller runs. */
-    suspend fun follow() = watched.failing { Reading(failure = it) }.collect {
-        if (isWhole(it) || !isWhole(reading) || reading.failure != null) reading = it
+    suspend fun follow() = watched.failing { Reading(failure = it) }.collect { next ->
+        val isKept = reading.failure == null && isWhole(reading)
+        val again = next.failure?.takeUnless { it.isRefusal }
+        if (!isKept || again == null && (next.failure != null || isWhole(next))) reading = next
+        problem = again.takeIf { isKept }
     }
 }
 
@@ -54,7 +62,7 @@ const val MEMBER_CHANGED = "member_changed"
 /** A watch that the core ends, with its reason as the last value. The end of a member's turn is none that somebody reads. */
 internal fun <Value> Flow<Value>.failing(value: (Problem) -> Value): Flow<Value> = catch {
     if (it !is ClientFailure) throw it
-    if (it.code != MEMBER_CHANGED) emit(value(Problem(it.message, it.code)))
+    if (it.code != MEMBER_CHANGED) emit(value(Problem(it.message, it.code, it.status)))
 }
 
 /** Runs [work] while the page can be seen, and again when it is back. */

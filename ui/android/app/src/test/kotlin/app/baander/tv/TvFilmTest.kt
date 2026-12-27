@@ -72,6 +72,21 @@ class TvFilmTest {
     }
 
     @Test
+    fun aNoticeGoesWhenItWasReadAndDoesNotComeBackWithTheFilm() {
+        val notice = "The subtitles could not be loaded."
+        play("notice" to notice)
+        compose.await(notice)
+        compose.mainClock.advanceTimeBy(9_000)
+        compose.awaitGone(notice)
+        // A question about the film covers it for a while.
+        film.tell("question" to "Glass Harbour stops then.")
+        compose.await("Glass Harbour stops then.")
+        film.tell("question" to "")
+        remote.awaitFocus(HEADING)
+        assertEquals(0, compose.onAllNodes(hasText(notice)).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun withoutControlsTheArrowsSeekAndEveryKeyBringsThem() {
         play()
         remote.right()

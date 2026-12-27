@@ -99,7 +99,7 @@ private fun Results(found: Found, ways: TvWays) {
 
 /** Says which part of a search failed, with a way to try it again. */
 private fun LazyListScope.missing(key: String, part: Shown?, title: Int) {
-    val problem = part?.reading?.failure ?: return
+    val problem = part?.failure ?: return
     item("$key problem") {
         Column(Modifier.padding(PageSides, 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(title), TextRole.Title, heading = true)
@@ -116,7 +116,7 @@ fun CountriesPage(ways: TvWays) {
     Following(countries)
     val filter = remember { TextFieldState() }
     val rows = countries.reading.rows
-    Readable(countries.reading.isAnswered, countries.reading.failure, countries::retry) {
+    Readable(countries) {
         // The core puts the chosen ones first, and one that is pressed would move away.
         val order = remember { rows.map { it.text("code") } }
         KeysAnd(stringResource(R.string.countries), filter, stringResource(R.string.countries_search)) {

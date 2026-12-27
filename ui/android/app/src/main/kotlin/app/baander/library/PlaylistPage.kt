@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -38,6 +39,7 @@ import app.baander.core.News
 import app.baander.core.call
 import app.baander.core.perform
 import app.baander.core.shown
+import app.baander.design.BaanderTheme
 import app.baander.design.BackBar
 import app.baander.design.Button
 import app.baander.design.ButtonKind
@@ -52,31 +54,53 @@ import app.baander.design.Skeleton
 import app.baander.design.Space
 import app.baander.design.Text
 import app.baander.design.TextRole
-import app.baander.design.BaanderTheme
 import app.baander.design.rememberReordering
 import app.baander.design.reorderable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Stable
 class PlaylistModel(private val core: ClientCore, private val news: News, id: String, viewer: String) {
     val playlist = core.shown("library.playlist", "publicId" to id, "viewer" to viewer)
 
-    /** The songs as a person has just put them, until the server's next answer, and the answer that they moved in. */
-    private var arranged by mutableStateOf<Pair<Item?, List<Item>>?>(null)
+    /** The ids of the songs as a person has put them, until the server has them that way too. */
+    var order by mutableStateOf<List<String>?>(null)
+        private set
+    private val saving = Mutex()
 
-    val songs: List<Item> get() = arranged?.takeIf { it.first == playlist.value }?.second ?: playlist.value?.items("songs").orEmpty()
-
-    fun shift(from: Int, to: Int) {
-        arranged = playlist.value to songs.toMutableList().apply { add(to, removeAt(from)) }
+    /** In the [order] of the person. A song that somebody else has added meanwhile stands at the end. */
+    val songs: List<Item> get() {
+        val shown = playlist.value?.items("songs").orEmpty()
+        val places = order?.withIndex()?.associate { (place, id) -> id to place } ?: return shown
+        return shown.sortedBy { places[it.id] ?: places.size }
     }
 
+    fun shift(from: Int, to: Int) {
+        order = songs.map(Item::id).toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** Sends one order after the other, because each is made from the revision that the one before it has led to. */
     fun saveOrder() = news.work {
-        val value = playlist.value ?: return@work
-        try {
-            core.perform("playlists.reorder", "publicId" to value.id, "songIds" to songs.map(Item::id), "expectedRevision" to value.text("revision"))
-        } catch (failure: ClientFailure) {
-            arranged = null
-            throw failure
+        saving.withLock {
+            val value = playlist.value
+            val wanted = order
+            val ids = songs.map(Item::id)
+            // A save before this one has taken the move along, or it was refused, or the song is back in its place.
+            if (value == null || wanted == null || ids == value.items("songs").map(Item::id)) {
+                order = null
+                return@withLock
+            }
+            val revision = value.text("revision")
+            try {
+                core.perform("playlists.reorder", "publicId" to value.id, "songIds" to ids, "expectedRevision" to revision)
+            } catch (failure: ClientFailure) {
+                order = null
+                throw failure
+            }
+            snapshotFlow { playlist.value?.text("revision") }.first { it != revision }
+            if (order == wanted) order = null
         }
     }
 }
@@ -92,7 +116,7 @@ fun PlaylistPage(model: PlaylistModel, ways: Ways, onBack: () -> Unit) {
         BackBar(null, onBack) {
             if (mayEdit) Button(stringResource(if (isEditing) R.string.done else R.string.edit), { isEditing = !isEditing }, kind = ButtonKind.Link)
         }
-        Readable(playlist != null, model.playlist.reading.failure, model.playlist::retry) {
+        Readable(model.playlist) {
             if (playlist != null) PlaylistSongs(model, playlist, ways, state, isEditing && mayEdit)
         }
     }
@@ -103,6 +127,9 @@ private fun PlaylistSongs(model: PlaylistModel, playlist: Item, ways: Ways, stat
     val songs = model.songs
     val choice = Choice(songs, playlist.id, playlist.title)
     val reordering = rememberReordering(state, first = 1, songs.size, model::shift, onDrop = { model.saveOrder() })
+    val ids = songs.map(Item::id)
+    // Under the finger is another song now, unless the person has moved this one there.
+    LaunchedEffect(ids) { if (ids != model.order) reordering.end() }
     LazyColumn(Modifier.fillMaxSize(), state, rowPadding) {
         item("head") {
             Column(Modifier.padding(horizontal = Space.Sm)) {
@@ -141,10 +168,14 @@ class PlaylistPicker(private val core: ClientCore, private val music: MusicActio
 
     var chosen by mutableStateOf<Chosen?>(null)
         private set
+
+    /** Whether the person is giving a new playlist its name. */
+    var isNaming by mutableStateOf(false)
     val playlists by lazy { core.shown("library.playlists", "viewer" to viewer, "all" to true) }
 
     fun open(kind: String, item: Item) {
         chosen = Chosen(kind, item)
+        isNaming = false
     }
 
     fun close() {
@@ -162,16 +193,15 @@ class PlaylistPicker(private val core: ClientCore, private val music: MusicActio
 @Composable
 fun PlaylistSheet(picker: PlaylistPicker, news: News) {
     val chosen = picker.chosen ?: return
-    var isNaming by remember(chosen) { mutableStateOf(false) }
-    if (isNaming) {
+    if (picker.isNaming) {
         return NewPlaylist(picker, news, chosen) { picker.close() }
     }
     Following(picker.playlists)
     val reading = picker.playlists.reading
     Sheet(stringResource(R.string.add_to_playlist), picker::close) {
-        SettingRow(stringResource(R.string.playlist_new), { isNaming = true }, icon = Lucide.Plus, opens = false)
+        SettingRow(stringResource(R.string.playlist_new), { picker.isNaming = true }, icon = Lucide.Plus, opens = false)
         if (reading.loading) Skeleton(Modifier.padding(8.dp))
-        reading.failure?.let { Text(it.message, TextRole.BodySm, Modifier.padding(12.dp, 8.dp), BaanderTheme.colors.destructive) }
+        picker.playlists.failure?.let { Text(it.message, TextRole.BodySm, Modifier.padding(12.dp, 8.dp), BaanderTheme.colors.destructive) }
         for (playlist in reading.rows.filter { it.isTrue("takesSongs") }) {
             ListRow(playlist.title, {
                 picker.addTo(playlist, chosen)

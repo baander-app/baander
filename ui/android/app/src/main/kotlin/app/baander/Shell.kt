@@ -51,7 +51,6 @@ import app.baander.shell.Sidebar
 import app.baander.shell.currentShellLayout
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.dropWhile
 
 /**
  * What stands around the pages of an account. A phone has the kinds of media and what plays along the lower edge, a
@@ -79,7 +78,7 @@ fun Shell(
     BackHandler(pages.size == 1 && kinds != null && place.canGoBack(kinds)) { place.goBack(kinds.orEmpty()) }
     LaunchedEffect(playing) {
         // A page that was open when Android ended the app waits until the core says what plays.
-        snapshotFlow { playing.isAnything }.dropWhile { !it }.collect { if (!it) open.isOver = false }
+        snapshotFlow { playing.isKnown && !playing.isAnything }.collect { if (it) open.isOver = false }
     }
     if (open.isOver && playing.isFilmHere) {
         // It played elsewhere before.
@@ -92,11 +91,13 @@ fun Shell(
     val isFilm = pages.lastOrNull() == Page.Film
     val showsKinds = kinds != null && !isFilm && !isTablet
     val hasPlayer = playing.isAnything && !isFilm && (isTablet || !WindowInsets.isImeVisible)
+    // The page of a phone with what plays.
+    val isCovered = !isTablet && open.isOver && playing.isAnything
     val panel = open.inPanel(layout).takeIf { hasPlayer && !playing.playback.isVideo }
     // The page or the panel that lies over the pages would hide what it leads to.
     val fromPlaying = Ways(personal) { page ->
         open.isOver = false
-        pages.add(page)
+        if (pages.last() != page) pages.add(page)
     }
     val backToLibrary = { while (pages.size > 1) pages.removeLastOrNull() }
     val onKind = { kind: Kind ->
@@ -140,7 +141,6 @@ fun Shell(
                             BackHandler { open.isOver = false }
                             SidePanel(playing, fromPlaying, panel, { open.part = it }, Modifier.align(Alignment.CenterEnd), isOver = true)
                         }
-                        val isCovered = open.isOver && !isTablet
                         if (!isFilm && !isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 480.dp))
                     }
                     if (panel != null && hasPanelBeside) SidePanel(playing, fromPlaying, panel, { open.part = it })
@@ -169,7 +169,7 @@ fun Shell(
                 }
             }
             if (!isTablet) {
-                PlayingPage(playing, fromPlaying, open.part, { open.part = it }, open.isOver && playing.isAnything, { open.isOver = false }) {
+                PlayingPage(playing, fromPlaying, open.part, { open.part = it }, isCovered, { open.isOver = false }) {
                     Notices(personal)
                 }
             }

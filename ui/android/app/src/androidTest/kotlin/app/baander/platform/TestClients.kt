@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import okhttp3.Dns
 import org.junit.rules.ExternalResource
 
 /** Clients on the services of this device, with entries of their own. Their keys go with the test. */
@@ -27,10 +28,10 @@ class TestClients : ExternalResource() {
     /** The names of the keys that the clients have stored. */
     val keys get() = AndroidKeys().names() - keysBefore.toSet()
 
-    /** As when the app starts. An earlier one has ended before. */
-    fun start(clock: Clock = DeviceClock): BaanderClient {
+    /** As when the app starts, with a name service that [dns] answers for. An earlier one has ended before. */
+    fun start(clock: Clock = DeviceClock, dns: Dns = Dns.SYSTEM): BaanderClient {
         end()
-        val services = object : ClientServices by PlatformServices(context, httpClient(), folder.name) {
+        val services = object : ClientServices by PlatformServices(context, httpClient().newBuilder().dns(dns).build(), folder.name) {
             override val clock = clock
         }
         return RunningClient(context, services).also { started += it }.client

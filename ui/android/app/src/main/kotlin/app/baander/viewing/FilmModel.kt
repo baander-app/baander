@@ -82,6 +82,10 @@ class FilmModel(private val core: ClientCore, private val news: News) {
     var length by mutableStateOf(Duration.ZERO)
         private set
 
+    /** The notice that a person has had the time to read. The core keeps it until they choose another track. */
+    private var read by mutableStateOf("")
+    val notice get() = video?.notice.orEmpty().takeIf { it != read }.orEmpty()
+
     private var facts: Pair<Title, Shown>? = null
 
     /** The episodes beside the one that is open, and nothing for a movie. */
@@ -103,6 +107,7 @@ class FilmModel(private val core: ClientCore, private val news: News) {
     suspend fun follow(onOpen: () -> Unit, onClose: () -> Unit) = core.watch<Video>("video").failing { Video() }.collect { now ->
         val before = video
         video = now
+        if (now.notice != read) read = ""
         when {
             now.plays && before?.plays != true -> onOpen()
             now.open && before?.open == false -> onOpen()
@@ -132,6 +137,10 @@ class FilmModel(private val core: ClientCore, private val news: News) {
     fun retry() = tell("video.retry")
     fun playAnyway() = tell("video.playAnyway")
     fun close() = tell("video.close")
+
+    fun dismissNotice() {
+        read = video?.notice.orEmpty()
+    }
 
     /** The person has left the page. The film stays where it is, unless there is nothing to come back to. */
     fun leave() {

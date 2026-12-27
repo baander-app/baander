@@ -32,6 +32,7 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.hold
+import app.baander.playing.SamplePlaying.showDevices
 import app.baander.press
 import app.baander.pressTab
 import org.junit.Assert.assertEquals
@@ -304,6 +305,53 @@ class FilmFlowTest {
         window = DpSize(412.dp, 892.dp)
         compose.await("Fill the screen")
         assertEquals("Turning asks nothing of the player.", emptyList<String>(), core.calls.filter { it.startsWith("video.") || it.startsWith("playback.") })
+    }
+
+    @Test
+    @Config(qualifiers = "w892dp-h892dp-hdpi")
+    fun theListOfDevicesStaysOpenOverATurnedFilm() {
+        core.showDevices()
+        playInWindow()
+        window = DpSize(892.dp, 412.dp)
+        compose.awaitGone("Fill the screen")
+        compose.press("Play on another device")
+        compose.await("This phone")
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("This phone").assertExists()
+        window = DpSize(412.dp, 892.dp)
+        compose.await("Fill the screen")
+        compose.onNodeWithText("This phone").assertExists()
+        window = DpSize(892.dp, 412.dp)
+        compose.awaitGone("Fill the screen")
+
+        compose.press("Study")
+        compose.awaitGone("This phone")
+        assertEquals("""{"device":"study"}""", core.last("playback.moveTo"))
+        // The controls wait for the list only.
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.waitForIdle()
+        assertFalse(isThere("Pause"))
+    }
+
+    @Test
+    @Config(qualifiers = "w892dp-h892dp-hdpi")
+    fun aNoticeThatWasReadDoesNotComeBackWhenThePhoneIsTurned() {
+        val notice = "The subtitles could not be loaded."
+        playInWindow()
+        film.tell("notice" to notice)
+        compose.await(notice)
+        compose.mainClock.advanceTimeBy(9_000)
+        compose.awaitGone(notice)
+        window = DpSize(892.dp, 412.dp)
+        compose.awaitGone("Fill the screen")
+        compose.waitForIdle()
+        compose.onNodeWithText(notice).assertDoesNotExist()
+        // The next choice of a track fails as the first one did.
+        film.tell("notice" to "")
+        compose.waitForIdle()
+        film.tell("notice" to notice)
+        compose.await(notice)
     }
 
     @Test

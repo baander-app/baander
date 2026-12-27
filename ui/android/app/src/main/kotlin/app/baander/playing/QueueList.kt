@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,20 +43,24 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 internal fun QueueList(playing: Playing, ways: Ways, where: String) {
     var isEditing by rememberSaveable { mutableStateOf(false) }
-    // From where to where a person is dragging a song now. The core hears of it when they let go.
-    var moved by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    val queue = moved?.let { (from, to) -> playing.queue.moved(from, to) } ?: playing.queue
+    val tracks = playing.queue.tracks
+    // Among which songs, from where and to where a person is dragging one now. The core hears of it when they let go.
+    var moved by remember { mutableStateOf<Triple<List<Item>, Int, Int>?>(null) }
+    // Another device can put its own queue here at any moment, and the places of the song are none in that one.
+    fun held() = moved?.takeIf { it.first == playing.queue.tracks }
+    val queue = held()?.let { (_, from, to) -> playing.queue.moved(from, to) } ?: playing.queue
     val state = rememberLazyListState(initialFirstVisibleItemIndex = queue.index)
     val reordering = rememberReordering(
         state,
         first = 1,
         queue.tracks.size,
-        onShift = { from, to -> moved = ((moved?.first ?: from) to to).takeIf { it.first != it.second } },
+        onShift = { from, to -> moved = Triple(tracks, moved?.second ?: from, to).takeIf { it.second != it.third } },
         onDrop = {
-            moved?.let { (from, to) -> playing.move(from, to) }
+            held()?.let { (_, from, to) -> playing.move(from, to) }
             moved = null
         },
     )
+    LaunchedEffect(tracks) { reordering.end() }
     val keys = keysOf(queue.tracks)
     LazyColumn(Modifier.fillMaxSize(), state, rowPadding) {
         item("head") {

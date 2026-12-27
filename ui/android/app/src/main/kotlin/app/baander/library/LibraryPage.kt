@@ -30,8 +30,8 @@ import app.baander.start.PageAction
 fun LibraryPage(place: Place, ways: Ways, account: Account, onAnotherServer: () -> Unit) {
     val library = ways.personal.library
     val onSettings = { ways.open(Page.Settings) }
-    val kinds = library.kinds ?: return UnknownLibrary(library.problem, library.libraries::retry, account, onSettings, onAnotherServer)
-    val kind = place.kindAmong(kinds) ?: return NoLibraryPage(library.libraries::retry, onSettings)
+    val kinds = library.kinds ?: return UnknownLibrary(library.problem, library::retry, account, onSettings, onAnotherServer)
+    val kind = place.kindAmong(kinds) ?: return NoLibraryPage(library::retry, onSettings)
     val section = place.sectionOf(kind)
     val sections = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {

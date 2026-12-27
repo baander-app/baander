@@ -1,5 +1,6 @@
 package app.baander.library
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -15,10 +16,14 @@ import app.baander.design.MenuItem
 import app.baander.playing.Start
 import kotlinx.serialization.json.JsonObject
 
-/** Where a page leads, and what it can do for the account it belongs to. */
-class Ways(val personal: Personal, val open: (Page) -> Unit) {
+/** Where a page leads, and what it can do for the account it belongs to. They begin at the page [from]. */
+class Ways(val personal: Personal, private val from: Page? = null, val open: (Page) -> Unit) {
     val music get() = personal.music
     val viewing get() = personal.viewing
+
+    /** An entry of a menu that leads to the [page], unless the menu is on that page. */
+    @Composable
+    fun entry(@StringRes title: Int, page: Page): MenuItem? = MenuItem(stringResource(title)) { open(page) }.takeIf { page != from }
 }
 
 /** The page of an album's artist, once it is known which artist that is. */
@@ -37,7 +42,7 @@ fun songMenu(ways: Ways, song: Item, playlist: Item? = null): List<MenuItem> = l
     addToPlaylist(ways, "song", song),
     playOn(ways, song.title) { ways.music.tracksOf(Choice("song", song)).json },
     favorite(ways, "song", song.id),
-    song.text("albumId").takeIf { it.isNotEmpty() }?.let { album -> MenuItem(stringResource(R.string.menu_album)) { ways.open(Page.Album(album)) } },
+    song.text("albumId").takeIf { it.isNotEmpty() }?.let { ways.entry(R.string.menu_album, Page.Album(it)) },
     playlist?.let {
         MenuItem(stringResource(R.string.menu_remove_song), isDestructive = true) { ways.music.removeFromPlaylist(it, song) }
     },
@@ -49,7 +54,7 @@ fun albumMenu(ways: Ways, album: Item): List<MenuItem> = listOfNotNull(
     addToPlaylist(ways, "album", album),
     playOn(ways, album.title) { ways.music.tracksOf(Choice("album", album)).json },
     favorite(ways, "album", album.id),
-    artistOf(ways, album)?.let { artist -> MenuItem(stringResource(R.string.menu_artist)) { ways.open(artist) } },
+    artistOf(ways, album)?.let { ways.entry(R.string.menu_artist, it) },
 )
 
 @Composable
@@ -74,7 +79,7 @@ fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOfNotNull(
     playOn(ways, movie.title) { videoOf("movie", movie.id, movie.text("playsVideoId"), movie.title, movie) },
     favorite(ways, "movie", movie.id),
     watched(ways, "movie", movie.id, movie.isTrue("watched")),
-    MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Movie(movie.id)) },
+    ways.entry(R.string.menu_details, Page.Movie(movie.id)),
 )
 
 @Composable
@@ -90,13 +95,13 @@ fun begunMenu(ways: Ways, begun: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (begun.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.goOn(begun) },
     playOn(ways, begun.title) { videoOf(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), begun) },
     watched(ways, begun.text("titleKind"), begun.text("titleId"), isWatched = false),
-    MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Movie(begun.text("titleId"))) }.takeIf { begun.text("titleKind") == "movie" },
+    if (begun.text("titleKind") == "movie") ways.entry(R.string.menu_details, Page.Movie(begun.text("titleId"))) else null,
 )
 
 @Composable
-fun seriesMenu(ways: Ways, series: Item): List<MenuItem> = listOf(
+fun seriesMenu(ways: Ways, series: Item): List<MenuItem> = listOfNotNull(
     watched(ways, "series", series.id, series.items("seasons").none { it.number("watchedCount") < it.number("ownedCount") }),
-    MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Series(series.id)) },
+    ways.entry(R.string.menu_details, Page.Series(series.id)),
 )
 
 @Composable

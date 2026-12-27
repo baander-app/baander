@@ -26,19 +26,25 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.IntSize
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
+import app.baander.core.Item
+import app.baander.core.failing
 import app.baander.core.parametersOf
+import app.baander.core.watch
 import app.baander.design.InitialMark
+import java.io.IOException
+import java.nio.ByteBuffer
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.nio.ByteBuffer
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * The covers, posters and photos of one account. They are in memory only, because the server forbids to store them, and
@@ -82,14 +88,26 @@ class Covers(private val core: ClientCore, private val scope: CoroutineScope, li
         }
     }
 
-    private suspend fun read(key: Key): ImageBitmap? = try {
-        val bytes = core.take("library.image", parametersOf("address" to key.address, "pixels" to key.size.width))
-        withContext(Dispatchers.Default) { decode(bytes, key.size) }.also { pictures.put(key, it) }
-    } catch (_: ClientFailure) {
-        null
-    } catch (_: IOException) {
-        null
+    private suspend fun read(key: Key): ImageBitmap? {
+        while (true) {
+            try {
+                val bytes = core.take("library.image", parametersOf("address" to key.address, "pixels" to key.size.width))
+                return withContext(Dispatchers.Default) { decode(bytes, key.size) }.also { pictures.put(key, it) }
+            } catch (failure: ClientFailure) {
+                val hasAnswered = failure.status != null
+                if (hasAnswered || !awaitServer()) return null
+            } catch (_: IOException) {
+                return null
+            }
+        }
     }
+
+    /**
+     * Waits until the live connection is there again. It can seem to be there for a while after the server is gone. False
+     * when the core does not tell.
+     */
+    private suspend fun awaitServer(): Boolean =
+        core.watch<Item>("live").failing { Item() }.map { it.text("status") == "current" }.dropWhile { it }.firstOrNull { it } == true
 
     private fun decode(bytes: ByteArray, shown: IntSize): ImageBitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, picture, _ ->

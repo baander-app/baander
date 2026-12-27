@@ -28,14 +28,16 @@ import org.robolectric.RuntimeEnvironment
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class PlayingScreenshotTest(private val sample: Sample, private val isDark: Boolean, private val textSize: Int) {
-    /** What the core says, how the page comes about, and what tells that it is there. */
-    enum class Sample(val prepare: FakeCore.() -> Unit, val shown: String, val way: ComposeTestRule.() -> Unit = {}) {
+    /** What the core says, what tells that the page is there, how it comes about, and what the core says then. */
+    enum class Sample(val prepare: FakeCore.() -> Unit, val shown: String, val way: ComposeTestRule.() -> Unit = {}, val then: FakeCore.() -> Unit = {}) {
         Strip({ showSong() }, "Glass Harbour"),
         StripElsewhere({ showFilm(isRemote = true); showDevices(isTvActive = true) }, "On Living room TV"),
         StripRefused({
             showSong(isRemote = true, isPlaying = false)
+            showDevices(isTvActive = true)
+        }, "Previous playback is unconfirmed.", then = {
             showDevices(isTvActive = true, more = ""","unconfirmed":true,"overridable":true,"failures":1,"message":"${SamplePlaying.UNCONFIRMED}"""")
-        }, "Previous playback is unconfirmed."),
+        }),
         Artwork({ showSong() }, "From Glass Harbour", { openPage() }),
         Queue({ showSong() }, "3:17", { openPage(); press("Queue") }),
         QueueEditing({ showSong(index = 1) }, "Done", { openPage(); press("Queue"); press("Edit") }),
@@ -64,6 +66,7 @@ class PlayingScreenshotTest(private val sample: Sample, private val isDark: Bool
         compose.setContent { app.Content() }
         compose.await("Recently played")
         sample.way(compose)
+        sample.then(app.core)
         compose.await(sample.shown)
         compose.awaitPictures(app.mira.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }

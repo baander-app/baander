@@ -250,7 +250,7 @@ fun SongRow(song: Item, ways: TvWays, modifier: Modifier, onPlay: () -> Unit) = 
 @Composable
 private fun Names(shown: Shown, title: String, detail: (Item) -> String, onOpen: (Item) -> Unit) {
     Following(shown)
-    Readable(shown.reading.isAnswered, shown.reading.failure, shown::retry) {
+    Readable(shown) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = RowSpace) {
             item("head") { Box(Modifier.padding(horizontal = RowSides)) { PageHead(title) } }
             if (shown.rows.isEmpty()) item("empty") { Quiet(stringResource(R.string.genres_empty), Modifier.padding(horizontal = RowSides)) }

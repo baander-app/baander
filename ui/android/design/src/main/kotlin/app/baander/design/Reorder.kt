@@ -55,6 +55,9 @@ class Reordering internal constructor(
         private set
     private var from = NONE
 
+    /** Whether the dragged row has been in another place, also when it is back where it was. */
+    private var hasShifted = false
+
     /** The upper edge of the dragged row as the finger holds it. Its place in the list follows. */
     private var top by mutableFloatStateOf(0f)
     private var first = 0
@@ -87,6 +90,7 @@ class Reordering internal constructor(
     }
 
     private fun shift(from: Int, to: Int) {
+        hasShifted = true
         // The list would otherwise stay with its first row and scroll along when that one moves.
         if (list.firstVisibleItemIndex - first in minOf(from, to)..maxOf(from, to)) {
             list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
@@ -94,15 +98,18 @@ class Reordering internal constructor(
         onShift(from, to)
     }
 
-    internal fun end() {
-        val moved = dragged != from
+    /** Lets go of the dragged row where it is. A page does that too when the rows have become others under the finger. */
+    fun end() {
+        val isDrop = hasShifted
+        hasShifted = false
         dragged = NONE
-        if (moved) onDrop()
+        from = NONE
+        if (isDrop) onDrop()
     }
 
     internal fun cancel() {
         if (dragged != from) onShift(dragged, from)
-        dragged = NONE
+        end()
     }
 
     internal fun move(row: Int, by: Int): Boolean {
@@ -139,7 +146,7 @@ class Reordering internal constructor(
 
 /**
  * For the [count] rows that begin at the item [first] of the [list]. [onShift] puts a row in another place at once, and
- * [onDrop] is called when a person has let go of it there.
+ * [onDrop] is called when a person has let go of a row that was moved, also when it is back in its first place.
  */
 @Composable
 fun rememberReordering(list: LazyListState, first: Int, count: Int, onShift: (from: Int, to: Int) -> Unit, onDrop: () -> Unit): Reordering {

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.navigation3.runtime.NavKey
@@ -40,6 +42,7 @@ import app.baander.start.StartPages
 import app.baander.start.VerifyEmailPage
 import app.baander.viewing.FilmDoor
 import app.baander.viewing.FilmPage
+import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.Serializable
 
 /** A page for somebody who is signed in. */
@@ -77,6 +80,8 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
     BaanderTheme(mood, look.accent) {
         Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background)) {
             val pages = rememberNavBackStack(Page.Home)
+            // Keeps where a person was in the library while they look at another server.
+            val left = rememberSaveableStateHolder()
             val session = start.session ?: return@Box
             val account = session.account.takeIf { session.signedIn }
             val keyProblem = start.keyProblem
@@ -87,20 +92,23 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                     val personal = remember(account.id) { personalModels.of(account.id) }
                     if (account.awaitsVerification) return@Box VerifyEmailPage(personal.verifyEmail, account)
                     FilmDoor(personal.film, pages)
-                    Shell(pages, personal, account.id, onOpenFilm = { if (Page.Film !in pages) pages.add(Page.Film) }) { page, place ->
-                        // A page that is on its way out can still be pressed.
-                        val turn = { change: () -> Unit ->
-                            if (pages.last() == page) {
-                                personal.settings.forgetProblem()
-                                appearance.forgetProblem()
-                                change()
-                            }
+                    LaunchedEffect(personal, pages) {
+                        // Each page begins without what went wrong on the one before it, whichever way led there.
+                        snapshotFlow { pages.lastOrNull() }.drop(1).collect {
+                            personal.settings.forgetProblem()
+                            appearance.forgetProblem()
                         }
-                        PersonalPage(
-                            page, place, personal, start, appearance, account, filmPicture,
-                            onOpen = { next -> turn { pages.add(next) } },
-                            onBack = { turn { pages.removeLastOrNull() } },
-                        )
+                    }
+                    left.SaveableStateProvider(SHELL) {
+                        Shell(pages, personal, account.id, onOpenFilm = { if (Page.Film !in pages) pages.add(Page.Film) }) { page, place ->
+                            // A page that is on its way out can still be pressed.
+                            val turn = { change: () -> Unit -> if (pages.last() == page) change() }
+                            PersonalPage(
+                                page, place, personal, start, appearance, account, filmPicture,
+                                onOpen = { next -> turn { pages.add(next) } },
+                                onBack = { turn { pages.removeLastOrNull() } },
+                            )
+                        }
                     }
                 }
             }
@@ -108,12 +116,15 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
             if (account == null) {
                 LaunchedEffect(Unit) {
                     while (pages.size > 1) pages.removeLastOrNull()
+                    left.removeState(SHELL)
                     personalModels.forget()
                 }
             }
         }
     }
 }
+
+private const val SHELL = "shell"
 
 @Composable
 private fun PersonalPage(
@@ -129,7 +140,7 @@ private fun PersonalPage(
 ) {
     val onAnotherServer = start::chooseServer
     val settings = personal.settings
-    val ways = Ways(personal, onOpen)
+    val ways = Ways(personal, page, onOpen)
     when (page) {
         Page.Home -> Inside { LibraryPage(place, ways, account, onAnotherServer) }
         is Page.Album -> Inside { AlbumPage(remember(page) { personal.album(page) }, ways, onBack) }

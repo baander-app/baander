@@ -175,7 +175,7 @@ private fun LazyListScope.group(key: String, title: Int, rows: List<Item>, row: 
 
 /** Says which part of a search failed, with a way to try it again. */
 private fun LazyListScope.missing(key: String, part: Shown?, title: Int) {
-    val problem = part?.reading?.failure ?: return
+    val problem = part?.failure ?: return
     item("$key problem") {
         SectionTitle(stringResource(title), Modifier.padding(start = Space.Sm, top = 8.dp))
         Notice(problem.message, Modifier.padding(horizontal = Space.Sm), isError = true, action = stringResource(R.string.try_again), onAction = part::retry)

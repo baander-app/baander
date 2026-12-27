@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
@@ -38,6 +39,7 @@ class ReorderTest {
     val compose = createComposeRule()
 
     private lateinit var input: InputModeManager
+    private lateinit var reordering: Reordering
     private var rows by mutableStateOf(('A'..'E').map { "$it" })
     private val dropped = mutableListOf<List<String>>()
 
@@ -46,7 +48,7 @@ class ReorderTest {
         BaanderTheme(Mood.Dark, form = Form.Phone) {
             val list = rememberLazyListState()
             val shift = { from: Int, to: Int -> rows = rows.toMutableList().apply { add(to, removeAt(from)) } }
-            val reordering = rememberReordering(list, first = 1, rows.size, shift, onDrop = { dropped += rows })
+            reordering = rememberReordering(list, first = 1, rows.size, shift, onDrop = { dropped += rows })
             LazyColumn(Modifier.fillMaxWidth().height(280.dp), list) {
                 item { Box(Modifier.height(56.dp)) }
                 itemsIndexed(rows, { _, row -> row }) { index, row ->
@@ -82,6 +84,23 @@ class ReorderTest {
         show()
         drag("B", 0.3f)
         assertEquals(emptyList<List<String>>(), dropped)
+    }
+
+    @Test
+    fun aRowThatThePageLetsGoStaysWhateverTheFingerDoes() {
+        show()
+        drag("B", 1f, thenLetGo = false)
+        compose.runOnIdle { reordering.end() }
+        assertEquals(listOf(listOf("A", "C", "B", "D", "E")), dropped)
+        compose.onRoot().performTouchInput {
+            moveBy(Offset(0f, 112.dp.toPx()))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("A", "C", "B", "D", "E"), rows)
+        assertEquals(1, dropped.size)
+        drag("B", -1f)
+        assertEquals(listOf("A", "B", "C", "D", "E"), rows)
     }
 
     @Test

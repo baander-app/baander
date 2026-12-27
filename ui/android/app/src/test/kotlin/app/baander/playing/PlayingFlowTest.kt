@@ -7,10 +7,13 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,10 +23,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.Lifecycle
 import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
+import app.baander.endDragging
 import app.baander.hold
 import app.baander.playing.SamplePlaying.serveLyrics
 import app.baander.playing.SamplePlaying.showDevices
@@ -34,6 +39,7 @@ import app.baander.playing.SamplePlaying.showStation
 import app.baander.playing.SamplePlaying.strip
 import app.baander.press
 import app.baander.pressTab
+import app.baander.startDragging
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -308,6 +314,102 @@ class PlayingFlowTest {
         core.showQueue(index = 1, songs = listOf(1, 0, 2))
         compose.press("Done")
         compose.onNodeWithContentDescription("Move Glass Harbour").assertDoesNotExist()
+    }
+
+    /** Another device shows a queue of its own while a person holds the last song of this one, and then they go on. */
+    private fun dragWhile(change: () -> Unit) {
+        core.showSong()
+        open()
+        openPage()
+        compose.press("Queue")
+        compose.press("Edit")
+        compose.startDragging("Salt on the Windowpane", rows = -1f)
+        change()
+        compose.waitForIdle()
+        compose.endDragging(rows = -1f)
+    }
+
+    @Test
+    fun aQueueThatBecomesShorterUnderAFingerStaysAsItCame() {
+        dragWhile { core.showQueue(songs = listOf(1)) }
+        assertEquals(listOf("harbour-2"), app.mira.playing.queue.tracks.map { it.id })
+        assertEquals(null, core.last("queue.move"))
+    }
+
+    @Test
+    fun aQueueThatChangesUnderAFingerStaysAsItCame() {
+        dragWhile { core.showQueue(songs = listOf(2, 1, 0)) }
+        assertEquals(listOf("harbour-3", "harbour-2", "harbour-1"), app.mira.playing.queue.tracks.map { it.id })
+        assertEquals(null, core.last("queue.move"))
+        // The next drag moves a song again.
+        compose.onNodeWithContentDescription("Move Glass Harbour").performCustomAccessibilityActionWithLabel("Move up")
+        compose.waitUntil { core.last("queue.move") == """{"from":2,"to":1}""" }
+    }
+
+    @Test
+    fun aSongIsDraggedOnWhenTheNextOneBegins() {
+        dragWhile { core.showQueue(index = 1) }
+        assertEquals("""{"from":2,"to":0}""", core.last("queue.move"))
+    }
+
+    @Test
+    fun aPageThatWasOpenWhenAndroidEndedTheAppWaitsForWhatPlaysAndIsForgottenWithoutIt() {
+        core.showSong()
+        var shown = app
+        val android = StateRestorationTester(compose)
+        android.setContent { shown.Content() }
+        compose.await("Recently played")
+        openPage()
+
+        shown = TestApp().also(SampleLibrary::into)
+        shown.core.showSong(isPlaying = false)
+        android.emulateSavedInstanceStateRestore()
+        compose.waitUntil { isPageOpen() }
+
+        shown = TestApp().also(SampleLibrary::into)
+        shown.core.show("playback", """{"kind":""}""")
+        android.emulateSavedInstanceStateRestore()
+        compose.await("Recently played")
+        shown.core.show("playback", """{"kind":"","message":"Radio Kysten cannot be reached."}""")
+        compose.await("Radio Kysten cannot be reached.")
+        shown.core.showSong()
+        compose.waitUntil { compose.onAllNodes(strip).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(isPageOpen())
+    }
+
+    @Test
+    fun whatWasSaidBeforeTheAppWasOpenedIsNotSaidAgain() {
+        val refused = { count: Int -> core.showDevices(more = ""","failures":$count,"message":"The destination declined."""") }
+        refused(2)
+        core.showSong(more = ""","message":"Antenna Hill was skipped."""")
+        open()
+        compose.onNodeWithText("The destination declined.").assertDoesNotExist()
+        compose.onNodeWithText("Antenna Hill was skipped.").assertDoesNotExist()
+        refused(3)
+        compose.await("The destination declined.")
+        // What has happened while the app was hidden is news.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        core.showSong(more = ""","message":"Breakwater was skipped."""")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.await("Breakwater was skipped.")
+    }
+
+    @Test
+    fun theAlbumOfASongInTheQueueIsNotOpenedTwice() {
+        core.serve("library.album") { SampleLibrary.value("""{"publicId":"harbour","title":"Glass Harbour","artistName":"Nine Harbours","detailText":"3 songs · 12 min"}""") }
+        core.showSong()
+        core.show("queue", """{"tracks":[{"publicId":"harbour-1","title":"Glass Harbour","albumId":"harbour"}],"index":0,"name":"Glass Harbour"}""")
+        open()
+        compose.pressTab("Albums")
+        compose.press("Glass Harbour")
+        compose.await("3 songs · 12 min")
+        openPage()
+        compose.press("Queue")
+        compose.onNode(hasTextExactly("Glass Harbour") and hasClickAction()).performTouchInput { longClick() }
+        compose.press("Go to album")
+        compose.waitUntil { !isPageOpen() }
+        back()
+        compose.awaitGone("3 songs · 12 min")
     }
 
     @Test

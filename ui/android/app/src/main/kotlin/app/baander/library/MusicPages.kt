@@ -61,23 +61,26 @@ fun StartPage(readings: List<Shown>, shelves: LazyListScope.() -> Unit) {
     val failed = readings.filter { it.reading.failure != null }
     val retry = { for (reading in failed) reading.retry() }
     when {
-        readings.any { it.rows.isNotEmpty() || it.value != null } -> LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = Space.Xl),
-            verticalArrangement = Arrangement.spacedBy(Space.Md),
-        ) {
-            failed.firstNotNullOfOrNull { it.reading.failure }?.let { problem ->
-                item("problem") {
-                    Notice(
-                        problem.message,
-                        Modifier.padding(horizontal = BaanderTheme.pageMargin),
-                        isError = true,
-                        action = stringResource(R.string.try_again),
-                        onAction = retry,
-                    )
+        readings.any { it.rows.isNotEmpty() || it.value != null } -> Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = Space.Xl),
+                verticalArrangement = Arrangement.spacedBy(Space.Md),
+            ) {
+                failed.firstNotNullOfOrNull { it.reading.failure }?.let { problem ->
+                    item("problem") {
+                        Notice(
+                            problem.message,
+                            Modifier.padding(horizontal = BaanderTheme.pageMargin),
+                            isError = true,
+                            action = stringResource(R.string.try_again),
+                            onAction = retry,
+                        )
+                    }
                 }
+                shelves()
             }
-            shelves()
+            ProblemOver(readings.firstNotNullOfOrNull { it.problem }) { readings.filter { it.problem != null }.forEach(Shown::retry) }
         }
         failed.isNotEmpty() -> Box(Modifier.fillMaxSize().padding(BaanderTheme.pageMargin), Alignment.Center) {
             ErrorState(failed.first().reading.failure?.message.orEmpty(), stringResource(R.string.try_again), retry)
@@ -184,7 +187,7 @@ fun PlaylistsSection(library: LibraryModel, ways: Ways) {
     Following(library.playlists)
     val reading = library.playlists.reading
     var isNaming by rememberSaveable { mutableStateOf(false) }
-    Readable(reading.isAnswered, reading.failure, library.playlists::retry) {
+    Readable(library.playlists) {
         CardGrid(ArtworkShape.Square, Modifier.fillMaxSize()) {
             wide {
                 Box { Button(stringResource(R.string.playlist_new), { isNaming = true }, icon = Lucide.Plus) }
@@ -205,7 +208,7 @@ fun PlaylistsSection(library: LibraryModel, ways: Ways) {
 fun GenresSection(library: LibraryModel, ways: Ways) {
     Following(library.genres)
     val reading = library.genres.reading
-    Readable(reading.isAnswered, reading.failure, library.genres::retry) {
+    Readable(library.genres) {
         if (reading.isEmpty) return@Readable Nothing(stringResource(R.string.genres_empty))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = rowPadding) {
             items(reading.rows) { genre -> ListRow(genre.title, { ways.open(Page.Genre(genre.text("slug"), genre.title)) }) }
@@ -220,9 +223,7 @@ fun FavoritesSection(library: LibraryModel, ways: Ways) {
     val artists = library.favoriteArtists
     val songs = library.favoriteSongs
     Following(albums, artists)
-    val problem = albums.reading.failure ?: artists.reading.failure
-    val retry = { for (shelf in listOf(albums, artists)) if (shelf.reading.failure != null) shelf.retry() }
-    Readable(albums.reading.isAnswered && artists.reading.isAnswered, problem, retry) {
+    Readable(albums, artists) {
         val name = stringResource(R.string.favorite_songs)
         val hasShelves = albums.rows.isNotEmpty() || artists.rows.isNotEmpty()
         val head = @Composable {

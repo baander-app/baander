@@ -24,6 +24,12 @@ class LibraryModel(private val core: ClientCore, private val viewer: String) {
         }
     val problem: Problem? get() = libraries.reading.failure
 
+    /** The core reads the libraries once for each of the two. */
+    fun retry() {
+        types.retry()
+        libraries.retry()
+    }
+
     val musicHome by lazy {
         listOf(
             HomeShelf.RecentlyPlayed to core.shown("activity.recent", "mediaType" to "music", "limit" to SHELF),

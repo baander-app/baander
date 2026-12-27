@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.net.UnknownHostException
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineStart
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
+import okhttp3.Dns
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,7 +66,8 @@ class NetworkingTest {
 
     @Test
     fun eachWayToFailHasItsReason() = clientTest {
-        val client = clients.start()
+        val unknown = "music.baander.app"
+        val client = clients.start(dns = { host -> if (host == unknown) throw UnknownHostException(host) else Dns.SYSTEM.lookup(host) })
         server.respond = { MockResponse.Builder().body("x".repeat(100_000)).onResponseBody(SocketEffect.CloseSocket()).build() }
         assertEquals("connection_lost", client.problemWith(server.address)?.code)
 
@@ -84,7 +87,7 @@ class NetworkingTest {
 
         elsewhere.after()
         assertEquals("server_unreachable", client.problemWith(elsewhere.address)?.code)
-        assertEquals("server_unreachable", client.problemWith("https://no-such-host.invalid")?.code)
+        assertEquals("server_unreachable", client.problemWith("https://$unknown")?.code)
     }
 
     @Test

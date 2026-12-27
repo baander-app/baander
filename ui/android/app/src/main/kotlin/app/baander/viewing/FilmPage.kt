@@ -92,6 +92,7 @@ import app.baander.library.Readable
 import app.baander.library.UpperPart
 import app.baander.library.Ways
 import app.baander.playing.DevicesButton
+import app.baander.playing.DevicesSheet
 import app.baander.start.outdented
 import kotlinx.coroutines.delay
 
@@ -188,6 +189,8 @@ private fun OpenFilm(film: FilmModel, video: Video, ways: Ways, frame: Frame, on
     }
     BackHandler(isTurnedByButton, onUpright)
     BackHandler(choices != null) { choices = null }
+    // The button that opens it goes with the controls of a picture that fills the screen, and with each turn.
+    if (choices == Choices.Device) DevicesSheet(ways.personal.playing, { choices = null })
     if (video.question.isNotEmpty()) {
         Question(
             stringResource(R.string.film_ask_title),
@@ -230,7 +233,7 @@ private fun Upright(scene: Scene, picture: FilmPicture) {
     val window = LocalWindowInfo.current.containerDpSize
     val edge = WindowInsets.safeDrawing
     Column(Modifier.fillMaxSize().windowInsetsPadding(edge.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        BackBar(null, scene.onBack) { DevicesButton(scene.ways.personal.playing) }
+        BackBar(null, scene.onBack) { DevicesButton(scene.ways.personal.playing, { scene.onChoose(Choices.Device) }) }
         // A wide window leaves room for the page below the picture.
         Box(Modifier.fillMaxWidth().height(minOf(window.width * 9 / 16, window.height * 0.45f))) {
             // Beside the picture they would push the controls away from under a finger.
@@ -288,7 +291,7 @@ private fun Turned(scene: Scene, picture: FilmPicture) {
                     Text(scene.facts.heading, TextRole.Subtitle, Modifier.weight(1f, fill = false), cut = true, heading = true)
                     Text(scene.facts.line, TextRole.BodySm, Modifier.weight(1f, fill = false), BaanderTheme.colors.mutedForeground, cut = true)
                 }
-                DevicesButton(scene.ways.personal.playing)
+                DevicesButton(scene.ways.personal.playing, { scene.onChoose(Choices.Device) })
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightOf { covered = it }) {
@@ -368,7 +371,7 @@ private fun Beside(scene: Scene, picture: FilmPicture) = Box(Modifier.fillMaxSiz
             Dock { Box(Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 10.dp)) { Console(scene) { ChoicesButtons(scene) } } }
         }
         Column(side.background(BaanderTheme.colors.sidebar)) {
-            BackBar(null, scene.onBack) { DevicesButton(scene.ways.personal.playing) }
+            BackBar(null, scene.onBack) { DevicesButton(scene.ways.personal.playing, { scene.onChoose(Choices.Device) }) }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, Space.Lg)) {
                 item("head") {
                     Heading(scene.facts)
@@ -402,9 +405,8 @@ private fun LeftFilm(film: FilmModel, title: Title, ways: Ways, onBack: () -> Un
     Following(shown)
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         BackBar(null, onBack) { DevicesButton(ways.personal.playing) }
-        val item = shown.value
-        Readable(item != null, shown.reading.failure, shown::retry) {
-            if (item == null) return@Readable
+        Readable(shown) {
+            val item = shown.value ?: return@Readable
             Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 600.dp).padding(horizontal = BaanderTheme.pageMargin - Space.Sm)) {
                     val heading = headingOf(title, item)

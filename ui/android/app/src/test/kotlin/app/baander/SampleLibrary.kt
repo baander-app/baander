@@ -4,11 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import app.baander.client.ClientFailure
+import java.io.ByteArrayOutputStream
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.ByteArrayOutputStream
 
 /** An invented library: albums with their songs, artists, playlists, films, series and stations, as the core tells of them. */
 object SampleLibrary {
@@ -128,6 +129,9 @@ object SampleLibrary {
             """{"message":"The song is back."}"""
         }
         core.answer("playlists.reorder") { asked ->
+            if (asked.text("expectedRevision") != revisionOf(lists.getValue(asked.text("publicId")).second)) {
+                throw ClientFailure("The playlist changed and was read again. Move the song once more.", "playlist_write_conflict", 409)
+            }
             change(asked.text("publicId")) { asked.texts("songIds") }
             """{"message":"Playlist updated."}"""
         }
@@ -200,8 +204,10 @@ object SampleLibrary {
     private fun recentMovie(movie: Movie) = """{"title":"${movie.title}","subtitle":"${movie.year}","artworkUrl":"/posters/${movie.id}","openKind":"movie","openId":"${movie.id}"}"""
 
     private fun playlist(id: String, name: String, ids: List<String>) = """{"publicId":"$id","name":"$name","songsText":"${ids.size} songs","takesSongs":true,
-        "mayEditSongs":true,"playable":${ids.isNotEmpty()},"revision":"r${ids.hashCode()}","detailText":"${ids.size} songs · ${ids.size * 4} min",
+        "mayEditSongs":true,"playable":${ids.isNotEmpty()},"revision":"${revisionOf(ids)}","detailText":"${ids.size} songs · ${ids.size * 4} min",
         "artworkUrls":["/covers/tide","/covers/bloom","/covers/harbour","/covers/slate"],"songs":[${ids.joinToString { song(it).third }}]}"""
+
+    private fun revisionOf(ids: List<String>) = "r${ids.hashCode()}"
 
     private fun movieRow(movie: Movie, position: Int = 0) = """{"publicId":"${movie.id}","title":"${movie.title}","year":${movie.year},
         "posterUrl":"/posters/${movie.id}","gridLine":"${movie.year} · Drama","detailLine":"${movie.year} · 1h 52m · 7.8 rating","genreLine":"Drama",

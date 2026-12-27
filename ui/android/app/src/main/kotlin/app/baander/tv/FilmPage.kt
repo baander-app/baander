@@ -73,8 +73,8 @@ import app.baander.viewing.UpNext
 import app.baander.viewing.Video
 import app.baander.viewing.factsOf
 import app.baander.viewing.heightOf
+import app.baander.viewing.noticeOf
 import app.baander.viewing.rememberControlsTime
-import app.baander.viewing.rememberNotice
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
@@ -273,7 +273,7 @@ private fun placeOf(choices: Choices) = if (choices == Choices.Tracks) "tracks" 
 @Composable
 private fun Beside(scene: Scene, modifier: Modifier) {
     val video = scene.video
-    val notice = rememberNotice(video.notice)
+    val notice = noticeOf(scene.film)
     val next = video.nextEpisode
     if (notice.isEmpty() && next == null && !video.canSkipIntro) return
     Column(modifier.padding(Tv.SafeAreaHorizontal, Tv.SafeAreaVertical).widthIn(max = 400.dp), Arrangement.spacedBy(12.dp), Alignment.End) {

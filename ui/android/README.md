@@ -142,6 +142,13 @@ over the account's pages, and Back leads back to them.
 - **State.** The models of the pages are Android view models. They call the core by the names of
   [its README](../../packages/baander-client-core/README.md#names), through the interface `ClientCore`, and show its
   sentences as they come. A test answers in place of the core with `FakeCore`.
+- **What was read.** A page keeps what it shows while the core reads that again, for example when a person comes back to
+  the app. If this second read fails, a notice with "Try again" lies over the page. Only an answer that the item is gone
+  or not allowed (404 or 403) replaces the page. `Shown` in `core` has this rule. `LongList` keeps its rows after any
+  failure.
+- **First reports.** The core reports a state to each new watch before the server has answered: loading, the libraries
+  without `filled`, or a series without `opensAt`. `FakeCore` does the same, and with `isAnswering = false` it stops
+  there. `ComingBackTest` stops and starts the activity that way.
 - **Passwords and codes.** They are only in the memory of `StartModel`. When Android ends the app while a person
   fetches a code, the email address and the server are there again and the password is not. While a password is shown,
   and on the page of the code, the window is secure: no screenshot and no list of recent apps shows it.

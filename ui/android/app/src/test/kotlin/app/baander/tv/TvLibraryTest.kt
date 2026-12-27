@@ -192,6 +192,71 @@ class TvLibraryTest {
     }
 
     @Test
+    fun whatCannotBeReadAgainStaysAndSaysSoAboveIt() {
+        val message = "The server cannot be reached."
+        val down = """{"rows":[],"value":null,"loading":false,"failure":{"message":"$message","code":"server_unreachable"}}"""
+        open()
+        remote.right()
+        remote.ok()
+        remote.awaitFocus("Play")
+        tv.core.serve("library.album") { down }
+        tv.core.changed()
+        compose.await(message)
+        assertEquals("Play", remote.focused)
+        remote.up()
+        assertEquals("Try again", remote.focused)
+        remote.ok()
+        assertEquals("library.album retry", tv.core.calls.last { it.endsWith("retry") })
+
+        SampleLibrary.into(tv)
+        tv.core.show("members", household(member("Mira", isActive = true)))
+        tv.core.changed()
+        compose.awaitGone(message)
+        remote.awaitFocus("1 | Glass Harbour")
+
+        // A start page keeps its rows in the same way.
+        remote.back()
+        tv.core.serve("activity.recent") { down }
+        tv.core.changed()
+        compose.await(message)
+        compose.await("Recently played")
+    }
+
+    @Test
+    fun aSeriesOpensAtTheSeasonOfTheMemberAndStaysThere() {
+        var opensAt = "null"
+        tv.core.serve("series.series") {
+            SampleLibrary.value(
+                """{"publicId":"watch","name":"Harbour Watch","seasonCountText":"2 seasons","opensAt":$opensAt,
+                    "tabs":[{"key":"s1","label":"Season 1","number":1},{"key":"s2","label":"Season 2","number":2}]}""",
+            )
+        }
+        val seasons = mutableSetOf<String>()
+        tv.core.serve("series.episodes") { asked ->
+            seasons += asked["season"].toString()
+            SampleLibrary.list(listOf("""{"publicId":"e1","displayName":"First of ${asked["season"].toString().trim('"')}","numberText":"No. 1"}"""))
+        }
+        open()
+        remote.go(Entry.Tv)
+        remote.awaitFocus("Harbour Watch")
+        remote.down()
+        remote.ok()
+        compose.awaitGone("Up next")
+        compose.await("2 seasons")
+        assertEquals(emptySet<String>(), seasons)
+        opensAt = "\"s2\""
+        tv.core.changed()
+        compose.await("First of s2")
+
+        // The member watches on elsewhere.
+        opensAt = "\"s1\""
+        tv.core.changed()
+        compose.waitForIdle()
+        compose.await("First of s2")
+        assertEquals(setOf("\"s2\""), seasons)
+    }
+
+    @Test
     fun whatIsChosenPlaysThroughTheCore() {
         open()
         remote.ok()

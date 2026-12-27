@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -25,10 +26,14 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.awaitPictures
+import app.baander.core.perform
+import app.baander.endDragging
 import app.baander.hold
 import app.baander.press
 import app.baander.pressTab
 import app.baander.session
+import app.baander.startDragging
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -253,6 +258,165 @@ class LibraryFlowTest {
         compose.onNodeWithContentDescription("Move ${before[0]}").performCustomAccessibilityActionWithLabel("Move down")
         compose.await("The playlist has changed. Try again.")
         assertEquals(before, order())
+    }
+
+    private fun orderOf(playlist: String) = app.mira.playlist(Page.Playlist(playlist)).songs.map { it.title }
+
+    @Test
+    fun aSecondMoveWaitsForTheFirstAndIsMadeFromItsRevision() {
+        open()
+        compose.pressTab("Playlists")
+        compose.press("Sunday, slowly")
+        val (a, b, c, d, e) = orderOf("sunday")
+        compose.press("Edit")
+        core.isAnswering = false
+        repeat(3) { compose.onNodeWithContentDescription("Move $a").performCustomAccessibilityActionWithLabel("Move down") }
+        assertEquals(listOf(b, c, d, a, e), orderOf("sunday"))
+        assertEquals(1, core.calls.count { it.startsWith("playlists.reorder") })
+        core.isAnswering = true
+        compose.waitForIdle()
+        // One request takes the last two moves along.
+        assertEquals(2, core.calls.count { it.startsWith("playlists.reorder") })
+        assertEquals(listOf(b, c, d, a, e), orderOf("sunday"))
+        compose.onNodeWithText("The playlist changed", substring = true).assertDoesNotExist()
+
+        putFirstSongLastElsewhere()
+        assertEquals(listOf(c, d, a, e, b), orderOf("sunday"))
+    }
+
+    /** Somebody else changes the playlist "Sunday, slowly". */
+    private fun putFirstSongLastElsewhere() {
+        val shown = app.mira.playlist(Page.Playlist("sunday")).playlist.value!!
+        val songs = shown.items("songs").map { it.id }
+        runBlocking {
+            core.perform("playlists.reorder", "publicId" to "sunday", "songIds" to songs.drop(1) + songs.first(), "expectedRevision" to shown.text("revision"))
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun aSongThatIsDraggedAwayAndBackChangesNothing() {
+        open()
+        compose.pressTab("Playlists")
+        compose.press("Sunday, slowly")
+        val (a, b, c, d, e) = orderOf("sunday")
+        compose.press("Edit")
+        compose.startDragging(e, rows = -1f)
+        assertEquals(listOf(a, b, c, e, d), orderOf("sunday"))
+        compose.endDragging(rows = 1f)
+        assertEquals(listOf(a, b, c, d, e), orderOf("sunday"))
+        assertEquals(null, core.last("playlists.reorder"))
+        putFirstSongLastElsewhere()
+        assertEquals(listOf(b, c, d, e, a), orderOf("sunday"))
+    }
+
+    @Test
+    fun aSongIsDraggedOnWhenTheServerAnswersTheMoveBeforeIt() {
+        open()
+        compose.pressTab("Playlists")
+        compose.press("Sunday, slowly")
+        val (a, b, c, d, e) = orderOf("sunday")
+        compose.press("Edit")
+        core.isAnswering = false
+        compose.onNodeWithContentDescription("Move $a").performCustomAccessibilityActionWithLabel("Move down")
+        compose.startDragging(e, rows = -1f)
+        assertEquals(listOf(b, a, c, e, d), orderOf("sunday"))
+        core.isAnswering = true
+        compose.waitForIdle()
+        compose.endDragging(rows = -1f)
+        assertEquals(listOf(b, a, e, c, d), orderOf("sunday"))
+        val shown = app.mira.playlist(Page.Playlist("sunday")).playlist
+        assertEquals("The server has it.", listOf(b, a, e, c, d), shown.value!!.items("songs").map { it.title })
+    }
+
+    @Test
+    fun aDragEndsWhenTheMoveBeforeItIsRefused() {
+        core.refuse("playlists.reorder", "The playlist has changed. Try again.")
+        open()
+        compose.pressTab("Playlists")
+        compose.press("Sunday, slowly")
+        val before = orderOf("sunday")
+        compose.press("Edit")
+        core.isAnswering = false
+        compose.onNodeWithContentDescription("Move ${before[0]}").performCustomAccessibilityActionWithLabel("Move down")
+        compose.startDragging(before[4], rows = -1f)
+        core.isAnswering = true
+        compose.waitForIdle()
+        compose.endDragging(rows = -1f)
+        assertEquals(before, orderOf("sunday"))
+        assertEquals(1, core.calls.count { it.startsWith("playlists.reorder") })
+    }
+
+    @Test
+    fun theNameOfANewPlaylistStaysWhenAndroidMakesTheActivityAgain() {
+        val android = StateRestorationTester(compose)
+        android.setContent { app.Content() }
+        compose.pressTab("Songs")
+        compose.hold("Antenna Hill")
+        compose.press("Add to playlist…")
+        compose.press("New playlist")
+        compose.onNodeWithText("Name").performTextInput("Boat trip")
+        android.emulateSavedInstanceStateRestore()
+        compose.await("Boat trip")
+        compose.press("Create")
+        compose.waitUntil { core.last("playlists.create") != null }
+        assertEquals("""{"name":"Boat trip","songIds":["tide-1"]}""", core.last("playlists.create"))
+
+        // The next song begins at the list of playlists.
+        compose.hold("Antenna Hill")
+        compose.press("Add to playlist…")
+        compose.onNodeWithText("Sunday, slowly").assertIsDisplayed()
+    }
+
+    @Test
+    fun aMenuDoesNotLeadToThePageItIsOn() {
+        open()
+        compose.pressTab("Albums")
+        compose.press("Ferry Hours")
+        compose.hold("First Boat")
+        compose.await("Add to queue")
+        compose.onNodeWithText("Go to album").assertDoesNotExist()
+        compose.press("Add to queue")
+        compose.press("Lantern Quay")
+        compose.await("1 album")
+        compose.hold("Ferry Hours")
+        compose.await("Add to queue")
+        compose.onNodeWithText("Go to artist").assertDoesNotExist()
+        compose.press("Add to queue")
+
+        for ((kind, section, title) in listOf(Triple("Movies", "All movies", "The Lamp Keeper"), Triple("TV", "Shows", "Harbour Watch"))) {
+            compose.press(kind)
+            compose.pressTab(section)
+            compose.hold(title)
+            compose.press("Details")
+            compose.await(if (kind == "TV") "2 seasons" else "1h 52m")
+            compose.hold(title)
+            compose.await("Mark as watched")
+            compose.onNodeWithText("Details").assertDoesNotExist()
+            compose.press("Mark as watched")
+        }
+    }
+
+    @Test
+    fun lookingAtAnotherServerLeavesThePlaceInTheLibraryAlone() {
+        app.allowNetwork()
+        open()
+        compose.press("Movies")
+        compose.pressTab("All movies")
+        compose.press("Settings")
+        compose.pressTab("Server")
+        compose.await("Or type an address")
+        back()
+        compose.await("Appearance")
+        back()
+        compose.await("Orchard Rules")
+        compose.onNodeWithText("All movies").assertIsSelected()
+
+        // Whoever signs in again begins at the library.
+        core.show("session", session(PUBLIC_SERVER))
+        compose.await("Password")
+        core.show("session", session(PUBLIC_SERVER, MIRA))
+        compose.await("Recently played")
     }
 
     @Test

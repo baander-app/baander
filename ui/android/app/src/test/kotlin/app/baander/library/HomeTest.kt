@@ -47,7 +47,7 @@ class HomeTest {
         await("Nothing to play yet")
         compose.onNodeWithText("Check again").performClick()
         compose.waitForIdle()
-        assertEquals("library.libraries retry", core.calls.last())
+        assertEquals(listOf("library.mediaTypes retry", "library.libraries retry"), core.calls.takeLast(2))
         compose.onNodeWithText("Settings").performClick()
         await("Sign out")
     }
@@ -60,7 +60,7 @@ class HomeTest {
         await("The server cannot be reached.")
         compose.onNodeWithText("Try again").performClick()
         compose.waitForIdle()
-        assertEquals("library.libraries retry", core.calls.last())
+        assertEquals(listOf("library.mediaTypes retry", "library.libraries retry"), core.calls.takeLast(2))
         compose.onNodeWithText("Another server").performClick()
         await("Or type an address")
     }

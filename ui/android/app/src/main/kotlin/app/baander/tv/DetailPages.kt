@@ -21,10 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -44,6 +40,7 @@ import app.baander.design.InitialMark
 import app.baander.design.ListRow
 import app.baander.design.Lucide
 import app.baander.design.Radius
+import app.baander.design.Skeleton
 import app.baander.design.Tabs
 import app.baander.design.Text
 import app.baander.design.TextRole
@@ -58,6 +55,7 @@ import app.baander.library.PlaylistModel
 import app.baander.library.SeriesModel
 import app.baander.library.albumsText
 import app.baander.library.episodeMenu
+import app.baander.library.openSeason
 import app.baander.library.songMenu
 import app.baander.start.outdented
 
@@ -65,8 +63,7 @@ import app.baander.start.outdented
 @Composable
 private fun DetailPage(shown: Shown, content: @Composable (Item) -> Unit) {
     Following(shown)
-    val value = shown.value
-    Readable(value != null, shown.reading.failure, shown::retry) { if (value != null) content(value) }
+    Readable(shown) { shown.value?.let { content(it) } }
 }
 
 @Composable
@@ -201,8 +198,7 @@ private fun PlayMovie(movie: Item, ways: TvWays) {
 @Composable
 fun SeriesPage(model: SeriesModel, ways: TvWays, household: HouseholdModel) = DetailPage(model.series) { series ->
     val seasons = series.items("tabs")
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val open = seasons.firstOrNull { it.text("key") == (chosen ?: series.text("opensAt")) } ?: seasons.firstOrNull()
+    val (open, choose) = model.openSeason(series)
     Row {
         About {
             Artwork(150.dp, 2f / 3f) { Cover(series.text("posterUrl"), series.title) }
@@ -215,9 +211,10 @@ fun SeriesPage(model: SeriesModel, ways: TvWays, household: HouseholdModel) = De
             GroupWarning(household, "series", series.id)
             if (series.text("overview").isNotEmpty()) Text(series.text("overview"), TextRole.BodySm, Modifier.padding(top = 12.dp))
         }
+        if (!model.isKnown) Skeleton(Modifier.padding(PageSpace))
         if (open == null) return@Row
         val tabs = @Composable {
-            if (seasons.size > 1) Tabs(seasons.map { it.text("label") }, seasons.indexOf(open), { chosen = seasons[it].text("key") }, Modifier.outdented(8.dp).padding(bottom = 8.dp))
+            if (seasons.size > 1) Tabs(seasons.map { it.text("label") }, seasons.indexOf(open), { choose(seasons[it]) }, Modifier.outdented(8.dp).padding(bottom = 8.dp))
         }
         LongRows(model.episodesOf(open.text("key")), "", head = tabs) { _, episode, place -> EpisodeRow(episode, ways, place) }
     }

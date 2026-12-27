@@ -27,10 +27,16 @@ import app.baander.design.TextRole
 @Composable
 fun DevicesButton(playing: Playing, modifier: Modifier = Modifier) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
+    DevicesButton(playing, { isOpen = true }, modifier)
+    if (isOpen) DevicesSheet(playing, { isOpen = false })
+}
+
+/** The button alone, for a page that keeps the list open while the button goes. */
+@Composable
+fun DevicesButton(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val devices = playing.devices
     val icon = if (devices.unconfirmed || devices.isUncertain) Lucide.TriangleAlert else Lucide.Monitor
-    IconButton(icon, stringResource(R.string.devices_play_on), { isOpen = true }, modifier, on = if (playing.playback.remote) true else null)
-    if (isOpen) DevicesSheet(playing, { isOpen = false })
+    IconButton(icon, stringResource(R.string.devices_play_on), onOpen, modifier, on = if (playing.playback.remote) true else null)
 }
 
 /** Moves playback to the device that a person chooses, or starts [start] there. */

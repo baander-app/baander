@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
 /** What a person can choose for a film. */
-internal enum class Choices { Tracks, Quality }
+internal enum class Choices { Tracks, Quality, Device }
 
 /** The picture, and in the middle of it why it stands still. */
 @Composable
@@ -169,7 +169,7 @@ internal fun qualityText(video: Video): String =
 /** The sound and the subtitles, or the qualities, over a part of the page. */
 @Composable
 internal fun ChoicesOver(scene: Scene, modifier: Modifier) {
-    val choices = scene.choices ?: return
+    val choices = scene.choices?.takeIf { it != Choices.Device } ?: return
     val video = scene.video
     val title = stringResource(if (choices == Choices.Tracks) R.string.film_tracks else R.string.film_quality)
     Column(
@@ -220,7 +220,7 @@ private fun Options(options: List<Video.Choice>, chosen: String, onChoose: (Stri
 @Composable
 internal fun News(scene: Scene, modifier: Modifier) {
     val video = scene.video
-    val notice = rememberNotice(video.notice)
+    val notice = noticeOf(scene.film)
     val next = video.nextEpisode
     if (!video.hasFailed && notice.isEmpty() && next == null && !video.canSkipIntro) return
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.End) {
@@ -233,17 +233,16 @@ internal fun News(scene: Scene, modifier: Modifier) {
     }
 }
 
-/** The [notice], for as long as a person needs to read it. */
+/** The notice of the [film], for as long as a person needs to read it. */
 @Composable
-internal fun rememberNotice(notice: String): String {
-    val accessibility = LocalAccessibilityManager.current
-    var shown by remember { mutableStateOf("") }
+internal fun noticeOf(film: FilmModel): String {
+    val notice = film.notice
+    val time = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(8_000, containsText = true) ?: 8_000
     LaunchedEffect(notice) {
-        shown = notice
-        delay(accessibility?.calculateRecommendedTimeoutMillis(8_000, containsText = true) ?: 8_000)
-        shown = ""
+        delay(time)
+        film.dismissNotice()
     }
-    return shown
+    return notice
 }
 
 /** The episode that begins by itself, with a [button] that says no to it. */

@@ -154,9 +154,9 @@ private fun StartOf(entry: Entry, isUnchosen: Boolean, ways: TvWays, household: 
     val library = ways.library
     val problem = library.problem.takeIf { library.kinds == null }
     when {
-        problem != null -> TroublePage(problem.message, library.libraries::retry, household::chooseServer)
+        problem != null -> TroublePage(problem.message, library::retry, household::chooseServer)
         // Radio is there without a library, and says nothing of why the rest is missing.
-        isUnchosen && library.kinds.orEmpty().none { it.key != null } -> NoLibraryPage(library.libraries::retry)
+        isUnchosen && library.kinds.orEmpty().none { it.key != null } -> NoLibraryPage(library::retry)
         else -> when (entry) {
             Entry.Music -> MusicStart(ways)
             Entry.Movies -> MoviesStart(ways)

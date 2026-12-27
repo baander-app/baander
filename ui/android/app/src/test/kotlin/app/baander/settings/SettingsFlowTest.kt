@@ -239,6 +239,22 @@ class SettingsFlowTest {
     }
 
     @Test
+    fun aProblemDoesNotComeAlongWithAndroidsBack() {
+        core.show("devices.signedIn", """{"rows":[{"chainId":"chain-1","deviceName":"Living room TV","clientName":"Bånder TV","lastUsedAt":null}]}""")
+        core.refuse("devices.signOut", "The server is being updated.")
+        open()
+        press("Devices")
+        await("Living room TV")
+        press("Living room TV")
+        await("Sign out Living room TV?")
+        press("Sign out")
+        await("The server is being updated.")
+        Espresso.pressBack()
+        await("Appearance")
+        compose.onNodeWithText("The server is being updated.").assertDoesNotExist()
+    }
+
+    @Test
     fun theServerIsChangedFromTheSettingsAndBackLeadsToThem() {
         app.allowNetwork()
         open()

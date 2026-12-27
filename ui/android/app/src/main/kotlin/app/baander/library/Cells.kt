@@ -1,6 +1,7 @@
 package app.baander.library
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import app.baander.R
 import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.Problem
+import app.baander.core.Shown
 import app.baander.core.WhileSeen
 import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
@@ -47,6 +51,31 @@ fun Readable(isThere: Boolean, problem: Problem?, onRetry: () -> Unit, content: 
         ErrorState(problem.message, stringResource(R.string.try_again), onRetry)
     }
     else -> Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
+}
+
+/** The same for what is [shown]. When that cannot be read again it stays, and the page says so over it. */
+@Composable
+fun Readable(vararg shown: Shown, content: @Composable () -> Unit) {
+    val retry = { shown.filter { it.failure != null }.forEach(Shown::retry) }
+    Readable(shown.all { it.reading.isAnswered }, shown.firstNotNullOfOrNull { it.reading.failure }, retry) {
+        val problem = shown.firstNotNullOfOrNull { it.problem }
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalHasProblem provides (problem != null)) { Column(Modifier.fillMaxSize()) { content() } }
+            ProblemOver(problem, retry)
+        }
+    }
+}
+
+/** A page says already that something could not be read, and a list on it need not. */
+private val LocalHasProblem = compositionLocalOf { false }
+
+/** Why something that is there could not be read again, over the lower edge of the page. */
+@Composable
+fun BoxScope.ProblemOver(problem: Problem?, onRetry: () -> Unit) {
+    if (problem == null || LocalHasProblem.current) return
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) {
+        Notice(problem.message, isError = true, action = stringResource(R.string.try_again), onAction = onRetry)
+    }
 }
 
 @Composable
@@ -84,7 +113,7 @@ fun LongRows(
                     Box(Modifier.padding(bottom = 2.dp)) { if (item == null) Skeleton() else row(index, item) }
                 }
             }
-            PartProblem(list, Modifier.align(Alignment.BottomCenter))
+            ProblemOver(list.problem, list::retry)
         }
     }
 }
@@ -113,7 +142,7 @@ fun LongCards(
                 if (total == 0) wide { empty() }
                 items(total ?: 0, ::keyOf) { index -> list[index]?.let { card(it) } ?: CardSkeleton(shape = shape) }
             }
-            PartProblem(list, Modifier.align(Alignment.BottomCenter))
+            ProblemOver(list.problem, list::retry)
         }
     }
 }
@@ -122,11 +151,3 @@ fun LongCards(
 fun LazyGridScope.wide(content: @Composable LazyGridItemScope.() -> Unit) = item(span = { GridItemSpan(maxLineSpan) }, content = content)
 
 internal fun rangeOf(indexes: List<Int>): IntRange = (indexes.minOrNull() ?: 0).coerceAtLeast(0)..(indexes.maxOrNull() ?: 0).coerceAtLeast(0)
-
-@Composable
-private fun PartProblem(list: LongList, modifier: Modifier) {
-    val problem = list.problem ?: return
-    Column(modifier.fillMaxWidth().padding(8.dp)) {
-        Notice(problem.message, isError = true, action = stringResource(R.string.try_again), onAction = list::retry)
-    }
-}

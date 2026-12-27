@@ -1,7 +1,9 @@
 package app.baander
 
 import android.os.Looper
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -9,9 +11,12 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import app.baander.library.Covers
 import org.robolectric.Shadows.shadowOf
 
@@ -50,3 +55,25 @@ fun ComposeTestRule.hold(label: String) {
     find(label).performTouchInput { longClick() }
     waitForIdle()
 }
+
+/** Puts a finger on the handle that moves [song] and drags it by so many [rows], upwards when they are negative. It stays there. */
+fun ComposeTestRule.startDragging(song: String, rows: Float) {
+    // The merged node is the whole row.
+    onNodeWithContentDescription("Move $song", useUnmergedTree = true).performTouchInput {
+        down(center)
+        moveBy(Offset(0f, if (rows < 0) -viewConfiguration.touchSlop else viewConfiguration.touchSlop))
+        moveUnderFinger(rows)
+    }
+    waitForIdle()
+}
+
+/** The finger of [startDragging] goes on, whatever is under it now, and lets go. */
+fun ComposeTestRule.endDragging(rows: Float) {
+    onRoot().performTouchInput {
+        moveUnderFinger(rows)
+        up()
+    }
+    waitForIdle()
+}
+
+private fun TouchInjectionScope.moveUnderFinger(rows: Float) = repeat(10) { moveBy(Offset(0f, 56.dp.toPx() * rows / 10)) }

@@ -36,7 +36,7 @@ import app.baander.design.Tabs
 fun StarredSection(library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) {
     Following(library.starred)
     val reading = library.starred.reading
-    Readable(reading.isAnswered, reading.failure, library.starred::retry) {
+    Readable(library.starred) {
         if (reading.isEmpty) {
             return@Readable Nothing(stringResource(R.string.starred_empty), stringResource(R.string.starred_choose)) { onSection(Section.Stations) }
         }
@@ -67,9 +67,9 @@ fun StationRow(station: Item, ways: Ways, isStarred: Boolean) {
 fun StationsSection(library: LibraryModel, ways: Ways) {
     Following(library.countries, library.starred)
     val reading = library.countries.reading
-    val failure = reading.failure ?: reading.value?.takeIf { !it.isTrue("subscriptionsKnown") }?.text("subscriptionsFailure")
-        ?.takeIf { it.isNotEmpty() }?.let { Problem(it) }
-    Readable(reading.isAnswered && failure == null, failure, library.countries::retry) {
+    Readable(library.countries) {
+        val unknown = reading.value?.takeIf { !it.isTrue("subscriptionsKnown") }?.text("subscriptionsFailure").orEmpty()
+        if (unknown.isNotEmpty()) return@Readable Readable(isThere = false, Problem(unknown), library.countries::retry) {}
         val chosen = reading.rows.filter { it.isTrue("subscribed") }
         if (chosen.isEmpty()) {
             return@Readable Nothing(stringResource(R.string.stations_none), stringResource(R.string.countries_choose)) { ways.open(Page.Countries) }
@@ -104,7 +104,7 @@ fun CountriesPage(library: LibraryModel, ways: Ways, onBack: () -> Unit) {
     val filter = rememberTextFieldState()
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.countries), onBack)
-        Readable(reading.isAnswered, reading.failure, library.countries::retry) {
+        Readable(library.countries) {
             Field(
                 filter,
                 stringResource(R.string.countries_search),

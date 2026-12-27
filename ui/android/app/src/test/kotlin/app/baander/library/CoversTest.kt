@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import app.baander.FakeCore
 import app.baander.SampleLibrary
 import app.baander.awaitPictures
+import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -106,6 +107,36 @@ class CoversTest {
         assertTrue("${covers.kept} bytes", covers.kept in 1..200_000)
         val kept = addresses.count { covers.kept(it, IntSize(100, 100)) != null }
         assertTrue("$kept are kept", kept in 1..5)
+    }
+
+    @Test
+    fun aCoverIsAskedForAgainOnceTheServerIsBack() {
+        core.pictures["/covers/tide"] = SampleLibrary.picture(20f, 100, 100)
+        core.show("live", """{"status":"current"}""")
+        var isAway = true
+        val far = object : ClientCore by core {
+            override suspend fun take(name: String, parameters: JsonObject): ByteArray {
+                val picture = core.take(name, parameters)
+                if (isAway) throw ClientFailure("The server cannot be reached.", "server_unreachable")
+                return picture
+            }
+        }
+        val covers = Covers(far, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        compose.setContent {
+            CompositionLocalProvider(LocalCovers provides covers) { Box(Modifier.size(100.dp)) { Cover("/covers/tide", "Low Tide Radio") } }
+        }
+        val asked = { core.calls.count { it.startsWith("library.image") } }
+        compose.waitForIdle()
+        // The live connection notices later than the picture that the server is gone.
+        assertEquals(1, asked())
+        core.show("live", """{"status":"connecting"}""")
+        compose.waitForIdle()
+        isAway = false
+        assertEquals(1, asked())
+        core.show("live", """{"status":"current"}""")
+        compose.awaitPictures(covers)
+        assertEquals(2, asked())
+        assertEquals(100, covers.kept("/covers/tide", IntSize(100, 100))?.width)
     }
 
     @Test

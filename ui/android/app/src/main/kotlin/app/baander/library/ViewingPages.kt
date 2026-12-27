@@ -106,7 +106,7 @@ fun MoviesSection(library: LibraryModel, ways: Ways) =
 fun MovieGenresSection(library: LibraryModel, ways: Ways) {
     Following(library.movieGenres)
     val reading = library.movieGenres.reading
-    Readable(reading.isAnswered, reading.failure, library.movieGenres::retry) {
+    Readable(library.movieGenres) {
         if (reading.isEmpty) return@Readable Nothing(stringResource(R.string.genres_empty))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = rowPadding) {
             items(reading.rows) { genre ->

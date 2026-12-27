@@ -128,7 +128,7 @@ class LongList(
                 if (next !in marks) return@withLock
             }
         } catch (failure: ClientFailure) {
-            problems[part] = Problem(failure.message, failure.code)
+            problems[part] = Problem(failure.message, failure.code, failure.status)
         }
     }
 }

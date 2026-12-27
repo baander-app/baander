@@ -100,6 +100,13 @@ class Playing(private val core: ClientCore, private val news: News) {
     var queue by mutableStateOf(Queue())
         private set
 
+    /** Whether the core has said what plays. What it says first is no news: it can be long ago. */
+    var isKnown by mutableStateOf(false)
+        private set
+
+    /** How many requests had failed when the core last told of the devices. */
+    private var failures: Int? = null
+
     /** The device that this one has sent something to, until it plays or refuses. A TV can ask its people first. */
     var asked by mutableStateOf<Device?>(null)
         private set
@@ -127,8 +134,9 @@ class Playing(private val core: ClientCore, private val news: News) {
     suspend fun follow() = coroutineScope {
         launch {
             core.watch<Playback>("playback").failing { Playback() }.collect {
-                if (it.message != playback.message) news.tell(it.message)
+                if (isKnown && it.message != playback.message) news.tell(it.message)
                 playback = it
+                isKnown = true
             }
         }
         launch { core.watch<Position>("playback.position").failing { Position() }.collect { position = it.position.seconds } }
@@ -137,10 +145,11 @@ class Playing(private val core: ClientCore, private val news: News) {
     }
 
     private fun show(next: Devices) {
-        if (next.failures != devices.failures) {
+        if (failures != null && next.failures != failures) {
             news.tell(next.message, isError = true, R.string.play_here_anyway, (::playHereAnyway).takeIf { next.overridable })
         }
         if (!next.busy) asked = null
+        failures = next.failures
         devices = next
     }
 

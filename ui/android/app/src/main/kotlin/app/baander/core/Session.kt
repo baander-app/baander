@@ -22,7 +22,10 @@ data class Account(
 
 /** Why something is not as a person expects, in words for them. */
 @Serializable
-data class Problem(val message: String, val code: String = "")
+data class Problem(val message: String, val code: String = "", val status: Int? = null) {
+    /** The server has answered that the thing is gone, or not for this account. */
+    val isRefusal get() = status == 403 || status == 404
+}
 
 /** A state that is read from the server. */
 @Serializable

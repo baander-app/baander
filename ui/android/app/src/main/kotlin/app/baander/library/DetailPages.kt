@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,9 +39,10 @@ import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.Shown
 import app.baander.core.shown
+import app.baander.core.watch
 import app.baander.design.ArtworkShape
-import app.baander.design.BackBar
 import app.baander.design.BaanderTheme
+import app.baander.design.BackBar
 import app.baander.design.Button
 import app.baander.design.ButtonKind
 import app.baander.design.InitialMark
@@ -49,12 +51,14 @@ import app.baander.design.Lucide
 import app.baander.design.MenuItem
 import app.baander.design.PageArtwork
 import app.baander.design.Shelf
+import app.baander.design.Skeleton
 import app.baander.design.Space
 import app.baander.design.Tabs
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.shelfWidth
 import app.baander.start.outdented
+import kotlinx.serialization.json.JsonNull
 
 /** A page about one item, which has its name in its content. */
 @Composable
@@ -62,8 +66,7 @@ private fun DetailPage(shown: Shown, onBack: () -> Unit, content: @Composable (I
     Following(shown)
     Column(Modifier.fillMaxSize()) {
         BackBar(null, onBack)
-        val value = shown.value
-        Readable(value != null, shown.reading.failure, shown::retry) { if (value != null) content(value) }
+        Readable(shown) { shown.value?.let { content(it) } }
     }
 }
 
@@ -230,17 +233,32 @@ fun PlayOrGoOn(title: Item, onPlay: (fromStart: Boolean) -> Unit) {
 }
 
 class SeriesModel(private val core: ClientCore, private val id: String) {
-    val series = core.shown("series.series", "seriesId" to id)
+    /** The core has the series before it knows what the person watches next, and so where the page opens. */
+    val series = Shown(core.watch("series.series", "seriesId" to id), isWhole = { (it.value?.json?.get("opensAt") ?: JsonNull) != JsonNull })
+    val isKnown get() = series.isWhole(series.reading)
     private val seasons = mutableMapOf<String, LongList>()
 
     fun episodesOf(season: String) = seasons.getOrPut(season) { LongList(core, "series.episodes", "seriesId" to id, "season" to season, size = 50) }
 }
 
+/**
+ * Which of its seasons a page about the [series] shows, and how to choose another one. It shows none before the core
+ * knows where the person is, and stays at that one when they get further meanwhile.
+ */
+@Composable
+fun SeriesModel.openSeason(series: Item): Pair<Item?, (Item) -> Unit> {
+    val tabs = series.items("tabs")
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val key = chosen ?: series.text("opensAt")
+    val open = if (isKnown) tabs.firstOrNull { it.text("key") == key } ?: tabs.firstOrNull() else null
+    LaunchedEffect(open?.text("key")) { chosen = open?.text("key") ?: chosen }
+    return open to { chosen = it.text("key") }
+}
+
 @Composable
 fun SeriesPage(model: SeriesModel, ways: Ways, onBack: () -> Unit) = DetailPage(model.series, onBack) { series ->
     val tabs = series.items("tabs")
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val open = tabs.firstOrNull { it.text("key") == (chosen ?: series.text("opensAt")) } ?: tabs.firstOrNull()
+    val (open, choose) = model.openSeason(series)
     val head = @Composable {
         Column {
             Hero(series, series.text("posterUrl"), { seriesMenu(ways, series) }, ArtworkShape.Poster) {
@@ -255,12 +273,15 @@ fun SeriesPage(model: SeriesModel, ways: Ways, onBack: () -> Unit) = DetailPage(
             }
             About(series.text("overview"))
             if (tabs.size > 1) {
-                Tabs(tabs.map { it.text("label") }, tabs.indexOf(open), { chosen = tabs[it].text("key") }, Modifier.outdented(BaanderTheme.pageMargin - Space.Sm))
+                Tabs(tabs.map { it.text("label") }, tabs.indexOf(open), { choose(tabs[it]) }, Modifier.outdented(BaanderTheme.pageMargin - Space.Sm))
             }
         }
     }
     if (open == null) {
-        LazyColumn(contentPadding = rowPadding) { item { head() } }
+        LazyColumn(contentPadding = rowPadding) {
+            item { head() }
+            if (!model.isKnown) item { Skeleton() }
+        }
     } else {
         LongRows(model.episodesOf(open.text("key")), {}, head = head) { _, episode -> EpisodeRow(episode, ways) }
     }

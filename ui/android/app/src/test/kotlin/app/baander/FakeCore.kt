@@ -6,7 +6,9 @@ import app.baander.core.Watched
 import app.baander.core.json
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -27,6 +29,13 @@ class FakeCore : ClientCore {
     private val version = MutableStateFlow(0)
     private val ends = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 1)
     private val answers = mutableMapOf<String, (JsonObject) -> JsonElement>()
+    private val isAnswered = MutableStateFlow(true)
+
+    /**
+     * Whether the server answers. While it does not, a call waits, and whoever begins to follow a state hears no more of it
+     * than what the core says first.
+     */
+    var isAnswering by isAnswered::value
 
     /** The calls and what was read again, as `server.set {"address":"https://music.baander.app"}`. */
     val calls = mutableListOf<String>()
@@ -74,6 +83,7 @@ class FakeCore : ClientCore {
         val state = states[name]?.value ?: served[name]?.invoke(parameters)
         if (state != null) return json.decodeFromJsonElement(value, state)
         calls += "$name $parameters"
+        isAnswered.first { it }
         return json.decodeFromJsonElement(value, answers[name]?.invoke(parameters) ?: JsonNull)
     }
 
@@ -92,10 +102,32 @@ class FakeCore : ClientCore {
             ?: flow { throw ClientFailure("The client core has no state $name.", "unknown_name") }
         val watch = "$name $parameters"
         val ended = ends.filter { it.first == name }.map { (_, code) -> throw ClientFailure("It has ended.", code) }
-        val counted = merge(values, ended).onStart {
+        val whole = flow {
+            for (beginning in beginningsOf(name, parameters)) emit(json.decodeFromJsonElement(value, beginning))
+            isAnswered.first { it }
+            emitAll(values)
+        }
+        val counted = merge(whole, ended).onStart {
             followed += name
             following += watch
         }.onCompletion { following -= watch }
         return Watched(counted, retry = { calls += "$name retry" }, refresh = { calls += "$name refresh" })
+    }
+
+    /**
+     * What the core says of a state before its value is whole, each time that somebody begins to follow it: one that is read
+     * from the server is loading, and these members come after the rest of the value.
+     */
+    private fun beginningsOf(name: String, parameters: JsonObject): List<JsonElement> {
+        val loading = listOf(LOADING).takeIf { name in served }.orEmpty()
+        val late = LATE[name] ?: return loading
+        val whole = (states[name]?.value ?: served[name]?.invoke(parameters)) as? JsonObject ?: return loading
+        val value = whole["value"] as? JsonObject ?: return loading
+        return loading + JsonObject(whole + ("value" to JsonObject(value + late.associateWith { JsonNull })))
+    }
+
+    private companion object {
+        val LOADING = json.parseToJsonElement("""{"rows":[],"value":null,"total":0,"loading":true}""")
+        val LATE = mapOf("library.mediaTypes" to listOf("filled"), "series.series" to listOf("opensAt", "nextEpisode"))
     }
 }

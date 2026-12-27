@@ -97,6 +97,15 @@ fun Readable(isThere: Boolean, problem: Problem?, onRetry: () -> Unit, content: 
     else -> Skeleton(Modifier.padding(PageSpace))
 }
 
+/** The same for what is [shown]. When that cannot be read again it stays, and the page says so above it. */
+@Composable
+fun Readable(shown: Shown, content: @Composable () -> Unit) = Readable(shown.reading.isAnswered, shown.reading.failure, shown::retry) {
+    Column(Modifier.fillMaxSize()) {
+        shown.problem?.let { Box(Modifier.padding(top = Tv.SafeAreaVertical)) { PartProblem(it, shown::retry) } }
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
 /**
  * A start page: rows of tiles under each other. One that has nothing leaves no gap, and one that cannot be read is named
  * once for all of them.
@@ -111,9 +120,9 @@ fun RowsPage(
     rows: LazyListScope.() -> Unit,
 ) {
     Following(*readings.toTypedArray())
-    val failed = readings.filter { it.reading.failure != null }
+    val failed = readings.filter { it.failure != null }
     val isReading = readings.any { it.reading.loading }
-    val problem = failed.firstOrNull()?.reading?.failure
+    val problem = failed.firstOrNull()?.failure
     val retry = { for (reading in failed) reading.retry() }
     if (problem != null && !hasSome) return TroublePage(problem.message, retry)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = Tv.SafeAreaVertical)) {
@@ -189,7 +198,7 @@ fun Grid(list: LongList, shape: ArtworkShape, empty: String, head: @Composable (
 @Composable
 fun WholeGrid(shown: Shown, empty: String, head: @Composable () -> Unit, tile: @Composable (Item, Modifier) -> Unit) {
     Following(shown)
-    Readable(shown.reading.isAnswered, shown.reading.failure, shown::retry) {
+    Readable(shown) {
         LazyVerticalGrid(
             GridCells.FixedSize(ArtworkShape.Square.shelfWidth),
             Modifier.fillMaxSize(),
