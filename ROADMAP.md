@@ -398,13 +398,13 @@ The worker image carries a trimmed Java 21 runtime for BD-J menus
 The December 2026 review and its fixes are recorded in `git show 0c908102d:ROADMAP.md`
 and `git show 7b91099f8:ROADMAP.md`.
 
-- **Unreviewed.** FFmpeg runs disc titles with no Landlock rule and no seccomp filter;
-  nobody reviewed its disc inputs (`docker/ffmpeg/`), its decoders, or a design for
-  confining it, nor how long a spinning runtime or FFmpeg may run. libdvdread 6.1.3,
-  libdvdnav 6.1.1, libaacs and libbdplus were not reviewed; libudfread 1.1.2, which the
-  rebuild still links, was screened on 13 of about 25 candidate diffs. Whether upstream
-  holds fixes for the two CVEs outside the public libbluray repository, and whether its
-  1.5.2 release tarball bundles libudfread, is unknown.
+- **Unreviewed.** FFmpeg runs disc titles inside a Landlock rule and with no seccomp
+  filter; nobody reviewed its disc inputs (`docker/ffmpeg/`) or its decoders, nor how
+  long a spinning runtime or FFmpeg may run. libdvdread 6.1.3, libdvdnav 6.1.1, libaacs
+  and libbdplus were not reviewed; libudfread 1.1.2, which the rebuild still links, was
+  screened on 13 of about 25 candidate diffs. Whether upstream holds fixes for the two
+  CVEs outside the public libbluray repository, and whether its 1.5.2 release tarball
+  bundles libudfread, is unknown.
 - **Not run.** A real disc, a fuzzer, an AArch64 build of the disc runtime or the worker
   image (only the FFmpeg image has built on ARM64). Not measured: the parked menu
   children's connection reserve against PgBouncer. No test walks the real 100,000-entry
@@ -646,6 +646,11 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   referential-action triggers. `ArtistMergeRaceTest` covers a love of the merge's target;
   no race test sets a love of the artist that a merge or deletion removes.
   `LoveSetRaceTest` covers that case for albums, which takes the same lock.
+- **Similar sound without sound.** Nothing calls `Song::updateAudioFeatures()`, so
+  `GenerateRecommendationsHandler::extractFeatures()` gives every song the same default
+  values and Discover's "Similar sound and mood" offers every song the same fifteen with
+  the full score, above the other rows. Measure the features, or leave that strategy out
+  until they are measured.
 - **Recommendations of a merged artist.** Recommendations have no foreign key to artists.
   A member's own `POST /api/recommendations` that commits after an artist merge moved the
   source's rows keeps naming the deleted artist. The list leaves such a row out, and it
@@ -743,6 +748,12 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   `logs`, `postgres-socket` and `kernel-cache` volumes in the guest. The 8 December run
   states (`*-run3-state` at 4 and 16 GB, `1gb-run-state`) name the removed Rancher
   Desktop Docker CLI, so their `stop --cleanup` exits 127 and their volumes stay.
+- **Media where they are.** An installation plays from a copy of the collection in its
+  `<name>-media` volume, because the production worker policy admits named volumes only;
+  development already mounts a host folder read-only. The owner decided on 2026-12-27 that
+  the installer and the preset use an existing folder in place, read-only, with copying as
+  an option. Afterwards the website, the migration guides and the storage guide stop
+  saying that Bånder works on a copy.
 - **Turnkey Compose.** The Compose file and the one-command installer have run with
   local images only
   ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).
@@ -801,6 +812,9 @@ The [Android client plan](docs/plans/2026-12-26-1919-feat-android-client-plan.md
 native Kotlin app in `ui/android` for phones, tablets and Android TV, on the client core. It
 plays music, radio, films and series online. Open:
 
+- **Covers in TV mode.** `MediaTile` draws a colored tile with the title, so the rows and
+  grids of TV mode show no covers or posters. On a movie's page the poster lies over the
+  title. Both were seen on 2026-12-27 while the website's pictures were taken.
 - **First public APK, with the owner.** The app has run on emulators only. One real phone and
   one real Android TV go through the
   [device checks](docs-book/part-2-developer-guide/development/android-device-qualification.md).
@@ -959,24 +973,22 @@ plays music, radio, films and series online. Open:
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
 - **Gaps the feature pages found.** Podcast and audiobook libraries have no scanner;
   both clients label the types as not scanned yet.
-- **Website.** The pictures of the web app were taken before the sidebar got its present
-  footer and its section "Yours", and need to be taken again. SVG marks inside `<img>` are
-  unchecked in Firefox and Safari. The package
-  inventory page waits for a per-package snapshot refreshed with the shipped images and
-  a rule for Debian copyright-text license declarations. Hero text, search description
-  and social-card paraphrases are synchronized by hand with no comparison test. Korean
-  typography samples need native-speaker review. The shift measurements, including the
-  check that splits each page's HTML, cover Chromium at 1440 and 390 pixels only, not
-  diagram pages, Firefox or WebKit. First paint is unmeasured. Locally, the fonts test
-  fails when Docker adds or removes a network interface during a page load: Chromium
-  aborts the font requests with `net::ERR_NETWORK_CHANGED`, and the site suite does not
-  retry the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
-- **Feature-page copy.** Link the radio and account entries to documents that support
-  their full claims; move or replace the fourth equalizer slide's device-profile claim.
-  Capture gaps: an intermittent sign-in timeout, the playlist-create scene untested in
-  final form, hardcoded browser names, no WebKit, and `INSTANCE` fixture execution not
-  tied to the browser `--base-url`; the font-arrival precondition once failed in eleven
-  runs.
+- **Website.** No picture shows the web app on a phone, and the page about the command
+  line has code blocks only. The manual is called "Operator manual" in the menu and
+  "Operator guide" in its links. The equalizer has no operator page. SVG marks inside
+  `<img>` are unchecked in Firefox and Safari. The package inventory page waits for a
+  per-package snapshot refreshed with the shipped images and a rule for Debian
+  copyright-text license declarations. Hero text, search description and social-card
+  paraphrases are synchronized by hand with no comparison test. Korean typography
+  samples need native-speaker review. The shift measurements, including the check that
+  splits each page's HTML, cover Chromium at 1440 and 390 pixels only, not diagram
+  pages, Firefox or WebKit. First paint is unmeasured. Locally, the fonts test fails
+  when Docker adds or removes a network interface during a page load: Chromium aborts
+  the font requests with `net::ERR_NETWORK_CHANGED`, and the site suite does not retry
+  the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
+- **Feature-page copy.** Capture gaps: an intermittent sign-in timeout, hardcoded
+  browser names, no WebKit, and `INSTANCE` fixture execution not tied to the browser
+  `--base-url`; the font-arrival precondition once failed in eleven runs.
 - **Diagrams.** Mermaid helper tests cover the three original flowcharts, not sequence
   diagrams' fonts and markers; the browser page list is not checked against every
   Mermaid page. Browser coverage lacks two figures on one page, an OS theme change
