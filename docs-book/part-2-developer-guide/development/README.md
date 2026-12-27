@@ -31,4 +31,5 @@ web frontend. They explain the conventions the walkthrough uses.
 | [Frontend Development](frontend-development.md) | React 19, TypeScript, Vite, styled-components, TanStack Query, Orval client generation, Zustand stores, and UI primitives |
 | [Video Playback Controls](video-playback-controls.md) | Seek commands, playback generations and client recovery |
 | [Native Client](native-client.md) | Qt 6 desktop and TV shells, shared playback engines, coalesced UI updates, artwork sizing and native packaging |
+| [Android Device Qualification](android-device-qualification.md) | The checks that a person makes by hand on a real phone and a real Android TV |
 | [Client Core](client-core.md) | The C++ library without Qt that holds the rules native clients share, its platform services, and how a rule moves there |

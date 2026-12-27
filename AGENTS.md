@@ -95,9 +95,9 @@ and check text wrapping in the fallback font as well as the web font.
 - Read a feature's source and history before proposing its removal; "no callers"
   is not evidence. Movie and concert code and the OAuth auth-code and device-code
   flow are groundwork for planned features: keep them correct, never remove them.
-  Native iOS and Android apps are planned, so server capabilities they may need
-  (passkey attestation formats, device pairing, EC DPoP keys, push delivery) are
-  groundwork too.
+  A native iOS app is planned and the Android app grows, so server capabilities they
+  may need (passkey attestation formats, device pairing, EC DPoP keys, push delivery)
+  are groundwork too.
 - Removing or narrowing a capability, or changing an API or protocol contract, is the
   user's decision; a plan's assumptions list is not consent. When the question comes
   up, take the option that keeps the capability and the contract, by preference behind

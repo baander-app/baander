@@ -762,8 +762,8 @@ stays open for its hardware checks. Open:
   met libmpv. The Swift package's `MediaPlaying` covers what every player does. Following
   items, equalizer, outputs, choice of tracks, subtitles, chapters and HDR reports are
   still missing there. Songs that the server encodes arrive as Opus in Ogg, and whether
-  `AVPlayer` plays those is not checked. The Kotlin binding of the core's C interface comes
-  with the [Android client](#native-android-client); a C# one waits for an app that needs it.
+  `AVPlayer` plays those is not checked. The [Android client](#native-android-client)
+  brought the Kotlin binding of the core's C interface; a C# one waits for an app that needs it.
 - Not met outside the tests, for the features that came with the desktop mode and
   with the client core:
   - Between people and devices: a film party, requests to join, handing over the host role,
@@ -797,12 +797,27 @@ stays open for its hardware checks. Open:
 ## Native Android client
 
 The [Android client plan](docs/plans/2026-12-26-1919-feat-android-client-plan.md) covers one
-native Kotlin app in `ui/android` for phones, tablets and Android TV, on the client core.
-Open:
+native Kotlin app in `ui/android` for phones, tablets and Android TV, on the client core. It
+plays music, radio, films and series online. Open:
 
-- Every feature: the project builds an empty app. The plan's units are the list.
-- For the first public APK, from the owner: one real phone and one real Android TV, the
-  release key, and the developer identity verified with Google.
+- **First public APK, with the owner.** The app has run on emulators only. One real phone and
+  one real Android TV go through the
+  [device checks](docs-book/part-2-developer-guide/development/android-device-qualification.md).
+  The [setup on GitHub](ui/android/README.md#set-up-the-key) is missing: the release key,
+  the environment `android-release` with its two secrets, and the ruleset for `android-v*`
+  tags. So is the developer identity verified with Google. `android-release.yml` has never
+  run. No screen reader has read the app.
+- **Google Play** follows the APK and needs 12 testers first.
+- **Not in the first release:** downloads, parties and jams, administration, metadata editing,
+  disc menus, passkeys, push messages and Chromecast.
+- **Sign-in on a TV.** The code of a TV is approved in a browser; the phone app cannot do it.
+- **Artist of an album.** The server names an album's artists without their `publicId`, so "Go
+  to artist" searches by name. `AlbumRepository`, `AlbumListEntry`, `ActivityResource` and the
+  web client need it.
+- **Sound.** The core has no name for using a stored sound profile on one device alone, so the
+  equalizer page cannot offer it. Both native clients hand the compressor's knee in dB to a
+  filter that reads it as a factor from 1 to 8.
+- **Media3** is pinned to 1.12.0-rc02 until 1.12.0 is stable.
 - A native app for HarmonyOS 5 and newer, which does not run Android apps, is planned
   after this one (owner, 2026-12-26). It has no plan yet.
 
@@ -844,6 +859,12 @@ Open:
   `video_placements` (51). Most are two cascades whose order is not fixed; none has been read
   for whether the two can meet. The check does not see advisory locks, the order of rows
   within one table, or whose row a lock is on.
+- **Tests that depend on the load.** Three failed in a complete backend run at a load of 40
+  on 2026-12-27 and passed alone. `DeletionDeadlockTest` gives the deletion a lead of 0.3 s,
+  after which PostgreSQL can end the other session instead; the test role may not set
+  `deadlock_timeout`, so the race needs another design. `LiveRuntimeProbeTest` and
+  `RevisionProjectionTest::testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox`
+  hit the statement timeout.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are

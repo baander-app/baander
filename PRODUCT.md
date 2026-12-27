@@ -64,7 +64,7 @@ Mechanisms that support the claim:
 | Web app, including administration | `ui/web` | The most complete client. Runs in desktop and phone browsers. |
 | Public website and manuals | `ui/site`, `docs-book` | Live at baander.app. Static pages that work without an account or a server. |
 | Native client, desktop window and TV mode | `ui/qt` | Runs on Linux. The macOS and Windows packages have not run on those systems, and the TV box checks on real hardware are open. |
-| Android app for phones, tablets and Android TV | `ui/android` | In development. The app starts and has no features yet. |
+| Android app for phones, tablets and Android TV | `ui/android` | Plays music, radio, films and series online. It has run on emulators only and is not released yet. |
 | iOS, Apple TV and HarmonyOS apps | none yet | Planned. |
 | React Native scaffold | `ui/rn` | Out of scope with no end date. Ask the owner before touching it. |
 
