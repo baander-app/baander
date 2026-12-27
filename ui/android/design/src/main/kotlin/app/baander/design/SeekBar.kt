@@ -112,7 +112,7 @@ private fun Track(seeking: Seeking, state: String, loaded: Duration, modifier: M
         modifier
             .height(TouchSize)
             .pointerInput(seeking) { awaitEachGesture { follow(seeking) } }
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = label
                 stateDescription = state
                 progressBarRangeInfo = ProgressBarRangeInfo(seeking.share(), 0f..1f)

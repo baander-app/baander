@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baander.R
@@ -49,15 +51,19 @@ fun Keyboard(state: TextFieldState, signs: String, columns: Int, modifier: Modif
         isKnown || isDelete
     }
     Column(modifier.then(keys), Arrangement.spacedBy(6.dp)) {
+        // Large words need a row of their own.
+        val isApart = hasSpace && LocalDensity.current.fontScale > 1.3f
         val rows = signs.chunked(columns)
         for ((index, row) in rows.withIndex()) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                 for (sign in row) Key("$sign", { type("$sign") }, Modifier.weight(1f).spot("key $sign", if (sign == signs[0]) first else Rank.InOrder))
                 val room = columns - row.length
-                if (index == rows.lastIndex && room > 0) Words(hasSpace, type, delete, Modifier.weight(room.toFloat()))
+                if (index == rows.lastIndex && room > 0) {
+                    if (isApart) Spacer(Modifier.weight(room.toFloat())) else Words(hasSpace, type, delete, Modifier.weight(room.toFloat()))
+                }
             }
         }
-        if (rows.last().length == columns) Words(hasSpace, type, delete, Modifier)
+        if (isApart || rows.last().length == columns) Words(hasSpace, type, delete, Modifier)
     }
 }
 

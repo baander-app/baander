@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.baander.R
@@ -37,6 +38,7 @@ import app.baander.design.Radius
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
+import app.baander.design.returnsHere
 import app.baander.library.Cover
 import app.baander.playback.service.Playback
 import kotlinx.coroutines.delay
@@ -57,7 +59,8 @@ fun PlayerStrip(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Modif
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClickLabel = stringResource(R.string.playing_open), onClick = onOpen)
+                    .returnsHere()
+                    .clickable(onClickLabel = stringResource(R.string.playing_open), role = Role.Button, onClick = onOpen)
                     .defaultMinSize(minHeight = 56.dp)
                     .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
                 Arrangement.spacedBy(10.dp),

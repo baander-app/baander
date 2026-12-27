@@ -1,5 +1,6 @@
 package app.baander
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -55,14 +56,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Every activity has this function. The restriction is on the way AndroidX overrides it.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = !app.isTv && personal.takes(event, currentFocus) || super.dispatchKeyEvent(event)
+
     /** While another device plays, the keys change the volume there, and otherwise Android changes that of this one. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
         return personal.playing?.changeVolume(step) == true || super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        volumeStep(keyCode) != null && personal.playing?.isElsewhere == true || super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && onBackPressedDispatcher.hasEnabledCallbacks()) {
+            // A keyboard has no Back. Unlike that it never leads out of the app.
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return volumeStep(keyCode) != null && personal.playing?.isElsewhere == true || super.onKeyUp(keyCode, event)
+    }
 
     private fun volumeStep(keyCode: Int): Double? = when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP -> 0.05

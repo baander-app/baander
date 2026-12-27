@@ -185,6 +185,48 @@ adb shell settings put system user_rotation 1
 adb shell settings put system font_scale 1.3
 ```
 
+## Screen readers, keyboards and large text
+
+Each picture test ends with `checkAccessibility`, so a new sample is checked without another word. It asks Compose for
+what a screen reader gets of the window, in its order, and fails when a control has no name, no role, less than 48 dp or
+no focus. It also fails when a text is cut, lies over another one or has less contrast than 4.5:1, and when the reader
+gets something that is covered or jumps back and forth. With `withKeys` it walks through the window with the Tab key and looks for the ring on every
+control.
+
+- **What lies over a page.** The page of what plays, the panel over a page and the choices of a film share one window
+  with what they cover. `Modifier.over` gives the focus to what opens, `Modifier.below` keeps it away from the covered
+  part, and `FocusReturns` around both brings it back to the control that opened it. A `Sheet` and a menu have windows of
+  their own, where Android does this.
+- **From page to page.** `PageStack` gives the focus to a page that opens and, after Back, to the control that had it
+  there. It does so only for somebody who uses keys. A control that leads to a page or opens something has
+  `Modifier.returnsHere`.
+- **Keys.** The space bar plays and pauses, unless a text field has the focus or nothing is loaded. Enter presses the
+  focused control. In a sheet or a menu the space bar presses too. Escape goes back and never out of the app. After a
+  touch, Android takes the first key to show the focus.
+- **Holding.** `ListRow`, `Card` and the tiles offer "Open menu" to a screen reader. The menu then opens in the middle of
+  the item, as it does for the Menu key and Shift+F10.
+- **Without animations.** `WithoutMotionTest` compares pictures of the moments after a change with animations turned off.
+
+## After Android has ended the app
+
+Android can end an app in the background and keeps what the pages have saved. `rememberSaveable` holds the kind, the
+section, the stack of pages, the scroll positions and what is typed in the search. The models and the client core begin
+anew and read everything again.
+
+- **Scroll positions.** A list forgets its place when it is shown with fewer rows than it had. `isWaiting` holds a list
+  back that returns to a place further down, until the rows above that place are there.
+- **On a TV.** The core asks again who is there. `KeptPages` keeps the pages of the member who had the TV until somebody
+  else is chosen, and drops them at the end of a turn.
+
+`RestorationTest` and `TvRestorationTest` make a new client core whose answers arrive one after the other. To try it on
+an emulator, leave the app with the Home button first:
+
+```sh
+adb shell input keyevent KEYCODE_HOME
+adb shell am kill app.baander
+adb shell am start -n app.baander/.MainActivity
+```
+
 ## Pages of a TV
 
 A TV belongs to a household, so `BaanderApplication` makes the client core of several members there: it has the names

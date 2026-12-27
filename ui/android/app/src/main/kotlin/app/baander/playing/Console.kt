@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.baander.R
@@ -26,6 +27,7 @@ import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
+import app.baander.design.returnsHere
 import app.baander.library.Ways
 import kotlin.time.Duration.Companion.seconds
 
@@ -78,14 +80,14 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
     val playback = playing.playback
     val quiet = BaanderTheme.colors.wellSecondaryText
     val leads = stringResource(if (playback.isVideo) R.string.playing_open else R.string.panel_toggle)
-    val press = if (onOpen == null) Modifier else Modifier.clickable(onClickLabel = leads, onClick = onOpen)
+    val press = if (onOpen == null) Modifier else Modifier.returnsHere().clickable(onClickLabel = leads, role = Role.Button, onClick = onOpen)
     val hasStar = playback.kind == "song"
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Row(press.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Artwork(playback, Radius.Md, Modifier.size(48.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // As much on this side as the star takes on the other one, so that the title stands over the middle of the bar.
-                Column(Modifier.weight(1f).then(press).padding(start = if (hasStar && isWide) 48.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).padding(start = if (hasStar && isWide) 48.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(playback.title, TextRole.BodySm, weight = 500, cut = true)
                     Text(statusOf(playback) ?: playback.message.ifEmpty { playback.subtitle }, TextRole.Caption, color = quiet, cut = true)
                 }

@@ -14,12 +14,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import app.baander.design.BaanderTheme
+import app.baander.design.FocusedInTurn
+import app.baander.design.Form
 
 /**
  * Shows the last of the [pages]. A new one comes in from the side over the one before it. Back takes it away again, and
@@ -34,15 +41,21 @@ fun <Page : Any> PageStack(pages: List<Page>, onBack: () -> Unit, content: @Comp
         fadeOut(snap(delayMillis = ENTER)),
     )
     val leaves = ContentTransform(EnterTransition.None, fadeOut(easeOut(LEAVE)) + slideOutHorizontally(easeOut(LEAVE)) { distance })
+    var hasFocus by remember { mutableStateOf(false) }
     NavDisplay(
         backStack = pages,
+        modifier = Modifier.onFocusChanged { hasFocus = it.hasFocus },
         onBack = onBack,
         transitionSpec = { comes },
         popTransitionSpec = { leaves },
         predictivePopTransitionSpec = { leaves },
         entryProvider = { page ->
             // One page covers the other while it moves.
-            NavEntry(page) { Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background)) { content(page) } }
+            NavEntry(page) {
+                val modifier = Modifier.fillMaxSize().background(BaanderTheme.colors.background)
+                // The pages of a TV have a focus of their own, for more cases.
+                if (BaanderTheme.form == Form.Tv) Box(modifier) { content(page) } else FocusedInTurn({ hasFocus }, modifier) { content(page) }
+            }
         },
     )
 }

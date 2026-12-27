@@ -161,7 +161,8 @@ private fun TimedLines(playing: Playing, lines: List<Item>) {
         val height = snapshotFlow { state.layoutInfo.viewportSize.height }.first { it > 0 }
         state.animateScrollToItem(current, -height / 3)
     }
-    LazyColumn(Modifier.fillMaxSize(), state, userScrollEnabled = false) {
+    // No key gets here, but a screen reader scrolls to the lines that are out of sight.
+    LazyColumn(Modifier.fillMaxSize(), state) {
         itemsIndexed(lines) { index, line ->
             Text(
                 line.text("content"),

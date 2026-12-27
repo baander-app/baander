@@ -1,0 +1,264 @@
+package app.baander
+
+import android.view.KeyEvent
+import android.view.View
+import android.view.inspector.WindowInspector
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.requestFocus
+import androidx.test.platform.app.InstrumentationRegistry
+import app.baander.playing.SamplePlaying
+import app.baander.playing.SamplePlaying.showDevices
+import app.baander.playing.SamplePlaying.showSong
+import app.baander.tv.Remote
+import app.baander.viewing.SampleFilm
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The app on a phone and a tablet with a keyboard and without a finger. */
+@RunWith(RobolectricTestRunner::class)
+class KeyboardTest {
+    @get:Rule(order = 0)
+    val noFinger = object : ExternalResource() {
+        override fun before() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val app = TestApp().also(SampleLibrary::into)
+    private val core = app.core
+    private val keys = Remote(compose)
+    private val focused get() = keys.focused
+
+    private val film = SampleFilm(core)
+
+    private fun open() {
+        compose.setContent { app.Content() }
+        compose.await("Recently played")
+        compose.awaitPictures(app.mira.covers)
+    }
+
+    /** As Android gives a key to the window on top. */
+    private fun press(code: Int, isShift: Boolean = false) {
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val event = KeyEvent(0, 0, action, code, 0, if (isShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+            compose.runOnIdle { WindowInspector.getGlobalWindowViews().last().dispatchKeyEvent(event) }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun tab() = press(KeyEvent.KEYCODE_TAB)
+    private fun enter() = press(KeyEvent.KEYCODE_ENTER)
+    private fun giveFocusTo(label: String) = compose.onAllNodes((hasText(label) or hasContentDescription(label)) and hasClickAction()).onFirst().requestFocus()
+
+    /** The names of all that has the focus in turn, until it is back at the first. */
+    private fun round(): List<String> {
+        val first = focused to keys.bounds
+        return generateSequence(first) { tab(); (focused to keys.bounds).takeIf { it != first } }.take(60).map { it.first }.toList()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun anAlbumOpensWithTheFocusAndBackReturnsToItsCover() {
+        open()
+        compose.pressTab("Albums")
+        giveFocusTo("Glass Harbour")
+        enter()
+        compose.await("Salt on the Windowpane")
+        assertEquals("Back", focused)
+        giveFocusTo("Boats We Didn’t Take")
+        keys.back()
+        compose.await("Ferry Hours")
+        assertTrue(focused, focused.startsWith("Glass Harbour"))
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theSidebarKeepsTheFocusThatItHas() {
+        open()
+        giveFocusTo("Low Tide Radio")
+        enter()
+        compose.await("Antenna Hill")
+        giveFocusTo("Movies")
+        enter()
+        compose.await("Continue watching")
+        assertEquals("Movies", focused)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theMenuOfASongOpensAndItsSheetKeepsTheFocusAndGivesItBack() {
+        open()
+        compose.pressTab("Songs")
+        giveFocusTo("Antenna Hill")
+        for (openMenu in listOf({ press(KeyEvent.KEYCODE_MENU) }, { press(KeyEvent.KEYCODE_F10, isShift = true) })) {
+            openMenu()
+            assertEquals("Play next", focused)
+            press(KeyEvent.KEYCODE_ESCAPE)
+            assertTrue(focused, focused.startsWith("Antenna Hill"))
+        }
+        press(KeyEvent.KEYCODE_MENU)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("Add to playlist…", focused)
+        enter()
+        compose.await("Train home")
+        assertEquals(listOf("New playlist", "Sunday, slowly | 5 songs", "Train home | 4 songs"), round())
+        press(KeyEvent.KEYCODE_ESCAPE)
+        compose.awaitGone("Train home")
+        assertTrue(focused, focused.startsWith("Antenna Hill"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun thePageOfWhatPlaysHasTheFocusForItselfAndGivesItBack() {
+        core.showSong()
+        open()
+        compose.onNode(SamplePlaying.strip).requestFocus()
+        enter()
+        compose.await("From Glass Harbour")
+        assertEquals("Close", focused)
+        val all = round()
+        assertEquals(listOf("Close", "Play on another device", "Favorite", "Position", "Shuffle", "Previous", "Pause", "Next", "Repeat", "Artwork", "Queue", "Lyrics"), all)
+        keys.back()
+        compose.awaitGone("From Glass Harbour")
+        assertTrue(focused, focused.startsWith("Glass Harbour"))
+        tab()
+        assertEquals("Pause", focused)
+    }
+
+    @Test
+    @Config(qualifiers = UPRIGHT_TABLET)
+    fun aPanelOverThePageHasTheFocusAndNothingBelowItGetsIt() {
+        core.showSong()
+        open()
+        giveFocusTo("Queue")
+        enter()
+        compose.await("From Glass Harbour")
+        assertEquals("Queue", focused)
+        val all = round()
+        assertTrue("$all", "Lyrics" in all && all.any { it.startsWith("Salt on the Windowpane") } && "Repeat" in all && "Playlists" in all)
+        assertFalse("$all", all.any { it.startsWith("Low Tide Radio") })
+        giveFocusTo("Salt on the Windowpane")
+        keys.back()
+        compose.awaitGone("From Glass Harbour")
+        assertEquals("Queue", focused)
+        assertFalse(compose.onAllNodes(hasText("Queue") and isSelectable()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theChoicesOfAFilmHaveTheFocusAndGiveItBack() {
+        open()
+        film.tell()
+        compose.await("Fill the screen")
+        giveFocusTo("Quality")
+        enter()
+        compose.await("1080p")
+        assertEquals("Auto | Direct play", focused)
+        val all = round()
+        assertTrue("$all", "1080p" in all && "Back" in all)
+        assertFalse("$all", "Pause" in all || "Fill the screen" in all)
+        giveFocusTo("720p")
+        keys.back()
+        compose.awaitGone("1080p")
+        assertTrue(focused, focused.startsWith("Quality"))
+    }
+
+    @Test
+    @Config(qualifiers = TURNED_PHONE)
+    fun aKeyBringsTheControlsOfAFilmBack() {
+        open()
+        film.tell()
+        compose.await("A Light on Skerry Nine")
+        giveFocusTo("Forward 10 seconds")
+        val isShown = { compose.onAllNodes(hasContentDescription("Forward 10 seconds")).fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.waitForIdle()
+        assertFalse(isShown())
+        assertEquals("A Light on Skerry Nine", focused)
+        tab()
+        assertTrue(isShown())
+        val all = round()
+        assertTrue("$all", all.containsAll(listOf("Back", "Pause", "Position", "Quality", "Back to the page")))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theSpaceBarPlaysAndPausesUnlessItIsTyped() {
+        core.showSong()
+        open()
+        val space = { action: Int, repeats: Int ->
+            compose.runOnIdle { app.mira.takes(KeyEvent(0, 0, action, KeyEvent.KEYCODE_SPACE, repeats), compose.activity.currentFocus) }
+        }
+        giveFocusTo("Low Tide Radio")
+        assertTrue(space(KeyEvent.ACTION_DOWN, 0))
+        assertTrue(space(KeyEvent.ACTION_DOWN, 1))
+        assertTrue(space(KeyEvent.ACTION_UP, 0))
+        assertEquals(1, core.calls.count { it.startsWith("playback.toggle") })
+
+        // The tests of Compose give a text field no connection to a keyboard, so its view does not say that it takes text.
+        val typing = object : View(compose.activity) { override fun onCheckIsTextEditor() = true }
+        assertFalse(app.mira.takes(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), typing))
+        assertEquals(1, core.calls.count { it.startsWith("playback.toggle") })
+
+        film.tell()
+        compose.await("Fill the screen")
+        assertTrue(space(KeyEvent.ACTION_DOWN, 0))
+        assertTrue(core.last("playback.pause") != null)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theSpaceBarPressesWhileNothingPlays() {
+        core.show("playback", """{"kind":"","playing":false}""")
+        open()
+        giveFocusTo("Low Tide Radio")
+        assertFalse(compose.runOnIdle { app.mira.takes(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), compose.activity.currentFocus) })
+        press(KeyEvent.KEYCODE_SPACE)
+        compose.await("Antenna Hill")
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theSeekBarTheDevicesAndASongWorkWithoutAFinger() {
+        core.showSong()
+        core.showDevices()
+        open()
+        giveFocusTo("Play on another device")
+        enter()
+        compose.await("Living room TV")
+        assertTrue(focused, focused.startsWith("This tablet"))
+        press(KeyEvent.KEYCODE_ESCAPE)
+        assertEquals("Play on another device", focused)
+        compose.onNodeWithContentDescription("Position").requestFocus()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitUntil { core.last("playback.seek") != null }
+        assertTrue(core.last("playback.seek").orEmpty(), "72" in core.last("playback.seek").orEmpty())
+        compose.press("Songs")
+        giveFocusTo("After the Frost")
+        enter()
+        compose.waitUntil { core.last("queue.start") != null }
+    }
+
+    private companion object {
+        const val PHONE = "w412dp-h892dp-port-mdpi"
+        const val TURNED_PHONE = "w892dp-h412dp-land-mdpi"
+        const val TABLET = "w1280dp-h800dp-land-mdpi"
+        const val UPRIGHT_TABLET = "w800dp-h1280dp-port-mdpi"
+    }
+}

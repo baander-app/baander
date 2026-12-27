@@ -1,5 +1,7 @@
 package app.baander
 
+import android.view.KeyEvent
+import android.view.View
 import androidx.lifecycle.ViewModel
 import app.baander.core.ClientCore
 import app.baander.core.LongList
@@ -73,6 +75,9 @@ class PersonalModels(private val core: ClientCore, private val isShared: Boolean
 
     /** What plays for the account that is signed in. */
     val playing get() = current?.playing
+
+    /** Whether the account that is signed in has a use for this key of a keyboard. */
+    fun takes(event: KeyEvent, focused: View?): Boolean = current?.takes(event, focused) == true
 
     /** Lets go of everything, the pictures in memory too, once nobody is signed in. */
     fun forget() {

@@ -6,6 +6,7 @@ import app.baander.HOME_SERVER
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitPictures
+import app.baander.checkAccessibility
 import app.baander.playing.SamplePlaying.serveLyrics
 import app.baander.playing.SamplePlaying.showSong
 import app.baander.viewing.SampleFilm
@@ -61,7 +62,7 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
             core.serveLyrics()
             core.showSong()
         }),
-        Queue("Boats We Didn’t Take", { go(Entry.NowPlaying); awaitFocus("Pause"); right(); right(); ok(); down() }, { core.showSong(1) }),
+        Queue("Boats We Didn’t Take", { go(Entry.NowPlaying); awaitFocus("Pause"); right(); right(); if (focused != "Queue") down(); ok(); down() }, { core.showSong(1) }),
         Film("A Light on Skerry Nine", { awaitFocus("Pause") }, { SampleFilm(core).tell("canSkipIntro" to true) }),
         FilmTracks("Subtitles", { awaitFocus("Pause"); right(); right(); right(); ok(); awaitFocus("Dansk") }, { SampleFilm(core).tell() }),
         FilmEnds("Up next: Slack Water", { awaitFocus("Cancel") }, { SampleFilm(core).tell("nextEpisode" to """{"title":"Slack Water","seconds":8}""") }),
@@ -102,6 +103,7 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
         remote.giveFocusToTopWindow()
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Tv$page-$textSize.png")
+        compose.checkAccessibility(isTv = true)
     }
 
     companion object {

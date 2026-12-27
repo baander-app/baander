@@ -73,6 +73,7 @@ class LibraryScreenshotTest(private val page: Sample, private val isDark: Boolea
         compose.awaitPictures(app.mira.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Library$page-Phone-${if (isDark) "Dark" else "Light"}-$textSize.png")
+        compose.checkAccessibility(withKeys = isDark && textSize == 100)
     }
 
     companion object {

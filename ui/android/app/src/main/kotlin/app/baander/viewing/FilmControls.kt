@@ -55,6 +55,7 @@ import app.baander.design.Space
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
+import app.baander.design.over
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
@@ -174,6 +175,7 @@ internal fun ChoicesOver(scene: Scene, modifier: Modifier) {
     val title = stringResource(if (choices == Choices.Tracks) R.string.film_tracks else R.string.film_quality)
     Column(
         modifier
+            .over()
             .background(BaanderTheme.colors.card)
             // A press beside an option is not one on the page below.
             .pointerInput(Unit) { detectTapGestures {} }

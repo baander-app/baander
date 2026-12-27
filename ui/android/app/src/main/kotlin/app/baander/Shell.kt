@@ -31,8 +31,10 @@ import app.baander.core.News
 import app.baander.core.WhileSeen
 import app.baander.design.BottomWords
 import app.baander.design.Dock
+import app.baander.design.FocusReturns
 import app.baander.design.Lucide
 import app.baander.design.Notice
+import app.baander.design.below
 import app.baander.library.Kind
 import app.baander.library.LocalCovers
 import app.baander.library.Place
@@ -109,8 +111,8 @@ fun Shell(
         backToLibrary()
     }
     CompositionLocalProvider(LocalCovers provides personal.covers) {
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+        FocusReturns(open.isOver, Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().below(open.isOver && playing.isAnything && !isTablet)) {
                 val hasDock = showsKinds || hasPlayer
                 val hasSidebar = isTablet && !isFilm
                 val hasPanelBeside = panel != null && layout == ShellLayout.PanelBeside
@@ -134,10 +136,11 @@ fun Shell(
                     }
                     Box(Modifier.weight(1f)) {
                         // The pages keep their one place here in every layout, because what they remember goes by it.
-                        Box(Modifier.clearOf(WindowInsetsSides.Start.takeIf { hasSidebar }).clearOf(WindowInsetsSides.End.takeIf { hasPanelBeside })) {
+                        val isBelowPanel = panel != null && layout == ShellLayout.PanelOver
+                        Box(Modifier.below(isBelowPanel).clearOf(WindowInsetsSides.Start.takeIf { hasSidebar }).clearOf(WindowInsetsSides.End.takeIf { hasPanelBeside })) {
                             PageStack(pages, { pages.removeLastOrNull() }) { page -> content(page as Page, place) }
                         }
-                        if (panel != null && layout == ShellLayout.PanelOver) {
+                        if (isBelowPanel) {
                             BackHandler { open.isOver = false }
                             SidePanel(playing, fromPlaying, panel, { open.part = it }, Modifier.align(Alignment.CenterEnd), isOver = true)
                         }

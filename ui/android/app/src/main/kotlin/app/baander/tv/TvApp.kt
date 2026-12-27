@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -43,6 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun TvApp(household: HouseholdModel, personalModels: PersonalModels, filmPicture: FilmPicture) = BaanderTheme(form = Form.Tv) {
     val top = remember { TopPage() }
+    val kept = rememberKeptPages()
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onPreviewKeyEvent { pressed(it, household, top) }) {
         val home = household.household ?: return@Box
         val member = home.active
@@ -60,7 +61,7 @@ fun TvApp(household: HouseholdModel, personalModels: PersonalModels, filmPicture
             household.serverPages.isNotEmpty() -> ServerPages(household, top)
             household.pages.isNotEmpty() -> HouseholdPages(household, top)
         }
-        if (member != null && turn != null) key(turn) { PagesOf(member, turn, household, top) }
+        if (member != null && turn != null) key(member.id, kept.count(household.turn)) { PagesOf(member, turn, household, top, kept) }
         Sends(household)
     }
 }
@@ -104,11 +105,13 @@ private fun FilmModel.page(): NavKey? {
 /** So long a send may take until it plays, in milliseconds. */
 private const val SENT_PLAYS = 10_000L
 
-/** The pages of the member. They come back as they were when the ones over them are left. */
+/** The pages of the member, which are [kept] for them. */
 @Composable
-private fun PagesOf(member: Member, turn: TurnOnTv, household: HouseholdModel, top: TopPage) {
-    val kept = rememberSaveableStateHolder()
+private fun PagesOf(member: Member, turn: TurnOnTv, household: HouseholdModel, top: TopPage, kept: KeptPages) {
+    kept.Turn(member.id)
     var isFromPicker by remember { mutableStateOf(false) }
+    // The core can tell of a member who was just chosen while the choice is still there.
+    var wasSeen by remember { mutableStateOf(false) }
     val isPlayerOver = turn.personal.film.video?.open == true || household.send.playerOnly || household.send.pin != null
     if (isPlayerOver) {
         LaunchedEffect(Unit) {
@@ -116,9 +119,9 @@ private fun PagesOf(member: Member, turn: TurnOnTv, household: HouseholdModel, t
             turn.awaitsMusic = false
         }
     } else if (household.serverPages.isNotEmpty() || household.pages.isNotEmpty()) {
-        LaunchedEffect(Unit) { isFromPicker = household.serverPages.isEmpty() && household.pages.firstOrNull() == HouseholdPage.Who }
+        LaunchedEffect(Unit) { isFromPicker = wasSeen && household.serverPages.isEmpty() && household.pages.firstOrNull() == HouseholdPage.Who }
     } else {
-        kept.SaveableStateProvider("pages") {
+        kept.Of(member.id) {
             TvShell(household, member, turn.personal, top, isFromPicker) { pages ->
                 turn.filmToShow?.let { film ->
                     LaunchedEffect(film) {
@@ -135,6 +138,7 @@ private fun PagesOf(member: Member, turn: TurnOnTv, household: HouseholdModel, t
                 }
             }
         }
+        SideEffect { wasSeen = true }
     }
 }
 

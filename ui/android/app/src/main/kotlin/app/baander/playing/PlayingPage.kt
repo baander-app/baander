@@ -59,6 +59,7 @@ import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
+import app.baander.design.over
 import app.baander.library.Ways
 import app.baander.playback.service.Playback
 import kotlin.time.Duration.Companion.seconds
@@ -91,6 +92,7 @@ fun PlayingPage(
     Column(
         Modifier
             .fillMaxSize()
+            .over()
             .onSizeChanged { height = it.height }
             // Outside the layer that moves, so that the finger's way and speed are those on the screen.
             .draggable(

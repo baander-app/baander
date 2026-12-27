@@ -3,6 +3,7 @@ package app.baander.design
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
@@ -35,6 +36,7 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -155,4 +157,17 @@ internal val LocalInteractions = staticCompositionLocalOf<() -> MutableInteracti
 internal fun rememberInteractions(): MutableInteractionSource {
     val create = LocalInteractions.current
     return remember(create) { create() }
+}
+
+/**
+ * A press on something as large as the window, which [label] says. Its ring lies inside its edge, and is there only while
+ * it [showsFocus].
+ */
+@Composable
+fun Modifier.pressedAsWhole(label: String, showsFocus: Boolean, onPress: () -> Unit): Modifier {
+    val interactions = rememberInteractions()
+    val none = Color.Transparent
+    val look = Look(none, none, none, none, isSelected = false, ring = if (showsFocus) BaanderTheme.colors.ring else none)
+    return clickable(interactions, indication = null, onClickLabel = label, role = Role.Button, onClick = onPress)
+        .states(interactions, look, radius = 0.dp, ringOffset = -Ring.Width)
 }

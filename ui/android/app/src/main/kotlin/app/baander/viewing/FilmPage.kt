@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,11 +48,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -71,6 +74,7 @@ import app.baander.design.BackBar
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
 import app.baander.design.Dock
+import app.baander.design.FocusReturns
 import app.baander.design.Form
 import app.baander.design.IconButton
 import app.baander.design.Lucide
@@ -83,6 +87,8 @@ import app.baander.design.Space
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
+import app.baander.design.below
+import app.baander.design.pressedAsWhole
 import app.baander.library.About
 import app.baander.library.Cover
 import app.baander.library.EpisodeRow
@@ -182,10 +188,12 @@ private fun OpenFilm(film: FilmModel, video: Video, ways: Ways, frame: Frame, on
     val isTurnedByButton = frame == Frame.Turned && turn == Turn.Sideways
     val onUpright = { turn = Turn.Upright }
     val scene = Scene(film, video, factsOf(film, video), ways, if (isTurnedByButton) onUpright else onBack, choices, { choices = it }, { turn = it })
-    when (frame) {
-        Frame.Upright -> Upright(scene, picture)
-        Frame.Turned -> Turned(scene, picture)
-        Frame.Beside -> Beside(scene, picture)
+    FocusReturns(choices != null, Modifier.fillMaxSize()) {
+        when (frame) {
+            Frame.Upright -> Upright(scene, picture)
+            Frame.Turned -> Turned(scene, picture)
+            Frame.Beside -> Beside(scene, picture)
+        }
     }
     BackHandler(isTurnedByButton, onUpright)
     BackHandler(choices != null) { choices = null }
@@ -242,7 +250,7 @@ private fun Upright(scene: Scene, picture: FilmPicture) {
             Column(Modifier.align(Alignment.BottomCenter).heightOf { covered = it }) { News(scene, Modifier.fillMaxWidth().padding(8.dp)) }
         }
         Box(Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding) {
+            LazyColumn(Modifier.fillMaxSize().below(scene.choices != null), contentPadding = pagePadding) {
                 item("head") {
                     Heading(scene.facts)
                     Well(Modifier.fillMaxWidth()) { Position(scene, Modifier.padding(horizontal = 14.dp)) }
@@ -276,8 +284,15 @@ private fun Turned(scene: Scene, picture: FilmPicture) {
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
     val card = BaanderTheme.colors.card
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { controls.touch().let { false } }) {
+        // The choices lie over the buttons at the right.
+        val choicesOver = Modifier.below(scene.choices != null)
+        val focus = remember { FocusRequester() }
+        val input = LocalInputModeManager.current
+        // The buttons go away with the focus, and the next key would begin somewhere else.
+        LaunchedEffect(controls.isShown) { if (!controls.isShown && input.inputMode == InputMode.Keyboard) focus.requestFocus() }
         val press = Modifier
-            .clickable(null, null, onClickLabel = stringResource(R.string.film_controls), onClick = controls::toggle)
+            .focusRequester(focus)
+            .pressedAsWhole(stringResource(R.string.film_controls), showsFocus = controls.isShown, controls::toggle)
             .semantics { contentDescription = scene.facts.heading }
         PictureFrame(scene, Modifier.fillMaxSize().then(press)) { picture(Modifier.fillMaxSize(), covered) }
         Bar(controls, -1, Modifier.align(Alignment.TopCenter)) {
@@ -291,7 +306,7 @@ private fun Turned(scene: Scene, picture: FilmPicture) {
                     Text(scene.facts.heading, TextRole.Subtitle, Modifier.weight(1f, fill = false), cut = true, heading = true)
                     Text(scene.facts.line, TextRole.BodySm, Modifier.weight(1f, fill = false), BaanderTheme.colors.mutedForeground, cut = true)
                 }
-                DevicesButton(scene.ways.personal.playing, { scene.onChoose(Choices.Device) })
+                DevicesButton(scene.ways.personal.playing, { scene.onChoose(Choices.Device) }, choicesOver)
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightOf { covered = it }) {
@@ -299,9 +314,11 @@ private fun Turned(scene: Scene, picture: FilmPicture) {
             Bar(controls, 1) {
                 Box(Modifier.background(card).windowInsetsPadding(sides).padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)) {
                     Console(scene) {
-                        if (scene.facts.isEpisode) NextButton(scene)
-                        ChoicesButtons(scene)
-                        IconButton(Lucide.Smartphone, stringResource(R.string.film_page), { scene.onTurn(Turn.Upright) })
+                        Row(choicesOver) {
+                            if (scene.facts.isEpisode) NextButton(scene)
+                            ChoicesButtons(scene)
+                            IconButton(Lucide.Smartphone, stringResource(R.string.film_page), { scene.onTurn(Turn.Upright) })
+                        }
                     }
                 }
             }
@@ -370,7 +387,7 @@ private fun Beside(scene: Scene, picture: FilmPicture) = Box(Modifier.fillMaxSiz
             PictureFrame(scene, Modifier.fillMaxWidth().weight(1f)) { picture(Modifier.fillMaxSize(), 0.dp) }
             Dock { Box(Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 10.dp)) { Console(scene) { ChoicesButtons(scene) } } }
         }
-        Column(side.background(BaanderTheme.colors.sidebar)) {
+        Column(side.below(scene.choices != null).background(BaanderTheme.colors.sidebar)) {
             BackBar(null, scene.onBack) { DevicesButton(scene.ways.personal.playing, { scene.onChoose(Choices.Device) }) }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, Space.Lg)) {
                 item("head") {

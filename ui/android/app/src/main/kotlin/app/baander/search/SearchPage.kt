@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -51,6 +53,7 @@ import app.baander.library.Nothing
 import app.baander.library.SeriesRow
 import app.baander.library.SongRow
 import app.baander.library.StationRow
+import app.baander.library.isWaiting
 import app.baander.library.itemOf
 import app.baander.library.Ways
 import app.baander.library.rowPadding
@@ -105,6 +108,12 @@ class SearchModel(private val core: ClientCore, private val library: LibraryMode
 @Composable
 fun SearchPage(model: SearchModel, ways: Ways) {
     WhileSeen(model, model::follow)
+    // Android may end the app, and the model with it.
+    var typed by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(model) {
+        if (model.field.text.isEmpty() && typed.isNotEmpty()) model.field.setTextAndPlaceCursorAtEnd(typed)
+        snapshotFlow { model.field.text.toString() }.collect { typed = it }
+    }
     val focus = remember { FocusRequester() }
     val keyboard = LocalFocusManager.current
     // On a tablet it stands where the other pages have their title.
@@ -121,7 +130,7 @@ fun SearchPage(model: SearchModel, ways: Ways) {
             onSubmit = keyboard::clearFocus,
         )
         val found = model.found
-        if (found == null) Recent(model, ways) else key(found) { Results(found, ways) }
+        if (found == null) Recent(model, ways) else key(found.words) { Results(found, ways) }
     }
     // Somebody who comes back to what they have found wants to read it.
     LaunchedEffect(Unit) { if (model.field.text.isEmpty()) focus.requestFocus() }
@@ -147,6 +156,9 @@ private fun Results(found: Found, ways: Ways) {
     Following(*found.parts.toTypedArray(), starred)
     val state = rememberLazyListState()
     val name = stringResource(R.string.search_queue, found.words)
+    if (isWaiting(found.parts.any { it.reading.loading }) { state.firstVisibleItemIndex > 0 }) {
+        return Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
+    }
     LazyColumn(Modifier.fillMaxSize(), state, rowPadding) {
         val music = found.music?.value
         group("artists", R.string.section_artists, music?.items("artists").orEmpty()) { _, artist -> ArtistRow(artist, ways) }

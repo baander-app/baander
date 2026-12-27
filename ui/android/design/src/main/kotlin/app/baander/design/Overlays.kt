@@ -157,6 +157,8 @@ fun Notice(
         modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
+            // A press on it is not one on the page below.
+            .pointerInput(Unit) { detectTapGestures {} }
             .background(colors.card, shape)
             .edge(colors.border, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),

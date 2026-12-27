@@ -182,7 +182,8 @@ fun DragHandle(reordering: Reordering, row: Int, label: String, modifier: Modifi
     Box(
         modifier
             .size(TouchSize)
-            .semantics {
+            // Otherwise the row would take its name.
+            .semantics(mergeDescendants = true) {
                 contentDescription = label
                 customActions = listOf(up, down)
             }

@@ -122,6 +122,7 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
         // Without it the picture can miss a last change of a text that leaves everything in its place.
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
+        compose.checkAccessibility(withKeys = isDark && textSize == 100)
     }
 
     private fun await(text: String) =

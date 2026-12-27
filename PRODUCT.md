@@ -153,4 +153,9 @@ The Qt client's target (owner, 2026-12-24): every action works from the keyboard
 visible focus, and the shared controls tell a screen reader their name, role and state.
 `ui/qt/README.md` describes how it does that and what checks it.
 
-Undecided: the standard for the planned native apps.
+Native apps for phones, tablets and TVs have the Qt client's target. Every action works from
+a keyboard with visible focus, and on a TV from the remote. A screen reader hears the name,
+role and state of each control, and can open what opens by pressing and holding. Text follows
+the person's size up to 200 % without cutting a word of the app, and nothing moves while the
+system's animations are turned off. The tests of the Android app check this on every page that
+they draw; `ui/android/README.md` describes how.

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 
 /** The least size of everything that a finger presses. */
 internal val TouchSize = 48.dp
@@ -62,10 +64,17 @@ fun Button(
     ButtonFrame(label, onClick, modifier, kind, icon, enabled, role, height = ControlHeight, sides = 20.dp)
 }
 
-/** The button inside a notice. It is drawn 40 dp high, and Compose lets it take presses on 48. */
+/** The button inside a notice. It is drawn 40 dp high and takes presses on 48, since the page below would get the others. */
 @Composable
 internal fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ButtonFrame(label, onClick, modifier, ButtonKind.Secondary, null, true, TextRole.BodySm, height = 40.dp, sides = 14.dp)
+    ButtonFrame(label, onClick, modifier, ButtonKind.Secondary, null, true, TextRole.BodySm, height = 40.dp, sides = 14.dp, reach = 4.dp)
+}
+
+/** Reaches this much further up and down than the place that it takes. */
+private fun Modifier.reaching(by: Dp): Modifier = layout { measurable, constraints ->
+    val over = by.roundToPx()
+    val control = measurable.measure(constraints.offset(vertical = 2 * over))
+    layout(control.width, control.height - 2 * over) { control.place(0, -over) }
 }
 
 @Composable
@@ -79,6 +88,7 @@ private fun ButtonFrame(
     role: TextRole,
     height: Dp,
     sides: Dp,
+    reach: Dp = 0.dp,
 ) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
@@ -97,8 +107,11 @@ private fun ButtonFrame(
     Row(
         modifier
             .alpha(if (enabled) 1f else DisabledAlpha)
-            .defaultMinSize(TouchSize, height)
+            .reaching(reach)
+            .returnsHere()
             .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = reach)
+            .defaultMinSize(TouchSize, height)
             .states(interactions, look)
             .padding(horizontal = sides, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -135,6 +148,7 @@ fun IconButton(
         modifier
             .alpha(if (enabled) 1f else DisabledAlpha)
             .size(if (isTv) DpSize(60.dp, TvControlHeight) else DpSize(TouchSize, TouchSize))
+            .returnsHere()
             .press(interactions, on, enabled, onClick)
             .semantics { contentDescription = label }
             .states(interactions, Look.of(colors, rest = if (isTv) colors.secondary else Color.Transparent, isSelected = isOn)),

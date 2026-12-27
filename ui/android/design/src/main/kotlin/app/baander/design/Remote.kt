@@ -16,10 +16,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -72,9 +75,16 @@ fun PersonTile(
         }
         Text(name, TextRole.Body, align = TextAlign.Center, cut = true)
         if (note != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) Icon(icon, size = 18.dp, color = quiet)
-                Text(note, TextRole.BodySm, color = quiet, cut = true)
+            val mark = @Composable { if (icon != null) Icon(icon, size = 18.dp, color = quiet) }
+            // Beside large text the icon would leave too little room for a word, and some words need all of the tile.
+            if (LocalDensity.current.fontScale > 1.3f) {
+                mark()
+                Text(note, TextRole.Caption, color = quiet, align = TextAlign.Center)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    mark()
+                    Text(note, TextRole.BodySm, color = quiet)
+                }
             }
         }
         itemMenu?.Show()
@@ -95,10 +105,12 @@ fun StationTile(
     val interactions = rememberInteractions()
     val itemMenu = rememberItemMenu(menu)
     val quiet = if (interactions.isFilled()) colors.stateMutedForeground else colors.mutedForeground
+    val playing = stringResource(R.string.design_playing)
     Row(
         modifier
             .width(ArtworkShape.Wide.shelfWidth)
             .item(interactions, onClick, itemMenu)
+            .semantics { if (isPlaying) stateDescription = playing }
             .states(interactions, Look.of(colors, rest = colors.card), Radius.Lg)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

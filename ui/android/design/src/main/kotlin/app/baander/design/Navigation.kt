@@ -231,6 +231,6 @@ private fun TvRailEntry(label: String, isCurrent: Boolean, onClick: () -> Unit, 
             val bar = Modifier.drawBehind { drawRect(colors.accentText, size = Size(2.dp.toPx(), size.height)) }
             Box(Modifier.matchParentSize().clip(RoundedCornerShape(Radius.Md)).then(bar))
         }
-        Text(label, TextRole.Body, Modifier.padding(horizontal = 16.dp), if (isCurrent) colors.foreground else colors.mutedForeground, cut = true)
+        Text(label, TextRole.Body, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), if (isCurrent) colors.foreground else colors.mutedForeground)
     }
 }

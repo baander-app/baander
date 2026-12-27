@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.design.BaanderTheme
@@ -58,7 +60,9 @@ fun Sidebar(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
             .width(224.dp)
             .padding(8.dp)
-            .selectableGroup(),
+            .selectableGroup()
+            // A screen reader reads it before the page, and not line by line with that.
+            .semantics { isTraversalGroup = true },
     ) {
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             Row(Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

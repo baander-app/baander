@@ -18,6 +18,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,7 +106,8 @@ fun LongRows(
         list.follow(snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.index - above }.let { rangeOf(it) } })
     }
     val total = list.total
-    Readable(total != null || head != null, list.problem, list::retry) {
+    val isWaiting = isWaiting(total == null) { state.firstVisibleItemIndex > 0 }
+    Readable(total != null || head != null && !isWaiting, list.problem, list::retry) {
         if (total == 0 && head == null) return@Readable empty()
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), state, rowPadding) {
@@ -133,7 +138,8 @@ fun LongCards(
         list.follow(snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.index - above }.let { rangeOf(it) } })
     }
     val total = list.total
-    Readable(total != null || head != null, list.problem, list::retry) {
+    val isWaiting = isWaiting(total == null) { state.firstVisibleItemIndex > 0 }
+    Readable(total != null || head != null && !isWaiting, list.problem, list::retry) {
         if (total == 0 && head == null) return@Readable empty()
         Box(Modifier.fillMaxSize()) {
             CardGrid(shape, Modifier.fillMaxSize(), state) {
@@ -149,5 +155,16 @@ fun LongCards(
 
 /** Something as wide as the page in a grid of cards. */
 fun LazyGridScope.wide(content: @Composable LazyGridItemScope.() -> Unit) = item(span = { GridItemSpan(maxLineSpan) }, content = content)
+
+/**
+ * Whether a list [isScrolled] from an earlier time, which Android has kept, and [isLoading] what lay above that place.
+ * It would begin at its top if it were shown without that.
+ */
+@Composable
+fun isWaiting(isLoading: Boolean, isScrolled: () -> Boolean): Boolean {
+    var isOver by remember { mutableStateOf(!isScrolled()) }
+    if (!isLoading) isOver = true
+    return !isOver
+}
 
 internal fun rangeOf(indexes: List<Int>): IntRange = (indexes.minOrNull() ?: 0).coerceAtLeast(0)..(indexes.maxOrNull() ?: 0).coerceAtLeast(0)

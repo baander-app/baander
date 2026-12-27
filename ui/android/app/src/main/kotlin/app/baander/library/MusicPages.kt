@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,10 +61,13 @@ fun StartPage(readings: List<Shown>, shelves: LazyListScope.() -> Unit) {
     Following(*readings.toTypedArray())
     val failed = readings.filter { it.reading.failure != null }
     val retry = { for (reading in failed) reading.retry() }
+    val state = rememberLazyListState()
+    val isWaiting = isWaiting(readings.any { it.reading.loading }) { state.firstVisibleItemIndex > 0 }
     when {
-        readings.any { it.rows.isNotEmpty() || it.value != null } -> Box(Modifier.fillMaxSize()) {
+        !isWaiting && readings.any { it.rows.isNotEmpty() || it.value != null } -> Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state,
                 contentPadding = PaddingValues(top = 4.dp, bottom = Space.Xl),
                 verticalArrangement = Arrangement.spacedBy(Space.Md),
             ) {

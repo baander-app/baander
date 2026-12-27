@@ -3,7 +3,9 @@ package app.baander.playing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -18,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -74,9 +77,11 @@ private fun TimedLines(playing: Playing, lines: List<Item>) {
                 Modifier
                     .fillMaxWidth()
                     .padding(top = if (isAfterRest) Space.Md else 0.dp)
-                    .clickable { playing.seek(times[index]) }
+                    .clickable(role = Role.Button) { playing.seek(times[index]) }
                     .semantics { selected = index == current }
-                    .padding(horizontal = Space.Sm, vertical = 6.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = Space.Sm, vertical = 6.dp)
+                    .wrapContentHeight(),
                 if (index == current) colors.foreground else colors.mutedForeground,
             )
         }

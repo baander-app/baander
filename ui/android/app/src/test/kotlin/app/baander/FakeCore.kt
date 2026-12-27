@@ -64,12 +64,28 @@ class FakeCore : ClientCore {
 
     /** A state that depends on what is asked for. It is read again after [changed]. */
     fun serve(name: String, state: (JsonObject) -> String) {
-        served[name] = { json.parseToJsonElement(state(it)) }
+        served[name] = { json.parseToJsonElement(if (name in awaited) """{"rows":[],"loading":true}""" else state(it)) }
     }
 
     fun changed() {
         version.value++
     }
+
+    /** What has not come from the server yet. */
+    private val awaited = mutableSetOf<String>()
+
+    /** From now on everything that is served is on its way, until [arrive] names it. */
+    fun beSlow() {
+        awaited += served.keys
+        changed()
+    }
+
+    /** The answers come one after the other, each when its [name] is due. */
+    fun arrive(name: String) {
+        if (awaited.remove(name)) changed()
+    }
+
+    val slow: List<String> get() = awaited.toList()
 
     fun answer(name: String, answer: (JsonObject) -> String) {
         answers[name] = { json.parseToJsonElement(answer(it)) }

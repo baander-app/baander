@@ -188,7 +188,7 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, onOpen: (() -> Un
     val press = if (onOpen == null) {
         Modifier
     } else {
-        Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onOpen).states(interactions, Look.of(colors))
+        Modifier.returnsHere().clickable(interactions, indication = null, role = Role.Button, onClick = onOpen).states(interactions, Look.of(colors))
     }
     Row(
         modifier.defaultMinSize(minHeight = if (BaanderTheme.form == Form.Tv) 40.dp else TouchSize).then(press),

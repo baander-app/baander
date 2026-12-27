@@ -11,6 +11,7 @@ import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitPictures
+import app.baander.checkAccessibility
 import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.serveLyrics
 import app.baander.playing.SamplePlaying.showDevices
@@ -86,6 +87,7 @@ class WindowScreenshotTest(private val sample: Sample, private val screen: Scree
         compose.awaitPictures(app.mira.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Window$sample-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
+        compose.checkAccessibility(withKeys = isDark && textSize == 100)
     }
 
     companion object {

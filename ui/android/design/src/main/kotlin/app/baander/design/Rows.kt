@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -84,7 +85,10 @@ fun ListRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = if (BaanderTheme.form == Form.Tv) 44.dp else 56.dp)
             .item(interactions, onClick, itemMenu)
-            .semantics { if (isPlaying) stateDescription = playing }
+            .semantics {
+                if (isPlaying) stateDescription = playing
+                if (isSelected) selected = true
+            }
             .states(interactions, Look.of(colors, isSelected = isSelected))
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -128,7 +132,7 @@ fun SettingRow(
     opens: Boolean = true,
 ) {
     val interactions = rememberInteractions()
-    val press = Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+    val press = Modifier.returnsHere().clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
     SettingFrame(title, subtitle, icon, interactions, modifier, press) {
         if (opens) Icon(Lucide.ChevronRight)
     }
@@ -150,7 +154,7 @@ fun SwitchRow(
     val interactions = rememberInteractions()
     if (onOpen != null) {
         Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val open = Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onOpen)
+            val open = Modifier.returnsHere().clickable(interactions, indication = null, role = Role.Button, onClick = onOpen)
             SettingFrame(title, subtitle, icon = null, interactions, Modifier.weight(1f), open) {}
             // As far from the edge as in a row that is one control.
             Switch(checked, onCheckedChange, title, Modifier.padding(horizontal = 8.dp))

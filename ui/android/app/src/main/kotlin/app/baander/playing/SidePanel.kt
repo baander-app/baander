@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
@@ -31,6 +32,7 @@ import app.baander.R
 import app.baander.design.BaanderTheme
 import app.baander.design.BesidePage
 import app.baander.design.Tabs
+import app.baander.design.over
 import app.baander.library.Ways
 
 private val PanelShadow = Shadow(radius = 21.dp, color = Color.Black.copy(alpha = 0.4f), offset = DpOffset(0.dp, 4.dp))
@@ -44,12 +46,15 @@ fun SidePanel(playing: Playing, ways: Ways, part: Part, onPart: (Part) -> Unit, 
     Column(
         modifier
             .fillMaxHeight()
-            .then(if (isOver) Modifier.dropShadow(RectangleShape, PanelShadow) else Modifier)
+            .then(if (isOver) Modifier.over().dropShadow(RectangleShape, PanelShadow) else Modifier)
             .background(colors.sidebar)
             .drawBehind { drawRect(colors.border, size = Size(1.dp.toPx(), size.height)) }
             // A press on the panel is not one on the page below it.
             .pointerInput(Unit) { detectTapGestures {} }
-            .semantics { paneTitle = title }
+            .semantics {
+                paneTitle = title
+                isTraversalGroup = true
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
             .width(336.dp),
     ) {

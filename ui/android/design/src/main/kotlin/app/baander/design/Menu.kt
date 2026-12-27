@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -65,19 +66,16 @@ class MenuItem(val label: String, val icon: Lucide? = null, val isDestructive: B
 
 /** The menu of one item on a page, which opens where the item is pressed. */
 internal class ItemMenu(private val items: State<(@Composable () -> List<MenuItem>)?>) {
+    /** The place of a finger that presses the item now. */
     var press = Offset.Unspecified
     var place: LayoutCoordinates? = null
     private var openAt by mutableStateOf<IntOffset?>(null)
 
+    /** Opens under the finger, or in the middle of the item for a key and for a screen reader. */
     fun open() {
         val place = place ?: return
-        openAt = place.localToWindow(press).round()
-    }
-
-    fun openInMiddle() {
-        val size = place?.size ?: return
-        press = Offset(size.width / 2f, size.height / 2f)
-        open()
+        val at = if (press.isSpecified) press else Offset(place.size.width / 2f, place.size.height / 2f)
+        openAt = place.localToWindow(at).round()
     }
 
     @Composable
@@ -105,13 +103,16 @@ internal fun rememberItemMenu(items: (@Composable () -> List<MenuItem>)?): ItemM
 /** A click on the item, and its menu by holding it, by the Menu key and by Shift and F10. */
 @Composable
 internal fun Modifier.item(interactions: MutableInteractionSource, onClick: () -> Unit, menu: ItemMenu?): Modifier {
-    if (menu == null) return clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+    if (menu == null) return returnsHere().clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
     LaunchedEffect(interactions, menu) {
-        interactions.interactions.filterIsInstance<PressInteraction.Press>().collect { menu.press = it.pressPosition }
+        interactions.interactions.filterIsInstance<PressInteraction>().collect {
+            menu.press = if (it is PressInteraction.Press) it.pressPosition else Offset.Unspecified
+        }
     }
-    return onPlaced { menu.place = it }
+    return returnsHere()
+        .onPlaced { menu.place = it }
         .onPreviewKeyEvent { event ->
-            if (event.asksForMenu && event.type == KeyEventType.KeyUp) menu.openInMiddle()
+            if (event.asksForMenu && event.type == KeyEventType.KeyUp) menu.open()
             event.asksForMenu
         }
         .combinedClickable(

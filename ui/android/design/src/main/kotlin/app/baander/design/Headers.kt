@@ -66,6 +66,7 @@ fun PersonButton(name: String, label: String, onClick: () -> Unit, modifier: Mod
     Box(
         modifier
             .size(TouchSize)
+            .returnsHere()
             .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .states(interactions, Look.of(colors)),
