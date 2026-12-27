@@ -128,7 +128,7 @@
 .manual-article .ds-iconography-table table:has(:is(th, td):nth-child(3)) { min-width: 560px; }
 .manual-article .ds-iconography-table th, .manual-article .ds-iconography-table td { min-width: 0; overflow-wrap: normal; }
 .ds-iconography-table thead :is(th, td):first-child { width: 33%; }
-.ds-iconography-table thead :is(th, td):nth-child(2):not(:last-child) { width: 24%; }
+.ds-iconography-table thead :is(th, td):nth-child(2):not(:last-child) { width: 30%; }
 .ds-iconography-table td code { white-space: nowrap; }
 /* end iconography and writing */
 
