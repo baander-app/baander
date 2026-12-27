@@ -7,6 +7,8 @@
    height crosses the viewport on desktops with classic scrollbars. The scroll padding keeps what a
    link or the keyboard leads to below the header. */
 html { scroll-padding-top: calc(var(--header-slim) + 24px); scrollbar-gutter: stable; }
+/* Chromium counts the header itself as covered by that padding and scrolls the page up to show a control in it. */
+html:has(.site-header :focus) { scroll-padding-top: 0; }
 body {
   margin: 0;
   background: var(--color-background);
@@ -34,8 +36,9 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
    edge. So the header gets slimmer as the page scrolls without a script and without moving the page. */
 .site-header { position: sticky; z-index: 30; top: calc(var(--header-slim) - var(--header-full)); height: var(--header-full); padding-top: calc((var(--header-full) - var(--header-slim)) / 2); border-bottom: 1px solid var(--color-border); background: var(--color-background); }
 .header-inner { position: sticky; top: 0; display: flex; align-items: center; gap: 24px; height: calc(var(--header-slim) - 1px); max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-padding); }
-.brand { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-right: auto; font-size: 20px; font-weight: 600; color: var(--color-foreground); text-decoration: none; }
-.brand img { width: 32px; height: 32px; }
+/* Where the row has no room for the name, as with large text, it wraps below the mark and out of view. */
+.brand { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; column-gap: 12px; min-width: 32px; height: 44px; line-height: 44px; margin-right: auto; overflow: hidden; font-size: 20px; font-weight: 600; color: var(--color-foreground); text-decoration: none; }
+.brand img { width: 32px; height: 32px; margin-block: 6px; }
 .site-header nav { display: flex; align-items: center; gap: 24px; }
 .header-actions { display: flex; align-items: center; gap: 4px; }
 /* The controls that need a script keep their boxes from the first paint and become visible once the
@@ -84,7 +87,8 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .menu-entry-description { display: block; color: var(--color-muted-foreground); font-size: 13px; line-height: 20px; }
 /* The note lies over the panel's lower edge without taking room, so showing it moves nothing. */
 .menu-end { display: block; height: 1px; margin-top: -1px; }
-.menu-more { position: sticky; bottom: -24px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; margin: -16px -24px -24px; border-top: 1px solid var(--color-border); background: var(--color-card); color: var(--color-foreground); font-size: 13px; font-weight: 500; pointer-events: none; visibility: hidden; }
+.menu-more { position: sticky; bottom: -24px; display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 48px); height: 44px; margin: -20px -24px -24px; padding: 0; border: 0; border-top: 1px solid var(--color-border); background: var(--color-card); color: var(--color-foreground); font: 500 13px/20px var(--font-ui); cursor: pointer; visibility: hidden; }
+.menu-more:hover { background: var(--color-highlight); }
 [data-more] > .menu-more { visibility: visible; }
 .menu-phone { display: none; }
 .menu-section + .menu-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border); }
@@ -405,11 +409,11 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   .rows .arrow { grid-area: 1 / 2 / span 2; }
 }
 /* Below this width the row has no room for Source, which the footer holds too. */
-@media (max-width: 719px) { .menu-source { display: none; } }
+@media (max-width: 799px) { .menu-source { display: none; } }
 @media (max-width: 640px) {
   :root { --page-padding: 24px; --header-full: 65px; }
   .header-inner { gap: 8px; }
-  .brand { gap: 8px; font-size: 18px; }
+  .brand { column-gap: 8px; font-size: 18px; }
   .menu-panel, .header-icon.theme-toggle { display: none; }
   .menu-phone { display: block; }
   .menu-phone > summary { padding: 0 8px; }
@@ -458,7 +462,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 /* On a window this low a header that stays would take too much of the page. */
 @media (max-height: 360px) {
   :root { --header-slim: 0px; }
-  .site-header { position: relative; height: var(--header-full); padding-top: 0; }
+  .site-header { position: relative; top: 0; height: var(--header-full); padding-top: 0; }
   .header-inner { position: relative; height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {

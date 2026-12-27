@@ -22,22 +22,40 @@
   document.addEventListener('toggle', (event) => {
     if (!(event.target instanceof HTMLDetailsElement) || !event.target.matches(panels) || !event.target.open) return;
     watchEnd(event.target);
-    event.target.querySelector(':scope > summary ~ * a[href]')?.focus();
+    event.target.querySelector(':scope > summary ~ * a[href]')?.focus({ preventScroll: true });
   }, true);
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     for (const panel of openPanels()) {
       close(panel);
-      panel.querySelector(':scope > summary')?.focus();
+      panel.querySelector(':scope > summary')?.focus({ preventScroll: true });
     }
   });
 
   document.addEventListener('click', (event) => {
-    if (!(event.target instanceof Node)) return;
+    // The phone menu presses the header's appearance button; only a press by the visitor counts as outside.
+    if (!(event.target instanceof Element) || !event.isTrusted) return;
+    const link = event.target.closest('a[href]');
+    const leaves = link && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
     for (const panel of openPanels()) {
-      if (!panel.contains(event.target)) close(panel);
+      if (panel.contains(event.target) && !leaves) continue;
+      close(panel);
+      // An entry may lead to a place on this page. Without the focus in the header, the jump keeps clear of it.
+      if (link && panel.contains(link)) link.blur();
     }
+  });
+
+  document.addEventListener('pointerdown', (event) => {
+    // The press keeps the focus where it is, because a panel closes when the focus leaves it.
+    if (event.target instanceof Element && event.target.closest('[data-menu-more]')) event.preventDefault();
+  });
+  document.addEventListener('click', (event) => {
+    const body = event.target instanceof Element ? event.target.closest('[data-menu-more]')?.parentElement : null;
+    if (!body) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // What stood just above the button stays in view, so nobody loses their place in the list.
+    body.scrollBy({ top: body.clientHeight - 96, behavior: calm ? 'auto' : 'smooth' });
   });
 
   // Only a move to another element closes the panel: focus that leaves the window, or a click on

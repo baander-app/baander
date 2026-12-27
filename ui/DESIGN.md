@@ -30,8 +30,11 @@ click or focus leaving it, and moves focus to a panel's first entry when it open
 open panel lies over the page on the card surface inside a border that stands out from
 it, without a shadow, so opening it moves nothing, and it scrolls within itself when it
 is taller than the window. At 640px and narrower one Menu disclosure replaces the
-panels and the source link. Its entries stand in one column, 44px high, and a bar at
-its lower edge says that the list goes on until its end is in view.
+panels and the source link. Its entries stand in one column, 44px high. A panel that
+is longer than the window has a button at its lower edge, "More below", which scrolls it on
+and goes away when the end is in view. A press on an entry closes the panel, also when
+the entry leads to a place on the same page. With large text the name beside the mark gives
+way first.
 
 The footer has a short list of its own: installing, requirements, the manual, the
 features, the source, the issue tracker and the license. Search opens from the header of

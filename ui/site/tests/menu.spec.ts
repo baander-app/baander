@@ -276,7 +276,101 @@ test('at 720x450, a zoomed desktop window, both panels say that they go on when 
   }
 });
 
-test('on a phone the menu switches between light and dark', async ({ page }) => {
+for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+  test.describe(`${viewport.width}px, by touch`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test('"More below" shows the next entries and opens none', async ({ page }) => {
+      await page.goto('/');
+      await page.locator('.menu-phone > summary').tap();
+      const body = page.locator('.menu-phone .menu-panel-body');
+      const more = body.locator('.menu-more');
+      await more.tap();
+      await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(200);
+      await expect(page.locator('.menu-phone')).toHaveAttribute('open');
+      expect(new URL(page.url()).pathname).toBe('/');
+    });
+
+    test('an entry that leads to a place on the page closes the menu over it', async ({ page }) => {
+      await page.goto('/');
+      await page.locator('.menu-phone > summary').tap();
+      await page.locator('.menu-phone').getByRole('link', { name: 'Invited to a server' }).tap();
+      await expect(page.locator('.menu-phone')).not.toHaveAttribute('open');
+      await expect(page.locator('#invited-title')).toBeInViewport({ ratio: 1 });
+    });
+  });
+}
+
+for (const press of ['click', 'Enter'] as const) {
+  test(`an entry for a place on the same page closes its panel by ${press} and leaves the heading below the header`, async ({ page }) => {
+    await page.goto(INSTALLATION.split('#')[0]);
+    const resources = await openMenuPanel(page, 'Resources');
+    const entry = resources.getByRole('link', { name: 'Install', exact: true });
+    await expect(entry).toBeFocused();
+    if (press === 'click') await entry.click();
+    else await page.keyboard.press('Enter');
+    await expect(resources).not.toHaveAttribute('open');
+    const heading = page.locator('#one-command-install');
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    const bottom = await page.locator('.site-header').evaluate((element) => element.getBoundingClientRect().bottom);
+    expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bottom + 8);
+  });
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 844, height: 390 }]) {
+  test(`${viewport.width}px: the keyboard in the header keeps the reader's place on the page`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/features/movies/');
+    const place = () => page.evaluate(() => scrollY);
+    await page.evaluate(() => {
+      scrollTo(0, 3000);
+      document.querySelector<HTMLElement>('main a[href]')!.focus({ preventScroll: true });
+    });
+    const start = await place();
+    // From the page's first link the keyboard enters the header at its end.
+    for (let step = 0; step < 4; step++) await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('.site-header :focus')).toHaveCount(1);
+    expect(await place(), 'Tab').toBe(start);
+
+    // A click by the test itself may scroll the page first, so the place is taken once the panel is open.
+    await openMenuPanel(page, 'Resources');
+    const opened = await place();
+    await page.keyboard.press('Escape');
+    expect(await place(), 'Escape').toBe(opened);
+  });
+}
+
+for (const viewport of [{ width: 844, height: 340 }, { width: 740, height: 360 }, { width: 320, height: 256 }]) {
+  test(`${viewport.width}x${viewport.height}, a low window: the header is there and its menu opens inside the window`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.locator('.site-header')).toBeInViewport({ ratio: 1 });
+    await expect(install(page)).toBeInViewport({ ratio: 1 });
+    const body = (await openMenuPanel(page, 'Resources')).locator('.menu-panel-body');
+    const box = (await body.boundingBox())!;
+    expect(box.y).toBeGreaterThan(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  });
+}
+
+test('with text at twice its size the header keeps its controls apart and inside the window', async ({ page }) => {
+  for (const width of [360, 390, 500, 660, 760, 820, 960, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    const row = await page.evaluate(() => {
+      const elements = [...document.querySelectorAll<HTMLElement>('.site-header *')];
+      const sizes = elements.map((element) => parseFloat(getComputedStyle(element).fontSize) * 2);
+      elements.forEach((element, index) => { element.style.fontSize = `${sizes[index]}px`; });
+      return [...document.querySelectorAll('.header-inner > .brand, .header-inner nav > *, .header-actions > *')]
+        .filter((element) => element.getClientRects().length > 0)
+        .map((element) => ({ left: element.getBoundingClientRect().left, right: element.getBoundingClientRect().right }));
+    });
+    expect(row.at(-1)!.right, `${width}px`).toBeLessThanOrEqual(width);
+    row.slice(1).forEach((box, index) => expect(box.left, `${width}px, control ${index + 1}`).toBeGreaterThanOrEqual(row[index].right - 0.5));
+  }
+});
+
+test('on a phone the menu switches between light and dark and stays open', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
@@ -284,6 +378,7 @@ test('on a phone the menu switches between light and dark', async ({ page }) => 
   const menu = await openMenuPanel(page, 'Product');
   await menu.getByRole('button', { name: 'Switch between light and dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'balanced');
+  await expect(menu).toHaveAttribute('open');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'balanced');
 });

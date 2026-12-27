@@ -20,8 +20,9 @@ $menuGroups = static function (array $panel) use ($escape, $markCurrent): void {
       </div>
     <?php endforeach;
 };
-// The menu script shows the note while the panel has more below its lower edge.
-$menuEnd = '<span class="menu-end" data-menu-end></span><p class="menu-more" aria-hidden="true">More below ' . $arrow('down') . '</p>';
+// The menu script shows the button while the panel has more below its lower edge. It is for a pointer:
+// the keyboard and a screen reader reach every entry without it.
+$menuEnd = '<span class="menu-end" data-menu-end></span><button class="menu-more" type="button" tabindex="-1" aria-hidden="true" data-menu-more>More below ' . $arrow('down') . '</button>';
 ?>
 <header class="site-header">
   <div class="header-inner">
