@@ -77,3 +77,15 @@ jobs:
             -   name: Instrumented tests
                 working-directory: ui/android
                 run: ./gradlew --no-daemon connectedCheck
+
+            -   name: Keep the reports of failed tests
+                # Gradle's output does not name them.
+                if: failure()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: android-${{ matrix.device }}-reports
+                    path: |
+                        ui/android/*/build/reports/androidTests
+                        packages/baander-client-core/kotlin/build/reports/androidTests
+                    if-no-files-found: ignore
+                    retention-days: 7

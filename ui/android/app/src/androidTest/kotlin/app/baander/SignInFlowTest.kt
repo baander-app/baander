@@ -37,15 +37,19 @@ class SignInFlowTest {
     val server = TestServer()
 
     private val app = ApplicationProvider.getApplicationContext<BaanderApplication>()
+    private val isTv = app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     @Before
     fun beginLikeANewApp() {
-        assumeFalse("The pages for a TV do not exist yet.", app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
+        assumeFalse("The pages for a TV do not exist yet.", isTv)
         app.forgetServer()
     }
 
+    /** A test that was skipped counts as failed when this is skipped as well. */
     @After
-    fun leaveNothingBehind() = beginLikeANewApp()
+    fun leaveNothingBehind() {
+        if (!isTv) app.forgetServer()
+    }
 
     private fun press(text: String) = compose.onNode(hasText(text) and hasClickAction()).performClick()
 
