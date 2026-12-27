@@ -7,8 +7,12 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
@@ -79,7 +83,9 @@ class TestApp {
     fun allowNetwork() = shadowOf(context).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
 
     @Composable
-    fun Content() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) { App(start, appearance, personal) }
+    fun Content() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) {
+        App(start, appearance, personal) { modifier, covered -> Box(modifier.testTag("film below $covered").background(Color(0xFF12355B))) }
+    }
 
     private val android = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {

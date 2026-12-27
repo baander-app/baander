@@ -4,6 +4,9 @@
 
     <!-- On more than one page. -->
     <string name="another_server">Another server</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
     <string name="done">Done</string>
     <string name="edit">Edit</string>
     <string name="not_now">Not now</string>
@@ -86,6 +89,33 @@
     <string name="resume_episode">Resume %1$s</string>
     <string name="shelf_similar">More like this</string>
 
+    <!-- The film or the episode that plays. -->
+    <string name="film_backward">Back 10 seconds</string>
+    <string name="film_forward">Forward 10 seconds</string>
+    <string name="film_previous">Previous episode</string>
+    <string name="film_next">Next episode</string>
+    <string name="film_next_episodes">Next episodes</string>
+    <string name="film_tracks">Sound and subtitles</string>
+    <string name="film_sound">Sound</string>
+    <string name="film_subtitles">Subtitles</string>
+    <!-- Subtitles: English -->
+    <string name="film_subtitles_named">Subtitles: %1$s</string>
+    <string name="film_no_subtitles">No subtitles</string>
+    <string name="film_quality">Quality</string>
+    <!-- Turns the picture, and turns it back again. -->
+    <string name="film_fill">Fill the screen</string>
+    <string name="film_page">Back to the page</string>
+    <!-- What a press on the picture does, for a screen reader. -->
+    <string name="film_controls">Show or hide the controls</string>
+    <string name="film_loading">Loading…</string>
+    <string name="film_reconnecting">Reconnecting…</string>
+    <string name="film_skip_intro">Skip intro</string>
+    <string name="film_up_next">Up next: %1$s</string>
+    <!-- The episode that begins by itself. -->
+    <string name="film_starts_in">Starts in %1$d s</string>
+    <!-- Above a sentence that says why the film cannot be smaller. -->
+    <string name="film_ask_title">Play the original over mobile data?</string>
+
     <!-- What plays from the favorite songs, as the name of the queue. -->
     <string name="favorite_songs">Favorite songs</string>
 
@@ -137,7 +167,6 @@
     <string name="lyrics_instrumental">This song is instrumental.</string>
     <string name="lyrics_station">No lyrics for this station.</string>
     <!-- Buttons that show only an icon, for a screen reader. -->
-    <string name="close">Close</string>
     <string name="favorite">Favorite</string>
     <string name="next">Next</string>
     <string name="previous">Previous</string>

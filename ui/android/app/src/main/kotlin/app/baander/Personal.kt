@@ -18,6 +18,7 @@ import app.baander.playing.Playing
 import app.baander.search.SearchModel
 import app.baander.settings.SettingsModel
 import app.baander.start.VerifyEmailModel
+import app.baander.viewing.FilmModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,7 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     val playing = Playing(core, news)
     val music = MusicActions(core, news, account)
     val viewing = Viewing(core, news)
+    val film = FilmModel(core, news)
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
     val library = LibraryModel(core, account)

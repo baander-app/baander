@@ -393,6 +393,9 @@ TEST_CASE("a film ends the music and keeps its queue")
     CHECK(app.player.items.size() == 1);
     CHECK(video->value["open"] == Json(true));
     CHECK(video->value["state"] == Json("playing"));
+    CHECK(video->value["videoId"] == Json("video-1"));
+    CHECK(video->value["titleKind"] == Json("movie"));
+    CHECK(video->value["titleId"] == Json("movie-1"));
     CHECK(video->value["audioTracks"].items().size() == 1);
     CHECK(app.call("video.selectAudio", Json::object({{"key", "audio-9"}})) == "not_possible");
     CHECK(video->value["qualities"] == Json::array({
@@ -403,8 +406,18 @@ TEST_CASE("a film ends the music and keeps its queue")
     CHECK(app.call("video.selectQuality", Json::object({{"quality", "source"}})) == "not_possible");
     CHECK(app.get("queue")["tracks"].items().size() == 2);
 
+    // What is buffered grows with every packet, and each report carries all tracks and qualities.
+    app.player.handlers().buffered(app.player.current().id, 42.7);
+    app.clock.settle();
+    CHECK(video->value["bufferedUntil"] == Json(42));
+    const int reports = video->reports;
+    app.player.handlers().buffered(app.player.current().id, 42.9);
+    app.clock.settle();
+    CHECK(video->reports == reports);
+
     app.call("video.close");
     CHECK(video->value["open"] == Json(false));
+    CHECK(video->value["titleId"] == Json(""));
     app.call("playback.play");
     CHECK(app.plays("The song-1"));
 }

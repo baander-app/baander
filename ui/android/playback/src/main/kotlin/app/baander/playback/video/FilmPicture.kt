@@ -38,9 +38,12 @@ import app.baander.design.Space
 import app.baander.design.Text
 import app.baander.design.TextRole
 
-/** The picture of the film with its subtitles, as large as the space takes it. The rest of the space is black. */
+/**
+ * The picture of the film with its subtitles, as large as the space takes it. The rest of the space is black. The page
+ * has controls over the lowest part of the space, which is [covered], and texts stand above them.
+ */
 @Composable
-fun FilmPicture(film: Film, modifier: Modifier = Modifier) {
+fun FilmPicture(film: Film, modifier: Modifier = Modifier, covered: Dp = 0.dp) {
     val shape by film.shape.collectAsState()
     val isDrawn by film.isDrawn.collectAsState()
     val cues by film.cues.collectAsState()
@@ -54,7 +57,10 @@ fun FilmPicture(film: Film, modifier: Modifier = Modifier) {
             val bitmap = cue.bitmap ?: continue
             Image(bitmap.asImageBitmap(), null, Modifier.placedAt(boundsOf(cue, picture, space)), contentScale = ContentScale.FillBounds)
         }
-        BaanderTheme(mood = Mood.Dark) { Texts(cues.filter { it.text != null }, picture) }
+        BaanderTheme(mood = Mood.Dark) {
+            val belowPicture = with(LocalDensity.current) { (space.height - picture.bottom).toDp() }
+            Texts(cues.filter { it.text != null }, picture, covered - belowPicture)
+        }
     }
 }
 
@@ -78,7 +84,7 @@ private fun Modifier.placedAt(bounds: IntRect) = layout { part, constraints ->
 }
 
 @Composable
-private fun Texts(cues: List<Cue>, picture: IntRect) {
+private fun Texts(cues: List<Cue>, picture: IntRect, covered: Dp) {
     val height = with(LocalDensity.current) { picture.height.toDp() }
     val role = when {
         height < 320.dp -> TextRole.Body
@@ -89,7 +95,7 @@ private fun Texts(cues: List<Cue>, picture: IntRect) {
     val (stacked, others) = cues.partition(::isStacked)
     Box(Modifier.placedAt(picture)) {
         // Media3 numbers them from the lowest one up.
-        Column(Modifier.align(Alignment.BottomStart).padding(bottom = margin), Arrangement.spacedBy(Space.Xs)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(bottom = maxOf(margin, covered + Space.Sm)), Arrangement.spacedBy(Space.Xs)) {
             stacked.sortedBy { it.line }.forEach { SubtitleText(it, role, Modifier.across(it, margin)) }
         }
         others.forEach { SubtitleText(it, role, Modifier.across(it, margin, picture.height)) }

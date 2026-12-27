@@ -249,7 +249,7 @@ private fun PlayerSample() = Stack {
     }
     // A second surface that asks for the well while the first one is still there.
     BaanderTheme(mood = Mood.Dark) {
-        Well(Modifier.fillMaxWidth()) { SeekBar(64.minutes, 112.minutes, {}, Modifier.padding(horizontal = 14.dp)) }
+        Well(Modifier.fillMaxWidth()) { SeekBar(64.minutes, 112.minutes, {}, Modifier.padding(horizontal = 14.dp), loaded = 90.minutes) }
     }
 }
 

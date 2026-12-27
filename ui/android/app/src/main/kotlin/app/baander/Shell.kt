@@ -84,18 +84,21 @@ fun Shell(
     CompositionLocalProvider(LocalCovers provides personal.covers) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
+                // The page of a film has the whole window, and is dark in every look, also what is told on it.
+                val isFilm = pages.lastOrNull() == Page.Film
+                val showsKinds = kinds != null && !isFilm
+                val hasStrip = playing.isAnything && !isFilm && !WindowInsets.isImeVisible
                 // The dock keeps clear of the lower edge and of the keyboard, for the page above it too.
-                val hasStrip = playing.isAnything && !WindowInsets.isImeVisible
-                val edge = if (kinds == null && !hasStrip) WindowInsets() else WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                val edge = if (!showsKinds && !hasStrip) WindowInsets() else WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
                 Box(Modifier.weight(1f).consumeWindowInsets(edge)) {
                     PageStack(pages, { pages.removeLastOrNull() }) { page -> content(page as Page, place) }
-                    if (!isPlayingOpen) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+                    if (!isPlayingOpen && !isFilm) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp))
                 }
-                if (kinds != null || hasStrip) {
+                if (showsKinds || hasStrip) {
                     Dock {
                         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
                             if (hasStrip) PlayerStrip(playing, openPlaying)
-                            if (kinds != null) KindWords(kinds, place, pages)
+                            if (showsKinds) KindWords(kinds.orEmpty(), place, pages)
                         }
                     }
                 }
@@ -129,7 +132,7 @@ private fun KindWords(kinds: List<Kind>, place: Place, pages: NavBackStack<NavKe
 
 /** The newest message, or otherwise how another device stands. */
 @Composable
-private fun Notices(personal: Personal, modifier: Modifier = Modifier) {
+fun Notices(personal: Personal, modifier: Modifier = Modifier) {
     val playing = personal.playing
     val change = playing.volumeChange
     val asked = playing.asked

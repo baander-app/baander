@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.baander.core.Account
@@ -37,6 +38,8 @@ import app.baander.start.NoKeysPage
 import app.baander.start.StartModel
 import app.baander.start.StartPages
 import app.baander.start.VerifyEmailPage
+import app.baander.viewing.FilmDoor
+import app.baander.viewing.FilmPage
 import kotlinx.serialization.Serializable
 
 /** A page for somebody who is signed in. */
@@ -58,11 +61,17 @@ sealed interface Page : NavKey {
     @Serializable data object WithoutEffect : Page
     @Serializable data object Appearance : Page
     @Serializable data object Devices : Page
+
+    /** The film or the episode that this device has open, or had open when Android ended the app. */
+    @Serializable data object Film : Page
 }
+
+/** Draws the film that plays. Texts of the film stand above what the page has [covered] along the lower edge. */
+typealias FilmPicture = @Composable (modifier: Modifier, covered: Dp) -> Unit
 
 /** The app on a phone or tablet, which belongs to one person. */
 @Composable
-fun App(start: StartModel, appearance: AppearanceModel, personalModels: PersonalModels) {
+fun App(start: StartModel, appearance: AppearanceModel, personalModels: PersonalModels, filmPicture: FilmPicture) {
     val look = appearance.look
     val mood = look.moodShown(isSystemInDarkTheme())
     BaanderTheme(mood, look.accent) {
@@ -77,8 +86,8 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                 else -> {
                     val personal = remember(account.id) { personalModels.of(account.id) }
                     if (account.awaitsVerification) return@Box VerifyEmailPage(personal.verifyEmail, account)
-                    // The page of a film will open here.
-                    Shell(pages, personal, account.id, onOpenFilm = {}) { page, place ->
+                    FilmDoor(personal.film, pages)
+                    Shell(pages, personal, account.id, onOpenFilm = { if (Page.Film !in pages) pages.add(Page.Film) }) { page, place ->
                         // A page that is on its way out can still be pressed.
                         val turn = { change: () -> Unit ->
                             if (pages.last() == page) {
@@ -88,7 +97,7 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                             }
                         }
                         PersonalPage(
-                            page, place, personal, start, appearance, account,
+                            page, place, personal, start, appearance, account, filmPicture,
                             onOpen = { next -> turn { pages.add(next) } },
                             onBack = { turn { pages.removeLastOrNull() } },
                         )
@@ -114,6 +123,7 @@ private fun PersonalPage(
     start: StartModel,
     appearance: AppearanceModel,
     account: Account,
+    filmPicture: FilmPicture,
     onOpen: (Page) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -136,6 +146,7 @@ private fun PersonalPage(
         Page.WithoutEffect -> WithoutEffectPage(settings, onBack)
         Page.Appearance -> AppearancePage(appearance, appearance.look.moodShown(isSystemInDarkTheme()), onBack)
         Page.Devices -> DevicesPage(settings, onAnotherServer, onBack)
+        Page.Film -> FilmPage(personal.film, ways, onBack, filmPicture)
     }
 }
 

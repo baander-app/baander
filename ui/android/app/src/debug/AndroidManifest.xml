@@ -17,11 +17,5 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- `adb` starts it. It has no icon. -->
-        <activity
-            android:name=".diagnostics.FilmActivity"
-            android:exported="true"
-            android:launchMode="singleTop" />
     </application>
 </manifest>

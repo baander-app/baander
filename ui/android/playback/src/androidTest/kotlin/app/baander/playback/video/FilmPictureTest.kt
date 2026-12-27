@@ -8,11 +8,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,7 +46,7 @@ class FilmActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         opened++
         setContent {
-            FilmPicture(film, Modifier.fillMaxSize().onGloballyPositioned { space = it.boundsInWindow().roundToIntRect() })
+            FilmPicture(film, Modifier.fillMaxSize().onGloballyPositioned { space = it.boundsInWindow().roundToIntRect() }, covered)
         }
     }
 
@@ -54,6 +58,7 @@ class FilmActivity : ComponentActivity() {
 
         @Volatile
         var opened = 0
+        var covered by mutableStateOf(0.dp)
     }
 }
 
@@ -75,6 +80,7 @@ class FilmPictureTest {
 
     @After
     fun close() {
+        FilmActivity.covered = 0.dp
         automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
         activity?.close()
     }
@@ -143,6 +149,13 @@ class FilmPictureTest {
         val text = "WEBVTT\n\n00:00.000 --> 00:08.000\nA line of the film\n"
         assertTrue(player.order { showSubtitleFile(1, SubtitleFile(text.encodeToByteArray(), SubtitleFile.Format.VTT, "", "en", emptyList())) })
         // The card lies around the text and lets nothing of the picture through.
-        until("the card") { (900..940).any { isLike(screenshot().at(0.5, it / 1000.0), 10, 10, 11) } }
+        until("the card") { screenshot().hasCard(900..940) }
+
+        // The page lays its controls over the lower third of the picture, and over what is below it.
+        val below = FilmActivity.space.bottom - picture().bottom + picture().height / 3
+        FilmActivity.covered = (below / instrumentation.targetContext.resources.displayMetrics.density).dp
+        until("the card above them") { screenshot().run { !hasCard(900..940) && hasCard(500..640) } }
     }
+
+    private fun Bitmap.hasCard(down: IntRange) = down.any { isLike(at(0.5, it / 1000.0), 10, 10, 11) }
 }

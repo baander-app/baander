@@ -711,6 +711,11 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
 - On a turned phone the picture fills the screen. A tap shows a title bar and one console.
 - On a tablet the picture has the console below it and a side panel with the title, the
   text and the next episodes beside it, so nothing lies over the film.
+- The controls over a picture that fills the screen go away after four seconds while the film
+  plays. They stay while it is paused, while a choice is open and while a screen reader is on.
+- "Skip intro", the countdown to the next episode and what went wrong lie over the lower edge
+  of the picture, on a tablet at the lower end of the side panel. Subtitles stand above them.
+- What is buffered is lighter than the rest of the position's track.
 
 ### TV
 

@@ -84,12 +84,12 @@ private fun Hero(
 }
 
 @Composable
-private fun Quiet(text: String) {
+fun Quiet(text: String) {
     if (text.isNotEmpty()) Text(text, TextRole.BodySm, color = BaanderTheme.colors.mutedForeground)
 }
 
 @Composable
-private fun About(text: String) {
+fun About(text: String) {
     if (text.isNotEmpty()) Text(text, TextRole.Body, Modifier.padding(Space.Sm, Space.Md).widthIn(max = 600.dp))
 }
 
@@ -201,13 +201,7 @@ fun MoviePage(model: MovieModel, ways: Ways, onBack: () -> Unit) = DetailPage(mo
                 Quiet(movie.text("detailLine"))
                 Quiet(movie.text("genreLine"))
             }
-            val video = movie.items("videos").firstOrNull { it.id == movie.text("playsVideoId") }
-            val refusal = video?.text("unavailableText").orEmpty()
-            when {
-                video == null -> Unit
-                refusal.isNotEmpty() -> Box(Modifier.padding(horizontal = Space.Sm)) { Quiet(refusal) }
-                else -> PlayOrGoOn(movie, { ways.viewing.playMovie(movie) }, { ways.viewing.playMovie(movie, fromStart = true) })
-            }
+            PlayOrGoOn(movie) { ways.viewing.playMovie(movie, it) }
             About(movie.text("overview").ifEmpty { movie.text("summary") })
         }
         if (model.others.isNotEmpty()) {
@@ -220,13 +214,16 @@ fun MoviePage(model: MovieModel, ways: Ways, onBack: () -> Unit) = DetailPage(mo
     }
 }
 
-/** Play, or for something that was begun Resume and Start over. */
+/** Play, or for something that was begun Resume and Start over. A movie or an episode that cannot play says why. */
 @Composable
-private fun PlayOrGoOn(title: Item, onPlay: () -> Unit, onStartOver: () -> Unit) {
+fun PlayOrGoOn(title: Item, onPlay: (fromStart: Boolean) -> Unit) {
+    val video = title.items("videos").firstOrNull { it.id == title.text("playsVideoId") } ?: return
+    val refusal = video.text("unavailableText")
+    if (refusal.isNotEmpty()) return Box(Modifier.padding(horizontal = Space.Sm)) { Quiet(refusal) }
     val resumes = title.isTrue("resumes")
     Actions {
-        Button(stringResource(if (resumes) R.string.resume else R.string.play), onPlay, kind = ButtonKind.Primary, icon = Lucide.Play)
-        if (resumes) Button(stringResource(R.string.start_over), onStartOver)
+        Button(stringResource(if (resumes) R.string.resume else R.string.play), { onPlay(false) }, kind = ButtonKind.Primary, icon = Lucide.Play)
+        if (resumes) Button(stringResource(R.string.start_over), { onPlay(true) })
     }
     val position = title.text("positionText")
     if (position.isNotEmpty()) Box(Modifier.padding(horizontal = Space.Sm)) { Quiet(stringResource(R.string.resume_at, position)) }
@@ -270,11 +267,11 @@ fun SeriesPage(model: SeriesModel, ways: Ways, onBack: () -> Unit) = DetailPage(
 }
 
 @Composable
-private fun EpisodeRow(episode: Item, ways: Ways) = ListRow(
+fun EpisodeRow(episode: Item, ways: Ways) = ListRow(
     episode.text("displayName"),
     { ways.viewing.playEpisode(episode) },
     subtitle = listOf(episode.text("numberText"), episode.text("stateText")).filter { it.isNotEmpty() && it != episode.text("displayName") }.joinToString(" · "),
-    menu = { episodeMenu(ways, episode) },
+    menu = { episodeMenu(ways, episode).withStartOver(episode) { ways.viewing.playEpisode(episode, fromStart = true) } },
     shape = ArtworkShape.Wide,
 ) {
     val still = episode.text("stillUrl")

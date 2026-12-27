@@ -1,8 +1,8 @@
 # Bånder Android client
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
-or tablet it finds a server, signs in, shows the library, searches it, plays music and radio, controls the person's
-other devices and has its settings. A film that plays on the phone has no page yet. On a TV the app only shows its name.
+or tablet it finds a server, signs in, shows the library, searches it, plays music, radio and films, controls the
+person's other devices and has its settings. On a TV the app only shows its name.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -12,7 +12,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library`, `search`, `playing` and `settings` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library`, `search`, `playing`, `viewing` and `settings` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -110,14 +110,22 @@ with ten bits for a color. The client core then has the server encode that film.
 - **TV.** The app asks for the frame rate of the film, and Android changes the screen as far as its setting "Match content
   frame rate" allows. The rate comes from the film's file. A stream of the server does not name it.
 
-A debug build has a page without an icon that plays films until the app has pages for them. `adb` starts it and calls
-the client core by [its names](../../packages/baander-client-core/README.md#names), and the answers and states are in the
-log under `BaanderFilm`. Like the diagnostics page it has a sign-in of its own:
+`FilmPage` in `app/src/main/kotlin/app/baander/viewing` is the page around the picture. It is dark in every look.
 
-```sh
-adb shell am start -n app.baander/.diagnostics.FilmActivity --es name movies.list
-adb shell "am start -n app.baander/.diagnostics.FilmActivity --es name video.open --es with '{\"videoId\":\"…\"}'"
-```
+- **Coming and going.** `FilmDoor` follows the state `video` of the client core. It opens the page when a film begins on
+  this device or goes on, whoever has asked for that, and closes it with the film. A film that plays on another device
+  opens nothing. When a person leaves the page, the film pauses and stays open, and one that is over or has failed closes.
+- **Three layouts.** In a window that is taller than wide the picture stands above its page. A window under 480 dp of
+  height, such as that of a turned phone, shows the picture alone, and a tap brings the controls. Any other window of
+  768 dp or more has the picture beside its page, and a narrower one has it above.
+- **Turning.** "Fill the screen" asks Android for the other direction. Once the phone is held that way, the screen follows
+  the phone again. Android 16 and newer ignore such a request on a screen of 600 dp or more in both directions, so the
+  button is missing there.
+- **After a restart.** The page keeps which movie or episode was open. When Android has ended the app meanwhile, the
+  client core has nothing open, and the page offers Resume and Start over from the position that the server has.
+
+The countdown to the next episode begins with the credits. It needs a server that has found where they begin, and
+"Skip intro" one that has found the intro.
 
 ## Pages of a phone or tablet
 
@@ -274,8 +282,9 @@ What the project has already comes from there and has no second copy here:
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
-on a phone in dark and light, and the pages outside the library also on a tablet in dark. `check` fails when a picture
-differs, and `build/outputs/roborazzi` of the module then holds the old and the new one side by side.
+on a phone in dark and light, and the pages outside the library also on a tablet in dark. The page of a film is there on
+an upright and a turned phone and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the
+module then holds the old and the new one side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
 

@@ -78,15 +78,18 @@ private class Seeking(position: State<Duration>, private val length: Duration, p
 
     fun at(share: Double): Duration = length * share.coerceIn(0.0, 1.0)
 
-    fun share(): Float = if (length > Duration.ZERO) (shown / length).toFloat() else 0f
+    fun share(): Float = shareOf(shown)
+
+    fun shareOf(place: Duration): Float = if (length > Duration.ZERO) (place / length).toFloat().coerceIn(0f, 1f) else 0f
 }
 
 /**
  * The position in a song or film between its two times, for a [Well]. A finger drags the handle, the arrow keys move it
- * by ten seconds, and a screen reader sets it. [onSeek] is called once, when the finger or the key is let go.
+ * by ten seconds, and a screen reader sets it. [onSeek] is called once, when the finger or the key is let go. What the
+ * device has already loaded, up to [loaded], is lighter than the rest.
  */
 @Composable
-fun SeekBar(position: Duration, length: Duration, onSeek: (Duration) -> Unit, modifier: Modifier = Modifier) {
+fun SeekBar(position: Duration, length: Duration, onSeek: (Duration) -> Unit, modifier: Modifier = Modifier, loaded: Duration = Duration.ZERO) {
     val currentPosition = rememberUpdatedState(position)
     val currentOnSeek = rememberUpdatedState(onSeek)
     val seeking = remember(length) { Seeking(currentPosition, length, currentOnSeek) }
@@ -95,13 +98,13 @@ fun SeekBar(position: Duration, length: Duration, onSeek: (Duration) -> Unit, mo
         // A screen reader reads both times as the state of the bar.
         val silent = Modifier.clearAndSetSemantics {}
         Text(clock(seeking.shown), TextRole.MonoSm, silent, quiet)
-        Track(seeking, stringResource(R.string.design_position_of, clock(seeking.shown), clock(length)), Modifier.weight(1f))
+        Track(seeking, stringResource(R.string.design_position_of, clock(seeking.shown), clock(length)), loaded, Modifier.weight(1f))
         Text(clock(length), TextRole.MonoSm, silent, quiet)
     }
 }
 
 @Composable
-private fun Track(seeking: Seeking, state: String, modifier: Modifier) {
+private fun Track(seeking: Seeking, state: String, loaded: Duration, modifier: Modifier) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
     val label = stringResource(R.string.design_position)
@@ -144,6 +147,7 @@ private fun Track(seeking: Seeking, state: String, modifier: Modifier) {
                     val corner = CornerRadius(track / 2)
                     drawRoundRect(colors.inputBoundary, Offset(0f, top), Size(size.width, track), corner)
                     drawRoundRect(colors.foreground, Offset(0f, top), Size(size.width, track), corner, alpha = 0.1f)
+                    drawRoundRect(colors.foreground, Offset(0f, top), Size(size.width * seeking.shareOf(loaded), track), corner, alpha = 0.3f)
                     drawRoundRect(colors.primary, Offset(0f, top), Size(end, track), corner)
                     val line = 2.dp.toPx()
                     val radius = (HandleSize.toPx() - line) / 2

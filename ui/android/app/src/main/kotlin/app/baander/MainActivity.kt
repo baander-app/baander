@@ -26,6 +26,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.baander.design.Mood
 import app.baander.platform.LocalNetwork
 import app.baander.platform.ServerSearch
+import app.baander.playback.Media3Player
+import app.baander.playback.video.FilmPicture
 import app.baander.settings.AppearanceModel
 import app.baander.settings.LookStore
 import app.baander.start.StartModel
@@ -50,10 +52,11 @@ class MainActivity : ComponentActivity() {
         // The pages for a remote and for several people do not exist yet.
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return showName()
         showSystemBars(onDark = true)
+        val film = (app.services.player as Media3Player).film
         setContent {
             val isDark = appearance.look.moodShown(isSystemInDarkTheme()) == Mood.Dark
             LaunchedEffect(isDark) { showSystemBars(isDark) }
-            App(start, appearance, personal)
+            App(start, appearance, personal) { modifier, covered -> FilmPicture(film, modifier, covered) }
         }
     }
 

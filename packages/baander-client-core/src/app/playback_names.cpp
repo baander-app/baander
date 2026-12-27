@@ -83,13 +83,18 @@ Json openVideoOf(const DevicePlayers &players, const PlaybackCoordinator &coordi
     if (const auto &episode = session.nextEpisode()) {
         next = Json::object({{"title", episode->title}, {"seconds", std::chrono::ceil<seconds>(session.countdown()).count()}});
     }
+    const VideoRequest shown = coordinator.isVideoOpen() ? session.request() : VideoRequest{};
     return Json::object({
         {"open", coordinator.isVideoOpen()},
+        {"videoId", shown.videoId},
+        {"titleKind", shown.titleKind},
+        {"titleId", shown.titleId},
         {"title", coordinator.videoTitle()},
         {"error", coordinator.videoError()},
         {"state", videoStateName(video.state())},
         {"waiting", video.waiting().has_value()},
         {"reconnecting", video.isReconnecting()},
+        {"bufferedUntil", std::floor(video.bufferedUntil())},
         {"audioTracks", std::move(audio)},
         {"audioTrack", session.audioKey()},
         {"subtitleTracks", std::move(subtitles)},

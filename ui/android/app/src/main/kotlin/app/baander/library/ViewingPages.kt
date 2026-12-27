@@ -17,6 +17,7 @@ import app.baander.core.perform
 import app.baander.design.ArtworkShape
 import app.baander.design.Card
 import app.baander.design.ListRow
+import app.baander.design.MenuItem
 import app.baander.design.shelfWidth
 
 /** What a person does with films and episodes. The core opens the player for them. */
@@ -28,8 +29,8 @@ class Viewing(private val core: ClientCore, private val news: News) {
         open("episode", episode.id, episode.text("playsVideoId"), episode.text("fileName"), if (fromStart) 0.0 else episode.number("positionSeconds"))
 
     /** What somebody has begun, or the episode that follows, where it was left. */
-    fun goOn(begun: Item) =
-        open(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), begun.number("positionSeconds"))
+    fun goOn(begun: Item, fromStart: Boolean = false) =
+        open(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), if (fromStart) 0.0 else begun.number("positionSeconds"))
 
     fun setWatched(kind: String, id: String, watched: Boolean) =
         news.work { core.perform("viewing.setWatched", "kind" to kind, "publicId" to id, "watched" to watched) }
@@ -69,9 +70,14 @@ private fun BegunCard(begun: Item, ways: Ways) {
         Modifier.width(ArtworkShape.Wide.shelfWidth),
         line.ifEmpty { null },
         ArtworkShape.Wide,
-        menu = { begunMenu(ways, begun) },
+        menu = { begunMenu(ways, begun).withStartOver(begun) { ways.viewing.goOn(begun, fromStart = true) } },
     ) { Cover(begun.text("posterUrl"), begun.title, UpperPart) }
 }
+
+/** The way back to the beginning, behind the one that goes on, for a [title] that was begun. */
+@Composable
+fun List<MenuItem>.withStartOver(title: Item, onStartOver: () -> Unit): List<MenuItem> =
+    if (title.isTrue("resumes")) take(1) + MenuItem(stringResource(R.string.start_over), onClick = onStartOver) + drop(1) else this
 
 @Composable
 fun MovieCard(movie: Item, ways: Ways, modifier: Modifier = Modifier) = Card(
@@ -80,7 +86,7 @@ fun MovieCard(movie: Item, ways: Ways, modifier: Modifier = Modifier) = Card(
     modifier,
     movie.text("year"),
     ArtworkShape.Poster,
-    menu = { movieMenu(ways, movie) },
+    menu = { movieMenu(ways, movie).withStartOver(movie) { ways.viewing.playMovie(movie, fromStart = true) } },
 ) { Cover(movie.text("posterUrl"), movie.title) }
 
 @Composable
@@ -88,7 +94,7 @@ fun MovieRow(movie: Item, ways: Ways) = ListRow(
     movie.title,
     { ways.open(Page.Movie(movie.id)) },
     subtitle = movie.text("gridLine"),
-    menu = { movieMenu(ways, movie) },
+    menu = { movieMenu(ways, movie).withStartOver(movie) { ways.viewing.playMovie(movie, fromStart = true) } },
     shape = ArtworkShape.Poster,
 ) { Cover(movie.text("posterUrl"), movie.title) }
 

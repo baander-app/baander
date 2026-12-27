@@ -48,6 +48,10 @@ object SampleLibrary {
         "seriesTitle":"Harbour Watch","positionSeconds":826,"resumes":true,"resumeLine":"S01 E04 · Harbour Watch · Resume at 13:46",
         "fileName":"Harbour Watch · S01 E04 · Slack Water"}"""
 
+    /** The episodes of the two seasons. */
+    private val PILOTS = listOf("The Pilot Boat", "Fog Signal", "A Light on Skerry Nine", "Slack Water", "The Long Mole")
+    private val KEEPERS = listOf("New Keeper")
+
     fun list(rows: List<String>, total: Int = rows.size, value: String = "null") = """{"rows":[${rows.joinToString()}],"total":$total,"value":$value,"loading":false}"""
     fun value(value: String) = """{"value":$value,"loading":false}"""
 
@@ -145,8 +149,13 @@ object SampleLibrary {
         serve("series.series") { asked -> value(seriesRow(series.first { it.first == asked.text("seriesId") }).dropLast(1) + ""","opensAt":"s1","nextEpisode":$NEXT}""") }
         serve("series.episodes") { asked ->
             val season = asked.text("season")
-            val names = if (season == "s1") listOf("The Pilot Boat", "Fog Signal", "A Light on Skerry Nine", "Slack Water", "The Long Mole") else listOf("New Keeper")
+            val names = if (season == "s1") PILOTS else KEEPERS
             list(names.mapIndexed { index, name -> episode(season, index + 1, name) })
+        }
+        serve("series.episode") { asked ->
+            val (season, number) = asked.text("episodeId").split("-e")
+            val name = if (season == "s1") PILOTS[number.toInt() - 1] else KEEPERS[number.toInt() - 1]
+            value(episode(season, number.toInt(), name))
         }
     }
 
@@ -192,13 +201,15 @@ object SampleLibrary {
 
     private fun seriesRow(series: Pair<String, String>) = """{"publicId":"${series.first}","name":"${series.second}","posterUrl":"/posters/${series.first}",
         "seasonCountText":"2 seasons","episodeCountText":"16 episodes","overview":"A harbour town, its pilots, and a light that nobody admits to having lit.",
-        "seasons":[{"publicId":"s1","watchedCount":3,"ownedCount":8}],"tabs":[{"key":"s1","label":"Season 1"},{"key":"s2","label":"Season 2"}]}"""
+        "seasons":[{"publicId":"s1","watchedCount":3,"ownedCount":8}],"tabs":[{"key":"s1","label":"Season 1","number":1},{"key":"s2","label":"Season 2","number":2}]}"""
 
     private fun episode(season: String, number: Int, name: String): String {
         val state = if (number < 4) "Watched" else if (number == 4) "Resume at 13:46" else "2020-03-1$number"
         return """{"publicId":"$season-e$number","displayName":"$name","numberText":"Episode $number","stateText":"$state","watched":${number < 4},
             "stillUrl":"/stills/$number","playsVideoId":"v$number","positionSeconds":${if (number == 4) 826 else 0},"resumes":${number == 4},
-            "fileName":"Harbour Watch · S01 E0$number · $name"}"""
+            "positionText":"${if (number == 4) "13:46" else ""}","fileName":"Harbour Watch · S01 E0$number · $name","seriesPublicId":"watch","seriesName":"Harbour Watch",
+            "seasonKey":"$season","placeLine":"Season ${season.drop(1)} · Episode $number","videos":[{"publicId":"v$number","unavailableText":""}],
+            "overview":"The boat goes out on the last of the tide, and somebody has moved the light."}"""
     }
 
     private fun station(id: String, name: String, place: String, format: String) = """{"publicId":"$id","name":"$name","placeText":"$place","formatText":"$format"}"""
