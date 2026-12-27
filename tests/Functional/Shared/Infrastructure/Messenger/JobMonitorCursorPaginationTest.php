@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Doctrine\Entity\JobMonitorEntity;
 use App\Shared\Infrastructure\Messenger\JobMonitorFilter;
 use App\Shared\Infrastructure\Messenger\JobMonitorService;
 use App\Tests\Functional\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Ascending job pages walk forward with Next cursors and back with Prev
@@ -79,6 +80,20 @@ final class JobMonitorCursorPaginationTest extends TestCase
         }
 
         self::assertSame($this->expected, $seen);
+    }
+
+    #[TestWith(['ScanLibrary'])]
+    #[TestWith(['Scan library'])]
+    #[TestWith(['scan lib'])]
+    public function testAJobIsFoundByItsClassNameAndByTheWordsThatTheClientsShow(string $entered): void
+    {
+        $this->entityManager->persist(new JobMonitorEntity('job-scan', name: 'ScanLibraryCommand', queue: 'default'));
+        $this->entityManager->flush();
+
+        $page = static::getContainer()->get(JobMonitorService::class)
+            ->findWithCursor(new JobMonitorFilter(name: $entered), null, 10, 'createdAt', 'asc');
+
+        self::assertSame(['job-scan'], array_column($page->items, 'jobId'));
     }
 
     public function testDescendingPagesStartWithTheNewestJobAndWalkForwardAndBack(): void

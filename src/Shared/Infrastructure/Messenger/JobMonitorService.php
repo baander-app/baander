@@ -224,8 +224,9 @@ final class JobMonitorService
         }
 
         if ($filter->name !== null) {
-            $qb->andWhere('j.name LIKE :name')
-                ->setParameter('name', '%' . $filter->name . '%');
+            // The clients show the class name as words, so "scan library" finds ScanLibraryCommand.
+            $qb->andWhere('LOWER(j.name) LIKE LOWER(:name)')
+                ->setParameter('name', '%' . str_replace(' ', '', $filter->name) . '%');
         }
 
         if ($filter->queue !== null) {

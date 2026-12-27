@@ -5,8 +5,13 @@
 #include "baander/client/base/time.h"
 
 #include <expected>
+#include <string>
+#include <string_view>
 
 namespace baander::client {
+
+/** The class name of a job's message as words: `ScanLibraryCommand` is "Scan library". */
+std::string jobNameText(std::string_view className);
 
 /** Adds `total` of the `counts` and `active`, those that are queued or running; and to each of the `running` jobs its `text`. */
 void describeJobCounts(Json &status);
@@ -23,10 +28,13 @@ void describeJob(Json &job, WallTime now);
  */
 void describeJobSummary(Json &summary);
 
-/** Adds the texts of the times and, for bars, their `averageShare`, `medianShare` and `p95Share` of the longest. */
+/** Adds a `title`, the texts of the times and, for bars, their `averageShare`, `medianShare` and `p95Share` of the longest. */
 void describeJobTiming(Json &timing);
 
-/** Adds `retryText`, and to each of the `topExceptionClasses` its `label` and its `share` of the most frequent one. */
+/**
+ * Adds `retryText`, to each of the `topExceptionClasses` its `label` and its `share` of the most frequent one, and
+ * to each of the `recentFailures` its `title`.
+ */
 void describeJobFailures(Json &failures);
 
 /** Adds `consumerText` and `failedCount`. */

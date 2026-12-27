@@ -459,7 +459,7 @@ FocusScope {
                             DesktopText {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                text: String(root.jobDetail ? (root.jobDetail.name || "Unnamed Job") : "")
+                                text: String(root.jobDetail ? (root.jobDetail.title || "Unnamed Job") : "")
                                 typeRole: DesktopTheme.text.subtitle
                                 color: DesktopTheme.color.foreground
                                 wrapMode: Text.WordWrap
@@ -477,6 +477,7 @@ FocusScope {
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Queue"; value: root.jobDetail ? String(root.jobDetail.queue || "—") : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Job ID"; value: root.jobDetail ? String(root.jobDetail.jobId) : ""; mono: true }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Attempt"; value: root.jobDetail ? String(root.jobDetail.attempt) : "" }
+                            OpsKeyValue { objectName: "jobClassName"; width: (parent.width - 16) / 2; label: "Class"; value: root.jobDetail ? String(root.jobDetail.name || "—") : ""; mono: true }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Created"; value: root.jobDetail ? fmt.dateTime(root.jobDetail.createdAt) : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Started"; value: root.jobDetail ? fmt.dateTime(root.jobDetail.startedAt) : "" }
                             OpsKeyValue { width: (parent.width - 16) / 2; label: "Finished"; value: root.jobDetail ? fmt.dateTime(root.jobDetail.finishedAt) : "" }
@@ -651,7 +652,7 @@ FocusScope {
                             spacing: 4
                             DesktopText {
                                 width: parent.width
-                                text: String(time.name)
+                                text: String(time.title)
                                 typeRole: DesktopTheme.text.bodySm
                                 color: DesktopTheme.color.foreground
                                 elide: Text.ElideRight
@@ -707,7 +708,7 @@ FocusScope {
                         model: root.analyticsFailures ? (root.analyticsFailures.recentFailures || []).slice(0, 10) : []
                         delegate: DesktopText {
                             width: parent.width
-                            text: fmt.dateTime(modelData.failedAt) + " · " + (modelData.name || modelData.jobId)
+                            text: fmt.dateTime(modelData.failedAt) + " · " + modelData.title
                                 + (modelData.exceptionClass ? " · " + modelData.exceptionClass : "")
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground

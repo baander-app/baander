@@ -18,11 +18,25 @@ Json described(Json job)
 
 } // namespace
 
+TEST_CASE("the name of a job reads as words")
+{
+    CHECK(jobNameText("ScanLibraryCommand") == "Scan library");
+    CHECK(jobNameText("ExecuteScheduledOccurrenceCommand") == "Execute scheduled occurrence");
+    CHECK(jobNameText("PurgeExpiredOAuthCodesCommand") == "Purge expired OAuth codes");
+    CHECK(jobNameText("ReadDVDMenuMessage") == "Read DVD menu");
+    CHECK(jobNameText("ScanTVShows") == "Scan TV shows");
+    CHECK(jobNameText("Scan") == "Scan");
+    CHECK(jobNameText("Command") == "Command");
+    CHECK(jobNameText("(unknown)") == "(unknown)");
+    CHECK(jobNameText("") == "");
+}
+
 TEST_CASE("a job says how far it is and what can be done with it")
 {
-    Json job = described(Json::object({{"jobId", "j1"}, {"name", "Scan"}, {"queue", "async"}, {"status", "running"}, {"attempt", 1},
+    Json job = described(Json::object({{"jobId", "j1"}, {"name", "ScanLibraryCommand"}, {"queue", "async"}, {"status", "running"}, {"attempt", 1},
                                        {"progress", 41.6}, {"startedAt", "2026-12-22T11:57:55Z"}, {"cancellable", true}}));
-    CHECK(job["title"] == Json("Scan"));
+    CHECK(job["title"] == Json("Scan library"));
+    CHECK(job["name"] == Json("ScanLibraryCommand"));
     CHECK(job["summary"] == Json("running · queue async · attempt 1 · 2m 5s"));
     CHECK(job["progressText"] == Json("42%"));
     CHECK(job["canCancel"].boolean());
@@ -69,17 +83,21 @@ TEST_CASE("the shares of the states are in one order and leave out what did not 
 
 TEST_CASE("times and exceptions are compared with the largest")
 {
-    Json timing = Json::object({{"executionTimes", Json::array({Json::object({{"avg", 500}, {"median", 250}, {"p95", 2000}})})},
+    Json timing = Json::object({{"executionTimes", Json::array({Json::object({{"name", "SyncMetadataCommand"}, {"avg", 500}, {"median", 250}, {"p95", 2000}})})},
                                 {"queueLatency", Json::array({Json::object({{"avg", 20}})})}});
     describeJobTiming(timing);
+    CHECK(timing["executionTimes"].at(0)["title"] == Json("Sync metadata"));
     CHECK(timing["executionTimes"].at(0)["averageText"] == Json("500ms"));
     CHECK(timing["executionTimes"].at(0)["averageShare"] == Json(0.25));
     CHECK(timing["executionTimes"].at(0)["p95Share"] == Json(1));
     CHECK(timing["queueLatency"].at(0)["averageText"] == Json("20ms"));
 
     Json failures = Json::object({{"retryFrequency", Json::object({{"retried", 1}, {"total", 4}, {"rate", 0.25}})},
-                                  {"topExceptionClasses", Json::array({Json::object({{"class", "App\\Scan\\Failed"}, {"count", 2}}), Json::object({{"class", "Error"}, {"count", 1}})})}});
+                                  {"topExceptionClasses", Json::array({Json::object({{"class", "App\\Scan\\Failed"}, {"count", 2}}), Json::object({{"class", "Error"}, {"count", 1}})})},
+                                  {"recentFailures", Json::array({Json::object({{"jobId", "j1"}, {"name", "SendEmailCommand"}}), Json::object({{"jobId", "j2"}})})}});
     describeJobFailures(failures);
+    CHECK(failures["recentFailures"].at(0)["title"] == Json("Send email"));
+    CHECK(failures["recentFailures"].at(1)["title"] == Json("j2"));
     CHECK(failures["retryText"] == Json("Retries: 1/4 (25%)"));
     CHECK(failures["topExceptionClasses"].at(0)["label"] == Json("Failed"));
     CHECK(failures["topExceptionClasses"].at(1)["share"] == Json(0.5));

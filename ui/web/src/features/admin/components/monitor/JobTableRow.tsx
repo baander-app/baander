@@ -1,5 +1,6 @@
 import styled from 'styled-components'
 import type { JobListItem } from '../../api/job-monitor-api'
+import { jobNameText } from './job-name'
 import { interactiveTransition, textRole } from '@/shared/theme'
 import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
@@ -124,7 +125,7 @@ export function JobTableRow({ job, onClick }: JobTableRowProps) {
 
   return (
     <Row onClick={onClick}>
-      <Name title={job.name ?? undefined}>{job.name ?? job.jobId.slice(0, 8)}</Name>
+      <Name title={job.name ?? undefined}>{job.name ? jobNameText(job.name) : job.jobId.slice(0, 8)}</Name>
 
       <StatusBadge $bg={statusColor.bg} $text={statusColor.text}>
         {job.status}

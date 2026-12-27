@@ -27,12 +27,50 @@ std::string elapsedText(const Json &job, WallTime now)
     return secondsText(std::chrono::duration<double>(finished.value_or(now) - *started).count());
 }
 
+bool isUpper(char letter) { return letter >= 'A' && letter <= 'Z'; }
+
+bool isLower(char letter) { return letter >= 'a' && letter <= 'z'; }
+
+std::string titleOf(const Json &job, std::string_view otherwise = {})
+{
+    const auto name = job["name"].maybeString();
+    return name ? jobNameText(*name) : job["jobId"].string(std::string(otherwise));
+}
+
 std::string isoSeconds(WallTime time)
 {
     return isoTime(time).substr(0, 19) + 'Z';
 }
 
 } // namespace
+
+std::string jobNameText(std::string_view className)
+{
+    constexpr std::string_view kOAuth = "OAuth";
+    for (const std::string_view suffix : {std::string_view("Command"), std::string_view("Message")}) {
+        if (className.size() > suffix.size() && className.ends_with(suffix)) {
+            className.remove_suffix(suffix.size());
+            break;
+        }
+    }
+    std::vector<std::string> words;
+    while (!className.empty()) {
+        std::size_t end = 1;
+        if (className.starts_with(kOAuth)) {
+            end = kOAuth.size();
+        } else if (className.size() > 1 && isUpper(className[0]) && isUpper(className[1])) {
+            while (end < className.size() && isUpper(className[end])) ++end;
+            if (end < className.size() && isLower(className[end])) --end;
+        } else {
+            while (end < className.size() && !isUpper(className[end])) ++end;
+        }
+        const std::string_view word = className.substr(0, end);
+        const bool spelled = word == kOAuth || (word.size() > 1 && isUpper(word[1]));
+        words.push_back(words.empty() || spelled ? std::string(word) : lowered(word));
+        className.remove_prefix(end);
+    }
+    return join(words, " ");
+}
 
 void describeJobCounts(Json &status)
 {
@@ -43,7 +81,7 @@ void describeJobCounts(Json &status)
     status.set("active", counts["queued"].integer() + counts["running"].integer());
     for (Json &job : status.member("running").mutableItems()) {
         const auto progress = job["progress"].maybeNumber();
-        job.set("text", job["name"].maybeString().value_or(job["jobId"].string("Job")) + " · " + job["queue"].string()
+        job.set("text", titleOf(job, "Job") + " · " + job["queue"].string()
             + (progress ? " · " + figureText(job["progress"]) + '%' : std::string()));
     }
 }
@@ -54,7 +92,7 @@ void describeJob(Json &job, WallTime now)
     const std::string elapsed = elapsedText(job, now);
     const auto duration = job["duration"].maybeNumber();
     const auto progress = job["progress"].maybeNumber();
-    job.set("title", job["name"].maybeString().value_or(job["jobId"].string()));
+    job.set("title", titleOf(job));
     job.set("elapsedText", elapsed);
     job.set("summary", status + " · queue " + job["queue"].maybeString().value_or("—") + " · attempt " + figureText(job["attempt"]) + " · " + elapsed);
     job.set("progressText", status == "running" && progress ? fixedText(*progress, 0) + '%' : "");
@@ -98,6 +136,7 @@ void describeJobTiming(Json &timing)
         for (const auto &[figure, name] : kFigures) longest = std::max(longest, numberOf(time, figure));
     }
     for (Json &time : timing.member("executionTimes").mutableItems()) {
+        time.set("title", jobNameText(time["name"].string()));
         for (const auto &[figure, name] : kFigures) {
             const double value = numberOf(time, figure);
             time.set(std::string(name) + "Text", millisecondsText(value));
@@ -119,6 +158,7 @@ void describeJobFailures(Json &failures)
         entry.set("label", name.substr(name.rfind('\\') + 1));
         entry.set("share", numberOf(entry, "count") / most);
     }
+    for (Json &failure : failures.member("recentFailures").mutableItems()) failure.set("title", titleOf(failure));
 }
 
 void describeQueue(Json &queue)

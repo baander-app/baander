@@ -5,6 +5,7 @@ import styled, { keyframes } from 'styled-components'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { useJobDetail, useRetryJob, useCancelJob } from '../../hooks/use-job-monitor'
+import { jobNameText } from './job-name'
 import {
   Dialog,
   DialogContent,
@@ -415,7 +416,7 @@ export function JobDetailPanel({ jobId, onClose }: JobDetailPanelProps) {
             <PanelBody>
               <Header>
                 <TitleGroup>
-                  <Title>{job.name ?? 'Unnamed Job'}</Title>
+                  <Title>{job.name ? jobNameText(job.name) : 'Unnamed Job'}</Title>
                   <BadgeWrapper><StatusBadge status={job.status} /></BadgeWrapper>
                 </TitleGroup>
                 <CloseButton onClick={onClose} aria-label="Close panel">
@@ -438,6 +439,13 @@ export function JobDetailPanel({ jobId, onClose }: JobDetailPanelProps) {
                   <MetadataLabel>Job ID</MetadataLabel>
                   <MetadataValue><CodeBlock>{job.jobId}</CodeBlock></MetadataValue>
                 </MetadataItem>
+
+                {job.name && (
+                  <MetadataItem style={{ gridColumn: 'span 2' }}>
+                    <MetadataLabel>Class</MetadataLabel>
+                    <MetadataValue><CodeBlock>{job.name}</CodeBlock></MetadataValue>
+                  </MetadataItem>
+                )}
 
                 <MetadataItem>
                   <MetadataLabel>Attempt</MetadataLabel>

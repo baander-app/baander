@@ -1,5 +1,6 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { jobNameText } from './job-name'
 
 interface TimingEntry {
   name: string
@@ -132,7 +133,7 @@ export function TimingChart({ executionTimes }: TimingChartProps) {
       <Entries>
         {executionTimes.map((entry) => (
           <div key={entry.name}>
-            <EntryName>{entry.name}</EntryName>
+            <EntryName title={entry.name}>{jobNameText(entry.name)}</EntryName>
             <Bars>
               {STAT_CONFIG.map((stat) => (
                 <HorizontalBar
