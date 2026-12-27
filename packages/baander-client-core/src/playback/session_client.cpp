@@ -17,6 +17,7 @@ constexpr const char *kUncertain = "Playback at the destination is uncertain. Co
 constexpr const char *kUnconfirmed =
     "Previous playback is unconfirmed. Stop it on its original device, or choose Play here anyway in the "
     "playback destination menu.";
+constexpr const char *kOtherPlays = "Another device is playing too. Stop playback on one of them first.";
 constexpr const char *kMoving = "Playback is moving to another device. Try again in a moment.";
 constexpr const char *kUnanswered = "The destination did not answer the playback request. Nothing changed there; try again.";
 
@@ -204,6 +205,7 @@ PlaybackSessionClient::PlaybackSessionClient(Loop &loop, Log &log, PlaybackAutho
     , endpoint_(loop)
     , retryTimer_(loop, [this] { act([this] { pollRunning(); }); })
     , publishTimer_(loop, [this] { act([this] { publish(); }); })
+    , toldTimer_(loop, [this] { act([this] { endTelling(); }); })
     , clockTimer_(loop, [this] { positionChanged(); })
     , recoveryTimer_(loop, [this] { act([this] { startRecovery(); }); })
 {
@@ -814,7 +816,7 @@ void PlaybackSessionClient::transferTo(const std::string &incarnationId)
         const auto move = [this, incarnationId] { enqueueTransfer(incarnationId, false); };
         if (here.loaded && activeIsOther() && !remote_) {
             if (mayTakeOver()) return publishTakeover(false, move);
-            return fail("Another device is playing too. Stop playback on one of them first.");
+            return fail(kOtherPlays);
         }
         if (remote_ || here.media.empty() || (activeIsOurs() && sessionHolds(here))) return move();
         // The session has to know what is loaded here before it can move it.
@@ -946,42 +948,66 @@ Json PlaybackSessionClient::loadBody(const PlaybackContent &content) const
     return body;
 }
 
+void PlaybackSessionClient::whenTold(std::function<void()> done)
+{
+    act([&] {
+        told_.push_back(std::move(done));
+        toldTimer_.start(timings_.told);
+        publish();
+    });
+}
+
 void PlaybackSessionClient::publish()
 {
-    if (!isConnected() || authority_.owner() != PlaybackOwner::Local || running_ || !operations_.empty() || !transfer().empty()
-        || !session()["commands"].empty()) {
-        return;
-    }
+    if (!publishNext()) endTelling();
+}
+
+void PlaybackSessionClient::endTelling()
+{
+    toldTimer_.stop();
+    for (std::function<void()> &done : std::exchange(told_, {})) notify(std::move(done));
+}
+
+bool PlaybackSessionClient::publishNext()
+{
+    if (running_ || !operations_.empty() || !session()["commands"].empty()) return true;
+    if (authority_.owner() != PlaybackOwner::Local || !transfer().empty()) return false;
     const PlaybackContent here = player_.content();
     const std::string observed = player_.observe().state;
+    // The next connection tells it.
+    if (!isConnected()) return activeIsOurs() && observed != "playing" && session()["desiredState"].string() == "playing";
     // A song that plays takes its queue along.
     const bool takesQueue = here.loaded && isSong(here.media) && observed != "paused" && observed != "stopped";
-    if (!takesQueue && publishQueue()) return;
+    if (!takesQueue && publishQueue()) return true;
     if (!here.loaded || observed == "stopped") {
+        if (!activeIsOurs() || session()["observedState"].string() == "stopped") return false;
         // The report releases the session, which keeps its position for another device.
-        if (activeIsOurs() && session()["observedState"].string() != "stopped") endpoint_.sendObserve();
-        return;
+        endpoint_.sendObserve();
+        return true;
     }
     const bool playing = observed == "playing";
-    if (playing && mayTakeOver() && !wasJustRefused(loadBody(here))) return publishTakeover(true);
-    if (observed == "unknown" || activeIsOther()) return;
+    if (playing && mayTakeOver() && !wasJustRefused(loadBody(here))) {
+        publishTakeover(true);
+        return true;
+    }
+    if (observed == "unknown") return activeIsOurs();
+    if (activeIsOther()) return false;
     if (!activeIsOurs()) {
-        if (playing && !wasJustRefused(loadBody(here))) publishStart(true);
-        return;
+        if (!playing || wasJustRefused(loadBody(here))) return false;
+        publishStart(true);
+        return true;
     }
 
     const Json &media = session()["media"];
-    if (!sameMedia(here.media, media)) {
-        enqueuePublication(loadBody(here));
-    } else if (isSong(media) && idsOf(here.queue) != session()["queue"]) {
-        enqueuePublication(named("queue").set("queue", idsOf(here.queue)).set("currentTrackIndex", here.index));
-    } else if (!sessionHolds(here)) {
-        enqueuePublication(loadBody(here));
-    } else if (!isSong(media) && subtitlesOf(here.media) != subtitlesOf(media)) {
-        enqueuePublication(named("subtitle").set("media", here.media).set("persistSubtitlePreference", false));
-    } else if (playing != (session()["desiredState"].string() == "playing")) {
-        enqueuePublication(named(playing ? "play" : "pause"));
+    if (!sameMedia(here.media, media)) return enqueuePublication(loadBody(here));
+    if (isSong(media) && idsOf(here.queue) != session()["queue"]) {
+        return enqueuePublication(named("queue").set("queue", idsOf(here.queue)).set("currentTrackIndex", here.index));
     }
+    if (!sessionHolds(here)) return enqueuePublication(loadBody(here));
+    if (!isSong(media) && subtitlesOf(here.media) != subtitlesOf(media)) {
+        return enqueuePublication(named("subtitle").set("media", here.media).set("persistSubtitlePreference", false));
+    }
+    return playing != (session()["desiredState"].string() == "playing") && enqueuePublication(named(playing ? "play" : "pause"));
 }
 
 void PlaybackSessionClient::rememberRefusal(Json body)
@@ -995,9 +1021,9 @@ bool PlaybackSessionClient::wasJustRefused(Json body) const
     return withoutPosition(std::move(body)) == refusedPublication_ && loop_.now() - refusedAt_ < kRefusedPublication;
 }
 
-void PlaybackSessionClient::enqueuePublication(const Json &body)
+bool PlaybackSessionClient::enqueuePublication(const Json &body)
 {
-    if (wasJustRefused(body)) return;
+    if (wasJustRefused(body)) return false;
     enqueue({
         .publication = true,
         .silent = true,
@@ -1006,6 +1032,7 @@ void PlaybackSessionClient::enqueuePublication(const Json &body)
             if (!ok) rememberRefusal(body);
         },
     });
+    return true;
 }
 
 Json PlaybackSessionClient::queueBody() const
@@ -1067,13 +1094,15 @@ void PlaybackSessionClient::publishTakeover(bool silent, std::function<void()> t
         .silent = silent,
         .body = [this] {
             const PlaybackContent now = content();
-            if (!now.loaded || (activeIsOurs() && sessionHolds(now))) return Json();
+            // The other device can begin to play while this waits or is refused for an older revision.
+            if (!now.loaded || otherPlays() || (activeIsOurs() && sessionHolds(now))) return Json();
             Json body = loadBody(now);
             body.remove("action");
             return body.set("targetIncarnationId", ownIncarnation());
         },
         .done = [this, told, then = std::move(then)](bool committed) {
             if (!committed) rememberRefusal(told);
+            else if (then && otherPlays()) fail(kOtherPlays);
             else if (then) then();
         },
     });

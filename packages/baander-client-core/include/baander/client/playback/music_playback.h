@@ -125,7 +125,8 @@ public:
         DestinationCapabilities capabilities;
         /**
          * The queue goes on after a song that the server refuses for itself, and errorMessage() names it as soon as
-         * another one plays. Without this playback stops there.
+         * another one plays. After fifty of them in a row playback stops, and play() goes on from there. Without this
+         * it stops at the first.
          */
         bool skipsRefused = false;
         /** How long an interrupted song or station waits for the server before playback stops. */

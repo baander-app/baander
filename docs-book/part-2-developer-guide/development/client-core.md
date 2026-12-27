@@ -116,6 +116,8 @@ an entry for each member.
 - A report carries the time at which it was made. A play also has an id, by which the server counts it once
   if it is sent again.
 - A refusal settles a report, except for one that the sign-in or the device's clock causes.
+- Only an answer in the form of a Bånder server settles a report or ends a sign-in. In another network a
+  router or a login page can have the server's address, and a proxy before the server has error pages of its own.
 
 ## Video playback
 

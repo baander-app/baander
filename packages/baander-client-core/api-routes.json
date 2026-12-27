@@ -1052,7 +1052,12 @@
         "reportedAt"
       ],
       "responses": {
-        "200": []
+        "200": [
+          "data"
+        ],
+        "404": [
+          "error.message"
+        ]
       }
     },
     {
@@ -1916,7 +1921,8 @@
           "data.publicId",
           "data.songId",
           "data.albumId"
-        ]
+        ],
+        "204": []
       }
     },
     {

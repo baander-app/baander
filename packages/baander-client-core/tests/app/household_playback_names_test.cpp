@@ -53,7 +53,7 @@ struct App : test::Household
         for (const char *id : {"a", "b", "c"}) {
             add(id);
             servers.of(id).other = [this, id = std::string(id)](const FakePlaybackServer::Request &request) -> std::optional<Reply> {
-                if (request.path.ends_with("/progress")) return Reply{.status = 200, .body = Json::object()};
+                if (request.path.ends_with("/progress")) return Reply{.status = 200, .body = Json::object({{"data", Json::object()}})};
                 if (request.path.starts_with("/api/movies/movie-")) {
                     if (unseen.contains(id + ' ' + request.path.substr(12))) return FakePlaybackServer::refusal(404, "Not found.");
                     if (request.path.ends_with("2")) return Reply{.status = 200, .body = Json::object({{"data", Json::object({{"title", "Ronin"}})}})};

@@ -104,6 +104,8 @@ public:
     std::function<void(const Json &message, const std::function<void(const Json &)> &reply)> heard;
     /** Holds the answers to controls back, so that the snapshots they cause arrive first. */
     milliseconds controlDelay{0};
+    /** How long a change takes to reach the clients' sockets. The server's relay looks for changes once in a second. */
+    milliseconds relayDelay{0};
     /** Another device takes its time to stop, so no start follows a `prepare`. */
     bool holdsStart = false;
 
@@ -291,9 +293,13 @@ public:
     /** Tells every client what the session is now. */
     void push()
     {
-        for (const auto &socket : sockets_) {
-            if (!socket->incarnation.empty()) sendTo(socket, snapshotMessage(snapshot(socket->incarnation)));
-        }
+        const auto relay = [this] {
+            for (const auto &socket : sockets_) {
+                if (!socket->incarnation.empty()) sendTo(socket, snapshotMessage(snapshot(socket->incarnation)));
+            }
+        };
+        if (relayDelay > milliseconds(0)) loop_.startTimer(loop_.now() + relayDelay, relay);
+        else relay();
         loop_.post([this] {
             for (const Json &command : std::vector(commands)) {
                 const std::string incarnation = command["incarnationId"].string();

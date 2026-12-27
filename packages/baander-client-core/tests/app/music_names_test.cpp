@@ -210,3 +210,54 @@ TEST_CASE_FIXTURE(Fixture, "a slug is made of the name of a genre")
     call("genres.slug", R"({"name": "Dansk Pop!"})");
     CHECK(value()["slug"] == Json("dansk-pop"));
 }
+
+TEST_CASE_FIXTURE(Fixture, "an album leads to its first artist, whom the server names without an id")
+{
+    const auto artists = [this](const std::vector<std::string> &named) {
+        Json rows = Json::array();
+        for (std::size_t i = 0; i < named.size(); ++i) rows.append(Json::object({{"publicId", "artist-" + std::to_string(i)}, {"name", named[i]}}));
+        http.last().answer(200, Json::object({{"data", std::move(rows)}}));
+    };
+    const std::size_t before = http.count();
+    call("library.albumArtist", R"({"album": {"publicId": "a", "artistName": "ABBA & Friends", "artists": [{"name": "ABBA"}, {"name": "Friends"}]}})");
+    CHECK(asked() == "GET /api/artists/?limit=100&q=ABBA");
+    SUBCASE("the one with exactly that name")
+    {
+        artists({"ABBA Teens", "ABBA", "Björn from ABBA"});
+        CHECK(value()["publicId"] == Json("artist-1"));
+    }
+    SUBCASE("nobody when several have the name")
+    {
+        artists({"ABBA", "ABBA"});
+        CHECK(value()["publicId"].isNull());
+    }
+    SUBCASE("nobody when nobody has it")
+    {
+        artists({"ABBA Teens"});
+        CHECK(value()["publicId"].isNull());
+    }
+    SUBCASE("nobody when there are more artists than one answer holds, among whom another one may have it")
+    {
+        std::vector<std::string> many(100, "ABBA Teens");
+        many[3] = "ABBA";
+        artists(many);
+        CHECK(value()["publicId"].isNull());
+    }
+    SUBCASE("a failure is the server's")
+    {
+        answer("{}", 500);
+        REQUIRE(outcomes.size() == 1);
+        CHECK(outcomes[0].error().status == 500);
+    }
+    SUBCASE("by the album's own line when it lists no artists")
+    {
+        call("library.albumArtist", R"({"album": {"publicId": "a", "artistName": "Roxette"}})");
+        CHECK(asked() == "GET /api/artists/?limit=100&q=Roxette");
+    }
+    SUBCASE("without a question when nothing names one")
+    {
+        call("library.albumArtist", R"({"album": {"publicId": "a", "artists": []}})");
+        CHECK(value()["publicId"].isNull());
+        CHECK(http.count() == before + 1);
+    }
+}

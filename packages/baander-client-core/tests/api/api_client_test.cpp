@@ -193,6 +193,22 @@ TEST_CASE("the first-party refresh has its own route and its own refusals")
         CHECK(rejections == std::vector<std::string>{"refresh_rejected: Signed out elsewhere."});
         CHECK(f.failure(0).message == "Signed out elsewhere.");
     }
+    SUBCASE("a refusal that is not a Bånder server's does not")
+    {
+        const auto refuse = [&f](int status, std::string body) {
+            f.http.last().head(status);
+            f.http.last().done({.error = HttpError::None, .detail = {}, .body = std::move(body)});
+        };
+        SUBCASE("of a router that asks for a password") { refuse(401, "<title>401 Unauthorized</title>"); }
+        SUBCASE("of a proxy without a word") { refuse(401, ""); }
+        SUBCASE("of another program") { refuse(401, R"({"error": "Unauthorized"})"); }
+        SUBCASE("of one that does not know the request") { refuse(400, R"({"error": "Bad Request"})"); }
+        CHECK(rejections.empty());
+        CHECK(f.failure(0).status >= 400);
+        CHECK(f.api->tokens().refreshToken == "refresh");
+        f.get("/api/b");
+        CHECK(f.http.last().target() == "https://music.baander.app/api/auth/refresh");
+    }
     SUBCASE("a server in trouble does not")
     {
         f.http.last().answer(503);

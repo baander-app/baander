@@ -48,7 +48,8 @@ struct FakeMedia
             }
             return good(Json::object({{"data", std::move(known)}}));
         }
-        if (request.path == "/api/activity/play" || request.path.starts_with("/api/radio/")) return good(Json::object());
+        if (request.path == "/api/activity/play") return FakePlaybackServer::Reply{.status = 201, .body = Json::object({{"data", Json::object()}})};
+        if (request.path.starts_with("/api/radio/")) return good(Json::object());
         return std::nullopt;
     }
 };

@@ -63,7 +63,7 @@ void EncodedSession::open(StreamSignRequest request, const std::string &begun)
     jobIds_ = request.jobIds;
     request_ = std::move(request);
     deadline_ = loop_.now() + kReadyTimeout;
-    if (!isRunning()) return sign();
+    if (!isRunning()) return afterEnd(request_->requestId, preparation_.callback([this] { sign(); }));
     // It began at the start of the video, or is where an earlier stream went, and may not know of a pause.
     pauseUntold_ = true;
     move();

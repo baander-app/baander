@@ -188,7 +188,7 @@ void AccountSession::restore()
 void AccountSession::readProfile(const Scope &life, bool silent, std::function<void(bool ok)> done)
 {
     send(life, bare("GET", "/api/auth/me"), [this, silent, key = key_, done = std::move(done)](const ApiAnswer &answer) {
-        if (key_ == key && answer.status == 401) expire();
+        if (key_ == key && answer.status == 401 && answer.isFromBaander()) expire();
         if (key_ != key) return done(false);
         if (answer.ok()) {
             if (const Json &profile = dataOf(answer); !profile.members().empty()) {

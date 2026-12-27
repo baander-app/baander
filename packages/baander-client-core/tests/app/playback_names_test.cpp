@@ -542,6 +542,73 @@ TEST_CASE("a phone that comes back goes on with its music unless a device that t
     CHECK(app.player.opens.size() == 1);
 }
 
+TEST_CASE("a phone that is left right after a pause goes once its account knows of the pause")
+{
+    App app(true, "jam", "mobile");
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    app.server.relayDelay = 1s;
+    int answers = 0;
+    const auto leave = [&] {
+        app.calls.push_back(app.names.call("live.pause", {}, [&answers](const NamedOutcome &) { ++answers; }));
+        app.clock.settle();
+    };
+    const auto isConnected = [&app] { return app.get("live")["connected"].boolean(); };
+
+    SUBCASE("which the server acknowledges with its next tick")
+    {
+        app.call("playback.pause");
+        app.clock.advance(1s);
+        leave();
+        CHECK(app.clock.advanceUntil([&] { return answers == 1; }));
+        // Only what the phone has acknowledged lets the server hand the playback of a phone that has gone to another device.
+        CHECK(app.server.observed == "paused");
+        CHECK(app.server.commands.empty());
+        CHECK_FALSE(isConnected());
+    }
+    SUBCASE("while its connection is renewed")
+    {
+        app.server.dropSockets();
+        app.clock.settle();
+        app.call("playback.pause");
+        leave();
+        CHECK(app.clock.advanceUntil([&] { return answers == 1; }));
+        CHECK(app.server.observed == "paused");
+        CHECK_FALSE(isConnected());
+    }
+    SUBCASE("which nobody waits for long when the server does not answer")
+    {
+        app.server.intercept = [](const auto &) { return FakePlaybackServer::Reply{.status = 200, .body = {}, .delay = 1h}; };
+        app.call("playback.pause");
+        app.clock.advance(1s);
+        leave();
+        app.clock.advance(5s);
+        CHECK(answers == 1);
+        CHECK_FALSE(isConnected());
+    }
+    SUBCASE("or stays when its person comes back before that")
+    {
+        app.call("playback.pause");
+        leave();
+        app.call("live.resume");
+        app.clock.advance(10s);
+        CHECK(answers == 1);
+        CHECK(isConnected());
+        CHECK(app.server.observed == "paused");
+    }
+    SUBCASE("which goes at once when there is nothing to tell")
+    {
+        app.server.relayDelay = 0s;
+        app.call("playback.pause");
+        REQUIRE(app.clock.advanceUntil([&] { return app.server.observed == "paused" && app.server.commands.empty(); }));
+        app.clock.advance(1s);
+        leave();
+        CHECK(answers == 1);
+        CHECK_FALSE(isConnected());
+    }
+}
+
 TEST_CASE("this device named for a title takes over from another one and keeps the name of the queue")
 {
     App app;

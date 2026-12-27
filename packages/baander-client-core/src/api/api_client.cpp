@@ -317,9 +317,8 @@ void ApiClient::refreshed(const ApiAnswer &answer)
         }
     } else {
         const std::string code = answer.oauthError();
-        const bool rejected = shape_ == TokenShape::FirstParty
-            ? answer.status == 401 || (answer.status == 400 && !code.empty() && code != "use_dpop_nonce")
-            : code == "invalid_grant" || code == "invalid_client" || code == "unauthorized_client";
+        const bool rejected = code == "invalid_grant" || code == "invalid_client" || code == "unauthorized_client"
+            || (shape_ == TokenShape::FirstParty && answer.status == 401 && answer.isFromBaander());
         const std::string description = answer.oauthErrorDescription();
         if (rejected) {
             refreshRejected(shape_ == TokenShape::FirstParty ? "refresh_rejected" : code,

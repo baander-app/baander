@@ -55,16 +55,9 @@ class MusicActions(private val core: ClientCore, private val news: News, private
         return Choice(read.items("songs"), playlist, read.title)
     }
 
-    /**
-     * The id of an album's first artist. The server names the artists of an album without their ids, so it is found by the
-     * name. Null when several artists have that name, or may have it.
-     */
-    suspend fun artistOf(album: Item): String? {
-        val name = album.items("artists").firstOrNull()?.title ?: album.text("artistName")
-        if (name.isEmpty()) return null
-        val found = core.call<Reading>("library.artists", "q" to name, "limit" to 100)
-        return found.rows.filter { it.title == name }.singleOrNull()?.id?.takeIf { found.total <= found.rows.size }
-    }
+    /** The id of an album's first artist, or null when the core cannot tell which one that is. */
+    suspend fun artistOf(album: Item): String? =
+        core.call<Item>("library.albumArtist", "album" to album.json).id.ifEmpty { null }
 
     fun playStation(station: Item) = news.work { core.perform("radio.play", "station" to station.json) }
 

@@ -8,4 +8,9 @@ const Json &ApiAnswer::json() const
     return *json_;
 }
 
+bool ApiAnswer::isFromBaander() const
+{
+    return status == 204 || !json()["data"].isNull() || !json()["error"]["message"].string().empty();
+}
+
 } // namespace baander::client

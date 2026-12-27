@@ -6,6 +6,8 @@
 #include "baander/client/app/server_search_names.h"
 #include "baander/client/app/session_names.h"
 
+#include <utility>
+
 namespace baander::client {
 
 PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
@@ -22,10 +24,7 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     addServerSearchNames(names, services.loop, services.http);
     addSessionNames(names, services.loop, session_, server_);
     addLiveStates(names, services.loop, updates_);
-    addPauseNames(names, [this](const std::function<void()> &done) {
-        live_.pause();
-        done();
-    }, [this] { live_.resume(); });
+    addPauseNames(names, [this](std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
     if (player_.plays()) addPictureName(names, [this](bool shown) { player_.commands().setShowsPicture(shown); });
     addNetworkName(names, [this](bool metered) {
         // First, so that what is asked for again below keeps to it.
@@ -41,6 +40,22 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     const auto server = server_.load();
     if (!server) services.log.warning("The stored server address could not be read: " + server.error());
     session_.start(server.value_or(Url()));
+}
+
+void PersonalClient::pause(std::function<void()> done)
+{
+    paused_ = true;
+    player_.session().whenTold(scope_.callback([this, done = std::move(done)] {
+        // The app may have come back meanwhile.
+        if (paused_) live_.pause();
+        done();
+    }));
+}
+
+void PersonalClient::resume()
+{
+    paused_ = false;
+    live_.resume();
 }
 
 } // namespace baander::client

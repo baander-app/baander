@@ -204,7 +204,7 @@ TEST_CASE("a report the server refuses is settled, and one it could not take is 
         CAPTURE(status);
         taken.reset();
         sendProgress(&f.api, report, [&taken](bool answer) { taken = answer; });
-        f.http.last().answer(status, Json::object());
+        f.http.last().answer(status, status == 200 ? Json::object({{"data", Json::object()}}) : test::refusal("No."));
         f.clock.settle();
         CHECK(taken == settled);
     }
@@ -213,6 +213,35 @@ TEST_CASE("a report the server refuses is settled, and one it could not take is 
     f.http.last().fail(HttpError::Unreachable);
     f.clock.settle();
     CHECK(taken == false);
+}
+
+TEST_CASE("only an answer of a Bånder server settles a report")
+{
+    test::ApiFixture f;
+    const auto settles = [&f](int status, std::string body) {
+        std::optional<bool> taken;
+        sendProgress(&f.api, {.videoId = "arrival", .body = Json::object({{"action", "pause"}})}, [&taken](bool answer) { taken = answer; });
+        f.http.last().head(status);
+        f.http.last().done({.error = HttpError::None, .detail = {}, .body = std::move(body)});
+        f.clock.settle();
+        REQUIRE(taken);
+        return *taken;
+    };
+    CHECK(settles(200, R"({"data": {"accepted": true}})"));
+    CHECK(settles(201, R"({"data": {"publicId": "play-1"}})"));
+    // So the server answers to a play that belongs to the member's party.
+    CHECK(settles(204, ""));
+    CHECK(settles(404, R"({"error": {"message": "Not found.", "code": 404}})"));
+    CHECK(settles(403, R"({"error": {"message": "This token may not.", "code": "insufficient_scope"}})"));
+
+    // A router, a printer or the login page of a hotel at the same address in another network, or a proxy before the server.
+    constexpr const char *kPage = "<!doctype html><title>Router</title>";
+    CHECK_FALSE(settles(200, kPage));
+    CHECK_FALSE(settles(200, R"({"status": "ok"})"));
+    CHECK_FALSE(settles(403, kPage));
+    CHECK_FALSE(settles(404, kPage));
+    CHECK_FALSE(settles(404, R"({"error": "Not Found"})"));
+    CHECK_FALSE(settles(405, ""));
 }
 
 TEST_CASE("a listener of a report may end the reporting")

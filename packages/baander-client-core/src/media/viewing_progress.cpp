@@ -34,7 +34,7 @@ ApiRequest progressRequest(const ProgressReport &report)
 bool settlesReport(const ApiAnswer &answer)
 {
     const int status = answer.status;
-    if (status == 401 || status == 408 || status == 429 || refusesProof(answer)) return false;
+    if (status == 401 || status == 408 || status == 429 || refusesProof(answer) || !answer.isFromBaander()) return false;
     return (status >= 200 && status < 300) || (status >= 400 && status < 500);
 }
 

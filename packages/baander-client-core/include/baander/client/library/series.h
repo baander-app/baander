@@ -41,6 +41,17 @@ std::vector<SeasonTab> seasonTabs(const Series &series);
  * then the episodes without a season, then the specials.
  */
 std::string openingSeason(const Series &series, const std::optional<ViewingItem> &nextEpisode);
+/** The keys of the numbered seasons before and after one, each empty where there is none. */
+struct SeasonsBeside
+{
+    std::string before;
+    std::string after;
+
+    friend bool operator==(const SeasonsBeside &, const SeasonsBeside &) = default;
+};
+
+/** The specials and the episodes without a season stand in no order with the numbered seasons, so nothing is beside them. */
+SeasonsBeside seasonsBeside(const Series &series, std::string_view season);
 /** The tab that lists an episode. */
 std::string seasonOf(const Episode &episode);
 /** The episode a tab offers to play: the one to watch next, else its first unwatched one, else its first. */

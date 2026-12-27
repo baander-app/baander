@@ -7,9 +7,12 @@
 #include "baander/client/auth/account_session.h"
 #include "baander/client/auth/key_storage.h"
 #include "baander/client/auth/server_address.h"
+#include "baander/client/base/scope.h"
 #include "baander/client/live/account_live.h"
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
+
+#include <functional>
 
 namespace baander::client {
 
@@ -21,6 +24,10 @@ public:
     PersonalClient(const ClientServices &services, Registry &names);
 
 private:
+    /** Ends the live connection once the account's other devices know what stands here. */
+    void pause(std::function<void()> done);
+    void resume();
+
     KeyStorage keys_;
     StoredServerAddress server_;
     AccountSession session_;
@@ -29,6 +36,8 @@ private:
     AccountLive live_;
     DevicePlayer player_;
     PersonalPlayer listener_;
+    bool paused_ = false;
+    Scope scope_;
 };
 
 } // namespace baander::client

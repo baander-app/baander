@@ -210,6 +210,14 @@ void describeAlbumPage(Json &album)
     album.set("facts", facts.take());
 }
 
+std::string artistNamed(const std::string &name, const Json::Array &artists)
+{
+    const auto hasName = [&name](const Json &artist) { return artist["name"].string() == name; };
+    const auto found = std::ranges::find_if(artists, hasName);
+    if (found == artists.end() || std::any_of(std::next(found), artists.end(), hasName)) return {};
+    return (*found)["publicId"].string();
+}
+
 void describeArtist(Json &artist)
 {
     artist.set("artworkUrl", imageOf(artist));

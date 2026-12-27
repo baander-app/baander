@@ -179,8 +179,8 @@ class LibraryFlowTest {
     }
 
     @Test
-    fun anAlbumLeadsNowhereWhenTwoArtistsHaveTheName() {
-        core.serve("library.artists") { SampleLibrary.list(listOf("one", "two").map { """{"publicId":"$it","name":"Lantern Quay"}""" }) }
+    fun anAlbumLeadsNowhereWhenItsArtistIsNotKnown() {
+        core.answer("library.albumArtist") { """{"publicId":null}""" }
         open()
         compose.pressTab("Albums")
         compose.hold("Ferry Hours")

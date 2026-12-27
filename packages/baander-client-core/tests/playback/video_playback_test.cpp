@@ -985,6 +985,12 @@ TEST_CASE("another connection brings a film back at once")
         f.down = false;
     }
     SUBCASE("that waits for data") { f.player.handlers().waitingChanged(f.player.currentId(), true); }
+    SUBCASE("that has not reached the place of a skip")
+    {
+        f.player.playTo(20);
+        f.video->seek(120);
+        REQUIRE(f.waiting() == "skip");
+    }
     f.video->networkChanged();
     f.run();
     CHECK(f.state() == "playing");
@@ -994,6 +1000,43 @@ TEST_CASE("another connection brings a film back at once")
     // One that plays goes on.
     f.video->networkChanged();
     f.run();
+    CHECK(f.player.opens.size() == 2);
+}
+
+TEST_CASE("another connection opens a film anew that the player has not opened yet")
+{
+    WaitingFixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    f.play(f.film(90));
+    REQUIRE(f.waiting() == "start");
+    REQUIRE(f.player.opens.size() == 1);
+    f.player.opening = test::FakePlayer::Opening::Works;
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.state() == "playing");
+    CHECK(f.player.opens.size() == 2);
+    CHECK(f.player.current().start == 90);
+}
+
+TEST_CASE("another connection leaves the server its work on a stream")
+{
+    WaitingFixture f;
+    f.kind = "encoded";
+    f.stage = "producing";
+    f.play(f.film(90));
+    REQUIRE(f.waiting() == "start");
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.deliveries.size() == 1);
+    CHECK(f.releases.empty());
+    f.stage.clear();
+    f.advance(EncodedSession::kPollInterval);
+    CHECK(f.state() == "playing");
+    f.video->seek(600);
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.deliveries.size() == 1);
+    CHECK(f.releases.empty());
     CHECK(f.player.opens.size() == 2);
 }
 

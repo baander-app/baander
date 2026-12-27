@@ -14,6 +14,8 @@ using namespace baander::client;
 
 namespace {
 
+const Json kTaken = Json::object({{"data", Json::object()}});
+
 struct Fixture : test::LiveFixture
 {
     static QueuedReport report(int second)
@@ -41,10 +43,10 @@ TEST_CASE_FIXTURE(Fixture, "reports wait for the connection and go out one after
     CHECK(http.last().request.url.path() == "/api/activity/videos/video-1/progress");
     CHECK(http.last().json() == report(1).body);
 
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     REQUIRE(http.count() == 2);
     CHECK(http.last().json() == report(2).body);
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     CHECK(queue->reports().empty());
     CHECK(http.count() == 2);
 
@@ -68,14 +70,14 @@ TEST_CASE_FIXTURE(Fixture, "a report stays until the server has answered it")
 
     // A refused report would be refused again.
     queue->flush();
-    http.last().answer(422);
+    http.last().answer(422, Json::object({{"error", Json::object({{"message", "Invalid."}})}}));
     CHECK(http.last().json() == report(2).body);
     CHECK(queue->reports().size() == 1);
 
     // The connection goes while a report is on its way.
     ready = false;
     queue->add(report(3));
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     CHECK(http.count() == 4);
     CHECK(queue->reports().size() == 1);
 }
@@ -91,6 +93,7 @@ TEST_CASE_FIXTURE(Fixture, "a report that the account, the clock or a busy serve
     }
     SUBCASE("too many requests") { http.last().answer(429); }
     SUBCASE("another place that the network leads to") { http.last().answer(302); }
+    SUBCASE("something else at the server's address") { http.last().answer(404); }
     CHECK(queue->reports().size() == 1);
     const std::size_t before = http.count();
     queue->flush();
@@ -112,9 +115,9 @@ TEST_CASE_FIXTURE(Fixture, "a queue that is kept saves each change before it sen
     queue->keep(saves.back(), save);
     CHECK(queue->reports() == std::deque{report(1), report(2)});
     queue->flush();
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     CHECK(saves.back().items().size() == 1);
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     CHECK(saves.back() == Json::array());
 }
 
@@ -125,9 +128,9 @@ TEST_CASE_FIXTURE(Fixture, "another connection sends the report again whose answ
     auto &first = http.last();
     queue->networkChanged();
     REQUIRE(http.count() == 2);
-    first.answer(200);
+    first.answer(200, kTaken);
     CHECK(queue->reports().size() == 1);
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     CHECK(queue->reports().empty());
 }
 
@@ -138,7 +141,7 @@ TEST_CASE_FIXTURE(Fixture, "an account that leaves the device leaves no report b
     ready = true;
     queue->flush();
     queue->discard();
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     queue->add(report(2));
     queue->flush();
     CHECK(queue->reports().empty());
@@ -165,6 +168,6 @@ TEST_CASE_FIXTURE(Fixture, "an answer may come when the queue has gone")
     queue->add(report(1));
     queue->add(report(2));
     queue.reset();
-    http.last().answer(200);
+    http.last().answer(200, kTaken);
     CHECK(http.count() == 1);
 }

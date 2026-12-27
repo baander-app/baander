@@ -18,6 +18,7 @@ const std::string kAlice = "user_00000000000000001";
 const std::string kBob = "user_00000000000000002";
 const std::string kHome = "https://tv.baander.app";
 const std::string kFile = "the bytes of a prepared film";
+const Json kTaken = Json::object({{"data", Json::object()}});
 const DownloadTitle kTitle{.kind = "movie", .id = "movie_000000000000001", .name = "A Film"};
 
 Json serverRow(const std::string &id = kDownload)
@@ -118,7 +119,7 @@ TEST_CASE("a finished file is confirmed once")
     CHECK(request.header("Authorization") == "DPoP access");
     f.downloads->sync();
     CHECK(f.asked("/fetched").size() == 1);
-    request.answer(200);
+    request.answer(200, kTaken);
     CHECK(confirmed == std::vector{kDownload});
 
     f.restart();
@@ -228,10 +229,10 @@ TEST_CASE("a file that is prepared and fetched again during its confirmation is 
     f.files.finishDigests();
     f.clock.settle();
     CHECK(f.asked("/fetched").size() == 1);
-    f.asked("/fetched")[0]->answer(200);
+    f.asked("/fetched")[0]->answer(200, kTaken);
     REQUIRE(f.asked("/fetched").size() == 2);
     CHECK(f.asked("/fetched")[1]->json()["sha256"].string() == digestOf(prepared));
-    f.asked("/fetched")[1]->answer(200);
+    f.asked("/fetched")[1]->answer(200, kTaken);
     f.clock.advance(5min);
     CHECK(f.asked("/fetched").size() == 2);
 }
@@ -267,7 +268,7 @@ TEST_CASE("an undelivered confirmation is repeated each minute until the server 
     f.restart();
     f.signIn(kAlice);
     REQUIRE(f.asked("/fetched").size() == 3);
-    f.asked("/fetched").back()->answer(200);
+    f.asked("/fetched").back()->answer(200, kTaken);
     f.clock.advance(5min);
     CHECK(f.asked("/fetched").size() == 3);
 }
@@ -277,14 +278,14 @@ TEST_CASE("a refused confirmation is not repeated, and one for a file prepared a
     Fixture f;
     f.signIn(kAlice);
     f.fetch();
-    f.asked("/fetched").back()->answer(409);
+    f.asked("/fetched").back()->answer(409, refusal("No."));
     f.clock.advance(5min);
     CHECK(f.asked("/fetched").size() == 1);
     f.downloads->sync();
     REQUIRE(f.asked("/fetched").size() == 2);
     int confirmed = 0;
     const Connection connection = f.downloads->confirmed.connect([&](const std::string &) { ++confirmed; });
-    f.asked("/fetched").back()->answer(410);
+    f.asked("/fetched").back()->answer(410, refusal("No."));
     f.downloads->sync();
     CHECK(f.asked("/fetched").size() == 2);
     CHECK(confirmed == 0);
@@ -296,7 +297,7 @@ TEST_CASE("progress made offline is sent for its own account only")
     Fixture f;
     f.signIn(kAlice);
     f.fetch();
-    f.asked("/fetched").back()->answer(200);
+    f.asked("/fetched").back()->answer(200, kTaken);
 
     f.signOut();
     CHECK_FALSE(f.downloads->online());
@@ -328,7 +329,7 @@ TEST_CASE("progress made offline is sent for its own account only")
     CHECK(request.target() == "https://tv.baander.app/api/activity/videos/video_000000000000001/progress");
     CHECK(request.json() == *Json::parse(R"({"titleKind": "movie", "titleId": "movie_000000000000001", "positionSeconds": 90,
         "action": "pause", "reportedAt": "2026-12-22T12:05:00.000Z"})"));
-    request.answer(200);
+    request.answer(200, kTaken);
     f.downloads->sync();
     CHECK(f.asked("/progress").size() == 1);
 }
@@ -377,7 +378,7 @@ TEST_CASE("a refused report is dropped, and one that was not delivered holds up 
         f.clock.advance(1min);
     }
     f.signIn(kAlice);
-    f.asked("/progress").back()->answer(404);
+    f.asked("/progress").back()->answer(404, refusal("No."));
     CHECK(dropped == std::vector<std::string>{"video_first"});
     REQUIRE(f.asked("/progress").size() == 2);
     f.asked("/progress").back()->answer(503);
@@ -385,12 +386,36 @@ TEST_CASE("a refused report is dropped, and one that was not delivered holds up 
     f.clock.advance(1min);
     REQUIRE(f.asked("/progress").size() == 3);
     CHECK(f.asked("/progress").back()->request.url.path() == "/api/activity/videos/video_second/progress");
-    f.asked("/progress").back()->answer(200);
+    f.asked("/progress").back()->answer(200, kTaken);
     CHECK(f.asked("/progress").back()->request.url.path() == "/api/activity/videos/video_third/progress");
-    f.asked("/progress").back()->answer(200);
+    f.asked("/progress").back()->answer(200, kTaken);
     CHECK(dropped.size() == 1);
     f.clock.advance(5min);
     CHECK(f.asked("/progress").size() == 4);
+}
+
+TEST_CASE("something else at the server's address takes no report and confirms no file")
+{
+    Fixture f;
+    f.signIn(kAlice);
+    f.fetch();
+    int dropped = 0;
+    const Connection connection = f.downloads->progressDropped.connect([&](const std::string &) { ++dropped; });
+    REQUIRE(f.downloads->reportProgress(kDownload, 61.5, "pause"));
+    int status = 0;
+    SUBCASE("which has a page for everything") { status = 200; }
+    SUBCASE("which knows none of the requests") { status = 404; }
+    f.asked("/fetched").back()->answer(status);
+    f.asked("/progress").back()->answer(status);
+    f.clock.advance(1min);
+    REQUIRE(f.asked("/fetched").size() == 2);
+    REQUIRE(f.asked("/progress").size() == 2);
+    f.asked("/fetched").back()->answer(200, kTaken);
+    f.asked("/progress").back()->answer(200, kTaken);
+    f.clock.advance(5min);
+    CHECK(f.asked("/fetched").size() == 2);
+    CHECK(f.asked("/progress").size() == 2);
+    CHECK(dropped == 0);
 }
 
 TEST_CASE("an answer to an earlier session starts nothing in the next one, but settles its report")
@@ -406,7 +431,7 @@ TEST_CASE("an answer to an earlier session starts nothing in the next one, but s
     REQUIRE(f.asked("/progress").size() == 1);
     f.signIn(kBob);
     f.asked("/fetched")[0]->answer(503);
-    f.asked("/progress")[0]->answer(200);
+    f.asked("/progress")[0]->answer(200, kTaken);
     f.clock.advance(5min);
     CHECK(f.asked("/progress").size() == 1);
     f.signIn(kAlice);
@@ -560,12 +585,12 @@ TEST_CASE("a listener may end the downloads")
     SUBCASE("when a report is refused")
     {
         connection = f.downloads->progressDropped.connect(end);
-        f.asked("/progress")[0]->answer(404);
+        f.asked("/progress")[0]->answer(404, refusal("No."));
     }
     SUBCASE("when a file is confirmed")
     {
         connection = f.downloads->confirmed.connect(end);
-        f.asked("/fetched")[0]->answer(200);
+        f.asked("/fetched")[0]->answer(200, kTaken);
     }
     SUBCASE("when the folder changes")
     {

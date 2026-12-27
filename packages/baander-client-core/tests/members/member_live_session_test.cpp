@@ -161,7 +161,7 @@ TEST_CASE_FIXTURE(Fixture, "reports wait until the release is over")
 {
     server.intercept = [](const auto &request) -> std::optional<test::FakePlaybackServer::Reply> {
         if (!request.path.starts_with("/api/activity")) return std::nullopt;
-        return test::FakePlaybackServer::Reply{};
+        return test::FakePlaybackServer::Reply{.body = Json::object({{"data", Json::object()}})};
     };
     const QueuedReport report{.path = "/api/activity/videos/video-1/progress", .body = Json::object({{"positionSeconds", 12}})};
     play(10);

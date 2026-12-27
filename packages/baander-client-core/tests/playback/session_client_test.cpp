@@ -757,6 +757,31 @@ TEST_CASE("playback of a phone beside a device that is not playing")
         CHECK(world.server.media == FakePlaybackServer::song("a"));
         CHECK(program.player.state.state == "playing");
     }
+    SUBCASE("does not take the session from one that begins to play in that moment")
+    {
+        // The other device's play reaches the server just before the phone's request, which is refused for its revision.
+        world.server.intercept = [&, begun = false](const FakePlaybackServer::Request &request) mutable -> std::optional<FakePlaybackServer::Reply> {
+            if (request.path == "/api/session/transfer" && !std::exchange(begun, true)) world.server.playOn("Desktop", {"a"}, 0, 5);
+            return std::nullopt;
+        };
+        CHECK_FALSE(program.authority.offer(album({"c"})));
+        program.player.listenerPlays({"c"}, 0);
+        bool moves = false;
+        SUBCASE("for what it plays") {}
+        SUBCASE("to move on from there")
+        {
+            world.server.addDevice("TV", "tv");
+            world.clock.settle();
+            program.session->transferTo(program.incarnationOf("TV"));
+            moves = true;
+        }
+        world.clock.advance(5s);
+        CHECK(world.server.bodies("/api/session/transfer").size() == 1);
+        CHECK(world.server.device("Desktop").observed == "playing");
+        CHECK(world.server.media == FakePlaybackServer::song("a"));
+        CHECK(program.player.state.state == "playing");
+        CHECK(program.failures == (moves ? Strings{"Another device is playing too. Stop playback on one of them first."} : Strings{}));
+    }
 }
 
 TEST_CASE("a title named for this device while another one plays")

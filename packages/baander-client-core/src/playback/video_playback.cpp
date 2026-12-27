@@ -787,7 +787,8 @@ void VideoPlayback::networkChanged()
 {
     const Update update(*this);
     if (!isPatient_) return;
-    if (isBuffering() && !isRenewing() && !playsLocalFile()) renew();
+    // A stream that the server still prepares is polled, each time with a new request.
+    if (wait_ && !isPreparing() && !isRenewing() && !playsLocalFile()) renew();
     else recovery_.networkChanged();
 }
 

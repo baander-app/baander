@@ -212,3 +212,125 @@ TEST_CASE_FIXTURE(Fixture, "the episodes of a season and those without one are l
     const auto loose = watch("series.episodes", R"({"seriesId": "s", "season": "unseasoned"})");
     CHECK(asked() == "GET /api/tv/series/s/episodes?limit=50&page=1&unseasoned=true");
 }
+
+namespace {
+
+/** Asks for the episodes beside one of a series with the specials and three seasons. */
+struct NeighboursFixture : Fixture
+{
+    void ask(const char *episode, const char *season)
+    {
+        call("series.neighbours", Json::object({{"episode", Json::object({{"publicId", episode}, {"seriesPublicId", "s"}, {"seasonKey", season}})}}).dump().c_str());
+    }
+    static Json row(const std::string &id, bool hasVideo = true)
+    {
+        Json videos = Json::array();
+        if (hasVideo) videos.append(Json::object({{"publicId", "video-" + id}}));
+        return Json::object({{"publicId", id}, {"name", "The " + id}, {"seriesPublicId", "s"}, {"videos", std::move(videos)}});
+    }
+    void answerEpisodes(std::initializer_list<Json> rows) { http.last().answer(200, Json::object({{"data", Json::array(rows)}})); }
+    void answerSeries()
+    {
+        http.last().answer(200, data(R"({"publicId": "s", "name": "Severance", "seasons": [{"publicId": "s0", "number": 0}, {"publicId": "s2", "number": 2},
+            {"publicId": "s1", "number": 1}, {"publicId": "s3", "number": 3}]})"));
+    }
+    std::string previous() const { return answers.at(0)->value["previous"]["publicId"].string(); }
+    std::vector<std::string> following() const
+    {
+        std::vector<std::string> ids;
+        for (const Json &episode : answers.at(0)->value["following"].items()) ids.push_back(episode["publicId"].string());
+        return ids;
+    }
+};
+
+using Ids = std::vector<std::string>;
+
+} // namespace
+
+TEST_CASE_FIXTURE(NeighboursFixture, "the episodes beside one are those of its season that have a video")
+{
+    ask("c", "s2");
+    CHECK(asked() == "GET /api/tv/series/s/episodes?limit=100&page=1&season=s2");
+    answerEpisodes({row("a"), row("b", false), row("c"), row("d"), row("e", false), row("f")});
+    REQUIRE(answers.size() == 1);
+    REQUIRE(answers[0]);
+    CHECK(previous() == "a");
+    CHECK(following() == Ids{"d", "f"});
+    CHECK(answers[0]->value["following"].at(0)["playsVideoId"] == Json("video-d"));
+    CHECK(answers[0]->value["previous"]["displayName"] == Json("The a"));
+}
+
+TEST_CASE_FIXTURE(NeighboursFixture, "at the end of a season the episodes of the next one follow, and at its start the last one of the season before")
+{
+    SUBCASE("in a season between two")
+    {
+        ask("a", "s2");
+        answerEpisodes({row("a")});
+        CHECK(asked() == "GET /api/tv/series/s");
+        answerSeries();
+        CHECK(asked() == "GET /api/tv/series/s/episodes?limit=100&page=1&season=s1");
+        answerEpisodes({row("x"), row("y"), row("z", false)});
+        CHECK(asked() == "GET /api/tv/series/s/episodes?limit=100&page=1&season=s3");
+        answerEpisodes({row("m"), row("n")});
+        REQUIRE(answers.size() == 1);
+        CHECK(previous() == "y");
+        CHECK(following() == Ids{"m", "n"});
+    }
+    SUBCASE("in the first season, which the specials do not precede")
+    {
+        ask("a", "s1");
+        answerEpisodes({row("a"), row("b")});
+        answerSeries();
+        REQUIRE(answers.size() == 1);
+        CHECK(previous().empty());
+        CHECK(following() == Ids{"b"});
+    }
+    SUBCASE("in the last season")
+    {
+        ask("b", "s3");
+        answerEpisodes({row("a"), row("b")});
+        answerSeries();
+        REQUIRE(answers.size() == 1);
+        CHECK(previous() == "a");
+        CHECK(following().empty());
+    }
+    SUBCASE("among those without a season, which stand in no order with the others")
+    {
+        ask("a", "unseasoned");
+        CHECK(asked() == "GET /api/tv/series/s/episodes?limit=100&page=1&unseasoned=true");
+        answerEpisodes({row("a")});
+        answerSeries();
+        REQUIRE(answers.size() == 1);
+        CHECK(answers[0]->value["previous"].isNull());
+        CHECK(following().empty());
+    }
+}
+
+TEST_CASE_FIXTURE(NeighboursFixture, "a long season is read to its end, and an episode that is not in it has nothing beside it")
+{
+    ask("e100", "s2");
+    Json rows = Json::array();
+    for (int i = 0; i < 100; ++i) rows.append(row("e" + std::to_string(i)));
+    http.last().answer(200, Json::object({{"data", std::move(rows)}}));
+    CHECK(asked() == "GET /api/tv/series/s/episodes?limit=100&page=2&season=s2");
+    SUBCASE("with it")
+    {
+        answerEpisodes({row("e100"), row("e101")});
+        REQUIRE(answers.size() == 1);
+        CHECK(previous() == "e99");
+        CHECK(following() == Ids{"e101"});
+    }
+    SUBCASE("without it")
+    {
+        answerEpisodes({});
+        REQUIRE(answers.size() == 1);
+        CHECK(answers[0]->value["previous"].isNull());
+        CHECK(following().empty());
+    }
+    SUBCASE("unless the server refuses")
+    {
+        http.last().answer(500, Json::object());
+        REQUIRE(answers.size() == 1);
+        CHECK(answers[0].error().status == 500);
+    }
+}

@@ -6,6 +6,7 @@
 #include "baander/client/library/viewing.h"
 
 #include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <utility>
 
@@ -67,6 +68,16 @@ std::string openingSeason(const Series &series, const std::optional<ViewingItem>
         if (next != tabs.end()) return next->key;
     }
     return tabs.empty() ? std::string() : tabs.front().key;
+}
+
+SeasonsBeside seasonsBeside(const Series &series, std::string_view season)
+{
+    std::vector<SeasonTab> tabs = seasonTabs(series);
+    std::erase_if(tabs, [](const SeasonTab &tab) { return tab.number <= 0; });
+    const auto place = std::ranges::find(tabs, season, &SeasonTab::key);
+    if (place == tabs.end()) return {};
+    const auto after = std::next(place);
+    return {.before = place == tabs.begin() ? std::string() : std::prev(place)->key, .after = after == tabs.end() ? std::string() : after->key};
 }
 
 std::string seasonOf(const Episode &episode)

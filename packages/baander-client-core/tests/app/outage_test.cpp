@@ -37,7 +37,8 @@ struct Phone : FakeMedia
     {
         server.other = [this](const FakePlaybackServer::Request &request) -> std::optional<Reply> {
             if (request.path == "/api/auth/login") return Reply{.status = 200, .body = signedIn(request.body["email"].string())};
-            if (request.path == kProgress || request.path == "/live") return Reply{.status = 200, .body = Json::object()};
+            if (request.path == "/live") return Reply{.status = 200, .body = Json::object()};
+            if (request.path == kProgress) return Reply{.status = 200, .body = Json::object({{"data", Json::object()}})};
             return answer(clock.loop.wallNow(), request);
         };
         REQUIRE(StoredServerAddress(storage).save("https://music.baander.app"));
@@ -95,10 +96,11 @@ struct Phone : FakeMedia
         return clock.advanceUntil([&] { return get(name)[member] == wanted; });
     }
 
-    /** Nothing reaches the server any more, or the server refuses everybody's sign-in. */
-    void lose()
+    /** Nothing reaches the server any more, something else answers at its address, or the server refuses everybody's sign-in. */
+    void lose() { replaceServer({.status = 0, .error = HttpError::Unreachable}); }
+    void replaceServer(const Reply &reply)
     {
-        server.intercept = [](const auto &) { return Reply{.status = 0, .error = HttpError::Unreachable}; };
+        server.intercept = [reply](const auto &) { return reply; };
         server.dropSockets();
         clock.settle();
     }
@@ -106,7 +108,7 @@ struct Phone : FakeMedia
     {
         server.intercept = [](const auto &request) -> std::optional<Reply> {
             if (request.path == "/api/auth/login") return std::nullopt;
-            return Reply{.status = 401, .body = Json::object()};
+            return FakePlaybackServer::refusal(401, "Invalid token.");
         };
     }
     void findAgain() { server.intercept = nullptr; }
@@ -217,6 +219,25 @@ TEST_CASE("reports go out as soon as the device has another connection")
     CHECK(phone.heardPlays().size() == before + 1);
     CHECK_FALSE(phone.stores());
     CHECK(phone.get("live")["connected"] == Json(true));
+}
+
+TEST_CASE("a phone keeps its sign-in and its reports in a network where something else has the server's address")
+{
+    Phone phone;
+    phone.signIn();
+    phone.playUnheard();
+    SUBCASE("which knows none of its requests") { phone.replaceServer({.status = 404}); }
+    SUBCASE("which asks for a password") { phone.replaceServer({.status = 401}); }
+    SUBCASE("which has a page for everything") { phone.replaceServer({.status = 200, .body = Json("Welcome")}); }
+    phone.call("network.changed", Json::object({{"metered", false}}));
+    phone.clock.advance(1min);
+    CHECK(phone.get("session")["signedIn"] == Json(true));
+    CHECK(phone.stores());
+
+    phone.findAgain();
+    phone.call("network.changed", Json::object({{"metered", false}}));
+    CHECK(phone.clock.advanceUntil([&] { return !phone.stores() && phone.get("live")["connected"].boolean(); }));
+    CHECK(phone.heardPlays().back() == "song-2");
 }
 
 TEST_CASE("the reports of an account that signed out are dropped")

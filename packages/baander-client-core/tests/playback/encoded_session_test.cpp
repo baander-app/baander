@@ -44,6 +44,8 @@ struct Fixture : test::ApiFixture
     void start(double position = 0)
     {
         open(position);
+        // The server answers to the end of an earlier session first.
+        if (released()) http.last().answer(200);
         answerReady("set-1");
         events.clear();
     }
@@ -324,7 +326,9 @@ TEST_CASE("a released session is over once the server has answered to it")
 
     SUBCASE("and so is each of several")
     {
-        f.start();
+        f.session->open({.videoId = "video-1", .requestId = "request-2"});
+        f.answerReady("set-2");
+        f.events.clear();
         f.session->release();
         f.http.at(first).answer(200);
         CHECK(f.session->isReleasing());
@@ -446,6 +450,36 @@ TEST_CASE("what follows the end of a request's sessions waits for the server's a
     SUBCASE("which the server gives") { f.http.last().answer(200, Json::object()); }
     SUBCASE("which it cannot give") { f.http.last().fail(HttpError::Unreachable); }
     CHECK(follows == 3);
+}
+
+TEST_CASE("a session that takes the place of one of the same request opens once that one has ended")
+{
+    Fixture f;
+    f.start();
+    f.open(600);
+    REQUIRE(f.http.count() == 2);
+    CHECK(f.released());
+    f.session->moveTo(900, true);
+    CHECK(f.http.count() == 2);
+
+    SUBCASE("which takes the last wish of the viewer")
+    {
+        f.http.last().answer(200, Json::object());
+        REQUIRE(f.http.count() == 3);
+        CHECK(f.target(2) == "/api/stream/sign");
+        CHECK(f.http.last().json()["position"].number() == 900);
+        CHECK_FALSE(f.http.last().json()["refresh"].boolean());
+        f.answerReady("set-2");
+        CHECK(f.http.count() == 3);
+        CHECK(f.events == Events{"released", "ready set-2"});
+    }
+    SUBCASE("unless nobody wants it any more")
+    {
+        f.session->release();
+        f.http.last().answer(200, Json::object());
+        CHECK(f.http.count() == 2);
+        CHECK(f.events == Events{"released"});
+    }
 }
 
 TEST_CASE("a session that the server has begun for an answer that came too late ends")

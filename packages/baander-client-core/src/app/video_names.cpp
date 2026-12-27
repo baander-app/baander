@@ -1,5 +1,9 @@
 #include "baander/client/app/video_names.h"
 
+#include "baander/client/api/fetch.h"
+#include "baander/client/api/query.h"
+#include "baander/client/app/steps.h"
+#include "baander/client/base/url.h"
 #include "baander/client/library/media_facts.h"
 #include "baander/client/library/movies.h"
 #include "baander/client/library/named_routes.h"
@@ -7,7 +11,12 @@
 #include "baander/client/library/series.h"
 #include "baander/client/library/viewing.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <iterator>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace baander::client {
@@ -80,6 +89,66 @@ void addCollections(NamedRoutes &routes)
                  {.failure = "Could not remove the movie. Try again."});
 }
 
+/** The parameters with the tab as the server names it. */
+Json withTab(Json parameters)
+{
+    if (parameters["season"] == Json(kUnseasoned)) parameters.set("season", {}).set("unseasoned", true);
+    return parameters;
+}
+
+/** The most episodes that the server gives in one answer. */
+constexpr std::size_t kMostEpisodes = 100;
+
+std::string seriesPath(const std::string &series)
+{
+    return "/api/tv/series/" + percentEncoded(series);
+}
+
+/** Reads the episodes of a tab that have a video, from this page on to the last one. */
+void readEpisodes(Steps &steps, const std::string &series, const std::string &tab, std::function<void(const Json::Array &)> then,
+                  int page = 1, Json::Array before = {})
+{
+    const Json parameters = withTab(Json::object({{"season", tab}, {"limit", kMostEpisodes}, {"page", page}}));
+    steps.ask(getRequest(withQuery(seriesPath(series) + "/episodes", parameters)),
+              [&steps, series, tab, then = std::move(then), page, episodes = std::move(before)](const Steps::Answer &answer) mutable {
+        if (!answer) return steps.end(answer);
+        for (Json episode : answer->items()) {
+            describeEpisode(episode);
+            if (!episode["playsVideoId"].string().empty()) episodes.push_back(std::move(episode));
+        }
+        if (answer->size() < kMostEpisodes) return then(episodes);
+        readEpisodes(steps, series, tab, std::move(then), page + 1, std::move(episodes));
+    });
+}
+
+/** Looks in the episode's own season first, and beside it only where that one ends. */
+void findNeighbours(Steps &steps, const Json &given)
+{
+    const Json &episode = given["episode"];
+    const std::string series = episode["seriesPublicId"].string();
+    const std::string tab = episode["seasonKey"].string();
+    const auto end = [&steps](const Json &previous, const Json::Array &following) {
+        steps.end(Json::object({{"previous", previous}, {"following", following}}));
+    };
+    readEpisodes(steps, series, tab, [&steps, series, tab, end, id = episode["publicId"].string()](const Json::Array &own) {
+        const auto place = std::ranges::find_if(own, [&id](const Json &one) { return one["publicId"].string() == id; });
+        if (place == own.end()) return end({}, {});
+        const Json previous = place == own.begin() ? Json() : *std::prev(place);
+        const Json::Array following(std::next(place), own.end());
+        if (!previous.isNull() && !following.empty()) return end(previous, following);
+        steps.ask(getRequest(seriesPath(series)), [&steps, series, tab, end, previous, following](const Steps::Answer &answer) {
+            if (!answer) return steps.end(answer);
+            const SeasonsBeside beside = seasonsBeside(readSeries(*answer).value_or(Series()), tab);
+            const auto goOn = [&steps, series, end, following, after = beside.after](const Json &found) {
+                if (!following.empty() || after.empty()) return end(found, following);
+                readEpisodes(steps, series, after, [end, found](const Json::Array &episodes) { end(found, episodes); });
+            };
+            if (!previous.isNull() || beside.before.empty()) return goOn(previous);
+            readEpisodes(steps, series, beside.before, [goOn](const Json::Array &episodes) { goOn(episodes.empty() ? Json() : episodes.back()); });
+        });
+    });
+}
+
 void addSeries(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api, LiveUpdates &live)
 {
     routes.read("series.list", {.path = "/api/tv/series", .parts = Parts::Page, .size = 50, .families = {"catalog"}, .describeRow = describeSeries,
@@ -110,10 +179,11 @@ void addSeries(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api,
     });
     // The answers with episodes also hold the member's positions, which change with their activity.
     routes.read("series.episodes", [](Json &parameters) -> ResourceRequest {
-        if (parameters["season"] == Json(kUnseasoned)) parameters.set("season", {}).set("unseasoned", true);
+        parameters = withTab(std::move(parameters));
         return {.path = "/api/tv/series/{seriesId}/episodes", .parts = Parts::Page, .size = 50, .families = {"catalog", "activity"},
                 .describeRow = describeEpisode, .sampleEvery = kSample, .failure = kNoResults};
     });
+    addSteps(names, loop, api, "series.neighbours", findNeighbours);
     routes.read("series.credits", creditsRequest("/api/tv/series/{seriesId}/credits"));
     routes.read("series.episode", {.path = "/api/tv/episodes/{episodeId}", .families = {"catalog", "activity"}, .describeValue = describeEpisode,
                                    .sampleEvery = kSample, .failure = "Failed to load episode."});

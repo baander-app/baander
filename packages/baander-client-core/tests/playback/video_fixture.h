@@ -113,7 +113,7 @@ protected:
         if (path.starts_with("/api/activity/videos/") && path.ends_with("/progress")) {
             reports.push_back(body);
             reportedVideos.push_back(path.substr(21, path.size() - 21 - 9));
-            return exchange.answer(200, Json::object()), true;
+            return exchange.answer(200, Json::object({{"data", Json::object()}})), true;
         }
         if (const auto found = data.find(path); found != data.end()) return exchange.answer(200, Json::object({{"data", found->second}})), true;
         return exchange.answer(404), true;

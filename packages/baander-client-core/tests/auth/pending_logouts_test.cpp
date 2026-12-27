@@ -93,8 +93,16 @@ TEST_CASE("a refused refresh ends the logout")
 {
     Fixture f;
     f.logouts->add(f.logout("a", 1s));
-    f.http.last().answer(401);
-    CHECK(f.isGone("a"));
+    SUBCASE("which the server refuses")
+    {
+        f.http.last().answer(401, Json::object({{"error", Json::object({{"message", "Invalid token."}, {"code", 401}})}}));
+        CHECK(f.isGone("a"));
+    }
+    SUBCASE("and not one that something else at the server's address refuses")
+    {
+        f.http.last().answer(401);
+        CHECK(f.isStored("a"));
+    }
     CHECK(f.http.count() == 1);
 }
 

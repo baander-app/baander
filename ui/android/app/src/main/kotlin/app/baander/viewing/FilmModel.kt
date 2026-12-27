@@ -17,6 +17,7 @@ import app.baander.core.Item
 import app.baander.core.News
 import app.baander.core.Shown
 import app.baander.core.WhileSeen
+import app.baander.core.call
 import app.baander.core.failing
 import app.baander.core.perform
 import app.baander.core.shown
@@ -144,7 +145,7 @@ class FilmModel(private val core: ClientCore, private val news: News) {
 
     /** Throws a ClientFailure. */
     suspend fun readNeighbours(title: Item) {
-        if (title.text("seasonKey").isNotEmpty()) neighbours = core.neighboursOf(title)
+        if (title.text("seasonKey").isNotEmpty()) neighbours = core.call("series.neighbours", "episode" to title.json)
     }
 
     private fun tell(name: String, vararg parameters: Pair<String, Any?>) {

@@ -40,6 +40,8 @@ struct PlaybackSessionTimings
     milliseconds publish{50};
     /** How often the position is stored for the recovery after a crash. */
     milliseconds checkpoint{10'000};
+    /** How long whenTold() waits: the second that the server's relay can take, and a few round trips of a slow connection. */
+    milliseconds told{5'000};
 };
 
 /** A device the account can play on. */
@@ -100,6 +102,12 @@ public:
     /** Songs came to or left this device's queue, which need not be what plays. */
     void localQueueChanged();
     void localPositionChanged();
+    /**
+     * Calls back once the session knows what plays here, and after a few seconds in any case. An app closes its
+     * connection after that: the server hands the playback of a paused device that has gone to another one only when
+     * the device had acknowledged the pause.
+     */
+    void whenTold(std::function<void()> done);
 
     /** Moves playback to a destination. What is loaded here goes on until that one is ready. */
     void transferTo(const std::string &incarnationId);
@@ -255,11 +263,15 @@ private:
 
     // What plays here, told to the session.
     void publish();
+    /** Tells the next thing that the session has yet to hear. False when nothing is left or on its way. */
+    bool publishNext();
+    void endTelling();
     /** Makes this device the session's runner for what is loaded here. */
     void publishStart(bool silent, std::function<void()> then = {});
     /** The same beside a device that has the session and is not playing, which lets go of what it holds. */
     void publishTakeover(bool silent, std::function<void()> then = {});
-    void enqueuePublication(const Json &body);
+    /** False when the server has just refused it. */
+    bool enqueuePublication(const Json &body);
     /** Tells the session that the queue here was cleared, or came back. False when neither happened. */
     bool publishQueue();
     Json queueBody() const;
@@ -317,6 +329,9 @@ private:
     std::optional<Running> running_;
     Timer retryTimer_;
     Timer publishTimer_;
+    /** Who waits in whenTold(), and for how long yet. */
+    std::vector<std::function<void()>> told_;
+    Timer toldTimer_;
     /** The last publication the server refused, without its position. */
     Json refusedPublication_;
     MonotonicTime refusedAt_{};

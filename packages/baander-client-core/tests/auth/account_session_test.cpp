@@ -368,10 +368,29 @@ TEST_CASE("a stored session opens and reads its profile again")
         CHECK(f.shown().empty());
         CHECK(f.finished.back() == Finished{RefreshProfile, true, {}});
     }
-    SUBCASE("or ends when the server has ended it")
+    SUBCASE("or keeps it when something else at the server's address asks for a password")
     {
         request.answer(401);
         f.asked("/api/auth/refresh").answer(401);
+        CHECK(f.account->isAuthenticated());
+        CHECK(f.shown() == ": The server answered with status 401.");
+        CHECK(f.expired == 0);
+        CHECK(f.files.keys.size() == 1);
+        CHECK(f.stored());
+    }
+    SUBCASE("or ends when the server has ended it")
+    {
+        SUBCASE("and refuses to renew it")
+        {
+            request.answer(401, refusal("AUTH_INVALID_TOKEN", "Invalid token."));
+            f.asked("/api/auth/refresh").answer(401, refusal("401", "Invalid token."));
+        }
+        SUBCASE("although it renewed it")
+        {
+            request.answer(401, refusal("AUTH_INVALID_TOKEN", "Invalid token."));
+            f.asked("/api/auth/refresh").answer(200, data(Json::object({{"accessToken", "new"}, {"refreshToken", "newer"}, {"expiresIn", 900}})));
+            f.asked("/api/auth/me").answer(401, refusal("AUTH_INVALID_TOKEN", "Invalid token."));
+        }
         CHECK_FALSE(f.account->isAuthenticated());
         CHECK(f.shown() == "session_expired: Your session has expired. Sign in again.");
         CHECK(f.expired == 1);
@@ -432,8 +451,8 @@ TEST_CASE("a session that ends while its profile is read leaves room for the nex
     Fixture f;
     f.login();
     f.account->refreshProfile();
-    f.asked("/api/auth/me").answer(401);
-    f.asked("/api/auth/refresh").answer(401);
+    f.asked("/api/auth/me").answer(401, refusal("AUTH_INVALID_TOKEN", "Invalid token."));
+    f.asked("/api/auth/refresh").answer(401, refusal("401", "Invalid token."));
     CHECK(f.finished.back() == Finished{RefreshProfile, false, "Your session has expired. Sign in again."});
     CHECK(f.isIdle());
     CHECK(f.expired == 1);

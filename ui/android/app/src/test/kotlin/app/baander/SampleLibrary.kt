@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.ByteArrayOutputStream
 
@@ -80,6 +81,7 @@ object SampleLibrary {
             val words = asked["q"]?.jsonPrimitive?.content.orEmpty()
             list(albums.map { it.artist }.filter { words in it }.sorted().map(::artistRow))
         }
+        answer("library.albumArtist") { asked -> """{"publicId":"artist ${asked.getValue("album").jsonObject.text("artistName")}"}""" }
         serve("library.artist") { asked -> value(artistRow(asked.text("publicId").removePrefix("artist "))) }
         serve("library.songs") { list(songs.map { it.third }) }
         serve("library.genres") { list(listOf("Electronic", "Folk", "Indie", "Jazz").map { """{"publicId":"$it","name":"$it","slug":"${it.lowercase()}"}""" }) }
@@ -156,6 +158,12 @@ object SampleLibrary {
             val (season, number) = asked.text("episodeId").split("-e")
             val name = if (season == "s1") PILOTS[number.toInt() - 1] else KEEPERS[number.toInt() - 1]
             value(episode(season, number.toInt(), name))
+        }
+        answer("series.neighbours") { asked ->
+            val all = PILOTS.mapIndexed { index, name -> episode("s1", index + 1, name) } + KEEPERS.mapIndexed { index, name -> episode("s2", index + 1, name) }
+            val place = all.indexOfFirst { """"publicId":"${asked.getValue("episode").jsonObject.text("publicId")}"""" in it }
+            val season = if (place < PILOTS.lastIndex) all.subList(0, PILOTS.size) else all
+            """{"previous":${all.getOrNull(place - 1)},"following":[${season.drop(place + 1).joinToString()}]}"""
         }
     }
 

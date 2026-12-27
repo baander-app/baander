@@ -59,6 +59,7 @@ enum class Delivery { Accepted, Refused, Later };
 
 Delivery deliveryOf(const ApiAnswer &answer)
 {
+    if (!answer.isFromBaander()) return Delivery::Later;
     if (answer.ok()) return Delivery::Accepted;
     const int status = answer.status;
     const bool later = status < 400 || status >= 500 || status == 401 || status == 408 || status == 409 || status == 429;

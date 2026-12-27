@@ -505,6 +505,35 @@ TEST_CASE("a queue in which nothing can play stops with one message")
     CHECK(f.playback->errorMessage() == named("“The c”"));
 }
 
+TEST_CASE("a long queue stops after fifty refused songs in a row, and play goes on behind them")
+{
+    std::set<std::string> refused;
+    Json::Array queue;
+    for (int i = 0; i < 1000; ++i) {
+        queue.push_back(song("s" + std::to_string(i)));
+        // The 30th and the 111th song play.
+        if (i != 29 && i != 110) refused.insert("s" + std::to_string(i));
+    }
+    SkippingFixture f(std::move(refused));
+    f.start(queue);
+    CHECK(f.shown() == "s29");
+    CHECK(f.playback->state() == MusicState::Playing);
+    f.deliveries.clear();
+    f.player.end();
+    f.run();
+    CHECK(f.playback->state() == MusicState::Error);
+    CHECK(f.deliveries.size() == 50);
+    CHECK(f.shown() == "s79");
+    CHECK(f.playback->errorMessage() == named("“The s79” and 49 more songs"));
+    CHECK(f.playback->errorReason() == "audio_transcoding_disabled");
+    CHECK(f.count(&MusicChange::failed) == 1);
+
+    f.playback->play();
+    f.run();
+    CHECK(f.shown() == "s110");
+    CHECK(f.playback->state() == MusicState::Playing);
+}
+
 TEST_CASE("the listener goes back past a refused song")
 {
     SkippingFixture f({"b"});

@@ -358,7 +358,7 @@ again after a failure.
 | `session.inspectAccess` | `clientId`, `requestUri` | `message` |
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
-| `live.pause`, `live.resume` | | nothing. An app calls them when the system puts it to sleep and wakes it. In a household `live.pause` answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too |
+| `live.pause`, `live.resume` | | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too |
 | `live.picture` | `shown`, whether a film can be seen on this device | nothing. An app says no when it is hidden and goes on with its music. A phone then refuses films from other devices as busy and takes music, and a shared device refuses everything that is sent. It is yes from the start, and holds through `live.pause` and `live.resume` |
 | `network.changed` | `metered`, whether the use of the connection costs something | nothing. An app calls it once it has a connection, when the device moves to another one, and when the present one begins or ceases to be metered. The live connection, the music or film that waits and the reports that could not be sent then use the new connection at once. Before the first call the connection counts as not metered |
 | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
@@ -381,6 +381,7 @@ again after a failure.
 | `party.resolveStart` | `choice`: `leave` the party for it, `add` it to the party, or `cancel` | nothing |
 | `library.image` | `address` from a row of the server, and `pixels`, the width that it is shown in, for the smallest size of the server that is as wide | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
+| `library.albumArtist` | `album` as a state has it | `publicId` of its first artist, or null. The server names an album's artists without their ids, so the artist is found by the name, and nobody is when several have it or may have it |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
 | `favorites.setAll` | `kind`, `publicIds`, `favorite` | the same for several items. It stops at the first one that is refused, and the failure says how many went before it |
 | `music.describeSongs` | `songs` as a state has them | `count`, how many they are, `text`, also how long, and `playable` |
@@ -461,6 +462,7 @@ again after a failure.
 | `equalizer.assignOutput`, `equalizer.changeOutput` | `devicePublicId` or `publicId`, `outputKey`, `label`, `profilePublicId` | the assignment |
 | `equalizer.checkOutput` | the same | nothing, or what `equalizer.assignOutput` would refuse |
 | `equalizer.removeOutput` | `publicId` | the server's answer |
+| `series.neighbours` | `episode` as a state has it | the episodes beside it that have a video: the `previous` one, or null, and a list of those `following` it in its season. At the end of a season these are the episodes of the next one, and at its start the last episode of the season before is the previous one. The specials and the episodes without a season stand in no order with the seasons |
 | `viewing.setWatched` | `kind` (`movie`, `episode`, `season` or `series`), `publicId`, `watched` | what the server answers. Every state that shows the title has the change at once |
 | `downloads.fetch` | `downloadId` | nothing. It saves the file to this computer, or goes on with a paused or failed transfer at the address that the server names now |
 | `downloads.hide` | `downloadId` | nothing. The row stays away until the next sign-in or the next time the list opens |
@@ -536,8 +538,9 @@ device is playing.
 
 A song that the server refuses for itself is skipped: one that this device cannot play and the server does not
 convert, or one whose file or access to it is missing. Once another song plays, `message` of `playback` names
-the last one skipped, says how many more there were, and why. When no song is left, playback stops with that
-message. A server that cannot be reached or answers with an error of its own skips nothing.
+the last one skipped, says how many more there were, and why. When no song is left, or after fifty skipped ones in a
+row, playback stops with that message, and `playback.play` goes on from there. A server that cannot be reached or
+answers with an error of its own skips nothing.
 
 On a metered connection a telephone or a tablet streams within `playback.qualityLimit`, which begins with 720 lines
 and 160 kilobits a second. The device stores it, so it stays the same when another account signs in.
@@ -555,6 +558,11 @@ its stream comes from the station.
 
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
 the files, their transfers and the folder. The C interface does not have them.
+
+`live.pause` keeps the connection for up to five seconds while the server has yet to hear what stands here,
+and answers when it closes. An app that is left right after a pause has to run until then. The server lets
+another device take over from a phone that has gone only when that phone had confirmed its pause. With nothing
+to tell it answers at once, and `live.resume` before the end keeps the connection.
 
 `music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One

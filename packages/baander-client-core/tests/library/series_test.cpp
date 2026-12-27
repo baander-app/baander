@@ -50,6 +50,15 @@ TEST_CASE("season 0 is Specials whatever its name")
     CHECK(seasonName(2, "The second") == "The second");
 }
 
+TEST_CASE("the numbered seasons stand beside each other in their order")
+{
+    const Series series = severance();
+    CHECK(seasonsBeside(series, "season-1") == SeasonsBeside{.before = "", .after = "season-2"});
+    CHECK(seasonsBeside(series, "season-2") == SeasonsBeside{.before = "season-1", .after = "season-3"});
+    CHECK(seasonsBeside(series, "season-3") == SeasonsBeside{.before = "season-2", .after = ""});
+    for (const char *other : {"season-0", "unseasoned", "season-9"}) CHECK(seasonsBeside(series, other) == SeasonsBeside());
+}
+
 TEST_CASE("the tabs have the numbered seasons first and the specials last")
 {
     Series series = severance();

@@ -41,7 +41,7 @@ ApiRequest progressRequest(const ProgressReport &report);
 /**
  * Whether the server has taken a report or refused it for good. A refused one would never succeed later and would
  * hold back every report after it, unless the reason lies in the sign-in, in the clock or the address of this
- * device, or in a server that is busy or away.
+ * device, or in a server that is busy or away. An answer that is not the server's own says nothing about the report.
  */
 bool settlesReport(const ApiAnswer &answer);
 /** Sends a report for the member of this client. `done` hears whether it is settled. */

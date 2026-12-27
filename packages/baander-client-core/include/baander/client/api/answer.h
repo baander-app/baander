@@ -41,6 +41,12 @@ struct ApiAnswer
     std::string_view header(std::string_view name) const { return headerValue(headers, name); }
     /** The body, parsed on first use; null when it is not JSON. */
     const Json &json() const;
+    /**
+     * Whether the body is one that a Bånder server gives: `data`, or an `error` with a message. In another network a
+     * router or a login page can have the server's address, and a proxy before the server has refusals of its own.
+     * A 204 has no body to tell by, and counts as the server's.
+     */
+    bool isFromBaander() const;
     /** The code of an OAuth error answer, empty for another one. */
     std::string oauthError() const { return json()["error"].string(); }
     std::string oauthErrorDescription() const { return json()["error_description"].string(); }

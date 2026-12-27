@@ -19,6 +19,11 @@ constexpr milliseconds kFadeTick{20};
 /** So many tracks behind the current one are ready to start. */
 constexpr int kTracksAhead = 2;
 constexpr double kRestartAfterSeconds = 3;
+/**
+ * So many refused songs in a row end playback. They are more than a double album, so that the songs behind one still
+ * play, and few enough for a person to read within seconds why nothing of a whole library plays.
+ */
+constexpr std::size_t kMostRefused = 50;
 /** A decoded duration can differ this much from the real one, so ending so close to it is the end. */
 constexpr double kEndToleranceSeconds = 3;
 /** Playback this far past the held position shows that a reconnected track really plays. */
@@ -1095,7 +1100,7 @@ void MusicPlayback::refuse(std::string message, std::string reason)
     const int length = sizeOf(queue.tracks);
     int next = skipped.backwards ? previousIndex(length, index_, available) : -1;
     if (next < 0 || next > index_) next = nextIndex(length, index_, repeat(), queue.shuffleOrder, available);
-    if (next < 0) return fail(std::move(skipped.message), std::move(reason));
+    if (next < 0 || skipped.songs.size() >= kMostRefused) return fail(std::move(skipped.message), std::move(reason));
     startTrack(next, 0, paused_);
     skipped_ = std::move(skipped);
 }
