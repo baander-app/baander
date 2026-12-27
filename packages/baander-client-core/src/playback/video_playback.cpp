@@ -474,7 +474,7 @@ void VideoPlayback::begin()
     durationKnown_ = false;
     mediaStart_ = 0;
     paused_ = false;
-    seen_ = false;
+    seen_ = fileRefused_ = false;
     barrenStreams_ = 0;
 }
 
@@ -495,7 +495,29 @@ void VideoPlayback::askDelivery()
 {
     if (api_ == nullptr) return fail(kNoClient);
     asking_ = true;
-    asked_ = {request_.audioStreamIndex, request_.audioOffsetMs, request_.subtitle.key, request_.subtitleOffsetMs, findsTracks()};
+    delivering_.restart();
+    // The server can begin a copy with its answer, and it ends every session of a request with any of them. So the
+    // session of another choice ends before.
+    if (choices() != asked_) encoded_.release();
+    encoded_.afterEnd(request_.requestId, delivering_.callback([this] { negotiate(); }));
+}
+
+VideoPlayback::Asked VideoPlayback::choices() const
+{
+    return {
+        .audio = request_.audioStreamIndex,
+        .audioOffsetMs = request_.audioOffsetMs,
+        .subtitleKey = request_.subtitle.key,
+        .subtitleOffsetMs = request_.subtitleOffsetMs,
+        .qualityTier = request_.qualityTier,
+        .inFile = findsTracks(),
+        .fileRefused = fileRefused_,
+    };
+}
+
+void VideoPlayback::negotiate()
+{
+    asked_ = choices();
     capabilities_.selectsTracksInFile = asked_.inFile;
     const DeliveryRequest request{
         .id = request_.videoId,
@@ -509,14 +531,21 @@ void VideoPlayback::askDelivery()
         .selectedSubtitleRevision = request_.subtitle.revision,
         .subtitleOffsetMs = request_.subtitleOffsetMs,
         .subtitleRendererSupported = request_.subtitleRendererSupported && rendersSubtitle(),
+        .sourcePlaybackFailed = fileRefused_,
         .party = request_.party,
     };
-    delivering_.restart();
-    negotiateDelivery(loop_, *api_, request, capabilities_, delivering_.callback([this](const std::expected<Delivery, Failure> &answer) {
+    auto take = delivering_.callback([this](const std::expected<Delivery, Failure> &answer, bool &taken) {
+        taken = true;
         const Update update(*this);
         asking_ = false;
         if (answer) deliver(*answer);
         else requestFailed(answer.error(), isOutage(answer.error()));
+    });
+    negotiateDelivery(loop_, *api_, request, capabilities_,
+                      scope_.callback([this, take, requestId = request_.requestId](const std::expected<Delivery, Failure> &answer) mutable {
+        bool taken = false;
+        take(answer, taken);
+        if (!taken && answer) encoded_.abandon(answer->sessionId, requestId);
     }));
 }
 
@@ -556,7 +585,10 @@ void VideoPlayback::deliver(const Delivery &delivery)
         return askDelivery();
     }
     // The answer names tracks that the viewer has left meanwhile.
-    if (asked_.audio != request_.audioStreamIndex || asked_.subtitleKey != request_.subtitle.key) return askDelivery();
+    if (asked_.audio != request_.audioStreamIndex || asked_.subtitleKey != request_.subtitle.key) {
+        encoded_.abandon(delivery.sessionId, request_.requestId);
+        return askDelivery();
+    }
     delivery_ = delivery;
     change_.delivery = true;
     if (isShown()) next_.position = shownPosition();
@@ -583,9 +615,9 @@ void VideoPlayback::openSession()
         .party = request_.party,
         .position = next_.position,
         .paused = next_.paused,
-        .jobIds = {},
+        .jobIds = delivery_->jobId.empty() ? std::vector<std::string>() : std::vector{delivery_->jobId},
         .attachedSet = {},
-    });
+    }, delivery_->sessionId);
 }
 
 void VideoPlayback::streamReady(const SignedStream &stream)
@@ -805,6 +837,7 @@ void VideoPlayback::ended(ItemId id, PlayerEnd end)
     const bool failed = end != PlayerEnd::Finished;
     if (presentation_) return presentationOver(failed);
     if (playsLocalFile()) return failed ? fail(kFileCannotPlay) : finish(position_);
+    const bool wasOpen = loaded_;
     // A player has no position for an item that failed.
     const double position = failed || !loaded_ ? position_ : shownPosition();
     if (failed) loaded_ = false;
@@ -815,7 +848,11 @@ void VideoPlayback::ended(ItemId id, PlayerEnd end)
     // A connection that breaks ends the stream as well, often without an error.
     const bool early = duration_ > 0 ? position < duration_ - (failed ? kFailedEndToleranceSeconds : kEndToleranceSeconds) : failed;
     if (!early) return finish(position);
-    if (gainedNothing(position)) return fail(kBrokeOff);
+    if (gainedNothing(position)) {
+        if (wasOpen || fileRefused_ || !delivery_ || delivery_->kind == DeliveryKind::Encoded) return fail(kBrokeOff);
+        // What the device told the server of its player can miss what this one file needs.
+        fileRefused_ = true;
+    }
     next_.position = position;
     renew();
 }
@@ -955,7 +992,8 @@ void VideoPlayback::setAudioOffset(int milliseconds)
 
 void VideoPlayback::applyTiming()
 {
-    if (abilities_.subtitles) player_.setSubtitleDelay(item_, secondsOf(request_.subtitleOffsetMs));
+    // A subtitle file counts from the beginning of the video, and the player from that of the stream.
+    if (abilities_.subtitles) player_.setSubtitleDelay(item_, secondsOf(request_.subtitleOffsetMs) - mediaStart_);
     if (abilities_.audioDelay) player_.setAudioDelay(item_, secondsOf(request_.audioOffsetMs));
 }
 

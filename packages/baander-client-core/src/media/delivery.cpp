@@ -107,7 +107,13 @@ std::optional<Delivery> readDelivery(const Json &answer, const std::string &requ
         const bool known = transport == "file" || transport == "hls" || transport == "dash";
         if (delivery.selection->container.empty() || !known) return std::nullopt;
     }
-    if (delivery.kind == DeliveryKind::Copy && !delivery.selection) return std::nullopt;
+    if (delivery.kind == DeliveryKind::Copy) {
+        if (!delivery.selection) return std::nullopt;
+        delivery.jobId = answer["jobId"].string();
+        delivery.sessionId = answer["sessionId"].string();
+        // The address of a copied video comes with its signature, and that of a song is here.
+        if (!delivery.jobId.empty() && !delivery.sessionId.empty()) return delivery;
+    }
     if (delivery.kind != DeliveryKind::Encoded && delivery.kind != DeliveryKind::Incompatible) {
         delivery.url = answer["url"].string();
         if (!isWebAddress(delivery.url)) return std::nullopt;

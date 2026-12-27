@@ -10,7 +10,9 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace baander::client {
@@ -56,14 +58,24 @@ public:
     /** The member's client, which stays alive until it is replaced, or none. Forgets the session of the one before. */
     void setApiClient(ApiClient *api);
 
-    /** Opens a session in place of the one there is, where the request says. */
-    void open(StreamSignRequest request);
+    /**
+     * Opens a session in place of the one there is, where the request says. The one that the server has `begun` already,
+     * for the jobs that the request then names, goes on instead.
+     */
+    void open(StreamSignRequest request, const std::string &begun = {});
     /** Continues at another position; `ready` follows with the new stream. A later move replaces one on its way. */
     void moveTo(double position, bool paused);
     /** Tells the server that the viewer paused or went on here. */
     void setPaused(bool paused, double position);
     /** Ends the session at the server, also one that the server has yet to name. Only `released` follows. */
     void release();
+    /** Ends a session that the server has begun for this request, although nobody waits for it any more. */
+    void abandon(const std::string &sessionId, const std::string &requestId);
+    /**
+     * Calls back once no end of a session of this request is on its way. The server ends all of them with any one, so
+     * whatever begins before that is lost. A later call replaces the one that waits.
+     */
+    void afterEnd(const std::string &requestId, std::function<void()> next);
     /** The server has yet to answer to the end of a session. A program that quits before may leave it running. */
     bool isReleasing() const { return releasing_ > 0; }
 
@@ -78,12 +90,13 @@ private:
     void signRefused(const SignRefusal &refusal);
     /** The answer to an opening request comes after release(). */
     void openedTooLate(const std::string &sessionId, const std::string &requestId);
-    void endAtServer(const std::string &sessionId);
+    void endAtServer(const std::string &sessionId, const std::string &requestId);
     void releaseAnswered();
     void keep(const SignedStream &stream);
     void waitForNextSign(const std::string &stage, bool outage = false);
     void move();
     void moveAnswered(const ApiAnswer &answer, double sentPosition);
+    void tellPause();
     void sendHeartbeat();
     /** Ends the session here and tells the reason, with nothing after it. */
     void end(const Failure &failure, bool outage = false);
@@ -103,7 +116,12 @@ private:
     bool movePending_ = false;
     bool moving_ = false;
     bool proven_ = false;
+    /** The server began the session itself, and has yet to say whether it is paused as the viewer wants it. */
+    bool pauseUntold_ = false;
     int releasing_ = 0;
+    /** The requests of the sessions whose end the server has yet to confirm, and what waits for one of them. */
+    std::multiset<std::string> ending_;
+    std::pair<std::string, std::function<void()>> afterEnd_;
 
     Timer poll_;
     Timer heartbeat_;

@@ -36,7 +36,11 @@ import app.baander.client.PlayerItem
 import app.baander.client.PlayerItem.Source
 import app.baander.client.ServiceException
 import app.baander.client.SoundStage
+import app.baander.client.SubtitleFile
+import app.baander.client.TrackChoice
 import app.baander.playback.sound.SoundStages
+import app.baander.playback.video.Film
+import app.baander.playback.video.FilmPlayer
 import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.roundToLong
@@ -44,7 +48,10 @@ import okhttp3.Call
 
 /**
  * ExoPlayer as the player of the client core. It works on the client's [looper], where ExoPlayer reports too. Only the
- * constructor and [close] take any thread.
+ * constructor, [film] and [close] take any thread.
+ *
+ * Music and films have an ExoPlayer each, because the sound of a film goes to the output by another way. An item of
+ * one ends that of the other.
  *
  * It asks for no audio focus and does not notice unplugged headphones. Both change what the core says is playing, so the
  * playback service hears of them and tells the core.
@@ -67,7 +74,14 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
         PlayerAbility.FOLLOWING_ITEMS,
         PlayerAbility.GAPLESS,
         PlayerAbility.PROCESSING.takeIf { sound != null },
+        PlayerAbility.TRACK_SELECTION,
+        PlayerAbility.SUBTITLES,
     )
+
+    internal val films = FilmPlayer(context, looper, http)
+
+    /** What a page shows of the film that plays. */
+    val film: Film get() = films.film
 
     private val folder = context.cacheDir
     private val files = mutableMapOf<BufferId, GrowingFile>()
@@ -122,14 +136,18 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
 
     // What the core orders
 
-    override fun prepare() = refuseVideo()
+    override fun open(item: PlayerItem, paused: Boolean, events: PlayerEvents) {
+        val reports = ReportsToClient(events)
+        if (item.isVideo) openFilm(item, paused, reports) else open(item, paused, reports)
+    }
 
-    private fun refuseVideo(): Nothing = throw ServiceException("This version of the app plays music and radio, but no films yet.")
-
-    override fun open(item: PlayerItem, paused: Boolean, events: PlayerEvents) = open(item, paused, ReportsToClient(events))
+    internal fun openFilm(item: PlayerItem, paused: Boolean, reports: FilmReports) {
+        stopMusic()
+        films.open(item, paused, reports)
+    }
 
     internal fun open(item: PlayerItem, paused: Boolean, reports: ItemReports) {
-        if (item.isVideo) refuseVideo()
+        films.close()
         val entry = Entry(item, reports)
         entries.clear()
         entries += entry
@@ -159,7 +177,10 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
     }
 
     override fun close(item: ItemId) {
-        if (!isCurrent(item)) return
+        if (films.plays(item)) films.close() else if (isCurrent(item)) stopMusic()
+    }
+
+    private fun stopMusic() {
         entries.clear()
         passed = null
         exo.stop()
@@ -167,12 +188,13 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
     }
 
     override fun setPaused(item: ItemId, paused: Boolean) {
-        if (isCurrent(item)) exo.playWhenReady = !paused
+        if (films.plays(item)) films.setPaused(paused) else if (isCurrent(item)) exo.playWhenReady = !paused
     }
 
     private fun isCurrent(item: ItemId) = entries.isNotEmpty() && (item == entries.first().item.id || item == passed)
 
     override fun seek(item: ItemId, seconds: Double) {
+        if (films.plays(item)) return films.seek(seconds)
         val entry = find(item) ?: return
         entry.isSettled = false
         if (entry.item.source is Source.Buffer && !exo.isCurrentMediaItemSeekable) {
@@ -185,9 +207,10 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
         }
     }
 
-    override fun position(item: ItemId): Double = find(item)?.let(::secondsOf) ?: 0.0
+    override fun position(item: ItemId): Double = if (films.plays(item)) films.position() else find(item)?.let(::secondsOf) ?: 0.0
 
     override fun setLevel(item: ItemId, level: Double) {
+        if (films.plays(item)) return films.setLevel(level)
         find(item)?.level = level
         writeVolume()
     }
@@ -196,12 +219,26 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
         this.sound?.apply(item, sound)
     }
 
+    override fun selectTrack(item: ItemId, track: TrackChoice): Boolean = films.plays(item) && films.selectTrack(track)
+
+    override fun showSubtitleFile(item: ItemId, file: SubtitleFile): Boolean = films.plays(item) && films.showSubtitleFile(file)
+
+    override fun hideSubtitleFile(item: ItemId) {
+        if (films.plays(item)) films.hideSubtitleFile()
+    }
+
+    override fun setSubtitleDelay(item: ItemId, seconds: Double) {
+        if (films.plays(item)) films.setSubtitleDelay(seconds)
+    }
+
     override fun setVolume(volume: Double) {
+        films.setVolume(volume)
         this.volume = volume
         writeVolume()
     }
 
     override fun setMuted(muted: Boolean) {
+        films.setMuted(muted)
         isMuted = muted
         writeVolume()
     }
@@ -212,6 +249,7 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
     }
 
     override fun setSpeed(speed: Double) {
+        films.setSpeed(speed)
         exo.playbackParameters = PlaybackParameters(speed.toFloat())
     }
 
@@ -241,6 +279,7 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
     }
 
     private fun release() {
+        films.close()
         entries.clear()
         exo.release()
         files.values.forEach(GrowingFile::drop)
@@ -360,7 +399,7 @@ private class Renderers(context: Context, private val sound: SoundStages?) : Def
  * Connects again when a connection breaks, which bridges a change of the network. An address that the server refuses is
  * the core's affair, because it can ask for another one.
  */
-private object Retries : DefaultLoadErrorHandlingPolicy() {
+internal object Retries : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorInfo) =
         if (loadErrorInfo.exception is InvalidResponseCodeException) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
 }

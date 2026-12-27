@@ -124,10 +124,14 @@ TEST_CASE("an original plays from its address")
 TEST_CASE("a copied and an encoded stream need a signature")
 {
     Fixture f;
-    const auto copy = f.answered(R"({"kind": "copy", "url": "https://tv.baander.app/api/stream/copy?id=1", "requestId": "request-1",
+    const auto copy = f.answered(R"({"kind": "copy", "url": "/api/transcode/video-1/master.m3u8", "requestId": "request-1",
+        "jobId": "job-1", "sessionId": "session-1",
         "selection": {"container": "mp4", "transport": "hls", "videoStreamIndex": 0, "audioStreamIndex": 2}})");
     REQUIRE(copy);
     CHECK(needsSigning(copy->kind));
+    CHECK(copy->jobId == "job-1");
+    CHECK(copy->sessionId == "session-1");
+    CHECK(copy->url.empty());
     CHECK(copy->selection == StreamSelection{.container = "mp4", .transport = "hls", .videoStreamIndex = 0, .audioStreamIndex = 2});
 
     const auto encoded = f.answered(R"({"kind": "encoded", "url": null, "requestId": "request-1", "selection": {"container": "mp4", "transport": "dash"}})");
@@ -157,6 +161,8 @@ TEST_CASE("a delivery that cannot be played from is refused")
              R"({"kind": "cached", "url": "file:///etc/hostname", "requestId": "request-1"})",
              R"({"kind": "original", "url": "/etc/hostname", "requestId": "request-1"})",
              R"({"kind": "copy", "url": "https://tv.baander.app/stream", "requestId": "request-1"})",
+             R"({"kind": "copy", "url": "/api/transcode/video-1/master.m3u8", "requestId": "request-1",
+                 "selection": {"container": "mp4", "transport": "hls"}})",
              R"({"kind": "encoded", "requestId": "request-1", "selection": {"container": "mp4", "transport": "tape"}})",
              R"({"kind": "encoded", "requestId": "request-1", "selection": {"transport": "hls"}})",
              R"({"kind": "projected", "requestId": "request-1"})",
@@ -167,6 +173,8 @@ TEST_CASE("a delivery that cannot be played from is refused")
         CHECK(delivery.error().code == "answer_invalid");
         CHECK(delivery.error().status == 200);
     }
+    // A copied song has its own address.
+    CHECK(f.answered(R"({"kind": "copy", "url": "https://tv.baander.app/stream", "selection": {"container": "mp4", "transport": "file"}})", ""));
     // A song has no request id to compare.
     CHECK(f.answered(R"({"kind": "original", "url": "https://tv.baander.app/stream"})", ""));
 }

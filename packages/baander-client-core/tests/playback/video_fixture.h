@@ -58,8 +58,10 @@ struct VideoServerFixture : ApiFixture
 
     static std::string subtitleKey(char digit) { return "x" + std::string(32, digit); }
 
-    /** The kind of each delivery: `original`, `cached`, `encoded` or `incompatible`. */
+    /** The kind of each delivery: `original`, `cached`, `copy`, `encoded` or `incompatible`. */
     std::string kind = "original";
+    /** The server encodes videos. One that does not still copies them. */
+    bool encodes = true;
     /** The members that a delivery has besides. */
     Json delivery = Json::object();
     std::string missingQuality;
@@ -126,13 +128,32 @@ private:
         const std::string quality = body["qualityTier"].string();
         const bool missing = !missingQuality.empty() && quality == missingQuality;
         answer.set("requestId", body["requestId"]);
+        if (body["sourcePlaybackFailed"].boolean()) {
+            return exchange.answer(200, answer.set("kind", encodes ? "encoded" : "incompatible").set("reason", "browser_rejected_source"));
+        }
         answer.set("kind", missing ? "incompatible" : kind);
         if (missing) answer.set("reason", missingReason);
         if (!missing && (kind == "original" || kind == "cached")) {
             const auto expires = std::chrono::duration_cast<seconds>((clock.loop.wallNow() + signedFor).time_since_epoch()).count();
             answer.set("url", "https://media.baander.app/video?exp=" + std::to_string(expires) + "&n=" + std::to_string(deliveries.size()));
         }
+        if (!missing && kind == "copy") beginCopy(answer, body["audioStreamIndex"].integer(1));
         exchange.answer(200, answer);
+    }
+
+    /** A copy begins with the delivery, at the start of the video. The one that a request has already is named again. */
+    void beginCopy(Json &answer, std::int64_t audio)
+    {
+        if (copy != audio) {
+            copy = audio;
+            ++copies;
+            copyPaused = false;
+            cursor = 0;
+        }
+        answer.set("url", "/api/transcode/video-1/master.m3u8");
+        answer.set("jobId", "job-copy-" + std::to_string(copies));
+        answer.set("sessionId", "session-copy-" + std::to_string(copies));
+        answer.set("selection", Json::object({{"container", "mp4"}, {"transport", "hls"}, {"videoStreamIndex", 0}, {"audioStreamIndex", audio}}));
     }
 
     void sign(FakeHttp::Exchange &exchange, const Json &body)
@@ -142,9 +163,13 @@ private:
         if (isRefresh && !endedSessions.empty()) {
             return exchange.answer(410, Json::object({{"error", "The playback sessions have ended."}, {"reason", endedSessions}}));
         }
+        const bool isCopy = isRefresh && body["jobIds"].items().front().string().starts_with("job-copy-");
+        if (isCopy && !copy) return exchange.answer(410, Json::object({{"error", "The playback sessions have ended."}, {"reason", "cancelled"}}));
+        if (!isRefresh && !encodes) return exchange.answer(403, refusal("This server does not encode videos."));
         if (!isRefresh) cursor = body["position"].number();
-        const std::string session = std::to_string(signs.size());
-        Json answer = Json::object({{"sessionId", "session-" + session}, {"jobIds", Json::Array{"job-" + session}}, {"status", "running"}});
+        const std::string session = isCopy ? "copy-" + std::to_string(copies) : std::to_string(signs.size());
+        Json answer = Json::object({{"sessionId", "session-" + session}, {"jobIds", Json::Array{"job-" + session}},
+                                    {"status", isCopy && copyPaused ? "paused" : "running"}});
         if (stage.empty()) {
             answer.set("ready", true);
             answer.set("url", "https://cdn.baander.app/master.m3u8?set=" + session + "." + std::to_string(cursors) + "&exp=4102444800");
@@ -162,12 +187,16 @@ private:
     {
         if (exchange.request.method == "DELETE") {
             releases.push_back(path.substr(path.rfind('/') + 1));
+            // All sessions of a request end together.
+            copy.reset();
             return exchange.answer(200, Json::object());
         }
         controls.push_back(body);
         if (body["action"].string() == "seek") {
             cursor = body["position"].number();
             ++cursors;
+        } else {
+            copyPaused = body["action"].string() == "pause";
         }
         exchange.answer(200, Json::object({{"data", Json::object({{"status", "running"}, {"position", cursor}})}}));
     }
@@ -194,6 +223,10 @@ private:
     /** Where the present encoded session was last moved to, and how often. */
     double cursor = 0;
     int cursors = 1;
+    /** The sound of the copy that the server has now. */
+    std::optional<std::int64_t> copy;
+    int copies = 0;
+    bool copyPaused = false;
 };
 
 /** Video playback on a player in memory. */

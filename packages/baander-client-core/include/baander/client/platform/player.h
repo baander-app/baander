@@ -235,7 +235,10 @@ public:
     virtual bool showSubtitleFile(ItemId, const SubtitleFile &) { return false; }
     /** Takes the file of showSubtitleFile() away, if there is one. */
     virtual void hideSubtitleFile(ItemId) {}
-    /** Shows every subtitle of the item this much later; negative for earlier. */
+    /**
+     * Shows every subtitle of the item this much later; negative for earlier. For a stream that begins inside the
+     * video this is that far negative, because a subtitle file counts from the beginning of the video.
+     */
     virtual void setSubtitleDelay(ItemId, double /*seconds*/) {}
 
     /** These hold for every item, also for later ones. They start at 1, false and 1. */

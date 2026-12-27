@@ -407,6 +407,105 @@ TEST_CASE("a skip and a stall wait for the picture to move")
     CHECK(f.waiting().empty());
 }
 
+namespace {
+
+/** A film with two sounds that a server without encodes copies into its stream. */
+struct CopiedFixture : VideoFixture
+{
+    explicit CopiedFixture(std::optional<milliseconds> patience = {}) : VideoFixture(test::FakePlayer::allAbilities(), patience)
+    {
+        kind = "copy";
+        encodes = false;
+    }
+
+    static VideoRequest withSound(int stream, double position = 0)
+    {
+        VideoRequest request = film(position);
+        request.audioStreamIndex = stream;
+        return request;
+    }
+};
+
+} // namespace
+
+TEST_CASE("a copied stream is the one that the server began with the delivery")
+{
+    CopiedFixture f;
+    f.play(f.withSound(2, 600));
+    CHECK(f.state() == "playing");
+    CHECK(f.signs.empty());
+    REQUIRE(f.refreshes.size() == 1);
+    CHECK(f.refreshes[0]["jobIds"] == Json(Json::Array{"job-copy-1"}));
+    CHECK(f.controls.at(0)["position"].number() == 600);
+    CHECK(f.video->position() == 600);
+
+    // It keeps alive, moves and ends as an encoded one does.
+    f.video->seek(900);
+    f.run();
+    CHECK(f.controls.back()["position"].number() == 900);
+    CHECK(f.player.opens.size() == 2);
+    f.advance(EncodedSession::kHeartbeatInterval);
+    CHECK(f.refreshes.size() == 3);
+    f.video->stop();
+    f.run();
+    CHECK(f.releases == Actions{"session-copy-1"});
+}
+
+TEST_CASE("a copied stream goes on in the server's session after an outage")
+{
+    CopiedFixture f(std::chrono::minutes(10));
+    f.playTo(75, f.withSound(2));
+    f.player.handlers().waitingChanged(f.player.currentId(), true);
+    f.video->networkChanged();
+    f.run();
+    CHECK(f.deliveries.size() == 2);
+    CHECK(f.releases.empty());
+    CHECK(f.controls.back()["position"].number() == 75);
+    CHECK(f.state() == "playing");
+    CHECK(f.video->position() == 75);
+}
+
+TEST_CASE("a choice that needs another copy ends the present one first")
+{
+    // The server ends all sessions of a request with any of them, so the new one has to begin after that.
+    CopiedFixture f;
+    f.playTo(75, f.withSound(1));
+    CHECK(f.video->selectAudio(2));
+    f.run();
+    CHECK(f.releases == Actions{"session-copy-1"});
+    CHECK(f.deliveries.size() == 2);
+    CHECK(f.refreshes.back()["jobIds"] == Json(Json::Array{"job-copy-2"}));
+    CHECK(f.controls.back()["position"].number() == 75);
+    CHECK(f.state() == "playing");
+    f.advance(EncodedSession::kHeartbeatInterval);
+    CHECK(f.state() == "playing");
+    CHECK(f.deliveries.size() == 2);
+}
+
+TEST_CASE("a copy that nobody waits for any more ends")
+{
+    CopiedFixture f;
+    f.holdsDeliveries = true;
+    f.play(f.withSound(1));
+    f.holdsDeliveries = false;
+    SUBCASE("because the film was closed")
+    {
+        f.video->stop();
+        f.run();
+        CHECK(f.releases == Actions{"session-copy-1"});
+        CHECK(f.player.opens.empty());
+    }
+    SUBCASE("because another sound was chosen")
+    {
+        CHECK(f.video->selectAudio(2));
+        f.run();
+        CHECK(f.releases == Actions{"session-copy-1"});
+        CHECK(f.refreshes.back()["jobIds"] == Json(Json::Array{"job-copy-2"}));
+        CHECK(f.player.opens.size() == 1);
+        CHECK(f.state() == "playing");
+    }
+}
+
 TEST_CASE("an encoded stream that nobody asked for in time is asked for anew at the same position")
 {
     VideoFixture f;
@@ -679,6 +778,34 @@ TEST_CASE("a stream that breaks off is asked for again until it brings nothing m
     CHECK(f.state() == "error");
     CHECK(f.video->errorMessage() == "The server stopped sending this video before its end.");
     CHECK(f.actions().empty());
+}
+
+TEST_CASE("the server encodes a film that the player cannot open")
+{
+    VideoFixture f;
+    f.player.unreadable = "https://media.baander.app/";
+    SUBCASE("when it can")
+    {
+        f.play(f.film(120));
+        CHECK(f.state() == "playing");
+        CHECK(f.signs.back()["position"].number() == 120);
+        CHECK(f.video->selectQuality("720p"));
+        f.run();
+        CHECK(f.deliveries.back()["sourcePlaybackFailed"].boolean());
+        // The next film may be another one.
+        f.play(f.film());
+        CHECK_FALSE(f.deliveries.at(4).contains("sourcePlaybackFailed"));
+    }
+    SUBCASE("and says so when it cannot")
+    {
+        f.encodes = false;
+        f.play(f.film());
+        CHECK(f.state() == "error");
+        CHECK(f.video->errorMessage() == "This item cannot play on this device with the server's current playback settings.");
+    }
+    // A failure can be the connection's.
+    CHECK_FALSE(f.deliveries[1].contains("sourcePlaybackFailed"));
+    CHECK(f.deliveries[2]["sourcePlaybackFailed"].boolean());
 }
 
 namespace {
@@ -1256,10 +1383,13 @@ TEST_CASE("the timing of a subtitle in the picture asks for a new picture at the
     request.subtitle.key = "s1";
     f.play(request);
     f.player.playTo(75);
+    f.holdsDeliveries = true;
     f.video->setSubtitleOffset(100);
     CHECK(f.video->waiting()->changed == VideoWait::Changed::Subtitles);
+    f.run();
     f.video->setSubtitleOffset(200);
     f.video->setSubtitleOffset(300);
+    f.holdsDeliveries = false;
     f.run();
     // The steps taken during the first renewal travel together in the next one.
     REQUIRE(f.deliveries.size() == 3);
@@ -1329,6 +1459,27 @@ TEST_CASE("an encoded stream leaves out the texts of the video's file, so they a
     REQUIRE(f.item().subtitleFile);
     CHECK(f.item().subtitleFile->bytes == "WEBVTT");
     CHECK(f.deliveries.size() == 1);
+}
+
+TEST_CASE("a subtitle file runs with the film, wherever the server's stream begins in it")
+{
+    VideoFixture f;
+    f.kind = "encoded";
+    f.leadIn = 10;
+    f.subtitles = {{"s4", {"vtt", "WEBVTT"}}};
+    f.delivery = Json::object({{"selectedSubtitleKey", "s4"}, {"subtitleDelivery", "independent"}});
+    VideoRequest request = f.film(500);
+    request.subtitle.key = "s4";
+    request.subtitle.stream = 4;
+    f.play(request);
+    REQUIRE(f.item().subtitleFile);
+    // The player's clock begins at 490 seconds of the film.
+    CHECK(f.item().subtitleDelay == -490);
+    f.video->setSubtitleOffset(500);
+    CHECK(f.item().subtitleDelay == -489.5);
+    f.video->seek(700);
+    f.run();
+    CHECK(f.item().subtitleDelay == -689.5);
 }
 
 TEST_CASE("a subtitle file stays on when the player lists its tracks again")

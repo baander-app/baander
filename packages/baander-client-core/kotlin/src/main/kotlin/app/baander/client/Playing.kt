@@ -74,7 +74,11 @@ interface MediaPlaying {
     /** Takes the file of [showSubtitleFile] away, if there is one. For [PlayerAbility.SUBTITLES]. */
     fun hideSubtitleFile(item: ItemId) {}
 
-    /** Shows every subtitle of the item this much later; negative for earlier. For [PlayerAbility.SUBTITLES]. */
+    /**
+     * Shows every subtitle of the item this much later; negative for earlier. For a stream that begins inside the video
+     * this is that far negative, because a subtitle file counts from the beginning of the video. For
+     * [PlayerAbility.SUBTITLES].
+     */
     fun setSubtitleDelay(item: ItemId, seconds: Double) {}
 
     /**

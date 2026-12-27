@@ -4,9 +4,10 @@ import android.media.MediaCodecList
 import app.baander.client.PlayableMedia
 
 /** What [Media3Player] plays of music and radio with the decoders of this device. */
-fun playableMusic(): PlayableMedia = playableMusic(
-    MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder }.flatMap { it.supportedTypes.asList() },
-)
+fun playableMusic(): PlayableMedia = playableMusic(decodedTypes())
+
+internal fun decodedTypes(): List<String> =
+    MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder }.flatMap { it.supportedTypes.asList() }
 
 internal fun playableMusic(decodedTypes: List<String>): PlayableMedia {
     val decoded = decodedTypes.map(String::lowercase)
@@ -21,7 +22,7 @@ internal fun playableMusic(decodedTypes: List<String>): PlayableMedia {
 private val SAMPLES = listOf("pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le")
 
 /** Android's names of what Media3's extractors find in a file, with FFmpeg's. */
-private val CODECS = mapOf(
+internal val CODECS = mapOf(
     "audio/mpeg" to "mp3",
     "audio/mpeg-l2" to "mp2",
     "audio/mp4a-latm" to "aac",

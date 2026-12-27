@@ -257,6 +257,8 @@ public:
     /** open() fails for this reason. */
     std::optional<std::string> broken;
     Opening opening = Opening::Works;
+    /** It cannot open what has an address that begins so. */
+    std::string unreadable;
     bool exact = true;
     /** selectTrack() and showSubtitleFile() work. */
     bool knowsTracks = true;
@@ -317,9 +319,10 @@ private:
     void begin(ItemId id)
     {
         later([this, id] {
-            if (find(id) == nullptr) return;
-            if (opening == Opening::Works) start(id);
-            else if (opening == Opening::Fails) end(id);
+            const Item *item = find(id);
+            if (item == nullptr) return;
+            if (opening == Opening::Fails || (!unreadable.empty() && item->opened.url.starts_with(unreadable))) end(id);
+            else if (opening == Opening::Works) start(id);
         });
     }
 

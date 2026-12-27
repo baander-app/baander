@@ -10,11 +10,11 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.baander.client.ItemId
+import app.baander.client.MediaTrack
 import app.baander.client.PlayerAbility
 import app.baander.client.PlayerEvents.End
 import app.baander.client.PlayerItem
 import app.baander.client.PlayerItem.Source
-import app.baander.client.ServiceException
 import app.baander.client.SoundStage
 import app.baander.playback.sound.SoundStages
 import java.nio.ByteBuffer
@@ -24,7 +24,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,7 +224,7 @@ class Media3PlayerTest {
         assertEquals(listOf(1L to quiet, 2L to emptyList(), 1L to emptyList()), stages.applied)
 
         Media3Player(context, Looper.getMainLooper(), OkHttpClient()).use {
-            assertEquals(setOf(PlayerAbility.FOLLOWING_ITEMS, PlayerAbility.GAPLESS), it.abilities)
+            assertFalse(PlayerAbility.PROCESSING in it.abilities)
         }
     }
 
@@ -240,9 +240,36 @@ class Media3PlayerTest {
     }
 
     @Test
-    fun `a film is refused in words`() {
-        val refusal = "This version of the app plays music and radio, but no films yet."
-        assertEquals(refusal, assertThrows(ServiceException::class.java) { player.prepare() }.message)
-        assertEquals(refusal, assertThrows(ServiceException::class.java) { open(song(1, isVideo = true)) }.message)
+    fun `a film ends the music, and music ends the film`() {
+        open(song(1), paused = true)
+        until("1 started")
+        val film = song(2, isVideo = true).copy(source = Source.Address("https://media.baander.app/film.mkv"))
+        player.openFilm(film, paused = true, FilmTold())
+        assertEquals(0, player.exo.mediaItemCount)
+        assertEquals(1, player.films.exo?.mediaItemCount)
+        open(song(3), paused = true)
+        assertNull("It would keep the decoders.", player.films.exo)
+        until("3 started")
+    }
+
+    @Test
+    fun `volume and mute hold for films too`() {
+        player.setVolume(0.5)
+        val film = song(1, level = 0.5, isVideo = true).copy(source = Source.Address("https://media.baander.app/film.mkv"))
+        player.openFilm(film, paused = true, FilmTold())
+        assertEquals(0.25f, player.films.exo?.volume)
+        player.setMuted(true)
+        assertEquals(0f, player.films.exo?.volume)
+        player.setMuted(false)
+        player.setLevel(1, 1.0)
+        assertEquals(0.5f, player.films.exo?.volume)
+    }
+
+    private inner class FilmTold : ItemReports by Reports(0), FilmReports {
+        override fun buffered(seconds: Double) {}
+        override fun frameRate(rate: Double) {}
+        override fun highDynamicRange(shown: Boolean) {}
+        override fun passthrough(used: Boolean) {}
+        override fun contents(tracks: List<MediaTrack>) {}
     }
 }

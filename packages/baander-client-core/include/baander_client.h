@@ -288,7 +288,10 @@ typedef struct baander_player
     int32_t (*show_subtitle_file)(void *context, int64_t item, const baander_subtitle_file *file);
     /** Takes the file of `show_subtitle_file` away, if there is one. */
     void (*hide_subtitle_file)(void *context, int64_t item);
-    /** Shows every subtitle of the item this much later; negative for earlier. */
+    /**
+     * Shows every subtitle of the item this much later; negative for earlier. For a stream that begins inside the
+     * video this is that far negative, because a subtitle file counts from the beginning of the video.
+     */
     void (*set_subtitle_delay)(void *context, int64_t item, double seconds);
     /** 1 when the samples of the item reach the output as they were decoded, 0 while that is unknown. */
     int32_t (*is_exact)(void *context, int64_t item);

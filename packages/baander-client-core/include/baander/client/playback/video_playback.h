@@ -332,8 +332,12 @@ private:
         int audioOffsetMs = 0;
         std::string subtitleKey;
         int subtitleOffsetMs = 0;
+        std::optional<std::string> qualityTier;
         /** The player was to find both in the video's file. */
         bool inFile = false;
+        bool fileRefused = false;
+
+        friend bool operator==(const Asked &, const Asked &) = default;
     };
 
     void endUpdate();
@@ -363,6 +367,8 @@ private:
     /** Closes what plays and what is under way for it. */
     void close();
     void askDelivery();
+    void negotiate();
+    Asked choices() const;
     void requestFailed(const Failure &failure, bool outage);
     /** The video goes on after an outage. A party opens its video again itself. */
     bool waits() const { return isPatient_ && request_.party.empty(); }
@@ -482,6 +488,8 @@ private:
     bool seen_ = false;
     bool tracksPending_ = false;
     bool tracksRead_ = false;
+    /** The player could not open the video as the server delivers it unchanged. */
+    bool fileRefused_ = false;
     std::optional<WallTime> expires_;
 
     Cursor next_;

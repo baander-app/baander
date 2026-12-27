@@ -380,6 +380,89 @@ TEST_CASE("the late answer of a released session leaves the next one of the same
     CHECK(f.session->isRunning());
 }
 
+TEST_CASE("a session that the server has begun already goes on where the viewer is")
+{
+    Fixture f;
+    StreamSignRequest request{.videoId = "video-1", .requestId = "request-1", .position = 600};
+    SUBCASE("and plays") {}
+    SUBCASE("and is paused") { request.paused = true; }
+    SUBCASE("and is paused meanwhile") {}
+    request.jobIds = {"job-1"};
+    f.session->open(request, "session-1");
+    CHECK(f.session->isRunning());
+    REQUIRE(f.http.count() == 1);
+    CHECK(f.sent("seek", 600));
+    if (!request.paused) {
+        // The server has the wrong position until it has moved.
+        f.session->setPaused(true, 600);
+        f.session->setPaused(false, 600);
+        CHECK(f.http.count() == 1);
+    }
+    f.http.last().answer(200, Json::object());
+    REQUIRE(f.http.count() == 2);
+    CHECK(f.signedAgain());
+    CHECK(f.http.last().json()["jobIds"] == Json(Json::Array{"job-1"}));
+    f.answerPreparing("producing");
+    CHECK(f.http.count() == (request.paused ? 3 : 2));
+    if (request.paused) CHECK(f.sent("pause", 600));
+    f.clock.advance(EncodedSession::kPollInterval);
+    f.answerReady("set-1");
+    CHECK(f.events == Events{"preparing producing", "ready set-1"});
+}
+
+TEST_CASE("a session that the server names again is not ended")
+{
+    Fixture f;
+    f.start();
+    StreamSignRequest request{.videoId = "video-1", .requestId = "request-1", .jobIds = {"job-1"}};
+    SUBCASE("while another one is")
+    {
+        f.session->open(request, "session-2");
+        CHECK(f.http.at(1).request.method == "DELETE");
+        CHECK(f.target(2) == "/api/transcode/sessions/session-2/position");
+    }
+    SUBCASE("in place of itself")
+    {
+        f.session->open(request, "session-1");
+        REQUIRE(f.http.count() == 2);
+        CHECK(f.sent("seek", 0));
+        CHECK_FALSE(f.session->isReleasing());
+    }
+}
+
+TEST_CASE("what follows the end of a request's sessions waits for the server's answer to it")
+{
+    Fixture f;
+    int follows = 0;
+    const auto next = [&follows] { ++follows; };
+    f.session->afterEnd("request-1", next);
+    CHECK(follows == 1);
+    f.start();
+    f.session->release();
+    f.session->afterEnd("request-2", next);
+    CHECK(follows == 2);
+    f.session->afterEnd("request-1", next);
+    CHECK(follows == 2);
+    SUBCASE("which the server gives") { f.http.last().answer(200, Json::object()); }
+    SUBCASE("which it cannot give") { f.http.last().fail(HttpError::Unreachable); }
+    CHECK(follows == 3);
+}
+
+TEST_CASE("a session that the server has begun for an answer that came too late ends")
+{
+    Fixture f;
+    f.session->abandon("session-1", "request-1");
+    CHECK(f.released());
+    CHECK(f.session->isReleasing());
+    f.http.last().answer(200, Json::object());
+    CHECK(f.events == Events{"released"});
+
+    // With the present one, whose request it was too.
+    f.open();
+    f.session->abandon("session-2", "request-1");
+    CHECK(f.http.count() == 2);
+}
+
 TEST_CASE("a client that is replaced has nothing left to answer")
 {
     Fixture f;

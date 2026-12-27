@@ -48,16 +48,38 @@ void EncodedSession::setApiClient(ApiClient *api)
     api_ = api;
     // A client that is gone answers nothing any more.
     releases_.restart();
+    ending_.clear();
+    afterEnd_ = {};
     if (std::exchange(releasing_, 0) > 0 && events_.released) events_.released();
 }
 
-void EncodedSession::open(StreamSignRequest request)
+void EncodedSession::open(StreamSignRequest request, const std::string &begun)
 {
+    // The server names the session that it has for the request already, and that one is not to end.
+    if (begun == sessionId_) sessionId_.clear();
     release();
     if (api_ == nullptr) return;
+    sessionId_ = begun;
+    jobIds_ = request.jobIds;
     request_ = std::move(request);
     deadline_ = loop_.now() + kReadyTimeout;
-    sign();
+    if (!isRunning()) return sign();
+    // It began at the start of the video, or is where an earlier stream went, and may not know of a pause.
+    pauseUntold_ = true;
+    move();
+}
+
+void EncodedSession::abandon(const std::string &sessionId, const std::string &requestId)
+{
+    if (api_ == nullptr || sessionId.empty()) return;
+    ++releasing_;
+    openedTooLate(sessionId, requestId);
+}
+
+void EncodedSession::afterEnd(const std::string &requestId, std::function<void()> next)
+{
+    if (!ending_.contains(requestId)) return next();
+    afterEnd_ = {requestId, std::move(next)};
 }
 
 void EncodedSession::moveTo(double position, bool paused)
@@ -75,7 +97,12 @@ void EncodedSession::setPaused(bool paused, double position)
     if (!request_) return;
     request_->position = position;
     request_->paused = paused;
-    if (isRunning()) sendControl(paused ? "pause" : "resume", position, false, [](const ApiAnswer &) {});
+    if (isRunning() && !pauseUntold_) tellPause();
+}
+
+void EncodedSession::tellPause()
+{
+    sendControl(request_->paused ? "pause" : "resume", request_->position, false, [](const ApiAnswer &) {});
 }
 
 void EncodedSession::release()
@@ -84,8 +111,10 @@ void EncodedSession::release()
     heartbeat_.stop();
     preparation_.restart();
     heartbeats_.restart();
+    const std::string requestId = request_ ? request_->requestId : std::string();
     request_.reset();
     jobIds_.clear();
+    pauseUntold_ = false;
     movePending_ = false;
     moving_ = false;
     proven_ = false;
@@ -93,7 +122,7 @@ void EncodedSession::release()
     const bool opening = std::exchange(opening_, false);
     if (api_ == nullptr || (sessionId.empty() && !opening)) return;
     ++releasing_;
-    if (!opening) endAtServer(sessionId);
+    if (!opening) endAtServer(sessionId, requestId);
 }
 
 void EncodedSession::openedTooLate(const std::string &sessionId, const std::string &requestId)
@@ -101,13 +130,19 @@ void EncodedSession::openedTooLate(const std::string &sessionId, const std::stri
     // The server ends all sessions of a request with any of them, so the present one ends this one too.
     const bool isOpenAgain = request_ && request_->requestId == requestId;
     if (sessionId.empty() || isOpenAgain) releaseAnswered();
-    else endAtServer(sessionId);
+    else endAtServer(sessionId, requestId);
 }
 
-void EncodedSession::endAtServer(const std::string &sessionId)
+void EncodedSession::endAtServer(const std::string &sessionId, const std::string &requestId)
 {
+    ending_.insert(requestId);
     api_->send(deleteRequest("/api/transcode/sessions/" + percentEncoded(sessionId)),
-               releases_.callback([this](const ApiAnswer &) { releaseAnswered(); }));
+               releases_.callback([this, requestId](const ApiAnswer &) {
+        ending_.erase(ending_.find(requestId));
+        const auto next = afterEnd_.first == requestId && !ending_.contains(requestId) ? std::exchange(afterEnd_, {}).second : nullptr;
+        releaseAnswered();
+        if (next) next();
+    }));
 }
 
 void EncodedSession::releaseAnswered()
@@ -147,6 +182,7 @@ void EncodedSession::signAnswered(const std::expected<SignedStream, SignRefusal>
     keep(stream);
     if (stream.status == "cancelled") return end(failure("playback_cancelled", "Playback was cancelled."));
     if (movePending_ && isRunning()) return move();
+    if (std::exchange(pauseUntold_, false) && (stream.status == "paused") != request_->paused) tellPause();
     if (stream.ready && !stream.url.empty()) {
         heartbeat_.repeat(kHeartbeatInterval);
         return events_.ready(stream);

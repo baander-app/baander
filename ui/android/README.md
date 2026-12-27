@@ -13,7 +13,7 @@ draws, navigates and supplies what Android offers.
 |---|---|
 | `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library` and `settings` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
-| `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `service` what keeps music playing outside the app |
+| `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
 
 The application id and the package are `app.baander`. The app runs on Android 9 (API level 28) and newer, on
@@ -68,8 +68,8 @@ The tests of `app/src/androidTest` bring their own small server. `CertificateTes
 keeps those that a person has installed. That takes `su`, which the phone's image has. The TV's image has none, and
 the tests are skipped there.
 
-The tests of `playback` play short files from `playback/src/androidTest/assets`. `scripts/make-test-songs.sh` makes
-them with FFmpeg, and its comments say what is in them.
+The tests of `playback` play short files from `playback/src/androidTest/assets`. `scripts/make-test-songs.sh` and
+`scripts/make-test-films.sh` make them with FFmpeg, and their comments say what is in them.
 
 ## What the client core gets from Android
 
@@ -86,6 +86,37 @@ client together with the thread it works on.
   backup and no transfer to a new device takes the app's files, since a sign-in cannot be used without its key.
 - **Keys.** Android's key storage makes the keys and signs with them. No key exists anywhere else, and a sign-in on a
   device where that storage fails says so.
+
+## Films
+
+`playableVideo` tells the server what the decoders, the sound output and the screen of the device take, so the server
+sends the original file or makes a stream. The description has one size and one depth of color for all codecs.
+`FilmPlayer` compares each file with the decoder it needs and refuses one that is too much for it, for example H.264
+with ten bits for a color. The client core then has the server encode that film.
+
+- **Picture.** `FilmPicture` is a composable with a `SurfaceView`, which shows HDR and takes each picture from the
+  decoder. Its callbacks come on the main thread, and the player works on the thread of the client. When Android takes
+  the surface away, the main thread waits up to two seconds until the player has let go of it.
+- **Tracks.** ExoPlayer knows no stream index of FFmpeg and leaves out tracks that it cannot read. `placeOf` finds the
+  chosen one by its place, codec, language and channels. When two could be meant it finds none, and the server makes a
+  stream with the right one.
+- **Subtitles.** A text arrives as a WebVTT file, and `FilmPicture` draws it with the text sizes of the design. A
+  subtitle that is a picture, such as PGS, comes from the film's file and stands where the disc had it. The server draws
+  ASS and SSA into the picture. After a jump into the middle of a PGS subtitle, the next one is the first to appear.
+- **Waiting.** A part of a stream that the server has not made yet is answered with 503 and a time. The player asks again
+  after that time, for up to 90 seconds. After any other failure it plays what it has and gives up, and the core asks for
+  the film again or waits for the server.
+- **TV.** The app asks for the frame rate of the film, and Android changes the screen as far as its setting "Match content
+  frame rate" allows. The rate comes from the film's file. A stream of the server does not name it.
+
+A debug build has a page without an icon that plays films until the app has pages for them. `adb` starts it and calls
+the client core by [its names](../../packages/baander-client-core/README.md#names), and the answers and states are in the
+log under `BaanderFilm`. Like the diagnostics page it has a sign-in of its own:
+
+```sh
+adb shell am start -n app.baander/.diagnostics.FilmActivity --es name movies.list
+adb shell "am start -n app.baander/.diagnostics.FilmActivity --es name video.open --es with '{\"videoId\":\"…\"}'"
+```
 
 ## Pages of a phone or tablet
 

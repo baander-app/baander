@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.baander.client.BufferId
 import app.baander.client.ItemId
+import app.baander.client.MediaTrack
 import app.baander.client.PlayerEvents.End
 import app.baander.client.PlayerItem
 import app.baander.client.PlayerItem.Source
@@ -37,7 +38,7 @@ internal fun song(id: ItemId, source: Source = Source.Buffer(id), start: Double 
     PlayerItem(id, source, start, level = 1.0, sound, frameRate = null, loops = false, staysAtEnd = false, isVideo)
 
 /** What the player has told about one item, in words. */
-internal class Told : ItemReports {
+internal class Told : FilmReports {
     private val words = CopyOnWriteArrayList<String>()
     val all: List<String> get() = words
     val positions = CopyOnWriteArrayList<Double>()
@@ -47,6 +48,12 @@ internal class Told : ItemReports {
 
     @Volatile
     var buffersAskedFor = 0
+
+    @Volatile
+    var frameRate: Double? = null
+
+    @Volatile
+    var tracks = emptyList<MediaTrack>()
 
     val hasStarted get() = "started" in words
     val end get() = words.lastOrNull { it.startsWith("ended") }
@@ -67,6 +74,20 @@ internal class Told : ItemReports {
 
     override fun needsBuffer() {
         buffersAskedFor++
+    }
+
+    override fun buffered(seconds: Double) {}
+
+    override fun frameRate(rate: Double) {
+        frameRate = rate
+    }
+
+    override fun highDynamicRange(shown: Boolean) = check(!shown) { "No test film has it." }
+    override fun passthrough(used: Boolean) = check(!used) { "No emulator has a receiver." }
+
+    override fun contents(tracks: List<MediaTrack>) {
+        this.tracks = tracks
+        tell("contents")
     }
 
     private fun tell(what: String) {
@@ -150,6 +171,7 @@ internal class PlayerRule : ExternalResource() {
     }
 
     fun open(item: PlayerItem): Told = Told().also { told -> order { open(item, paused = false, told) } }
+    fun openFilm(item: PlayerItem, paused: Boolean = false): Told = Told().also { told -> order { openFilm(item, paused, told) } }
     fun append(item: PlayerItem): Told = Told().also { told -> order { check(append(item, told)) } }
 
     fun position(item: ItemId): Double = order { position(item) }

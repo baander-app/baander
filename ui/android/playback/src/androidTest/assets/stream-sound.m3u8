@@ -1,0 +1,17 @@
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:2
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:EVENT
+#EXT-X-MAP:URI="stream-sound.mp4"
+#EXTINF:2.005333,
+stream-sound-0.m4s
+#EXTINF:2.005333,
+stream-sound-1.m4s
+#EXTINF:2.005333,
+stream-sound-2.m4s
+#EXTINF:1.984000,
+stream-sound-3.m4s
+#EXTINF:0.021333,
+stream-sound-4.m4s
+#EXT-X-ENDLIST

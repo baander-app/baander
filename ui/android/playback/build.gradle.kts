@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -47,6 +48,9 @@ dependencies {
     api(project(":client"))
     api(libs.okhttp)
     api(libs.media3.exoplayer)
+    implementation(platform(libs.compose.bom))
+    implementation(project(":design"))
+    implementation(libs.compose.foundation)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.inspector)
@@ -57,6 +61,8 @@ dependencies {
     testImplementation(libs.test.junit)
     robolectricAndroid(libs.robolectric.android)
 
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.activity.compose)
     androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.test.core)
     androidTestImplementation(libs.test.junit)
