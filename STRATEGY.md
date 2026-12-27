@@ -69,7 +69,6 @@ The music vertical is substantially complete end-to-end. This is not alpha-quali
 | **Mediator bus** | Custom event bus with devtools, store registry | Decoupled feature communication |
 | **DPoP (RFC 9449)** | Shared crypto layer — proof generation, key pair management, IndexedDB auth storage | Security-grade auth |
 | **Video player** | Web video player on dash.js and hls.js, loaded on demand, with quality tiers, subtitles and the disc menu overlay | Video streams without a custom player package; the earlier `baander-player` package is gone. |
-| **React Native scaffold** | `ui/rn` — mobile, desktop and TV layouts | Out of scope with no end date (AGENTS.md). A native Android app is in development in `ui/android` instead, and a native iOS app is planned. |
 
 ### Video — Movies, TV and Disc Backups
 
@@ -172,7 +171,7 @@ Music and movies are the main browser workflows; other media categories have inc
 - **Backend:** 22 bounded contexts under `src/`.
 - **Video:** Movies, TV episodes and DVD/Blu-ray disc backups play in the browser through copy or encode delivery; disc backups also offer their authored menus (since 2026-12-02).
 - **Native client:** The Qt client is the desktop app, with a TV mode beside it, and runs on Linux. Its macOS and Windows packages and the TV box have not run on real hardware.
-- **Mobile:** A native Android app for phones, tablets and Android TV plays music, radio, films and series online (`ui/android`). It has run on emulators only and is not released yet. A native HarmonyOS app is planned after it, and a native iOS app is planned. The React Native scaffold in `ui/rn` is out of scope.
+- **Mobile:** A native Android app for phones, tablets and Android TV plays music, radio, films and series online (`ui/android`). It has run on emulators only and is not released yet. A native HarmonyOS app is planned after it, and a native iOS app is planned.
 - **Status:** Internal daily use on the developer's own instance. Not yet released.
 
 ## Near-Term Goals
@@ -188,7 +187,7 @@ Polish music and movies for daily use. Playback reliability comes first.
 
 ## Out of Scope
 
-- The React Native app in `ui/rn` and Essentia: no plans, fixes, CI jobs or gates, with no end date (the native Android app and the planned native iOS app take its place)
+- Essentia: no plans, fixes, CI jobs or gates, with no end date
 - User-generated content / upload flows
 - Federation between Baander instances
 - Full compatibility with other products' client protocols. The approved Subsonic-compatible API is a bridge for independent music clients to a member's library, playlists and play queue; Baander's own apps remain the primary client path.

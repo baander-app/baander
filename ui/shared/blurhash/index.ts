@@ -7,7 +7,6 @@
  *
  * Platform-specific rendering:
  * - Web/Electron: import from '@baander/blurhash/web'
- * - React Native: use core decode with react-native-fast-image or similar
  */
 
 export { encode } from './encode';

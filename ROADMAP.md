@@ -559,10 +559,11 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- GitHub lists 130 open Dependabot alerts on the default branch (2026-12-25). 95 are in
-  `ui/rn`, which is out of scope. The other 35 come from the `vercel` 65.9.0 CLI that
-  deploys the website; `javascript-dependencies.json` records why each stays. `vercel`
-  69.7.0 drops some of them, and trying it needs a website deployment.
+- GitHub listed 130 open Dependabot alerts on the default branch on 2026-12-25. 95 were in
+  the React Native app, which has since been removed; check that GitHub closed them. The
+  other 35 come from the `vercel` 65.9.0 CLI that deploys the website;
+  `javascript-dependencies.json` records why each stays. `vercel` 69.7.0 drops some of
+  them, and trying it needs a website deployment.
 
 ### Offline downloads
 
@@ -1125,9 +1126,7 @@ budgets; container limits or a brief local smoke cannot meet them.
 
 ## Deferred scope
 
-- `ui/rn` is owner-deferred (2026-10-05): no feature, API or tooling reconciliation or
-  CI lane resumes without the owner. The [native Android client](#native-android-client)
-  neither uses nor changes it. Essentia is out of scope under [AGENTS.md](AGENTS.md).
+- Essentia is out of scope under [AGENTS.md](AGENTS.md).
 - Forgejo acceptance is deferred (owner, 2026-11-05), and on 2026-12-16 the owner said
   to ignore Forgejo. Set aside with it: `ci.yaml` points Forgejo at the FFmpeg image
   tagged `7aa5172fb` (2026-11-26), which predates the disc title inputs and `libvvenc`.

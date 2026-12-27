@@ -264,7 +264,7 @@ Do not apply PhpStorm's quick fix to a chain with multi-argument steps; fix it i
 
 Production runs with `zend.assertions=-1`, which removes an `assert()` call and its operand. A pipe or a local evaluates the operand there, so hoist an `assert` chain only when its operand is cheap and pure; otherwise replace the assertion with an explicit check that throws.
 
-After a PhpStorm or PHPStan upgrade, check that the two still agree. Run `inspect.sh` from the PhpStorm installation with a profile that enables only `PhpPipeOperatorCanBeUsedInspection`, and compare its findings with PHPStan's JSON output filtered by the two identifiers. Give each headless run a fresh system directory, because a reused one serves file contents cached by an earlier run. Keep `node` and `npm` off `PATH` for the run, because PhpStorm's Node.js project configurator otherwise runs `npm install` in every `package.json` of the project, `ui/rn` included.
+After a PhpStorm or PHPStan upgrade, check that the two still agree. Run `inspect.sh` from the PhpStorm installation with a profile that enables only `PhpPipeOperatorCanBeUsedInspection`, and compare its findings with PHPStan's JSON output filtered by the two identifiers. Give each headless run a fresh system directory, because a reused one serves file contents cached by an earlier run. Keep `node` and `npm` off `PATH` for the run, because PhpStorm's Node.js project configurator otherwise runs `npm install` in every `package.json` of the project.
 
 ## Console Output
 

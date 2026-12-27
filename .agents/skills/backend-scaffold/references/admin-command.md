@@ -42,4 +42,4 @@ destructive change with confirmation), and
 6. Run `tests/Integration/AdminCliParityTest.php` and `tests/Unit/Docs` alongside the
    focused tests, Deptrac and PHPStan. If the route's status codes or response changed,
    regenerate `openapi.json` with `app:export-openapi-spec` and the web client with
-   `yarn generate` in `ui/web`, and check `ui/rn` for callers of the changed route.
+   `yarn generate` in `ui/web`.

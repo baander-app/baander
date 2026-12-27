@@ -1,8 +1,7 @@
 /**
  * Web/Electron-specific BlurHash rendering utilities.
  *
- * These functions use Canvas and ImageBitmap APIs which are available
- * in web browsers and Electron, but not in React Native.
+ * These functions use the Canvas and ImageBitmap APIs.
  *
  * Import from '@baander/blurhash/web' when using in web or Electron.
  */

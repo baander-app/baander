@@ -36,8 +36,6 @@ export interface PixelData {
  * - ImageBitmap, HTMLImageElement, HTMLCanvasElement, ImageData (Web/Electron)
  * - PixelData object with raw RGBA bytes (all platforms)
  *
- * For React Native, extract pixel data from an image and pass as PixelData.
- *
  * @param source - Image source or raw pixel data
  * @param options - Encoding options
  * @returns BlurHash string

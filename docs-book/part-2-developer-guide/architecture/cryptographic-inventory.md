@@ -3,8 +3,7 @@
 This page lists every place where Baander hashes, encrypts, signs or exchanges keys,
 with the algorithm, what it protects and a verdict against an attacker who has a
 quantum computer. It covers the server, the web, desktop and native clients, the
-registry and its backups, deployment and the developer tooling. The React Native client in
-`ui/rn` is not covered.
+registry and its backups, deployment and the developer tooling.
 
 A quantum computer breaks public-key cryptography, in two ways that need different
 answers:

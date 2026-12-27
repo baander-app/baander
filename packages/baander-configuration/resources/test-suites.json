@@ -632,7 +632,6 @@
                     "ui/web/**",
                     "ui/shared/**",
                     "ui/design-tokens/**",
-                    "ui/rn/**",
                     "openapi.json",
                     "public/**",
                     "packages/dsp/**",

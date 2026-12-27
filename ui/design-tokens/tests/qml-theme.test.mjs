@@ -114,7 +114,7 @@ test('posters are 2:3, squares 1:1 and wide tiles 16:9 spanning two columns', ()
   assert.equal(tile.wideWidth, 2 * tile.posterWidth + tile.gap);
 });
 
-test('the stale check covers the QML output, and a TV token leaves the web and RN outputs alone', () => {
+test('the stale check covers the QML output, and a TV token leaves the web output alone', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {
     for (const entry of ['tokens', 'build', 'build.mjs', 'web.mjs', 'qml.mjs', 'kotlin.mjs']) cpSync(join(root, entry), join(directory, entry), { recursive: true });

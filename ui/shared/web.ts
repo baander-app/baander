@@ -6,9 +6,6 @@
  *
  * In web or Electron apps:
  *   import { drawBlurhash, createImageBitmapFromBlurhash } from '@baander/shared/web';
- *
- * In React Native apps, use the core decode functions and implement
- * your own rendering with react-native-fast-image or similar.
  */
 
 // Re-export all cross-platform functionality

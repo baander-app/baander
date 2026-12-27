@@ -2,7 +2,6 @@
  * Auth storage backend interface.
  *
  * Web/Electron: Uses IndexedDB (preserves CryptoKey objects via structured clone).
- * React Native: Uses AsyncStorage or MMVK (serializes keys as JWK).
  *
  * One origin holds one record. The record carries an epoch that only grows: every write is a
  * compare-and-put against the epoch the writer holds, so a tab with older credentials can never

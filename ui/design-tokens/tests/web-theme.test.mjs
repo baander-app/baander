@@ -101,9 +101,6 @@ test('generation is reproducible and stale checking never writes output', () => 
     const rebuild = spawnSync(process.execPath, ['build.mjs'], { cwd: directory, encoding: 'utf8' });
     assert.equal(rebuild.status, 0, rebuild.stderr);
     assert.equal(readFileSync(path, 'utf8'), css);
-    for (const entry of ['theme.ts', 'theme.types.ts']) {
-      assert.equal(readFileSync(join(directory, 'build/rn', entry), 'utf8'), readFileSync(join(root, 'build/rn', entry), 'utf8'));
-    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

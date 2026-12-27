@@ -59,7 +59,7 @@ say "changed files since $(git rev-parse --short "$base"): ${#changed[@]}"
 php=(); analysed=(); tests=(); site=0
 for f in "${changed[@]}"; do
     [[ "$f" == *.php && "$f" != ui/* ]] && analysed+=("$f")
-    [[ "$f" == *.php && "$f" != ui/rn/* ]] && php+=("$f")
+    [[ "$f" == *.php ]] && php+=("$f")
     [[ "$f" =~ ^(tests|packages/[^/]+/tests)/.*Test\.php$ ]] && tests+=("$f")
     [[ "$f" =~ $SITE_PATHS_RE ]] && site=1
 done

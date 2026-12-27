@@ -282,7 +282,7 @@ These choices reuse concrete APIs rather than create a universal casting protoco
 
 ### System-Wide Impact
 
-Session HTTP/WebSocket producers, generated API consumers, local music playback and video execution must change together. Inventory `ui/web`, `ui/rn`, `ui/electron` and shared Session ports before retiring old payloads; fix affected consumers without expanding into native-client feature redesign. Keep authentication/account-generation guards and live-query ownership from the existing web client.
+Session HTTP/WebSocket producers, generated API consumers, local music playback and video execution must change together. Inventory `ui/web`, `ui/electron` and shared Session ports before retiring old payloads; fix affected consumers without expanding into native-client feature redesign. Keep authentication/account-generation guards and live-query ownership from the existing web client.
 
 The Session command ledger needs an explicit durable replay owner; the current notification outbox consumer cannot silently become that owner. Library authorization and media capability renewal cross Media and Transcode application boundaries. Custom Swoole callbacks must release pooled services through the established coroutine wrappers. Companion health is observed by the server, not solely self-reported by the process that may have stopped.
 

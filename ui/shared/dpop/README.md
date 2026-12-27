@@ -6,7 +6,6 @@ DPoP (RFC 9449) implementation for Baander apps.
 
 - ✅ Web / Chrome / Firefox / Safari
 - ✅ Electron
-- ✅ React Native (iOS, Android, macOS, Windows, tvOS)
 
 ## Installation
 
@@ -16,31 +15,7 @@ yarn add @baander/dpop
 
 ## Setup
 
-### Web / Electron
-
 No setup required - uses Web Crypto API automatically.
-
-### React Native
-
-Initialize the crypto backend at app startup:
-
-```typescript
-import { setCryptoBackend } from '@baander/dpop';
-import rnCrypto from 'react-native-quick-crypto';
-
-// In your app entry point (e.g., App.tsx or index.js)
-setCryptoBackend({
-  subtle: rnCrypto.subtle,
-  randomUUID: rnCrypto.randomUUID,
-  base64urlEncode: (buffer) => {
-    // react-native-quick-crypto doesn't have base64url, use base64 with replacement
-    return rnCrypto.base64(buffer)
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
-  },
-});
-```
 
 ## Usage
 

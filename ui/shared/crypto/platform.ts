@@ -2,7 +2,6 @@
  * Crypto platform abstraction.
  *
  * Web/Electron: Uses the native Web Crypto API (crypto.subtle).
- * React Native: Uses react-native-quick-crypto (JSI polyfill).
  *
  * Import from this module -- never use global crypto.subtle directly.
  */

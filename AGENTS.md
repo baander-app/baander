@@ -48,11 +48,11 @@ one that waits on a question stalls for hours. Treat a short go-ahead ("go ahead
 recommend and name them. This never covers a step that these instructions forbid or tie
 to asking, nor a destructive one: a force-push or a rewrite of pushed history, a reset
 of local user data or of the persistent instance's data, a write to a media library, a
-refresh of a preview the user may be reviewing, a change in `ui/rn`, the removal of a
-branch or worktree whose state is ambiguous. For those, and when no option is safe to
-take without the user, ask: put each decision as a standalone question with options and
-a recommendation, through the harness's question tool where it has one, never as a line
-at the end of a report.
+refresh of a preview the user may be reviewing, the removal of a branch or worktree
+whose state is ambiguous. For those, and when no option is safe to take without the
+user, ask: put each decision as a standalone question with options and a recommendation,
+through the harness's question tool where it has one, never as a line at the end of a
+report.
 
 - A defect found in or beside code a plan touches goes into the plan's units once
   verified; "deferred" is only for separate work, with the reason stated.
@@ -103,8 +103,9 @@ and check text wrapping in the fallback font as well as the web font.
   up, take the option that keeps the capability and the contract, by preference behind
   the capability's existing setting, name it in the report and keep working. Ask only
   when the work cannot go on without the removal or the change.
-- `ui/rn` and Essentia are out of scope with no end date: no plans, fixes, CI jobs
-  or gates for them, and ask before touching `ui/rn`.
+- The React Native app was removed on 2026-12-27: clients for iOS, tvOS, macOS and
+  Windows will be native, as the Android app is.
+- Essentia is out of scope with no end date: no plans, fixes, CI jobs or gates for it.
 - Capacity is bounded by transcode slots, not container CPU or memory limits; do
   not plan derived container ceilings.
 - A dependency update in scope is a full update within the current constraints, not

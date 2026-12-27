@@ -53,14 +53,7 @@ ui/android/
 packages/baander-client-core/kotlin/.cxx/
 packages/baander-client-core/kotlin/build/
 
-# Keep native sources, local packages, patches, licenses and public web assets.
-ui/rn/android/build/
-ui/rn/android/app/build/
-ui/rn/android/app/.cxx/
-ui/rn/android/.gradle/
-ui/rn/android/.kotlin/
-ui/rn/ios/build/
-ui/rn/ios/DerivedData/
+# Keep local packages, patches, licenses and public web assets.
 ui/web/playwright-report/
 ui/web/test-results/
 coverage/

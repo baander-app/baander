@@ -27,7 +27,6 @@ export interface DecodedBlurhash {
  *
  * Returns platform-agnostic RGBA bytes that can be used with:
  * - Web/Electron: new ImageData(result.data, result.width, result.height)
- * - React Native: Pass to react-native-fast-image or similar
  *
  * @param blurhash - The BlurHash string
  * @param options - Decode options with width, height, and optional punch value

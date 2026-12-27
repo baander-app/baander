@@ -110,8 +110,7 @@ classifies eight manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
 `ui/shared`, `ui/design-tokens`, and `tests/e2e`): web, player, site and shared own
 independent Yarn locks; `tests/e2e` owns an npm lock. The DPoP and
 BlurHash library manifests have no independent installs, and design tokens use Node
-builtins. Discovery reports unclassified manifests within those source trees;
-`ui/rn/package.json` sits outside `scopeDirectories`. Local
+builtins. Discovery reports unclassified manifests within those source trees. Local
 inspection checks lock presence, npm root requirements, browser versions,
 resolutions and authored patch hashes. It leaves Yarn lock semantics and
 resolved versions to the package manager in online mode.

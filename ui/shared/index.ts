@@ -1,7 +1,7 @@
 /**
- * @baander/shared -- shared primitives for web + RN apps.
+ * @baander/shared -- shared primitives for web clients.
  *
- * The Axios instance stays app-level (web, RN) because it couples to
+ * The Axios instance stays app-level because it couples to
  * app-specific auth stores. This package exports the building blocks:
  * - DPoP proof generation (RFC 9449)
  * - BlurHash encoding/decoding

@@ -66,7 +66,6 @@ Mechanisms that support the claim:
 | Native client, desktop window and TV mode | `ui/qt` | Runs on Linux. The macOS and Windows packages have not run on those systems, and the TV box checks on real hardware are open. |
 | Android app for phones, tablets and Android TV | `ui/android` | Plays music, radio, films and series online. It has run on emulators only and is not released yet. |
 | iOS, Apple TV and HarmonyOS apps | none yet | Planned. |
-| React Native scaffold | `ui/rn` | Out of scope with no end date. Ask the owner before touching it. |
 
 The platform is `adaptive` because one product spans these systems. The web app and the
 website are still browser surfaces: judge them by web conventions, not by iOS or Android
