@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions are welcome. This page covers the workflow and conventions for contributing code to Baander.
+Contributions are welcome. This page covers the workflow and conventions for contributing code to Bånder.
 
 ## Getting Started
 

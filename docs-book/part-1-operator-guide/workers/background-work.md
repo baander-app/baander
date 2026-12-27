@@ -287,7 +287,7 @@ Timeout does not cancel work already submitted to Docker. Do not release a nativ
 slot, delete deployment records or assume that a missing controller reply means
 nothing started. Resolve ownership through the controller before replacement.
 
-### Workers removed outside Baander
+### Workers removed outside Bånder
 
 Worker containers have no Docker restart policy, so after a host restart they stay
 stopped, and `docker system prune` or `docker rm` can then delete them. `recover`

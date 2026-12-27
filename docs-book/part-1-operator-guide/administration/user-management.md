@@ -55,7 +55,7 @@ A password must be 8 to 255 characters. There is no formal password policy beyon
 
 ## Roles
 
-Baander uses three roles:
+Bånder uses three roles:
 
 | Role | Description |
 |------|-------------|
@@ -63,7 +63,7 @@ Baander uses three roles:
 | `ROLE_ADMIN` | Administrator — has access to the operational and management API endpoints; some changes there need `ROLE_SUPER_ADMIN` |
 | `ROLE_SUPER_ADMIN` | Super administrator — includes `ROLE_ADMIN` and may also make the changes reserved for it, such as creating administrators, changing [server settings](../configuration/server-settings.md#server-settings) and [users' settings](#user-settings), and registering, rotating secrets of, replacing keys of and revoking [OAuth clients](oauth-clients.md#oauth-clients) |
 
-Roles apply in Baander's own web and desktop apps. A token that another application obtained through [OAuth](oauth-clients.md#oauth-clients) counts the user as `ROLE_USER` alone, whatever roles the account has, so an administrator who connects a third-party app does not hand it administrator access.
+Roles apply in Bånder's own web and desktop apps. A token that another application obtained through [OAuth](oauth-clients.md#oauth-clients) counts the user as `ROLE_USER` alone, whatever roles the account has, so an administrator who connects a third-party app does not hand it administrator access.
 
 Roles are assigned at creation time with the `--role` flag. To change them later, [app:user:roles](../commands/app-user-roles.md) replaces a user's roles with the set you give; a super administrator can do the same in the admin panel or through the admin API (`POST /api/admin/users/{publicId}/roles`):
 
@@ -82,7 +82,7 @@ Two [server settings](../configuration/server-settings.md#server-settings) decid
 | `admin.can_view_users` | `true` | Administrators may list users. While it is off, the list request gets `403` and the page explains why. |
 | `admin.can_create_users` | `false` | Administrators may create users, but only with the User role. The setting never lets an administrator create another administrator. While it is off, the page hides **Create User**. |
 
-Baander reads both settings on every request, so a change applies at once. Super administrators may always list and create users, with any role. Every other change to an account, such as editing it, assigning roles, resetting its password, disabling, enabling or deleting it, needs `ROLE_SUPER_ADMIN`. Administrators who are not super administrators therefore get a single **View** action for each user, which opens the user dialog read-only.
+Bånder reads both settings on every request, so a change applies at once. Super administrators may always list and create users, with any role. Every other change to an account, such as editing it, assigning roles, resetting its password, disabling, enabling or deleting it, needs `ROLE_SUPER_ADMIN`. Administrators who are not super administrators therefore get a single **View** action for each user, which opens the user dialog read-only.
 
 The console commands are not affected by these settings: console access carries full authority.
 
@@ -96,7 +96,7 @@ Use [Account recovery and sign-in methods](account-recovery.md) for:
 
 ## User Settings
 
-Each user has settings of their own. One is `language`, the language of the emails Baander sends the user and of the messages its API returns; emails follow the server default until the user or an administrator chooses a language. [Email language](../configuration/server-settings.md#email-language) explains how Baander picks the language of each email. [User settings](../configuration/server-settings.md#user-settings) lists the others, among them the video playback choices and the two party settings, `party.count_in_history` and `party.may_host`, which [Watch parties](../media/watch-parties.md#limits-and-the-hosting-permission) describes, and the three download settings, `download.allowed`, `download.max_quality` and `download.max_active`, which [Offline downloads](../media/offline-downloads.md#who-may-download) describes.
+Each user has settings of their own. One is `language`, the language of the emails Bånder sends the user and of the messages its API returns; emails follow the server default until the user or an administrator chooses a language. [Email language](../configuration/server-settings.md#email-language) explains how Bånder picks the language of each email. [User settings](../configuration/server-settings.md#user-settings) lists the others, among them the video playback choices and the two party settings, `party.count_in_history` and `party.may_host`, which [Watch parties](../media/watch-parties.md#limits-and-the-hosting-permission) describes, and the three download settings, `download.allowed`, `download.max_quality` and `download.max_active`, which [Offline downloads](../media/offline-downloads.md#who-may-download) describes.
 
 Users change their own language in **Settings**. Administrators see a user's language in the admin user dialog; super administrators can change it there, and other administrators see it read-only. Operators use the CLI:
 
@@ -156,7 +156,7 @@ Deletion cannot be undone. Once it is saved, the web server closes the user's op
 
 ## Administrator actions
 
-Baander records six kinds of action when an administrator or a console command takes them:
+Bånder records six kinds of action when an administrator or a console command takes them:
 
 | Action | The record also names |
 |--------|-----------------------|
@@ -169,7 +169,7 @@ Baander records six kinds of action when an administrator or a console command t
 
 A record says when the action was taken and by whom. An action through an administrator's route or a command is recorded also when the party, the room or the account is the administrator's own; what a host, an owner or a user does through their own routes is not. A party's end, a removal, a room's deletion, a setting and a person change only together with their record.
 
-Super administrators read the records on the **Administrator actions** tab of the admin security area, at `GET /api/admin/actions`, or with [app:admin-action:list](../commands/app-admin-action-list.md). Nobody can change or delete one there. Baander shows a record for one year; a daily job then deletes it.
+Super administrators read the records on the **Administrator actions** tab of the admin security area, at `GET /api/admin/actions`, or with [app:admin-action:list](../commands/app-admin-action-list.md). Nobody can change or delete one there. Bånder shows a record for one year; a daily job then deletes it.
 
 Deleting an account takes its name out of the records and leaves the rest. An action of a deleted administrator then reads as one of a deleted administrator, not of the console. The records tell honest administrators apart; they prove nothing against one who deletes the account they acted with, or who can change the database.
 

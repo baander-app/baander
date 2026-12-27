@@ -2,7 +2,7 @@
 
 A mounted view needs to learn when its server data changes. A query's stale time
 does not schedule that work: it only determines whether the cached result is fresh
-when another operation checks it. Baander's live-update contracts connect each
+when another operation checks it. Bånder's live-update contracts connect each
 reader to the changes that require another authorized read.
 
 The backend captures committed changes, projects revisions, and delivers authorized

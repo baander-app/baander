@@ -1,4 +1,4 @@
-# Baander Product Strategy
+# Bånder Product Strategy
 
 > Self-hosted media server. Music and movies first, with TV and disc backups; expanding to ebooks, comics, concerts.
 > Own your library. Beautiful UX. Open source.
@@ -7,7 +7,7 @@
 
 ## Vision
 
-Baander is the self-hosted media server for people who care about their library and their experience. It combines the media management power of Plex/Jellyfin with the UX polish of Spotify/Apple — without subscriptions, data harvesting, or vendor lock-in.
+Bånder is the self-hosted media server for people who care about their library and their experience. It combines the media management power of Plex/Jellyfin with the UX polish of Spotify/Apple — without subscriptions, data harvesting, or vendor lock-in.
 
 The differentiator isn't any single feature. It's doing everything well: metadata-rich library management, beautiful playback interfaces, smart recommendations, and precise editing tools — all on hardware you control.
 
@@ -24,7 +24,7 @@ Extends or integrates. Wants clean APIs, good documentation, and straightforward
 
 ## Competitive Positioning
 
-| Competitor | What they do well | Where they fall short | Baander's answer |
+| Competitor | What they do well | Where they fall short | Bånder's answer |
 |------------|-------------------|----------------------|------------------|
 | Plex | Polish, discovery, broad device support | Enshittification, ads in paid product, phone-home requirements | No tracking, no ads, no account requirements |
 | Jellyfin | Open source, community, no tracking | UI feels like a web app, metadata management is manual and clunky | Design-first UI, excellent metadata editing, Blurhash-derived dynamic theming |
@@ -118,7 +118,7 @@ Music and movies are the main browser workflows; other media categories have inc
 *A UX worth switching for has to reach every device, at home and away, with no vendor account between people and their server.*
 
 - **Contexts:** Auth, UserPreference, Session, Discovery, Shared, Notification, Command, Scheduler, QoL
-- **Beyond `src/`:** `relay/` (the registry relay; Baander hosts the official one), `ui/qt` (native desktop and TV client), `ui/android` (native Android app for phones, tablets and Android TV, not released yet), `packages/baander-client-core` (the rules native clients share), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). An Apple TV app and native iOS and HarmonyOS apps are planned.
+- **Beyond `src/`:** `relay/` (the registry relay; Bånder hosts the official one), `ui/qt` (native desktop and TV client), `ui/android` (native Android app for phones, tablets and Android TV, not released yet), `packages/baander-client-core` (the rules native clients share), `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides). An Apple TV app and native iOS and HarmonyOS apps are planned.
 - **Maturity:** Mature (Auth) / Partial (UserPreference, Session, Notification, Scheduler, registry relay) / Utility (Shared, Command)
 - **Focus:** Devices first: a native Android app, then native iOS and HarmonyOS apps, an Apple TV app beside the Qt client's TV mode, casting to TVs through AirPlay, Chromecast and DLNA, and the registry relay, which lets a client find a server by its public identity. They rest on a platform that is multi-user from day one: OAuth2, WebAuthn and DPoP sign-in and their security hardening, per-user preferences, session and device management, the API surface and generated client, real-time updates, scheduled tasks, and capacity bounded by transcode slots. The website and guides are how people find, judge and run Bånder: they present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep up with the product.
 
@@ -166,7 +166,7 @@ Music and movies are the main browser workflows; other media categories have inc
 
 ## Current State
 
-**Pre-release, in daily use by the developer.** Music and movies are the main browser workflows; TV and disc backups are newer and less complete. Installation builds from source, and the [README](README.md#current-status) records the verification limits.
+**Pre-release, in daily use by the developer.** Music and movies are the main browser workflows; TV and disc backups are newer and less complete. Installation runs the published images or builds them from source, and the [README](README.md#current-status) records the verification limits.
 
 - **Backend:** 22 bounded contexts under `src/`.
 - **Video:** Movies, TV episodes and DVD/Blu-ray disc backups play in the browser through copy or encode delivery; disc backups also offer their authored menus (since 2026-12-02).
@@ -189,7 +189,7 @@ Polish music and movies for daily use. Playback reliability comes first.
 
 - Essentia: no plans, fixes, CI jobs or gates, with no end date
 - User-generated content / upload flows
-- Federation between Baander instances
-- Full compatibility with other products' client protocols. The approved Subsonic-compatible API is a bridge for independent music clients to a member's library, playlists and play queue; Baander's own apps remain the primary client path.
+- Federation between Bånder instances
+- Full compatibility with other products' client protocols. The approved Subsonic-compatible API is a bridge for independent music clients to a member's library, playlists and play queue; Bånder's own apps remain the primary client path.
 
-_Resist a change when_ it would make another product's app the primary way people use their library instead of Baander's own clients.
+_Resist a change when_ it would make another product's app the primary way people use their library instead of Bånder's own clients.

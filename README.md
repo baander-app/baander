@@ -73,11 +73,17 @@ but not evaluated, so they do not select any music.
 
 ### Browse and play movies
 
-Movies have their own catalog, detail pages and video player. Background workers
-use FFmpeg to prepare video for streaming; the web server delivers the manifests
-and media segments the player requests. Transcoding supports multiple quality tiers.
-The available formats depend on the worker's encoders, the browser and the host's
-resources.
+Movies have their own catalog, detail pages and video player. All Movies filters by
+title, genre, release year and whether you have watched a movie, and the Movies home
+page offers the ones you have begun, at the place where you stopped. A movie's page
+shows its poster, story, cast and extras, with a choice of versions when you own more
+than one. The player has chapters, a frame preview on the timeline, and a choice of
+quality, audio track and subtitles.
+
+Background workers use FFmpeg to prepare video for streaming; the web server delivers
+the manifests and media segments the player requests. Transcoding supports multiple
+quality tiers. The available formats depend on the worker's encoders, the browser and
+the host's resources.
 
 For audio clients that need a different format, Bånder can transcode tracks to
 Opus, AAC or MP3. Audio transcoding must be enabled explicitly. The
@@ -91,8 +97,12 @@ signed into the same account. The song, queue, position and playing or paused st
 move with it. The [Session documentation](docs-book/part-2-developer-guide/contexts/session.md)
 explains how Bånder coordinates those destinations.
 
-Casting to AirPlay, Chromecast and DLNA receivers is planned and is not available
-yet.
+In Safari, AirPlay sends what is playing to a receiver through the system's own
+picker. It has not been tried on a physical receiver yet. Chromecast and DLNA are in
+development, and the published images do not offer them: Chromecast needs a web build
+of your own with a registered receiver application, and DLNA a companion program built
+from source. [Playback destinations](docs-book/part-1-operator-guide/media/playback-destinations.md)
+describes all three.
 
 ### Add metadata, artwork and lyrics
 
@@ -270,6 +280,6 @@ These are separate checks of different installation paths.
 
 ## License
 
-Baander's first-party code is licensed under [Apache-2.0](LICENSE.md), with
+Bånder's first-party code is licensed under [Apache-2.0](LICENSE.md), with
 [package-specific exceptions and third-party notices](THIRD_PARTY.md).
 Copyright (C) 2025–2026 Martin Juul Christiansen and contributors.

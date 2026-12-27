@@ -72,7 +72,7 @@ A change to a song's credits drops `credits` from the song's `matched_fields` (`
 
 ## Member Love
 
-A love is a member's mark on a song, album, artist or movie; Baander Web calls loves Favorites. Each kind of item has the same four routes under `/api/user/{songs,albums,artists,movies}/loved`, all in the `library` scope:
+A love is a member's mark on a song, album, artist or movie; Bånder Web calls loves Favorites. Each kind of item has the same four routes under `/api/user/{songs,albums,artists,movies}/loved`, all in the `library` scope:
 
 | Method | Path | Answer |
 |--------|------|--------|

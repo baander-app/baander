@@ -7,7 +7,7 @@ and email language, among other things.
 
 ## Server Settings
 
-A server setting is a named value in the `system_settings` table that an administrator can change while Baander runs. The part of Baander that uses a setting also defines it: its key, its value type, the values it allows and its default. A setting nobody has changed has no row and takes its default. Most settings are read each time Baander acts on them, so a change applies to the next request, message or scheduled run without a restart, including in workers that are already running. HTTP span capture uses a five-second cache in each web worker; its refresh behavior is described below.
+A server setting is a named value in the `system_settings` table that an administrator can change while Bånder runs. The part of Bånder that uses a setting also defines it: its key, its value type, the values it allows and its default. A setting nobody has changed has no row and takes its default. Most settings are read each time Bånder acts on them, so a change applies to the next request, message or scheduled run without a restart, including in workers that are already running. HTTP span capture uses a five-second cache in each web worker; its refresh behavior is described below.
 
 ### Changing a setting
 
@@ -26,7 +26,7 @@ The admin panel, the CLI and the API change settings through the same validation
 
 `PATCH` checks every key before it writes any. An unknown key or a value its setting does not allow rejects the whole request with `422` and a message for each failing key, and nothing is saved. A malformed body gets `400`. `DELETE` on an unknown key gets `404`.
 
-A stored value can stop being allowed, for example when a setting's allowed values change in a new release. Baander then uses the default; the API reports the stored value with `storedValueValid: false`, and the CLI marks it `(invalid)`. Setting or resetting the setting replaces it.
+A stored value can stop being allowed, for example when a setting's allowed values change in a new release. Bånder then uses the default; the API reports the stored value with `storedValueValid: false`, and the CLI marks it `(invalid)`. Setting or resetting the setting replaces it.
 
 ### Settings reference
 
@@ -70,42 +70,42 @@ See [`app:server:spans`](../commands/app-server-spans.md#enabling-capture) for c
 
 A fresh install has an active scheduled job, **Generate recommendations**, that runs every day at 04:00 UTC in incremental mode, which recomputes recommendations for songs updated in the last seven days. Each run reads `recommendations.auto_generate` when it fires. While the setting is off, the run generates nothing, logs that it was skipped, and records `skipped: recommendations.auto_generate is off` as the job's last result.
 
-The setting governs only that job. [`app:recommendation:generate`](../commands/app-recommendation-generate.md), the admin action and schedules an administrator creates always generate.
+The setting governs only that job. [`app:recommendation:generate`](../commands/app-recommendation-generate.md), the admin action and schedules an administrator creates always generate. [Discover](../media/discover.md) shows where members see the result and what a run compares.
 
 You can change the job's schedule, pause it, or switch it to full mode in the scheduler admin. A full run loads every song and the listening history of every user, and it runs inside the scheduler worker, whose memory is limited (the [worker deployment manifest](../workers/worker-deployment.md#manifest-format) requires a reservation of at least 320 MiB for it). On a large library it may run out of memory or time, which is why the seeded job is incremental.
 
 ### Email language
 
-Baander writes emails in English, Danish or Thai. It picks the language of each email when it sends it:
+Bånder writes emails in English, Danish or Thai. It picks the language of each email when it sends it:
 
-1. the user's own choice, while Baander still offers that language;
-2. otherwise the server default, `i18n.default_language`, while Baander still offers it;
+1. the user's own choice, while Bånder still offers that language;
+2. otherwise the server default, `i18n.default_language`, while Bånder still offers it;
 3. otherwise English.
 
 Users choose under **Language** in the Account section of **Settings**. The first option, for example **Server default (Dansk)**, names the current server default; choosing it removes the user's choice, so the user follows the default when an administrator changes it later. Administrators set a user's language in the admin user dialog, and operators with [`app:user:setting`](../commands/app-user-setting.md); see [User settings](../administration/user-management.md#user-settings).
 
-At registration Baander reads the browser's `Accept-Language` header and takes the supported language the browser ranks highest. It ignores `*` and entries with `q=0`, and maps a regional tag such as `da-DK` to `da`. It stores that language as the user's choice only when it differs from the server default: most browsers ask for English, and storing it would tie those users to English after an administrator changes the default. Accounts created by an operator or administrator store no language and follow the server default until one is set for them.
+At registration Bånder reads the browser's `Accept-Language` header and takes the supported language the browser ranks highest. It ignores `*` and entries with `q=0`, and maps a regional tag such as `da-DK` to `da`. It stores that language as the user's choice only when it differs from the server default: most browsers ask for English, and storing it would tie those users to English after an administrator changes the default. Accounts created by an operator or administrator store no language and follow the server default until one is set for them.
 
 The same choice sets the language of the messages the API returns, such as errors. A signed-in user with a saved choice gets messages in that language. Without a choice, and for requests that are not signed in, the API follows the request's `Accept-Language` header, then falls back to English; the server default applies to emails only.
 
 The language applies to these emails:
 
-- **Password reset and email verification.** Baander looks up the language when it sends the email: after the HTTP response, or at once when the email comes from a console command. If the lookup fails, the email goes out in English and the failure is logged without the address or the link.
+- **Password reset and email verification.** Bånder looks up the language when it sends the email: after the HTTP response, or at once when the email comes from a console command. If the lookup fails, the email goes out in English and the failure is logged without the address or the link.
 - **Notification emails.** The worker looks up the language when it sends each email, so a change made after the notification was queued, such as a new server default, applies to it.
 
 In-app notifications, push notifications and webhook payloads are always in English.
 
-Each language must have a translation of every authentication and notification message before Baander can offer it. The [Shared kernel guide](../../part-2-developer-guide/contexts/shared.md#adding-an-email-language) describes how a language is added.
+Each language must have a translation of every authentication and notification message before Bånder can offer it. The [Shared kernel guide](../../part-2-developer-guide/contexts/shared.md#adding-an-email-language) describes how a language is added.
 
 ### User settings
 
-Baander stores a choice when a user saves a setting. A generic setting without a saved choice uses its default. For example, the email setting `language` follows `i18n.default_language`. The generic settings tools also manage video playback choices such as autoplay and subtitle language. Two party settings are user settings, both on by default: `party.count_in_history` (**Count party playback in history**), which users change under **Settings → Party**, and `party.may_host` (**May host parties**), which only a super administrator changes; a guest account never hosts, whatever it says. See [Watch history](../media/watch-parties.md#watch-history) and [Limits and the hosting permission](../media/watch-parties.md#limits-and-the-hosting-permission). Three download settings are user settings that only a super administrator changes: `download.allowed` (**May download**, on by default), `download.max_quality` (**Highest download resolution**, no limit by default) and `download.max_active` (**Downloads at once**, no limit by default); a guest account never downloads, whatever they say. See [Offline downloads](../media/offline-downloads.md#who-may-download). The appearance, audio, player, and layout controls manage their own preferences. [UserPreference settings](../../part-2-developer-guide/contexts/user-preference.md#user-settings).
+Bånder stores a choice when a user saves a setting. A generic setting without a saved choice uses its default. For example, the email setting `language` follows `i18n.default_language`. The generic settings tools also manage video playback choices such as autoplay and subtitle language. Two party settings are user settings, both on by default: `party.count_in_history` (**Count party playback in history**), which users change under **Settings → Party**, and `party.may_host` (**May host parties**), which only a super administrator changes; a guest account never hosts, whatever it says. See [Watch history](../media/watch-parties.md#watch-history) and [Limits and the hosting permission](../media/watch-parties.md#limits-and-the-hosting-permission). Three download settings are user settings that only a super administrator changes: `download.allowed` (**May download**, on by default), `download.max_quality` (**Highest download resolution**, no limit by default) and `download.max_active` (**Downloads at once**, no limit by default); a guest account never downloads, whatever they say. See [Offline downloads](../media/offline-downloads.md#who-may-download). The appearance, audio, player, and layout controls manage their own preferences. [UserPreference settings](../../part-2-developer-guide/contexts/user-preference.md#user-settings).
 
 Signed-in users read and change their own settings through these endpoints:
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/api/user/settings` | Every generic user setting with the user's choice, the value Baander uses, the value after a reset, and where the value comes from |
+| `GET` | `/api/user/settings` | Every generic user setting with the user's choice, the value Bånder uses, the value after a reset, and where the value comes from |
 | `PUT` | `/api/user/settings/{key}` | Store a choice; the body is `{"value": <value>}` |
 | `DELETE` | `/api/user/settings/{key}` | Remove the choice, so the setting follows its default |
 

@@ -9,7 +9,7 @@ explains how clients send requests.
 
 ## OAuth clients and cross-origin access
 
-Besides Baander's own apps, other clients can obtain tokens through the OAuth 2.0 authorization server: the authorization code grant with mandatory S256 PKCE, the device authorization grant for devices without a browser, and personal access clients that users create for their own tools. Administrators register device, public and confidential clients with the `app:oauth:client:*` commands or the admin API; see [OAuth Clients](../../part-1-operator-guide/administration/oauth-clients.md#oauth-clients).
+Besides Bånder's own apps, other clients can obtain tokens through the OAuth 2.0 authorization server: the authorization code grant with mandatory S256 PKCE, the device authorization grant for devices without a browser, and personal access clients that users create for their own tools. Administrators register device, public and confidential clients with the `app:oauth:client:*` commands or the admin API; see [OAuth Clients](../../part-1-operator-guide/administration/oauth-clients.md#oauth-clients).
 
 ### Token binding
 
@@ -17,7 +17,7 @@ Every access token and refresh token, from any grant, is bound to the DPoP key t
 
 Redemption consumes it atomically and checks current token/user state. A raw access token cannot authenticate an upgrade. An unused stolen ticket can still race its owner; see the residual limits in the [threat model](../architecture/application-threat-model.md#open-findings-and-qualification-work). A token request that sends `X-Baander-Client-Fingerprint` also binds the access token to that fingerprint.
 
-Refresh tokens rotate, and reusing one revokes its whole chain, with one exception: a consumed token presented again with its own key within `auth.refresh.reuse_grace_seconds`, while the pair it was exchanged for is still unused, gets a fresh pair and that unused pair is revoked, so a client whose refresh answer was lost keeps its session. Baander stores refresh tokens only as SHA-256 hashes, and every chain ends 90 days after its sign-in by default (`auth.refresh.max_chain_lifetime`), however often it was refreshed.
+Refresh tokens rotate, and reusing one revokes its whole chain, with one exception: a consumed token presented again with its own key within `auth.refresh.reuse_grace_seconds`, while the pair it was exchanged for is still unused, gets a fresh pair and that unused pair is revoked, so a client whose refresh answer was lost keeps its session. Bånder stores refresh tokens only as SHA-256 hashes, and every chain ends 90 days after its sign-in by default (`auth.refresh.max_chain_lifetime`), however often it was refreshed.
 
 See [Token lifetimes](../../part-1-operator-guide/configuration/authentication-and-limits.md#token-lifetimes).
 
@@ -33,7 +33,7 @@ account security. See [Delegated tokens and scopes](../../part-1-operator-guide/
 
 ### DPoP origins
 
-A proof is valid only for the URL it names, and Baander compares that
+A proof is valid only for the URL it names, and Bånder compares that
 URL with `APP_URL` and `AUTH_EXTRA_ORIGINS`, not with the scheme and `Host` the
 request arrived with, which a proxy or the client can change.
 
@@ -43,7 +43,7 @@ A confidential client's secret is shown once, when it is generated, and stored o
 
 ### Client keys
 
-A key a client withdraws from the set it publishes at its `jwks_uri` keeps working until Baander's cached copy expires, up to `auth.client_jwks.cache_ttl` (one hour by default). To end a leaked key at once, replace the client's keys, with the same URL if it is unchanged; see [Client assertions and key sets](../../part-1-operator-guide/configuration/authentication-and-limits.md#client-assertions-and-key-sets).
+A key a client withdraws from the set it publishes at its `jwks_uri` keeps working until Bånder's cached copy expires, up to `auth.client_jwks.cache_ttl` (one hour by default). To end a leaked key at once, replace the client's keys, with the same URL if it is unchanged; see [Client assertions and key sets](../../part-1-operator-guide/configuration/authentication-and-limits.md#client-assertions-and-key-sets).
 
 ### Cross-origin access
 
@@ -97,7 +97,7 @@ The chain is the unit, not the token the socket was opened with: a refresh revok
 
 ### `POST /api/oauth/revoke`
 
-Revokes a token of the signed-in user together with its chain and sockets, like logout. It takes an access token, found by its ID, or a refresh token, and only Baander's own apps can call it. It answers a token of another user and an unknown token exactly alike (`200`, nothing revoked), so it cannot be used to find out whether a token exists.
+Revokes a token of the signed-in user together with its chain and sockets, like logout. It takes an access token, found by its ID, or a refresh token, and only Bånder's own apps can call it. It answers a token of another user and an unknown token exactly alike (`200`, nothing revoked), so it cannot be used to find out whether a token exists.
 
 ### Reuse of a refresh token
 

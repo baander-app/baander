@@ -115,7 +115,7 @@ returning file the same way. A repair works as follows:
   worker logs a warning and keeps the stored length; the import does not fail.
 - A song takes the text of the [`.lrc` file](../media/library-management.md#lyrics-files) beside
   it when it has no lyrics, or when its lyrics are the text the file held before. Lyrics edited in
-  Baander stay, and so does a locked `lyrics` field.
+  Bånder stay, and so does a locked `lyrics` field.
 - An album with no artist credit is credited by the rule an import follows: from its
   album-artist tag, else to the artist all its songs share.
 - While the `lyrics.auto_fetch` [server setting](../configuration/server-settings.md#server-settings)

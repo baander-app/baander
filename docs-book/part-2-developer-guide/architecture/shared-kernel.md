@@ -36,7 +36,7 @@ $id = Uuid::fromString($existing);
 
 ### Cursor Pagination
 
-Baander supports cursor-based and offset-based pagination; the endpoint defines which it accepts. A cursor is an opaque token that encodes a position in the result set, so results stay consistent even when data changes between requests.
+Bånder supports cursor-based and offset-based pagination; the endpoint defines which it accepts. A cursor is an opaque token that encodes a position in the result set, so results stay consistent even when data changes between requests.
 
 ## Search
 

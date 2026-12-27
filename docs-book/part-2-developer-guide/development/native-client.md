@@ -9,6 +9,39 @@ sessions stay in the process. The [client README](../../../ui/qt/README.md) desc
 engines, builds and packaging in detail. The rules that later native clients share with it
 are in the [client core](client-core.md), a C++ library without Qt.
 
+## What the two modes offer
+
+The desktop window has the web app's pages for music, movies, TV series, playlists, parties,
+radio, settings and administration. It adds three things:
+
+- **Downloads.** Movies and episodes are fetched as files that play without the server
+  ([Offline Downloads](../../part-1-operator-guide/media/offline-downloads.md)).
+- **The system's media controls and tray.** Media keys and the media controls of Linux, Windows
+  and macOS steer what plays. On a desktop that shows the client's tray icon, the music goes on
+  after the window is closed; without one, closing the window ends the client.
+- **Output.** A listener chooses the audio device. With all sound processing off, the client asks
+  the device for the source's own format; that has not been checked on real hardware.
+
+The TV mode fills the screen and is driven by a TV remote, a gamepad or the arrow keys. The remote
+of the TV itself needs a USB HDMI-CEC adapter on the computer, as
+[TV Box](../../part-1-operator-guide/tv-box/README.md#before-you-start) describes. The members
+of a household share it: each signs in by approving a short code or a QR code from a phone or the
+web app, a picker asks who is listening, and a member can lock their entry with a PIN. Several
+members chosen together share their progress in a movie or series. Another device can send its
+playback to the TV, as [A send to a shared device](client-core.md#a-send-to-a-shared-device)
+describes. The TV mode has no administration, downloads, parties or radio.
+
+The desktop window cannot ask for a passkey, so an account without a password signs in in the web
+app instead. The TV mode takes such an account, because its sign-in is approved in the web app.
+
+## Getting the client
+
+There is no download yet. The [release workflow](#packaging-and-release-builds) that will attach
+packages to a GitHub release has not run, so whoever wants the client today builds it from a
+checkout, as the next section shows. It runs on Linux. The package for a
+[TV box](../../part-1-operator-guide/tv-box/README.md) comes from the same checkout, through
+`ui/qt/packaging/build-rpm.sh`.
+
 ## Build and start
 
 The Qt client builds without the media prefix; video and music playback through

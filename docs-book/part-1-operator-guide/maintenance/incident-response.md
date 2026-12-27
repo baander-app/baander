@@ -51,7 +51,7 @@ transactionally and clears the token cache without a blanket Redis flush.
   pair with the new value. OAuth revocation does not end those URLs; see
   [Disabled accounts](../administration/sessions-and-access.md#disabled-accounts).
 - Replacing an exposed `AUTH_TOTP_ENCRYPTION_KEY` locks out every user who has TOTP on.
-  Baander does not re-encrypt stored secrets, so under a new key those users' logins
+  Bånder does not re-encrypt stored secrets, so under a new key those users' logins
   answer `AUTH_TOTP_UNAVAILABLE` until an operator resets their
   TOTP with [app:user:reset-totp](../commands/app-user-reset-totp.md); they then sign
   in with their password and set TOTP up again. It also ends every app key and Subsonic

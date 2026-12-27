@@ -1,6 +1,6 @@
 # app:export-openapi-spec
 
-Export Baander's OpenAPI specification, or check that an existing export matches the current application. The repository tracks `openapi.json` as the input for web API client generation.
+Export Bånder's OpenAPI specification, or check that an existing export matches the current application. The repository tracks `openapi.json` as the input for web API client generation.
 
 ## Quick start
 

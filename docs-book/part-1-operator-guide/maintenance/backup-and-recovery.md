@@ -1,6 +1,6 @@
 # Backup and Recovery
 
-Recovering Baander means bringing its database, queued work, media and credentials
+Recovering Bånder means bringing its database, queued work, media and credentials
 back to a compatible point. A database export is useful, but it does not include
 source files or Redis deliveries. This chapter describes what to capture and how
 to assess a recovery before replacing any live data.

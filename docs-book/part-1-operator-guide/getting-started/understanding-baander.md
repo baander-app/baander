@@ -1,4 +1,4 @@
-# Understanding Baander
+# Understanding Bånder
 
 When a library scan finishes, the browser may still be waiting for its songs or
 videos. Finding files, adding them to the catalog and preparing playback happen

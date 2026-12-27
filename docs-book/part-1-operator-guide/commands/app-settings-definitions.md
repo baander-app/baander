@@ -28,7 +28,7 @@ The command prints a table with one row per setting:
 | Allowed | The allowed values, the allowed range, or `any` and the type |
 | Follows | For a user setting, the server setting whose value applies while the user has not set it; otherwise `-` |
 | Edit role | `ROLE_SUPER_ADMIN` for a server setting, `ROLE_USER` for a setting users edit themselves |
-| Enforced | `yes` when Baander acts on the setting, `not yet` when nothing reads it yet |
+| Enforced | `yes` when Bånder acts on the setting, `not yet` when nothing reads it yet |
 
 With `--json` each definition also carries its label, description, settings-page group, the labels of its allowed values, and whether users can see its value. `--scope` filters the JSON output the same way.
 

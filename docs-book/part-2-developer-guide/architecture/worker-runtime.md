@@ -1,6 +1,6 @@
 # Worker Runtime
 
-Baander divides its runtime between the web server and a pair of worker
+Bånder divides its runtime between the web server and a pair of worker
 containers. The web container answers clients; the control unit and the execution
 unit of the worker pair run everything that is queued, scheduled or encoded. This
 page is the developer reference for that division: which process owns which work,

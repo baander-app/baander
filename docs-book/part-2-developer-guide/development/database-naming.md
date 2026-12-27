@@ -1,6 +1,6 @@
 # Database Naming
 
-PostgreSQL index and constraint names in Baander follow one scheme: a type prefix, then the table, then the columns. The prefixes are the lower-case forms of those Doctrine generates (`IDX_`, `UNIQ_`, `FK_`). A name therefore says what it covers without a catalog lookup.
+PostgreSQL index and constraint names in Bånder follow one scheme: a type prefix, then the table, then the columns. The prefixes are the lower-case forms of those Doctrine generates (`IDX_`, `UNIQ_`, `FK_`). A name therefore says what it covers without a catalog lookup.
 
 ## Rules
 
@@ -24,7 +24,7 @@ PostgreSQL index and constraint names in Baander follow one scheme: a type prefi
 
 The initial migration enables `citext`, `ltree`, `pg_stat_statements`, `pg_trgm`, `pgcrypto`, `pgroonga` and `uuid-ossp`. Only some of them affect index or constraint names.
 
-| Extension | Index use in Baander | Naming |
+| Extension | Index use in Bånder | Naming |
 |-----------|----------------------|--------|
 | `pgroonga` | Full-text search on catalog titles and names | `_pgroonga` suffix; see [PGroonga](#pgroonga) |
 | `pg_trgm` | GIN `gin_trgm_ops` indexes on `public_id` columns | `_trgm` suffix |

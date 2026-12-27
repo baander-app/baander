@@ -7,7 +7,7 @@ Terms used throughout the developer documentation. For the project's complete do
 | Term | Definition |
 |------|-----------|
 | **Aggregate Root** | The entity through which a cluster of related objects is reached and changed. It has a repository interface and enforces invariants across its children. Example: `Album` is an aggregate root — it manages its own fields and rules. |
-| **Anti-Corruption Layer** | A set of adapters or decorators that isolate domain code from external libraries, provider protocols, or cross-context internals. Baander applies it to League OAuth2 Server (whose entity and repository interfaces Auth keeps), to `QualityFilteringStreamingDecorator` between `QoL` and `Transcode`, and to external metadata/station adapters. |
+| **Anti-Corruption Layer** | A set of adapters or decorators that isolate domain code from external libraries, provider protocols, or cross-context internals. Bånder applies it to League OAuth2 Server (whose entity and repository interfaces Auth keeps), to `QualityFilteringStreamingDecorator` between `QoL` and `Transcode`, and to external metadata/station adapters. |
 | **Bounded Context** | A distinct area of the codebase that models a specific business capability with its own domain language, rules, and data. Example: the Playlist context knows nothing about Transcoding. |
 | **Command** | A CQRS write operation — a DTO that carries input data to a handler. Commands are immutable (`final readonly class`). Example: `CreatePlaylistCommand`. |
 | **Domain Event** | A signal that something happened in the domain. Events are captured in the PostgreSQL outbox for durable replay or dispatched live inside the producing process. Example: `TranscodeJobCompleted`. |
@@ -28,8 +28,8 @@ Terms used throughout the developer documentation. For the project's complete do
 | **Messenger** | Symfony's message bus system. Routes commands to handlers inline or through the Redis `async` and `scheduler` streams. |
 | **Outbox** | The PostgreSQL table (`domain_event_outbox`) that captures domain events inside the producing transaction so the control unit can relay them durably after commit. |
 | **PGroonga** | A PostgreSQL extension for full-text search, used by the `PgroongaSearchTrait` in repositories. |
-| **Port Pattern** | The canonical dependency inversion pattern in Baander. Application ports define interfaces; infrastructure implements them; controllers depend on ports. |
-| **WebSocket** | Bidirectional real-time communication at `/api/ws` (authenticated with a single-use ticket from `POST /api/ws/tickets`) and Baander's only real-time transport: `live.*` change hints, watch-party sync and member events, playback-session coordination, and transcode position controls. |
+| **Port Pattern** | The canonical dependency inversion pattern in Bånder. Application ports define interfaces; infrastructure implements them; controllers depend on ports. |
+| **WebSocket** | Bidirectional real-time communication at `/api/ws` (authenticated with a single-use ticket from `POST /api/ws/tickets`) and Bånder's only real-time transport: `live.*` change hints, watch-party sync and member events, playback-session coordination, and transcode position controls. |
 | **Worker Deployment Pair** | The `control` and `execution` containers, admitted together under one deployment namespace and boot identity and joined by a private IPC volume. Together they run background consumers, scheduled occurrences, outbox replay, and native FFmpeg/probe processes. |
 
 ## Data Types

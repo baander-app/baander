@@ -28,7 +28,7 @@ make exec cmd="php bin/console app:metadata:file:extract /music/Portal/01-still-
 
 ## Details
 
-The command detects the format from the file's first bytes, or from its extension when those match no known format. It reads ID3 tags in MP3 and M4A files, Vorbis comments in FLAC, Ogg Vorbis and Opus files, and LIST INFO tags in WAV files. An Opus file is reported as `ogg`, its container.
+The command detects the format from the file's first bytes, or from its extension when those match no known format. It reads ID3 tags in MP3 and AAC files, iTunes tags in MP4 audio such as `.m4a`, Vorbis comments in FLAC, Ogg Vorbis and Opus files, content descriptions in WMA files, and the container's own tags and embedded ID3 in WAV and AIFF files. An Opus file is reported as `ogg`, its container.
 
 The command prints the format, then one row per tag: title, artist, album, album artist, track and disc number, year, genres, composer, BPM, duration in seconds, bitrate in kbps, and the MusicBrainz recording, release and artist IDs. A tag the file does not carry shows `-`. The artist and album artist are the first values the file carries. The MusicBrainz artist ID appears only when the file carries exactly one.
 

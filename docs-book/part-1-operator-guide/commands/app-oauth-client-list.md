@@ -33,7 +33,7 @@ The command prints a table with one row per client:
 | Revoked | `yes` or `no` |
 | Created | Registration time in ISO 8601 format |
 
-Secrets are never listed. Baander stores only their digests.
+Secrets are never listed. Bånder stores only their digests.
 
 The `first_party` client is the one password and passkey login issue tokens to. It is listed for completeness; the other `app:oauth:client:*` commands refuse to change it. When no client exists, the command prints `No OAuth clients are registered.`
 

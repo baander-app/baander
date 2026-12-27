@@ -1,6 +1,6 @@
 # Communication Map
 
-Baander is one web application, two stores, a worker pair and a handful of
+Bånder is one web application, two stores, a worker pair and a handful of
 clients and external services. They talk to each other over a small number of
 paths: HTTPS requests with DPoP proofs, a WebSocket, a Symfony Messenger bus
 with two Redis streams, a PostgreSQL outbox and change inbox, a private IPC
@@ -12,7 +12,7 @@ links.
 
 ```mermaid
 flowchart TB
-    accTitle: Communication map of a Baander installation
+    accTitle: Communication map of a Bånder installation
     accDescr: The browser application and the native Qt client call the HTTP API over HTTPS with DPoP proofs and open the WebSocket with a ticket issued over HTTP; the planned local casting companion is drawn with a dotted edge. The HTTP API dispatches on the message bus, which runs inline handlers against the aggregates in PostgreSQL or sends routed messages to the Redis async stream. Committed events enter the outbox, which the control unit relays to the async stream; capture triggers fill the change inbox, whose revisions reach the WebSocket as change hints. The control unit also relays scheduled occurrences to the scheduler stream. The execution unit consumes both streams, writes exhausted deliveries to the failed messages table and calls the external metadata, email, push and webhook services; the web application calls external services only for request-time work. Redis also holds DPoP nonces, WebSocket tickets and the worker heartbeat. The registry is reached by clients only.
     subgraph clients[Clients]
         browser[Browser app]
@@ -96,7 +96,7 @@ signed-in account. libmpv opens the signed media addresses itself.
 [Native Client](../development/native-client.md) and
 [Client Core](../development/client-core.md) own it.
 
-The local casting companion is planned, so the map draws it with a dotted edge. It is a
+The local casting companion is in development and no part of an installation from the published images, so the map draws it with a dotted edge. It is a
 Bånder component on the receiver's network that supplies discovery and control when the browser or remote server cannot provide them
 directly, connecting the listener's home receivers to playback controlled
 through Bånder.

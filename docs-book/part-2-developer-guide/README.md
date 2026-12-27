@@ -44,6 +44,19 @@ read the runner's prerequisites before starting it.
 domain models, ports, endpoints and relationships. Start there when changing an
 existing feature.
 
+## The project beyond the code
+
+These pages stand outside the manual:
+
+- [Concepts](../../CONCEPTS.md) defines the terms that the code and the documents share.
+- [Strategy](../../STRATEGY.md) says whom Bånder is for, what is built and what comes later.
+- [Design system](https://baander.app/design-system/) shows the colors, type, layout, motion
+  and icons of the web app.
+- [Typography](https://baander.app/typography/) explains the fonts and how they cover
+  different scripts.
+- [How Bånder is built](https://baander.app/features/developers/) is a short tour of the
+  code for somebody who sees it for the first time.
+
 ## Contributing
 
 [Contributing](contributing/contributing.md) covers branches, commits, review and

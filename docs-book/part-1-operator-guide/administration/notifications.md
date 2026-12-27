@@ -1,7 +1,7 @@
 # Notifications
 
 When a notification appears in the app but no email or push arrives, creation
-succeeded and the fault lies in a later delivery stage. Baander stores the in-app
+succeeded and the fault lies in a later delivery stage. Bånder stores the in-app
 notification in PostgreSQL, then dispatches separate email, push and webhook messages
 to [background work](../workers/background-work.md). A stored notification or an accepted message
 does not prove that an external receiver got it.
@@ -82,7 +82,7 @@ Send a `POST` request with at minimum a `url` field:
 | `url` | `string` (URI) | Yes | The endpoint to deliver notifications to. Must be a valid URL. |
 | `category_filter` | `array<string>` or `null` | No | Restrict which notification categories trigger this webhook. `null` delivers all categories. |
 
-The creation response includes the signing `secret`. Store it securely: Baander
+The creation response includes the signing `secret`. Store it securely: Bånder
 returns each secret value only once, at creation or at the rotation that generated it.
 
 ```json
@@ -120,7 +120,7 @@ re-encoding the JSON changes the signed bytes. Compare the complete signature wi
 constant-time comparison, reject timestamps outside your receiver's freshness window,
 and deduplicate the `Idempotency-Key` header.
 
-Baander stores the webhook secret encrypted with its application secret, so keep
+Bånder stores the webhook secret encrypted with its application secret, so keep
 that application secret stable and protected. Rotation takes effect once the
 database flush succeeds, and later deliveries are signed with the new secret: give
 it to the receiver before further notifications go out.
@@ -164,7 +164,7 @@ Set `category_filter` to `null` (or omit it when creating) to receive all catego
 
 ## Email
 
-Baander sends notification email through Symfony's Mailer component, using the transport configured in the environment.
+Bånder sends notification email through Symfony's Mailer component, using the transport configured in the environment.
 
 ### Configuration
 
@@ -184,7 +184,7 @@ Notification emails are written in each recipient's [email language](../configur
 
 ## Server Settings
 
-Two [server settings](../configuration/server-settings.md#server-settings) switch parts of notification delivery off for the whole server. Baander reads them for every message, so a change applies without a restart.
+Two [server settings](../configuration/server-settings.md#server-settings) switch parts of notification delivery off for the whole server. Bånder reads them for every message, so a change applies without a restart.
 
 | Setting | Default | While it is off |
 |---------|---------|-----------------|
@@ -194,7 +194,7 @@ Two [server settings](../configuration/server-settings.md#server-settings) switc
 ### Health alerts
 
 When a component becomes unhealthy, the web server creates an in-app notification
-for each administrator. A health alert is only that stored row: Baander sends no
+for each administrator. A health alert is only that stored row: Bånder sends no
 email, push or webhook for it, so PostgreSQL must be writable for the alert to
 exist. [Monitoring](../operations/health-and-metrics.md#what-is-checked) covers alert
 state, timing, delayed delivery and the worker heartbeat.

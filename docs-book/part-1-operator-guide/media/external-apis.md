@@ -34,7 +34,7 @@ The metadata search and browse routes first spend the user's own allowance of on
 
 LRCLIB limits the requests it takes from one address. Every LRCLIB request, whether it comes from a worker or a web request, first waits for a turn under the shared `lrclib` [rate limit](../configuration/rate-limits.md#rate-limiting), which keeps all processes together to one request every two seconds. Each request sends the User-Agent `Baander/1.0 (https://baander.app; contact@baander.app)`.
 
-When LRCLIB answers `429`, or `503` with a `Retry-After` header, every process stops sending to LRCLIB for the seconds the header names, one hour at most, or for 5 and then 15 seconds when it names none, and Baander logs a warning with the time the pause ends. The request is sent again after the pause, three sends at most.
+When LRCLIB answers `429`, or `503` with a `Retry-After` header, every process stops sending to LRCLIB for the seconds the header names, one hour at most, or for 5 and then 15 seconds when it names none, and Bånder logs a warning with the time the pause ends. The request is sent again after the pause, three sends at most.
 
 A request someone waits on (the fetch of one song, a search or an apply) waits at most 10 seconds for its turn and for a pause to end, and a queued fetch at most 30; a request that cannot be sent within that time is not sent and counts as LRCLIB being unavailable, so its route answers `503` and a bulk run counts the fetch as unavailable. Queued fetches are spaced at least three seconds apart, as [`app:lyrics:fetch`](../commands/app-lyrics-fetch.md) describes.
 
@@ -80,7 +80,7 @@ Put web lookup credentials in the `environment` object of the installation's
 rather than committing them to the checkout. Apply changes using the
 [configuration lifecycle](../configuration/README.md). Web lookup credentials and independent worker credentials have separate admission rules; the video keys below are forwarded to both.
 
-Set the optional `TMDB_BEARER_TOKEN` and licensed `TVDB_API_KEY` in that private `environment` object. Apply the configuration lifecycle so workers receive each change. The [preset renderer](../../../packages/baander-deployment/src/Presets/Renderer.php) and [preview worker setup](../../../packages/baander-dev-environment/src/Worker/WorkerDeployment.php) forward both values; both default to empty. An empty value does not enable its online provider, but local import and playback remain available. Baander has no shared TheTVDB key or subscriber-PIN setting; see [licensed key setup](video-matching.md#configure-online-credentials).
+Set the optional `TMDB_BEARER_TOKEN` and licensed `TVDB_API_KEY` in that private `environment` object. Apply the configuration lifecycle so workers receive each change. The [preset renderer](../../../packages/baander-deployment/src/Presets/Renderer.php) and [preview worker setup](../../../packages/baander-dev-environment/src/Worker/WorkerDeployment.php) forward both values; both default to empty. An empty value does not enable its online provider, but local import and playback remain available. Bånder has no shared TheTVDB key or subscriber-PIN setting; see [licensed key setup](video-matching.md#configure-online-credentials).
 
 Queued metadata sync runs in workers. Their credentials file accepts a restricted
 set of keys that currently excludes `DISCOGS_TOKEN` and `LASTFM_API_KEY`, and the
@@ -99,7 +99,7 @@ For current optional integrations, obtain the credential from its provider:
 
 - **Discogs**: generate a personal access token in the provider's developer settings and set `DISCOGS_TOKEN`.
 - **Last.fm**: register an API application and set its API key as `LASTFM_API_KEY`.
-- **TheTVDB**: arrange a licensed v4 key for the installation, following [TheTVDB's key guidance](https://support.thetvdb.com/kb/faq.php?id=81), then set `TVDB_API_KEY`. Baander uses key-only login; it does not implement the per-end-user PIN flow.
+- **TheTVDB**: arrange a licensed v4 key for the installation, following [TheTVDB's key guidance](https://support.thetvdb.com/kb/faq.php?id=81), then set `TVDB_API_KEY`. Bånder uses key-only login; it does not implement the per-end-user PIN flow.
 - **TMDB**: configure its bearer token as `TMDB_BEARER_TOKEN` in the private deployment environment, then apply the configuration lifecycle above.
 
 MusicBrainz and LRCLIB do not require an API key for these lookups. Spotify and TasteDive credentials do not activate an application workflow in the current implementation.

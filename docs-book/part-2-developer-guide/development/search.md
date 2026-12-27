@@ -9,7 +9,7 @@ Catalog search across albums, artists, songs, and movies runs on PGroonga, a Pos
 3. PGroonga performs full-text search with scoring (`pgroonga_score`)
 4. Results are returned as domain models; the scored queries sort them by relevance
 
-Baander uses the PGroonga 2+ API: `&@~` for query-language matching and
+Bånder uses the PGroonga 2+ API: `&@~` for query-language matching and
 `pgroonga_score(tableoid, ctid)` for relevance scores. PGroonga has its own index
 access method; it is not a PostgreSQL GIN index. See the
 [official reference](https://pgroonga.github.io/reference/) for operator classes,

@@ -1,6 +1,6 @@
 # Investigating logs
 
-Open **Admin → Logs** to search the services in a Baander deployment together. The page requires a super administrator. The terminal commands have the same full-authority access as other administrative commands.
+Open **Admin → Logs** to search the services in a Bånder deployment together. The page requires a super administrator. The terminal commands have the same full-authority access as other administrative commands.
 
 The source list includes container streams, application files, rotated files and admitted gzip or ZIP members. Select sources, enter a literal search, or filter by level, channel, correlation ID and time. The Channel selector lists the channels retained by the available agents. Select several to match any of them, or clear the selection to include all channels. Selections and date filters apply immediately; search and correlation-ID text apply after a short typing pause, or immediately with Enter. 
 

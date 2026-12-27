@@ -204,8 +204,8 @@ pull images. A later `start` retires the saved workers and stops the saved servi
 before installing the selected configuration. `stop` retains named data volumes.
 Preserve the private state directory to recover an interrupted operation: the next
 `start` or `stop` first removes the helper containers that a killed one left behind. If
-the worker containers were removed outside Baander, `start` or `stop` needs
-[`--workers-removed`](../workers/background-work.md#workers-removed-outside-baander). See
+the worker containers were removed outside Bånder, `start` or `stop` needs
+[`--workers-removed`](../workers/background-work.md#workers-removed-outside-bånder). See
 [Installation](../getting-started/installation.md) for image preparation and account setup.
 
 Each `start` compiles the application's Symfony container once, after PostgreSQL,

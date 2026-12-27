@@ -4,7 +4,7 @@ Use this page when implementing first-party sign-in or authenticated API request
 
 ## Authentication
 
-Baander's own apps get tokens through password login, passkey login and refresh. Other clients redeem authorization codes, device codes and refresh tokens at `POST /api/oauth/token`, as described in [OAuth Client Flows](api-oauth.md). Every token endpoint requires a DPoP proof and returns a DPoP-bound token pair. First-party endpoints use Baander's `data` envelope; the OAuth token endpoint uses the RFC 6749 format. There is no client credentials grant.
+Bånder's own apps get tokens through password login, passkey login and refresh. Other clients redeem authorization codes, device codes and refresh tokens at `POST /api/oauth/token`, as described in [OAuth Client Flows](api-oauth.md). Every token endpoint requires a DPoP proof and returns a DPoP-bound token pair. First-party endpoints use Bånder's `data` envelope; the OAuth token endpoint uses the RFC 6749 format. There is no client credentials grant.
 
 ### Token Response
 
@@ -89,7 +89,7 @@ sequenceDiagram
     A-->>C: Resource
 ```
 
-A proof's `htu` must name one of the deployment's public origins followed by the request path: the origin of `APP_URL`, or one of the comma-separated origins in `AUTH_EXTRA_ORIGINS` (empty by default). The scheme and `Host` the request arrived with play no part, because behind a TLS-terminating proxy the request reaches Baander as plain HTTP and the client chooses the `Host` header. An origin in `AUTH_EXTRA_ORIGINS` that is not an absolute `http` or `https` URL stops the application from booting.
+A proof's `htu` must name one of the deployment's public origins followed by the request path: the origin of `APP_URL`, or one of the comma-separated origins in `AUTH_EXTRA_ORIGINS` (empty by default). The scheme and `Host` the request arrived with play no part, because behind a TLS-terminating proxy the request reaches Bånder as plain HTTP and the client chooses the `Host` header. An origin in `AUTH_EXTRA_ORIGINS` that is not an absolute `http` or `https` URL stops the application from booting.
 
 Issued tokens are bound to the proof key: the access token carries `cnf.jkt`. API requests send `Authorization: DPoP <accessToken>` with a `DPoP` proof from the same key that includes the access token hash (`ath`). Signed stream delivery URLs do not need a proof.
 
@@ -111,7 +111,7 @@ An unknown address, a wrong password, a wrong TOTP code and a disabled account w
 
 Passkey login uses the browser's WebAuthn API:
 
-1. `POST /api/auth/passkey/authenticate/options` returns `{"data": {"challengeKey": "...", "options": { ... }}}`. The options name no account and list no credential, so the authenticator offers the passkeys it holds for Baander.
+1. `POST /api/auth/passkey/authenticate/options` returns `{"data": {"challengeKey": "...", "options": { ... }}}`. The options name no account and list no credential, so the authenticator offers the passkeys it holds for Bånder.
 2. The client calls `navigator.credentials.get()` with `options`.
 3. The client sends the assertion with a `DPoP` header:
 
@@ -141,7 +141,7 @@ DPoP: <proof>
 
 This endpoint refreshes only tokens of the [first-party client](#first-party-and-delegated-tokens); a refresh token issued to any other client answers `401` here, and that client refreshes at the token endpoint with its own client authentication (see [Refresh at the token endpoint](api-oauth.md#oauth-20-authorization-server)). The proof must be signed by the key the token pair was issued to. Refresh consumes the token and returns a new pair with the same key binding. A lost response can be recovered within `auth.refresh.reuse_grace_seconds` (default and maximum 60 seconds; 0 disables recovery): a retry of the consumed token with the same proof key, while its live replacement remains unused, revokes that replacement pair and issues a fresh one. A retry outside the grace window or after a replacement was used revokes the whole rotation chain. A proof from another key is refused without revoking the chain.
 
-Baander stores each refresh token only as its SHA-256 hash, so the database holds no usable refresh token. Every rotation chain also has an absolute lifetime, `auth.refresh.max_chain_lifetime` (90 days by default), counted from the sign-in that started it: once it has passed, the chain's refresh tokens are refused however recently they were rotated, and the user signs in again.
+Bånder stores each refresh token only as its SHA-256 hash, so the database holds no usable refresh token. Every rotation chain also has an absolute lifetime, `auth.refresh.max_chain_lifetime` (90 days by default), counted from the sign-in that started it: once it has passed, the chain's refresh tokens are refused however recently they were rotated, and the user signs in again.
 
 A refused refresh token answers `401`; sign in again. `503` with `Retry-After` means the server could not check the token, for example while its database or nonce store is unavailable; keep the token and retry after the given delay.
 
@@ -206,7 +206,7 @@ Passkey registration options, TOTP setup and a new app key also need a verified 
 
 ### Revocation
 
-`POST /api/auth/logout` revokes the presenting token's whole rotation chain, including its refresh tokens. `POST /api/oauth/revoke` (RFC 7009) accepts any access token of the signed-in user, first-party or delegated, whatever its scopes, so a device can sign itself out. It revokes the chain of an access or refresh token that user holds. A presented value that is a JWT signed with Baander's key is read as an access token and found by its `jti`; any other value is looked up as a refresh token, then as an access token ID.
+`POST /api/auth/logout` revokes the presenting token's whole rotation chain, including its refresh tokens. `POST /api/oauth/revoke` (RFC 7009) accepts any access token of the signed-in user, first-party or delegated, whatever its scopes, so a device can sign itself out. It revokes the chain of an access or refresh token that user holds. A presented value that is a JWT signed with Bånder's key is read as an access token and found by its `jti`; any other value is looked up as a refresh token, then as an access token ID.
 
 A JWT signed with another key counts as unknown. An unknown token or one held by another user gets the same `200` answer. Delegated clients cannot reach this endpoint, and the server metadata does not advertise it. Both operations close the chain's WebSocket connections after revocation commits; socket reconciliation retries closure when immediate closure fails. A revocation failure answers `503` with `Retry-After`; retry the request.
 

@@ -271,7 +271,7 @@ is recorded as retired when none of its containers exists. Startup refuses befor
 anything starts while containers of that boot survive. While the database still
 registers the boot, startup refuses after the preflight has started PostgreSQL, Redis
 and the gateway, but before the instance is quiesced or its database migrated. Start it
-with `--workers-removed` when the containers were removed outside Baander. A database
+with `--workers-removed` when the containers were removed outside Bånder. A database
 whose applied migrations were later rewritten needs a repair or a data reset, which the
 instance's owner approves.
 
@@ -289,7 +289,7 @@ make dev-recover OPTIONS=--workers-removed
 Use the last one when `make dev-status` shows the phase `blocked`; for a blocked preview,
 run `php scripts/dev-environment.php recover --workers-removed`. The operator of the
 release being started or stopped then retires the boot, after the checks in
-[Workers removed outside Baander](../../part-1-operator-guide/workers/background-work.md#workers-removed-outside-baander).
+[Workers removed outside Bånder](../../part-1-operator-guide/workers/background-work.md#workers-removed-outside-bånder).
 `make preview-remove` and `make dev-reset` need no flag: they delete the database that
 holds the registration, so they ask the operator only while a container of the boot
 exists. If the operator image was pruned too, `make preview-down` and `make dev-down`

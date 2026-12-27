@@ -1,6 +1,6 @@
 # Cryptographic inventory
 
-This page lists every place where Baander hashes, encrypts, signs or exchanges keys,
+This page lists every place where Bånder hashes, encrypts, signs or exchanges keys,
 with the algorithm, what it protects and a verdict against an attacker who has a
 quantum computer. It covers the server, the web, desktop and native clients, the
 registry and its backups, deployment and the developer tooling.
@@ -45,7 +45,7 @@ A verdict is one of these:
 | Exempt | A code a person types. It relies on expiry and rate limits, not on its length. |
 | Being changed | Work in progress changes the site. The row describes today's code and names the target. |
 | Blocked on a named party | Another party chooses the algorithm. The row names the party and the event that reopens it. |
-| Operator-controlled | The operator's own infrastructure decides, and Baander documents what it needs. |
+| Operator-controlled | The operator's own infrastructure decides, and Bånder documents what it needs. |
 | Selected against the default | The site runs only when an operator sets a setting away from a default that is safe as it is. The row names the setting and what the choice exposes. |
 | Follows another row | The site makes no choice of its own. Its verdict is that of the row it names. |
 
@@ -146,7 +146,7 @@ digest is unsalted: a salt would add nothing, because the input is not guessable
 
 ### Access tokens
 
-Access tokens are the one signature where Baander holds both ends: it issues them and
+Access tokens are the one signature where Bånder holds both ends: it issues them and
 nothing else verifies them. They can therefore carry a keyed hash, which a quantum
 computer does not break, where a third party would need a public-key signature.
 `auth.access_token.signing` (`OAUTH_ACCESS_TOKEN_SIGNING`) selects the mode, and an
@@ -157,13 +157,13 @@ instance that sets none runs in `hmac`.
 | Access-token tag, `hmac` mode (the default) | HS256: HMAC-SHA-256 over a JWT of type `at+jwt`, with a 256-bit tag. The key is the text of the secret file: hexadecimal of 64 characters or more, or base64 or base64url of 32 bytes or more. The web server measures it when it starts and does not start on less. In the prod environment it also refuses a secret the repository commits. | The authority of every API request. A token lives 3600 seconds; the secret lives until an operator replaces it. | Safe as it is | [`HmacAccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/HmacAccessTokenSigningKey.php), [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (`sign`, `configured`), [`AccessTokenSigningKeyStartupCheck`](../../../src/Auth/Infrastructure/Swoole/AccessTokenSigningKeyStartupCheck.php), [`auth.yaml`](../../../config/packages/auth.yaml) (`auth.access_token.signing`, `auth.access_token.secret_path`); issuers: [`JwtGenerator`](../../../src/Auth/Infrastructure/Security/OAuth/JwtGenerator.php), [`AccessTokenEntity`](../../../src/Auth/Infrastructure/Doctrine/Entity/OAuth/AccessTokenEntity.php) (`toString`, the path a League grant would use) |
 | Access-token signature, `rsa` mode | RS256: RSA with SHA-256 over the same JWT, with the key's RFC 7638 thumbprint as `kid`. The key is RSA-2048 from the generator, or 2048 or 4096 bits from a rotation. When the key is built, one signature and its verification refuse a key below 2048 bits and a private key from another pair. Verification keeps the parsed public key and parses again only when the key text changes; each parse refuses a key that is not RSA or has under 2048 bits. | The same, on an instance whose operator selects the mode so that a third party can verify a token | Selected against the default with `OAUTH_ACCESS_TOKEN_SIGNING=rsa`. The key set publishes the public key, so a quantum computer that recovers the private key from it can sign access tokens that pass the signature check, until the key is replaced. | [`RsaAccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/RsaAccessTokenSigningKey.php), [`ParsedKeyRs256Signer`](../../../src/Auth/Infrastructure/Security/OAuth/ParsedKeyRs256Signer.php), [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (the check when the key is built) |
 | Verification on API requests | The algorithm of the configured mode, never the one a token names: the token's `alg` header must equal it before the tag or signature is checked. Then validity without leeway, issuer, audience and the stored row by `jti`. | The same | Follows the row of the configured mode | [`DpopAwareBearerTokenValidator`](../../../src/Auth/Infrastructure/Security/OAuth/DpopAwareBearerTokenValidator.php), [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (`verified`) |
-| Verification at revocation | The same algorithm check and tag or signature, validity ignored | That a token handed to the revocation endpoint is Baander's own | Follows the row of the configured mode | [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (`tokenIdOf`) |
+| Verification at revocation | The same algorithm check and tag or signature, validity ignored | That a token handed to the revocation endpoint is Bånder's own | Follows the row of the configured mode | [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (`tokenIdOf`) |
 | Key generation and rotation | `app:oauth:generate-keys` creates the key of the configured mode: a secret of 256 bits from `random_bytes`, written as 64 hexadecimal characters, or an RSA-2048 pair. `app:auth:rotate-secrets` stages either mode in a bundle: the same kind of secret, or an RSA pair of 2048 or 4096 bits with a SHA-256 sign-and-verify round trip; the bundle's secret must pass the web server's own key. The preset's start and `app:dev:setup` run the generator when the key of the configured mode is missing, so an instance that holds only an RSA pair gains the secret; each development start writes the same kind of secret with `openssl rand -hex 32` when the instance's secrets volume has none. | The signing key | Safe as it is | [`GenerateKeysCommand`](../../../src/Command/OAuth/GenerateKeysCommand.php), [`StagedOAuthSecretBundle`](../../../src/Auth/Infrastructure/Security/OAuth/StagedOAuthSecretBundle.php), [`RotateSecretsCommand`](../../../src/Auth/Interface/Console/RotateSecretsCommand.php), [`Preset`](../../../packages/baander-deployment/src/Preset.php) (`initializeSecrets`), [`SetupCommand`](../../../src/Command/Dev/SetupCommand.php), [`ComposeRuntime`](../../../packages/baander-dev-environment/src/Runtime/ComposeRuntime.php) (`prepare`) |
 | Published key | `/.well-known/jwks.json` holds no key in the `hmac` mode, because the secret has no public half. In the `rsa` mode it holds the one RSA key with `alg` `RS256`. | Lets a third party verify a token, in the `rsa` mode only | Follows the row of the configured mode | [`JwksController`](../../../src/Auth/Interface/Controller/OAuth/JwksController.php), [`RsaAccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/RsaAccessTokenSigningKey.php) (`publicJwks`) |
 
-The `rsa` mode serves a verifier outside Baander, and that verifier decides which
+The `rsa` mode serves a verifier outside Bånder, and that verifier decides which
 signatures it can check. Its row reopens when a verifier an operator needs accepts
-ML-DSA under the names RFC 9964 registers. Baander builds its tokens with
+ML-DSA under the names RFC 9964 registers. Bånder builds its tokens with
 `lcobucci/jwt` 5.7.0, which has no ML-DSA signer. The locked `web-token/jwt-library`
 4.3.1 has ML-DSA-44, ML-DSA-65 and ML-DSA-87 signers (as read on 2026-12-15), but no
 code in `src/` uses it. A post-quantum mode would need a signer, a published key of
@@ -181,7 +181,7 @@ The web client signs with ES256 from a key the browser will not export (see
 non-extractable, and no stable browser ships a post-quantum signature there (as
 researched on 2026-12-02). The row reopens when a post-quantum signature
 with non-extractable keys ships in WebCrypto in the stable releases of the browsers
-Baander supports. A proof with two signatures would be a format of Baander's own, so
+Bånder supports. A proof with two signatures would be a format of Bånder's own, so
 it is not built.
 
 Two limits would refuse such a proof today. `MAX_PROOF_BYTES` is 4096, and an
@@ -219,8 +219,8 @@ the smallest set exceeds 4096 bytes.
 | Registered client keys | At most 10 public keys in 64 KB; no symmetric key and no private member; an OKP key must be Ed25519; an RSA key has at most 4096 bits and the exponent 65537. A key set an administrator gives holds only `EC`, `OKP` or `RSA` keys; another type is refused at registration and at key replacement. A set the client publishes at its `jwks_uri` may hold a key of another type, which verifies nothing and is passed over. | What an administrator may register for a client | Follows the assertion row | [`ClientKeySource`](../../../src/Auth/Domain/Model/OAuth/ValueObject/ClientKeySource.php), [`JwkKeyType`](../../../src/Auth/Domain/Model/OAuth/ValueObject/JwkKeyType.php) |
 | Advertised algorithms | The verifier's own list, read through the same port | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php), [`AcceptedSigningAlgorithms`](../../../src/Auth/Infrastructure/Security/OAuth/AcceptedSigningAlgorithms.php) |
 
-The client chooses its key, so Baander can only accept more. The row reopens when a
-client Baander must admit signs assertions with ML-DSA under the names RFC 9964
+The client chooses its key, so Bånder can only accept more. The row reopens when a
+client Bånder must admit signs assertions with ML-DSA under the names RFC 9964
 registers. The verifier would then gain a branch beside PS256, which already goes to
 OpenSSL directly because `lcobucci/jwt` 5.7.0 has no signer for it. The algorithm's
 name joins `ClientAssertionVerifier::SUPPORTED_ALGORITHMS`, the key type joins
@@ -311,7 +311,7 @@ A quantum computer changes nothing for them.
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
 | Payload encryption | Ephemeral ECDH on P-256, HKDF-SHA-256 and AES-128-GCM, as RFC 8291 fixes them. The route accepts the `aes128gcm` encoding and the older `aesgcm`, and requires the client to name one. | A notification's title, body and link on its way through the push service. A recording can be decrypted later. | Blocked on the IETF and the push services | [`PushSubscriptionController`](../../../src/Notification/Interface/Controller/PushSubscriptionController.php), [`SendPushToSubscriptionHandler`](../../../src/Notification/Application/Handler/SendPushToSubscriptionHandler.php); `minishlink/web-push` 11.0.0, `Encryption` |
-| Server identity (VAPID) | ES256 on P-256, as RFC 8292 fixes it; the library caps a token at 12 hours | Baander's identity toward a push service, until the key is replaced | Blocked on the IETF and the push services | [`GenerateVapidKeysCommand`](../../../src/Notification/Interface/Console/GenerateVapidKeysCommand.php); `minishlink/web-push` 11.0.0, `VAPID` |
+| Server identity (VAPID) | ES256 on P-256, as RFC 8292 fixes it; the library caps a token at 12 hours | Bånder's identity toward a push service, until the key is replaced | Blocked on the IETF and the push services | [`GenerateVapidKeysCommand`](../../../src/Notification/Interface/Console/GenerateVapidKeysCommand.php); `minishlink/web-push` 11.0.0, `VAPID` |
 
 The browser and its push service fix both algorithms, and the 128-bit content key is
 below the margin for the same reason. The rows reopen when a successor to RFC 8291 and
@@ -369,11 +369,11 @@ so FFmpeg opens no TLS connection there.
 
 ## Deployment
 
-### Browser to Baander
+### Browser to Bånder
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| TLS between the browser and the deployment | Baander terminates no TLS in production. The preset gateway and the standalone production nginx listen on port 80, and the web server runs without TLS. The operator's reverse proxy holds the certificate and chooses the groups. | Everything a session carries: passwords, TOTP codes, refresh tokens. A recording can be decrypted later when the handshake used a classical group. | Operator-controlled: the exposure closes when the operator's proxy offers `X25519MLKEM768`. The operator guide states the requirement and the command that checks it, under [TLS at the reverse proxy](../../part-1-operator-guide/maintenance/security.md#tls-at-the-reverse-proxy). | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`listen 80`), [`docker/prod/nginx.conf`](../../../docker/prod/nginx.conf), [`swoole.yaml`](../../../config/packages/swoole.yaml) (`ssl_enabled: false`) |
+| TLS between the browser and the deployment | Bånder terminates no TLS in production. The preset gateway and the standalone production nginx listen on port 80, and the web server runs without TLS. The operator's reverse proxy holds the certificate and chooses the groups. | Everything a session carries: passwords, TOTP codes, refresh tokens. A recording can be decrypted later when the handshake used a classical group. | Operator-controlled: the exposure closes when the operator's proxy offers `X25519MLKEM768`. The operator guide states the requirement and the command that checks it, under [TLS at the reverse proxy](../../part-1-operator-guide/maintenance/security.md#tls-at-the-reverse-proxy). | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`listen 80`), [`docker/prod/nginx.conf`](../../../docker/prod/nginx.conf), [`swoole.yaml`](../../../config/packages/swoole.yaml) (`ssl_enabled: false`) |
 | Deployment tooling to the Docker daemon | TLS when the operator's Docker context uses it. The tooling passes that context's verification flag, authority, certificate and key, and fixes no TLS parameter. | Control of the Docker host | Operator-controlled | [`TargetResolver`](../../../packages/baander-containers/src/Docker/TargetResolver.php), [`Target`](../../../packages/baander-containers/src/Docker/Target.php) |
 | Development gateway | TLS 1.2 and 1.3 from nginx, no cipher setting, with a certificate from `mkcert` or a self-signed RSA-2048 certificate. The standalone development nginx and the shared gateway set OpenSSL 3.5's default group list with `X25519MLKEM768` required and alone in the first tuple, so neither starts on a library without the hybrid group, and each picks it whenever a client offers it. The gateway sets the list at http level, so its default server and every routed server share it. The standalone development nginx ends each access-log line with the negotiated TLS version and group. The shared gateway's JSON lines carry them as `"tls"` and `"group"`. | A developer's own machine | Safe as it is: development only | [`gateway.conf.template`](../../../docker/dev/gateway.conf.template), [`nginx.conf.template`](../../../docker/dev/nginx.conf.template) (`ssl_ecdh_curve`, `log_format path`), [`NginxTemplateTest`](../../../tests/Integration/Docker/NginxTemplateTest.php), [`Gateway`](../../../packages/baander-dev-environment/src/Host/Gateway.php) (`KEY_EXCHANGE_GROUPS`, `baander_json`), [`DevelopmentHostTest`](../../../packages/baander-dev-environment/tests/DevelopmentHostTest.php), [`docker/nginx/Dockerfile`](../../../docker/nginx/Dockerfile), [`HostSetup`](../../../packages/baander-dev-environment/src/Host/HostSetup.php) |
 
@@ -424,7 +424,7 @@ absence is a recorded fact.
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| The deployment's public certificate | The operator's, from the operator's certificate authority; RSA or ECDSA in practice | The server's identity to browsers. A forgery needs a quantum computer at the time of the attack. | Blocked on certificate authorities | Not in the repository; see [Browser to Baander](#browser-to-baander) |
+| The deployment's public certificate | The operator's, from the operator's certificate authority; RSA or ECDSA in practice | The server's identity to browsers. A forgery needs a quantum computer at the time of the attack. | Blocked on certificate authorities | Not in the repository; see [Browser to Bånder](#browser-to-bånder) |
 | Registry certificates | The operator issues the API certificate and, from two private authorities, the voter and client certificates. The code loads PEM files and names no key type. | The registry's listener and its mutual TLS, for each certificate's validity | Blocked on certificate authorities for the public API certificate. The private ones wait on the test named below. | [`server.cpp`](../../../relay/cpp/server.cpp), [`transport.cpp`](../../../relay/cpp/transport.cpp), [`rqlite-entrypoint.sh`](../../../relay/docker/rqlite-entrypoint.sh) |
 
 No publicly trusted authority issues a post-quantum TLS certificate (as researched on
@@ -437,10 +437,10 @@ Go TLS.
 ### Integrity digests
 
 An unkeyed digest compares a file or a document with a value kept beside it, or names
-content by what it holds. Baander's PHP picks the algorithm for one by four questions,
+content by what it holds. Bånder's PHP picks the algorithm for one by four questions,
 asked in this order. The first question answered yes decides.
 
-1. **Does something outside Baander's PHP fix the algorithm?** A protocol or an
+1. **Does something outside Bånder's PHP fix the algorithm?** A protocol or an
    outside format does: PKCE, DPoP and JWK thumbprints, OCI image digests, the
    checksum pins of downloaded build inputs ([`Dockerfile`](../../../Dockerfile),
    `sha256sum -c`), lock-file and patch digests, and the Redis ACL format. So does
@@ -599,7 +599,7 @@ with `sha256`, `sha1`, `xxh3` and `xxh128` as well.
 
 ## The registry
 
-The registry is the one service where Baander terminates TLS itself. Its own
+The registry is the one service where Bånder terminates TLS itself. Its own
 primitives are symmetric: SHA-256 and HMAC-SHA-256 through its statically linked
 OpenSSL 3.5.9 ([`CMakeLists.txt`](../../../relay/CMakeLists.txt)).
 
@@ -692,8 +692,8 @@ Qt client's, except where a row names the core alone.
 | Stored tokens | The access and refresh tokens are plain JSON in files with mode `0600`, and a file with another owner or mode is refused. A file's name is the SHA-256 of the member's ID. | The session, protected by the user's account on the computer | Safe as it is: no primitive of the client's own | [`member_store.cpp`](../../../packages/baander-client-core/src/auth/member_store.cpp), [`secure_file.cpp`](../../../ui/qt/src/core/secure_file.cpp) |
 | Member PIN on a shared device | Argon2id with 19 MiB, 2 iterations and 1 lane, a 16-byte random salt and a 32-byte hash. Five wrong attempts lock the PIN for 60 seconds. | The choice between the members signed in on one device, not a session | Exempt | [`pin_store.cpp`](../../../packages/baander-client-core/src/members/pin_store.cpp), [`pin_hasher.h`](../../../packages/baander-client-core/include/baander/client/platform/pin_hasher.h) |
 | Download integrity | SHA-256 of the file, compared with the digest that the server names | A stored download | Safe as it is | [`transfers.cpp`](../../../packages/baander-client-core/src/downloads/transfers.cpp) |
-| Transport | Qt Network carries the API, and the OpenSSL built into the FFmpeg libraries carries the media that libmpv opens. Both check the server's certificate and name against the system's roots. Neither sets a suite or a key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`mpv_player.cpp`](../../../ui/qt/src/playback/mpv_player.cpp), [`trusted_roots.cpp`](../../../ui/qt/src/playback/trusted_roots.cpp) |
-| Server address | A typed address may be `http` or `https`; a discovered server may be `http` only on the local network | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`server_address.cpp`](../../../packages/baander-client-core/src/auth/server_address.cpp), [`server_announcements.cpp`](../../../packages/baander-client-core/src/live/server_announcements.cpp) |
+| Transport | Qt Network carries the API, and the OpenSSL built into the FFmpeg libraries carries the media that libmpv opens. Both check the server's certificate and name against the system's roots. Neither sets a suite or a key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Bånder](#browser-to-bånder) | [`mpv_player.cpp`](../../../ui/qt/src/playback/mpv_player.cpp), [`trusted_roots.cpp`](../../../ui/qt/src/playback/trusted_roots.cpp) |
+| Server address | A typed address may be `http` or `https`; a discovered server may be `http` only on the local network | Passwords and tokens in transit | Operator-controlled, as [Browser to Bånder](#browser-to-bånder) | [`server_address.cpp`](../../../packages/baander-client-core/src/auth/server_address.cpp), [`server_announcements.cpp`](../../../packages/baander-client-core/src/live/server_announcements.cpp) |
 
 ### Android app
 
@@ -706,8 +706,8 @@ development and has no release yet.
 | Proof signature | ES256 with the public key in the header. The app turns Android's DER signature into the 64 bytes of r and s. | One request | Follows [DPoP proofs](#dpop-proofs) | [`P256.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/P256.kt), [`dpop_proof.cpp`](../../../packages/baander-client-core/src/auth/dpop_proof.cpp) |
 | Stored tokens | The access and refresh tokens are plain JSON in files of the app's private folder. Backups and the transfer to a new device leave the folder out. | The session, protected by Android's separation of the apps | Safe as it is: no primitive of the client's own | [`FileStorage.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/FileStorage.kt), [`data_extraction_rules.xml`](../../../ui/android/app/src/main/res/xml/data_extraction_rules.xml) |
 | Member PIN on a shared device | Argon2id with the parameters of the [native client](#native-client), from the reference implementation of its authors | The choice between the members signed in on one device, not a session | Exempt | [`Argon2.kt`](../../../packages/baander-client-core/kotlin/src/main/kotlin/app/baander/client/Argon2.kt), [`argon2id.cpp`](../../../packages/baander-client-core/kotlin/src/main/cpp/argon2id.cpp) |
-| Transport | OkHttp on Android's TLS carries the API, the live connection and the media. It checks the server's certificate and name against the system's roots and the authorities that the owner of the device has installed. The app keeps OkHttp's default suites and sets no key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`HttpClient.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/HttpClient.kt), [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml) |
-| Server address | As in the Qt client. Android would refuse `http`, and the app allows it for every address. | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml), [`server_address.cpp`](../../../packages/baander-client-core/src/auth/server_address.cpp) |
+| Transport | OkHttp on Android's TLS carries the API, the live connection and the media. It checks the server's certificate and name against the system's roots and the authorities that the owner of the device has installed. The app keeps OkHttp's default suites and sets no key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Bånder](#browser-to-bånder) | [`HttpClient.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/HttpClient.kt), [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml) |
+| Server address | As in the Qt client. Android would refuse `http`, and the app allows it for every address. | Passwords and tokens in transit | Operator-controlled, as [Browser to Bånder](#browser-to-bånder) | [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml), [`server_address.cpp`](../../../packages/baander-client-core/src/auth/server_address.cpp) |
 
 ## Developer tooling
 

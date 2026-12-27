@@ -10,15 +10,15 @@ A match links an album, song or artist in the catalog to its MusicBrainz entity:
 
 In the web app, the **Sync from MusicBrainz** button in the metadata panel of an album, song or artist opens the match dialog. Only administrators see it. The console offers the same steps as [`app:metadata:match:search`](../commands/app-metadata-match-search.md), [`app:metadata:match:compare`](../commands/app-metadata-match-compare.md) and [`app:metadata:match:apply`](../commands/app-metadata-match-apply.md).
 
-1. **Search.** The dialog lists up to five MusicBrainz candidates, the best first, each with a fit score from 0 to 100. Baander computes the score itself from titles and artists and, for an album, from the track count and each track's length, so that it can tell editions of one album apart.
+1. **Search.** The dialog lists up to five MusicBrainz candidates, the best first, each with a fit score from 0 to 100. Bånder computes the score itself from titles and artists and, for an album, from the track count and each track's length, so that it can tell editions of one album apart.
 
-   When an album's own title finds no release and ends in a comma-separated list in square brackets, as in "Ten Thousand Fists [Reprise Records,9362-49433-2,EU]", Baander searches once more without the list and scores the candidates against the shortened title. The album's stored title stays as it is. When the right candidate is missing, search again with an edited title or artist; a title you type is searched as typed, once.
+   When an album's own title finds no release and ends in a comma-separated list in square brackets, as in "Ten Thousand Fists [Reprise Records,9362-49433-2,EU]", Bånder searches once more without the list and scores the candidates against the shortened title. The album's stored title stays as it is. When the right candidate is missing, search again with an edited title or artist; a title you type is searched as typed, once.
 
 2. **Compare.** Picking a candidate shows, before anything is written, the current value and the MusicBrainz value of each field the match can set. MusicBrainz IDs, artist credits and empty fields are ticked; a field that holds a different value is not, and a locked field is shown but cannot be ticked.
 
    For an album, each local track is paired with a track of the release by disc and position, then by length; unpaired tracks on either side are shown, and only paired tracks are written. Artists that the new credits would merge or remove are listed and ticked; untick one to keep that artist as it is.
 
-3. **Apply.** Baander looks the candidate up again and writes the ticked rows, all of them or none. When the item changed after the comparison, the apply writes nothing; compare again.
+3. **Apply.** Bånder looks the candidate up again and writes the ticked rows, all of them or none. When the item changed after the comparison, the apply writes nothing; compare again.
 
    When the Cover Art Archive refuses the cover of an album whose cover row is ticked, the apply also writes nothing and answers `409` with the reason `cover_refused`; untick the cover to apply the rest.
 
@@ -44,7 +44,7 @@ The queue matches albums one after another, a second apart, so that scans and ot
 
 #### Choosing a release for an unmatched album
 
-For an unmatched album, Baander searches MusicBrainz by title and primary artist. It looks up and scores the five most promising releases. A title that finds no release is searched once more without a trailing list in square brackets, as in the match dialog. It applies the best release only when that release scores at least 90, leads the next release by at least 10, has as many tracks as the album, and pairs every track within 3 seconds of its length.
+For an unmatched album, Bånder searches MusicBrainz by title and primary artist. It looks up and scores the five most promising releases. A title that finds no release is searched once more without a trailing list in square brackets, as in the match dialog. It applies the best release only when that release scores at least 90, leads the next release by at least 10, has as many tracks as the album, and pairs every track within 3 seconds of its length.
 
 Editions that score alike and whose tracks agree, in order, on titles, artist credits and lengths count as one release, even when one edition puts on a single disc what another splits over two. An explicit and a clean edition are an example. The match records the edition that keeps the most songs at their own disc and track number, the earliest of those, and writes recording IDs only where the editions agree.
 

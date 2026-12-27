@@ -286,3 +286,5 @@ The console commands [app:party:list](../commands/app-party-list.md), [app:party
 - Only authenticated users can create sessions, and only invited users, and the people a party room remembers, can join them; other users with the link ask to join
 - The host controls playback — other members follow along, and every member controls it while the host shares control
 - Each member's audio/subtitle preferences are independent
+- A party has no chat and no voice; its members talk in an app of their own choice
+- **Invite people** is not offered while a title plays that a disc's own menu started

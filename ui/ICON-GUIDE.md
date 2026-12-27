@@ -1,6 +1,6 @@
 # Icon guide
 
-This guide assigns one icon to each concept in the Baander frontend and, more importantly, says **when** to use icons at all.
+This guide assigns one icon to each concept in the Bånder frontend and, more importantly, says **when** to use icons at all.
 
 **Icon library:** [Lucide React](https://lucide.dev/icons/)
 

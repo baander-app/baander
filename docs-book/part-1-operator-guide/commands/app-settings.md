@@ -1,6 +1,6 @@
 # app:settings
 
-Read and change Baander's server settings from the command line. Four commands make up the family: `app:settings:list`, `app:settings:get`, `app:settings:set` and `app:settings:reset`. They do the same work as the admin **Settings** page and the `/api/admin/settings` endpoints, through the same validation, and the change takes effect without a restart. [Server settings](../configuration/server-settings.md#server-settings) lists every setting, its default and what it controls.
+Read and change Bånder's server settings from the command line. Four commands make up the family: `app:settings:list`, `app:settings:get`, `app:settings:set` and `app:settings:reset`. They do the same work as the admin **Settings** page and the `/api/admin/settings` endpoints, through the same validation, and the change takes effect without a restart. [Server settings](../configuration/server-settings.md#server-settings) lists every setting, its default and what it controls.
 
 ## Quick start
 
@@ -31,7 +31,7 @@ Prints a table with one row per server setting. It takes no arguments.
 | Column | Meaning |
 |--------|---------|
 | Key | The setting key, for example `transcode.enabled` |
-| Value | The value Baander uses now |
+| Value | The value Bånder uses now |
 | Default | The value the setting has when nobody has set it |
 | Stored | The value saved in the database, `(default)` when none is saved, or the saved value followed by `(invalid)` when it is no longer allowed |
 | Enforced | `yes` when the server acts on the setting, `not yet` when the setting is defined but nothing reads it yet |
@@ -50,7 +50,7 @@ make exec cmd="php bin/console app:settings:get i18n.default_language"
 |----------|----------|-------------|
 | `key` | Yes | Setting key, for example `transcode.max_bitrate` |
 
-A stored value that is no longer allowed, for example one saved before its setting's allowed values changed, is shown with `(invalid)`. Baander ignores such a value and uses the default until someone sets the setting again.
+A stored value that is no longer allowed, for example one saved before its setting's allowed values changed, is shown with `(invalid)`. Bånder ignores such a value and uses the default until someone sets the setting again.
 
 ## app:settings:set
 

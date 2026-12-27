@@ -22,18 +22,20 @@ Have these ready before installing the box:
 - A USB HDMI-CEC adapter, such as a Pulse-Eight adapter, plugged into a USB
   port on the box and the TV's CEC-capable HDMI input.
 - The Bånder server's base URL, for example `https://baander.app`.
-- The TV package built in CI for the client revision you are installing. The
-  package carries the client, `kwin_wayland` session files, the LGPL FFmpeg and
-  libmpv libraries, and the HDMI-CEC udev and systemd files.
+- The TV package, `baander-tv`, for the client revision you are installing. No
+  release carries it yet, so build it from a checkout with
+  `ui/qt/packaging/build-rpm.sh`, as the
+  [client README](../../../ui/qt/README.md#tv-box-session-and-rpm-package)
+  describes. The package carries the client, `kwin_wayland` session files, the
+  LGPL FFmpeg and libmpv libraries, and the HDMI-CEC udev and systemd files.
 
 ## Install the box session
 
-Install the TV package on openSUSE Tumbleweed with `zypper` or the package
-tool from the CI build. The package creates the `baander` user, adds it to the
-`tss` group that owns `/dev/tpmrm0`, installs the Wayland session file that
-runs `kwin_wayland` with the client as its only application, and installs the
-SDDM autologin drop-in. The session starts no `plasmashell`; the client fills
-the screen.
+Install the TV package on openSUSE Tumbleweed with `zypper`. The package creates
+the `baander` user, adds it to the `tss` group that owns `/dev/tpmrm0`, installs
+the Wayland session file that runs `kwin_wayland` with the client as its only
+application, and installs the SDDM autologin drop-in. The session starts no
+`plasmashell`; the client fills the screen.
 
 The HDMI-CEC setup attaches the USB adapter with `inputattach`, sets the CEC
 logical addresses with `cec-ctl` from a systemd unit, and installs a udev rule

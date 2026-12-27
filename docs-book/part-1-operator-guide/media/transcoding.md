@@ -1,6 +1,6 @@
 # Transcoding
 
-Baander selects a delivery path from the receiving client's media capabilities and
+Bånder selects a delivery path from the receiving client's media capabilities and
 whether the deployment is `transcode` or `remux`. Compatible files can play directly; other sources
 may use an existing artifact, stream copy or encoding.
 
@@ -105,7 +105,7 @@ are `.srt`, `.ass` and `.vtt`; embedded SSA is a separate supported format.
 
 A file that is neither UTF-8 nor UTF-16 is read in the encoding its language used
 before Unicode: `The.Example.2026.ru.srt` as windows-1251, for example. Name the
-language of such a file. Without it, Baander judges by the bytes and tells only
+language of such a file. Without it, Bånder judges by the bytes and tells only
 Western European, Cyrillic, Japanese and Chinese text apart.
 [Encoding rules](../../../src/Shared/Application/Service/TextFileDecoder.php)
 
@@ -218,6 +218,8 @@ A Blu-ray menu runtime writes the data of BD-J titles to a private scratch direc
 The session's own directory, which holds the scratch beside the menu's captured cells, is bounded too: every 2 seconds the worker measures it, and every piece the runtime appends between two measurements is checked against the last one, so the session ends with *The disc menu stopped: the disc wrote more data than a menu may keep.* once it holds more than 4 GiB. The same measurement ends the session with *The disc menu stopped: the disc started more threads than a menu may use.* once the runtime runs more than 256 threads. Both take the session's directory with them, like any failure.
 
 The runtime itself runs bounded: it may commit at most 2 GiB of private data memory, it runs at the niceness of the native media commands so a transcode keeps its share of the worker, and disc Java code on a Blu-ray runs under the library's own security manager with a 256 MiB heap. The bounded quantities are counted per session, so a member's other sessions are unaffected by one menu's excess.
+
+Blu-ray menus have run only on test discs made for the project; no real Blu-ray disc has been tried, neither its menus nor its titles. The security review of December 2026 left out FFmpeg's own disc inputs and decoders and the libraries libdvdread, libdvdnav, libaacs and libbdplus. The [threat model](../../part-2-developer-guide/architecture/application-threat-model.md) describes what confines a disc and what each check proves.
 
 ## Configuration
 

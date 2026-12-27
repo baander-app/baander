@@ -15,7 +15,9 @@ configured separately.
 | [Video Transcoding](video-transcoding.md) | CMAF/HLS/DASH output, quality tiers and playback behavior |
 | [Audio Transcoding](audio-transcoding.md) | Audio conversion, bitrate choices, caching and Bånder Audio Core |
 | [Hardware Acceleration](hardware-acceleration.md) | Configure and check the encoder and VAAPI device |
+| [Internet Radio](internet-radio.md) | Where the stations come from, when they are fetched, and why a station can stay silent |
+| [Discover](discover.md) | Switching recommendations on, what they compare and how far they can be trusted |
 | [Offline Downloads](offline-downloads.md) | Files members take onto a computer: choices, permissions, slots, storage, and the states and reasons of a download |
-| [Playback Destinations](playback-destinations.md) | Move playback between signed-in Bånder browsers and route through Safari AirPlay or Subsonic-compatible clients |
+| [Playback Destinations](playback-destinations.md) | Move playback between signed-in browsers and the desktop and TV app, use AirPlay in Safari, and see where Chromecast and DLNA stand |
 | [Watch Parties](watch-parties.md) | Synchronized playback sessions, participant membership, host controls, and real-time WebSocket coordination |
 | [Subsonic-compatible API](subsonic-api.md) | Connect independent music clients, including clients that cast to AirPlay, Chromecast and DLNA receivers |

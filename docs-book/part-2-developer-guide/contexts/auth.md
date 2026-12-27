@@ -2,7 +2,7 @@
 
 The Auth context signs users in, issues their tokens, and validates those tokens on every request.
 
-Baander's own apps get tokens from password login (with optional TOTP), passkey login (WebAuthn), and refresh.
+Bånder's own apps get tokens from password login (with optional TOTP), passkey login (WebAuthn), and refresh.
 
 Other clients use the OAuth 2.0 authorization server: the authorization code grant on pushed authorization requests (RFC 9126) with mandatory S256 PKCE, the device authorization grant (RFC 8628), and the refresh token grant at `POST /api/oauth/token`. Confidential clients authenticate with a secret or with JWT assertions signed by their own keys (`private_key_jwt`).
 

@@ -1,6 +1,6 @@
 # PhpStorm and Xdebug
 
-You edit Baander in PhpStorm and run it in a worktree preview, set up as the
+You edit Bånder in PhpStorm and run it in a worktree preview, set up as the
 [Quick Start](quick-start.md) describes. This page connects the two: the plugins,
 a PHP interpreter and path mappings, step debugging with Xdebug inside the preview,
 scopes and live templates for the bounded-context layout, and the IDE side of the
@@ -32,7 +32,7 @@ and `src/` has none, so it adds nothing here.
 | **Key Promoter X** | Shows the keyboard shortcut for each action you take with the mouse. |
 | **GitToolBox** | Inline blame, extra Git actions, auto-fetch. |
 
-Skip Laravel Idea: Baander is a Symfony application, and Symfony Support covers the
+Skip Laravel Idea: Bånder is a Symfony application, and Symfony Support covers the
 framework.
 
 ## Project setup

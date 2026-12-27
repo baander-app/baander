@@ -1,6 +1,6 @@
 # Third-party licensing
 
-The root Apache-2.0 license applies to Baander-authored code, with the
+The root Apache-2.0 license applies to Bånder-authored code, with the
 package-specific exceptions below. It does not replace licenses or copyright
 notices belonging to bundled or installed dependencies.
 
@@ -80,6 +80,12 @@ notices belonging to bundled or installed dependencies.
 - The web app and the public website bundle the Geist and Geist
   Mono fonts under the SIL Open Font License 1.1. Their copyright notices and the
   license text are in [Geist-OFL.txt](public/licenses/Geist-OFL.txt).
+- The public website's pictures of the application show the film *Big Buck Bunny*,
+  (c) 2008 Blender Foundation, [www.bigbuckbunny.org](https://www.bigbuckbunny.org),
+  under the [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/)
+  license. A page that shows it carries the credit "Blender Foundation | www.blender.org,
+  CC BY 3.0". The pictures are in `ui/site/assets/screenshots/`; the film's file is not in
+  this repository.
 - The web app bundles Noto Sans, Noto Sans Thai, Noto Sans
   Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP, Noto Sans KR and Noto Sans
   Mono under the SIL Open Font License 1.1. Their copyright notices and the license

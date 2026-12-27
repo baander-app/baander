@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Baander follows Domain-Driven Design (DDD). The codebase is divided into bounded contexts, each a distinct business capability with its own domain model, rules and language.
+Bånder follows Domain-Driven Design (DDD). The codebase is divided into bounded contexts, each a distinct business capability with its own domain model, rules and language.
 
 ## Why DDD
 
@@ -16,7 +16,7 @@ Bounded contexts isolate business logic. The Playlist context knows nothing abou
 | Cache and queues | Redis: tag-aware cache pools and the Messenger `async` and `scheduler` transports |
 | Persistence | Doctrine ORM 3, with entities kept separate from domain models and custom types for `Uuid` and `PublicId` |
 | API description | OpenAPI attributes read by `zircote/swagger-php`; `app:export-openapi-spec` exports the specification |
-| Authentication | Baander's own OAuth 2.0 authorization server with DPoP-bound tokens, League OAuth2 Server's repository interfaces, WebAuthn passkeys (`web-auth/webauthn-lib`) and TOTP (`spomky-labs/otphp`) |
+| Authentication | Bånder's own OAuth 2.0 authorization server with DPoP-bound tokens, League OAuth2 Server's repository interfaces, WebAuthn passkeys (`web-auth/webauthn-lib`) and TOTP (`spomky-labs/otphp`) |
 | Gateway | nginx in front of the Swoole server |
 | Media processing | FFmpeg, run by the execution unit of the worker deployment pair |
 | Web client | React 19, TypeScript, Vite, styled-components, TanStack Query and Zustand, with an Orval-generated API client |
@@ -24,7 +24,7 @@ Bounded contexts isolate business logic. The Playlist context knows nothing abou
 
 ## Bounded Context Map
 
-Baander has 21 bounded contexts plus a Shared kernel. Most contexts use the full four-layer structure; a few utility contexts omit the layers they do not need.
+Bånder has 21 bounded contexts plus a Shared kernel. Most contexts use the full four-layer structure; a few utility contexts omit the layers they do not need.
 
 | Context | Responsibility | Layers |
 |---------|---------------|--------|
@@ -155,7 +155,7 @@ The [Shared Kernel](shared-kernel.md) page describes each part.
 
 ## Anti-Corruption Layer
 
-Baander issues and validates its tokens itself and keeps League OAuth2 Server's entity and repository interfaces. Auth issues tokens through the login and refresh endpoints and through its own authorization server at `/api/oauth/par`, `/api/oauth/authorize`, `/api/oauth/token`, and `/api/oauth/device/authorize`; it runs no League authorization server. The access token validator asks one of League's repository interfaces, `League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface`, for a token's stored row. Without an anti-corruption layer, the Auth domain would depend on those interfaces directly and tie its business logic to a third-party library.
+Bånder issues and validates its tokens itself and keeps League OAuth2 Server's entity and repository interfaces. Auth issues tokens through the login and refresh endpoints and through its own authorization server at `/api/oauth/par`, `/api/oauth/authorize`, `/api/oauth/token`, and `/api/oauth/device/authorize`; it runs no League authorization server. The access token validator asks one of League's repository interfaces, `League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface`, for a token's stored row. Without an anti-corruption layer, the Auth domain would depend on those interfaces directly and tie its business logic to a third-party library.
 
 Instead, `config/services.yaml` aliases League's interfaces to internal adapter implementations:
 

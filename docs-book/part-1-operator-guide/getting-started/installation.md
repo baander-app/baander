@@ -5,7 +5,7 @@ installation](#turnkey-docker-compose) from pre-built images or the source-check
 [deployment preset](../../../deploy/preset/README.md) below. Both run the gateway,
 web server, PostgreSQL, the connection pooler, Redis and the background worker pair,
 create the first account and scan a first library. Read
-[Understanding Baander](understanding-baander.md) for the component roles and
+[Understanding Bånder](understanding-baander.md) for the component roles and
 [Storage and data](storage-and-data.md) before choosing volumes or importing media.
 
 The development stacks are not installations. A worktree preview and the Compose
@@ -191,7 +191,7 @@ deleting or moving it. The data volumes live in the deployment project `baander`
 and remain when the launcher stops. If `docker system prune` removed the stopped worker
 containers, the controller cannot confirm that they ended, and its log names the flag
 `--workers-removed`; see
-[Workers removed outside Baander](../workers/background-work.md#workers-removed-outside-baander).
+[Workers removed outside Bånder](../workers/background-work.md#workers-removed-outside-bånder).
 
 The rest of this page is the source-checkout installation through the deployment
 preset, which builds its images locally; use it when you build images yourself or
@@ -215,9 +215,11 @@ manage the preset configuration from the host.
 
 ## Command context
 
-Run every command in this guide on the Docker host, from the checkout of the
-revision you deploy, as the account that owns the private configuration. That
-account needs access to the Docker socket. `deploy/preset/deploy.sh` builds the
+Run every command in this guide on the Docker host, as an account with access to the
+Docker socket. The `dc` function below works from any directory, also for the
+[one-command installation](#one-command-install), which has no checkout. The commands of
+an installation from source run from the checkout of the revision you deploy, as the
+account that owns the private configuration: `deploy/preset/deploy.sh` builds the
 images, and renders, starts, stops and reports the deployment. It runs the
 deployment tool in the operator image that the configuration names, as your own
 user, and `deploy/preset/deploy.sh --help` lists its actions.

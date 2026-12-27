@@ -20,12 +20,12 @@ themselves, under **Settings**, **Security**, **Two-factor sign-in** in the web 
 desktop client, using a compatible authenticator app.
 
 Setting it up needs a verified email address and the user's current password, or a passkey
-in the web app. Baander then shows a QR code and the same secret as a key to type. The
+in the web app. Bånder then shows a QR code and the same secret as a key to type. The
 authenticator app names the account by its email address, or by the display name while a
 guest has not confirmed an address. TOTP is on once the user has entered a code from the
 app, which they have ten minutes for; turning it off needs the current password and
 a current code, or a passkey in the web app. Turning TOTP on or off signs the user out of every other session,
-paired devices and apps included. Each code works once. Baander stores the secret encrypted under
+paired devices and apps included. Each code works once. Bånder stores the secret encrypted under
 `AUTH_TOTP_ENCRYPTION_KEY`; see [Authentication](../configuration/account-security.md#totp).
 
 There are no recovery codes. When a user has lost their authenticator, or their
@@ -58,9 +58,9 @@ The command prompts for the password, or reads it from stdin with `--password`. 
 Users who forget their password can reset it themselves once [email is configured](../configuration/environment-variables.md#mail):
 
 1. On the login page, the user selects **Forgot password?** and enters their email address. The page shows the same confirmation whether or not an account uses that address.
-2. If an account does, Baander emails it a link to the **Choose a new password** page. The link works once and expires after `PASSWORD_RESET_EXPIRE` minutes (60 by default).
+2. If an account does, Bånder emails it a link to the **Choose a new password** page. The link works once and expires after `PASSWORD_RESET_EXPIRE` minutes (60 by default).
 3. The user enters the new password twice. It must be 8 to 255 characters. If the link was already used, has expired, or the account is disabled, the page says the link is invalid or has expired and links to the request page.
-4. Baander sets the password, signs the user out of every session, and returns to the login page with a confirmation.
+4. Bånder sets the password, signs the user out of every session, and returns to the login page with a confirmation.
 
 Opening the link proves the user reads that mailbox. If the account's address had never been verified, someone else may have registered it, so the reset also verifies the address and removes the account's TOTP and passkeys.
 
@@ -68,7 +68,7 @@ By default a user can ask for a link 10 times per 15 minutes; after that the pag
 
 ## Verifying Email Addresses
 
-Baander sends notification email only to verified addresses. Until its address is verified, an account can only confirm it: it reads its own profile, opens its link, asks for a new one, changes its address and signs out, and the web app shows a verification screen in place of the app. Operator-created accounts start verified. Self-registered accounts start unverified, and Baander emails the address a verification link once [email is configured](../configuration/environment-variables.md#mail):
+Bånder sends notification email only to verified addresses. Until its address is verified, an account can only confirm it: it reads its own profile, opens its link, asks for a new one, changes its address and signs out, and the web app shows a verification screen in place of the app. Operator-created accounts start verified. Self-registered accounts start unverified, and Bånder emails the address a verification link once [email is configured](../configuration/environment-variables.md#mail):
 
 1. The user opens the link, which leads to the web app's **Verify your email** page. The link confirms the address only in a signed-in session of the account it was sent for. Signed out, the page asks the user to sign in and then returns to the link; signed in to another account, it says so and offers to sign out, and the link stays usable. The page confirms the address, or says the link is invalid or has expired.
 2. The link works once and expires after 24 hours. It verifies only the address it was sent to, so after another email change it no longer works.
@@ -94,7 +94,7 @@ dc exec web php bin/console app:user:change-email alice@baander.app alice.new@ba
 
 The command accepts the current email address or the public ID. The two ways differ:
 
-- **A user's own change** needs their current password, plus a TOTP code when TOTP is on. The new address stays pending, shown in **Settings**, and Baander emails it a verification link. The account keeps its old address, and that address's verification, until the user opens the link while signed in to the account. The request gets the same answer whether or not another account uses the new address; if one does when the link is opened, the change is dropped. When the change takes effect, every other session of the account ends, paired devices and apps included.
+- **A user's own change** needs their current password, plus a TOTP code when TOTP is on. The new address stays pending, shown in **Settings**, and Bånder emails it a verification link. The account keeps its old address, and that address's verification, until the user opens the link while signed in to the account. The request gets the same answer whether or not another account uses the new address; if one does when the link is opened, the change is dropped. When the change takes effect, every other session of the account ends, paired devices and apps included.
 - **An operator's change** in the admin panel or with the CLI takes effect at once and counts as verified. It drops a pending change and ends no session. An administrator cannot change their own address through the admin API; they use **Settings** like any user.
 
-When the change takes effect, Baander emails the old address that the account's address changed, and the verification and password reset links sent to the old address stop working. See [app:user:change-email](../commands/app-user-change-email.md).
+When the change takes effect, Bånder emails the old address that the account's address changed, and the verification and password reset links sent to the old address stop working. See [app:user:change-email](../commands/app-user-change-email.md).

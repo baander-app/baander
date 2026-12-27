@@ -10,7 +10,7 @@ The deployment preset reads credentials from the `environment` object of its pri
 |---|---|---|
 | [`APP_SECRET`](#rotating-app_secret) | Every queued and failed message signed under the old value, which workers drop, and every cached value in Redis, which reads as a miss and is rebuilt | Stored webhook signing secrets, until each webhook is rekeyed |
 | [`STREAM_URL_HMAC_SECRET`](#rotating-the-stream-url-secret) | Every signed media URL issued before the change | None |
-| [`AUTH_TOTP_ENCRYPTION_KEY`](#the-totp-encryption-key) | Nothing else; Baander has no rotation procedure for this key | Every stored TOTP secret, Subsonic password and app key |
+| [`AUTH_TOTP_ENCRYPTION_KEY`](#the-totp-encryption-key) | Nothing else; Bånder has no rotation procedure for this key | Every stored TOTP secret, Subsonic password and app key |
 | [`REDIS_PASSWORD`](#rotating-redis-password) | Connections that use the old password | None |
 | [`DB_PASSWORD`](#rotating-database-credentials) | Connections that use the old password, for both database roles | None |
 | [OAuth signing keys](#rotating-oauth-20-keys) | Access and refresh tokens, authorization codes and device codes: the supported rotation deletes them | None |
@@ -148,7 +148,7 @@ describes what a signed URL grants.
 ## The TOTP encryption key
 
 `AUTH_TOTP_ENCRYPTION_KEY` seals each user's TOTP secret, Subsonic password and app keys
-in PostgreSQL. Baander has no
+in PostgreSQL. Bånder has no
 procedure that rotates it, and it re-encrypts nothing under a new key. After a change
 of the key, no stored TOTP secret opens: an account with TOTP on cannot sign in with
 its password. At the [log level](../operations/health-and-metrics.md#log-level) `warning` the log records
@@ -332,6 +332,6 @@ Database role changes depend on who owns the existing schemas, tables and sequen
 A new role with only database-level privileges is not automatically a replacement
 for that owner. Do not drop the old role after granting only database access.
 
-Drain traffic and stop application processes and workers, retain a verified backup, and have the database administrator prepare the replacement credential with the required object privileges and ownership. Update `DATABASE_URL`, `DATABASE_CONTROL_URL` and the deployment's server-side credential configuration. The control URL connects as a second role, the application role's name with `_control` appended, which needs the replacement credential too. Where a connection pooler stands between Baander and PostgreSQL, its auth file needs the same verifiers as the roles.
+Drain traffic and stop application processes and workers, retain a verified backup, and have the database administrator prepare the replacement credential with the required object privileges and ownership. Update `DATABASE_URL`, `DATABASE_CONTROL_URL` and the deployment's server-side credential configuration. The control URL connects as a second role, the application role's name with `_control` appended, which needs the replacement credential too. Where a connection pooler stands between Bånder and PostgreSQL, its auth file needs the same verifiers as the roles.
 
 Then restart all clients, and verify protected API access, writes and worker progress before retiring the old credential. Changing an initialization password does not update a role in an already initialized PostgreSQL data directory. See [Backup and recovery](backup-and-recovery.md) and [database configuration](../configuration/environment-variables.md#database).

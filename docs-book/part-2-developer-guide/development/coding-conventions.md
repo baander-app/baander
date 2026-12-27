@@ -1,6 +1,6 @@
 # Coding Conventions
 
-This page summarizes the core patterns of the Baander codebase. It is derived from the authoritative rules files in [`.agents/rules/`](../../../.agents/rules/), and [AGENTS.md](../../../AGENTS.md) points agents to the rules that apply to a change.
+This page summarizes the core patterns of the Bånder codebase. It is derived from the authoritative rules files in [`.agents/rules/`](../../../.agents/rules/), and [AGENTS.md](../../../AGENTS.md) points agents to the rules that apply to a change.
 
 ## Domain Models
 
@@ -215,7 +215,7 @@ A resource extends `AbstractResource` and maps a domain model to an API response
 
 ### HTTP Headers and Identity
 
-- Prefix Baander-defined HTTP headers with `X-Baander-` (for example, `X-Baander-Client-Fingerprint`, `X-Baander-Playback-Endpoint`); keep standard protocol, proxy, and security header names.
+- Prefix Bånder-defined HTTP headers with `X-Baander-` (for example, `X-Baander-Client-Fingerprint`, `X-Baander-Playback-Endpoint`); keep standard protocol, proxy, and security header names.
 - Resolve the signed-in user in a controller by checking that `$this->security->getUser()` implements `App\Auth\Application\Port\AuthenticatedUserIdentityInterface`; its `getId()` returns the user's UUID as a string.
 
 ## Admin Actions and Console Parity

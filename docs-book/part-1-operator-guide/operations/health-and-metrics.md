@@ -4,7 +4,7 @@ Inspect component readiness, Swoole worker memory and connection pools, Promethe
 
 ## Health Checks
 
-Baander exposes three HTTP endpoints for health probing. None of these require authentication, so they answer each component's status and nothing else.
+Bånder exposes three HTTP endpoints for health probing. None of these require authentication, so they answer each component's status and nothing else.
 
 | Endpoint | Purpose | Healthy status | Unhealthy status |
 |----------|---------|---------------|-----------------|
@@ -176,7 +176,7 @@ The `data` object holds:
 | `missing_workers` | IDs of workers that did not answer in time |
 | `worker_errors` | Workers whose figures could not be read, with the error |
 | `redis` | Connected status, ping result, DB size, client count, memory usage; read once for the server |
-| `database` | What PostgreSQL has counted for Baander's database: `deadlocks`, `transactions` (commits and rollbacks) and `stats_reset`, the time the counters were last reset; read once for the server. When this read fails, `connected` is `false` and `error` says why. The endpoint checks the sign-in against the same database, so during an outage read it with the command |
+| `database` | What PostgreSQL has counted for Bånder's database: `deadlocks`, `transactions` (commits and rollbacks) and `stats_reset`, the time the counters were last reset; read once for the server. When this read fails, `connected` is `false` and `error` says why. The endpoint checks the sign-in against the same database, so during an outage read it with the command |
 
 Use this for lightweight debugging of memory leaks, connection exhaustion, or hangs without setting up external monitoring.
 

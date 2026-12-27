@@ -8,6 +8,22 @@ from the default slots, watch playback, and lower the slots when encodes fall
 behind. The measured figures below give each job's cost on one reference host;
 they are a starting point, not a guarantee for yours.
 
+## In short
+
+A 64-bit Linux computer with Docker, and room for a second copy of your collection.
+The installer sets up for 16 GB of memory unless you choose another size:
+
+| Memory | What the server is set up for |
+| --- | --- |
+| 4 GB, `--size 4 --capability remux` | The goal is one stream. Video and audio are not converted. |
+| 8 GB, `--size 8` | Up to 3 video and 6 audio conversions at once |
+| 16 GB | Up to 8 video and 12 audio conversions at once |
+
+These numbers are limits, not promises: how many conversions keep up with playback
+depends on the processor or graphics card. No size is qualified yet. Bånder has been
+installed on Linux hosts only; Docker on macOS or Windows and the container apps of a
+network storage device have not been tried.
+
 ## Host software
 
 - A Linux Docker host with cgroup v2 and a local Docker Unix socket for the trusted
@@ -16,6 +32,8 @@ they are a starting point, not a guarantee for yours.
   apply the negative out-of-memory scores described under [Kill order](#kill-order).
 - Docker with Compose and Buildx. The turnkey Compose installation in
   [Installation](installation.md#turnkey-docker-compose) needs nothing else.
+- Disk space for a [second copy of your collection](storage-and-data.md#the-media-volume-holds-a-copy)
+  in Docker's volumes, and for the images, the database and converted media beside it.
 - Git and `bash` for an installation from a source checkout. The host needs no PHP in
   either installation: the image build, the deployment preset and the worker controller
   run in the operator image.

@@ -1,6 +1,6 @@
 # app:user:setting
 
-Show, set or reset one user's settings, such as the language Baander emails them in. It is the command-line counterpart of the settings section in the admin user dialog and of the `/api/admin/users/{publicId}/settings` endpoints, and it runs the same application service, so the same validation and logging apply.
+Show, set or reset one user's settings, such as the language Bånder emails them in. It is the command-line counterpart of the settings section in the admin user dialog and of the `/api/admin/users/{publicId}/settings` endpoints, and it runs the same application service, so the same validation and logging apply.
 
 ## Quick start
 
@@ -44,7 +44,7 @@ make exec cmd="php bin/console app:user:setting reset alice@baander.app language
 
 ## Details
 
-**get** without a key prints a table of the user's settings: the key, the value Baander uses now, where that value comes from, and the stored choice. With a key it also shows the value the setting would have after a reset, the allowed values, and whether the user may change the setting themselves.
+**get** without a key prints a table of the user's settings: the key, the value Bånder uses now, where that value comes from, and the stored choice. With a key it also shows the value the setting would have after a reset, the allowed values, and whether the user may change the setting themselves.
 
 The source column tells you why the user gets the value they get:
 
@@ -54,7 +54,7 @@ The source column tells you why the user gets the value they get:
 | `server_default` | No choice is stored, so the setting follows a server setting; `language` follows `i18n.default_language` |
 | `default` | No choice is stored, and the setting uses its own default |
 
-The stored column shows `(none)` when no choice is stored. A stored value that is no longer allowed, such as a language Baander stopped offering, is shown with `(invalid)`; the user gets the value after a reset until the setting is changed.
+The stored column shows `(none)` when no choice is stored. A stored value that is no longer allowed, such as a language Bånder stopped offering, is shown with `(invalid)`; the user gets the value after a reset until the setting is changed.
 
 **set** parses the value against the setting's definition the same way as [app:settings:set](app-settings.md) and stores it as the user's choice. It works for every user setting, including any that users cannot change themselves. **reset** deletes the stored choice. Both print the new value and its source.
 
@@ -62,7 +62,7 @@ With `--json`, `get` without a key prints the array `GET /api/admin/users/{publi
 
 Every `set` and `reset` leaves a [record](../administration/user-management.md#administrator-actions) of who changed the setting of whom, with the key and the old and new stored values; a change made here is recorded as one of the console. At the [log level](../operations/health-and-metrics.md#log-level) `info`, the log has the same, with the actor `cli`. Console access carries full authority, so the command asks for no role. In the admin API, an administrator can read a user's settings, and only a super administrator can change them.
 
-Currently `language` is the only user setting. Its values are `en` (English), `da` (Dansk) and `th` (ไทย). See [Email language](../configuration/server-settings.md#email-language) for how Baander picks the language of each email.
+Currently `language` is the only user setting. Its values are `en` (English), `da` (Dansk) and `th` (ไทย). See [Email language](../configuration/server-settings.md#email-language) for how Bånder picks the language of each email.
 
 ## Exit codes
 

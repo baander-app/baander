@@ -17,7 +17,7 @@ The command takes no arguments or options.
 
 ## Details
 
-An authorization code, device code or pushed authorization request is deleted once its expiry is more than one hour in the past, whether it was used, denied or never touched. The hour keeps an expired device code long enough for a device that is still polling to learn that its code expired. A code without an expiry is never deleted; Baander always sets one. Pushed authorization requests always expire, after five minutes by default (`auth.par.request_uri_ttl`).
+An authorization code, device code or pushed authorization request is deleted once its expiry is more than one hour in the past, whether it was used, denied or never touched. The hour keeps an expired device code long enough for a device that is still polling to learn that its code expired. A code without an expiry is never deleted; Bånder always sets one. Pushed authorization requests always expire, after five minutes by default (`auth.par.request_uri_ttl`).
 
 The output counts the deleted codes and requests and gives the cutoff in UTC:
 

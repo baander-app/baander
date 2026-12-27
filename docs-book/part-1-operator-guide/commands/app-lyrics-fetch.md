@@ -36,7 +36,7 @@ LRCLIB matches a song by its artist, title, album and length, so a lookup needs 
 
 The command runs the bulk fetch job in its own process and records the run in the job monitor like a queued job, as the admin page does. The job queues one fetch per song on the async queue and returns; the queue workers then fetch the lyrics from LRCLIB and store them.
 
-Each fetch waits `--delay` milliseconds longer than the one before it, so LRCLIB sees one request per delay. The default of 3000 is also the minimum: Baander sends LRCLIB at most one request every two seconds, and a request takes time of its own, so fetches less than three seconds apart come due faster than the workers can send them. The job raises a smaller `--delay` to 3000, and does the same with a smaller `delayMs` in a schedule's parameters.
+Each fetch waits `--delay` milliseconds longer than the one before it, so LRCLIB sees one request per delay. The default of 3000 is also the minimum: Bånder sends LRCLIB at most one request every two seconds, and a request takes time of its own, so fetches less than three seconds apart come due faster than the workers can send them. The job raises a smaller `--delay` to 3000, and does the same with a smaller `delayMs` in a schedule's parameters.
 
 The command prints the spacing in use when it starts. When the job finishes, it prints the number of songs queued, how long the workers take to reach the last one, and the job ID, then the number of songs skipped for each cause. Follow the fetches with [app:monitor:jobs](app-monitor-jobs.md), or with [app:lyrics:status](app-lyrics-status.md), which shows what the latest run's fetches found.
 

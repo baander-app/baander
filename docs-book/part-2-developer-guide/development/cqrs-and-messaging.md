@@ -1,6 +1,6 @@
 # CQRS and Messaging
 
-Baander implements Command Query Responsibility Segregation (CQRS) with Symfony Messenger. Commands represent writes (create, update, delete), and queries represent reads. Messenger sends selected background commands to a transport; a command without a transport route runs in the calling process.
+Bånder implements Command Query Responsibility Segregation (CQRS) with Symfony Messenger. Commands represent writes (create, update, delete), and queries represent reads. Messenger sends selected background commands to a transport; a command without a transport route runs in the calling process.
 
 ## How It Works
 

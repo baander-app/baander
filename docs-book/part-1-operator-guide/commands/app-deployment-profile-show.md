@@ -1,6 +1,6 @@
 # app:deployment:profile:show
 
-Print a deployment profile and the limits Baander derives from its capability and
+Print a deployment profile and the limits Bånder derives from its capability and
 size. A source install uses it to get the web environment value and the worker
 manifest's `deploymentProfile` object without writing the JSON by hand.
 

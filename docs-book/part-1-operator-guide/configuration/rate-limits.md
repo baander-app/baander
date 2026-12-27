@@ -99,7 +99,7 @@ address in it, so each address would otherwise bring a fresh budget. An IPv4-map
 IPv6 address such as `::ffff:198.51.100.7` counts as `198.51.100.7`. The warning
 logged for a refused request still names the full address.
 
-The per-IP limits run before Baander authenticates the request. The per-account login failure and step-up limits run once the account's address or user is known, and the per-client limits once the client has authenticated, so a caller who merely names a client in `client_id` cannot use up that client's allowance.
+The per-IP limits run before Bånder authenticates the request. The per-account login failure and step-up limits run once the account's address or user is known, and the per-client limits once the client has authenticated, so a caller who merely names a client in `client_id` cannot use up that client's allowance.
 
 The auth, OAuth, discovery and cover-extraction limits are tied to the route the router matched, not to the path as the client spelled it. The router decodes the path first, so a percent-encoded request such as `POST /%61pi/auth/registe%72` reaches `POST /api/auth/register` and is charged to `auth_register_ip` like any other registration; `anonymous_api` and `authenticated_api` likewise judge whether a request is an API request from its decoded path. Each route fixes its own methods, so a `HEAD` request to a limited `GET` route is charged like `GET`.
 
@@ -127,7 +127,7 @@ The `musicbrainz` limit never answers `429`; callers wait for their turn instead
 
 A MusicBrainz search or lookup on the metadata search and browse routes, which any signed-in user may call, first spends one call of the user's `musicbrainz_user` allowance and answers `429` when the allowance is spent. It then waits at most 10 seconds for a turn, and answers `503 Service Unavailable` when no turn comes within those 10 seconds or when the limiter state in Redis cannot be read.
 
-A Discogs or Last.fm search on the metadata search routes spends one call of the user's `metadata_provider_user` allowance and answers `429` when the allowance is spent, so one user cannot use up the quota of the server's Discogs token or Last.fm API key. The search routes accept a `limit` of 1 to 100 and answer `422` to any other value before calling a provider. When Discogs answers `429` with a `Retry-After` of at most 5 seconds, Baander waits that long and retries once. With a longer `Retry-After`, the request does not wait, and the search returns no results.
+A Discogs or Last.fm search on the metadata search routes spends one call of the user's `metadata_provider_user` allowance and answers `429` when the allowance is spent, so one user cannot use up the quota of the server's Discogs token or Last.fm API key. The search routes accept a `limit` of 1 to 100 and answer `422` to any other value before calling a provider. When Discogs answers `429` with a `Retry-After` of at most 5 seconds, Bånder waits that long and retries once. With a longer `Retry-After`, the request does not wait, and the search returns no results.
 
 The `lrclib` limit never answers `429` either. Every LRCLIB request, from any worker or web process, reserves the next free turn in its shared bucket and waits for it; each turn starts at least two seconds after the one before it. The fetch of one song, a lyrics search and an apply, which only administrators may call, wait at most 10 seconds, and a queued lyrics fetch at most 30.
 

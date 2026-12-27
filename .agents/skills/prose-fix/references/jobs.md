@@ -149,12 +149,12 @@ and playback position, alongside registered user devices."
 **After:** "Start an album on the laptop in the kitchen and finish it on the computer in
 the living room, wherever you're signed in to Bånder. The song, the queue and the
 position move with you, and so does
-whether it was playing or paused. Casting to AirPlay, Chromecast and DLNA receivers is
-planned and not available yet."
+whether it was playing or paused. Chromecast and DLNA receivers are in development and
+not offered yet."
 **Ledger:** selection, queue, position and playing state follow the transfer, and each
 signed-in browser tab is a playback endpoint:
 `docs-book/part-2-developer-guide/contexts/session.md` (the context summary and the
-`ListeningSession` and `PlaybackTransfer` rows). Casting is planned: `ROADMAP.md`,
+`ListeningSession` and `PlaybackTransfer` rows). Casting is in development: `ROADMAP.md`,
 playback destinations, where receiver qualification remains open.
 
 The homepage's own destinations headline, "Start in one room. Keep listening in

@@ -240,7 +240,7 @@ does not establish codec or resource compatibility.
 
 ## Version Compatibility
 
-Baander is pre-release and has no production deployment qualification or stable
+Bånder is pre-release and has no production deployment qualification or stable
 upgrade compatibility promise. Review migrations, configuration changes and
 pending-message compatibility before switching revisions.
 
@@ -268,7 +268,7 @@ follow the [manual reset precautions](#manual-reset-of-an-existing-database).
 
 ## Tracking Changes
 
-Baander does not have a formal release notes page yet. To see what changed between versions:
+Bånder does not have a formal release notes page yet. To see what changed between versions:
 
 ```bash
 # View commits since a specific tag

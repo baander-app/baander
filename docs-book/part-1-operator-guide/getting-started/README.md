@@ -7,7 +7,7 @@ background workers that handle scans, metadata and media conversions.
 
 | Guide | Scope |
 |-------|-------|
-| [Understanding Baander](understanding-baander.md) | The components, the journey from files to playback, what a health result tells you, and which installation a command targets |
+| [Understanding Bånder](understanding-baander.md) | The components, the journey from files to playback, what a health result tells you, and which installation a command targets |
 | [Deployment Topology](deployment-topology.md) | How the browser path, PostgreSQL behind PgBouncer, Redis, the worker deployment pair, shared storage, and the optional registry fit together |
 | [Storage and Data](storage-and-data.md) | What must be preserved across PostgreSQL, Redis, source media, and generated output, plus shared media mount requirements |
 | [System Requirements](system-requirements.md) | Host software, choosing a capability and size starting point, sizing media slots, and measured memory and CPU consumption |

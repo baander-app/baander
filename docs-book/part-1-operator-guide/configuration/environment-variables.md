@@ -11,11 +11,11 @@ name shown in emails, passkey prompts or TOTP enrollment.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_ENV` | `dev` | Symfony environment: `dev`, `prod`, or `test`. Controls debugging, caching, and error handling. Baander refuses to boot under any other name. |
+| `APP_ENV` | `dev` | Symfony environment: `dev`, `prod`, or `test`. Controls debugging, caching, and error handling. Bånder refuses to boot under any other name. |
 | `BAANDER_LOG_LEVEL` | `error` | The lowest level production logs: `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert` or `emergency`. The deployment preset refuses any other value and gives the setting to the workers too. The web server of a development instance logs at `debug` and ignores it. See [Logs](../operations/health-and-metrics.md#logs) for what each level adds. |
-| `APP_SECRET` | — | One cryptographic secret for Symfony security components and encrypted webhook signing secrets. Generate a unique value for each deployment; use the [offline rotation procedure](../maintenance/credential-rotation.md#rotating-app_secret) to change it. With `APP_ENV=prod`, Baander refuses to boot while it is unset, a committed default, a `replace-with-` placeholder or holds less than 256 bits: 64 hexadecimal characters, or base64 or base64url of 32 bytes. |
+| `APP_SECRET` | — | One cryptographic secret for Symfony security components and encrypted webhook signing secrets. Generate a unique value for each deployment; use the [offline rotation procedure](../maintenance/credential-rotation.md#rotating-app_secret) to change it. With `APP_ENV=prod`, Bånder refuses to boot while it is unset, a committed default, a `replace-with-` placeholder or holds less than 256 bits: 64 hexadecimal characters, or base64 or base64url of 32 bytes. |
 | `AUTH_TOTP_ENCRYPTION_KEY` | development value | Key that encrypts stored TOTP secrets, Subsonic passwords and app keys, 32 random bytes base64-encoded; production refuses committed and short values. See [OAuth 2.0](authentication-and-limits.md#oauth-20). |
-| `APP_URL` | `https://localhost` | Canonical URL of the application. Used for CORS configuration and URL generation, as the OAuth issuer, and as the origin DPoP proofs must name; further origins go in `AUTH_EXTRA_ORIGINS` (see [OAuth 2.0](authentication-and-limits.md#oauth-20)). Its origin is also what Baander renders into the web app page as the API URL, into that page's Content-Security-Policy as the WebSocket origin, and into absolute URLs in API responses, such as cover image and signed media URLs, whenever a request's origin is neither `APP_URL`'s nor one listed in `AUTH_EXTRA_ORIGINS`. A `Host` header, sent by the client or forwarded by a trusted proxy, never chooses an unlisted origin. The WebSocket handshake accepts `APP_URL`'s origin and the listed ones. |
+| `APP_URL` | `https://localhost` | Canonical URL of the application. Used for CORS configuration and URL generation, as the OAuth issuer, and as the origin DPoP proofs must name; further origins go in `AUTH_EXTRA_ORIGINS` (see [OAuth 2.0](authentication-and-limits.md#oauth-20)). Its origin is also what Bånder renders into the web app page as the API URL, into that page's Content-Security-Policy as the WebSocket origin, and into absolute URLs in API responses, such as cover image and signed media URLs, whenever a request's origin is neither `APP_URL`'s nor one listed in `AUTH_EXTRA_ORIGINS`. A `Host` header, sent by the client or forwarded by a trusted proxy, never chooses an unlisted origin. The WebSocket handshake accepts `APP_URL`'s origin and the listed ones. |
 | `APP_DOMAIN` | `localhost` | Domain name displayed or used in API responses. |
 | `BAANDER_DEVELOPMENT_INSTANCE` | unset | Set to `1` on a development instance. The development-only commands [`app:dev:setup`](../commands/app-dev-setup.md) and [`app:dev:create-users`](../commands/app-dev-create-users.md) run only under `APP_ENV=dev` or with this variable set; otherwise they exit with code 1 and change nothing. The development lifecycle sets it on the persistent development instance and on worktree previews, whose kernel runs as `prod`. Production images and the preset deployment never set it; leave it unset on an installation. |
 
@@ -23,7 +23,7 @@ name shown in emails, passkey prompts or TOTP enrollment.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | `postgresql://baander:baander@pooler:6432/baander?serverVersion=18&charset=utf8` | Full Doctrine DBAL connection URL for the pooler's application alias. Format: `postgresql://user:password@host:port/dbname?serverVersion=18&charset=utf8`. The `serverVersion` parameter should match your PostgreSQL version. With `APP_ENV=prod`, Baander refuses to boot while it is unset, carries no password, carries the committed development password `baander`, or carries a password shorter than 32 characters; the password is measured after percent-decoding. |
+| `DATABASE_URL` | `postgresql://baander:baander@pooler:6432/baander?serverVersion=18&charset=utf8` | Full Doctrine DBAL connection URL for the pooler's application alias. Format: `postgresql://user:password@host:port/dbname?serverVersion=18&charset=utf8`. The `serverVersion` parameter should match your PostgreSQL version. With `APP_ENV=prod`, Bånder refuses to boot while it is unset, carries no password, carries the committed development password `baander`, or carries a password shorter than 32 characters; the password is measured after percent-decoding. |
 | `DATABASE_CONTROL_URL` | `postgresql://baander_control:baander@pooler:6432/baander_control?serverVersion=18&charset=utf8` | Connection URL for the pooler's control alias, used by worker leases, media authority checks and the scheduler. Its user and database names append `_control`; its password is the database password. See [Connection pooler](deployment-profiles.md#connection-pooler). When it is set, `APP_ENV=prod` refuses it on the same password terms as `DATABASE_URL`. |
 
 The test database uses `baander_test` as the database name — configured in `.env.test`.
@@ -32,8 +32,8 @@ The test database uses `baander_test` as the database name — configured in `.e
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `REDIS_PASSWORD` | — | Password for the Redis instance. Optional in dev, **required in production**: with `APP_ENV=prod`, Baander refuses to boot while it is unset, the committed development password `baander` or shorter than 32 characters. The preset gives it to Redis's access control list and derives `REDIS_URL` and `MESSENGER_TRANSPORT_DSN` from it. |
-| `REDIS_URL` | `redis://default:${REDIS_PASSWORD}@redis:6379` | Redis endpoint URL. The cache pools, the session store, the rate limiters and every other Redis client authenticate as its user with its password; percent-encode both. With `APP_ENV=prod`, Baander refuses to boot while its password is missing, `baander` or shorter than 32 characters after percent-decoding. The preset sets it to the `baander` user. Worker deployments require it to be pathless and queryless because the scheduler appends its stream and group. |
+| `REDIS_PASSWORD` | — | Password for the Redis instance. Optional in dev, **required in production**: with `APP_ENV=prod`, Bånder refuses to boot while it is unset, the committed development password `baander` or shorter than 32 characters. The preset gives it to Redis's access control list and derives `REDIS_URL` and `MESSENGER_TRANSPORT_DSN` from it. |
+| `REDIS_URL` | `redis://default:${REDIS_PASSWORD}@redis:6379` | Redis endpoint URL. The cache pools, the session store, the rate limiters and every other Redis client authenticate as its user with its password; percent-encode both. With `APP_ENV=prod`, Bånder refuses to boot while its password is missing, `baander` or shorter than 32 characters after percent-decoding. The preset sets it to the `baander` user. Worker deployments require it to be pathless and queryless because the scheduler appends its stream and group. |
 
 Redis is used for:
 - **Cache** — tag-aware caching for API responses, OAuth tokens, and user sessions
@@ -105,7 +105,7 @@ the configured retry policy; they do not impose an unconditional execution cap.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `VAPID_PUBLIC_KEY` | — | VAPID public key for browser push notifications. Generate with `php bin/console app:generate-vapid-keys`. |
-| `VAPID_PRIVATE_KEY` | — | VAPID private key. Keep this secret. With `APP_ENV=prod`, Baander refuses to boot with a private key the repository has ever committed, because anyone can read those keys from its history; generate a pair of your own. |
+| `VAPID_PRIVATE_KEY` | — | VAPID private key. Keep this secret. With `APP_ENV=prod`, Bånder refuses to boot with a private key the repository has ever committed, because anyone can read those keys from its history; generate a pair of your own. |
 
 Browser push needs both keys. When either is missing, notifications are still created, and the workers skip each browser push with a `notification.push` log entry saying that no VAPID key pair is configured.
 
@@ -130,7 +130,7 @@ providers need credentials in the process that makes the request.
 | `DISCOGS_TOKEN` | — | Discogs API personal access token. The admitted worker recipe cannot currently provision it for queued enrichment; see [External APIs](../media/external-apis.md#configuration). |
 | `LASTFM_API_KEY` | — | Last.fm API key for web artist search and browse information; stored metadata sync does not use it. |
 | `TMDB_BEARER_TOKEN` | empty | Optional bearer token for TMDB movie and series metadata, episode orderings and Person credits. Web and admitted preset/preview workers receive it; apply the [configuration lifecycle](README.md) after changing it. |
-| `TVDB_API_KEY` | empty | Licensed TheTVDB v4 key supplied by the installation operator for series metadata, episode orderings and Person credits. Web and admitted preset/preview workers receive it. Baander supports key-only login and has no subscriber-PIN variable; see [Video Matching](../media/video-matching.md#configure-online-credentials). |
+| `TVDB_API_KEY` | empty | Licensed TheTVDB v4 key supplied by the installation operator for series metadata, episode orderings and Person credits. Web and admitted preset/preview workers receive it. Bånder supports key-only login and has no subscriber-PIN variable; see [Video Matching](../media/video-matching.md#configure-online-credentials). |
 | `SPOTIFY_CLIENT_ID` | — | Adapter credential; no current application workflow calls Spotify. |
 | `SPOTIFY_CLIENT_SECRET` | — | Companion adapter secret; it does not enable a current workflow. |
 | `TASTE_DIVE_API_KEY` | — | Adapter credential; no current application workflow calls TasteDive. |
@@ -154,7 +154,7 @@ The MusicBrainz adapter sends a fixed application user agent. See
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `STREAM_URL_HMAC_SECRET` | `change-me-...` | Secret used to HMAC-sign streaming URLs. **Set a random 64-character hexadecimal value in production.** With `APP_ENV=prod`, Baander refuses to boot while it is unset, a committed default, a `replace-with-` placeholder or holds less than 256 bits: 64 hexadecimal characters, or base64 or base64url of 32 bytes. A signed URL is refused when its expiry lies more than 24 hours ahead. |
+| `STREAM_URL_HMAC_SECRET` | `change-me-...` | Secret used to HMAC-sign streaming URLs. **Set a random 64-character hexadecimal value in production.** With `APP_ENV=prod`, Bånder refuses to boot while it is unset, a committed default, a `replace-with-` placeholder or holds less than 256 bits: 64 hexadecimal characters, or base64 or base64url of 32 bytes. A signed URL is refused when its expiry lies more than 24 hours ahead. |
 
 ## HTTP
 

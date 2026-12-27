@@ -1,6 +1,6 @@
 # Quick Start
 
-You have cloned the repository and want a working local Baander instance with the
+You have cloned the repository and want a working local Bånder instance with the
 least ceremony. This guide sets up wildcard `.baander.test` DNS, installs a trusted
 local certificate authority, and starts an isolated worktree preview with seeded
 accounts and background workers.

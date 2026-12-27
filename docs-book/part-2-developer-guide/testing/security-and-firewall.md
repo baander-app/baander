@@ -227,7 +227,7 @@ passes `verified: false`.
 ## Atomic rate-limit storage
 
 Configured rate limiters run Symfony's installed fixed/sliding-window policies, or
-Baander's continuous token bucket for `token_bucket`, against operation-local
+Bånder's continuous token bucket for `token_bucket`, against operation-local
 snapshots, and commit state through Redis compare-and-set.
 The focused regressions must distinguish an absent subject from failed or corrupt
 storage, preserve ordinary exhaustion responses, and refuse protected effects when

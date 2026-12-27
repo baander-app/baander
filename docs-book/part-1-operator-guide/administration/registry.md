@@ -2,10 +2,10 @@
 
 The registry is a separately operated service that lets a client find a registered
 server by its public identity. It has its own API, datastore, credentials, health
-checks and backups. Running the Baander web application and its background workers
+checks and backups. Running the Bånder web application and its background workers
 does not start this service.
 
-Baander's PHP Discovery feature stores local server and pairing records in the
+Bånder's PHP Discovery feature stores local server and pairing records in the
 application database. It does not call this standalone registry. You do not need
 to deploy the registry to follow the ordinary application installation. Use this
 chapter when you are responsible for the registry itself.

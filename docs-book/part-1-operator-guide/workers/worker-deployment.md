@@ -1,6 +1,6 @@
 # Worker Deployment
 
-Baander runs background work in a fixed pair of control and execution containers
+Bånder runs background work in a fixed pair of control and execution containers
 provisioned from the host by the worker controller, `bin/worker-deployment.php`,
 which runs in the operator image. This page defines how
 the worker pair functions, the version 9 host manifest and credentials format,
@@ -228,7 +228,7 @@ docker volume create --opt type=tmpfs --opt device=tmpfs --opt o=size=16m baande
 ```
 
 The controller refuses any other IPC volume after it has created the control
-container; [Workers removed outside Baander](background-work.md#workers-removed-outside-baander)
+container; [Workers removed outside Bånder](background-work.md#workers-removed-outside-bånder)
 describes how to clear that boot. The IPC volume is private to the pair and mounted at
 `/run/baander-worker`; do not share it with another boot or web. It is empty whenever no
 container uses it, so it needs no preparation. Runtime creates the boot directory
@@ -356,7 +356,7 @@ worker_deployment readiness /etc/baander/worker-manifest.json /etc/baander/worke
 The host actions are `create`, `reconcile-create`, `start`, `status`, `readiness`,
 `recover` and `recover-removed`. Follow [Stop, replace or recover workers](background-work.md#stop-replace-or-recover-workers)
 for uncertain outcomes and replacement, and
-[Workers removed outside Baander](background-work.md#workers-removed-outside-baander)
+[Workers removed outside Bånder](background-work.md#workers-removed-outside-bånder)
 for `recover-removed`; timeout or interruption does not cancel
 a Docker operation already submitted. Keep the exact admitted manifest and
 credentials for reconciliation.

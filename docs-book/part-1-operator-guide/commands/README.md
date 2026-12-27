@@ -1,6 +1,6 @@
 # CLI Commands
 
-Baander ships console commands for users, libraries, catalog records, metadata,
+Bånder ships console commands for users, libraries, catalog records, metadata,
 background jobs and the server. Application console commands run inside the
 application container; worker deployment uses a separate host entrypoint.
 
@@ -281,7 +281,7 @@ Application console commands run inside `web`. The control and execution worker 
 
 ### Failed messages
 
-Messages that exhaust their retries land in the failure transport, a PostgreSQL table. Two Baander commands work on the whole transport, including messages waiting out a retry delay, as the admin endpoints under `/api/monitor/transport/failed` do (see [Monitoring](../operations/job-monitoring.md#failed-messages)):
+Messages that exhaust their retries land in the failure transport, a PostgreSQL table. Two Bånder commands work on the whole transport, including messages waiting out a retry delay, as the admin endpoints under `/api/monitor/transport/failed` do (see [Monitoring](../operations/job-monitoring.md#failed-messages)):
 
 | Command | Description |
 |---------|-------------|

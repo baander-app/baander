@@ -13,11 +13,11 @@ GET /api/stream/track?id=<track public ID>&format=opus
 GET /api/stream/track?id=<track public ID>&format=mp3&bitrate=192000
 ```
 
-`format` is `opus`, `aac` or `mp3`. `bitrate` is optional, in bits per second, and requires `format`. Baander checks the listener's access to the track before it transcodes anything, exactly as for the original file.
+`format` is `opus`, `aac` or `mp3`. `bitrate` is optional, in bits per second, and requires `format`. Bånder checks the listener's access to the track before it transcodes anything, exactly as for the original file.
 
 ### Settings
 
-Three [server settings](../configuration/server-settings.md#server-settings) govern audio transcoding. Baander reads them on every request. Video transcoding is outside the first two. The AAC implementation also covers the audio track of DASH video sessions. Under `transcode`, a direct format request while `transcode.enabled` is off receives `403`; enabling it still cannot authorize encoding under `remux`.
+Three [server settings](../configuration/server-settings.md#server-settings) govern audio transcoding. Bånder reads them on every request. Video transcoding is outside the first two. The AAC implementation also covers the audio track of DASH video sessions. Under `transcode`, a direct format request while `transcode.enabled` is off receives `403`; enabling it still cannot authorize encoding under `remux`.
 
 | Setting | Default | Effect |
 |---------|---------|--------|
@@ -25,7 +25,7 @@ Three [server settings](../configuration/server-settings.md#server-settings) gov
 | `transcode.max_bitrate` | `320` | The highest bitrate, in kbps: `128`, `192`, `256` or `320`. A higher requested bitrate is lowered to it, and a request without a bitrate gets it. |
 | `transcode.aac_implementation` | `bac` | Which codec implementation FFmpeg uses for AAC: `bac` (Bånder Audio Core, Bånder's own codec), `fdk_aac` (Fraunhofer's fdk-aac) or `ffmpeg` (FFmpeg's built-in codec). See [AAC implementation](#aac-implementation). |
 
-Baander then rounds the bitrate down to the highest step of a fixed ladder that does not exceed it: 64, 96, 128, 160, 192, 256 and 320 kbps. A request below 64 kbps gets 64 kbps. The Opus ladder stops at 256 kbps, so an Opus stream never exceeds 256 kbps, whatever the maximum. Because only these steps exist, each track has at most seven renditions per format.
+Bånder then rounds the bitrate down to the highest step of a fixed ladder that does not exceed it: 64, 96, 128, 160, 192, 256 and 320 kbps. A request below 64 kbps gets 64 kbps. The Opus ladder stops at 256 kbps, so an Opus stream never exceeds 256 kbps, whatever the maximum. Because only these steps exist, each track has at most seven renditions per format.
 
 An unsupported format, a bitrate that is not a positive whole number, or a bitrate without a format gets `400`. A failed encode gets `500` and is logged with its reason.
 

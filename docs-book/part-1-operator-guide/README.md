@@ -1,6 +1,6 @@
 # Part I — Operator's Guide
 
-For a new Baander instance, follow the reading path below. For an existing
+For a new Bånder instance, follow the reading path below. For an existing
 instance, use the task and symptom tables to find the procedure you need.
 
 Commands for an installation use the `dc` function that
@@ -18,7 +18,7 @@ before carrying a command from one environment to another.
 | [Getting Started](getting-started/README.md) | Component overview, deployment topology, storage requirements, host sizing, and installation through the deployment preset |
 | [Configuration](configuration/README.md) | Deployment capability and size, media slots, PgBouncer pooler, environment variables, authentication limits, and live server/user settings |
 | [Workers and Background Work](workers/README.md) | Control/execution worker pair, queue and outbox flow, version 9 manifest, credentials, and host lifecycle controller |
-| [Media and Playback](media/README.md) | Library management, file watching, external metadata/lyrics APIs, video/audio transcoding, offline downloads, and watch parties |
+| [Media and Playback](media/README.md) | Library management, file watching, external metadata/lyrics APIs, video/audio transcoding, internet radio, Discover, offline downloads, and watch parties |
 | [TV Box](tv-box/README.md) | Living-room TV setup, server address and `box.conf`, HDMI-CEC adapter, arrival HDR check, qualification tool, and recovery |
 | [Administration](administration/README.md) | User accounts, roles, passkeys, OAuth clients, notifications, and the optional server-discovery registry |
 | [Monitoring and Troubleshooting](operations/README.md) | Health probes, Prometheus metrics, Swoole stats, job and transport monitoring, logs, and symptom-led diagnostics |
@@ -27,7 +27,7 @@ before carrying a command from one environment to another.
 
 ## Reading path
 
-1. **Understand what you will run.** Read [Understanding Baander](getting-started/understanding-baander.md)
+1. **Understand what you will run.** Read [Understanding Bånder](getting-started/understanding-baander.md)
    for the path from files to playback, then [Deployment Topology](getting-started/deployment-topology.md)
    for the components and [Storage and Data](getting-started/storage-and-data.md)
    for what must be preserved.
@@ -55,9 +55,11 @@ before carrying a command from one environment to another.
 | Configure metadata, artwork or lyrics enrichment | [External APIs](media/external-apis.md) |
 | Understand original playback or converted audio/video | [Transcoding](media/transcoding.md) |
 | Allow, limit or troubleshoot offline downloads | [Offline Downloads](media/offline-downloads.md) |
+| Listen to internet radio, or find out why a station is silent | [Internet Radio](media/internet-radio.md) |
+| Switch recommendations on | [Discover and Recommendations](media/discover.md) |
 | Configure email, push or webhooks | [Notifications](administration/notifications.md) |
-| Use synchronized playback through the supported API | [Watch Parties](media/watch-parties.md) |
-| Move playback between browsers, use Safari AirPlay or connect a Subsonic client | [Playback Destinations](media/playback-destinations.md) |
+| Watch a film or listen to music together | [Watch Parties](media/watch-parties.md) |
+| Move playback between devices, use Safari AirPlay or connect a Subsonic client | [Playback Destinations](media/playback-destinations.md) |
 | Set up a TV box, run the arrival check or qualify its HDR, audio and input hardware | [TV Box](tv-box/README.md) |
 | Provision, configure or run the worker pair from a host manifest | [Worker Deployment](workers/worker-deployment.md) |
 | Inspect, replace or recover background workers | [Background Work](workers/background-work.md) |

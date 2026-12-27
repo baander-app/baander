@@ -66,7 +66,7 @@ Commands and handlers are organized into feature namespaces under `Application/C
 | `ChangePasswordCommand` | `ChangePasswordHandler` | A user changes their own password after step-up; every other session ends (User/) |
 | `IssueTokenCommand` | `IssueTokenHandler` | Issue a DPoP-bound token pair after password or passkey login (OAuth/) |
 | `RefreshTokenCommand` | `RefreshTokenHandler` | Rotate a refresh token for a new token pair (OAuth/) |
-| `RevokeTokenCommand` | `RevokeTokenHandler` | Token revocation: a value that is a JWT signed with Baander's key is found as an access token by its `jti`; any other value as a refresh token, then as an access token id (OAuth/) |
+| `RevokeTokenCommand` | `RevokeTokenHandler` | Token revocation: a value that is a JWT signed with Bånder's key is found as an access token by its `jti`; any other value as a refresh token, then as an access token id (OAuth/) |
 | `PushAuthorizationRequestCommand` | `PushAuthorizationRequestHandler` | Authenticate the client, check and store a pushed authorization request with its key binding, and answer its request URI (OAuth/) |
 | `CreateAuthorizationCodeCommand` | `CreateAuthorizationCodeHandler` | Record the signed-in user's decision on a pushed request, using it up: a key-bound code on approval, `access_denied` on denial (OAuth/) |
 | `ExchangeAuthorizationCodeCommand` | `ExchangeAuthorizationCodeHandler` | Authorization code grant at the token endpoint (OAuth/) |

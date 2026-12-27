@@ -97,7 +97,7 @@ outage; the second pair is logged out during it. The drill fails unless:
   alert arrives in the next three checks.
 
 The pooler outage drill (`php scripts/test.php run pooler-outage`) runs PostgreSQL
-and Baander's pooler from the database image, with `psql` clients on both aliases,
+and Bånder's pooler from the database image, with `psql` clients on both aliases,
 and takes about a minute. It prints how long each query took and fails when one
 exceeds its bound:
 
@@ -289,7 +289,7 @@ Prepare:
    network tab the stream request carries `format=`.
 3. The web client asks for the first of `opus`, `aac` and `mp3` that Safari's
    `canPlayType()` accepts. Record which format it chose. To check a format it did
-   not choose, start the stream from Web Inspector's console on the Baander tab,
+   not choose, start the stream from Web Inspector's console on the Bånder tab,
    for example `a = new Audio('/api/stream/track?id=<publicId>&format=aac'); a.play()`;
    the page's service worker signs that request as it does the player's.
 4. Make sure the rendition is not cached: use a track that has not been streamed

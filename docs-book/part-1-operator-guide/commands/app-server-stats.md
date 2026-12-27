@@ -38,7 +38,7 @@ The Requests column counts HTTP requests and reads over the control socket alike
 
 The Redis section shows whether Redis answers, its key count, connected clients and memory. It is read once, not per worker.
 
-The Database section shows what PostgreSQL has counted for Baander's database. It is also read once:
+The Database section shows what PostgreSQL has counted for Bånder's database. It is also read once:
 
 | Row | Content |
 |-----|---------|

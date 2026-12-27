@@ -86,7 +86,10 @@ found; catalog work may still be running.
 - **Music and movies** are the main workflows. TV and disc backups are newer and less
   complete. Podcasts, audiobooks, ebooks, comics and concerts do not work yet.
 - **Smart playlists** store their rules but do not evaluate them, so they select no music.
-- **Casting** to AirPlay, Chromecast and DLNA receivers is planned.
+- **Casting.** Safari offers AirPlay through the system's own picker; it has not been
+  tried on a physical receiver. Chromecast and DLNA are in development, and the published
+  images do not offer them: Chromecast needs a web build of one's own with a registered
+  receiver application, DLNA a companion built from source.
 - **Language.** The interface is in English only. Content names can be in any script,
   including Cyrillic, Thai, Burmese, Chinese, Japanese and Korean.
 - **External services are optional.** Automatic metadata synchronization and lyrics

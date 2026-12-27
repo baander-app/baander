@@ -154,7 +154,7 @@ Connection management and configuration for all Redis-backed features: caching, 
 
 ## Settings
 
-Baander has one settings mechanism for both server-wide settings (system scope) and per-user settings (user scope). Each setting is described by a definition that the owning context contributes. Generic definitions drive validation and discovery in the admin settings page, API, and CLI. A feature-managed user setting uses its feature’s endpoints and authorization rules. Shared holds the definitions, registry, parser, and system settings store. UserPreference owns the [user settings store](user-preference.md#user-settings).
+Bånder has one settings mechanism for both server-wide settings (system scope) and per-user settings (user scope). Each setting is described by a definition that the owning context contributes. Generic definitions drive validation and discovery in the admin settings page, API, and CLI. A feature-managed user setting uses its feature’s endpoints and authorization rules. Shared holds the definitions, registry, parser, and system settings store. UserPreference owns the [user settings store](user-preference.md#user-settings).
 
 ### Definitions
 

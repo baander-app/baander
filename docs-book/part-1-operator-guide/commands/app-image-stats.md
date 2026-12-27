@@ -1,6 +1,6 @@
 # app:image:stats
 
-Show how many images Baander stores and how much space they use, by the type of their owner. The command shows what `GET /api/admin/media/storage-stats` returns, which the Storage tab of the admin media page reads.
+Show how many images Bånder stores and how much space they use, by the type of their owner. The command shows what `GET /api/admin/media/storage-stats` returns, which the Storage tab of the admin media page reads.
 
 ## Quick start
 

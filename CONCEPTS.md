@@ -74,13 +74,13 @@ The least a production secret must hold: 256 bits, written as 64 or more hexadec
 
 ### Persistent development instance
 
-The configured local Baander instance that automatically follows the main development branch and retains its libraries, accounts and settings through ordinary updates.
+The configured local Bånder instance that automatically follows the main development branch and retains its libraries, accounts and settings through ordinary updates.
 
 It runs independently of source edits and branch switches in development worktrees.
 
 ### Worktree preview
 
-A local Baander instance for one development worktree, with its own hostname and
+A local Bånder instance for one development worktree, with its own hostname and
 application state. It supports feature verification without changing the persistent
 development instance or another worktree's preview.
 
@@ -135,7 +135,7 @@ It identifies the account independently of the authenticator's credential ID.
 
 ### First-party client
 
-The OAuth client registered with type `first_party` for Baander's own web, desktop and mobile apps, named by `AUTH_SPA_CLIENT_ID`. Password and passkey login issue tokens only to it, and only its tokens refresh at `/api/auth/refresh`. It is never an OAuth client: the pushed authorization, consent, token and device endpoints refuse it. Its tokens act with the user's full authority only when their [sign-in grant](#sign-in-grant) is a password or passkey sign-in.
+The OAuth client registered with type `first_party` for Bånder's own web, desktop and mobile apps, named by `AUTH_SPA_CLIENT_ID`. Password and passkey login issue tokens only to it, and only its tokens refresh at `/api/auth/refresh`. It is never an OAuth client: the pushed authorization, consent, token and device endpoints refuse it. Its tokens act with the user's full authority only when their [sign-in grant](#sign-in-grant) is a password or passkey sign-in.
 
 A personal access client is not first-party: its tokens are delegated, and its requests go through the consent screen like any other client's.
 
@@ -431,7 +431,7 @@ credits. [Library guide](docs-book/part-1-operator-guide/media/library-managemen
 ### Movie franchise
 
 A group of movies identified by their provider's collection metadata. In
-Baander Web, a franchise shows the movies the member can access, in release
+Bånder Web, a franchise shows the movies the member can access, in release
 order. [Franchise query](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCatalogReadQuery.php).
 
 ### Love
@@ -439,7 +439,7 @@ order. [Franchise query](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCa
 A member's mark on a song, album, artist or movie they can see. A member has at
 most one love per item, stored with the time it was set and apart from play
 history: a member can love an item without playing it, and removing a love
-leaves the play history intact. Baander Web calls loves Favorites and lists them
+leaves the play history intact. Bånder Web calls loves Favorites and lists them
 newest first. A merge moves loves to the surviving item; deleting the item or
 the account deletes them.
 [Member love service](src/Catalog/Infrastructure/MemberLove.php),
@@ -485,7 +485,7 @@ hand change to credits follows the catalog lock order.
 
 The link between a song, album or artist and its MusicBrainz entity: a recording, a
 release (one edition of the album) or an artist. An admin chooses it from candidates
-ranked by Baander's own fit score, or automatic matching applies it when one album
+ranked by Bånder's own fit score, or automatic matching applies it when one album
 candidate clearly fits. An album's own title that finds no release and ends in a
 comma-separated list in square brackets, such as its label, catalogue number and
 country, is searched once more without the list; the stored title stays as it is. A
@@ -576,7 +576,7 @@ import's album credit creates. An administrator's metadata sync queues it for ev
 artist with a stored ID and one of those fields empty. An artist whose sync is queued is
 not queued again, and the syncs of every producer fall due two seconds apart. Once
 MusicBrainz has returned the artist for an ID, reported the ID unknown, or answered with
-the artist it merged the ID into, Baander does not ask it about that ID again for 30
+the artist it merged the ID into, Bånder does not ask it about that ID again for 30
 days; a merged ID is logged and left for an admin to re-identify.
 
 ### Duplicate song
@@ -1407,9 +1407,9 @@ video and audio slots: a video slot runs one video conversion or stream copy, an
 audio slot one audio rendition or stream copy, each kind has a default, and zero
 disables a kind. A remux deployment has shared copy slots, each running one audio
 or video stream copy. Original-file and completed-artifact playback use no slot.
-The startup profile carries the slot counts. Baander's native command, result and
+The startup profile carries the slot counts. Bånder's native command, result and
 client limits are derived from the slots, and the pooler's client limit bounds how
-many video and audio slots a profile accepts. Slots are Baander's only bound on
+many video and audio slots a profile accepts. Slots are Bånder's only bound on
 media work: containers carry no CPU or memory limits, and operators lower the
 slots when their host cannot keep up. The media worker records the slots its
 children hold as **media slot holders**.

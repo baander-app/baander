@@ -28,7 +28,7 @@ records trust boundaries, regression evidence and unresolved findings.
 - [ ] **Strong Redis password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while `REDIS_PASSWORD` is unset, `baander` or shorter than 32 characters, or while the password in `REDIS_URL` is missing, `baander` or shorter than 32 characters.
 - [ ] **Strong database password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while the password in `DATABASE_URL`, or in `DATABASE_CONTROL_URL` when it is set, is empty, `baander` or shorter than 32 characters.
 - [ ] **Own Web Push keys** — generate the VAPID pair with `app:generate-vapid-keys`. With `APP_ENV=prod`, every process refuses to boot with a `VAPID_PRIVATE_KEY` the repository has ever committed, because anyone can read those keys from its history.
-- [ ] **`APP_ENV=prod`** in production — disables debug mode, verbose errors, and the profiler. Baander refuses to boot under any environment name other than `dev`, `test` and `prod`.
+- [ ] **`APP_ENV=prod`** in production — disables debug mode, verbose errors, and the profiler. Bånder refuses to boot under any environment name other than `dev`, `test` and `prod`.
 - [ ] **HTTPS in production** — set `DEFAULT_URI` and `APP_URL` to `https://`
 - [ ] **Reverse proxy configured** — set `TRUSTED_PROXIES` to the actual trusted proxy addresses or CIDRs. Both HTTP layers default to no trust. Proxies must replace incoming `X-Forwarded-*` headers; direct access leaves the list empty. The [deployment preset](../../../deploy/preset/README.md) derives `TRUSTED_PROXIES` to its own gateway and refuses a configured value; list a proxy in front of the gateway under `listen.frontProxies` instead.
 - [ ] **Hybrid key exchange at the proxy** — the TLS reverse proxy offers TLS 1.3 with the `X25519MLKEM768` group. [TLS at the reverse proxy](#tls-at-the-reverse-proxy) gives the command that checks it.
@@ -170,13 +170,13 @@ installation's topology.
 
 ### TLS at the reverse proxy
 
-Baander terminates no TLS in production. The gateway and the web server speak plain
+Bånder terminates no TLS in production. The gateway and the web server speak plain
 HTTP, and the reverse proxy in front of the gateway holds the certificate, so the
 proxy's handshake decides how long a recording of the traffic stays private. A session
 carries passwords, one-time codes and refresh tokens. Someone who records a handshake
 that used a classical key-exchange group, such as `X25519`, can decrypt the session
 once a quantum computer exists. The hybrid group `X25519MLKEM768` closes that exposure;
-the [cryptographic inventory](../../part-2-developer-guide/architecture/cryptographic-inventory.md#browser-to-baander)
+the [cryptographic inventory](../../part-2-developer-guide/architecture/cryptographic-inventory.md#browser-to-bånder)
 records the reasoning.
 
 The requirement is the same for every proxy product: offer TLS 1.3 with the
@@ -230,13 +230,13 @@ group from the proxy would bring back the classical exposure.
 
 Every response carries `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`, static files included. The static file server does not serve a `.php` file or a path with a segment that starts with a dot, except `.well-known`; such a request goes to the application instead. The web app's HTML page also carries a Content-Security-Policy. Scripts run only from the installation's own origin or with a nonce issued for that page view. Other sites cannot frame the page (`frame-ancestors 'none'`), plugins and `<base>` elements are blocked, and forms post only to the installation's own origin (`form-action 'self'`). Images and media may come from any HTTPS host, because radio streams and station logos live on the stations' own servers. The policy admits plain-HTTP stations only when the page itself is served over HTTP, because on a page served over HTTPS they would be mixed content.
 
-The policy's `connect-src` allows a WebSocket only to the public origin the page names as its API URL: the request's origin when it is `APP_URL`'s or listed in `AUTH_EXTRA_ORIGINS`, otherwise `APP_URL`'s. Signed media URLs point to that same origin. The directive also allows `APP_URL`'s origin. The WebSocket handshake accepts the same origins and refuses every other one. A `Host` header, forged by the client or forwarded by a trusted proxy, never chooses an origin the server renders. Baander sets no `trusted_hosts` list, because internal callers reach the web server under Hosts such as `gateway`, `web:9501` and `127.0.0.1:9501`, which such a list would answer with `400`.
+The policy's `connect-src` allows a WebSocket only to the public origin the page names as its API URL: the request's origin when it is `APP_URL`'s or listed in `AUTH_EXTRA_ORIGINS`, otherwise `APP_URL`'s. Signed media URLs point to that same origin. The directive also allows `APP_URL`'s origin. The WebSocket handshake accepts the same origins and refuses every other one. A `Host` header, forged by the client or forwarded by a trusted proxy, never chooses an origin the server renders. Bånder sets no `trusted_hosts` list, because internal callers reach the web server under Hosts such as `gateway`, `web:9501` and `127.0.0.1:9501`, which such a list would answer with `400`.
 
-Stored image files (`/api/images/{id}/file`) are served with the media type Baander recorded for them when it is JPEG, PNG, WebP or GIF, and converted derivatives as WebP. Any other recorded type is served as an `application/octet-stream` download. Each image file response also carries `Content-Security-Policy: default-src 'none'; sandbox`, so an uploaded file cannot run script at the installation's origin.
+Stored image files (`/api/images/{id}/file`) are served with the media type Bånder recorded for them when it is JPEG, PNG, WebP or GIF, and converted derivatives as WebP. Any other recorded type is served as an `application/octet-stream` download. Each image file response also carries `Content-Security-Policy: default-src 'none'; sandbox`, so an uploaded file cannot run script at the installation's origin.
 
-Library media is protected the same way. An original video or track (`/api/stream/video`, `/api/stream/original/track` and `/api/stream/track`) is served with the media type of its probed container and file extension, never a type read from the file's bytes; a format that Baander does not list as a media container goes out as `application/octet-stream`. These responses also carry `Content-Disposition: attachment` and `Content-Security-Policy: default-src 'none'; sandbox`, so a signed media link opened in a browser tab downloads the file instead of playing it there. Playback inside Baander is unchanged. Any other response that is not the web app's HTML page carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`, unless its route sets its own policy.
+Library media is protected the same way. An original video or track (`/api/stream/video`, `/api/stream/original/track` and `/api/stream/track`) is served with the media type of its probed container and file extension, never a type read from the file's bytes; a format that Bånder does not list as a media container goes out as `application/octet-stream`. These responses also carry `Content-Disposition: attachment` and `Content-Security-Policy: default-src 'none'; sandbox`, so a signed media link opened in a browser tab downloads the file instead of playing it there. Playback inside Bånder is unchanged. Any other response that is not the web app's HTML page carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`, unless its route sets its own policy.
 
-A request that reaches Baander as HTTPS, directly or through a proxy listed in `TRUSTED_PROXIES` that sets `X-Forwarded-Proto: https`, also gets `Strict-Transport-Security: max-age=31536000`. With an untrusted proxy, Baander sees plain HTTP and sends no HSTS.
+A request that reaches Bånder as HTTPS, directly or through a proxy listed in `TRUSTED_PROXIES` that sets `X-Forwarded-Proto: https`, also gets `Strict-Transport-Security: max-age=31536000`. With an untrusted proxy, Bånder sees plain HTTP and sends no HSTS.
 
 ### File permissions
 

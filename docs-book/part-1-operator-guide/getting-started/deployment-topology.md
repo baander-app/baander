@@ -1,7 +1,7 @@
 # Deployment Topology
 
 When a scan stalls or a page stops answering, the first question is which
-container to look at. A Baander installation, started by the deployment preset,
+container to look at. A Bånder installation, started by the deployment preset,
 spreads over a Compose web stack, a worker deployment pair that Compose does not
 start, shared storage, and two stores with different durability. In a turnkey
 installation the preset runs in a controller container from the operator image, which
@@ -11,7 +11,7 @@ table after it says what each store holds.
 
 ```mermaid
 flowchart TB
-    accTitle: Deployment topology of a Baander installation
+    accTitle: Deployment topology of a Bånder installation
     accDescr: Browsers and apps reach the gateway, directly or through a TLS reverse proxy, and the gateway forwards to the web application with its Swoole HTTP and WebSocket server. The web application and the worker deployment pair reach PostgreSQL through the connection pooler and use Redis directly. The deployment preset, outside Compose, deploys the control and execution units, which a private IPC volume joins. The web application and the execution unit share the source media, images and generated output. The optional registry runs outside the installation host and is reached by clients only.
     subgraph outside[Outside the host]
         clients[Browsers and apps]
@@ -66,7 +66,7 @@ itself, so that a client cannot supply its own forwarded address. See
 [Gateway and client addresses](../../../deploy/preset/README.md#gateway-and-client-addresses)
 and the [proxy trust setting](../configuration/rate-limits.md#rate-limiting) in Configuration.
 
-Baander terminates no TLS in production. Neither the gateway nor the web application
+Bånder terminates no TLS in production. Neither the gateway nor the web application
 holds a certificate, so your reverse proxy alone decides how the connection from the
 browser is encrypted. That connection carries passwords, one-time codes and tokens,
 and someone who records it today can decrypt it once a quantum computer exists if its
@@ -195,7 +195,7 @@ guide.
 
 ## See Also
 
-- [Understanding Baander](understanding-baander.md) — the components and what each owns when work stops
+- [Understanding Bånder](understanding-baander.md) — the components and what each owns when work stops
 - [Background Work](../workers/background-work.md) — the worker deployment pair, admission and recovery
 - [Storage and Data](storage-and-data.md) — every store, its writers and its preservation meaning
 - [Configuration](../configuration/README.md) — deployment capability and size, the pooler, Redis and proxy trust

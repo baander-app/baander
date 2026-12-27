@@ -1,6 +1,6 @@
 # app:library:create
 
-Register a new media library. This tells Baander where to find media files on disk and what type of content to expect. The command runs the same use case as adding a library in the admin panel (`POST /api/libraries` in the API), with the same validation and the same conflicts.
+Register a new media library. This tells Bånder where to find media files on disk and what type of content to expect. The command runs the same use case as adding a library in the admin panel (`POST /api/libraries` in the API), with the same validation and the same conflicts.
 
 ## Quick start
 

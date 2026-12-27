@@ -1,6 +1,6 @@
 # Context Map
 
-This page maps 14 of Baander's 21 bounded contexts: how they depend on each other and through which layer, the events they publish, their anti-corruption layers and communication patterns, and the Shared kernel they all use. Command, Discovery, Download, QoL, Radio, Scheduler and Session have no catalog entry here yet; [Bounded Contexts](../contexts/README.md) describes every context. The `documentation-maintainer` skill generated the page from source on 2026-05-10; regenerate it with that skill rather than rewriting its sections by hand.
+This page maps 14 of Bånder's 21 bounded contexts: how they depend on each other and through which layer, the events they publish, their anti-corruption layers and communication patterns, and the Shared kernel they all use. Command, Discovery, Download, QoL, Radio, Scheduler and Session have no catalog entry here yet; [Bounded Contexts](../contexts/README.md) describes every context. The `documentation-maintainer` skill generated the page from source on 2026-05-10; regenerate it with that skill rather than rewriting its sections by hand.
 
 ## Context Overview
 
@@ -581,7 +581,7 @@ graph TD
 
 ### OAuth 2.0 Resource Server (Auth Context)
 
-Auth uses the League OAuth2 Server library only for its `ResourceServer`, which validates access tokens; Auth issues tokens itself, at login and refresh and through its own authorization server endpoints under `/api/oauth/`. `config/services.yaml` aliases League's access token and refresh token repository interfaces to the adapters in `Auth\Infrastructure\Adapter\OAuth`. The adapters translate between League's data structures and Baander's domain models, preventing the external library's concepts from leaking into the domain layer.
+Auth uses the League OAuth2 Server library only for its `ResourceServer`, which validates access tokens; Auth issues tokens itself, at login and refresh and through its own authorization server endpoints under `/api/oauth/`. `config/services.yaml` aliases League's access token and refresh token repository interfaces to the adapters in `Auth\Infrastructure\Adapter\OAuth`. The adapters translate between League's data structures and Bånder's domain models, preventing the external library's concepts from leaking into the domain layer.
 
 ### External API Adapters (Metadata Context)
 

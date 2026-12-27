@@ -43,7 +43,7 @@ The new keys replace the old ones at once: an assertion signed with a key that i
 
 An inline set holds at most 10 keys in at most 64 KB. Every key must be a public asymmetric key; a set that contains private key material or an `oct` key is refused. When the set holds more than one key, each key needs its own `kid`, because an assertion's `kid` header selects the key that checks it.
 
-A `jwks_uri` must be `https` on the default port and carry no user name or password. Baander fetches the set from it when the client authenticates. A replacement makes any set already fetched from the old source unusable.
+A `jwks_uri` must be `https` on the default port and carry no user name or password. Bånder fetches the set from it when the client authenticates. A replacement makes any set already fetched from the old source unusable.
 
 The command prints the client, including its authentication method and `jwks_uri`. With `--json` it prints only the client as the API's `data` object, the same resource `POST /api/admin/oauth/clients/{clientId}/keys` returns: `clientId`, `name`, `type`, `authMethod`, `jwksUri`, `redirectUris`, `revoked`, `createdAt` and `updatedAt`. An inline key set is not printed.
 

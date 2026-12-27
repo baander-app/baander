@@ -1,7 +1,7 @@
 # Storage and Data
 
 A database backup cannot recover a missing music file, and a copy of converted
-video cannot recover accounts or library membership: Baander keeps those things
+video cannot recover accounts or library membership: Bånder keeps those things
 in different places. Before maintenance, identify each store and the processes
 that can still write to it.
 
@@ -74,6 +74,20 @@ The preset keeps Redis's append-only file on its own volume, `baander-redis`.
 Redis data is not part of the PostgreSQL volume, and a database backup does not
 hold queued deliveries. A plan to preserve the queue must account for the Redis
 deployment actually in use; see [Backup and Recovery](../maintenance/backup-and-recovery.md).
+
+## The media volume holds a copy
+
+An installation plays from its media volume, not from the directory where you keep
+your collection. The installer's `--media` option and the command in
+[Installation](installation.md#6-add-media-and-scan-a-library) copy files into it, so
+plan for the size of the collection once more on the disk that holds Docker's
+volumes. The deployment accepts named volumes only: it refuses a directory of the host
+and a volume that points to one.
+
+The two copies live apart after that. A file you add to your own directory later
+reaches Bånder only when you copy it into the volume and scan again. The installer does
+not do this for you: when the library exists already, a second run with `--media` leaves
+the volume as it is.
 
 ## Before changing storage
 

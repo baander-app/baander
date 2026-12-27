@@ -1,6 +1,6 @@
 # Migrating from Navidrome
 
-Navidrome stores a music library and serves it through a Subsonic-compatible API. Bånder can scan the same music files and now serves its own [Subsonic-compatible API](../media/subsonic-api.md), so many Subsonic clients can be moved across after their account and server URL are configured. Navidrome's database and account data are not imported.
+Navidrome stores a music library and serves it through a Subsonic-compatible API. Bånder plays a copy of the same music files from its own media volume and serves its own [Subsonic-compatible API](../media/subsonic-api.md), so many Subsonic clients can be moved across after their account and server URL are configured. Navidrome's database and account data are not imported.
 
 ## What carries over
 
@@ -11,14 +11,14 @@ Navidrome stores a music library and serves it through a Subsonic-compatible API
 ## What does not carry over
 
 - Navidrome users, favorites, play counts, playlists, shared links and transcoding settings. Bånder creates local accounts and grants libraries through [User Management](../administration/user-management.md).
-- Unsupported Subsonic methods listed in the [API limits](../media/subsonic-api.md#limits), including ratings, internet radio and podcasts.
+- Unsupported Subsonic methods listed in the [API limits](../media/subsonic-api.md#limits), including shares, internet radio and podcasts.
 - Navidrome server configuration, backups or database; Bånder keeps its own PostgreSQL database and volumes.
 
 ## Steps
 
 1. Back up Navidrome's data directory and leave the music directory in place.
 2. Install Bånder on a separate port with the [installation guide](installation.md#turnkey-docker-compose), using a different `BAANDER_ORIGIN`.
-3. Copy the music into the `baander-media` volume or mount the same music directory read-only, create a music library and scan it.
+3. Copy the music into the `baander-media` volume, as [Installation](installation.md#6-add-media-and-scan-a-library) shows. This takes the size of the collection once more. Create a music library and scan it.
 4. Create the administrator and member accounts. Grant each member the music library they need.
 5. Have each member make an [app key](../media/subsonic-api.md#sign-a-client-in-with-an-app-key) for each Subsonic client, and enter the Bånder origin, the account email address and the key in it. Clients that previously used Navidrome's username may need the account email instead.
 6. Check browse, search, cover art and music playback in each client. Recreate favorites with `star` or the Bånder web app, and recreate playlists in Bånder or in a Subsonic client.

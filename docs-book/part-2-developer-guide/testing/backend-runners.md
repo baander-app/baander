@@ -1,6 +1,6 @@
 # Backend Runners and Coverage
 
-Baander uses PHPUnit 13 with four test suites in the tracked `phpunit.xml.dist`.
+Bånder uses PHPUnit 13 with four test suites in the tracked `phpunit.xml.dist`.
 Disposable container runners exercise the application's PHP runtime without using
 the development database or Redis instance. The Makefile test targets use the same
 disposable coordinator.
