@@ -19,6 +19,8 @@ import java.net.InetAddress
 import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -80,6 +82,7 @@ class ServerFinder(
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
     var isConnecting by mutableStateOf(false)
         private set
+    private var connecting: Job? = null
     var problem by mutableStateOf<String?>(null)
         private set
 
@@ -131,7 +134,7 @@ class ServerFinder(
         if (isConnecting) return
         isConnecting = true
         problem = null
-        scope.launch {
+        connecting = scope.launch {
             try {
                 connectTo(address.text.toString())
             } catch (failure: ClientFailure) {
@@ -140,6 +143,11 @@ class ServerFinder(
                 isConnecting = false
             }
         }
+    }
+
+    /** Somebody has left the page. A server that is found for them after that does not become the one of this device. */
+    fun giveUp() {
+        connecting?.cancel()
     }
 
     /** Somebody comes to the page anew. */
@@ -154,8 +162,10 @@ class ServerFinder(
         if (host != null && withContext(Dispatchers.IO) { network.isClosedTo(host, addresses) }) return askForNetwork()
         // The client core takes a name with other letters than a to z only in its ASCII form.
         val server = check(if (typed.all { it.code < 128 }) typed else url?.toString() ?: typed, addresses)
-        core.perform("server.set", "address" to server.address)
-        onConnected(server)
+        withContext(NonCancellable) {
+            core.perform("server.set", "address" to server.address)
+            onConnected(server)
+        }
     }
 
     suspend fun check(address: String): CheckedServer = check(address, address.toHttpUrlOrNull()?.host?.let { addressesOf(it) }.orEmpty())

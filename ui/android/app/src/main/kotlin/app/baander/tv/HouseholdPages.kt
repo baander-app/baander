@@ -192,6 +192,7 @@ private fun TogetherPage(household: HouseholdModel) {
         val hint = if (chosen.size < 2 || first == null) stringResource(R.string.tv_together_hint) else stringResource(R.string.tv_together_first, first.name)
         Text(hint, TextRole.Body, color = BaanderTheme.colors.mutedForeground)
         Refusal(household.problem)
+        if (household.isBusy) OneMoment()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(stringResource(R.string.tv_cancel), household::back, Modifier.spot("cancel", Rank.Last))
             val start = Modifier.spot("start", Rank.Last)

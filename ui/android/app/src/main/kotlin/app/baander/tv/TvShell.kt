@@ -104,8 +104,10 @@ fun TvShell(household: HouseholdModel, member: Member, personal: Personal, top: 
                 Box(Modifier.weight(1f)) {
                     PageStack(pages, { pages.removeLastOrNull() }) { page ->
                         FocusedPage(page == pages.lastOrNull(), top, Modifier.fillMaxSize(), toRail) {
-                            val ways = remember(personal) { Ways(personal) { next -> if (pages.last() == page) pages.add(next) } }
-                            TvPage(page, open, TvWays(ways) { next -> if (pages.last() == page) pages.add(next) }, household, member, { pages.removeLastOrNull() })
+                            // A page that was left can still be pressed, or hear an answer.
+                            val turn = { change: () -> Unit -> if (pages.last() == page) change() }
+                            val ways = remember(personal) { Ways(personal) { next -> turn { pages.add(next) } } }
+                            TvPage(page, open, TvWays(ways) { next -> turn { pages.add(next) } }, household, member, { turn { pages.removeLastOrNull() } })
                         }
                     }
                 }
@@ -154,7 +156,8 @@ private fun StartOf(entry: Entry, isUnchosen: Boolean, ways: TvWays, household: 
     val library = ways.library
     val problem = library.problem.takeIf { library.kinds == null }
     when {
-        problem != null -> TroublePage(problem.message, library::retry, household::chooseServer)
+        // The settings, the search and what plays are there without the library.
+        problem != null && (isUnchosen || entry.kind != null) -> TroublePage(problem.message, library::retry, household::chooseServer)
         // Radio is there without a library, and says nothing of why the rest is missing.
         isUnchosen && library.kinds.orEmpty().none { it.key != null } -> NoLibraryPage(library::retry)
         else -> when (entry) {

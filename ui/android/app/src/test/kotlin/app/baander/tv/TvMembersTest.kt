@@ -157,6 +157,56 @@ class TvMembersTest {
     }
 
     @Test
+    fun whoeverGoesBackWhileAGroupStartsStillGetsIt() {
+        val tv = tvOf(member("Mira"), member("Jon"))
+        tv.core.answer("together.start") {
+            tv.core.show("members", household(member("Mira", isActive = true), member("Jon")))
+            "null"
+        }
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Mira")
+        remote.down()
+        remote.ok()
+        remote.awaitFocus("Mira")
+        remote.ok()
+        remote.right()
+        remote.ok()
+        remote.down()
+        remote.awaitFocus("Start")
+        tv.core.isAnswering = false
+        remote.ok()
+        compose.mainClock.advanceTimeBy(700)
+        compose.await("Your server is changing the member…")
+        remote.back()
+        remote.awaitFocus("Watch together")
+        tv.core.isAnswering = true
+        remote.awaitFocus("Low Tide Radio")
+    }
+
+    @Test
+    fun whoeverGoesBackWhileAPinIsRefusedInAGroupIsNotAskedAgain() {
+        val tv = tvOf(member("Mira"), member("Jon"))
+        tv.core.answer("together.start") { throw ClientFailure("Jon has a PIN now.", "pin_required", reason = "jon") }
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Mira")
+        remote.down()
+        remote.ok()
+        remote.awaitFocus("Mira")
+        remote.ok()
+        remote.right()
+        remote.ok()
+        remote.down()
+        remote.awaitFocus("Start")
+        tv.core.isAnswering = false
+        remote.ok()
+        remote.back()
+        remote.awaitFocus("Watch together")
+        tv.core.isAnswering = true
+        compose.await("Jon has a PIN now.")
+        assertEquals("Watch together", remote.focused)
+    }
+
+    @Test
     fun aWrongPinInAGroupIsAskedForAgainWithTheReason() {
         val tv = tvOf(member("Mira"), member("Signe", asks = "pin"))
         tv.core.answer("together.start") { throw ClientFailure("That PIN is incorrect. 4 attempts left.", "pin_wrong", reason = "signe") }
@@ -223,6 +273,27 @@ class TvMembersTest {
     }
 
     @Test
+    fun whoeverGoesBackWhileTheirPinIsSavedStaysInTheSettings() {
+        val tv = tvOf(member("Mira", isActive = true))
+        tv.core.answer("members.setPin") {
+            tv.core.show("members", household(member("Mira", isActive = true, hasPin = true)))
+            "null"
+        }
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Low Tide Radio")
+        remote.go(Entry.Settings)
+        remote.awaitFocus("Your PIN | Off")
+        remote.ok()
+        compose.await("Choose a PIN")
+        tv.core.isAnswering = false
+        enterPin(2)
+        remote.back()
+        remote.awaitFocus("Your PIN | Off")
+        tv.core.isAnswering = true
+        remote.awaitFocus("Your PIN | On")
+    }
+
+    @Test
     fun changingAPinAsksForThePresentOneFirst() {
         val tv = tvOf(member("Mira", isActive = true, hasPin = true))
         tv.core.refuse("members.setPin", "The current PIN is incorrect. 4 attempts left.", "pin_wrong")
@@ -265,6 +336,25 @@ class TvMembersTest {
         tv.core.show("members", household(member("Mira", isActive = true)))
         tv.core.show("members.pair", """{"state":"completed","member":"mira"}""")
         remote.awaitFocus("Your PIN | Off")
+    }
+
+    @Test
+    fun aTvThatIsSwitchedOffWhileAPinIsRemovedAsksWhoIsThere() {
+        val tv = tvOf(member("Mira", isActive = true, hasPin = true))
+        tv.core.show("members.pair", """{"state":"requesting"}""")
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Low Tide Radio")
+        remote.go(Entry.Settings)
+        remote.awaitFocus("Your PIN | On")
+        remote.ok()
+        remote.awaitFocus("1")
+        repeat(5) { remote.down() }
+        remote.ok()
+        remote.awaitFocus("Cancel")
+        tv.core.show("members", household(member("Mira", asks = "pin")))
+        remote.awaitFocus("Cancel")
+        remote.ok()
+        remote.awaitFocus("Mira | PIN")
     }
 
     /** The core ends every watch with a turn, and the same member can begin the next one. */

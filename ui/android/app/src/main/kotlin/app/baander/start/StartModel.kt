@@ -198,7 +198,9 @@ class StartModel(
 
     fun back() {
         if (pages.last() == StartPage.Code) forgetCode()
-        if (pages.size > 1) finder.leavePage() else isChoosingServer = false
+        if (pages.size > 1) return finder.leavePage()
+        finder.giveUp()
+        isChoosingServer = false
     }
 
     /** From any page, also of somebody who is signed in. */

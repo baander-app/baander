@@ -175,6 +175,54 @@ class TvStartTest {
     }
 
     @Test
+    fun aSignInThatTheCoreHasEndedBeginsAgain() {
+        val tv = tvOf()
+        tv.core.show("members.pair", pairing("waiting", "HRBR-4821"))
+        compose.setContent { tv.OnTv() }
+        compose.await("HRBR-4821")
+        tv.core.end("members.pair", "pin_not_cleared")
+        remote.awaitFocus("Try again")
+        tv.core.show("members.pair", pairing("waiting", "TIDE-1177"))
+        remote.ok()
+        compose.await("TIDE-1177")
+        assertEquals(1, tv.core.following.count { it.startsWith("members.pair") })
+    }
+
+    @Test
+    fun aServerThatIsFoundAfterSomebodyWentBackIsNotTaken() {
+        val tv = tvOf(member("Mira", isActive = true))
+        tv.allowNetwork()
+        tv.core.show("servers.nearby", """{"servers":[{"name":"Living room server","url":"$HOME_SERVER"}]}""")
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Low Tide Radio")
+        remote.go(Entry.Settings)
+        while (!remote.focused.startsWith("Server")) remote.down()
+        remote.ok()
+        remote.awaitFocus("Living room server")
+        tv.core.isAnswering = false
+        remote.ok()
+        assertTrue(tv.core.calls.any { it.startsWith("server.check") })
+        remote.back()
+        remote.awaitFocus("Server")
+        tv.core.isAnswering = true
+        compose.waitForIdle()
+        assertEquals(null, tv.core.last("server.set"))
+    }
+
+    @Test
+    fun theSettingsAreThereWhenTheLibraryCannotBeRead() {
+        val tv = tvOf(member("Mira", isActive = true))
+        val down = """{"rows":[],"value":null,"loading":false,"failure":{"message":"The server cannot be reached.","code":"server_unreachable"}}"""
+        tv.core.show("library.libraries", down)
+        tv.core.show("library.mediaTypes", down)
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Try again")
+        remote.go(Entry.Settings)
+        remote.awaitFocus("Your PIN | Off")
+        compose.awaitGone("The server cannot be reached.")
+    }
+
+    @Test
     fun anotherAccountThanTheExpectedOneCanBecomeAMember() {
         val tv = tvOf(member("Mira", asks = "approval"))
         tv.core.show("members.pair", pairing("otherAccount", more = ",\"otherAccount\":\"Signe\""))

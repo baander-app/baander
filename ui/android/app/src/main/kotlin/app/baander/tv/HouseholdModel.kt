@@ -24,6 +24,7 @@ import app.baander.platform.ServerSearch
 import app.baander.start.CheckedServer
 import app.baander.start.ServerFinder
 import app.baander.start.StartPage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -202,7 +203,8 @@ class HouseholdModel(
             if (isBySend) pages.clear()
         }
         if (isFirst && next.server.isEmpty()) serverPages += finder.firstPage()
-        if (next.active == null && pages.isEmpty()) pages += HouseholdPage.Who
+        // The member can go while they remove their PIN, and then another one is to be chosen.
+        if (next.active == null && pages.firstOrNull() != HouseholdPage.Who) pages.add(0, HouseholdPage.Who)
         if (isFirst && next.server.isNotEmpty() && next.members.isEmpty()) pages += HouseholdPage.Code()
         chosen.retainAll { next.member(it) != null }
         // Android ends an app that is not in use, and there is nothing to choose for the only member.
@@ -254,7 +256,10 @@ class HouseholdModel(
     }
 
     fun leaveServerPage() {
-        if (serverPages.size > 1) finder.leavePage() else if (household?.server?.isNotEmpty() == true) serverPages.clear()
+        if (serverPages.size > 1) return finder.leavePage()
+        if (household?.server.isNullOrEmpty()) return
+        finder.giveUp()
+        serverPages.clear()
     }
 
     // Signing in
@@ -264,12 +269,18 @@ class HouseholdModel(
 
     /** Goes on for as long as the caller runs, and then the code is worth nothing. */
     suspend fun signIn(page: HouseholdPage.Code) {
-        pairing = Pairing()
-        val watched = core.watch<Pairing>("members.pair", "member" to page.member, "forgetPin" to true.takeIf { page.forgetsPin })
-        pairingAgain = watched.retry
-        watched.failing { Pairing(state = "failed", error = it.message) }.collect {
-            pairing = it
-            if (it.state == "completed") signedIn(it.member)
+        while (true) {
+            pairing = Pairing()
+            val watched = core.watch<Pairing>("members.pair", "member" to page.member, "forgetPin" to true.takeIf { page.forgetsPin })
+            pairingAgain = watched.retry
+            watched.failing { Pairing(state = "failed", error = it.message) }.collect {
+                pairing = it
+                if (it.state == "completed") signedIn(it.member)
+            }
+            // The core has ended the watch, and only a new one can try again.
+            val isAsked = CompletableDeferred<Unit>()
+            pairingAgain = { isAsked.complete(Unit) }
+            isAsked.await()
         }
     }
 
@@ -345,14 +356,16 @@ class HouseholdModel(
     fun startTogether() {
         val asked = chosen.firstOrNull { household?.member(it)?.asks == "pin" && it !in pins }
         if (asked != null) return open(HouseholdPage.Pin(asked, isForGroup = true))
+        val starter = chosen.firstOrNull() ?: return
+        val members = chosen.map { parametersOf("member" to it, "pin" to pins[it]) }
         work {
-            val members = chosen.map { parametersOf("member" to it, "pin" to pins[it]) }
             try {
-                core.perform("together.start", "members" to members, "starter" to chosen.first())
-                begins(chosen.first())
+                core.perform("together.start", "members" to members, "starter" to starter)
+                begins(starter)
             } catch (failure: ClientFailure) {
                 val member = failure.reason
-                if (member != null && failure.code.startsWith("pin_")) {
+                // Whoever has gone back meanwhile is not asked any more.
+                if (member != null && failure.code.startsWith("pin_") && HouseholdPage.Together in pages) {
                     pins.remove(member)
                     pages += HouseholdPage.Pin(member, isForGroup = true)
                 }
