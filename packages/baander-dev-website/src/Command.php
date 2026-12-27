@@ -12,6 +12,7 @@ use Baander\DevWebsite\Content\DesignDocument;
 use Baander\DevWebsite\Content\DesignSystemPages;
 use Baander\DevWebsite\Content\DesignTokens;
 use Baander\DevWebsite\Content\FeaturePages;
+use Baander\DevWebsite\Content\ProductName;
 use Baander\DevWebsite\Content\ReferencePages;
 use Baander\DevWebsite\Assets\Screenshots;
 use Baander\DevWebsite\Markdown\BlockRendering;
@@ -112,6 +113,10 @@ final class Command
                     ]],
                 ], $typography, ...$designSystem, ...$features, ...$references],
                 $history,
+                [static fn(string $html): array => array_map(
+                    static fn(string $place): string => 'write Bånder, not Baander: ' . $place,
+                    ProductName::misspelled($html),
+                )],
             );
             fwrite(STDOUT, 'Built ' . count($pages) . ' manual pages in var/website.' . "\n");
             return 0;

@@ -45,6 +45,7 @@ use Throwable;
  * first block, reaches the template as `heading`, the rest as `html`, and links elsewhere in the site
  * to the file open the page.
  *
+ * @phpstan-import-type Picture from Screenshots
  * @phpstan-type ManualBlockReference array{manual:string,contains:string,into:list<int|string>}
  * @phpstan-type PublicPage array{template:string,url:string,title:string,description:string,stylesheet?:string,script?:string,sources?:list<string>,markdown?:string,trail?:list<array{name:string,url:string}>,references?:array{file:string,links:list<string>,blocks:list<ManualBlockReference>},data:array<string,mixed>}
  */
@@ -62,7 +63,7 @@ final class WebsiteBuilder
     private array $references = [];
     /** @var array<string,string> */
     private array $assets = [];
-    /** @var array<string,array{width:int,height:int}> the dimensions of each application picture, by name */
+    /** @var array<string,Picture> the application pictures the templates show, by name */
     private array $screenshots = [];
     /** The Mermaid statements the diagram renderer takes a figure's caption and alternative text from. */
     private const array DIAGRAM_ACCESSIBILITY = [
@@ -72,7 +73,7 @@ final class WebsiteBuilder
     /** The public origin named by canonical links and the sitemap. */
     public const string ORIGIN = 'https://baander.app';
     /** Repository paths whose changes update the homepage's last-modified date. */
-    private const array HOME_SOURCES = ['ui/site/templates/home.php', 'ui/site/assets/screenshots'];
+    private const array HOME_SOURCES = ['ui/site/templates/home.php', Screenshots::DIRECTORY];
     /** Each guide's breadcrumb, shared by the page header and the structured data. */
     private const array GUIDES = [
         'operator' => ['name' => 'Operator manual', 'url' => '/docs/operator-guide/'],
@@ -125,9 +126,10 @@ final class WebsiteBuilder
      * @param ?Closure(list<array{id:string,source:string,language:string,page:string,ordinal:int}>,string):array<string,string> $renderBlocks
      * @param list<PublicPage> $publicPages
      * @param ?SourceHistory $history commit dates for the sitemap's last-modified values; without it they are omitted
+     * @param list<Closure(string):list<string>> $pageChecks each reads the finished HTML of a page and returns what is wrong with it
      * @return array<string,array{source:string,url:string,title:string,guide:?string,html:string,headings:list<array{id:string,title:string,level:int}>}>
      */
-    public function build(?Closure $afterRender = null, ?Closure $renderBlocks = null, array $publicPages = [], ?SourceHistory $history = null): array
+    public function build(?Closure $afterRender = null, ?Closure $renderBlocks = null, array $publicPages = [], ?SourceHistory $history = null, array $pageChecks = []): array
     {
         $this->pages = $this->documents = $this->references = $this->assets = [];
         $this->navigation = ['operator' => [], 'developer' => []];
@@ -137,7 +139,12 @@ final class WebsiteBuilder
         $this->transformLinks();
         $this->buildNavigation();
         $borrowed = $this->manualReferences($publicPages);
-        $this->screenshots = Screenshots::pairs($this->root);
+        $screenshots = Screenshots::load($this->root);
+        $problems = $screenshots->allProblems();
+        if ($problems !== []) {
+            throw new RuntimeException(implode("\n", $problems));
+        }
+        $this->screenshots = $screenshots->published();
         $staging = $this->root . '/var/website-build-' . bin2hex(random_bytes(8));
         mkdir($staging, 0755, true);
         try {
@@ -191,11 +198,13 @@ final class WebsiteBuilder
                 $this->write($staging . $url, (string) file_get_contents($source));
             }
             $this->copySiteAssets($staging);
+            $screenshots->publish($staging);
             $installer = $this->root . '/deploy/compose/install.sh';
             if (is_file($installer)) {
                 $this->write($staging . '/install.sh', (string) file_get_contents($this->checkedSource($installer)));
             }
             $afterRender?->__invoke($staging, $this->pages);
+            $this->checkPages($staging, $pageChecks);
             $this->validateArtifact($staging);
             $this->promote($staging);
         } catch (Throwable $error) {
@@ -556,10 +565,14 @@ final class WebsiteBuilder
      * Resolves a link from the directory of the repository file at `$source`. A manual page or a
      * file a public page is rendered from opens that page, with its fragment checked against the
      * page's headings; a book picture is copied into the site; any other repository path opens in
-     * the source repository.
+     * the source repository. A link to the site's public address stays on the site that is built.
      */
     private function resolveLink(string $source, string $url, bool $image): string
     {
+        // The artifact check then requires the page and its fragment, as for every other link to the site.
+        if (str_starts_with($url, self::ORIGIN . '/')) {
+            return substr($url, strlen(self::ORIGIN));
+        }
         if (preg_match('~^(https?://|mailto:)~i', $url)) {
             return $url;
         }
@@ -786,25 +799,54 @@ final class WebsiteBuilder
         }
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
             $source = $this->checkedSource($file->getPathname());
-            if ($file->isFile()) {
+            // Pictures are published under names of their own.
+            if ($file->isFile() && $file->getPath() !== $this->root . '/' . Screenshots::DIRECTORY) {
                 $this->write($staging . '/assets/site/' . substr($file->getPathname(), strlen($directory) + 1), (string) file_get_contents($source));
             }
+        }
+    }
+
+    /** @return \Generator<string,string> the HTML of every rendered page, by its path */
+    private static function renderedPages(string $directory): \Generator
+    {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+            // The packaged output holds the same pages once more.
+            if ($file->getExtension() === 'html' && !str_starts_with($file->getPathname(), $directory . '/.vercel/')) {
+                yield $file->getPathname() => (string) file_get_contents($file->getPathname());
+            }
+        }
+    }
+
+    /**
+     * Reports what the checks find on any page at once, each problem under the page's URL.
+     *
+     * @param list<Closure(string):list<string>> $checks
+     */
+    private function checkPages(string $directory, array $checks): void
+    {
+        $problems = [];
+        foreach ($checks === [] ? [] : self::renderedPages($directory) as $path => $html) {
+            $file = substr($path, strlen($directory));
+            $url = preg_replace('~/index\.html$~', '/', $file);
+            foreach ($checks as $check) {
+                $problems = [...$problems, ...array_map(static fn(string $problem): string => $url . ': ' . $problem, $check($html))];
+            }
+        }
+        if ($problems !== []) {
+            throw new RuntimeException(implode("\n", $problems));
         }
     }
 
     public function validateArtifact(string $directory): void
     {
         $documents = [];
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
-            if ($file->getExtension() !== 'html') {
-                continue;
-            }
+        foreach (self::renderedPages($directory) as $path => $html) {
             $dom = new DOMDocument();
             $prior = libxml_use_internal_errors(true);
-            $dom->loadHTML('<?xml encoding="UTF-8">' . file_get_contents($file->getPathname()));
+            $dom->loadHTML('<?xml encoding="UTF-8">' . $html);
             libxml_clear_errors();
             libxml_use_internal_errors($prior);
-            $documents[$file->getPathname()] = $dom;
+            $documents[$path] = $dom;
         }
         foreach ($documents as $source => $dom) {
             foreach ($dom->getElementsByTagName('*') as $node) {
@@ -814,8 +856,25 @@ final class WebsiteBuilder
                     }
                     $this->validateArtifactLink($node->getAttribute($attribute), $source, $directory, $documents);
                 }
+                foreach (self::sourceSet($node->getAttribute('srcset'), substr($source, strlen($directory))) as $url) {
+                    $this->validateArtifactLink($url, $source, $directory, $documents);
+                }
             }
         }
+    }
+
+    /** @return list<string> the addresses a srcset attribute lists; a browser ignores one without a positive width, so none may lack it */
+    private static function sourceSet(string $value, string $page): array
+    {
+        $addresses = [];
+        foreach (preg_split('/\s*,\s+/', trim($value), flags: PREG_SPLIT_NO_EMPTY) ?: [] as $candidate) {
+            if (preg_match('/^(\S+)\s+[1-9]\d*w$/', $candidate, $match) !== 1) {
+                throw new RuntimeException('A srcset address has no positive width in ' . $page . ': ' . $candidate);
+            }
+            $addresses[] = $match[1];
+        }
+
+        return $addresses;
     }
 
     /** @param array<string,DOMDocument> $documents */

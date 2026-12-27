@@ -1,11 +1,11 @@
-// The pictures of the player page, taken as the listener. The steps follow the page's guide:
+// The pictures of the player page, taken as a listener. The steps follow the page's guide:
 // start an album, look at the queue, open an album's menu where "Play Next" is, and open an
 // artist's page where "Shuffle" is. The album, the song it is paused on and the position are
 // stated here, and nothing is added to the queue, so a later run photographs the same state.
 import {
-  albumCard, closeMenu, closeSidePanel, openAlbums, openFromSidebar, pausePlayback, playHere, playerBar, seekTo, songInPlayer,
+  albumCard, closeMenu, closeSidePanel, openAlbums, openFromSidebar, pausePlayback, playHere, playerBar, seekTo, songInPlayer, windowPart,
 } from '../application.mjs';
-import { LISTENER } from '../checks.mjs';
+import { PLAYER_LISTENER } from '../checks.mjs';
 import { buildManifest } from '../library-manifest.mjs';
 
 // An album of six songs, which is as many as the Queue tab shows without scrolling.
@@ -23,11 +23,12 @@ const MENU_ENTRIES = ['Play All', 'Shuffle All', 'Play Next', 'Play Last'];
 const ARTIST = { name: 'Northbound Static', albums: ['Golden Static', 'Low Tide Radio'] };
 
 const panel = page => page.getByRole('complementary').filter({ has: page.getByRole('tab', { name: 'Queue', exact: true }) });
-const queued = (page, title) => panel(page).locator('[aria-roledescription="sortable"]').filter({ hasText: title });
+// A song's row in the queue: the nearest element around its title that holds the song's length too.
+const queued = (page, title) => panel(page).getByText(title, { exact: true }).locator('xpath=ancestor::*[contains(., ":")][1]');
 
 export default {
   name: 'player',
-  account: LISTENER,
+  account: PLAYER_LISTENER,
   steps: [
     {
       title: 'Start an album',
@@ -71,6 +72,9 @@ export default {
     {
       picture: 'player',
       kind: 'window',
+      // On a phone the queue alone, on a tablet the window from the second column of covers on.
+      phone: windowPart(776, 44, 360, 560),
+      tablet: windowPart(398, 0, 738, 710),
     },
     {
       // The count with "Clear all" and the six songs; the current one has the play mark and no handle.

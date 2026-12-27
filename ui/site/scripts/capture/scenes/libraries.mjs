@@ -4,7 +4,7 @@
 // library, scanned, so the scene stops short of the two buttons that would change it: it leaves
 // the form without choosing Create and the scan dialog without choosing Start Scan. The last
 // picture shows the server settings that would look names up at a provider, which stay off.
-import { bringIntoView, openFromSidebar, restPointer } from '../application.mjs';
+import { bringIntoView, openFromSidebar, restPointer, windowPart } from '../application.mjs';
 import {
   dialogNamed, openAdministration, openServerSettings, requireSettings, settingsGroup, tabPanel, takeFocusOffControls,
 } from '../administration-steps.mjs';
@@ -106,6 +106,8 @@ export default {
     {
       picture: 'libraries',
       kind: 'window',
+      phone: windowPart(220, 48, 416, 560),
+      tablet: windowPart(208, 48, 704, 662),
       before: async ({ page }) => {
         await page.getByRole('heading', { name: LIBRARY.name, exact: true, level: 1 }).waitFor();
         await requirePath(page.locator('main h1 + p'));
@@ -118,6 +120,8 @@ export default {
     {
       picture: 'libraries-enrichment',
       kind: 'crop',
+      margin: 12,
+      phoneWindow: { width: 416, height: 1000 },
       region: ({ page }) => [settingsGroup(page, 'Content')],
       before: async ({ page }) => {
         await requireSettings(page, ENRICHMENT_OFF);

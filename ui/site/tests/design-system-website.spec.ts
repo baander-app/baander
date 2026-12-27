@@ -53,6 +53,7 @@ test('the eyebrow row equals a computed eyebrow label', async ({ page }) => {
   await page.goto('/design-system/website/');
   const { website } = await row(page, 'Eyebrow labels');
   const [, size, weight, tracking, transform] = website.match(/^(\d+)px, (\d+), tracking ([\d.]+)em, (\w+)$/)!;
+  await page.goto('/bac/');
   const eyebrow = page.locator('.eyebrow').first();
   await expect(eyebrow).toBeVisible();
   const computed = await eyebrow.evaluate((element) => {

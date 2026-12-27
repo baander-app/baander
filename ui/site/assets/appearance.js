@@ -1,44 +1,28 @@
 (() => {
-  const preference = window.matchMedia('(prefers-color-scheme: light)');
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const LIGHT = '(prefers-color-scheme: light)';
+  const preference = window.matchMedia(LIGHT);
   const storageKey = 'baander-site-appearance';
   let choice = null;
   let button = null;
-  let clearCrossfade = () => {};
   try {
     const saved = localStorage.getItem(storageKey);
     if (saved === 'light' || saved === 'dark') choice = saved;
   } catch {
     // System preference and the current page's toggle still work without storage.
   }
-  const beginCrossfade = () => {
-    const cleanups = [];
-    for (const figure of document.querySelectorAll('.app-screenshot')) {
-      if (!figure.getClientRects().length) continue;
-      figure.classList.add('screenshot-theme-transitioning');
-      const finish = (event) => {
-        if (event && (!event.target.matches('.screenshot-dark, .screenshot-light') || event.propertyName !== 'opacity')) return;
-        figure.classList.remove('screenshot-theme-transitioning');
-        figure.removeEventListener('transitionend', finish);
-        figure.removeEventListener('transitioncancel', finish);
-        clearTimeout(fallback);
-      };
-      const fallback = setTimeout(() => finish(), 260);
-      figure.addEventListener('transitionend', finish);
-      figure.addEventListener('transitioncancel', finish);
-      cleanups.push(() => finish());
-    }
-    clearCrossfade = () => cleanups.forEach(cleanup => cleanup());
+  // The media of a picture's light source: the system's preference decides until the visitor chooses.
+  // Without a matching light source the picture falls through to its dark one.
+  const dress = (source) => {
+    const when = source.dataset.lightWhen;
+    const media = { light: when || 'all', dark: 'not all' }[choice ?? ''] ?? [when, LIGHT].filter(Boolean).join(' and ');
+    if (source.media !== media) source.media = media;
   };
-  const apply = (animate = false) => {
+  const dressAll = () => {
+    for (const source of document.querySelectorAll('source[data-light-when]')) dress(source);
+  };
+  const apply = () => {
     const mode = choice ?? (preference.matches ? 'light' : 'dark');
-    const theme = mode === 'light' ? 'balanced' : 'dark';
-    clearCrossfade();
-    if (animate && theme !== document.documentElement.dataset.theme && !reducedMotion.matches) beginCrossfade();
-    document.documentElement.dataset.theme = theme;
-    for (const image of document.querySelectorAll('.app-screenshot .screenshot-dark, .app-screenshot .screenshot-light')) {
-      image.setAttribute('aria-hidden', String(image.classList.contains('screenshot-light') !== (mode === 'light')));
-    }
+    document.documentElement.dataset.theme = mode === 'light' ? 'balanced' : 'dark';
     if (button) {
       const label = `Switch to ${mode === 'light' ? 'dark' : 'light'} mode`;
       button.setAttribute('aria-label', label);
@@ -46,10 +30,21 @@
     }
   };
   apply();
-  preference.addEventListener('change', () => apply(true));
-  reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) clearCrossfade();
-  });
+  preference.addEventListener('change', apply);
+
+  // A visitor's choice reaches each source as the parser inserts it, before the picture picks a
+  // file, so only a file the browser fetched ahead of the parser can be of the other appearance.
+  let parsing = null;
+  if (choice !== null && document.readyState === 'loading') {
+    parsing = new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        for (const node of addedNodes) {
+          if (node instanceof HTMLSourceElement && node.dataset.lightWhen !== undefined) dress(node);
+        }
+      }
+    });
+    parsing.observe(document.documentElement, { childList: true, subtree: true });
+  }
 
   // The header renders the toggle at full size and the stylesheet reveals it once the root
   // carries a theme, which this script set above, so the header never changes size. Clicks are
@@ -57,7 +52,8 @@
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-appearance-toggle]')) return;
     choice = document.documentElement.dataset.theme === 'balanced' ? 'dark' : 'light';
-    apply(true);
+    apply();
+    dressAll();
     try {
       localStorage.setItem(storageKey, choice);
     } catch {
@@ -65,6 +61,8 @@
     }
   });
   const connect = () => {
+    parsing?.disconnect();
+    if (choice !== null) dressAll();
     button = document.querySelector('[data-appearance-toggle]');
     if (button) apply();
   };

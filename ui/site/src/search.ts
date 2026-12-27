@@ -8,7 +8,7 @@ interface SearchSection {
 interface SearchPage {
   url: string;
   plain_excerpt: string;
-  // `label` names the manual or reference page a result comes from; each indexed page sets it.
+  // `label` names the part of the site a result comes from; each indexed page sets it.
   meta: { title: string; label: string };
   sub_results: SearchSection[];
 }
@@ -21,9 +21,8 @@ interface Pagefind {
   search(query: string): Promise<SearchResponse>;
 }
 
-// The page renders the field, status line and results list, so the sidebar already has its final
-// layout; this script only enables the field and wires it.
-// `status` is taken by the window in this classic script, so the page's elements get their own names here.
+// The page renders the dialog with the field, the status line and the results list, and loads this
+// script when somebody first opens it.
 const mount = document.querySelector<HTMLElement>('#manual-search');
 const field = mount?.querySelector<HTMLInputElement>('#manual-search-input');
 const statusLine = mount?.querySelector<HTMLElement>('#manual-search-status');
@@ -33,8 +32,7 @@ if (mount && field && statusLine && resultList) {
 }
 
 function mountSearch(container: HTMLElement, input: HTMLInputElement, status: HTMLElement, results: HTMLOListElement): void {
-  input.disabled = false;
-  const idleStatus = status.textContent;
+  const idleStatus = 'Search the features and both manuals.';
 
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -42,7 +40,7 @@ function mountSearch(container: HTMLElement, input: HTMLInputElement, status: HT
   // Results show other pages' text, so the fonts for every indexed character load only once results appear.
   let resultFonts = container.dataset.resultFonts;
 
-  input.addEventListener('input', () => {
+  const update = (): void => {
     generation += 1;
     const current = generation;
     clearTimeout(timer);
@@ -62,7 +60,11 @@ function mountSearch(container: HTMLElement, input: HTMLInputElement, status: HT
         status.textContent = 'Search is unavailable. Browse the guides or reload this page to try again.';
       });
     }, 150);
-  });
+  };
+  input.addEventListener('input', update);
+  // The field takes text before this script arrives.
+  if (input.value.trim()) update();
+  else status.textContent = idleStatus;
 
   async function search(query: string, current: number): Promise<void> {
     const moduleUrl = '/pagefind/pagefind.js';
@@ -95,7 +97,8 @@ function mountSearch(container: HTMLElement, input: HTMLInputElement, status: HT
         plain_excerpt: page.plain_excerpt,
       }];
       for (const section of sections) {
-        if (section.url !== page.url) {
+        // The part above a page's first section carries the title of the page, which stands above already.
+        if (section.url !== page.url && section.title !== page.meta.title) {
           const heading = document.createElement('a');
           heading.className = 'search-section';
           heading.href = section.url;
@@ -145,7 +148,9 @@ function mountSearch(container: HTMLElement, input: HTMLInputElement, status: HT
     } else if (event.key === 'ArrowUp' && index >= 0) {
       event.preventDefault();
       (index === 0 ? input : links[index - 1]).focus();
-    } else if (event.key === 'Escape') {
+    } else if (event.key === 'Escape' && index >= 0) {
+      // The first Escape returns from the results to the field, the next one closes the dialog.
+      event.preventDefault();
       input.focus();
     }
   });

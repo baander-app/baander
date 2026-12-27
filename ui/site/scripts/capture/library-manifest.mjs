@@ -2,17 +2,12 @@
 // song name, every lyric line and every cover is invented for this file; nothing here is taken
 // from a real release.
 
+import { disc, polygon, range, rect, ring, stroke, turned } from './drawing.mjs';
+
 const COVER_SIZE = 1000;
 
-const rect = (x, y, width, height, fill) => `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}"/>`;
-const disc = (cx, cy, r, fill) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`;
-const ring = (cx, cy, r, stroke, width) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${stroke}" stroke-width="${width}"/>`;
-const polygon = (points, fill) => `<polygon points="${points.map(point => point.join(',')).join(' ')}" fill="${fill}"/>`;
-const stroke = (x1, y1, x2, y2, color, width) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
-const turned = (degrees, shape) => `<g transform="rotate(${degrees} 500 500)">${shape}</g>`;
 const cover = (background, shapes) => `<svg xmlns="http://www.w3.org/2000/svg" width="${COVER_SIZE}" height="${COVER_SIZE}" viewBox="0 0 ${COVER_SIZE} ${COVER_SIZE}">`
   + `${rect(0, 0, COVER_SIZE, COVER_SIZE, background)}${shapes.flat().join('')}</svg>`;
-const range = count => Array.from({ length: count }, (_, index) => index);
 
 // One flat geometric design per album.
 const covers = {

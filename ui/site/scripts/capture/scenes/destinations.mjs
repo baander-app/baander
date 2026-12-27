@@ -1,12 +1,12 @@
-// The pictures of the playback destinations page, taken as the listener in Chromium while a
+// The pictures of the playback destinations page, taken as a listener in Chromium while a
 // Firefox signed in to the same account stands open. The steps follow the page's guide: play a
 // song, open the destination menu, pick the other browser, pause it from the first one and bring
 // playback back. The menu names every browser as that browser registered itself, so the names in
 // the pictures are the ones Chromium and Firefox give by themselves; the second Chromium in the
 // list is the window the capture chooses the theme in. The song and the position it is paused on
 // are stated here, and the scene ends as it began, with playback in the first browser, paused.
-import { closeMenu, closeSidePanel, keepStoredSettings, pausePlayback, playSong, playerBar, seekTo } from '../application.mjs';
-import { LISTENER } from '../checks.mjs';
+import { closeMenu, closeSidePanel, keepStoredSettings, pausePlayback, playSong, playerBar, seekTo, windowPart } from '../application.mjs';
+import { PLAYER_LISTENER } from '../checks.mjs';
 
 // The first song in the list of an album with four songs. The list ends above the place where
 // the menu opens, so no line of it runs behind the menu's upper edge, and the line that marks
@@ -18,9 +18,11 @@ const POSITION = 80;
 const THEME_WINDOW = 'Chrome on Linux';
 const OTHER_BROWSER = 'Firefox on Linux';
 const RETURN = 'Return playback to this browser';
+// The menu's last entry, which leads elsewhere.
+const EQUALIZER = 'Equalizer';
 // What the menu lists while this browser plays, and after the move.
-const BEFORE_THE_MOVE = ['This browser — Active', THEME_WINDOW, OTHER_BROWSER];
-const AFTER_THE_MOVE = ['This browser', THEME_WINDOW, `${OTHER_BROWSER} — Active`, RETURN];
+const BEFORE_THE_MOVE = ['This browser — Active', THEME_WINDOW, OTHER_BROWSER, EQUALIZER];
+const AFTER_THE_MOVE = ['This browser', THEME_WINDOW, `${OTHER_BROWSER} — Active`, RETURN, EQUALIZER];
 
 // The screen icon beside the volume. It is found in the page itself: while its menu is open the
 // application hides the page behind the menu from the accessibility tree.
@@ -60,7 +62,7 @@ const menuOverBarEnd = page => [
 
 export default {
   name: 'destinations',
-  account: LISTENER,
+  account: PLAYER_LISTENER,
   otherBrowsers: ['firefox'],
   steps: [
     {
@@ -116,6 +118,8 @@ export default {
     {
       picture: 'destinations-window',
       kind: 'window',
+      phone: windowPart(720, 240, 416, 470),
+      tablet: windowPart(368, 0, 768, 710),
       overlay: 'menu',
     },
     {

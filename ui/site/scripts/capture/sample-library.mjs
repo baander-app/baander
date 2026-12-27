@@ -8,15 +8,14 @@
 // directory may be new, empty or hold an earlier run of this script, which is replaced; a
 // directory that holds anything else is refused.
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
 import { buildManifest } from './library-manifest.mjs';
+import { announceFiles, clearEarlierRun } from './sample-output.mjs';
 
-// Lists every file of a run, so that the next run recognises its own output.
-const MARKER = '.sample-library.json';
 const SAMPLE_RATE = 44100;
 const SEMITONE = Math.log(2) / 12;
 const ffmpeg = promisify(execFile);
@@ -88,25 +87,6 @@ function tune(track, genre) {
   ].join(';');
 }
 
-async function filesIn(directory) {
-  const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch((error) => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  return entries.filter(entry => !entry.isDirectory()).map(entry => relative(directory, join(entry.parentPath, entry.name)));
-}
-
-// Removes the files of an earlier run, or stops when the directory holds anything else.
-async function clearEarlierRun(output) {
-  const present = await filesIn(output);
-  const earlier = present.includes(MARKER) ? JSON.parse(await readFile(join(output, MARKER), 'utf8')).files : [];
-  const foreign = present.filter(file => file !== MARKER && !earlier.includes(file));
-  if (foreign.length > 0) {
-    throw new Error(`Refusing to write into ${output}: it holds ${foreign.length} file(s) this script did not create, such as ${foreign[0]}.`);
-  }
-  await Promise.all(earlier.map(file => rm(join(output, file), { force: true })));
-}
-
 async function renderCovers(albums, directory) {
   const browser = await chromium.launch();
   try {
@@ -162,8 +142,8 @@ async function main() {
   const files = jobs.flatMap(({ track }) => [track.path, ...(track.lyrics ? [track.lyrics.path] : [])]);
 
   await clearEarlierRun(output);
+  await announceFiles(output, files);
   await Promise.all(albums.map(album => mkdir(join(output, album.directory), { recursive: true })));
-  await writeFile(join(output, MARKER), `${JSON.stringify({ files }, null, 2)}\n`);
 
   const scratch = await mkdtemp(join(tmpdir(), 'sample-library-'));
   try {

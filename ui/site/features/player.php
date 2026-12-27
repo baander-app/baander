@@ -26,7 +26,7 @@ return [
             'figure' => [
                 'picture' => 'player-queue',
                 'alt' => 'The Queue tab: a count of tracks, a Clear all button and the queued songs in order, with the current one marked.',
-                'caption' => 'The queue · Captured in Bånder with sample music',
+                'caption' => 'The queue',
             ],
         ],
         [
@@ -39,7 +39,7 @@ return [
             'figure' => [
                 'picture' => 'player-next',
                 'alt' => 'The menu that opens with a right-click on an album cover, with Play All, Shuffle All, Play Next and Play Last at the top.',
-                'caption' => "An album's menu · Captured in Bånder with sample music",
+                'caption' => "An album's menu",
             ],
         ],
         [
@@ -53,13 +53,13 @@ return [
             'figure' => [
                 'picture' => 'player-shuffle',
                 'alt' => "An artist's page: the artist's name, Play and Shuffle buttons, and the covers of their albums.",
-                'caption' => "An artist's page · Captured in Bånder with sample music",
+                'caption' => "An artist's page",
             ],
             'layout' => 'wide',
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance with music in its library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder server with music in its library.',
         'steps' => [
             ['title' => 'Start something', 'text' => 'Click an album cover and choose <strong>Play</strong>, or double-click a track.'],
             ['title' => 'Look at the queue', 'text' => 'It is under <strong>Queue</strong> in the panel on the right. If you closed the panel, press <kbd>Q</kbd> to bring it back.'],

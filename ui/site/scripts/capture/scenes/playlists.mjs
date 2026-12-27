@@ -6,16 +6,16 @@
 //
 // Every playlist is looked for by name before it is created, the collaborator is added and the
 // switch pressed only when the Share dialog does not show them, and a song is added only when the
-// playlist lacks it, so a later run photographs the same state. The web application can neither
-// remove a song from a playlist nor move one, so the scene stops when the playlist holds anything
-// but the beginning of the songs listed here.
+// playlist lacks it, so a later run photographs the same state. The scene removes and moves nothing
+// in a playlist, so it stops when the playlist holds anything but the beginning of the songs listed
+// here.
 import {
   albumCard, answerTo, closeSidePanel, detailsPanel, openAlbums, openFromSidebar, pausePlayback, playHere, playerBar, requireStored,
-  restPointer, seekTo, songInPlayer,
+  restPointer, seekTo, songInPlayer, windowPart,
 } from '../application.mjs';
 import { LISTENER, SECOND_LISTENER } from '../checks.mjs';
 
-const PLAYLIST = { name: 'Evening listening', description: 'A few favourites for the end of the day.' };
+const PLAYLIST = { name: 'Evening listening', description: 'A few favorites for the end of the day.' };
 // Two more playlists of the listener, so the dialog that adds a song has a list to choose from.
 const OTHER_PLAYLISTS = [{ name: 'Slow Sundays' }, { name: 'On the road' }];
 // The second listener's own playlist, whose Share dialog shows his public id.
@@ -33,9 +33,9 @@ const SONGS = [
   { album: 'Slow Weather', title: 'Leave the Kettle On' },
 ];
 const COLLABORATORS_SONG = { album: 'Brushes on Slate', title: 'Quarter Past Rain' };
-// The song whose menu leads to the dialog that adds a song. A picture of part of the window shows
-// sharp what lies behind the dialog's rounded corners; on this album's page, with the panel
-// beside it closed, that is empty background, because the third title in its list is a short one.
+// A dialog's rounded corners show what lies behind them, which a crop this much narrower leaves out.
+const INSIDE_CORNERS = -4;
+// The song whose menu leads to the dialog that adds a song.
 const DIALOG_SONG = SONGS[3];
 const titlesOf = songs => songs.map(song => song.title);
 // Where the playlist's first song is left paused, in seconds, so the player bar shows a position.
@@ -48,7 +48,13 @@ let othersPublicId = null;
 const listed = page => page.locator('main a[href^="/music/playlists/"]');
 const playlist = (page, name) => listed(page).filter({ has: page.getByText(name, { exact: true }) });
 // The titles of a playlist's songs on its own page, in the order it shows them.
-const songTitles = page => page.locator('main ul > li > div > p:first-child').allInnerTexts();
+const songRows = page => page.getByRole('list', { name: 'Songs', exact: true }).getByRole('listitem');
+/** The titles of the songs, once the page lists as many as it counts above them. */
+async function songTitles(page) {
+  const counted = parseInt(await page.locator('main').getByText(/^\d+ songs?/).first().innerText(), 10);
+  if (counted > 0) await songRows(page).nth(counted - 1).waitFor();
+  return songRows(page).locator('p:first-child').allInnerTexts();
+}
 const dialog = (page, title) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
 const editSwitch = page => dialog(page, 'Share playlist').getByRole('switch', { name: 'Let collaborators edit', exact: true });
 const collaborators = page => dialog(page, 'Share playlist').getByRole('list', { name: 'Collaborators', exact: true }).locator('code');
@@ -195,6 +201,7 @@ export default {
         await openPlaylist(page, PLAYLIST.name);
         // A collaborator's page of the playlist has "Leave playlist" where the owner's has "Share".
         await page.getByRole('button', { name: 'Leave playlist', exact: true }).waitFor();
+        await songRows(page).nth(SONGS.length - 1).waitFor();
         const held = await songTitles(page);
         if (held.length === SONGS.length) {
           requireSongs(held, SONGS);
@@ -208,7 +215,7 @@ export default {
       title: 'Play it and pause the first song part-way',
       run: async ({ page }) => {
         await openPlaylist(page, PLAYLIST.name);
-        await page.locator('main ul > li').nth(SONGS.length).waitFor();
+        await songRows(page).nth(SONGS.length).waitFor();
         requireSongs(await songTitles(page), [...SONGS, COLLABORATORS_SONG]);
         await playHere(page);
         await page.getByRole('button', { name: 'Play all', exact: true }).click();
@@ -224,6 +231,8 @@ export default {
       // "Play all" and "Share", and the songs in order as far as the window shows them.
       picture: 'playlists-window',
       kind: 'window',
+      phone: windowPart(236, 16, 416, 560),
+      tablet: windowPart(224, 0, 768, 710),
     },
     {
       title: 'Choose a playlist for a song in a dialog',
@@ -246,6 +255,7 @@ export default {
       // The dialog alone: the search field, the listener's playlists and the field that names a new one.
       picture: 'playlists-add',
       kind: 'crop',
+      margin: INSIDE_CORNERS,
       overlay: 'dialog',
       region: ({ page }) => [dialog(page, 'Add to Playlist')],
     },
@@ -263,6 +273,7 @@ export default {
       // The dialog alone: the switch, the collaborator, the field for a public id and the owner's own id.
       picture: 'playlists-share',
       kind: 'crop',
+      margin: INSIDE_CORNERS,
       overlay: 'dialog',
       region: ({ page }) => [dialog(page, 'Share playlist')],
     },

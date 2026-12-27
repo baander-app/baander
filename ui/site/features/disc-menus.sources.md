@@ -18,13 +18,14 @@ disc menu passage (`transcoding.md:178-185`) now states it, and code and the cap
 | Guide steps: All Movies, Disc menu, Skip to menu, arrow keys/mouse with Enter/click, Esc or the close button | `transcoding.md:176` (Skip to menu) and `transcoding.md:178-185`. [Disc menu overlay](../../web/src/features/catalog/components/DiscMenuOverlay.tsx) (`onEscapeKeyDown`, "Close disc menu"); seen in the capture |
 | Limit: needs a server that encodes video; otherwise the movie page shows the disc version as unplayable with the reason | `transcoding.md:9`: "on a server that encodes no video, Movie Details shows the disc version as unplayable with that reason" |
 | Limit: Linux 6.2 or later with Landlock among the active security modules | `transcoding.md:13-15`: "Disc backups also need a worker kernel with Landlock ABI 3 or newer: Linux 6.2 or later with `landlock` among the active security modules" |
-| Limit: each menu screen is encoded before it shows; a menu opened again comes from the cache | `transcoding.md:176`: "The player shows the first video as soon as it is ready"; `transcoding.md:178`: "A menu captured again therefore opens without a new encode"; `ROADMAP.md:197`: "The first picture still waits for one whole encode" |
-| Limit: an open menu counts as one video session; ten minutes without input closes it | `transcoding.md:160`: "An open disc menu also counts as one session of its account. … A menu that receives no input for ten minutes closes with a message to open it again." |
-| Limit: Blu-ray menus only on test discs; no real Blu-ray disc tested | `ROADMAP.md:176`: "No real Blu-ray disc has run."; `ROADMAP.md:232`: "`tests/bluray_fixture_check.py` passed HDMV, pop-up and BD-J from folders and images"; `ROADMAP.md:279`: "No real BD-J disc has run." |
-| Limit: part of the December 2026 security review is open; remaining fixes, including limits on BD-J code, wait on decisions | `ROADMAP.md:1838-1840`: "The rest waits on decisions D1 to D8 in the plan: the security manager, child processes, runtime bounds, the disk budget, libbluray and the decryption libraries." |
-| Limit: only the disc's picture subtitles; no text subtitle streams, no subtitle files beside the backup | `transcoding.md:124-127`: "A DVD or Blu-ray title lists the disc's own bitmap subtitles … Text subtitle streams on a disc title are not listed, and subtitle files beside a disc backup are not offered." |
+| Limit: Blu-ray menus only on test discs; no real Blu-ray disc tested | `transcoding.md`, "Disc menus": "Blu-ray menus have run only on test discs made for the project; no real Blu-ray disc has been tried, neither its menus nor its titles." |
+| Limit: only the disc's picture subtitles; no text subtitles of the disc, no subtitle files beside the backup | `transcoding.md`, "Subtitles": "A DVD or Blu-ray title lists the disc's own bitmap subtitles … Text subtitle streams on a disc title are not listed, and subtitle files beside a disc backup are not offered." |
 | Manual link | `transcoding.md`, heading "Disc menus" (`#disc-menus`) |
 | Pictures, alternative text and captions | [Capture records](captures.json), scene `disc-menus`. The film appears only in the pictures, their alternative text and captions, from a DVD backup in the project owner's collection. Nothing on the page states or suggests an endorsement |
+
+The first wait for a menu, the ten minutes without input, the count against the account's video sessions
+and the parts that the security review of December 2026 left out are in `transcoding.md`, "Disc menus"
+and "Video sessions per user", and no longer on the page.
 
 The page states no Blu-ray menu behaviour (HDMV, pop-up or BD-J) as available. Blu-ray
 appears only in the limits. The page gives no computed figure.

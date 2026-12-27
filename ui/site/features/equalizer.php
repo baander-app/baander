@@ -6,7 +6,7 @@ return [
     'name' => 'Equalizer',
     'summary' => 'Shape the sound for your headphones and your speakers, and keep a profile for each.',
     'description' => "Bånder's equalizer: presets, ten bands or parametric control, compression, stereo width and crossfeed, A/B comparison and a profile for each device.",
-    'headline' => 'Find your sound.',
+    'headline' => 'Find your<br>sound.',
     'lead' => [
         "Headphones and speakers sound different, so Bånder lets you keep a sound for each. Start from a preset or shape it yourself, compare two versions, and save the one you like as an account profile. Select it on another signed-in device, or assign it to an output so Bånder can restore it when you come back.",
     ],
@@ -25,7 +25,7 @@ return [
             'figure' => [
                 'picture' => 'equalizer-compare',
                 'alt' => 'The ten frequency bands with a preset adjusted, above the A/B Compare card with both slots filled.',
-                'caption' => 'Bands and A/B · Captured in Bånder with sample music',
+                'caption' => 'Bands and A/B',
             ],
             'layout' => 'wide',
         ],
@@ -39,7 +39,7 @@ return [
             'figure' => [
                 'picture' => 'equalizer-curve',
                 'alt' => 'The parametric equalizer: a response curve with a point for each band and a readout of the selected band.',
-                'caption' => 'Parametric EQ · Captured in Bånder with sample music',
+                'caption' => 'Parametric EQ',
             ],
             'layout' => 'wide',
         ],
@@ -53,7 +53,7 @@ return [
             'figure' => [
                 'picture' => 'equalizer-dynamics',
                 'alt' => 'The Processing card: a compressor with five sliders, stereo width, crossfeed, loudness and master gain with normalization.',
-                'caption' => 'Processing · Captured in Bånder with sample music',
+                'caption' => 'Processing',
             ],
         ],
         [
@@ -67,12 +67,12 @@ return [
             'figure' => [
                 'picture' => 'equalizer-device-profiles',
                 'alt' => 'The Device Profiles card listing two named profiles.',
-                'caption' => 'Device profiles · Captured in Bånder with sample music',
+                'caption' => 'Device profiles',
             ],
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance with music in its library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder server with music in its library.',
         'steps' => [
             ['title' => 'Play a song', 'text' => 'Start any track, so there is sound to shape.'],
             ['title' => 'Open the equalizer', 'text' => 'Choose the <strong>Playback destination</strong> button in the player bar, then <strong>Equalizer</strong>. It is also in <strong>Settings</strong>.'],
@@ -82,12 +82,12 @@ return [
         ],
     ],
     'limits' => [
-        'The equalizer runs in the browser playing the music. Select or assign the account profile on each playback device. Saved profile edits reach active sessions using that profile.',
+        'The equalizer runs in the browser or the desktop app that plays the music. Select or assign the account profile on each playback device. Saved profile edits reach active sessions using that profile.',
         'Recognized output selection depends on browser support and permission. A manually named output changes the correction on the default audio route; it does not switch physical hardware.',
         'Text correction import supports peaking filters and low and high shelves with center frequency, gain and Q. Unsupported commands are reported before import.',
         'The input analyzer shows the signal before EQ and gain. It does not measure what your headphones or speakers put out.',
     ],
     'manual' => [
-        ['label' => 'Developer guide: user preferences', 'href' => '/docs/developer-guide/contexts/user-preference/'],
+        ['label' => 'Operator guide: sound when playback moves', 'href' => '/docs/operator-guide/media/playback-destinations/'],
     ],
 ];

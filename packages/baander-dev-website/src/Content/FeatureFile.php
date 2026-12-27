@@ -6,7 +6,6 @@ namespace Baander\DevWebsite\Content;
 
 use Dom\HTMLDocument;
 use Baander\DevWebsite\Metadata\SearchMetadata;
-use Baander\DevWebsite\Assets\Screenshots;
 
 /**
  * One feature data file, read and checked against the shape its values must have. It keeps every
@@ -19,14 +18,6 @@ use Baander\DevWebsite\Assets\Screenshots;
  */
 final class FeatureFile
 {
-    /** A picture file may be this many bytes at most. */
-    private const int PICTURE_BYTES = 500_000;
-    /**
-     * Lossless pictures of a disc's menu are film frames, which pass the general limit; these may
-     * be this many bytes at most, by the owner's decision of 2026-12-03.
-     */
-    private const array FILM_FRAME_PICTURES = ['disc-menus', 'disc-menus-highlight', 'disc-menus-scenes'];
-    private const int FILM_FRAME_BYTES = 1_500_000;
     private const array PICTURE = ['picture' => FeatureField::Id, 'alt' => FeatureField::Text, 'caption' => FeatureField::Text];
     private const array MANUAL_BLOCK = ['manual' => FeatureField::Text, 'contains' => FeatureField::Text];
     private const string KEBAB_CASE = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
@@ -42,12 +33,12 @@ final class FeatureFile
     public private(set) array $links = [];
     /** @var list<array{manual: string, contains: string, into: list<int|string>}> the manual blocks the file borrows, each with the place of its figure in the data */
     public private(set) array $blocks = [];
-    /** @var array<string, array{width: int, height: int}> the dimensions of each picture the file shows, by name */
+    /** @var array<string, list<int|string>> where the file first shows each picture, by the picture's name */
     public private(set) array $pictures = [];
     /** @var list<string> */
     private array $alternativeTexts = [];
 
-    private function __construct(public readonly string $path, private readonly string $root) {}
+    private function __construct(public readonly string $path) {}
 
     /**
      * @param string $path the file's repository path
@@ -55,7 +46,7 @@ final class FeatureFile
      */
     public static function read(string $root, string $path, array $shape): self
     {
-        $file = new self($path, $root);
+        $file = new self($path);
         $absolute = $root . '/' . $path;
         if (!is_file($absolute)) {
             $file->fail([], 'does not exist');
@@ -248,43 +239,13 @@ final class FeatureFile
         }
     }
 
-    /**
-     * A picture needs its dark and its light file, both of one size with an even width and
-     * height, neither above the size ceiling, and an alternative text no other picture of the
-     * page has.
-     *
-     * @param list<int|string> $at
-     */
+    /** @param list<int|string> $at */
     private function picture(string $name, string $alternativeText, array $at): void
     {
         if (in_array($alternativeText, $this->alternativeTexts, true)) {
             $this->fail([...$at, 'alt'], 'repeats the alternative text of another picture on the page');
         }
         $this->alternativeTexts[] = $alternativeText;
-        $sizes = [];
-        foreach (Screenshots::files($name) as $variant => $path) {
-            $absolute = $this->root . '/' . $path;
-            $size = Screenshots::size($absolute);
-            if ($size === null) {
-                $this->fail($at, 'picture "' . $name . '" has ' . (is_file($absolute) ? 'a ' . $variant . ' variant that is not a picture: ' : 'no ' . $variant . ' variant ') . $path);
-                continue;
-            }
-            $sizes[$variant] = $size;
-            $bytes = (int) filesize($absolute);
-            $limit = in_array($name, self::FILM_FRAME_PICTURES, true) ? self::FILM_FRAME_BYTES : self::PICTURE_BYTES;
-            if ($bytes > $limit) {
-                $this->fail($at, 'picture "' . $name . '": ' . $path . ' is ' . $bytes . ' bytes; a picture file has at most ' . $limit);
-            }
-        }
-        if (count($sizes) !== 2) {
-            return;
-        }
-        $measure = static fn(array $size): string => $size['width'] . ' × ' . $size['height'];
-        if ($sizes['dark'] !== $sizes['light']) {
-            $this->fail($at, 'picture "' . $name . '" is ' . $measure($sizes['dark']) . ' in its dark variant and ' . $measure($sizes['light']) . ' in its light variant; both must have one size');
-        } elseif ($sizes['dark']['width'] % 2 !== 0 || $sizes['dark']['height'] % 2 !== 0) {
-            $this->fail($at, 'picture "' . $name . '" is ' . $measure($sizes['dark']) . '; its width and height must be even');
-        }
-        $this->pictures[$name] = $sizes['dark'];
+        $this->pictures[$name] ??= $at;
     }
 }

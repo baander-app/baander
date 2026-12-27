@@ -3,9 +3,9 @@
 .typography-page {
   --typography-font-ui: var(--font-ui);
   --typography-font-mono: var(--font-mono);
-  max-width: 1200px;
+  max-width: var(--page-width);
   margin: auto;
-  padding: 0 32px;
+  padding: 0 var(--page-padding);
 }
 
 /* Each element with its own language starts from the default font order and no script adjustment.
@@ -62,6 +62,7 @@
 .typography-section-heading { max-width: 760px; margin-bottom: 32px; }
 .typography-section h2 { margin: 16px 0 24px; font-size: clamp(28px, 4vw, 40px); }
 .typography-section h3 { font-size: 20px; }
+.typography-intro > p:not(.eyebrow):not(.typography-lead), .typography-section-heading > p { max-width: var(--measure); }
 .typography-section-heading > p:not(.eyebrow), .typography-rule > p { color: var(--color-muted-foreground); }
 
 .typography-specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 24px; }
@@ -78,7 +79,7 @@
 .typography-glyphs { margin-top: 16px; font-family: var(--font-ui); font-size: clamp(48px, 6vw, 72px); font-weight: 400; line-height: 1.3; }
 
 .typography-rule { margin-top: 48px; }
-.typography-rule > p { max-width: 760px; margin-top: 16px; }
+.typography-rule > p { max-width: var(--measure); margin-top: 16px; }
 .typography-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 24px; }
 .typography-panel { min-width: 0; padding: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .typography-panel[data-variant="with"] { border-color: var(--color-accent-text); }
@@ -103,7 +104,6 @@
   .typography-role { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .typography-page { padding-inline: 24px; }
   .typography-intro { padding-top: 48px; }
   .typography-section { padding-block: 48px; }
   .typography-specimen, .typography-form, .typography-panel { padding: 16px; }

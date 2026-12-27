@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect, type Page } from '@playwright/test';
-import { openMenuPanel } from './site-menu';
+import { openSearch } from './site-search';
 
 // Checks every page of the design system section shares: the menu entry, the section navigation,
 // the breadcrumb, the page's own metadata, search, containment in both site themes and reading
@@ -36,24 +36,6 @@ test('the sitemap lists the overview and nine pages below it', () => {
   expect(sectionPages).toHaveLength(10);
   expect(new Set(sectionPages).size).toBe(sectionPages.length);
   for (const path of sectionPages.filter((path) => path !== '/design-system/')) expect(path).toMatch(/^\/design-system\/[a-z]+(?:-[a-z]+)*\/$/);
-});
-
-test('visitors reach the overview from the Resources menu and the footer, and the menu marks it on every page of the section', async ({ page }) => {
-  const entry = async () => (await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Design system', exact: true });
-  await page.goto('/');
-  await expect(await entry()).not.toHaveAttribute('aria-current');
-  await expect(page.getByRole('navigation', { name: 'Footer navigation' }).getByRole('link', { name: 'Design system', exact: true }))
-    .toHaveAttribute('href', '/design-system/');
-  await (await entry()).click();
-  await expect(page).toHaveURL(/\/design-system\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible();
-  await expect(await entry()).toHaveAttribute('aria-current', 'page');
-  for (const path of sectionPages.filter((path) => path !== '/design-system/')) {
-    await page.goto(path);
-    await expect(await entry(), path).toHaveAttribute('aria-current', 'true');
-    await expect((await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Typography', exact: true }), path)
-      .not.toHaveAttribute('aria-current');
-  }
 });
 
 test('the overview lists every page the sitemap lists, in the order of the section navigation', async ({ page }) => {
@@ -99,7 +81,7 @@ for (const path of sectionPages) {
 
 test('a manual search finds the layout page by its prose under the Design system label, and no page by a color value', async ({ page }) => {
   await page.goto('/docs/');
-  const input = page.getByRole('searchbox', { name: 'Search manuals' });
+  const input = await openSearch(page);
   const results = page.locator('#manual-search-results');
   await input.fill('Context panel width');
   const layout = results.locator('li').filter({ has: page.locator('a[href^="/design-system/layout/"]') });

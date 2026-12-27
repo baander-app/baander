@@ -23,7 +23,7 @@ const test = base.extend<{ localRequests: void }>({
 
 test('visitors discover Bånder Audio Core and its direct route has one canonical URL', async ({ page }) => {
   await page.goto('/');
-  await (await openMenuPanel(page, 'Product')).getByRole('link', { name: 'Audio Core', exact: true }).click();
+  await (await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Audio Core', exact: true }).click();
   await expect(page).toHaveURL(/\/bac\/$/);
   await expect(page.getByRole('heading', { name: 'Bånder Audio Core', exact: true })).toBeVisible();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://baander.app/bac/');
@@ -33,15 +33,13 @@ test('visitors discover Bånder Audio Core and its direct route has one canonica
   await expect(page.locator('#integration')).toContainText('libbac');
   await expect(page.locator('#integration').getByRole('link', { name: 'AAC implementation' }))
     .toHaveAttribute('href', '/docs/operator-guide/media/audio-transcoding/#aac-implementation');
-  await expect((await openMenuPanel(page, 'Product')).getByRole('link', { name: 'Audio Core', exact: true }))
+  await expect((await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Audio Core', exact: true }))
     .toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Footer navigation' }).getByRole('link', { name: 'Audio Core', exact: true }))
-    .toHaveAttribute('href', '/bac/');
   await page.goto('/bac');
   await expect(page).toHaveURL(/\/bac\/$/);
   await expect(page.getByRole('heading', { name: 'Bånder Audio Core', exact: true })).toBeVisible();
   await page.goto('/docs/operator-guide/');
-  await (await openMenuPanel(page, 'Product')).getByRole('link', { name: 'Audio Core', exact: true }).click();
+  await (await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Audio Core', exact: true }).click();
   await expect(page).toHaveURL(/\/bac\/$/);
 });
 

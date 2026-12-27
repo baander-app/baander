@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 return [
     'name' => 'Libraries and scanning',
-    'summary' => 'Give a directory of music a name, scan it, and background workers read the tags and build the catalog.',
+    'summary' => 'Give a folder of music or films a name, scan it, and background workers build the catalog.',
     'description' => "Bånder's libraries: name a directory and scan it, and workers read the tags and build the catalog. MusicBrainz and lyrics lookups are off by default.",
     'headline' => 'From a folder<br>to a catalog.',
     'lead' => [
-        'You have copied an album onto the server and want to see it in the catalog. A library gives a directory a name, a scan finds the files in it, and background workers read their tags and add the albums and tracks. Registering a library imports nothing until you scan it.',
+        'You have copied an album onto the server and want to see it in the catalog. A library gives a directory a name, a scan finds the files in it, and background workers read their tags and add the albums and tracks. Films and TV series get libraries of their own, and Bånder reads their titles from the names of files and folders.',
     ],
     'hero' => [
         'picture' => 'libraries',
@@ -21,12 +21,12 @@ return [
             'heading' => 'Give a directory a name.',
             'text' => [
                 'Choose <strong>Add Library</strong> and enter a name, the path of the directory and its type. The path is the one the server sees inside its containers, and the form checks it while you type.',
-                'Registering copies nothing: the files stay where they are.',
+                'The files must already be in the server\'s media volume; the <a href="/docs/operator-guide/getting-started/installation/#6-add-media-and-scan-a-library">installation guide</a> shows how to copy them there. That copy needs the size of your collection once more in disk space. Registering a library copies and changes nothing.',
             ],
             'figure' => [
                 'picture' => 'libraries-add',
                 'alt' => 'The Add Library form with fields for a name, a path, a type and an optional slug.',
-                'caption' => 'Adding a library · Captured in Bånder',
+                'caption' => 'Adding a library',
             ],
         ],
         [
@@ -39,7 +39,7 @@ return [
             'figure' => [
                 'picture' => 'libraries-scan',
                 'alt' => 'A library in the list of libraries, marked Completed, with the time of its last scan and buttons to scan it, open its details, edit it or delete it.',
-                'caption' => 'After a scan · Captured in Bånder with sample music',
+                'caption' => 'After a scan',
             ],
             'layout' => 'wide',
         ],
@@ -52,7 +52,7 @@ return [
             'figure' => [
                 'picture' => 'library-albums',
                 'alt' => 'The albums page as a grid of covers, each with a title and an artist beneath it.',
-                'caption' => 'Albums · Captured in Bånder with sample music',
+                'caption' => 'Albums',
             ],
         ],
         [
@@ -60,18 +60,18 @@ return [
             'heading' => 'More detail, if you switch it on.',
             'text' => [
                 'A scan reads your local files and their tags. You can import and play a collection without configuring any outside service.',
-                'Two server settings, both off by default, go further: automatic MusicBrainz matching for the albums a scan adds, and automatic lyrics fetching from LRCLIB for new tracks. A super administrator switches them on under <strong>Settings</strong>.',
+                'Two server settings, both off by default, go further: automatic MusicBrainz matching for the albums a scan adds or changes, and automatic lyrics fetching from LRCLIB for new tracks. A super administrator switches them on under <strong>Settings</strong>, and Bånder then sends requests about your music to those services. If you set a key for TMDB or TheTVDB, it also sends the titles of new films and series there.',
             ],
             'figure' => [
                 'picture' => 'libraries-enrichment',
                 'alt' => 'The Content group of the server settings: switches for lyrics fetching, MusicBrainz matching and recommendations, all off.',
-                'caption' => 'Settings, off by default · Captured in Bånder',
+                'caption' => 'Settings, off by default',
             ],
             'layout' => 'wide',
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance with its worker deployment running, an administrator account, and a directory of music that the app and worker containers can read at the same path. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder server with its worker deployment running, an administrator account, and a directory of music that the app and worker containers can read at the same path.',
         'steps' => [
             ['title' => 'Open the library administration', 'text' => 'Choose <strong>Admin</strong> at the bottom of the sidebar, then <strong>Library</strong> in the admin sidebar.'],
             ['title' => 'Add the library', 'text' => 'Choose <strong>Add Library</strong>. Enter a <strong>Name</strong> and the <strong>Path</strong> of the directory inside the container, leave <strong>Type</strong> on Music and choose <strong>Create</strong>.'],
@@ -80,16 +80,14 @@ return [
         ],
     ],
     'limits' => [
-        'Registering a library imports nothing. Files reach the catalog after a scan, once the background workers have ingested what it found, so the worker deployment must be running.',
-        "A scan's totals and its Completed status describe discovery. They do not show that every queued directory has reached the catalog.",
-        'File watching imports nothing. <code>app:watch-files</code> prints filesystem events; run a scan when files change.',
-        'The types Podcast, Audiobook and TV show can be registered, but scanning them is not implemented.',
-        'A scan picks files by extension. Finding a file does not guarantee that a browser can play the codec inside it, and tags in M4A files are not read.',
-        'A scan does not promise to remove catalog entries for deleted files: a missing file stays in the catalog, marked unavailable.',
-        'With automatic matching on, Bånder sends requests about your music to MusicBrainz and the Cover Art Archive. With lyrics fetching on, it sends them to LRCLIB.',
+        'Bånder does not watch your folders. New files reach the catalog after a scan that you start, once the background workers have read what it found.',
+        'Podcasts and audiobooks are not scanned yet. The form lists both types and says so.',
+        'A scan picks files by extension. Finding a file does not guarantee that a browser can play the codec inside it.',
+        'A scan does not clear away the entries of deleted files. A song stays in the list, marked unavailable; a film or a series is hidden until its file returns.',
     ],
     'manual' => [
         ['label' => 'Operator guide: library management', 'href' => '/docs/operator-guide/media/library-management/'],
+        ['label' => 'Operator guide: video matching', 'href' => '/docs/operator-guide/media/video-matching/'],
         ['label' => 'Operator guide: external APIs', 'href' => '/docs/operator-guide/media/external-apis/'],
         ['label' => 'Command reference: app:library:scan', 'href' => '/docs/operator-guide/commands/app-library-scan/'],
     ],

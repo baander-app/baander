@@ -16,7 +16,7 @@ $swatch = static fn (string $color): string => '<span class="ds-swatch" style="-
 ?>
 <div class="manual-layout design-system">
   <aside class="chapter-sidebar" aria-label="Design system pages">
-    <details class="chapter-navigation" open>
+    <details class="chapter-navigation" open><?= $closedOnPhones ?>
       <summary>Design system</summary>
       <nav aria-label="Design system">
         <div class="chapter-group">
@@ -27,7 +27,7 @@ $swatch = static fn (string $color): string => '<span class="ds-swatch" style="-
           </ul>
         </div>
         <div class="chapter-group">
-          <p class="eyebrow">Related</p>
+          <p class="chapter-group-title">Related</p>
           <ul>
             <?php foreach ($section['related'] as $link): ?>
               <li><a href="<?= $escape($link['url']) ?>"><?= $escape($link['title']) ?></a></li>

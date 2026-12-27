@@ -1,24 +1,24 @@
 <?php declare(strict_types=1);
 $sections = array_filter($page['headings'], static fn (array $heading): bool => $heading['level'] === 2);
 $renderSectionNavigation = require __DIR__ . '/section-navigation.php';
+// The page opens with its title; the list of its sections follows it.
+[$opening, $body] = str_contains($page['html'], '</h1>') ? explode('</h1>', $page['html'], 2) : ['', $page['html']];
+$opening .= $opening === '' ? '' : '</h1>';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
 <div class="manual-layout<?= $sections === [] ? '' : ' manual-layout-sections' ?>">
   <aside class="chapter-sidebar" aria-label="Manual navigation">
-    <section id="manual-search" aria-label="Search manuals">
-      <label for="manual-search-input">Search manuals</label>
-      <input id="manual-search-input" type="search" placeholder="Find a task or topic" autocomplete="off" spellcheck="false" aria-describedby="manual-search-status" aria-controls="manual-search-results" disabled>
-      <noscript>Search needs JavaScript. Browse the chapters below to find a topic.</noscript>
-      <p id="manual-search-status" role="status" aria-live="polite">Search the operator and developer guides, the reference pages and the design system pages.</p>
-      <ol id="manual-search-results" hidden></ol>
-    </section>
-    <details class="chapter-navigation" open>
+    <button class="sidebar-search" type="button" data-search-open aria-haspopup="dialog">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      Search the manuals
+    </button>
+    <details class="chapter-navigation" open><?= $closedOnPhones ?>
       <summary>Manual chapters</summary>
       <nav aria-label="Manual chapters">
         <?php foreach (['operator' => 'Operator manual', 'developer' => 'Developer guide'] as $guide => $label): ?>
           <div class="chapter-group">
-            <p class="eyebrow"><?= $label ?></p>
+            <p class="chapter-group-title"><?= $label ?></p>
             <ul>
               <?php foreach ($navigation[$guide] as $chapter): ?>
                 <?php if (isset($chapter['children'])): ?>
@@ -75,21 +75,23 @@ include __DIR__ . '/header.php';
         <a href="<?= $escape($crumb['url']) ?>"><?= $escape($crumb['name']) ?></a>
       <?php endforeach; ?>
     </nav>
-    <?php if ($sections !== []): ?>
-      <details class="section-navigation-disclosure">
-        <summary>On this page</summary>
-        <?php $renderSectionNavigation($sections, $escape); ?>
-      </details>
-    <?php endif; ?>
-    <article class="manual-article" data-pagefind-body>
+    <?php // Command pages and the developer guide name every feature too; the page that explains it to its users comes first. ?>
+    <article class="manual-article" data-pagefind-body<?= preg_match('~^/docs/(?:operator-guide/commands|developer-guide)/~', $page['url']) === 1 ? ' data-pagefind-weight="0.5"' : '' ?>>
       <span class="visually-hidden" data-pagefind-meta="label"><?= match ($page['guide']) {
           'operator' => 'Operator guide',
           'developer' => 'Developer guide',
           default => 'Manual',
       } ?></span>
-      <?= $page['html'] ?>
+      <?= $opening ?>
+      <?php if ($sections !== []): ?>
+        <details class="section-navigation-disclosure" data-pagefind-ignore="all">
+          <summary>On this page</summary>
+          <?php $renderSectionNavigation($sections, $escape); ?>
+        </details>
+      <?php endif; ?>
+      <?= $body ?>
     </article>
-    <div class="manual-source"><a href="<?= $escape(preg_replace('~/tree/~', '/blob/', $site['revisionUrl']) . '/docs-book/' . $page['source']) ?>">Read this page's source <span class="arrow" aria-hidden="true">↗</span></a></div>
+    <div class="manual-source"><a href="<?= $escape(preg_replace('~/tree/~', '/blob/', $site['revisionUrl']) . '/docs-book/' . $page['source']) ?>">Read this page's source <?= $arrow('out') ?></a></div>
   </main>
 </div>
 <?php include __DIR__ . '/footer.php'; ?>

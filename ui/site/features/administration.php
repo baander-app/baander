@@ -25,7 +25,7 @@ return [
             'figure' => [
                 'picture' => 'administration-job',
                 'alt' => 'The detail panel of one job, with its status, queue, job ID, attempt, timestamps and duration.',
-                'caption' => 'One job in detail · Captured in Bånder',
+                'caption' => 'One job in detail',
             ],
         ],
         [
@@ -38,7 +38,7 @@ return [
             'figure' => [
                 'picture' => 'administration-scheduler',
                 'alt' => 'The Scheduler tab: a table of scheduled jobs with columns for name, cron expression, command, status, last run and next run.',
-                'caption' => 'Scheduled jobs · Captured in Bånder',
+                'caption' => 'Scheduled jobs',
             ],
             'layout' => 'wide',
         ],
@@ -46,13 +46,13 @@ return [
             'id' => 'access',
             'heading' => 'Decide who sees which library.',
             'text' => [
-                'Accounts are listed under <strong>Security</strong>. What an account may listen to is set separately. Administrators see every library, and other users see only the libraries they have been granted.',
+                'Accounts are listed under <strong>Security</strong>. Which libraries an account sees is set separately. Administrators see every library, and other users see only the libraries they have been granted.',
                 'A super administrator opens <strong>Library access</strong> for an account and ticks the libraries that person may see.',
             ],
             'figure' => [
                 'picture' => 'administration-access',
                 'alt' => 'The Library access dialog for one account: a list of libraries with a checkbox beside each, and buttons to cancel or save.',
-                'caption' => 'Library access · Captured in Bånder with sample accounts',
+                'caption' => 'Library access',
             ],
         ],
         [
@@ -65,13 +65,13 @@ return [
             'figure' => [
                 'picture' => 'libraries-enrichment',
                 'alt' => 'The Content group of the server settings: three switches, for lyrics fetching, MusicBrainz matching and recommendations, all off.',
-                'caption' => 'Server settings · Captured in Bånder',
+                'caption' => 'Server settings',
             ],
             'layout' => 'wide',
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance and an account with the administrator role; granting library access and changing settings need a super administrator. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder server and an account with the administrator role; granting library access and changing settings need a super administrator.',
         'steps' => [
             ['title' => 'Open the administration', 'text' => 'Choose <strong>Admin</strong> at the bottom of the sidebar.'],
             ['title' => 'Find a job', 'text' => 'Choose the <strong>Jobs</strong> tab, then select a job to open its details.'],
@@ -80,12 +80,10 @@ return [
         ],
     ],
     'limits' => [
-        "Transcodes have no record in the job monitor. They run in the worker deployment's media coordinator.",
         'Jobs and schedules run in the separate worker deployment. Without running workers, queued and scheduled work waits.',
-        'Cancelling is cooperative: a job stops at its next checkpoint, and jobs without checkpoints run to the end.',
         'When a component such as Redis or the background worker turns unhealthy, each administrator gets a notification in the app and nothing else: no email, push or webhook. Watch the server from outside too, because it cannot report its own outage.',
         'Only super administrators edit accounts, assign roles, grant library access and change server settings. Other administrators see the settings read-only.',
-        'These role checks apply to the browser and the API. The <a href="/features/console/">console</a> acts with full authority for anyone who has shell access to the installation.',
+        'These role checks apply to the browser and the API. The <a href="/features/console/">command line</a> gives full authority to anyone with shell access to the installation.',
     ],
     'manual' => [
         ['label' => 'Operator guide: monitoring', 'href' => '/docs/operator-guide/operations/'],

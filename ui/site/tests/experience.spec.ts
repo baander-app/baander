@@ -1,5 +1,8 @@
-import { test as base, expect, type Locator } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { test as base, expect, type Page } from '@playwright/test';
 import { openMenuPanel } from './site-menu';
+import { hasLightFile, hasPhoneCrop, loadedPicture, picturesOn, requestedPictures } from './site-pictures';
 
 const test = base.extend<{ localRequests: void }>({
   localRequests: [async ({ context, baseURL }, use) => {
@@ -15,69 +18,20 @@ const test = base.extend<{ localRequests: void }>({
   }, { auto: true }],
 });
 
-async function loadedImage(image: Locator): Promise<void> {
-  await image.scrollIntoViewIfNeeded();
-  await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
-  await expect(image).toHaveCSS('filter', 'none');
-  const light = await image.evaluate(() => document.documentElement.dataset.theme
-    ? document.documentElement.dataset.theme === 'balanced'
-    : matchMedia('(prefers-color-scheme: light)').matches);
-  await expect(image).toHaveAttribute('src', light ? /-light\.webp$/ : /(?<!-light)\.webp$/);
-}
-
-test('equalizer slides respond to controls and keyboard, and stay still without input', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.clock.install();
-  await page.goto('/');
-  const carousel = page.locator('[data-carousel]');
-  const slides = carousel.locator('[data-carousel-slide]');
-  const dots = carousel.locator('[data-carousel-index]');
-  await expect(slides).toHaveCount(4);
-  const active = async (index: number) => {
-    for (let position = 0; position < 4; position++) {
-      if (position === index) await expect(slides.nth(position)).toBeVisible();
-      else await expect(slides.nth(position)).toBeHidden();
-    }
-    await expect(dots.nth(index)).toHaveAttribute('aria-current', 'true');
-    await expect(carousel.getByRole('status')).toContainText(`${index + 1} of 4`);
-    await loadedImage(slides.nth(index).getByRole('img'));
-  };
-  await active(0);
-  await page.clock.fastForward(60_000);
-  await active(0);
-  await carousel.getByRole('button', { name: 'Next equalizer feature' }).click();
-  await active(1);
-  await carousel.getByRole('button', { name: 'Show audio processing' }).click();
-  await active(2);
-  await dots.nth(2).press('ArrowRight');
-  await active(3);
-  await expect(dots.nth(3)).toBeFocused();
-  await dots.nth(3).press('ArrowRight');
-  await active(0);
-  await expect(dots.nth(0)).toBeFocused();
-  await carousel.getByRole('button', { name: 'Previous equalizer feature' }).click();
-  await active(3);
-  await carousel.focus();
-  await carousel.press('ArrowLeft');
-  await active(2);
-  await expect(carousel).toBeFocused();
-  // The link to the equalizer's own page belongs to the section, not to a slide, so it stays on show.
-  const tour = carousel.getByRole('link', { name: 'Read the equalizer page' });
-  await expect(tour).toBeVisible();
-  expect(await tour.evaluate((link) => link.closest('[data-carousel-slide]'))).toBeNull();
-});
+const sitemap = readFileSync(fileURLToPath(new URL('../../../var/website/sitemap.xml', import.meta.url)), 'utf8');
+const marketingPages = ['/', ...[...sitemap.matchAll(/<loc>https:\/\/baander\.app(\/features\/[^<]*)<\/loc>/g)].map((match) => match[1])];
+const INSTALL_COMMAND = 'curl -fsSL https://baander.app/install.sh | bash';
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test(`${viewport.width}px: the header has one size and nav position whether or not the appearance script has run`, async ({ page, browser, baseURL }) => {
-    const geometry = (target: import('@playwright/test').Page) => target.evaluate(() => ({
+    const geometry = (target: Page) => target.evaluate(() => ({
       header: document.querySelector('.site-header')!.getBoundingClientRect().height,
       navLeft: document.querySelector('.site-header nav')!.getBoundingClientRect().left,
       navTop: document.querySelector('.site-header nav')!.getBoundingClientRect().top,
     }));
     await page.setViewportSize(viewport);
     await page.goto('/');
-    await expect(page.locator('[data-appearance-toggle]')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /./);
     const withScript = await geometry(page);
     const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport });
     await context.route('**/*', (route) => new URL(route.request().url()).origin === new URL(baseURL!).origin ? route.continue() : route.abort());
@@ -94,18 +48,24 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
 test.describe('static homepage', () => {
   test.use({ javaScriptEnabled: false });
-  test('without JavaScript every equalizer feature and screenshot remains readable', async ({ page }) => {
-    await page.goto('/');
-    const slides = page.locator('[data-carousel-slide]');
-    await expect(slides).toHaveCount(4);
-    await expect(page.locator('[data-carousel-controls]')).toBeHidden();
-    await expect(page.locator('[data-appearance-toggle]')).toBeHidden();
-    for (let index = 0; index < 4; index++) {
-      await expect(slides.nth(index).getByRole('heading')).toBeVisible();
-      await loadedImage(slides.nth(index).getByRole('img'));
-    }
-    await expect(page.locator('[data-carousel]').getByRole('link', { name: 'Read the equalizer page' })).toBeVisible();
-  });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`${colorScheme}: without JavaScript every section and picture is readable and the install command can be selected`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/');
+      await expect(page.locator('[data-appearance-toggle]')).toBeHidden();
+      for (const section of await page.locator('main section').all()) {
+        await expect(section.locator('h1, h2').first()).toBeVisible();
+        await expect(section.locator('p').first()).toBeVisible();
+      }
+      const pictures = await picturesOn(page);
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const picture of pictures) await loadedPicture(picture);
+      const command = page.locator('[data-copy]');
+      await expect(command.locator('code')).toHaveText(INSTALL_COMMAND);
+      await expect(command.locator('code')).toBeVisible();
+      await expect(command.getByRole('button')).toHaveCount(0);
+    });
+  }
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -114,39 +74,45 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('/');
     const initial = colorScheme === 'light' ? 'balanced' : 'dark';
     const opposite = colorScheme === 'light' ? 'dark' : 'light';
+    const picture = page.locator('.hero-screenshot').getByRole('img');
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
     await page.emulateMedia({ colorScheme: opposite });
     await expect(page.locator('html')).toHaveAttribute('data-theme', opposite === 'light' ? 'balanced' : 'dark');
+    expect((await loadedPicture(picture)).appearance).toBe(opposite);
     await page.getByRole('button', { name: `Switch to ${colorScheme} mode` }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
     await page.emulateMedia({ colorScheme });
     await page.emulateMedia({ colorScheme: opposite });
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
-    await (await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Operator manual', exact: true }).click();
+    expect((await loadedPicture(picture)).appearance).toBe(colorScheme);
+    await (await openMenuPanel(page, 'Resources')).getByRole('link', { name: /^Operator manual/ }).click();
+    await expect(page).toHaveURL(/\/docs\/operator-guide\/$/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
     await expect(page.getByRole('button', { name: `Switch to ${opposite} mode` })).toBeVisible();
   });
 
-  test(`390px ${colorScheme}: header, feature images and carousel fit the viewport`, async ({ page }) => {
+  test(`390px ${colorScheme}: the header, every picture and the install command fit the viewport`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
     const contained = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeVisible();
     await contained();
-    await loadedImage(page.getByRole('img', { name: /music library in the browser/ }));
-    const carousel = page.locator('[data-carousel]');
-    for (let index = 0; index < 4; index++) {
-      await carousel.locator('[data-carousel-index]').nth(index).click();
-      await loadedImage(carousel.locator('[data-carousel-slide]').nth(index).getByRole('img'));
+    const pictures = await picturesOn(page);
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const picture of pictures) {
+      await loadedPicture(picture);
+      const box = (await picture.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
       await contained();
     }
-    await loadedImage(page.getByRole('img', { name: /playlists view in the browser/ }));
-    await contained();
-    await loadedImage(page.getByRole('img', { name: /playback destination menu/ }));
+    const command = page.locator('[data-copy]');
+    await command.scrollIntoViewIfNeeded();
+    expect(await command.locator('pre').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect((await command.getByRole('button').boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await contained();
   });
 }
@@ -167,89 +133,223 @@ test('appearance choice still works for the page when storage is blocked', async
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'balanced');
 });
 
-// Inspect the start in the click's browser task so short transitions cannot finish
-// between the input and the assertion on a busy runner.
-test('theme screenshots use real image pairs in a stable unfiltered frame and crossfade briefly', async ({ page }) => {
+test('a theme switch replaces the picture inside a frame that never changes size', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
   await page.goto('/');
   const figure = page.locator('.hero-screenshot');
-  const exposed = figure.getByRole('img');
-  await expect(exposed).toHaveCount(1);
-  await expect(exposed).toHaveAttribute('src', '/assets/site/screenshots/library.webp');
-  await loadedImage(exposed);
-  const frameBefore = await figure.boundingBox();
-  const transition = await page.evaluate(() => {
-    document.querySelector<HTMLButtonElement>('[data-appearance-toggle]')!.click();
-    return [...document.querySelectorAll('.hero-screenshot img')].map((image) => {
-      const style = getComputedStyle(image);
-      const rect = image.getBoundingClientRect();
-      return { width: rect.width, height: rect.height, filter: style.filter, willChange: style.willChange, transition: style.transitionDuration };
-    });
-  });
-  expect(transition).toHaveLength(2);
-  expect(transition[0].width).toBe(transition[1].width);
-  expect(transition[0].height).toBe(transition[1].height);
-  for (const image of transition) {
-    expect(image.filter).toBe('none');
-    expect(image.willChange).toBe('opacity');
-    expect(image.transition).toContain('0.2s');
+  const picture = figure.getByRole('img');
+  const dark = await loadedPicture(picture);
+  expect([dark.picture, dark.appearance]).toEqual(['library', 'dark']);
+  for (const [name, appearance] of [['Switch to light mode', 'light'], ['Switch to dark mode', 'dark']] as const) {
+    // The click and the frames after it are watched from one task, so no size in between is missed.
+    const sizes = await page.evaluate(async (label) => {
+      const image = document.querySelector<HTMLImageElement>('.hero-screenshot img')!;
+      const seen = new Set<string>();
+      const look = () => {
+        const { width, height } = image.getBoundingClientRect();
+        seen.add(`${width}x${height}, filter ${getComputedStyle(image).filter}`);
+      };
+      const before = image.currentSrc;
+      look();
+      document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+      const until = performance.now() + 5_000;
+      while ((image.currentSrc === before || !image.complete) && performance.now() < until) {
+        look();
+        await new Promise(requestAnimationFrame);
+      }
+      look();
+      return [...seen];
+    }, name);
+    expect(sizes).toEqual([expect.stringMatching(/, filter none$/)]);
+    expect((await loadedPicture(picture)).appearance).toBe(appearance);
   }
-  await expect(exposed).toHaveCount(1);
-  await expect(exposed).toHaveAttribute('src', '/assets/site/screenshots/library-light.webp');
-  await loadedImage(exposed);
-  await expect.poll(() => figure.locator('img').first().evaluate((image) => getComputedStyle(image).willChange)).toBe('auto');
-  const frameAfter = await figure.boundingBox();
-  expect(frameAfter?.width).toBe(frameBefore?.width);
-  expect(frameAfter?.height).toBe(frameBefore?.height);
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-  await expect(exposed).toHaveCount(1);
-  await expect(exposed).toHaveAttribute('src', '/assets/site/screenshots/library.webp');
-  await expect.poll(() => figure.locator('img').first().evaluate((image) => getComputedStyle(image).willChange)).toBe('auto');
 });
 
-test('next and previous animate in opposite directions and release compositor hints', async ({ page }) => {
+test('reduced motion leaves nothing moving when the menu opens or the theme changes', async ({ page }) => {
+  const animations = () => page.evaluate(() => {
+    document.querySelector<HTMLButtonElement>('[data-appearance-toggle]')!.click();
+    const panel = document.querySelector<HTMLDetailsElement>('details.menu-panel')!;
+    panel.open = !panel.open;
+    return document.getAnimations().length;
+  });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
-  const carousel = page.locator('[data-carousel]');
-  await carousel.scrollIntoViewIfNeeded();
-  for (const [direction, sign, number] of [['next', 1, 2], ['previous', -1, 1]] as const) {
-    const start = await carousel.evaluate((element, direction) => {
-      element.querySelector<HTMLButtonElement>(`[data-carousel-${direction}]`)!.click();
-      const slide = element.querySelector<HTMLElement>('[data-carousel-slide]:not([hidden])')!;
-      const style = getComputedStyle(slide);
-      return { animation: style.animationName, translate: new DOMMatrixReadOnly(style.transform).m41, hint: style.willChange };
-    }, direction);
-    expect(start.animation).not.toBe('none');
-    expect(start.translate * sign).toBeGreaterThan(0);
-    expect(start.hint).toContain('transform');
-    await expect(carousel.getByRole('status')).toContainText(`${number} of 4`);
-    await expect.poll(() => carousel.locator('[data-carousel-slide]:not([hidden])').evaluate((slide) => getComputedStyle(slide).willChange)).toBe('auto');
-  }
+  expect(await animations()).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+  expect(await animations()).toBe(0);
 });
 
-test('reduced motion suppresses effects and cancels transitions already in progress', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
-  await page.goto('/');
-  const heroImage = page.locator('.hero-screenshot img').first();
-  const slide = page.locator('[data-carousel-slide]:not([hidden])');
-  const started = await page.evaluate(() => {
-    document.querySelector<HTMLButtonElement>('[data-appearance-toggle]')!.click();
-    document.querySelector<HTMLButtonElement>('[data-carousel-next]')!.click();
-    return {
-      image: getComputedStyle(document.querySelector('.hero-screenshot img')!).willChange,
-      slide: getComputedStyle(document.querySelector('[data-carousel-slide]:not([hidden])')!).animationName,
-    };
+test.describe('install command', () => {
+  test('a click copies the command, says so and offers to copy again', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.clock.install();
+    await page.goto('/');
+    const block = page.locator('[data-copy]');
+    const button = block.getByRole('button');
+    await expect(button).toHaveAccessibleName('Copy the install command');
+    await expect(button).toHaveText('Copy');
+    await expect(block.getByRole('status')).toHaveText('');
+    await button.click();
+    await expect(button).toHaveText('Copied');
+    await expect(button).toHaveAccessibleName('Copied the install command');
+    await expect(block.getByRole('status')).toHaveText('The command is on the clipboard.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(INSTALL_COMMAND);
+    await page.clock.fastForward(5_000);
+    await expect(button).toHaveText('Copy');
+    await expect(block.getByRole('status')).toHaveText('');
   });
-  expect(started.image).toBe('opacity');
-  expect(started.slide).not.toBe('none');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(() => heroImage.evaluate((image) => getComputedStyle(image).willChange)).toBe('auto');
-  await expect.poll(() => slide.evaluate((element) => getComputedStyle(element).animationName)).toBe('none');
-  await expect.poll(() => slide.evaluate((element) => getComputedStyle(element).willChange)).toBe('auto');
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-  await page.getByRole('button', { name: 'Previous equalizer feature' }).click();
-  expect(await heroImage.evaluate((image) => getComputedStyle(image).transitionDuration)).toBe('0s');
-  expect(await slide.evaluate((element) => getComputedStyle(element).animationName)).toBe('none');
-  await expect(page.locator('.hero-screenshot').getByRole('img')).toHaveAttribute('src', '/assets/site/screenshots/library.webp');
-  await expect(page.locator('[data-carousel-status]')).toContainText('1 of 4');
+
+  test('the keyboard reaches the button after the command and copies with Enter and with Space', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    const button = page.locator('[data-copy]').getByRole('button');
+    const last = page.locator('section[aria-labelledby="equalizer-title"]').getByRole('link').last();
+    for (const key of ['Enter', 'Space']) {
+      await page.evaluate(() => navigator.clipboard.writeText('something else'));
+      await last.focus();
+      await page.keyboard.press('Tab');
+      await expect(button).toBeFocused();
+      expect(await button.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none');
+      await page.keyboard.press(key);
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), key).toBe(INSTALL_COMMAND);
+      await expect(button).toBeFocused();
+    }
+  });
+
+  test('a browser that refuses the clipboard gets the command selected instead', async ({ page }) => {
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+    });
+    await page.goto('/');
+    const block = page.locator('[data-copy]');
+    await block.getByRole('button').click();
+    await expect(block.getByRole('status')).toHaveText('The browser did not allow copying. The command is selected.');
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe(INSTALL_COMMAND);
+  });
+
+  test('a browser without a clipboard shows the command and no button', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.goto('/');
+    await page.waitForLoadState('load');
+    await expect(page.locator('[data-copy] code')).toHaveText(INSTALL_COMMAND);
+    await expect(page.locator('[data-copy]').getByRole('button')).toHaveCount(0);
+  });
+});
+
+// Playwright switches the browser's cache off while it intercepts requests, which would show files
+// as requested again that a visitor has already. The suite's browser reaches no other host anyway.
+base.describe('picture files', () => {
+  /** Opens a page, scrolls past every picture and returns the picture on the page's first view. */
+  async function seeEveryPicture(page: Page, path: string): Promise<string | null> {
+    await page.goto(path);
+    const pictures = await picturesOn(page);
+    const eager = page.locator('main .app-screenshot img:not([loading="lazy"])');
+    const opening = await eager.count() === 0 ? null : (await loadedPicture(eager)).picture;
+    for (const picture of pictures) await loadedPicture(picture);
+    await page.waitForLoadState('networkidle');
+    return opening;
+  }
+
+  for (const colorScheme of ['dark', 'light'] as const) {
+    base(`${colorScheme}: a visitor who chose no appearance asks for one file of each picture, in the system's appearance`, async ({ page }) => {
+      base.slow();
+      await page.emulateMedia({ colorScheme });
+      for (const path of marketingPages) {
+        const requested = requestedPictures(page);
+        await seeEveryPicture(page, path);
+        for (const { picture, appearance } of requested) expect(appearance, `${path}: ${picture}`).toBe(hasLightFile(picture) ? colorScheme : 'dark');
+        const names = requested.map(({ picture }) => picture);
+        expect(names, path).toEqual([...new Set(names)]);
+        expect(names.length, path).toBe(new Set(await page.locator('main .app-screenshot img').evaluateAll((images) => images.map((image) => image.getAttribute('src')))).size);
+        page.removeAllListeners('request');
+      }
+    });
+
+    base(`${colorScheme} chosen against the system: only the opening picture may be asked for in both appearances`, async ({ page }) => {
+      base.slow();
+      const system = colorScheme === 'dark' ? 'light' : 'dark';
+      await page.emulateMedia({ colorScheme: system });
+      await page.goto('/licensing/');
+      await page.getByRole('button', { name: `Switch to ${colorScheme} mode` }).click();
+      for (const path of marketingPages) {
+        const requested = requestedPictures(page);
+        const opening = await seeEveryPicture(page, path);
+        const wrong = requested.filter(({ picture, appearance }) => hasLightFile(picture) && appearance !== colorScheme);
+        expect(wrong.map(({ picture }) => picture).filter((picture) => picture !== opening), path).toEqual([]);
+        const files = requested.map(({ file }) => file);
+        expect(files, path).toEqual([...new Set(files)]);
+        page.removeAllListeners('request');
+      }
+    });
+  }
+
+  base('a click on the switch asks for the other appearance once, and going back asks for nothing', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const requested = requestedPictures(page);
+    await seeEveryPicture(page, '/');
+    const dark = requested.splice(0).map(({ file }) => file);
+    expect(dark.length).toBeGreaterThan(1);
+    const pictures = await picturesOn(page);
+    const settled = async () => {
+      for (const picture of pictures) await loadedPicture(picture);
+      await page.waitForLoadState('networkidle');
+      return requested.splice(0).map(({ file }) => file);
+    };
+    await page.getByRole('button', { name: 'Switch to light mode' }).click();
+    const light = await settled();
+    expect(light.map((file) => file.replace('-light', '')).sort()).toEqual([...dark].sort());
+    expect(light.every((file) => file.includes('-light'))).toBe(true);
+    await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+    expect(await settled()).toEqual([]);
+    await page.getByRole('button', { name: 'Switch to light mode' }).click();
+    expect(await settled()).toEqual([]);
+  });
+
+  for (const { width, height, deviceScaleFactor } of [
+    { width: 390, height: 844, deviceScaleFactor: 2 }, { width: 820, height: 1180, deviceScaleFactor: 2 },
+    { width: 1440, height: 900, deviceScaleFactor: 1 }, { width: 1440, height: 900, deviceScaleFactor: 2 },
+  ]) {
+    base.describe(`${width}px at device ratio ${deviceScaleFactor}`, () => {
+      base.use({ viewport: { width, height }, deviceScaleFactor });
+
+      base('each picture arrives in a file near the size it is shown at', async ({ page }) => {
+        base.slow();
+        for (const path of marketingPages) {
+          await page.goto(path);
+          for (const picture of await picturesOn(page)) {
+            const { file } = await loadedPicture(picture);
+            const { chosen, offered, shown } = await picture.evaluate((image: HTMLImageElement) => {
+              const lists = [...image.closest('picture')!.querySelectorAll<HTMLImageElement | HTMLSourceElement>('source, img')]
+                .map(({ srcset }) => srcset.split(', ').map((entry) => entry.trim().split(' ')).map(([address, pixels]) => ({ address, pixels: parseInt(pixels, 10) })));
+              const loaded = new URL(image.currentSrc).pathname;
+              const list = lists.find((candidates) => candidates.some(({ address }) => address === loaded))!;
+              return {
+                chosen: list.find(({ address }) => address === loaded)!.pixels,
+                offered: list.map(({ pixels }) => pixels),
+                shown: (image.getBoundingClientRect().width - 2) * devicePixelRatio,
+              };
+            });
+            const enough = offered.filter((pixels) => pixels >= Math.floor(shown));
+            const wanted = enough.length > 0 ? Math.min(...enough) : Math.max(...offered);
+            expect(chosen, `${path}: ${file} is shown ${shown} device pixels wide`).toBeLessThanOrEqual(wanted);
+            // Chromium takes the smaller of two files up to the geometric mean of their densities.
+            expect(chosen, `${path}: ${file} is shown ${shown} device pixels wide`).toBeGreaterThanOrEqual(wanted * (deviceScaleFactor === 1 ? 1 : 0.5));
+          }
+        }
+      });
+    });
+  }
+
+  base.describe('on a phone', () => {
+    base.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
+    base('the first picture of the homepage is the small file or the crop for phones', async ({ page }) => {
+      const requested = requestedPictures(page);
+      await page.goto('/');
+      const opening = await loadedPicture(page.locator('.hero-screenshot').getByRole('img'));
+      expect(opening.file).toBe(hasPhoneCrop(opening.picture) ? `${opening.picture}-phone${opening.appearance === 'light' ? '-light' : ''}.webp` : `${opening.picture}${opening.appearance === 'light' ? '-light' : ''}-half.webp`);
+      expect(requested.filter(({ picture }) => picture === opening.picture)).toHaveLength(1);
+    });
+  });
 });

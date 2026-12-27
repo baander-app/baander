@@ -1,25 +1,33 @@
 <?php declare(strict_types=1);
 $feature = $data['feature'];
 $openingEnd = 'opening-end';
+// The search joins the lines of a heading, so a line break keeps a space before it.
+$lines = static fn (string $heading): string => str_replace('<br>', ' <br>', $heading);
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
-<main id="main" class="feature-page">
-  <nav class="manual-breadcrumb feature-breadcrumb" aria-label="Breadcrumb">
+<main id="main" class="feature-page" data-pagefind-body data-pagefind-weight="3">
+  <span class="visually-hidden" data-pagefind-meta="label">Features</span>
+  <nav class="manual-breadcrumb feature-breadcrumb" aria-label="Breadcrumb" data-pagefind-ignore="all">
     <?php foreach (array_slice($page['meta']->breadcrumbs, 1) as $crumb): ?>
       <a href="<?= $escape($crumb['url']) ?>"><?= $escape($crumb['name']) ?></a>
       <span aria-hidden="true">/</span>
     <?php endforeach; ?>
-    <span><?= $escape($data['group']['title']) ?></span>
+    <?php if ($data['group'] !== null): ?>
+      <a href="<?= $escape($data['overview'] . '#' . $data['group']['id']) ?>"><?= $escape($data['group']['title']) ?></a>
+      <span aria-hidden="true">/</span>
+    <?php endif; ?>
+    <span aria-current="page"><?= $escape($feature['name']) ?></span>
   </nav>
 
   <section class="hero" aria-labelledby="feature-title">
     <div class="hero-copy">
-      <p class="eyebrow"><?= $escape($feature['name']) ?></p>
-      <h1 id="feature-title"><?= $feature['headline'] ?></h1>
+      <h1 id="feature-title" data-pagefind-meta="title:<?= $escape($feature['name']) ?>"><?= $lines($feature['headline']) ?></h1>
       <?php foreach ($feature['lead'] as $paragraph): ?>
         <p class="hero-description"><?= $paragraph ?></p>
       <?php endforeach; ?>
+      <?php // Many visitors arrive here from a search and have not seen the homepage. ?>
+      <p class="feature-about" data-pagefind-ignore="all">Bånder is a free media server you run on your own computer.</p>
     </div>
     <?php
     $figure = $feature['hero'];
@@ -52,7 +60,7 @@ include __DIR__ . '/header.php';
       <?php if ($wide): ?>
         <div class="section-intro wide-feature-intro">
           <div>
-            <h2 id="<?= $escape($title) ?>"><?= $section['heading'] ?></h2>
+            <h2 id="<?= $escape($title) ?>"><?= $lines($section['heading']) ?></h2>
           </div>
           <div>
             <?php foreach ($section['text'] as $paragraph): ?>
@@ -62,7 +70,7 @@ include __DIR__ . '/header.php';
         </div>
       <?php else: ?>
         <div class="section-intro">
-          <h2 id="<?= $escape($title) ?>"><?= $section['heading'] ?></h2>
+          <h2 id="<?= $escape($title) ?>"><?= $lines($section['heading']) ?></h2>
           <?php foreach ($section['text'] as $paragraph): ?>
             <p><?= $paragraph ?></p>
           <?php endforeach; ?>
@@ -74,56 +82,53 @@ include __DIR__ . '/header.php';
     </section>
   <?php endforeach; ?>
 
-  <section class="home-section feature-columns" aria-labelledby="try-it-title">
+  <section class="home-section feature-steps" aria-labelledby="how-it-works-title">
     <div class="section-intro">
-      <h2 id="try-it-title">Try it</h2>
-      <p><?= $feature['guide']['needs'] ?></p>
+      <h2 id="how-it-works-title"><?= $escape($feature['guide']['heading']) ?></h2>
+      <p>You need <?= $feature['guide']['needs'] ?></p>
     </div>
-    <div>
-      <ol class="process-list">
-        <?php foreach ($feature['guide']['steps'] as $position => $step): ?>
-          <li><span class="step-number" aria-hidden="true"><?= sprintf('%02d', $position + 1) ?></span><div><h3><?= $escape($step['title']) ?></h3><p><?= $step['text'] ?></p></div></li>
-        <?php endforeach; ?>
-      </ol>
+    <ol class="process-list">
+      <?php foreach ($feature['guide']['steps'] as $position => $step): ?>
+        <li><span class="step-number" aria-hidden="true"><?= $position + 1 ?></span><div><h3><?= $escape($step['title']) ?></h3><p><?= $step['text'] ?></p></div></li>
+      <?php endforeach; ?>
+    </ol>
+  </section>
+
+  <div class="home-section feature-facts">
+    <section aria-labelledby="good-to-know-title">
+      <h2 id="good-to-know-title">Good to know</h2>
       <?php foreach ($feature['planned'] as $note): ?>
         <aside class="feature-note" aria-label="<?= $escape($note['title']) ?>">
           <p><strong><?= $escape($note['title']) ?></strong> <?= $note['text'] ?></p>
         </aside>
       <?php endforeach; ?>
-    </div>
-  </section>
-
-  <section class="home-section feature-columns" aria-labelledby="good-to-know-title">
-    <div class="section-intro">
-      <h2 id="good-to-know-title">Good to know</h2>
-    </div>
-    <ul class="process-list feature-limits">
-      <?php foreach ($feature['limits'] as $limit): ?>
-        <li><p><?= $limit ?></p></li>
-      <?php endforeach; ?>
-    </ul>
-  </section>
-
-  <?php if ($feature['manual'] !== []): ?>
-    <section class="home-section feature-columns" aria-labelledby="in-the-manual-title">
-      <div class="section-intro">
-        <h2 id="in-the-manual-title">In the manual</h2>
-      </div>
       <ul class="process-list">
-        <?php foreach ($feature['manual'] as $link): ?>
-          <li><a class="text-action" href="<?= $escape($link['href']) ?>"><?= $escape($link['label']) ?> <span class="arrow" aria-hidden="true">→</span></a></li>
+        <?php foreach ($feature['limits'] as $limit): ?>
+          <li><p><?= $limit ?></p></li>
         <?php endforeach; ?>
       </ul>
     </section>
-  <?php endif; ?>
+    <?php if ($feature['manual'] !== []): ?>
+      <section aria-labelledby="in-the-manual-title">
+        <h2 id="in-the-manual-title">In the manual</h2>
+        <ul class="process-list">
+          <?php foreach ($feature['manual'] as $link): ?>
+            <li><a class="text-action" href="<?= $escape($link['href']) ?>"><?= $escape($link['label']) ?> <?= $arrow() ?></a></li>
+          <?php endforeach; ?>
+        </ul>
+      </section>
+    <?php endif; ?>
+  </div>
 
-  <nav class="feature-pager" aria-label="Feature pages">
+  <?php include __DIR__ . '/invitation.php'; ?>
+
+  <nav class="feature-pager" aria-label="Feature pages" data-pagefind-ignore="all">
     <?php if ($data['previous'] !== null): ?>
-      <a class="text-action" rel="prev" href="<?= $escape($data['previous']['url']) ?>"><span class="arrow" aria-hidden="true">←</span><span><span class="visually-hidden">Previous: </span><?= $escape($data['previous']['name']) ?></span></a>
+      <a class="text-action" rel="prev" href="<?= $escape($data['previous']['url']) ?>"><?= $arrow('left') ?><span><span class="visually-hidden">Previous: </span><?= $escape($data['previous']['name']) ?></span></a>
     <?php endif; ?>
     <a class="text-action feature-pager-overview" href="<?= $escape($data['overview']) ?>">All features</a>
     <?php if ($data['next'] !== null): ?>
-      <a class="text-action" rel="next" href="<?= $escape($data['next']['url']) ?>"><span><span class="visually-hidden">Next: </span><?= $escape($data['next']['name']) ?></span><span class="arrow" aria-hidden="true">→</span></a>
+      <a class="text-action" rel="next" href="<?= $escape($data['next']['url']) ?>"><span><span class="visually-hidden">Next: </span><?= $escape($data['next']['name']) ?></span><?= $arrow() ?></a>
     <?php endif; ?>
   </nav>
 </main>

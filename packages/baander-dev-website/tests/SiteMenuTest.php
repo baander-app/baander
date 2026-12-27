@@ -25,6 +25,11 @@ final class SiteMenuTest extends TestCase
                 ['name' => 'Music library', 'summary' => 'Browse the collection.', 'url' => '/features/library/'],
                 ['name' => 'Player', 'summary' => 'Play songs from a queue.', 'url' => '/features/player/'],
             ],
+        ], [
+            'id' => 'together',
+            'title' => 'Together',
+            'lead' => 'Share it.',
+            'pages' => [],
         ]]]],
     ];
     private string $root;
@@ -40,12 +45,12 @@ final class SiteMenuTest extends TestCase
         file_put_contents($this->root . '/docs-book/part-1-operator-guide/README.md', '# Operator');
         file_put_contents($this->root . '/docs-book/part-2-developer-guide/README.md', '# Developer');
         $this->menuFile(<<<'PHP'
-            'features' => 'Every feature page, by audience.',
-            'product' => [['title' => 'Audio Core', 'url' => '/bac/', 'description' => 'The codec library.']],
             'resources' => [
-                ['title' => 'Run it', 'entries' => [['title' => 'Operator manual', 'url' => '/docs/operator-guide/', 'description' => 'Run a server.']]],
-                ['title' => 'Build on it', 'entries' => [['title' => 'Developer guide', 'url' => '/docs/developer-guide/', 'description' => 'Change the code.']]],
+                ['title' => 'Install', 'url' => '/docs/operator-guide/installation/#turnkey', 'description' => 'Start a server.'],
+                ['title' => 'Operator manual', 'url' => '/docs/operator-guide/', 'description' => 'Run a server.'],
+                ['title' => 'Developer guide', 'url' => '/docs/developer-guide/', 'description' => 'Change the code.'],
             ],
+            'footer' => [['title' => 'Source', 'url' => 'https://github.com/baander-app/baander']],
             PHP);
     }
 
@@ -58,97 +63,76 @@ final class SiteMenuTest extends TestCase
         rmdir($this->root);
     }
 
-    public function testTheSiteMenuGroupsProductAndResourcesAndDescribesEveryEntry(): void
+    public function testProductListsTheFeaturePagesByNameAndResourcesOpensWithTheInstallation(): void
     {
         $root = dirname(__DIR__, 3);
-        [$product, $resources] = SiteMenu::load($root, FeaturePages::load($root))->forPage('/');
+        $menu = SiteMenu::load($root, FeaturePages::load($root))->forPage('/');
+        [$product, $resources] = $menu['panels'];
 
-        self::assertSame('Product', $product['title']);
-        [$features, $more] = $product['columns'];
-        self::assertSame(
-            [null, 'For listening', 'For watching', 'For running it', 'For building on it'],
-            array_column($features['groups'], 'title'),
-        );
-        self::assertSame([['Features', '/features/']], self::titlesAndUrls($features['groups'][0]['entries']));
-        self::assertSame(
-            ['/features/library/', '/features/player/', '/features/native-client/', '/features/equalizer/', '/features/playlists/', '/features/destinations/'],
-            array_column($features['groups'][1]['entries'], 'url'),
-        );
-        self::assertSame([['Audio Core', '/bac/'], ['Strategy', '/strategy/']], self::titlesAndUrls($more['groups'][0]['entries']));
+        self::assertSame(['Product', 'Resources'], [$product['title'], $resources['title']]);
+        self::assertSame(['title' => 'All features', 'url' => '/features/', 'description' => null, 'current' => null], $product['groups'][0]['entries'][0]);
+        self::assertContains('/features/library/', array_column($product['groups'][1]['entries'], 'url'));
+        self::assertNotContains('/features/developers/', array_column(self::entries($product), 'url'));
+        self::assertSame([null], array_values(array_unique(array_column(self::entries($product), 'description'))));
 
-        self::assertSame('Resources', $resources['title']);
-        self::assertSame(['Run it', 'Build on it', 'Open source'], array_column($resources['columns'], 'title'));
         self::assertSame(
-            [
-                [['Operator manual', '/docs/operator-guide/'], ['Deploy preset', '/deploy/']],
-                [['Developer guide', '/docs/developer-guide/'], ['Concepts', '/concepts/'], ['Design system', '/design-system/'], ['Typography', '/typography/']],
-                [['Third-party licensing', '/licensing/']],
-            ],
-            array_map(static fn(array $column): array => self::titlesAndUrls($column['groups'][0]['entries']), $resources['columns']),
+            ['Install', 'What you need', 'Move from another server', 'Invited to a server', 'Operator manual', 'Developer guide', 'Audio Core'],
+            array_column(self::entries($resources), 'title'),
         );
-
-        foreach ([$product, $resources] as $panel) {
-            foreach (self::entries($panel) as $entry) {
-                self::assertNotSame('', trim($entry['description']), $entry['title'] . ' has no description');
-            }
+        self::assertStringEndsWith('/getting-started/installation/#one-command-install', $menu['install']);
+        foreach (self::entries($resources) as $entry) {
+            self::assertNotSame('', trim((string) $entry['description']), $entry['title'] . ' has no description');
         }
+        self::assertSame(
+            ['Install', 'Requirements', 'Manual', 'Features', 'Source', 'Report a problem', 'Apache-2.0 license'],
+            array_column($menu['footer'], 'title'),
+        );
     }
 
     public function testThePageItselfIsTheCurrentEntryAndItsSectionAndPanelAreMarked(): void
     {
         $menu = SiteMenu::load($this->root, [self::OVERVIEW]);
+        $panels = static fn(string $url): array => $menu->forPage($url)['panels'];
 
-        [$product, $resources] = $menu->forPage('/docs/developer-guide/testing/');
+        [$product, $resources] = $panels('/docs/developer-guide/testing/');
         self::assertFalse($product['current']);
         self::assertTrue($resources['current']);
-        self::assertSame(['Operator manual' => null, 'Developer guide' => 'true'], self::marks($resources));
+        self::assertSame(['Install' => null, 'Operator manual' => null, 'Developer guide' => 'true'], self::marks($resources));
 
-        [$product, $resources] = $menu->forPage('/features/player/');
+        [$product, $resources] = $panels('/features/player/');
         self::assertTrue($product['current']);
         self::assertFalse($resources['current']);
-        self::assertSame(['Features' => 'true', 'Music library' => null, 'Player' => 'page', 'Audio Core' => null], self::marks($product));
+        self::assertSame(['All features' => 'true', 'Music library' => null, 'Player' => 'page'], self::marks($product));
 
-        [$product] = $menu->forPage('/features/');
-        self::assertSame(['Features' => 'page', 'Music library' => null, 'Player' => null, 'Audio Core' => null], self::marks($product));
-
-        [$product, $resources] = $menu->forPage('/bac/');
-        self::assertSame('page', self::marks($product)['Audio Core']);
-        self::assertSame(['Operator manual' => null, 'Developer guide' => null], self::marks($resources));
-
-        [$product, $resources] = $menu->forPage('/');
-        self::assertFalse($product['current'] || $resources['current']);
+        self::assertSame(['All features' => 'page', 'Music library' => null, 'Player' => null], self::marks($panels('/features/')[0]));
+        $onHomepage = $panels('/');
+        self::assertFalse(array_any($onHomepage, static fn(array $panel): bool => $panel['current']));
     }
 
-    public function testTheDesignSystemEntryIsMarkedOnEveryPageOfItsSection(): void
+    public function testAnEntryThatLeadsToAPlaceOnAPageIsTheCurrentOneOnThatPage(): void
     {
-        $this->menuFile(<<<'PHP'
-            'features' => 'Every feature page, by audience.',
-            'product' => [['title' => 'Audio Core', 'url' => '/bac/', 'description' => 'The codec library.']],
-            'resources' => [
-                ['title' => 'Build on it', 'entries' => [
-                    ['title' => 'Design system', 'url' => '/design-system/', 'description' => 'The interface rules.'],
-                    ['title' => 'Typography', 'url' => '/typography/', 'description' => 'The fonts.'],
-                ]],
-            ],
-            PHP);
-        $menu = SiteMenu::load($this->root, [self::OVERVIEW]);
+        [, $resources] = SiteMenu::load($this->root, [self::OVERVIEW])->forPage('/docs/operator-guide/installation/')['panels'];
+        self::assertSame(['Install' => 'page', 'Operator manual' => 'true', 'Developer guide' => null], self::marks($resources));
+    }
 
-        self::assertSame(['Design system' => 'page', 'Typography' => null], self::marks($menu->forPage('/design-system/')[1]));
-        [, $resources] = $menu->forPage('/design-system/color/');
-        self::assertTrue($resources['current']);
-        self::assertSame(['Design system' => 'true', 'Typography' => null], self::marks($resources));
+    public function testAGroupWithoutPagesStaysOutOfTheMenu(): void
+    {
+        [$product] = SiteMenu::load($this->root, [self::OVERVIEW])->forPage('/')['panels'];
+        self::assertSame([null, 'For listening'], array_column($product['groups'], 'title'));
     }
 
     public function testAMenuFileWithoutADescriptionFailsTheBuildNamingTheEntry(): void
     {
         $this->menuFile(<<<'PHP'
-            'features' => 'Every feature page, by audience.',
-            'product' => [['title' => 'Audio Core', 'url' => '/bac/']],
-            'resources' => [['title' => 'Run it', 'entries' => [['title' => 'Operator manual', 'url' => '/docs/operator-guide/', 'description' => '']]]],
+            'resources' => [
+                ['title' => 'Install', 'url' => '/docs/operator-guide/installation/'],
+                ['title' => 'Operator manual', 'url' => '/docs/operator-guide/', 'description' => ''],
+            ],
+            'footer' => [['title' => 'Source', 'url' => 'https://github.com/baander-app/baander']],
             PHP);
 
         $this->expectExceptionMessage(
-            "ui/site/menu.php: product[0].description: missing\nui/site/menu.php: resources[0].entries[0].description: must be a non-empty string",
+            "ui/site/menu.php: resources[0].description: missing\nui/site/menu.php: resources[1].description: must be a non-empty string",
         );
         SiteMenu::load($this->root, [self::OVERVIEW]);
     }
@@ -158,7 +142,7 @@ final class SiteMenuTest extends TestCase
         foreach (['page', 'home', '404', 'feature'] as $template) {
             file_put_contents(
                 $this->root . '/ui/site/templates/' . $template . '.php',
-                '<?php echo json_encode(array_map(static fn(array $panel): bool => $panel["current"], $site["menu"]), JSON_THROW_ON_ERROR);',
+                '<?php echo json_encode(array_map(static fn(array $panel): bool => $panel["current"], $site["menu"]["panels"]), JSON_THROW_ON_ERROR);',
             );
         }
         new WebsiteBuilder($this->root, 'https://github.com/baander-app/baander/tree/abc123', SiteMenu::load($this->root, [self::OVERVIEW]))
@@ -179,28 +163,16 @@ final class SiteMenuTest extends TestCase
     }
 
     /**
-     * @param list<array{title: string, url: string}> $entries
-     * @return list<array{string, string}>
-     */
-    private static function titlesAndUrls(array $entries): array
-    {
-        return array_map(static fn(array $entry): array => [$entry['title'], $entry['url']], $entries);
-    }
-
-    /**
-     * @param array{columns: list<array{groups: list<array{entries: list<array{title: string, description: string, current: ?string}>}>}>} $panel
-     * @return list<array{title: string, description: string, current: ?string}>
+     * @param array{groups: list<array{entries: list<array{title: string, url: string, description: ?string, current: ?string}>}>} $panel
+     * @return list<array{title: string, url: string, description: ?string, current: ?string}>
      */
     private static function entries(array $panel): array
     {
-        return array_merge(...array_map(
-            static fn(array $column): array => array_merge(...array_column($column['groups'], 'entries')),
-            $panel['columns'],
-        ));
+        return array_merge(...array_column($panel['groups'], 'entries'));
     }
 
     /**
-     * @param array{columns: list<array{groups: list<array{entries: list<array{title: string, description: string, current: ?string}>}>}>} $panel
+     * @param array{groups: list<array{entries: list<array{title: string, url: string, description: ?string, current: ?string}>}>} $panel
      * @return array<string, ?string> each entry's current-page mark by its title
      */
     private static function marks(array $panel): array

@@ -1,11 +1,11 @@
 ---
 name: design-language
-description: "Baander UI design language. Binding rules for all frontend implementation."
+description: "Bånder UI design language. Binding rules for all frontend implementation."
 ---
 
 # Design Language
 
-**Audience:** Anyone writing frontend code for Baander.
+**Audience:** Anyone writing frontend code for Bånder.
 **Status:** Authoritative. When in doubt, this document wins.
 
 The product requirements below govern the web implementation. Implement them
@@ -19,33 +19,37 @@ CSS instead of the application's React shell, styled-components and Radix
 primitives. Ordinary links, native disclosure elements and locally bundled scripts
 provide its navigation and manual search without application authentication or APIs.
 
-The top menu groups the site into two fold-out panels, Product and Resources, beside
-the source link and the theme toggle. Each panel is a native disclosure element; the
-two share a name so only one is open, and both open and close without JavaScript. A
-small script closes an open panel on Escape, an outside click or focus leaving it,
-and moves focus to a panel's first entry when it opens. An open panel lies over the page inside a
-bordered surface, without a shadow, so opening it moves nothing, and it scrolls
-within itself when it is taller than the window. Feature links show their titles
-in audience groups; the overview and other entries retain descriptions. On desktop,
-the feature groups sit side by side so Product fits without scrolling. At 860px and
-narrower the Resources columns stack; at 640px and narrower one Menu disclosure
-replaces the panels and the source link, holding
-both groups with the source link last.
+The header holds two fold-out panels, Product and Resources, the source link, search,
+the theme toggle and one primary button, Install, which stays visible at every width.
+It stays at the top of the window while the page scrolls, and anchors stop below it.
+Product lists the feature pages by name in the groups of the features page; Resources
+lists what a person needs to set Bånder up, with a line of description each. Each panel
+is a native disclosure element; the two share a name so only one is open, and both open
+and close without JavaScript. A small script closes an open panel on Escape, an outside
+click or focus leaving it, and moves focus to a panel's first entry when it opens. An
+open panel lies over the page on the card surface inside a border that stands out from
+it, without a shadow, so opening it moves nothing, and it scrolls within itself when it
+is taller than the window. At 640px and narrower one Menu disclosure replaces the
+panels and the source link. Its entries stand in one column, 44px high, and a bar at
+its lower edge says that the list goes on until its end is in view.
 
-The footer places the brand beside Product and Resources link columns, with
-attribution and Source on a separate bottom row. On phones these sections stack;
-Product keeps two compact columns. Header and footer destinations come from the
-same menu data.
+The footer has a short list of its own: installing, requirements, the manual, the
+features, the source, the issue tracker and the license. Search opens from the header of
+every page and loads its script and index only then. Every page has the same left edge.
 
+Internal links that stand alone carry an arrow to the right, drawn inline so that no
+page loads a font slice for it. A page that explains a feature ends with one invitation:
+what an installation needs, and the Install button.
 Its page composition adapts to a public introduction and long-form manuals. Body
 copy may use 16px text, the homepage may use larger responsive headings, and section
 spacing may use the shared 48px and 64px spacing tokens. Keep the shared typography,
 semantic color roles, radii, visible focus and restrained surfaces. Use the generated
 light and dark themes and existing SVG branding. The feature pages under `/features/`
 follow the homepage's composition: a centred opening, a full-width picture, and
-sections that set a short text beside a picture. A picture on a feature page is shown
-at half its pixel size at most and is never enlarged, so a capture taken at device
-scale 2 appears at the size it was captured. The website adds no surface
+sections that set a short text beside a picture. A picture is shown at half its pixel
+size at most and is never enlarged, so a capture taken at device scale 2 appears at the
+size it was captured. On a narrow page a crop takes the place of a whole window whose
+text would be too small to read. The website adds no surface
 gradients or shadows; the player material remains inside real application
 screenshots.
 
@@ -523,7 +527,7 @@ follow these rules; loading, error and empty states have rules of their own.
 - **Progress:** text for work in progress ends with the ellipsis character (…), not
   three periods: "Verifying your email address…"
 - **Tone:** no emoji and no exclamation marks.
-- **Product name:** write Bånder. Baander appears only in code and domains.
+- **Product name:** write Bånder. `Baander` appears only in code and domains.
 
 ---
 

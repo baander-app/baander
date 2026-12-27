@@ -7,6 +7,8 @@ import { chromium } from '@playwright/test';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const site = resolve(root, 'var/website');
+// The site publishes its pictures under names with a hash, so the card takes the file they are made from.
+const screenshot = resolve(root, 'ui/site/assets/screenshots/library.webp');
 const output = resolve(root, 'ui/site/assets/social-card.png');
 const types = { '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 
@@ -17,7 +19,7 @@ const card = `<!doctype html>
   <link rel="stylesheet" href="/assets/site/theme.css">
   <link rel="stylesheet" href="/assets/site/site.css">
   <style>
-    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: var(--color-background); }
+    html, body { margin: 0; scrollbar-gutter: auto; width: 1200px; height: 630px; overflow: hidden; background: var(--color-background); }
     .card {
       position: relative; box-sizing: border-box; width: 1200px; height: 630px; padding: 64px 72px;
       background: radial-gradient(900px 500px at 85% 110%, color-mix(in oklab, var(--color-accent-text) 22%, transparent), transparent 70%), var(--color-background);
@@ -34,9 +36,9 @@ const card = `<!doctype html>
   <div class="card">
     <div class="brand"><img src="/assets/site/logo.svg" alt="">Bånder</div>
     <h1>Your collection. Ready to play.</h1>
-    <p>Point Bånder at your music and movies. Browse and play them in your browser, from a server you run.</p>
+    <p>A media server you run yourself, for your music and films. Free and open source.</p>
     <div class="url">baander.app</div>
-    <img class="shot" src="/assets/site/screenshots/library.webp" alt="">
+    <img class="shot" src="/library.webp" alt="">
   </div>
 </body>
 </html>`;
@@ -47,6 +49,7 @@ try {
   await page.route('http://card.local/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/') return route.fulfill({ contentType: 'text/html', body: card });
+    if (path === '/library.webp') return route.fulfill({ contentType: types['.webp'], body: await readFile(screenshot) });
     const file = resolve(site, '.' + path);
     if (!file.startsWith(site + '/')) return route.fulfill({ status: 404 });
     return route.fulfill({ contentType: types[extname(file)] ?? 'application/octet-stream', body: await readFile(file) });

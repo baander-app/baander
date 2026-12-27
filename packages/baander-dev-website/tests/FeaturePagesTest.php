@@ -6,8 +6,8 @@ namespace Baander\DevWebsite\Tests;
 
 use Baander\DevWebsite\Content\FeaturePages;
 use Baander\DevWebsite\Metadata\SourceHistory;
+use Baander\DevWebsite\Tests\Fixtures\RecordedPictures;
 use Baander\DevWebsite\WebsiteBuilder;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class FeaturePagesTest extends TestCase
@@ -17,15 +17,17 @@ final class FeaturePagesTest extends TestCase
     private const string CONSOLE = 'ui/site/features/console.php';
     private const string CAPTURES = 'ui/site/features/captures.json';
     private const string PICTURES = 'ui/site/assets/screenshots/';
+    /** The pictures the index's two groups open with, which every fixture records. */
+    private const array GROUP_PICTURES = ['listening', 'running'];
     private string $root;
+    private RecordedPictures $pictures;
 
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/baander-feature-pages-' . bin2hex(random_bytes(6));
         mkdir($this->root . '/ui/site/scripts', 0700, true);
         copy(__DIR__ . '/Fixtures/font-metrics.json', $this->root . '/ui/site/scripts/font-metrics.json');
-        mkdir($this->root . '/ui/site/features', 0700, true);
-        mkdir($this->root . '/ui/site/assets/screenshots', 0700, true);
+        $this->pictures = new RecordedPictures($this->root);
     }
 
     protected function tearDown(): void
@@ -61,15 +63,15 @@ final class FeaturePagesTest extends TestCase
                 'description' => 'Tune ten bands and save the result as a profile while the music plays.',
                 'headline' => 'Sound, <em>your</em> way.',
                 'lead' => ['Open the equalizer from the player.', 'Read <a href="/docs/operator-guide/media/#equalizer">how it processes audio</a>.'],
-                'hero' => ['picture' => 'equalizer', 'alt' => 'The equalizer with ten bands.', 'caption' => 'The graphic equalizer', 'width' => 4, 'height' => 2],
+                'hero' => ['picture' => 'equalizer', 'alt' => 'The equalizer with ten bands.', 'caption' => 'The graphic equalizer'],
                 'tour' => [
                     [
                         'id' => 'bands', 'heading' => 'Ten bands', 'text' => ['Drag a band up or down.'], 'layout' => 'wide',
-                        'figure' => ['picture' => 'equalizer-bands', 'alt' => 'One band dragged up.', 'caption' => 'One band raised', 'width' => 6, 'height' => 2],
+                        'figure' => ['picture' => 'equalizer-bands', 'alt' => 'One band dragged up.', 'caption' => 'One band raised'],
                     ],
                     ['id' => 'profiles', 'heading' => 'Profiles', 'text' => ['Save what you hear as a profile.'], 'layout' => 'side', 'figure' => null],
                 ],
-                'guide' => ['needs' => 'A running Bånder server.', 'steps' => [['title' => 'Open the player', 'text' => 'Press <kbd>E</kbd>.']]],
+                'guide' => ['heading' => 'How it works in the app', 'needs' => 'a running Bånder server.', 'steps' => [['title' => 'Open the player', 'text' => 'Press <kbd>E</kbd>.']]],
                 'planned' => [],
                 'limits' => ['The equalizer works in signed-in browsers only.'],
                 'manual' => [],
@@ -85,9 +87,13 @@ final class FeaturePagesTest extends TestCase
             'ui/site/templates/features.php',
             'ui/site/templates/feature-figure.php',
             'ui/site/assets/screenshots/equalizer.webp',
+            'ui/site/assets/screenshots/equalizer-half.webp',
             'ui/site/assets/screenshots/equalizer-light.webp',
+            'ui/site/assets/screenshots/equalizer-light-half.webp',
             'ui/site/assets/screenshots/equalizer-bands.webp',
+            'ui/site/assets/screenshots/equalizer-bands-half.webp',
             'ui/site/assets/screenshots/equalizer-bands-light.webp',
+            'ui/site/assets/screenshots/equalizer-bands-light-half.webp',
         ], $equalizer['sources']);
         self::assertSame(['file' => self::EQUALIZER, 'links' => ['/docs/operator-guide/media/#equalizer'], 'blocks' => []], $equalizer['references']);
 
@@ -95,6 +101,7 @@ final class FeaturePagesTest extends TestCase
         self::assertSame(['id' => 'operators', 'title' => 'For operators'], $console['data']['group']);
         self::assertSame(['name' => 'Equalizer', 'url' => '/features/equalizer/'], $console['data']['previous']);
         self::assertNull($console['data']['next']);
+        self::assertSame('Run a command', $console['data']['feature']['guide']['heading']);
         self::assertSame([['title' => 'Shell completion', 'text' => 'Completion scripts are <em>planned</em>.']], $console['data']['feature']['planned']);
         self::assertSame([['label' => 'Command reference', 'href' => '/docs/operator-guide/commands/']], $console['data']['feature']['manual']);
         self::assertSame(
@@ -111,14 +118,16 @@ final class FeaturePagesTest extends TestCase
             'description' => 'What Bånder does for listeners, operators and developers.',
             'opening' => ['headline' => 'Everything Bånder does.', 'lead' => ['Pick a feature.']],
             'groups' => [
-                ['id' => 'listeners', 'title' => 'For listeners', 'lead' => 'Play your collection.', 'pages' => [
+                [...self::index()['groups'][0], 'pages' => [
                     ['name' => 'Equalizer', 'summary' => 'Shape the sound of every song.', 'url' => '/features/equalizer/'],
+                ], 'more' => [
+                    ['planned' => false, 'name' => 'Radio', 'text' => 'Play a station.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']],
+                    ['planned' => true, 'name' => 'Podcasts', 'text' => 'Not yet.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']],
                 ]],
-                ['id' => 'operators', 'title' => 'For operators', 'lead' => 'Run the server.', 'pages' => [
+                [...self::index()['groups'][1], 'pages' => [
                     ['name' => 'Console', 'summary' => 'Run Bånder from the command line.', 'url' => '/features/console/'],
-                ]],
+                ], 'more' => []],
             ],
-            'more' => [['name' => 'Movies', 'text' => 'Browse and play movies.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']]],
         ]], $overview['data']);
         self::assertSame(['ui/site/features', 'ui/site/templates/features.php'], $overview['sources']);
         self::assertSame(['file' => self::INDEX, 'links' => ['/docs/operator-guide/media/'], 'blocks' => []], $overview['references']);
@@ -128,7 +137,8 @@ final class FeaturePagesTest extends TestCase
     {
         $this->site();
         [, $equalizer, $console] = FeaturePages::load($this->root);
-        self::assertSame(['width' => 4, 'height' => 2], array_intersect_key($equalizer['data']['feature']['hero'], ['width' => 0, 'height' => 0]));
+        self::assertSame('equalizer', $equalizer['data']['feature']['hero']['picture']);
+        self::assertSame([], $equalizer['references']['blocks']);
         self::assertSame(['manual' => 'part-1-operator-guide/commands.md', 'contains' => 'app:scan'], $console['data']['feature']['hero']);
         self::assertSame(
             [['manual' => 'part-1-operator-guide/commands.md', 'contains' => 'app:scan', 'into' => ['feature', 'hero']]],
@@ -139,98 +149,80 @@ final class FeaturePagesTest extends TestCase
         self::assertSame(self::EQUALIZER . ': hero: must be a picture or a manual block', $this->failure());
     }
 
-    public function testPictureWithoutItsLightVariantNamesTheDataFileThePictureAndTheVariant(): void
+    public function testWhatKeepsAPictureOffTheSiteNamesTheDataFileThePlaceAndThePicture(): void
     {
         $this->site();
-        unlink($this->root . '/ui/site/assets/screenshots/equalizer-light.webp');
-        self::assertSame(
-            self::EQUALIZER . ': hero: picture "equalizer" has no light variant ui/site/assets/screenshots/equalizer-light.webp',
-            $this->failure(),
-        );
-
-        file_put_contents($this->root . '/ui/site/assets/screenshots/equalizer-light.webp', 'not a picture');
-        self::assertSame(
-            self::EQUALIZER . ': hero: picture "equalizer" has a light variant that is not a picture: ui/site/assets/screenshots/equalizer-light.webp',
-            $this->failure(),
-        );
+        unlink($this->pictures->path('equalizer-light.webp'));
+        // What a picture retaken in one theme only, or edited by hand, leaves behind.
+        $this->pictures->pad('equalizer-bands-half.webp', 1);
+        self::assertSame(implode("\n", [
+            self::EQUALIZER . ': hero: picture "equalizer" cannot be shown: ' . self::PICTURES . 'equalizer-light.webp does not exist',
+            self::EQUALIZER . ': tour[0].figure: picture "equalizer-bands" cannot be shown: ' . self::PICTURES . 'equalizer-bands-half.webp is not the file recorded in ' . self::CAPTURES,
+        ]), $this->failure());
     }
 
-    /** @return iterable<string, array{string, string, int, string}> */
-    public static function unusablePairs(): iterable
-    {
-        yield 'unequal dimensions' => ['4x2', '6x2', 0, 'picture "equalizer" is 4 × 2 in its dark variant and 6 × 2 in its light variant; both must have one size'];
-        yield 'odd width' => ['3x2', '3x2', 0, 'picture "equalizer" is 3 × 2; its width and height must be even'];
-        yield 'file over the ceiling' => ['4x2', '4x2', 500_001, 'picture "equalizer": ui/site/assets/screenshots/equalizer-light.webp is 500039 bytes; a picture file has at most 500000'];
-    }
-
-    #[DataProvider('unusablePairs')]
-    public function testPicturePairNeedsEqualEvenDimensionsAndFilesWithinTheSizeCeiling(string $dark, string $light, int $padding, string $problem): void
+    public function testAPictureOfOneAppearanceMayBeShown(): void
     {
         $this->site();
-        $this->picture('equalizer', $dark, $light);
-        file_put_contents($this->root . '/ui/site/assets/screenshots/equalizer-light.webp', str_repeat("\0", $padding), FILE_APPEND);
-        $this->record('equalizer', 'equalizer-bands');
-        self::assertSame(self::EQUALIZER . ': hero: ' . $problem, $this->failure());
-    }
-
-    public function testPictureFileAtTheSizeCeilingPasses(): void
-    {
-        $this->site();
-        file_put_contents($this->root . '/ui/site/assets/screenshots/equalizer.webp', str_repeat("\0", 500_000 - 38), FILE_APPEND);
-        $this->record('equalizer', 'equalizer-bands');
-        self::assertSame(500_000, filesize($this->root . '/ui/site/assets/screenshots/equalizer.webp'));
-        self::assertCount(3, FeaturePages::load($this->root));
+        $this->pictures->record([...$this->recorded('equalizer'), 'equalizer-bands' => RecordedPictures::files('equalizer-bands', light: false)]);
+        [, $equalizer] = FeaturePages::load($this->root);
+        self::assertSame('equalizer-bands', $equalizer['data']['feature']['tour'][0]['figure']['picture']);
+        self::assertNotContains(self::PICTURES . 'equalizer-bands-light.webp', $equalizer['sources']);
     }
 
     public function testReferencedPictureWithoutACaptureRecordNamesTheDataFileAndThePicture(): void
     {
         $this->site();
-        $this->record('equalizer');
-        self::assertSame(self::EQUALIZER . ': picture "equalizer-bands" has no record in ' . self::CAPTURES, $this->failure());
+        $this->pictures->record($this->recorded('equalizer'));
+        self::assertSame(self::EQUALIZER . ': tour[0].figure: picture "equalizer-bands" has no record in ' . self::CAPTURES, $this->failure());
 
         unlink($this->root . '/' . self::CAPTURES);
         self::assertSame(implode("\n", [
-            self::EQUALIZER . ': picture "equalizer" has no record in ' . self::CAPTURES,
-            self::EQUALIZER . ': picture "equalizer-bands" has no record in ' . self::CAPTURES,
+            self::INDEX . ': groups[0].picture: picture "listening" has no record in ' . self::CAPTURES,
+            self::INDEX . ': groups[1].picture: picture "running" has no record in ' . self::CAPTURES,
+            self::EQUALIZER . ': hero: picture "equalizer" has no record in ' . self::CAPTURES,
+            self::EQUALIZER . ': tour[0].figure: picture "equalizer-bands" has no record in ' . self::CAPTURES,
         ]), $this->failure());
     }
 
-    public function testPagesThatShowNoPictureNeedNoCaptureRecord(): void
-    {
-        $index = self::index();
-        $index['groups'] = [$index['groups'][1]];
-        $this->data('index', $index);
-        $this->data('console', self::console());
-
-        self::assertFileDoesNotExist($this->root . '/' . self::CAPTURES);
-        self::assertCount(2, FeaturePages::load($this->root));
-    }
-
-    /** @return iterable<string, array{string, string}> */
-    public static function variants(): iterable
-    {
-        yield 'dark' => ['dark', 'equalizer-bands.webp'];
-        yield 'light' => ['light', 'equalizer-bands-light.webp'];
-    }
-
-    #[DataProvider('variants')]
-    public function testPictureFileThatIsNotTheRecordedOneNamesTheFileAndItsVariant(string $variant, string $file): void
+    public function testAGroupOpensWithAPictureAndItsRowsLeadToPagesThatExplain(): void
     {
         $this->site();
-        self::assertCount(3, FeaturePages::load($this->root));
+        $index = self::index();
+        unset($index['groups'][0]['picture']);
+        $index['groups'][0]['more'][0]['manual']['href'] = '/docs/operator-guide/commands/app-radio-sync/';
+        unset($index['groups'][0]['more'][1]['manual']);
+        $index['groups'][1]['picture'] = ['manual' => 'part-1-operator-guide/commands.md', 'contains' => 'app:scan'];
+        $this->data('index', $index);
+        self::assertSame(implode("\n", [
+            self::INDEX . ': groups[0].picture: missing',
+            self::INDEX . ': groups[0].more[1].manual: missing',
+            self::INDEX . ': groups[0].more[0].manual.href: leads to a console command; link a page that explains the feature',
+            self::INDEX . ': groups[1].picture: must be a picture of the application',
+        ]), $this->failure());
+    }
 
-        // What a picture retaken in one theme only, or edited by hand, leaves behind.
-        file_put_contents($this->root . '/' . self::PICTURES . $file, "\0", FILE_APPEND);
+    public function testAPageOutsideTheGroupsHasNoGroupAndNoNeighbours(): void
+    {
+        $this->site();
+        $index = self::index(['outside' => ['console']]);
+        $index['groups'][1]['pages'] = [];
+        $this->data('index', $index);
+        [$overview, $equalizer, $console] = FeaturePages::load($this->root);
+
+        self::assertSame([], $overview['data']['features']['groups'][1]['pages']);
+        self::assertNull($equalizer['data']['next']);
+        self::assertSame('/features/console/', $console['url']);
         self::assertSame(
-            self::EQUALIZER . ': picture "equalizer-bands": ' . self::PICTURES . $file . ' is not the ' . $variant . ' file recorded in ' . self::CAPTURES,
-            $this->failure(),
+            ['group' => null, 'previous' => null, 'next' => null, 'overview' => '/features/'],
+            array_diff_key($console['data'], ['feature' => null]),
         );
     }
 
     public function testCaptureRecordProblemsAreReportedWithTheOtherProblemsOfTheirPage(): void
     {
         $this->site();
-        $this->record('equalizer-bands');
+        $this->pictures->record($this->recorded('equalizer-bands'));
         $this->data('equalizer', self::equalizer(['colour' => 'violet']));
         $console = self::console();
         unset($console['limits']);
@@ -238,7 +230,7 @@ final class FeaturePagesTest extends TestCase
         self::assertSame(implode("\n", [
             self::CONSOLE . ': limits: missing',
             self::EQUALIZER . ': colour: unknown key',
-            self::EQUALIZER . ': picture "equalizer" has no record in ' . self::CAPTURES,
+            self::EQUALIZER . ': hero: picture "equalizer" has no record in ' . self::CAPTURES,
         ]), $this->failure());
     }
 
@@ -422,7 +414,9 @@ final class FeaturePagesTest extends TestCase
         $equalizer = $this->built('features/equalizer');
         self::assertSame('Equalizer — Features — Bånder', $equalizer['title']);
         self::assertSame('features.css', $equalizer['stylesheet']);
-        self::assertSame(4, $equalizer['data']['feature']['hero']['width']);
+        $picture = $equalizer['screenshots'][$equalizer['data']['feature']['hero']['picture']]['full'];
+        self::assertSame([4, 2], [$picture['dark']['width'], $picture['dark']['height']]);
+        self::assertFileEquals($this->pictures->path('equalizer-light.webp'), $this->root . '/var/website' . $picture['light']['src']);
         $block = $this->built('features/console')['data']['feature']['hero']['html'];
         self::assertStringContainsString('app:scan &lt;library&gt;', $block);
         self::assertStringContainsString($block, (string) file_get_contents($this->root . '/var/website/docs/operator-guide/commands/index.html'));
@@ -471,22 +465,18 @@ final class FeaturePagesTest extends TestCase
         $this->data('index', self::index());
         $this->data('equalizer', self::equalizer());
         $this->data('console', self::console());
-        $this->picture('equalizer', '4x2', '4x2');
-        $this->picture('equalizer-bands', '6x2', '6x2');
-        $this->record('equalizer', 'equalizer-bands');
+        foreach ([...self::GROUP_PICTURES, 'equalizer', 'equalizer-bands'] as $name) {
+            $this->pictures->picture($name);
+        }
+        $this->pictures->record($this->recorded('equalizer', 'equalizer-bands'));
     }
 
-    /** Writes the capture record of the named pictures as their files are now; no other picture has a record. */
-    private function record(string ...$names): void
+    /** @return array<string, list<string>> the files of the groups' pictures and the named ones, for the capture record */
+    private function recorded(string ...$names): array
     {
-        $hash = fn(string $file): string => (string) hash_file('sha256', $this->root . '/' . self::PICTURES . $file);
-        $records = array_map(static fn(string $name): array => [
-            'scene' => 'equalizer',
-            'commit' => '0326c6acb67e44ab6ac79bac9bb61e230e04c878',
-            'date' => '2026-11-17',
-            'sha256' => ['dark' => $hash($name . '.webp'), 'light' => $hash($name . '-light.webp')],
-        ], array_combine($names, $names));
-        file_put_contents($this->root . '/' . self::CAPTURES, json_encode($records, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+        $names = [...self::GROUP_PICTURES, ...$names];
+
+        return array_combine($names, array_map(static fn(string $name): array => RecordedPictures::files($name), $names));
     }
 
     /** The manual pages the valid site links to and borrows from, and templates that print what they receive. */
@@ -505,7 +495,7 @@ final class FeaturePagesTest extends TestCase
         foreach (['feature', 'features'] as $template) {
             file_put_contents(
                 $this->root . '/ui/site/templates/' . $template . '.php',
-                '<?php echo json_encode(["title" => $page["meta"]->title, "stylesheet" => $page["stylesheet"], "data" => $data], JSON_THROW_ON_ERROR | JSON_HEX_TAG);',
+                '<?php echo json_encode(["title" => $page["meta"]->title, "stylesheet" => $page["stylesheet"], "screenshots" => $site["screenshots"], "data" => $data], JSON_THROW_ON_ERROR | JSON_HEX_TAG);',
             );
         }
     }
@@ -537,14 +527,6 @@ final class FeaturePagesTest extends TestCase
         file_put_contents($this->root . '/ui/site/features/' . $name . '.php', '<?php return ' . var_export($value, true) . ';');
     }
 
-    /** Copies the fixtures of the given dimensions as the picture's dark and light files. */
-    private function picture(string $name, string $dark, string $light): void
-    {
-        $fixtures = dirname(__DIR__, 3) . '/packages/baander-dev-website/tests/Fixtures/picture-';
-        copy($fixtures . $dark . '.webp', $this->root . '/ui/site/assets/screenshots/' . $name . '.webp');
-        copy($fixtures . $light . '.webp', $this->root . '/ui/site/assets/screenshots/' . $name . '-light.webp');
-    }
-
     /**
      * @param array<string, mixed> $changes
      * @return array<string, mixed>
@@ -555,10 +537,19 @@ final class FeaturePagesTest extends TestCase
             'description' => 'What Bånder does for listeners, operators and developers.',
             'opening' => ['headline' => 'Everything Bånder does.', 'lead' => ['Pick a feature.']],
             'groups' => [
-                ['id' => 'listeners', 'title' => 'For listeners', 'lead' => 'Play your collection.', 'pages' => ['equalizer']],
-                ['id' => 'operators', 'title' => 'For operators', 'lead' => 'Run the server.', 'pages' => ['console']],
+                [
+                    'id' => 'listeners', 'title' => 'For listeners', 'lead' => 'Play your collection.', 'pages' => ['equalizer'],
+                    'picture' => ['picture' => 'listening', 'alt' => 'A grid of albums.', 'caption' => 'The library'],
+                    'more' => [
+                        ['name' => 'Radio', 'text' => 'Play a station.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']],
+                        ['name' => 'Podcasts', 'text' => 'Not yet.', 'planned' => true, 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']],
+                    ],
+                ],
+                [
+                    'id' => 'operators', 'title' => 'For operators', 'lead' => 'Run the server.', 'pages' => ['console'],
+                    'picture' => ['picture' => 'running', 'alt' => 'A list of jobs.', 'caption' => 'The jobs'],
+                ],
             ],
-            'more' => [['name' => 'Movies', 'text' => 'Browse and play movies.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']]],
         ], $changes);
     }
 
@@ -582,7 +573,7 @@ final class FeaturePagesTest extends TestCase
                 ],
                 ['id' => 'profiles', 'heading' => 'Profiles', 'text' => ['Save what you hear as a profile.']],
             ],
-            'guide' => ['needs' => 'A running Bånder server.', 'steps' => [['title' => 'Open the player', 'text' => 'Press <kbd>E</kbd>.']]],
+            'guide' => ['needs' => 'a running Bånder server.', 'steps' => [['title' => 'Open the player', 'text' => 'Press <kbd>E</kbd>.']]],
             'limits' => ['The equalizer works in signed-in browsers only.'],
         ], $changes);
     }
@@ -604,7 +595,7 @@ final class FeaturePagesTest extends TestCase
                 ['id' => 'scan', 'heading' => 'Scan a library', 'text' => ['One command scans a library.']],
                 ['id' => 'accounts', 'heading' => 'Manage accounts', 'text' => ['Create and remove accounts.']],
             ],
-            'guide' => ['needs' => 'Shell access to the server.', 'steps' => [['title' => 'List the commands', 'text' => 'Run <code>php bin/console list app</code>.']]],
+            'guide' => ['heading' => 'Run a command', 'needs' => 'shell access to the server.', 'steps' => [['title' => 'List the commands', 'text' => 'Run <code>php bin/console list app</code>.']]],
             'planned' => [['title' => 'Shell completion', 'text' => 'Completion scripts are <em>planned</em>.']],
             'limits' => ['Commands run on the server.'],
             'manual' => [['label' => 'Command reference', 'href' => '/docs/operator-guide/commands/']],

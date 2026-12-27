@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 return [
-    'name' => 'Console',
+    'name' => 'Command line',
     'summary' => 'Run every action of the administration pages, and more, as a command in a shell or a script.',
-    'description' => "Bånder's console: 183 documented commands for libraries, users, metadata, jobs and the server, run in the application container with full authority.",
+    'description' => "Bånder's command line: more than 180 documented commands for libraries, users, metadata, jobs and the server, run in the application container.",
     'headline' => 'Every admin action,<br>from a shell.',
     'lead' => [
-        "You are already in a terminal on the server, and the browser is the long way round. Bånder documents 183 console commands of its own, grouped in 17 families, and every action on its administration pages has a console command. A single line scans every library or checks the server's health.",
+        "You are already in a terminal on the server, and the browser is the long way round. Bånder documents more than 180 console commands in 17 families, and every action on its administration pages has one. A single line scans every library or checks the server's health.",
     ],
     'hero' => [
         'manual' => 'part-1-operator-guide/commands/app-library-scan.md',
@@ -66,9 +66,10 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'Shell access to the Docker host of a running Bånder instance. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'heading' => 'Run a command',
+        'needs' => 'shell access to the Docker host of a running Bånder server.',
         'steps' => [
-            ['title' => "Open the installation's shell", 'text' => 'On the Docker host, change to the installation\'s checkout and define the <code>dc</code> function as the installation guide\'s <a href="/docs/operator-guide/getting-started/installation/#command-context">command context</a> describes.'],
+            ['title' => "Open the installation's shell", 'text' => 'On the Docker host, define the <code>dc</code> function as the installation guide\'s <a href="/docs/operator-guide/getting-started/installation/#command-context">command context</a> describes. It works from any directory.'],
             ['title' => 'Run a command', 'text' => 'Enter <code>dc exec web php bin/console app:health:check</code>. <code>dc exec web</code> runs what follows inside the application container.'],
             ['title' => 'Read the result', 'text' => 'The table lists each component with <code>OK</code>, <code>FAIL</code> or <code>N/A</code> and its latency.'],
             ['title' => 'Find the next command', 'text' => 'Add <code>--help</code> to a command to see its arguments and options, or look it up by family in the <a href="/docs/operator-guide/commands/">command reference</a>.'],
@@ -78,8 +79,6 @@ return [
         'Console commands need trusted shell access to the installation. They apply no role check, so anyone with that access can do everything.',
         'Commands run inside the application container, and the paths they take are container paths. The worker deployment is operated from the host, not through these commands.',
         'Most reference pages show their examples as <code>make exec cmd="php bin/console …"</code>, which targets a development preview. On an installed instance, run the same arguments with <code>dc exec web php bin/console …</code>.',
-        'The 183 include five commands for development and documentation, and a few you do not run yourself, such as <code>app:server:drain:watch</code>.',
-        "The exit status of <code>app:health:check</code> describes the web container; it leaves out the background worker.",
     ],
     'manual' => [
         ['label' => 'Command reference', 'href' => '/docs/operator-guide/commands/'],

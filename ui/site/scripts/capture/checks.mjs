@@ -9,25 +9,37 @@ import { createHash } from 'node:crypto';
  */
 export class NotReady extends Error {}
 
-// The slug of the only library the preview may have, the generated sample library.
-export const SAMPLE_LIBRARY = 'music';
+// The slugs of the libraries the preview may have: the generated music, films and series.
+export const SAMPLE_LIBRARIES = ['music', 'movies', 'series'];
 
-// The addresses of the sample accounts, by the part each has in the scenes: the listener, the
-// second listener, whom a playlist is shared with, and the administrator.
+// The addresses of the sample accounts that have a part of their own in the scenes: the listener,
+// the second listener, whom a playlist is shared with, and the administrator.
 export const LISTENER = 'maja@baander.app';
 export const SECOND_LISTENER = 'jonas@baander.app';
 export const ADMINISTRATOR = 'signe@baander.app';
+// The one whose pictures show how music plays, on an account that no other scene plays on, so that
+// the scenes can be taken at the same time.
+export const PLAYER_LISTENER = 'ida@baander.app';
+// The two who only join a watch party.
+export const GUESTS = ['nora@baander.app', 'aksel@baander.app'];
 
-// The only accounts the preview may have. A listener is granted the sample library; an
+// The only accounts the preview may have. A listener is granted the sample libraries; an
 // administrator sees every library without a grant.
 export const SAMPLE_ACCOUNTS = [
-  { email: LISTENER, name: 'Maja Lind', roles: ['user'], library: SAMPLE_LIBRARY },
-  { email: SECOND_LISTENER, name: 'Jonas Lind', roles: ['user'], library: SAMPLE_LIBRARY },
+  { email: LISTENER, name: 'Maja Lind', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: SECOND_LISTENER, name: 'Jonas Lind', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: GUESTS[0], name: 'Nora Vik', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: GUESTS[1], name: 'Aksel Berg', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: PLAYER_LISTENER, name: 'Ida Berg', roles: ['user'], libraries: SAMPLE_LIBRARIES },
   { email: ADMINISTRATOR, name: 'Signe Holm', roles: ['admin', 'super-admin'] },
 ];
 
-// Server settings that would send sample names to a metadata or lyrics provider when on.
-export const SETTINGS_KEPT_OFF = ['metadata.auto_sync', 'lyrics.auto_fetch'];
+// The metadata providers that look a title up at an outside service; the local provider reads files only.
+export const ONLINE_PROVIDERS = ['musicbrainz', 'discogs', 'lastfm', 'spotify', 'tastedive', 'coverartarchive', 'tvdb', 'tmdb'];
+
+// The server settings a capture keeps off, so that no sample name and no disc's name is sent to an
+// outside service: the two automatic lookups and each online provider's switch.
+export const SETTINGS_KEPT_OFF = ['metadata.auto_sync', 'lyrics.auto_fetch', ...ONLINE_PROVIDERS.map(id => `metadata.provider.${id}.enabled`)];
 
 const albumLabel = (title, artists) => `"${title}" by ${artists.join(', ')}`;
 
@@ -84,15 +96,25 @@ export function accountProblems(users) {
   return problems;
 }
 
-/** How the libraries, as `app:library:list --json` prints them, differ from the sample library alone. */
+/** How the libraries, as `app:library:list --json` prints them, differ from the sample libraries alone. */
 export function libraryProblems(libraries) {
-  const problems = libraries
-    .filter(library => library.slug !== SAMPLE_LIBRARY)
-    .map(library => `A library other than the sample library exists: "${library.name}" (${library.slug}).`);
-  if (!libraries.some(library => library.slug === SAMPLE_LIBRARY)) {
-    problems.push(`The sample library "${SAMPLE_LIBRARY}" is missing.`);
-  }
-  return problems;
+  const present = new Set(libraries.map(library => library.slug));
+  return [
+    ...libraries.filter(library => !SAMPLE_LIBRARIES.includes(library.slug))
+      .map(library => `A library other than the sample libraries exists: "${library.name}" (${library.slug}).`),
+    ...SAMPLE_LIBRARIES.filter(slug => !present.has(slug)).map(slug => `The sample library "${slug}" is missing.`),
+  ];
+}
+
+/** How the films the application lists differ from the sample films, one sentence per difference. */
+export function filmProblems(films, listed) {
+  const titles = new Set(films.map(film => film.title));
+  const present = new Set(listed.titles);
+  return [
+    ...(listed.total > listed.titles.length ? [`The catalog holds ${listed.total} movies and the application listed only ${listed.titles.length} of them.`] : []),
+    ...present.difference(titles).values().map(title => `The catalog holds a movie the sample films do not: "${title}".`),
+    ...titles.difference(present).values().map(title => `The catalog lacks the sample film "${title}".`),
+  ];
 }
 
 // The slug and container path of the only library a disc capture's preview may have: a movie
@@ -101,14 +123,7 @@ export const DISC_LIBRARY = { slug: 'movies', type: 'movie', path: '/media/movie
 
 // The accounts of a disc capture: the listener, granted the movie library, and the administrator,
 // who sees every library and lets the preview's development super administrator be deleted.
-export const DISC_ACCOUNTS = [{ ...SAMPLE_ACCOUNTS[0], library: DISC_LIBRARY.slug }, SAMPLE_ACCOUNTS[2]];
-
-// The metadata providers that look a title up at an outside service. A disc capture needs every
-// one switched off, so that the disc's name is sent nowhere; the local provider reads files only.
-export const ONLINE_PROVIDERS = ['musicbrainz', 'discogs', 'lastfm', 'spotify', 'tastedive', 'coverartarchive', 'tvdb', 'tmdb'];
-
-/** The settings a disc capture keeps off: the two of every capture and each online provider's switch. */
-export const DISC_SETTINGS_KEPT_OFF = [...SETTINGS_KEPT_OFF, ...ONLINE_PROVIDERS.map(id => `metadata.provider.${id}.enabled`)];
+export const DISC_ACCOUNTS = [{ ...SAMPLE_ACCOUNTS[0], libraries: [DISC_LIBRARY.slug] }, SAMPLE_ACCOUNTS.at(-1)];
 
 /** How the accounts differ from the disc capture's accounts alone. */
 export function discAccountProblems(users) {
@@ -164,14 +179,14 @@ export function discCatalogProblems({ titles, total, discVersions }, wanted) {
   return problems;
 }
 
-/** The value in the table `app:settings:get` prints, as the JSON literal it shows, or null. */
-export function settingValue(output) {
-  return output.match(/^\s*Value\s+(.+?)\s*$/m)?.[1] ?? null;
+/** The value of a setting in the table `app:settings:list` prints, as the JSON literal it shows, or null. */
+export function settingValue(table, key) {
+  return table.split('\n').map(line => line.trim().split(/\s{2,}/)).find(([name]) => name === key)?.[1] ?? null;
 }
 
 /** The settings among `values`, keyed by setting, that are not off. */
-export function settingProblems(values, keys = SETTINGS_KEPT_OFF) {
-  return keys
+export function settingProblems(values) {
+  return SETTINGS_KEPT_OFF
     .filter(key => values[key] !== 'false')
     .map(key => `The setting ${key} is ${values[key] ?? 'unreadable'}; a capture needs it off.`);
 }
@@ -187,25 +202,62 @@ export function pendingWorkProblems(status, libraries) {
   return problems;
 }
 
-// The address the player bar asks for the cover of the album that is playing. The application
-// answers 403 there for every account and draws a music-note placeholder in the bar, so the
-// placeholder is what it shows today and this one answer does not stop a picture.
-const PLAYER_BAR_COVER = /^\/api\/albums\/[^/]+\/cover$/;
-
-/**
- * The cover requests that stop a picture of the whole window, each as its address and outcome.
- * `failed` maps the address of every cover whose latest answer was an error to that outcome.
- */
+/** The cover requests that stop a picture of the whole window, each as its address and outcome. */
 export function coverFailures(failed) {
-  return [...failed]
-    .filter(([address, outcome]) => !(PLAYER_BAR_COVER.test(address) && outcome === 'answered 403'))
-    .map(([address, outcome]) => `${address} ${outcome}`);
+  return [...failed].map(([address, outcome]) => `${address} ${outcome}`);
 }
 
-/** The record of one picture: which scene took it, of which application commit, when, and the hash of both files. */
-export function recordEntry({ scene, commit, date, dark, light }) {
+// The largest a picture file may be, which the site build requires as well.
+export const FILE_BYTES = 500_000;
+
+/**
+ * The name of one file of a picture. The `full` view exists in the captured width and in half of
+ * it; a `tablet` and a `phone` view are crops for narrow pages.
+ */
+export function fileName(name, view, theme, half = false) {
+  return `${name}${view === 'full' ? '' : `-${view}`}${theme === 'light' ? '-light' : ''}${half ? '-half' : ''}.webp`;
+}
+
+// The smallest size, in CSS pixels, at which text in a picture may stand on a page.
+const READABLE = 9;
+// The narrowest a view is shown, in CSS pixels, on the pages the site serves it to: a phone crop on
+// a 390 px phone, a tablet crop from a 641 px page and a whole window from a 994 px page.
+const NARROWEST = { phone: 342, tablet: 577, full: 930 };
+
+// The widest crop of a step that names none, by view.
+const CROP_WIDTHS = { phone: 416, tablet: 768 };
+
+/** The crops a picture needs for narrow pages, each with the width in which its smallest text can be read there. */
+export function narrowViews(width, text) {
+  return Object.entries(CROP_WIDTHS)
+    .filter(([view]) => text !== null && text * NARROWEST[view] / width < READABLE)
+    .map(([view, widest]) => [view, Math.min(widest, 2 * Math.floor(text * NARROWEST[view] / READABLE / 2))]);
+}
+
+/**
+ * Why text in a picture would be too small to read, one phrase per view, from the `width` and the
+ * smallest `text` of each view in the application's own pixels. A page that has no crop for its
+ * width shows the next wider view.
+ */
+export function textProblems(views) {
+  const shownDownTo = {
+    phone: NARROWEST.phone,
+    tablet: views.phone ? NARROWEST.tablet : NARROWEST.phone,
+    full: views.tablet ? NARROWEST.full : views.phone ? NARROWEST.tablet : NARROWEST.phone,
+  };
+  return Object.entries(views).flatMap(([view, { width, text }]) => {
+    const size = text * Math.min(1, shownDownTo[view] / width);
+    return size >= READABLE ? [] : [`its ${view} view is ${width} px wide with ${text} px text, which a narrow page shows at ${size.toFixed(1)} px`];
+  });
+}
+
+/**
+ * The record of one picture: which scene took it, of which application commit, when, the smallest
+ * text in each view and the hash of every file. `files` maps a file's name to its bytes.
+ */
+export function recordEntry({ scene, commit, date, text, files }) {
   const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-  return { scene, commit, date, sha256: { dark: sha256(dark), light: sha256(light) } };
+  return { scene, commit, date, text, files: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, sha256(bytes)])) };
 }
 
 /** The records with the new entries put in, ordered by picture name; records of other pictures are kept. */
@@ -217,17 +269,21 @@ export function mergeRecords(existing, entries) {
 const escapeHtml = text => String(text).replace(/[&<>"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
 
 /**
- * A page that shows every pair for review, dark beside light, at the size a visitor sees.
+ * A page that shows every picture for review, each view in the appearances it was captured in and
+ * at the size a visitor sees at most.
  *
- * Each pair has `name`, `scene`, `kind`, the pixel `width` and `height`, and the paths of the
- * `dark` and `light` files relative to the page.
+ * Each picture has a `name`, a `scene` and the `sizes` of its views in pixels, and `address` gives
+ * a file's path relative to the page.
  */
-export function contactSheet(pairs) {
-  const figure = (pair, theme) => `<figure><img src="${escapeHtml(pair[theme])}" width="${pair.width / 2}" height="${pair.height / 2}" alt="${escapeHtml(pair.name)}, ${theme}"><figcaption>${theme}</figcaption></figure>`;
-  const sections = pairs.map(pair => `<section>
-  <h2>${escapeHtml(pair.name)}</h2>
-  <p>${escapeHtml(pair.scene)} scene · ${pair.kind} · ${pair.width} × ${pair.height} px, shown at ${pair.width / 2} × ${pair.height / 2}</p>
-  <div class="pair">${figure(pair, 'dark')}${figure(pair, 'light')}</div>
+export function contactSheet(pictures, address) {
+  const figure = (picture, view, theme) => {
+    const { width, height } = picture.sizes[view];
+    return `<figure><img src="${escapeHtml(address(fileName(picture.name, view, theme)))}" width="${width / 2}" height="${height / 2}" alt="${escapeHtml(picture.name)}, ${view}, ${theme}"><figcaption>${view}, ${theme}: ${width} × ${height} px, shown at ${width / 2} × ${height / 2}</figcaption></figure>`;
+  };
+  const sections = pictures.map(picture => `<section>
+  <h2>${escapeHtml(picture.name)}</h2>
+  <p>${escapeHtml(picture.scene)} scene</p>
+  <div class="pair">${Object.entries(picture.views).flatMap(([view, shots]) => Object.keys(shots).map(theme => figure(picture, view, theme))).join('')}</div>
 </section>`);
   return `<!doctype html>
 <html lang="en">

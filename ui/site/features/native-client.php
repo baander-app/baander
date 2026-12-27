@@ -3,60 +3,77 @@
 declare(strict_types=1);
 
 return [
-    'name' => 'Native client',
-    'summary' => 'Run Bånder in its own Qt window or on a TV, with playback and browsing in one process.',
-    'description' => "Bånder's native Qt client runs the desktop shell and TV mode in one C++ process, with libmpv playback and display-sized artwork.",
-    'headline' => 'A native window.<br>Playback close by.',
+    'name' => 'Desktop and TV app',
+    'summary' => 'Bånder in a window of its own on your desk, and full screen on the TV with a remote.',
+    'description' => "Bånder's app for the desktop and the TV: music, films and series in a window of its own, downloads to watch offline, and a TV mode for a remote.",
+    'headline' => 'A window on your desk.<br>The TV in the evening.',
     'lead' => [
-        "The browser is not the only place Bånder runs. The native client opens its own desktop window or a full-screen TV shell, plays through libmpv in the same process, and keeps the queue, the equalizer and your live sessions as you move around.",
+        "By day you want music while you work, and in the evening a film on the big screen. Bånder's own app does both. It has a window for the desktop, and a full-screen mode for the TV that you steer with a remote.",
     ],
     'hero' => [
-        'manual' => 'part-2-developer-guide/development/native-client.md',
-        'contains' => 'ui/qt/build/src/app/baander --mode desktop',
+        'picture' => 'desktop-app',
+        'alt' => "Bånder's desktop app: a window with the sidebar, the music library and the player bar along the bottom.",
+        'caption' => 'The desktop window · Captured in the Bånder app with sample music',
     ],
     'tour' => [
         [
-            'id' => 'shells',
-            'heading' => 'One client.<br>Two shells.',
+            'id' => 'desktop',
+            'heading' => 'All of your library,<br>outside the browser.',
             'text' => [
-                'The desktop window carries the same sidebar, context panel and player bar as the web app. The TV shell fills the screen for a remote. Both live in one Qt process, so switching between them leaves playback, the queue and your live sessions running.',
-                'Start either shell for one launch with <code>--mode desktop</code> or <code>--mode tv</code>. The client also answers <code>--help</code> and <code>--version</code> before it opens a window.',
+                'The desktop window has the pages you know from the web app: music, films, series, playlists, watch parties, radio, settings and, for administrators, the administration. A film opens inside the window and can fill the screen.',
+                'The play key of your keyboard works, and on a desktop with a tray, the music goes on after you close the window. The equalizer uses the same <a href="/features/equalizer/">profiles</a> as the web app.',
+            ],
+            'figure' => [
+                'picture' => 'desktop-app-film',
+                'alt' => 'A film playing inside the window of the desktop app, with the timeline and the playback controls below the picture.',
+                'caption' => 'A film in the window · Big Buck Bunny: Blender Foundation | www.blender.org, CC BY 3.0',
+            ],
+            'layout' => 'wide',
+        ],
+        [
+            'id' => 'downloads',
+            'heading' => 'Take a film with you.',
+            'text' => [
+                "Choose <strong>Download…</strong> in the menu of a film or an episode, and the app keeps it as a file on your computer. It plays without a connection to your server, and the app offers sizes and qualities that your computer can play.",
+                'Where you stopped is saved, and goes to your account when you are back online.',
             ],
         ],
         [
-            'id' => 'playback',
-            'heading' => 'Playback stays native.',
+            'id' => 'tv',
+            'heading' => 'On the TV,<br>with a remote.',
             'text' => [
-                'Music and video play through libmpv in the client process. The custom DSP chain reads the same saved equalizer, dynamics, stereo width, crossfeed and loudness settings as the web player, and the video engine negotiates delivery, sidecar subtitles and refresh-rate matching on its own.',
-                'In the desktop shell a film opens inside the window, and the player can go full screen. In full screen and in the TV shell, Linux puts the controls above mpv&rsquo;s native output; macOS, Windows and Linux without a layer-shell compositor or Vulkan draw the libmpv frames on a Qt surface.',
+                'The TV mode fills the screen with large tiles and text you can read from the sofa. A TV remote, a gamepad or the arrow keys move through them. The rows show titles for now; covers appear when you open a film or play a song.',
+                "Everybody at home has their own entry. You sign in once, by approving a code from your phone, and after that the TV asks who is listening. You can lock your entry with a PIN. Watch a film together, and it counts as seen for each of you.",
             ],
-        ],
-        [
-            'id' => 'responsive',
-            'heading' => 'Less work per tick.',
-            'text' => [
-                'A player position arrives from mpv many times a second. The native client coalesces those notifications into one UI update every 100 milliseconds, while a direct position read still returns the current playback time immediately. Progress bars, time labels and lyric lines update together instead of for every mpv event.',
-                'Covers are requested at the size they appear on screen, scaled before they enter the cache and kept in Qt&rsquo;s image cache. The visualizer runs its animation timer only while it is visible and drawing particles; hidden full-screen lyrics pause in the background, and response plots repaint only when their settings change.',
+            'figure' => [
+                'picture' => 'tv-mode',
+                'alt' => 'Now Playing in the TV mode: the cover of the album Glass Harbour, the lyrics with the current line marked, the queue, and the Pause button marked for the remote.',
+                'caption' => 'Now Playing in the TV mode',
             ],
+            'layout' => 'wide',
         ],
     ],
     'guide' => [
-        'needs' => 'A checkout of the repository with Qt 6.12 development packages, CMake, Ninja and a C++26 compiler. The Linux TV box also uses a media prefix; the <a href="/docs/developer-guide/development/native-client/#build-and-start">native client page</a> has the commands and the <a href="/docs/operator-guide/tv-box/">TV box guide</a> covers the kiosk package. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder server and a computer with Linux. The app has no download yet. Today you build it from its source code, which asks for some experience with building software.',
         'steps' => [
-            ['title' => 'Build the client', 'text' => 'Configure <code>ui/qt</code> with CMake and Ninja, then build the <code>baander</code> target.'],
-            ['title' => 'Choose a shell', 'text' => 'Run the client with <code>--mode desktop</code> for a resizable window, or <code>--mode tv</code> for the full-screen TV shell.'],
-            ['title' => 'Play from the queue', 'text' => 'Open an album or a movie and start it. The queue, equalizer, lyrics and live sessions stay available while you browse.'],
-            ['title' => 'Use the TV box', 'text' => 'On a TV box, install the <code>baander-tv</code> RPM and set <code>server_url</code> in <code>/var/lib/baander/.config/baander/<wbr>box.conf</code> before the first boot.'],
+            ['title' => 'Build the app', 'text' => 'The <a href="/docs/developer-guide/development/native-client/#build-and-start">manual</a> has the commands.'],
+            ['title' => 'Name your server', 'text' => 'Enter its address when the app starts for the first time. A server that announces itself in your home network is listed there, if you have switched that on.'],
+            ['title' => 'Sign in and play', 'text' => 'Use the account you have in the web app. Your libraries and playlists are there.'],
+            ['title' => 'Switch to the TV mode', 'text' => 'Choose <strong>Switch to TV Mode</strong> in the menu of the title bar, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>. Approve the code it shows from your phone or the web app.'],
         ],
     ],
+    'planned' => [
+        ['title' => 'Android is in development.', 'text' => 'An app of its own for Android phones, tablets and TVs plays music, radio, films and series. It has no release yet.'],
+    ],
     'limits' => [
-        'The native client is pre-release and installs by building from source. Its Linux TV box package is the RPM built by <code>ui/qt/packaging/build-rpm.sh</code>; macOS DMG and Windows ZIP builds are produced from the native build and media prefix.',
-        'Video and music playback through libmpv need a native media prefix. The client still builds and runs its interface tests without one, but has no mpv playback.',
-        'The visualizer has no live measurement of paused or bit-perfect playback. Its bar modes then show the configured equalizer response.',
-        'The macOS and Windows packages remain unqualified until signed and tested on those systems.',
+        'You cannot download the app yet. Until its first release, it has to be built from source, on Linux. The packages for macOS and Windows have not been built or tried.',
+        "The TV's own remote needs a USB HDMI-CEC adapter on the computer. The TV mode has no radio, parties, downloads or administration.",
+        'The TV mode has not been checked on a real TV box yet: neither HDR and surround sound nor the remote or a gamepad.',
+        'The desktop window cannot use a passkey, so an account without a password signs in in the web app. The TV mode works with such an account.',
     ],
     'manual' => [
         ['label' => 'Developer guide: native client', 'href' => '/docs/developer-guide/development/native-client/'],
+        ['label' => 'Operator guide: offline downloads', 'href' => '/docs/operator-guide/media/offline-downloads/'],
         ['label' => 'Operator guide: TV box', 'href' => '/docs/operator-guide/tv-box/'],
     ],
 ];

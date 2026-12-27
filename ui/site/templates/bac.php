@@ -33,8 +33,8 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
     <p class="bac-lead">AAC and lossless FLAC for Bånder.</p>
     <p>Bånder Audio Core is a C++26 codec library with a C API, a command-line tool and an FFmpeg codec that Bånder's server transcoder uses by default. Its lossless mode writes and reads standard FLAC through the C API and the command-line tool. Explore what it implements and how its recorded measurements compare with other AAC, FLAC and ALAC encoders.</p>
     <div class="actions">
-      <a class="button" href="<?= $source('docs/README.md') ?>">Read the source guide <span class="arrow" aria-hidden="true">↗</span></a>
-      <a class="text-action" href="#quality">Compare the measurements <span class="arrow" aria-hidden="true">↓</span></a>
+      <a class="button" href="<?= $source('docs/README.md') ?>">Read the source guide <?= $arrow('out') ?></a>
+      <a class="text-action" href="#quality">Compare the measurements <?= $arrow('down') ?></a>
     </div>
     <p class="release-note">Pre-release · Version <?= $escape($aac['evidence']['version']) ?> · Source-build and API guidance</p>
   </section>
@@ -216,7 +216,7 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
     <details class="bac-method-detail">
       <summary>Interoperability and code provenance</summary>
       <p>The recorded compatibility dataset has 790 attempts: 780 succeed and ten fail. The failures are Bånder Audio Core decoding libxaac raw xHE64 inputs that require an unsupported config/size-list input path. All 440 attempts involving streams Bånder Audio Core encoded succeed in this dataset. This coverage does not establish universal decoder compatibility.</p>
-      <p>Baander-authored code is Apache-2.0. The package's <a href="<?= $source('docs/README.md#provenance') ?>">provenance disclosure</a> identifies standards tables, consulted implementations and attributed data. Read it together with the capability limitations.</p>
+      <p>Bånder’s own code is Apache-2.0. The package's <a href="<?= $source('docs/README.md#provenance') ?>">provenance disclosure</a> identifies standards tables, consulted implementations and attributed data. Read it together with the capability limitations.</p>
     </details>
     <div class="bac-source-links">
       <h3>Inspect the recorded evidence</h3>

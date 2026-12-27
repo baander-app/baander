@@ -1,7 +1,8 @@
 /* The design system pages: the manual layout with the section's own navigation, value tables that
    scroll inside their own region, and swatches whose code beside them carries the value. */
 .ds-opening { margin-bottom: 32px; color: var(--color-muted-foreground); font-size: 18px; line-height: 1.6; }
-.ds-borrowed h2 { scroll-margin-top: 32px; }
+
+.ds-article { --measure: 34em; }
 
 .ds-pages { padding: 0; list-style: none; }
 .ds-pages li { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr); gap: 4px 24px; margin: 0; padding: 16px 0; border-top: 1px solid var(--color-border); }

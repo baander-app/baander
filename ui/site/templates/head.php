@@ -2,6 +2,16 @@
 use Baander\DevWebsite\Metadata\SearchMetadata;
 
 $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+// The arrow beside a link: right for a page of the site, down for a place on the page, out for another site.
+$arrow = static fn (string $direction = 'right'): string => '<svg class="arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . match ($direction) {
+    'right' => 'M2.5 8h11M9.5 4l4 4-4 4',
+    'left' => 'M13.5 8h-11M6.5 4l-4 4 4 4',
+    'down' => 'M8 2.5v11M4 9.5l4 4 4-4',
+    'out' => 'M4.5 11.5l7-7M5.5 4.5h6v6',
+} . '"/></svg>';
+// A chapter list stands open beside the page, and starts closed on a phone, where it would push the
+// page's title out of view. The script runs inside the disclosure, before anything of it is painted.
+$closedOnPhones = '<script>if (matchMedia("(max-width: 640px)").matches) document.currentScript.parentElement.open = false;</script>';
 /** @var SearchMetadata $meta */
 $meta = $page['meta'];
 [$imageWidth, $imageHeight] = SearchMetadata::SOCIAL_IMAGE_SIZE;
@@ -29,7 +39,7 @@ $image = $site['origin'] . SearchMetadata::SOCIAL_IMAGE;
   <meta property="og:image" content="<?= $escape($image) ?>">
   <meta property="og:image:width" content="<?= $imageWidth ?>">
   <meta property="og:image:height" content="<?= $imageHeight ?>">
-  <meta property="og:image:alt" content="Bånder's song browser beside the headline: Your collection. Ready to play.">
+  <meta property="og:image:alt" content="Bånder's music library beside the headline: Your collection. Ready to play.">
   <meta name="twitter:card" content="summary_large_image">
   <?php if ($meta->structuredData !== null): ?>
     <script type="application/ld+json"><?= $meta->structuredData ?></script>
@@ -50,8 +60,6 @@ $image = $site['origin'] . SearchMetadata::SOCIAL_IMAGE;
     <link rel="stylesheet" href="/assets/site/<?= $escape($page['stylesheet']) ?>">
   <?php endif; ?>
   <?php if (str_starts_with($page['url'], '/docs/')): ?>
-    <link rel="stylesheet" href="/assets/site/search.css">
-    <script type="module" src="/assets/site/search.js"></script>
     <script src="/assets/site/manual-navigation.js" defer></script>
     <script src="/assets/site/diagram-explore.js" defer></script>
   <?php endif; ?>
@@ -62,9 +70,6 @@ $image = $site['origin'] . SearchMetadata::SOCIAL_IMAGE;
   <?php endif; ?>
   <?php if (isset($page['script'])): ?>
     <script src="/assets/site/<?= $escape($page['script']) ?>" defer></script>
-  <?php endif; ?>
-  <?php if ($page['url'] === '/'): ?>
-    <script src="/assets/site/carousel.js" defer></script>
   <?php endif; ?>
 </head>
 <body>

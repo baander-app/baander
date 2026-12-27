@@ -64,10 +64,11 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'A clone of the repository on a Linux host with PHP 8.5, Composer and Docker. The <a href="/docs/developer-guide/getting-started/quick-start/#prerequisites">quick start</a> lists every prerequisite.',
+        'heading' => 'Set up a checkout',
+        'needs' => 'a clone of the repository, PHP 8.5, Composer and Docker on Linux. The <a href="/docs/developer-guide/getting-started/quick-start/#prerequisites">quick start</a> has the full list.',
         'steps' => [
             ['title' => 'Install the host controller', 'text' => 'From the repository root, run <code>composer --working-dir=scripts install --no-dev</code>.'],
-            ['title' => 'Set up local names and certificates', 'text' => 'Run <code>make dev-host-setup</code> and follow the quick start for the DNS files and the local certificate authority.'],
+            ['title' => 'Set up names and certificates', 'text' => 'Run <code>make dev-host-setup</code> and follow the quick start for the DNS files and the local certificate authority.'],
             ['title' => 'Start your preview', 'text' => 'Run <code>make preview-up</code>, then <code>make preview-url</code>, and open the address it prints.'],
             ['title' => 'Change something', 'text' => 'Edit a file under <code>ui/web/</code> and Vite updates the browser; edit a PHP file and PHP reloads it on save.'],
             ['title' => 'Run the checks', 'text' => 'Before you open a pull request, the <a href="/docs/developer-guide/contributing/contributing/#pull-request-process">contribution guide</a> names the checks to run.'],
@@ -75,9 +76,7 @@ return [
     ],
     'limits' => [
         'The development environment runs on Linux hosts.',
-        'The Swagger UI route is disabled; the OpenAPI description is served as JSON at <code>/api/doc.json</code> and tracked as <code>openapi.json</code>.',
         'Access tokens are DPoP-bound: API requests send the token with a proof from the same key.',
-        'A user can hold at most 10 WebSocket connections at once, and each connection may send 30 messages per second.',
         'In a preview, the background workers run a snapshot of the code taken by the last <code>make preview-up</code> or <code>make restart-app</code>, and a new preview starts with an empty catalog.',
         'Bånder is pre-release. While that holds, reviewers favor the intended design over backward compatibility.',
     ],

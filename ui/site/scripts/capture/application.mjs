@@ -5,6 +5,8 @@
 // script that changes what the application shows, or edits the page; the page is only read and
 // operated.
 
+import { NotReady } from './checks.mjs';
+
 // The size every picture is taken at: the website's content column, at twice the pixel density.
 export const WINDOW = { width: 1136, height: 710 };
 export const SCALE = 2;
@@ -54,6 +56,10 @@ export async function openWindow(browser, baseURL, deviceScaleFactor = SCALE) {
     while (first.redirectedFrom()) first = first.redirectedFrom();
     return first;
   };
+  // A new document drops the requests of the one before it without an answer.
+  page.on('response', (response) => {
+    if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) covers.pending.clear();
+  });
   page.on('request', (request) => {
     if (COVER_REQUEST.test(pathOf(asked(request)))) covers.pending.add(asked(request));
   });
@@ -183,6 +189,41 @@ export async function readCatalog(page) {
   };
 }
 
+/** Marks the account's notifications as read, as the sidebar would show their number in every picture. */
+export async function readNotifications(page) {
+  const bell = page.locator('aside').first().getByRole('button', { name: /notification/i });
+  if (!/unread/.test(await bell.getAttribute('aria-label') ?? '')) return;
+  await bell.click();
+  await page.getByRole('dialog', { name: 'Notifications', exact: true }).getByRole('button', { name: 'Mark all read', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Notifications', exact: true }).waitFor({ state: 'hidden' });
+}
+
+/** Opens the music home page, whatever media the window shows. */
+export async function openMusic(page) {
+  await page.goto('/music');
+  await page.locator('h1').filter({ hasText: /^Home$/ }).waitFor();
+}
+
+/**
+ * Lists the movies as the Browse page does, by reading the answer the page itself receives when it
+ * opens, and returns to the music, whose sidebar the scenes start from.
+ */
+export async function readFilms(page) {
+  const listing = answerTo(page, 'GET', /^\/api\/movies\/$/);
+  await page.goto('/movies/browse');
+  const { data, meta } = await (await listing).json();
+  await openMusic(page);
+  return { titles: data.map(movie => movie.title), total: meta?.total ?? data.length, movies: data };
+}
+
+/** Opens a movie's page from the Browse page by its title. */
+export async function openMovie(page, title) {
+  if (new URL(page.url()).pathname !== '/movies/browse') await page.goto('/movies/browse');
+  await page.locator('main').getByText(title, { exact: true }).first().click();
+  await page.getByRole('heading', { name: title, level: 1 }).waitFor();
+}
+
 /**
  * The application's answer to its next request with this method whose path matches `path`: a read
  * that a step goes by, or a change that `requireStored` then checks. It is asked for before the
@@ -218,11 +259,24 @@ export async function playSong(page, { album, title }) {
   await playerBar(page).getByRole('group', { name: 'Now playing', exact: true }).getByText(title, { exact: true }).waitFor();
 }
 
+/** Whether the player bar shows a song without its cover, for which the application draws a placeholder. */
+export async function playerCoverMissing(page) {
+  const song = playerBar(page).getByRole('group', { name: 'Now playing', exact: true });
+  return await song.isVisible() && !await song.getByRole('img', { name: 'Album cover', exact: true }).isVisible();
+}
+
 /** Whether the player bar shows the song as the one playing now. */
 export async function isPlaying(page, title) {
   const bar = playerBar(page);
   return await bar.getByRole('button', { name: 'Pause', exact: true }).isVisible()
     && await bar.getByRole('group', { name: 'Now playing', exact: true }).getByText(title, { exact: true }).isVisible();
+}
+
+/** Empties the queue with its keyboard shortcut, which takes the player bar away, unless nothing is in it. */
+export async function clearQueue(page) {
+  if (!await playerBar(page).isVisible()) return;
+  await page.keyboard.press('Control+Backspace');
+  await playerBar(page).waitFor({ state: 'hidden' });
 }
 
 /** Pauses playback with the player bar's button. */
@@ -269,6 +323,77 @@ export async function seekTo(page, seconds) {
     ([slider, wanted]) => Math.round(Number(slider.getAttribute('aria-valuenow'))) === wanted,
     [await thumb.elementHandle(), seconds],
   );
+}
+
+/**
+ * The whole-pixel rectangle around the elements of a crop, which must lie uncovered inside the
+ * window. `underOverlay` says that the picture is of an open menu or dialog with the page behind
+ * it. `margin` widens the rectangle on every side by that many CSS pixels of what surrounds the
+ * elements, for a crop whose text would otherwise touch the picture's edge.
+ */
+export async function cropAround(locators, { underOverlay = false, margin = 0, window = WINDOW } = {}) {
+  const boxes = await Promise.all(locators.map(locator => locator.boundingBox()));
+  const left = Math.floor(Math.min(...boxes.map(box => box.x)));
+  const top = Math.floor(Math.min(...boxes.map(box => box.y)));
+  const right = Math.ceil(Math.max(...boxes.map(box => box.x + box.width)));
+  const bottom = Math.ceil(Math.max(...boxes.map(box => box.y + box.height)));
+  for (const locator of locators) {
+    // The middle of each edge belongs to the element unless something covers it or it runs off the window.
+    const uncovered = await locator.evaluate((element, behindOverlay) => {
+      const box = element.getBoundingClientRect();
+      const middle = [box.left + box.width / 2, box.top + box.height / 2];
+      return [[middle[0], box.top + 2], [middle[0], box.bottom - 2], [box.left + 2, middle[1]], [box.right - 2, middle[1]]]
+        .every(([x, y]) => {
+          const hit = document.elementFromPoint(x, y);
+          // While a menu or dialog is open the application takes the page behind it out of the
+          // pointer's reach, and a point of the page that the overlay does not cover answers
+          // with the document itself.
+          return element.contains(hit) || (behindOverlay && hit === document.documentElement);
+        });
+    }, underOverlay);
+    if (!uncovered) throw new NotReady('part of the crop is covered or outside the window');
+  }
+  const clip = { x: left - margin, y: top - margin, width: right - left + 2 * margin, height: bottom - top + 2 * margin };
+  if (margin > 0 && (clip.x < 0 || clip.y < 0 || clip.x + clip.width > window.width || clip.y + clip.height > window.height)) {
+    throw new NotReady('the crop with its margin runs off the window');
+  }
+  return clip;
+}
+
+/** The upper left part of an element, as large as stated. */
+export async function upperLeft(locator, width, height) {
+  const { x, y } = await locator.boundingBox();
+  return { x: Math.floor(x), y: Math.floor(y), width, height };
+}
+
+/** A crop at a fixed place of the window, for a view whose parts always stand there. */
+export const windowPart = (x, y, width, height) => () => ({ x, y, width, height });
+
+/**
+ * The size, in CSS pixels, of the smallest text that shows inside the rectangle, or null when it
+ * holds none. Text that only a screen reader finds does not count.
+ */
+export function smallestText(page, clip) {
+  return page.evaluate((frame) => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let smallest = null;
+    while (walker.nextNode()) {
+      const text = walker.currentNode;
+      const element = text.parentElement;
+      if (text.data.trim() === '' || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = range.getBoundingClientRect();
+      const x = Math.max(box.left, frame.x) + 1;
+      const y = Math.max(box.top, frame.y) + 1;
+      const shows = box.width > 2 && x < Math.min(box.right, frame.x + frame.width) && y < Math.min(box.bottom, frame.y + frame.height);
+      // A point of the text that something else covers belongs to what covers it.
+      if (!shows || !document.elementsFromPoint(x, y + Math.min(4, box.height / 2)).slice(0, 3).includes(element)) continue;
+      const size = parseFloat(getComputedStyle(element).fontSize);
+      if (smallest === null || size < smallest) smallest = size;
+    }
+    return smallest;
+  }, clip);
 }
 
 /** Closes the panel beside the page when it is open. */

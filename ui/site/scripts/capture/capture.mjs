@@ -16,35 +16,41 @@
 // A scene signs in through the login page and does what its feature page tells a visitor to do.
 // A step of it may work in the window of another sample account, and a scene about several
 // browsers of one account also gets a window in Firefox, which needs Playwright's Firefox.
-// Each picture is taken twice from one state, in the dark theme and in the light one, as a
-// lossless WebP that is compared pixel for pixel with what the browser drew. The pairs go to
-// ui/site/assets/screenshots, and the record of every picture, which the site build checks the
-// files against, to ui/site/features/captures.json. With --out, a trial run writes the pairs and
-// their record into that directory instead. A contact sheet of the run goes to
+// Each picture is taken twice from one state, in the dark theme and in the light one, and a picture
+// of a whole window brings crops for narrow pages, whose text stays readable there. pictures.mjs
+// writes the files to ui/site/assets/screenshots and the record of every picture, which the site
+// build checks the files against, to ui/site/features/captures.json. With --out, a trial run writes
+// both into that directory instead. A contact sheet of the run goes to
 // var/site-capture/contact-sheet.html. It needs ffmpeg and the preview's Make target.
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
-import { parseArgs, promisify } from 'node:util';
+import { join, relative } from 'node:path';
+import { parseArgs } from 'node:util';
 import { chromium, firefox } from '@playwright/test';
-import { SCALE, THEMES, WINDOW, chooseTheme, leave, openFromSidebar, openWindow, readCatalog, signIn } from './application.mjs';
 import {
-  DISC_ACCOUNTS, DISC_SETTINGS_KEPT_OFF, NotReady, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, contactSheet,
-  coverFailures, discAccountProblems, discCatalogProblems, discLibraryProblems, libraryProblems, mergeRecords, pendingWorkProblems,
-  recordEntry, settingProblems, settingValue,
+  SCALE, THEMES, WINDOW, chooseTheme, cropAround, leave, openFromSidebar, openWindow, playerCoverMissing, readCatalog, readFilms, readNotifications, signIn, smallestText,
+} from './application.mjs';
+import {
+  DISC_ACCOUNTS, NotReady, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, coverFailures,
+  discAccountProblems, discCatalogProblems, discLibraryProblems, filmProblems, libraryProblems, narrowViews, pendingWorkProblems,
+  settingProblems, settingValue, textProblems,
 } from './checks.mjs';
+import { BIG_BUCK_BUNNY, buildFilmManifest } from './film-manifest.mjs';
 import { buildManifest } from './library-manifest.mjs';
+import { ROOT, SCRATCH, destination, newestCommit, requireEncoder, writePictures } from './pictures.mjs';
 import administration from './scenes/administration.mjs';
 import destinations from './scenes/destinations.mjs';
 import discMenus, { MOVIE, readMovies } from './scenes/disc-menus.mjs';
 import equalizer from './scenes/equalizer.mjs';
 import libraries from './scenes/libraries.mjs';
 import library from './scenes/library.mjs';
+import movies from './scenes/movies.mjs';
+import parties from './scenes/parties.mjs';
 import player from './scenes/player.mjs';
 import playlists from './scenes/playlists.mjs';
 
-const SCENES = [equalizer, library, player, playlists, destinations, libraries, administration, discMenus];
+const SCENES = [library, movies, parties, equalizer, player, playlists, destinations, libraries, administration, discMenus];
 
 // What each kind of preview must hold. A scene names its kind as `preview`; the sample library is
 // the default, and a run without --scene takes the sample library's scenes. A disc scene runs only
@@ -52,27 +58,24 @@ const SCENES = [equalizer, library, player, playlists, destinations, libraries, 
 const PREVIEWS = {
   sample: {
     accounts: SAMPLE_ACCOUNTS,
-    settings: SETTINGS_KEPT_OFF,
     libraryProblems,
     accountProblems,
-    catalogProblems: async page => catalogProblems(buildManifest(), await readCatalog(page)),
+    catalogProblems: async (page) => {
+      const films = [...buildFilmManifest().films, BIG_BUCK_BUNNY];
+      const listed = await readFilms(page);
+      await setRuntimes(films, listed.movies);
+      return [...catalogProblems(buildManifest(), await readCatalog(page)), ...filmProblems(films, listed)];
+    },
   },
   disc: {
     accounts: DISC_ACCOUNTS,
-    settings: DISC_SETTINGS_KEPT_OFF,
     libraryProblems: discLibraryProblems,
     accountProblems: discAccountProblems,
     catalogProblems: async page => discCatalogProblems(await readMovies(page), MOVIE),
   },
 };
 const previewOf = scene => scene.preview ?? 'sample';
-const ROOT = resolve(import.meta.dirname, '../../../..');
-// Everything under ui/site/assets is published with the site, so the record is kept beside the pages' data instead.
-const PICTURES = join(ROOT, 'ui/site/assets/screenshots');
-const RECORD = join(ROOT, 'ui/site/features/captures.json');
-const SCRATCH = join(ROOT, 'var/site-capture');
 const ACCOUNTS_FILE = join(SCRATCH, 'accounts.json');
-const run = promisify(execFile);
 // How long a console command may take, in seconds.
 const CONSOLE_TIME_LIMIT = 120;
 
@@ -134,27 +137,32 @@ async function ensureAccounts(accounts) {
 }
 
 /**
- * Grants each sample listener the sample library. Granting twice changes nothing, so this runs on
- * every capture, which also repairs a grant that failed after its account was created.
+ * Grants each sample listener the libraries. Granting twice changes nothing, so this runs on every
+ * capture, which also repairs a grant that failed after its account was created.
  */
-async function grantLibrary(accounts) {
-  for (const { email, library } of accounts.filter(account => account.library)) {
-    await consoleCommand(['app:library:member:grant', email, library]);
-  }
+async function grantLibraries(accounts) {
+  await Promise.all(accounts.flatMap(({ email, libraries = [] }) => (
+    libraries.map(library => consoleCommand(['app:library:member:grant', email, library]))
+  )));
+}
+
+/** Gives the sample films their running times, which the local metadata provider does not read, unless they have them. */
+async function setRuntimes(films, movies) {
+  const missing = movies.filter(movie => !movie.runtime).map(movie => [movie.publicId, films.find(film => film.title === movie.title)?.minutes]);
+  await Promise.all(missing.filter(([, minutes]) => minutes).map(([id, minutes]) => consoleCommand(['app:movie:update', id, '--runtime', String(minutes)])));
 }
 
 /** What the console can tell is wrong with the preview. */
 async function previewProblems(kind) {
-  const libraries = await listLibraries();
-  const settings = {};
-  for (const key of kind.settings) {
-    settings[key] = settingValue(await consoleCommand(['app:settings:get', key]));
-  }
+  const [users, libraries, work, listed] = await Promise.all([
+    listUsers(), listLibraries(), consoleJson(['app:monitor:status']), consoleCommand(['app:settings:list']),
+  ]);
+  const settings = SETTINGS_KEPT_OFF.map(key => [key, settingValue(listed, key)]);
   return [
-    ...kind.accountProblems(await listUsers()),
+    ...kind.accountProblems(users),
     ...kind.libraryProblems(libraries),
-    ...settingProblems(settings, kind.settings),
-    ...pendingWorkProblems(await consoleJson(['app:monitor:status']), libraries),
+    ...settingProblems(Object.fromEntries(settings)),
+    ...pendingWorkProblems(work, libraries),
   ];
 }
 
@@ -162,16 +170,6 @@ function refuseOver(problems) {
   if (problems.length > 0) {
     throw new Error(`The preview is not ready for a capture:\n${problems.map(problem => `  ${problem}`).join('\n')}`);
   }
-}
-
-/** The newest commit that changed the application, which is what the pictures show. */
-async function applicationCommit() {
-  const { stdout: changes } = await run('git', ['status', '--porcelain', '--', 'src', 'ui/web'], { cwd: ROOT });
-  if (changes.trim() !== '') {
-    throw new Error(`The application has changes that are not committed, so no commit describes what the pictures would show:\n${changes.trimEnd()}`);
-  }
-  const { stdout: commit } = await run('git', ['log', '-1', '--format=%H', '--', 'src', 'ui/web'], { cwd: ROOT });
-  return commit.trim();
 }
 
 /**
@@ -188,7 +186,7 @@ async function requireFinishedView({ page, covers }, clip, wholeWindow, overlay)
     });
   }
   for (let waited = 0; covers.pending.size > 0; waited += 100) {
-    if (waited >= 15000) throw new NotReady('a cover is still loading');
+    if (waited >= 15000) throw new NotReady(`a cover is still loading: ${[...covers.pending].map(request => new URL(request.url()).pathname).join(', ')}`);
     await page.waitForTimeout(100);
   }
   // The application draws a placeholder where a cover failed, and nothing on the page says where
@@ -198,6 +196,9 @@ async function requireFinishedView({ page, covers }, clip, wholeWindow, overlay)
   if (wholeWindow && failure) {
     throw new NotReady(`a cover did not load: ${failure}`);
   }
+  if (wholeWindow && await playerCoverMissing(page)) {
+    throw new NotReady('the player bar shows no cover for the song that is playing');
+  }
   const unloaded = await page.evaluate(frame => [...document.images].filter((image) => {
     const box = image.getBoundingClientRect();
     const inFrame = box.right > frame.x && box.left < frame.x + frame.width && box.bottom > frame.y && box.top < frame.y + frame.height;
@@ -206,124 +207,89 @@ async function requireFinishedView({ page, covers }, clip, wholeWindow, overlay)
   if (unloaded > 0) throw new NotReady(`${unloaded} image(s) in the frame have not loaded`);
 }
 
-/**
- * The whole-pixel rectangle around the elements of a crop, which must lie uncovered inside the
- * window. `underOverlay` says that the picture is of an open menu or dialog with the page behind
- * it. `margin` widens the rectangle on every side by that many CSS pixels of what surrounds the
- * elements, for a crop whose text would otherwise touch the picture's edge.
- */
-async function cropAround(locators, underOverlay = false, margin = 0) {
-  const boxes = await Promise.all(locators.map(locator => locator.boundingBox()));
-  const left = Math.floor(Math.min(...boxes.map(box => box.x)));
-  const top = Math.floor(Math.min(...boxes.map(box => box.y)));
-  const right = Math.ceil(Math.max(...boxes.map(box => box.x + box.width)));
-  const bottom = Math.ceil(Math.max(...boxes.map(box => box.y + box.height)));
-  for (const locator of locators) {
-    // The middle of each edge belongs to the element unless something covers it or it runs off the window.
-    const uncovered = await locator.evaluate((element, behindOverlay) => {
-      const box = element.getBoundingClientRect();
-      const middle = [box.left + box.width / 2, box.top + box.height / 2];
-      return [[middle[0], box.top + 2], [middle[0], box.bottom - 2], [box.left + 2, middle[1]], [box.right - 2, middle[1]]]
-        .every(([x, y]) => {
-          const hit = document.elementFromPoint(x, y);
-          // While a menu or dialog is open the application takes the page behind it out of the
-          // pointer's reach, and a point of the page that the overlay does not cover answers
-          // with the document itself.
-          return element.contains(hit) || (behindOverlay && hit === document.documentElement);
-        });
-    }, underOverlay);
-    if (!uncovered) throw new NotReady('part of the crop is covered or outside the window');
-  }
-  const clip = { x: left - margin, y: top - margin, width: right - left + 2 * margin, height: bottom - top + 2 * margin };
-  if (margin > 0 && (clip.x < 0 || clip.y < 0 || clip.x + clip.width > WINDOW.width || clip.y + clip.height > WINDOW.height)) {
-    throw new NotReady('the crop with its margin runs off the window');
-  }
-  return clip;
-}
-
 const pngSize = png => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
-/** Takes one picture in both themes from the state the window is in and returns the two captures. */
-async function takePair(session, step, scene) {
+/**
+ * Takes one picture in both themes from the state the window is in. A page too narrow to read the
+ * whole picture in shows a crop of it: the rectangle a step's `phone` and `tablet` functions
+ * return, or the picture's upper left part when the step names none. A step whose window lays its
+ * parts out anew when it is narrow names a `phoneWindow` instead, and the phone view is the picture
+ * taken in a window of that size, between its `enter` and its `leave` when it has them.
+ */
+async function takePicture(session, step, scene) {
   const { page, appearance } = session;
-  const shots = {};
+  const picture = { name: step.picture, scene: scene.name, film: step.film ?? false, views: {}, sizes: {}, text: {} };
   for (const theme of Object.keys(THEMES)) {
     await chooseTheme(appearance, page, theme);
     await step.before?.({ page });
-    const clip = step.kind === 'window' ? { x: 0, y: 0, ...WINDOW } : await cropAround(step.region({ page }), Boolean(step.overlay), step.margin ?? 0);
-    await requireFinishedView(session, clip, step.kind === 'window', step.overlay);
-    // Playwright hides the text cursor with a style of its own unless told to leave it.
-    shots[theme] = await page.screenshot({ clip, caret: 'initial' });
+    const clipIn = async size => (step.kind === 'window'
+      ? { x: 0, y: 0, ...size }
+      : cropAround(step.region({ page }), { underOverlay: Boolean(step.overlay), margin: step.margin ?? 0, window: size }));
+    const clips = { full: await clipIn(WINDOW) };
+    const text = await smallestText(page, clips.full);
+    for (const [view, width] of narrowViews(clips.full.width, text)) {
+      const { x, y, height } = clips.full;
+      clips[view] = step[view] ? await step[view]({ page }) : { x, y, width, height: view === 'phone' ? Math.min(height, 560) : height };
+    }
+    await requireFinishedView(session, clips.full, step.kind === 'window', step.overlay);
+    const shoot = async (view, clip) => {
+      // Playwright hides the text cursor with a style of its own unless told to leave it.
+      const png = await page.screenshot({ clip, caret: 'initial' });
+      const size = pngSize(png);
+      const earlier = picture.sizes[view] ??= size;
+      if (size.width !== earlier.width || size.height !== earlier.height) {
+        throw new NotReady(`its ${view} view is ${earlier.width} × ${earlier.height} px in one theme and ${size.width} × ${size.height} in the other`);
+      }
+      (picture.views[view] ??= {})[theme] = png;
+      picture.text[view] = await smallestText(page, clip);
+    };
+    if (step.phoneWindow) delete clips.phone;
+    for (const [view, clip] of Object.entries(clips)) await shoot(view, clip);
+    if (step.phoneWindow) {
+      const { width, height, enter, leave } = step.phoneWindow;
+      await enter?.({ page });
+      await page.setViewportSize({ width, height });
+      await step.before?.({ page });
+      await shoot('phone', await clipIn({ width, height }));
+      await page.setViewportSize(WINDOW);
+      await leave?.({ page });
+    }
   }
   await chooseTheme(appearance, page, 'dark');
 
-  const { width, height } = pngSize(shots.dark);
-  const light = pngSize(shots.light);
-  if (light.width !== width || light.height !== height) {
-    throw new NotReady(`the dark picture is ${width} × ${height} px and the light one ${light.width} × ${light.height}`);
+  for (const [view, { width, height }] of Object.entries(picture.sizes)) {
+    // A window is the whole window; a crop is no wider than it and halves to whole pixels.
+    const allowed = view === 'full' && step.kind === 'window'
+      ? width === WINDOW.width * SCALE && height === WINDOW.height * SCALE
+      : width <= WINDOW.width * SCALE && width % 2 === 0 && height % 2 === 0;
+    if (!allowed) throw new NotReady(`${width} × ${height} px is not a size the ${view} view of a ${step.kind} picture may have`);
   }
-  // A window is the whole window; a crop is no wider than it and halves to whole pixels.
-  const allowed = step.kind === 'window'
-    ? width === WINDOW.width * SCALE && height === WINDOW.height * SCALE
-    : width <= WINDOW.width * SCALE && width % 2 === 0 && height % 2 === 0;
-  if (!allowed) {
-    throw new NotReady(`${width} × ${height} px is not a size a ${step.kind} picture may have`);
-  }
-  return { name: step.picture, scene: scene.name, kind: step.kind, width, height, ...shots };
-}
-
-/**
- * Stops the run unless ffmpeg is installed and has the libwebp encoder. The pictures are encoded
- * only after every scene has been taken, which is too late to learn that they cannot be.
- */
-async function requireEncoder() {
-  const { stdout: encoders } = await run('ffmpeg', ['-hide_banner', '-encoders']).catch((error) => {
-    throw new Error(`The pictures are encoded with ffmpeg, which could not be run: ${error.message}`);
-  });
-  // Each encoder is listed on a line of its own, as its capabilities, its name and a description.
-  if (!/^\s*\S+\s+libwebp\s/m.test(encoders)) {
-    throw new Error('The pictures are encoded as WebP, and this ffmpeg has no libwebp encoder.');
-  }
-}
-
-const pixels = async file => (await run('ffmpeg', ['-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], { encoding: 'buffer', maxBuffer: 2 ** 28 })).stdout;
-
-/** Writes a capture as a lossless WebP and requires that it decodes to the pixels the browser drew. */
-async function encode(png, name, out) {
-  const source = join(SCRATCH, 'work', `${name}.png`);
-  const target = join(out, `${name}.webp`);
-  await writeFile(source, png);
-  await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-c:v', 'libwebp', '-lossless', '1', '-compression_level', '6', '-pix_fmt', 'bgra', target]);
-  if (!(await pixels(source)).equals(await pixels(target))) {
-    throw new Error(`${target} does not hold the pixels that were captured.`);
-  }
-  return readFile(target);
+  const readable = Object.entries(picture.text).filter(([, text]) => text !== null)
+    .map(([view, text]) => [view, { width: picture.sizes[view].width / SCALE, text }]);
+  const [tooSmall] = textProblems(Object.fromEntries(readable));
+  if (tooSmall) throw new NotReady(tooSmall);
+  return picture;
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { 'base-url': { type: 'string' }, out: { type: 'string' }, scene: { type: 'string' } } });
+  const { values } = parseArgs({ options: { 'base-url': { type: 'string' }, out: { type: 'string' }, scene: { type: 'string' }, revision: { type: 'string' } } });
   const scenes = values.scene ? SCENES.filter(scene => scene.name === values.scene) : SCENES.filter(scene => previewOf(scene) === 'sample');
   if (!values['base-url'] || scenes.length === 0) {
     throw new Error(`Usage: node ui/site/scripts/capture/capture.mjs --base-url <preview url> [--out <directory>] [--scene ${SCENES.map(scene => scene.name).join('|')}]`);
   }
-  const out = values.out ? resolve(values.out) : PICTURES;
-  const recordFile = values.out ? join(out, 'captures.json') : RECORD;
   await requireEncoder();
-  const commit = await applicationCommit();
+  const commit = await newestCommit(['src', 'ui/web'], values.revision);
   // A preview whose libraries are not the sample library alone gets no accounts, and a grant
   // never names a library that does not exist.
   const kind = PREVIEWS[previewOf(scenes[0])];
   refuseOver(kind.libraryProblems(await listLibraries()));
   const passwords = await ensureAccounts(kind.accounts);
   refuseOver(await previewProblems(kind));
-  await grantLibrary(kind.accounts);
-  // A directory that cannot be made stops the run here, before any browser has opened.
-  await mkdir(join(SCRATCH, 'work'), { recursive: true });
-  await mkdir(out, { recursive: true });
+  await grantLibraries(kind.accounts);
 
   const browser = await chromium.launch({ args: ['--mute-audio'] });
   const browsers = [browser];
-  const pairs = [];
+  const pictures = [];
   const refused = [];
   try {
     // One signed-in window per account for the scenes, and a second for choosing the theme.
@@ -333,6 +299,7 @@ async function main() {
         const account = { email, password: passwords[email] };
         const session = await openWindow(browser, values['base-url']);
         await signIn(session.page, account);
+        await readNotifications(session.page);
         const { page: appearance } = await openWindow(browser, values['base-url'], 1);
         await signIn(appearance, account);
         await openFromSidebar(appearance, 'Settings', '/settings');
@@ -369,7 +336,7 @@ async function main() {
           continue;
         }
         try {
-          pairs.push(await takePair(window, step, scene));
+          pictures.push(await takePicture(window, step, scene));
         } catch (error) {
           if (!(error instanceof NotReady)) throw error;
           refused.push(`${step.picture}: ${error.message}`);
@@ -377,6 +344,11 @@ async function main() {
         }
       }
     }
+  } catch (error) {
+    // The window as the failed step left it says more than the step's error.
+    const windows = browsers.flatMap(each => each.contexts()).flatMap(context => context.pages());
+    await Promise.allSettled(windows.map((window, index) => window.screenshot({ path: join(SCRATCH, `failure-${scenes[0].name}-${index}.png`) })));
+    throw error;
   } finally {
     // A window that cannot leave or a browser that cannot close must not take the place of the
     // error that ended the run, and every browser is asked to close whatever the others answer.
@@ -385,21 +357,7 @@ async function main() {
     await Promise.allSettled(browsers.map(each => each.close()));
   }
 
-  const date = new Date().toISOString().slice(0, 10);
-  const entries = {};
-  for (const pair of pairs) {
-    const dark = await encode(pair.dark, pair.name, out);
-    const light = await encode(pair.light, `${pair.name}-light`, out);
-    entries[pair.name] = recordEntry({ scene: pair.scene, commit, date, dark, light });
-  }
-  const earlier = JSON.parse(await readFile(recordFile, 'utf8').catch(() => '{}'));
-  await writeFile(recordFile, `${JSON.stringify(mergeRecords(earlier, entries), null, 2)}\n`);
-
-  const sheet = join(SCRATCH, 'contact-sheet.html');
-  const beside = file => relative(dirname(sheet), join(out, file));
-  await writeFile(sheet, contactSheet(pairs.map(pair => ({ ...pair, dark: beside(`${pair.name}.webp`), light: beside(`${pair.name}-light.webp`) }))));
-
-  console.log(`Wrote ${pairs.length} pair(s) to ${out}, their records to ${recordFile} and the contact sheet to ${sheet}.`);
+  refused.push(...await writePictures(pictures, destination(values.out), commit));
   if (refused.length > 0) {
     throw new Error(`Not taken:\n${refused.map(reason => `  ${reason}`).join('\n')}`);
   }
@@ -408,6 +366,6 @@ async function main() {
 try {
   await main();
 } catch (error) {
-  console.error(error.message);
+  console.error(error.stack);
   process.exitCode = 1;
 }

@@ -1,63 +1,16 @@
-#manual-search {
-  margin-block: 1.5rem;
-}
-
-#manual-search > label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-}
-
-#manual-search input {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--color-input-boundary);
-  border-radius: var(--radius-md);
-  background: var(--color-card);
-  color: var(--color-foreground);
-  font: inherit;
-}
-
-#manual-search input::placeholder {
-  color: var(--color-muted-foreground);
-}
-
-/* The page renders the form before the search script runs. Without JavaScript the field stays
-   disabled and the message below it replaces the status line, so the two never contradict. */
-#manual-search input:disabled {
-  color: var(--color-muted-foreground);
-  cursor: not-allowed;
-}
-
-#manual-search noscript {
-  display: block;
-  margin-top: 0.5rem;
-  color: var(--color-muted-foreground);
-  font-size: 0.875rem;
-}
-
-:root:not([data-theme]) #manual-search-status {
-  display: none;
-}
-
-#manual-search input:focus-visible,
-#manual-search a:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 3px;
-}
-
-#manual-search-status,
+/* The results of the search dialog, whose frame is in site.css. */
 #manual-search .search-context {
   color: var(--color-muted-foreground);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
 
 #manual-search-results {
+  min-height: 0;
+  margin: 1rem 0 0;
   padding: 0;
   list-style: none;
-  max-height: 60vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
 
@@ -67,11 +20,18 @@
 }
 
 #manual-search-results p {
-  margin-block: 0.375rem;
+  margin-block: 0.25rem;
 }
 
 #manual-search-results a {
+  display: inline-block;
+  min-height: 1.5rem;
   overflow-wrap: anywhere;
+}
+
+/* The results scroll and clip what is painted past their edge, so the ring stays inside the link. */
+#manual-search-results a:focus-visible {
+  outline-offset: -2px;
 }
 
 #manual-search-results .search-section {

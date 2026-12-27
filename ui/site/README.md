@@ -76,9 +76,10 @@ Manual text belongs in `docs-book/`. Homepage text and layout belong in
 `ui/site/templates/`, and the text of the feature pages in `ui/site/features/`
 (see [Feature pages](#feature-pages)). A reference page's body is its repository
 document; the page's title, search description and the short opening shown under
-its heading belong in its data file in `ui/site/reference/`. The top menu's titles
-and one-line descriptions belong in `ui/site/menu.php`, except the feature pages,
-which bring their own name and summary; the footer lists the same entries. The
+its heading belong in its data file in `ui/site/reference/`. The Resources panel's
+titles and descriptions and the footer's links belong in `ui/site/menu.php`, whose
+first entry is also the header's Install button; the Product panel lists the feature
+pages by their names. The
 design system pages read their rules and values from their sources; only their
 titles, descriptions and openings belong in `ui/site/design-system/index.php`. Site styles and the pictures of the application
 belong in `ui/site/assets/`. The build copies shared token CSS, licensed fonts and
@@ -159,8 +160,11 @@ picture, a tour of two to four sections, a short guide, the feature's limits and
 links into the manual. The templates hold the layout and the fixed headings; the
 text of each page is data:
 
-- `ui/site/features/index.php` lists the pages in order under their groups, and
-  holds the overview's opening and its "More in Bånder" entries.
+- `ui/site/features/index.php` holds the overview: its opening and its groups. A
+  group has a large picture, its feature pages in order under `pages`, and rows for
+  features without a page under `more`, each with one limit and a link to a manual
+  page that explains it. The build refuses a row that leads to a console command.
+  `outside` lists pages that belong to no group, such as the developers page.
 - `ui/site/features/<slug>.php` holds one page, published at `/features/<slug>/`.
 
 `FeaturePages` in the website tooling states the fields of both files. To add a
@@ -183,12 +187,16 @@ page:
 5. Run the browser suite. The specs read the list of feature pages from the built
    sitemap, so a new page is tested without a change to a spec.
 
+The build also reads the text of every rendered page and refuses the spelling
+Baander outside code, commands, paths and addresses.
+
 Three rules apply to the text:
 
 - **Every claim has a source.** A statement about what Bånder does must be stated
   by `README.md`, the operator guide or the developer guide. Correct the document
   first when it is wrong. The commit that adds or changes a page carries the list
-  of its claims with the sentence and line that supports each.
+  of its claims with the sentence and line that supports each, or the page has that
+  list beside it as `<slug>.sources.md`.
 - **Limits are on the page.** What the feature does not do goes under `limits`,
   and a feature that is not available yet appears only under `planned`.
 - **Registers.** The [house style](../../.agents/skills/prose-fix/references/project-house-style.md)
@@ -215,53 +223,79 @@ Give a table or grid column fixed widths, as `design-system.css` does.
 ## Pictures
 
 `ui/site/scripts/capture/capture.mjs` takes every picture of the application on
-the site. It signs in to a preview that holds a fictional sample library, does
-what each feature page's guide tells a visitor to do, and takes each picture twice
-from one state, in the dark and in the light theme. The pairs go to
-`ui/site/assets/screenshots/` as `<name>.webp` and `<name>-light.webp`.
+the site except those of the desktop and TV app, which `qt-client.mjs` takes. It
+signs in to a preview that holds fictional sample libraries, does what each feature
+page's guide tells a visitor to do, and takes each picture twice from one state, in
+the dark and in the light theme. The files go to `ui/site/assets/screenshots/`:
+
+- `<name>.webp` is the whole picture at the size it was captured, and
+  `<name>-half.webp` the same at half the width.
+- `<name>-phone.webp` and `<name>-tablet.webp` are crops of the same view for narrow
+  pages, where the text of a whole window would be too small to read.
+- Each of them has a light file, `<name>-light.webp` and so on. A picture that has one
+  appearance, such as the TV mode, has no light file and is shown in both.
 
 `ui/site/features/captures.json` records each picture: the scene that took it, the
-newest commit of the application's source, the date and the SHA-256 of both files.
-The build refuses a feature page that shows a picture without a record, or a file
-that is not the recorded one, so a picture cannot be edited by hand or retaken in
-one theme only.
+newest commit of the application's source, the date, the size of its smallest text
+and the SHA-256 of every file. The build refuses a picture without a record and a
+file that is not the recorded one, so a picture cannot be edited by hand or retaken in
+one theme only. It publishes each file under a name with the start of its hash, so
+browsers keep it for a year and fetch a changed picture at once. A page names one
+file per appearance and width, and a browser downloads one of them.
 
 The script needs ffmpeg with its `libwebp` encoder, Playwright's Chromium and
 Firefox, and a worktree preview. It checks ffmpeg before it opens a browser. To
 retake the pictures from an empty preview:
 
-1. Generate the sample library: 12 artists, 15 albums and 92 tracks with tags and
-   covers, none of them real.
+1. Generate the sample libraries: music by invented artists, and invented films and
+   series with drawn posters, each in a folder with the NFO file and the artwork that
+   the local metadata provider reads.
 
    ```bash
    node ui/site/scripts/capture/sample-library.mjs var/site-capture/library
+   node ui/site/scripts/capture/sample-films.mjs var/site-capture
    ```
 
-2. Make it the preview's only library. Write `dev.local.json` in the worktree's
-   root with the absolute path of that directory:
+2. Make them the preview's only libraries. Write `dev.local.json` in the worktree's
+   root with the absolute paths of those directories:
 
    ```json
    {
        "libraries": [
-           { "slug": "music", "name": "Music", "type": "music", "path": "/absolute/path/to/var/site-capture/library" }
+           { "slug": "music", "name": "Music", "type": "music", "path": "/absolute/path/to/var/site-capture/library" },
+           { "slug": "movies", "name": "Movies", "type": "movie", "path": "/absolute/path/to/var/site-capture/films" },
+           { "slug": "series", "name": "TV series", "type": "tv_show", "path": "/absolute/path/to/var/site-capture/series" }
        ]
    }
    ```
 
-3. Start the preview, switch off the two lookups at outside services, and scan the
-   library. Both settings are off by default, but a preview keeps what was set in it
-   before, and with either one on the scan would send the sample names to
-   MusicBrainz or LRCLIB:
+3. Start the preview, switch off the lookups at outside services, and scan the
+   libraries. A preview keeps what was set in it before, and with a lookup on, the
+   scan would send the sample names to a provider:
 
    ```bash
    make preview-up
    make exec cmd="php bin/console app:settings:set metadata.auto_sync false"
    make exec cmd="php bin/console app:settings:set lyrics.auto_fetch false"
-   make exec cmd="php bin/console app:library:scan music"
+   for provider in musicbrainz discogs lastfm spotify tastedive coverartarchive tvdb tmdb; do
+       make exec cmd="php bin/console app:metadata:provider:set $provider false"
+   done
+   for library in music movies series; do
+       make exec cmd="php bin/console app:library:scan $library"
+   done
+   ```
+
+   Then add the one real film. [Big Buck Bunny](https://www.bigbuckbunny.org/) is
+   licensed under CC BY 3.0, and a page that shows it names
+   "Blender Foundation | www.blender.org". The Movies page features the film that came
+   last, so add it after the first scan and scan `movies` again:
+
+   ```bash
+   node ui/site/scripts/capture/sample-films.mjs var/site-capture --big-buck-bunny /path/to/bbb_sunflower_1080p_30fps_normal.mp4
    ```
 
 4. Delete the two development accounts a preview starts with. The script creates
-   three sample accounts of its own and refuses a preview that holds any other:
+   sample accounts of its own and refuses a preview that holds any other:
 
    ```bash
    make exec cmd="php bin/console app:user:delete admin@baander.test --force"
@@ -284,11 +318,12 @@ retake the pictures from an empty preview:
 Before the first picture the script checks the preview and stops when anything
 differs:
 
-- The catalog holds exactly the sample library's artists and albums, and the
-  sample library is the only library.
-- The accounts are exactly the three sample accounts.
-- `metadata.auto_sync` and `lyrics.auto_fetch` are off, so that no sample name is
-  sent to a metadata or lyrics provider. The scenes open no screen that asks one.
+- The catalog holds exactly the sample artists, albums and films, and the sample
+  libraries are the only libraries.
+- The accounts are exactly the sample accounts.
+- `metadata.auto_sync`, `lyrics.auto_fetch` and every online metadata provider are
+  off, so that no sample name is sent to a metadata or lyrics provider. The scenes
+  open no screen that asks one.
 - No scan and no background job is unfinished.
 
 The script resets and deletes nothing. It keeps the sample accounts' passwords in
@@ -300,7 +335,10 @@ A window picture shows a 1136 × 710 window at device scale 2. The site's full
 column is 1136 px wide, so text in the picture is never scaled up. A crop shows
 one part of the window, and a page shows it at no more than half its pixel width.
 The files are lossless WebP, compared pixel for pixel with what the browser drew;
-lossy WebP blurs small interface text.
+lossy WebP blurs small interface text. A picture that is mostly a frame of a film is
+marked `film` in its scene and is lossy, because it would be several times larger
+without loss. No file is larger than 500,000 bytes. The script also refuses a picture
+whose smallest text would be too small to read at the width a page shows it.
 
 The disc menus scene photographs a disc backup instead of the sample library, so it
 runs only when named, against a preview of its own:
@@ -321,7 +359,16 @@ runs only when named, against a preview of its own:
    make exec cmd="php bin/console app:library:scan movies"
    ```
 
-3. Delete the two development accounts as in step 4 above, then run
+3. Give the movie its title, its year and a poster, because no provider is asked for
+   them. The poster is a frame of the disc's own menu:
+
+   ```bash
+   make exec cmd="php bin/console app:movie:update <public id> --title=\"Harry Potter and the Sorcerer's Stone\" --year=2001"
+   make exec cmd="tee /tmp/disc-poster.jpg" < var/site-capture/disc-poster.jpg > /dev/null
+   make exec cmd="php bin/console app:movie:artwork:set <public id> poster /tmp/disc-poster.jpg"
+   ```
+
+4. Delete the two development accounts as in step 4 above, then run
    `node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)" --scene disc-menus`.
 
 Before the first picture it requires the movie library as the only library; the
@@ -329,7 +376,7 @@ listener `maja@baander.app` and the administrator `signe@baander.app` as the onl
 accounts, which it creates, granting the listener that library; the two settings and
 every online provider off; the photographed movie in the catalog with a disc version;
 and no unfinished scan or job. Each disc image in the folder becomes a movie of its
-own, named after its file, because no provider is asked for a name.
+own, named after its file until it gets a title.
 
 The playback destinations scene signs one account in to Chromium and Firefox and
 expects the application to list them as "Chrome on Linux" and "Firefox on Linux".

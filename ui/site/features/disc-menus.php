@@ -25,8 +25,8 @@ return [
             ],
             'figure' => [
                 'picture' => 'disc-menus-movie',
-                'alt' => "The page of a movie from a DVD backup in Bånder, with Play and Disc menu buttons above the disc's other titles, listed as extras.",
-                'caption' => "The movie page · Captured in Bånder from a DVD backup in the project owner's collection",
+                'alt' => "The top of a movie's page in Bånder: the poster, the title Harry Potter and the Sorcerer's Stone, and the buttons Play and Disc menu.",
+                'caption' => "The movie page",
             ],
         ],
         [
@@ -38,8 +38,8 @@ return [
             ],
             'figure' => [
                 'picture' => 'disc-menus-highlight',
-                'alt' => "The scene selection menu of the same DVD, with the highlight moved by the arrow keys to the chapter group 31–35.",
-                'caption' => "Moving the highlight · Captured in Bånder from a DVD backup in the project owner's collection",
+                'alt' => 'The special features menu of the same DVD, with the highlight moved by the arrow keys to Theatrical Trailer.',
+                'caption' => "Moving the highlight",
             ],
         ],
         [
@@ -50,13 +50,13 @@ return [
             ],
             'figure' => [
                 'picture' => 'disc-menus-scenes',
-                'alt' => "The DVD's scene selection page for chapters 31 to 35, with the main menu button highlighted.",
-                'caption' => "Scene selection · Captured in Bånder from a DVD backup in the project owner's collection",
+                'alt' => "The DVD's scene selection with its first six chapters and the highlight on the next group, 7-12.",
+                'caption' => "Scene selection",
             ],
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder instance whose server encodes video, with a DVD backup in a movie library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder server that encodes video, with a DVD backup in a movie library.',
         'steps' => [
             ['title' => 'Open the movie', 'text' => "Find the disc's movie under <strong>All Movies</strong> and open its page."],
             ['title' => 'Open the disc menu', 'text' => 'Press <strong>Disc menu</strong>. Press <strong>Skip to menu</strong> if you do not want to wait for the intro.'],
@@ -67,11 +67,8 @@ return [
     'limits' => [
         'Disc menus need a server that encodes video. On a server that does not, the movie page shows the disc version as unplayable and says why.',
         'The media worker needs Linux 6.2 or later with Landlock among its active security modules.',
-        'The worker encodes each menu screen before it shows it, so a menu takes a moment to appear the first time. A menu opened again comes from the cache.',
-        'An open disc menu counts as one of your video sessions, and a menu left without input for ten minutes closes.',
         'Blu-ray menus have run only on test discs made for the project; no real Blu-ray disc has been tested yet.',
-        "Part of the December 2026 security review of disc playback is still open. Its remaining fixes, among them limits on the code a Blu-ray disc's BD-J menus run, wait on decisions.",
-        'Disc titles list only the disc\'s own picture subtitles. Text subtitle streams on a disc and subtitle files beside a disc backup are not offered.',
+        'A film on a disc offers only the disc\'s own picture subtitles. Text subtitles on a disc and subtitle files beside the backup are not used.',
     ],
     'manual' => [
         ['label' => 'Operator guide: disc menus', 'href' => '/docs/operator-guide/media/transcoding/#disc-menus'],

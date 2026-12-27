@@ -10,16 +10,17 @@ use Baander\DevWebsite\Metadata\SearchMetadata;
 use Baander\DevWebsite\Assets\Screenshots;
 
 /**
- * The site's feature pages. `ui/site/features/index.php` lists the pages in order, grouped by
- * audience, and each `ui/site/features/<slug>.php` holds one page. Loading checks everything the
+ * The site's feature pages. `ui/site/features/index.php` lists the pages in order under groups, each
+ * with a picture and with rows for what has no page of its own, and each
+ * `ui/site/features/<slug>.php` holds one page. Loading checks everything the
  * files and the pictures alone can show to be wrong and reports all of it at once, each problem
  * under the file that has it. What depends on the manual travels with each page as references,
  * which the builder checks once it has read the manual.
  *
- * `ui/site/features/captures.json` records every picture the capture script took: the scene, the
- * application commit, the date and the SHA-256 of its dark and its light file. A page may show
- * only a picture whose two files are the recorded ones, so a picture retaken in one theme only or
- * edited by hand fails the build.
+ * `ui/site/features/captures.json` records every picture the capture scripts took: the scene, the
+ * application commit, the date and the SHA-256 of each of its files. A page may show only a picture
+ * whose files are the recorded ones, so a picture retaken in one theme only or edited by hand fails
+ * the build.
  *
  * @phpstan-import-type PublicPage from WebsiteBuilder
  * @phpstan-import-type ManualBlockReference from WebsiteBuilder
@@ -28,12 +29,14 @@ final class FeaturePages
 {
     public const string DIRECTORY = 'ui/site/features';
     private const string INDEX = self::DIRECTORY . '/index.php';
-    private const string CAPTURES = self::DIRECTORY . '/captures.json';
     private const string OVERVIEW_URL = '/features/';
     /** The overview's title, and the section every feature page's title and breadcrumb name. */
     private const string SECTION = 'Features';
     private const string STYLESHEET = 'features.css';
     private const string TEMPLATES = 'ui/site/templates/';
+    /** Above a page's steps, unless they happen elsewhere and the page names them itself. */
+    private const string GUIDE_HEADING = 'How it works in the app';
+    private const string COMMAND_REFERENCE = '/docs/operator-guide/commands/';
 
     private const array MANUAL_LINK = ['label' => FeatureField::Text, 'href' => FeatureField::ManualUrl];
     private const array NOTE = ['title' => FeatureField::Text, 'text' => FeatureField::Html];
@@ -44,9 +47,11 @@ final class FeaturePages
             'id' => FeatureField::Id,
             'title' => FeatureField::Text,
             'lead' => FeatureField::Html,
-            'pages' => [FeatureField::Id],
+            'picture' => FeatureField::Figure,
+            'pages' => [FeatureField::Id, 0],
+            'more?' => [['name' => FeatureField::Text, 'text' => FeatureField::Html, 'planned?' => FeatureField::Flag, 'manual' => self::MANUAL_LINK]],
         ]],
-        'more?' => [['name' => FeatureField::Text, 'text' => FeatureField::Html, 'manual' => self::MANUAL_LINK]],
+        'outside?' => [FeatureField::Id],
     ];
     private const array PAGE_SHAPE = [
         'name' => FeatureField::Text,
@@ -66,14 +71,14 @@ final class FeaturePages
             2,
             4,
         ],
-        'guide' => ['needs' => FeatureField::Html, 'steps' => [self::NOTE]],
+        'guide' => ['heading?' => FeatureField::Text, 'needs' => FeatureField::Html, 'steps' => [self::NOTE]],
         'planned?' => [self::NOTE],
         'limits' => [FeatureField::Html],
         'manual?' => [self::MANUAL_LINK],
     ];
 
     /**
-     * @return list<PublicPage> the overview, then each page in the index's order; none while the directory holds no data file
+     * @return list<PublicPage> the overview, then each page in the index's order, then those outside its groups; none while the directory holds no data file
      */
     public static function load(string $root): array
     {
@@ -91,11 +96,14 @@ final class FeaturePages
             $pages[$path] = FeatureFile::read($root, $path, self::PAGE_SHAPE);
         }
         $order = self::order($index);
-        self::checkOrder($index, $pages, $order);
+        $outside = self::outside($index);
+        $screenshots = Screenshots::load($root);
+        self::checkOrder($index, $pages, [...$order, ...$outside]);
+        self::checkGroups($index);
         self::checkTitles($pages);
         self::checkRepeats([$index, ...array_values($pages)], 'description', '');
         self::checkRepeats(array_values($pages), 'name', ', so both pages would have one title');
-        self::checkCaptures($root, $pages);
+        self::checkPictures($screenshots, [$index, ...array_values($pages)]);
         $errors = [$index, ...array_values($pages)]
             |> (static fn(array $files): array => array_map(static fn(FeatureFile $file): array => $file->errors, $files))
             |> (static fn(array $errors): array => array_merge(...$errors))
@@ -104,7 +112,7 @@ final class FeaturePages
             throw new RuntimeException(implode("\n", $errors));
         }
 
-        return self::descriptors($index, $pages, $order);
+        return self::descriptors($index, $pages, $order, $outside, $screenshots);
     }
 
     private static function path(string $slug): string
@@ -125,6 +133,33 @@ final class FeaturePages
         }
 
         return $slugs;
+    }
+
+    /** @return list<string> the slugs of the pages that belong to no group, in the index's order */
+    private static function outside(FeatureFile $index): array
+    {
+        $outside = $index->data['outside'] ?? [];
+
+        return array_values(array_filter(is_array($outside) ? $outside : [], is_string(...)));
+    }
+
+    /**
+     * A group opens with a picture of the application, and a row leads to an explanation rather than
+     * to the reference of a console command.
+     */
+    private static function checkGroups(FeatureFile $index): void
+    {
+        foreach (is_array($index->data['groups'] ?? null) ? $index->data['groups'] : [] as $position => $group) {
+            if (isset($group['picture']['manual'])) {
+                $index->fail(['groups', $position, 'picture'], 'must be a picture of the application');
+            }
+            foreach (is_array($group['more'] ?? null) ? $group['more'] : [] as $row => $entry) {
+                $href = $entry['manual']['href'] ?? null;
+                if (is_string($href) && str_starts_with($href, self::COMMAND_REFERENCE)) {
+                    $index->fail(['groups', $position, 'more', $row, 'manual', 'href'], 'leads to a console command; link a page that explains the feature');
+                }
+            }
+        }
     }
 
     /**
@@ -186,60 +221,35 @@ final class FeaturePages
     }
 
     /**
-     * Every picture a page shows has a capture record, and its two files are the recorded ones.
-     * The record is read only when a page shows a picture, and a missing record file records
-     * nothing.
+     * Every picture a page shows is one the capture scripts recorded, with the recorded files.
      *
-     * @param array<string, FeatureFile> $pages
+     * @param list<FeatureFile> $files
      */
-    private static function checkCaptures(string $root, array $pages): void
+    private static function checkPictures(Screenshots $screenshots, array $files): void
     {
-        $records = null;
-        foreach ($pages as $page) {
-            foreach (array_keys($page->pictures) as $name) {
-                $records ??= self::captures($root);
-                $hashes = is_array($records[$name] ?? null) ? $records[$name]['sha256'] ?? null : null;
-                if (!is_array($hashes)) {
-                    $page->fail([], 'picture "' . $name . '" has no record in ' . self::CAPTURES);
-                    continue;
-                }
-                foreach (Screenshots::files($name) as $variant => $path) {
-                    if (($hashes[$variant] ?? null) !== hash_file('sha256', $root . '/' . $path)) {
-                        $page->fail([], 'picture "' . $name . '": ' . $path . ' is not the ' . $variant . ' file recorded in ' . self::CAPTURES);
-                    }
+        foreach ($files as $file) {
+            foreach ($file->pictures as $name => $at) {
+                foreach ($screenshots->problems($name) as $problem) {
+                    $file->fail($at, $problem);
                 }
             }
         }
     }
 
-    /** @return array<mixed> the capture records by picture name; none while the record file does not exist */
-    private static function captures(string $root): array
-    {
-        $path = $root . '/' . self::CAPTURES;
-        if (!is_file($path)) {
-            return [];
-        }
-        try {
-            $records = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
-        } catch (\JsonException $error) {
-            throw new RuntimeException(self::CAPTURES . ': is not valid JSON (' . $error->getMessage() . ')', previous: $error);
-        }
-
-        return is_array($records) ? $records : [];
-    }
-
     /**
      * @param array<string, FeatureFile> $pages
      * @param list<string> $order
+     * @param list<string> $outside
      * @return list<PublicPage>
      */
-    private static function descriptors(FeatureFile $index, array $pages, array $order): array
+    private static function descriptors(FeatureFile $index, array $pages, array $order, array $outside, Screenshots $screenshots): array
     {
-        $cards = array_combine($order, array_map(static fn(string $slug): array => [
+        $listed = [...$order, ...$outside];
+        $cards = array_combine($listed, array_map(static fn(string $slug): array => [
             'name' => $pages[self::path($slug)]->data['name'],
             'summary' => $pages[self::path($slug)]->data['summary'],
             'url' => self::OVERVIEW_URL . $slug . '/',
-        ], $order));
+        ], $listed));
         $groups = [];
         foreach ($index->data['groups'] as $group) {
             $groups += array_fill_keys($group['pages'], ['id' => $group['id'], 'title' => $group['title']]);
@@ -255,7 +265,13 @@ final class FeaturePages
                 'previous' => $neighbour($order[$position - 1] ?? null),
                 'next' => $neighbour($order[$position + 1] ?? null),
                 'overview' => self::OVERVIEW_URL,
-            ]), $order, array_keys($order)),
+            ], $screenshots), $order, array_keys($order)),
+            ...array_map(static fn(string $slug): array => self::page($pages[self::path($slug)], $cards[$slug], [
+                'group' => null,
+                'previous' => null,
+                'next' => null,
+                'overview' => self::OVERVIEW_URL,
+            ], $screenshots), $outside),
         ];
     }
 
@@ -278,18 +294,18 @@ final class FeaturePages
                 'groups' => array_map(static fn(array $group): array => [
                     ...$group,
                     'pages' => array_map(static fn(string $slug): array => $cards[$slug], $group['pages']),
+                    'more' => array_map(static fn(array $row): array => ['planned' => false, ...$row], $group['more'] ?? []),
                 ], $index->data['groups']),
-                'more' => $index->data['more'] ?? [],
             ]],
         ];
     }
 
     /**
      * @param array{name: string, summary: string, url: string} $card
-     * @param array<string, mixed> $navigation the page's group, its neighbours in the index's order and the overview
+     * @param array<string, mixed> $navigation the page's group, its neighbours in the index's order and the overview; a page outside the groups has neither group nor neighbours
      * @return PublicPage
      */
-    private static function page(FeatureFile $page, array $card, array $navigation): array
+    private static function page(FeatureFile $page, array $card, array $navigation, Screenshots $screenshots): array
     {
         return [
             'template' => 'feature',
@@ -298,29 +314,23 @@ final class FeaturePages
             'description' => $page->data['description'],
             'stylesheet' => self::STYLESHEET,
             'trail' => [['name' => self::SECTION, 'url' => self::OVERVIEW_URL]],
-            'sources' => self::sources($page),
+            'sources' => self::sources($page, $screenshots),
             'references' => self::references($page, 'feature'),
             'data' => ['feature' => self::feature($page), ...$navigation],
         ];
     }
 
     /**
-     * The page as its template renders it: every optional part present, each picture with the
-     * dimensions of its files.
+     * The page as its template renders it, with every optional part present.
      *
      * @return array<string, mixed>
      */
     private static function feature(FeatureFile $page): array
     {
-        $sized = static fn(?array $figure): ?array => isset($figure['picture']) ? $figure + $page->pictures[$figure['picture']] : $figure;
-
         return [
             ...$page->data,
-            'hero' => $sized($page->data['hero']),
-            'tour' => array_map(
-                static fn(array $section): array => ['layout' => 'side', ...$section, 'figure' => $sized($section['figure'] ?? null)],
-                $page->data['tour'],
-            ),
+            'tour' => array_map(static fn(array $section): array => ['layout' => 'side', 'figure' => null, ...$section], $page->data['tour']),
+            'guide' => ['heading' => self::GUIDE_HEADING, ...$page->data['guide']],
             'planned' => $page->data['planned'] ?? [],
             'manual' => $page->data['manual'] ?? [],
         ];
@@ -332,9 +342,9 @@ final class FeaturePages
      *
      * @return list<string>
      */
-    private static function sources(FeatureFile $page): array
+    private static function sources(FeatureFile $page, Screenshots $screenshots): array
     {
-        $pictures = array_map(static fn(string $name): array => array_values(Screenshots::files($name)), array_keys($page->pictures));
+        $pictures = array_map($screenshots->paths(...), array_keys($page->pictures));
         $manual = array_map(static fn(array $block): string => 'docs-book/' . $block['manual'], $page->blocks);
 
         return [

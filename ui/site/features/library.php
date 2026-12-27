@@ -26,7 +26,7 @@ return [
             'figure' => [
                 'picture' => 'library-albums',
                 'alt' => 'The Albums page: a grid of album covers with a sort menu and a row of genre filters above it.',
-                'caption' => 'Albums · Captured in Bånder with sample music',
+                'caption' => 'Albums',
             ],
             'layout' => 'wide',
         ],
@@ -39,7 +39,7 @@ return [
             'figure' => [
                 'picture' => 'library-album',
                 'alt' => 'The details panel for one album: its cover, a Play button, the number of tracks, the total time and the track list.',
-                'caption' => 'Album details · Captured in Bånder with sample music',
+                'caption' => 'Album details',
             ],
         ],
         [
@@ -52,7 +52,7 @@ return [
             'figure' => [
                 'picture' => 'library-songs',
                 'alt' => 'The Songs page: genre, artist and album columns above a list of songs, with one genre selected.',
-                'caption' => 'Songs · Captured in Bånder with sample music',
+                'caption' => 'Songs',
             ],
             'layout' => 'wide',
         ],
@@ -65,12 +65,12 @@ return [
             'figure' => [
                 'picture' => 'library-search',
                 'alt' => 'The search box with a few letters typed, listing matching artists, albums and songs under their headings.',
-                'caption' => 'Search · Captured in Bånder with sample music',
+                'caption' => 'Search',
             ],
         ],
     ],
     'guide' => [
-        'needs' => 'A Bånder account with access to a music library that has been scanned. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
+        'needs' => 'a Bånder account with access to a music library that has been scanned.',
         'steps' => [
             ['title' => 'Open Albums', 'text' => 'Choose <strong>Albums</strong> in the sidebar.'],
             ['title' => 'Look inside an album', 'text' => 'Click a cover to see its tracks in the panel on the right.'],
@@ -81,7 +81,7 @@ return [
     'limits' => [
         'You see the libraries a super administrator has given your account access to.',
         'New files show up after a scan, which an administrator starts. Bånder does not import files by watching a folder.',
-        'A scan picks up MP3, FLAC, OGG, Opus, WAV, AAC and WMA files by their extension. That does not guarantee your browser can play every one of them, and audio transcoding is off by default.',
+        'A scan picks up MP3, FLAC, OGG, Opus, WAV, AAC, M4A, WMA and AIFF files by their extension. That does not guarantee your browser can play every one of them, and audio transcoding is off by default.',
         'Only administrators change the catalog: albums, songs, genres and covers.',
     ],
     'manual' => [

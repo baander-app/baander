@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { awaitedLater } from './capture/application.mjs';
 import {
-  DISC_ACCOUNTS, DISC_SETTINGS_KEPT_OFF, NotReady, SAMPLE_ACCOUNTS, accountProblems, discAccountProblems, discCatalogProblems,
-  discLibraryProblems, catalogProblems, contactSheet, coverFailures, libraryProblems, mergeRecords,
-  pendingWorkProblems, recordEntry, settingProblems, settingValue,
+  DISC_ACCOUNTS, NotReady, SAMPLE_ACCOUNTS, SAMPLE_LIBRARIES, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, contactSheet,
+  coverFailures, discAccountProblems, discCatalogProblems, discLibraryProblems, fileName, filmProblems, libraryProblems, mergeRecords,
+  pendingWorkProblems, recordEntry, settingProblems, settingValue, textProblems,
 } from './capture/checks.mjs';
+import { BIG_BUCK_BUNNY, buildFilmManifest } from './capture/film-manifest.mjs';
 import { buildManifest } from './capture/library-manifest.mjs';
 
 const manifest = buildManifest();
@@ -16,7 +17,7 @@ const sampleCatalog = () => ({
   albums: { total: manifest.albums.length, entries: manifest.albums.map(album => ({ title: album.title, artists: [album.artist] })) },
 });
 const sampleUsers = () => SAMPLE_ACCOUNTS.map(({ email, name }) => ({ email, name }));
-const sampleLibrary = { name: 'Music', slug: 'music', scanStatus: 'completed' };
+const sampleLibraries = () => SAMPLE_LIBRARIES.map(slug => ({ name: slug, slug, scanStatus: 'completed' }));
 
 test('a catalog that is the sample library has nothing to report', () => {
   assert.deepEqual(catalogProblems(manifest, sampleCatalog()), []);
@@ -67,13 +68,13 @@ test('a catalog larger than the application listed is refused even when the list
   ]);
 });
 
-test('the three sample accounts alone pass, and an unexpected, a missing and a renamed account are named', () => {
+test('the sample accounts alone pass, and an unexpected, a missing and a renamed account are named', () => {
   assert.deepEqual(accountProblems(sampleUsers()), []);
 
   const users = [
     { email: 'admin@baander.test', name: 'Admin User' },
     { email: 'maja@baander.app', name: 'Maja L.' },
-    { email: 'jonas@baander.app', name: 'Jonas Lind' },
+    ...sampleUsers().filter(({ email }) => !['maja@baander.app', 'signe@baander.app'].includes(email)),
   ];
   assert.deepEqual(accountProblems(users), [
     'An account that is not a sample account exists: admin@baander.test (Admin User).',
@@ -82,54 +83,74 @@ test('the three sample accounts alone pass, and an unexpected, a missing and a r
   ]);
 });
 
-test('only the sample library may exist', () => {
-  assert.deepEqual(libraryProblems([sampleLibrary]), []);
-  assert.deepEqual(libraryProblems([sampleLibrary, { name: 'Films', slug: 'films' }]), [
-    'A library other than the sample library exists: "Films" (films).',
+test('the sample libraries alone may exist, and each of them must', () => {
+  assert.deepEqual(libraryProblems(sampleLibraries()), []);
+  assert.deepEqual(libraryProblems([...sampleLibraries(), { name: 'Films', slug: 'films' }]), [
+    'A library other than the sample libraries exists: "Films" (films).',
   ]);
-  assert.deepEqual(libraryProblems([]), ['The sample library "music" is missing.']);
+  assert.deepEqual(libraryProblems(sampleLibraries().filter(({ slug }) => slug !== 'series')), ['The sample library "series" is missing.']);
+  assert.deepEqual(libraryProblems([]), SAMPLE_LIBRARIES.map(slug => `The sample library "${slug}" is missing.`));
+});
+
+test('a film the generator did not make, one the catalog lacks and a longer catalog are named', () => {
+  const films = [...buildFilmManifest().films, BIG_BUCK_BUNNY];
+  const titles = films.map(({ title }) => title);
+  assert.deepEqual(filmProblems(films, { titles, total: titles.length }), []);
+  assert.deepEqual(filmProblems(films, { titles: ['Somebody Else', ...titles.slice(1)], total: 40 }), [
+    `The catalog holds 40 movies and the application listed only ${titles.length} of them.`,
+    'The catalog holds a movie the sample films do not: "Somebody Else".',
+    `The catalog lacks the sample film "${titles[0]}".`,
+  ]);
 });
 
 test('the value is read from the table the settings command prints', () => {
   const table = [
-    ' ---------- ------------------- ',
-    '  Key        lyrics.auto_fetch  ',
-    '  Value      true               ',
-    '  Default    false              ',
-    '  Stored     true               ',
-    ' ---------- ------------------- ',
+    ' -------------------- ------- --------- ----------- ---------- ',
+    '  Key                  Value   Default   Stored      Enforced  ',
+    ' -------------------- ------- --------- ----------- ---------- ',
+    '  lyrics.auto_fetch    true    false     true        yes       ',
+    '  metadata.auto_sync   false   false     (default)   yes       ',
+    ' -------------------- ------- --------- ----------- ---------- ',
   ].join('\n');
 
-  assert.equal(settingValue(table), 'true');
-  assert.equal(settingValue('No such setting.'), null);
+  assert.equal(settingValue(table, 'lyrics.auto_fetch'), 'true');
+  assert.equal(settingValue(table, 'metadata.auto_sync'), 'false');
+  assert.equal(settingValue(table, 'metadata.provider.tmdb.enabled'), null);
 });
 
 test('a setting that is on or cannot be read is named', () => {
-  assert.deepEqual(settingProblems({ 'metadata.auto_sync': 'false', 'lyrics.auto_fetch': 'false' }), []);
-  assert.deepEqual(settingProblems({ 'metadata.auto_sync': null, 'lyrics.auto_fetch': 'true' }), [
+  const off = Object.fromEntries(SETTINGS_KEPT_OFF.map(key => [key, 'false']));
+  assert.deepEqual(settingProblems(off), []);
+  assert.deepEqual(settingProblems({ ...off, 'metadata.auto_sync': undefined, 'lyrics.auto_fetch': 'true' }), [
     'The setting metadata.auto_sync is unreadable; a capture needs it off.',
     'The setting lyrics.auto_fetch is true; a capture needs it off.',
   ]);
 });
 
+test('every capture keeps the providers that ask an outside service off, and leaves the one that reads files alone', () => {
+  const off = Object.fromEntries(SETTINGS_KEPT_OFF.map(key => [key, 'false']));
+  for (const provider of ['musicbrainz', 'discogs', 'lastfm', 'spotify', 'tastedive', 'coverartarchive', 'tvdb', 'tmdb']) {
+    const key = `metadata.provider.${provider}.enabled`;
+    assert.deepEqual(settingProblems({ ...off, [key]: 'true' }), [`The setting ${key} is true; a capture needs it off.`]);
+  }
+  assert.deepEqual(settingProblems({ ...off, 'metadata.provider.local.enabled': 'true' }), []);
+});
+
 test('queued and running jobs and a library being scanned are named; finished and failed jobs are not', () => {
-  assert.deepEqual(pendingWorkProblems({ counts: { finished: 43, failed: 2 }, running: [] }, [sampleLibrary]), []);
+  assert.deepEqual(pendingWorkProblems({ counts: { finished: 43, failed: 2 }, running: [] }, sampleLibraries()), []);
   assert.deepEqual(
-    pendingWorkProblems({ counts: { finished: 43, queued: 3, running: 1 }, running: [] }, [{ ...sampleLibrary, scanStatus: 'scanning' }]),
-    ['3 background job(s) are queued.', '1 background job(s) are running.', 'The library "Music" is being scanned.'],
+    pendingWorkProblems({ counts: { finished: 43, queued: 3, running: 1 }, running: [] }, [{ name: 'Films', slug: 'movies', scanStatus: 'scanning' }, ...sampleLibraries()]),
+    ['3 background job(s) are queued.', '1 background job(s) are running.', 'The library "Films" is being scanned.'],
   );
 });
 
-test('the player bar cover the application answers 403 for does not stop a window picture; any other failed cover does', () => {
-  assert.deepEqual(coverFailures(new Map([['/api/albums/uSJWFDUEzFnbd1qQoCKKv/cover', 'answered 403']])), []);
+test('every cover that failed stops a picture of the window, also the one of the player bar', () => {
+  assert.deepEqual(coverFailures(new Map()), []);
   assert.deepEqual(coverFailures(new Map([
     ['/api/albums/uSJWFDUEzFnbd1qQoCKKv/cover', 'answered 403'],
-    ['/api/albums/W43snHW4ji2pTf_WxwGTA/cover', 'answered 500'],
-    ['/api/images/H9s_BAlfJfDLaI5I_HygT/file', 'answered 403'],
     ['/api/artists/OiZ9LzCLTavQDBY5BPI2E/cover', 'failed: net::ERR_CONNECTION_RESET'],
   ])), [
-    '/api/albums/W43snHW4ji2pTf_WxwGTA/cover answered 500',
-    '/api/images/H9s_BAlfJfDLaI5I_HygT/file answered 403',
+    '/api/albums/uSJWFDUEzFnbd1qQoCKKv/cover answered 403',
     '/api/artists/OiZ9LzCLTavQDBY5BPI2E/cover failed: net::ERR_CONNECTION_RESET',
   ]);
 });
@@ -152,17 +173,43 @@ test('a promise that is awaited later stays the same promise, is not reported wh
   }
 });
 
-test('a record carries the scene, the commit, the date and the hash of both files', () => {
-  const dark = Buffer.from('dark picture');
-  const light = Buffer.from('light picture');
+test('a file is named after its picture, the view, the light appearance and the half width, in that order', () => {
+  assert.equal(fileName('music', 'full', 'dark'), 'music.webp');
+  assert.equal(fileName('music', 'full', 'dark', true), 'music-half.webp');
+  assert.equal(fileName('music', 'full', 'light', true), 'music-light-half.webp');
+  assert.equal(fileName('music', 'phone', 'dark'), 'music-phone.webp');
+  assert.equal(fileName('music', 'tablet', 'light'), 'music-tablet-light.webp');
+});
+
+test('a record carries the scene, the revision, the date, the smallest text and the hash of every file', () => {
+  const files = { 'music.webp': Buffer.from('dark picture'), 'music-half.webp': Buffer.from('small dark picture') };
   const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-  assert.deepEqual(recordEntry({ scene: 'equalizer', commit: 'c7c79881d', date: '2026-11-17', dark, light }), {
+  assert.deepEqual(recordEntry({ scene: 'equalizer', commit: 'c7c79881d', date: '2026-11-17', text: { full: 12 }, files }), {
     scene: 'equalizer',
     commit: 'c7c79881d',
     date: '2026-11-17',
-    sha256: { dark: sha256(dark), light: sha256(light) },
+    text: { full: 12 },
+    files: { 'music.webp': sha256(files['music.webp']), 'music-half.webp': sha256(files['music-half.webp']) },
   });
+});
+
+test('text that a page shows under 9 px is refused, for each view down to the width another view takes over at', () => {
+  // 12 px text in a 1136 px window is 9.8 px where the page shows it 930 px wide, and 3.6 px on a phone.
+  const full = { width: 1136, text: 12 };
+  const tablet = { width: 760, text: 12 };
+  const phone = { width: 400, text: 12 };
+  assert.deepEqual(textProblems({ full, tablet, phone }), []);
+  assert.deepEqual(textProblems({ full, phone }), ['its full view is 1136 px wide with 12 px text, which a narrow page shows at 6.1 px']);
+  assert.deepEqual(textProblems({ full }), ['its full view is 1136 px wide with 12 px text, which a narrow page shows at 3.6 px']);
+  assert.deepEqual(textProblems({ full, tablet }), ['its tablet view is 760 px wide with 12 px text, which a narrow page shows at 5.4 px']);
+  assert.deepEqual(textProblems({ full: { width: 1300, text: 12 }, tablet, phone: { width: 500, text: 12 } }), [
+    'its full view is 1300 px wide with 12 px text, which a narrow page shows at 8.6 px',
+    'its phone view is 500 px wide with 12 px text, which a narrow page shows at 8.2 px',
+  ]);
+  // A view narrower than its place is not enlarged.
+  assert.deepEqual(textProblems({ full: { width: 300, text: 9 } }), []);
+  assert.deepEqual(textProblems({ full: { width: 300, text: 8 } }), ['its full view is 300 px wide with 8 px text, which a narrow page shows at 8.0 px']);
 });
 
 test('new records replace their pictures, keep the others and are ordered by name', () => {
@@ -182,15 +229,17 @@ test('a refused picture is an error the driver tells apart from one that ends th
   assert.ok(!(new Error('the run cannot go on') instanceof NotReady));
 });
 
-test('the contact sheet shows each pair with its name and size, at half its pixel size', () => {
+test('the contact sheet shows each view in its appearances with name and size, at half its pixel size', () => {
+  const shots = { dark: Buffer.alloc(0), light: Buffer.alloc(0) };
   const sheet = contactSheet([
-    { name: 'equalizer-curve', scene: 'equalizer', kind: 'crop', width: 1728, height: 714, dark: 'out/equalizer-curve.webp', light: 'out/equalizer-curve-light.webp' },
-  ]);
+    { name: 'equalizer-curve', scene: 'equalizer', views: { full: shots, phone: { dark: shots.dark } }, sizes: { full: { width: 1728, height: 714 }, phone: { width: 780, height: 700 } } },
+  ], file => `out/${file}`);
 
-  assert.match(sheet, /<h2>equalizer-curve<\/h2>/);
-  assert.match(sheet, /equalizer scene · crop · 1728 × 714 px, shown at 864 × 357/);
-  assert.match(sheet, /<img src="out\/equalizer-curve\.webp" width="864" height="357" alt="equalizer-curve, dark">/);
-  assert.match(sheet, /<img src="out\/equalizer-curve-light\.webp" width="864" height="357" alt="equalizer-curve, light">/);
+  assert.match(sheet, /<h2>equalizer-curve<\/h2>\s*<p>equalizer scene<\/p>/);
+  assert.match(sheet, /<img src="out\/equalizer-curve\.webp" width="864" height="357" alt="equalizer-curve, full, dark"><figcaption>full, dark: 1728 × 714 px, shown at 864 × 357</);
+  assert.match(sheet, /<img src="out\/equalizer-curve-light\.webp" width="864" height="357" alt="equalizer-curve, full, light">/);
+  assert.match(sheet, /<img src="out\/equalizer-curve-phone\.webp" width="390" height="350" alt="equalizer-curve, phone, dark">/);
+  assert.equal(sheet.match(/<img /g).length, 3);
 });
 
 test('the disc capture accepts its two accounts alone and names a development account', () => {
@@ -208,16 +257,6 @@ test('the disc capture needs the movie library alone, of its type and at its pat
   assert.deepEqual(discLibraryProblems([movies, { name: 'Music', slug: 'music' }]), ['A library other than the movie library exists: "Music" (music).']);
   assert.deepEqual(discLibraryProblems([{ ...movies, path: '/media/other' }]), ["The movie library's path is /media/other, not /media/movies."]);
   assert.deepEqual(discLibraryProblems([]), ['The movie library "movies" is missing.']);
-});
-
-test('the disc capture keeps every online provider off besides the two settings', () => {
-  assert.ok(DISC_SETTINGS_KEPT_OFF.includes('metadata.provider.tmdb.enabled'));
-  assert.ok(!DISC_SETTINGS_KEPT_OFF.includes('metadata.provider.local.enabled'));
-  const values = Object.fromEntries(DISC_SETTINGS_KEPT_OFF.map(key => [key, 'false']));
-  assert.deepEqual(settingProblems(values, DISC_SETTINGS_KEPT_OFF), []);
-  assert.deepEqual(settingProblems({ ...values, 'metadata.provider.tmdb.enabled': 'true' }, DISC_SETTINGS_KEPT_OFF), [
-    'The setting metadata.provider.tmdb.enabled is true; a capture needs it off.',
-  ]);
 });
 
 test('the disc capture needs the photographed movie listed with a disc version', () => {

@@ -4,7 +4,8 @@
 // listening history the home page needs is added only when it is not there yet, so a later run
 // photographs the same state.
 import {
-  albumCard, awaitedLater, closeSidePanel, detailsPanel, openAlbums, openFromSidebar, pausePlayback, playSong, restPointer, seekTo,
+  albumCard, awaitedLater, clearQueue, closeSidePanel, detailsPanel, openAlbums, openFromSidebar, pausePlayback, playSong, restPointer, seekTo,
+  windowPart,
 } from '../application.mjs';
 import { LISTENER } from '../checks.mjs';
 import { buildManifest } from '../library-manifest.mjs';
@@ -86,6 +87,8 @@ export default {
       // it only when the history does not already hold them behind it.
       title: 'Listen to the newest of the recent songs, and to the others unless they are already behind it',
       run: async ({ page }) => {
+        // A song that is in the player already would go on, which counts as no new play.
+        await clearQueue(page);
         const history = await historyAfterListeningTo(page, RECENT[0]);
         if (RECENT.every((song, place) => history[place] === song.title)) return;
         for (const song of [...RECENT.slice(1).toReversed(), RECENT[0]]) await listenTo(page, song);
@@ -111,6 +114,8 @@ export default {
     {
       picture: 'library',
       kind: 'window',
+      phone: windowPart(236, 104, 416, 506),
+      tablet: windowPart(224, 0, 768, 710),
     },
     {
       title: 'Open Albums',

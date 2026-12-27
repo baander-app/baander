@@ -3,9 +3,8 @@ include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
 <main id="main" class="not-found">
-  <p class="eyebrow">404</p>
   <h1>Page not found.</h1>
-  <p>This address doesn't lead to a page. You can return to Bånder or find a chapter in the manual.</p>
-  <div class="actions"><a class="button" href="/">Go home <span class="arrow" aria-hidden="true">→</span></a><a href="/docs/operator-guide/">Open the operator manual</a></div>
+  <p>Nothing is published at this address. Search for what you were after with the magnifier above, or start again from one of these pages.</p>
+  <div class="actions"><a class="button" href="/">Go to the homepage <?= $arrow() ?></a><a class="text-action" href="/features/">See the features <?= $arrow() ?></a><a class="text-action" href="/docs/operator-guide/">Open the operator manual <?= $arrow() ?></a></div>
 </main>
 <?php include __DIR__ . '/footer.php'; ?>

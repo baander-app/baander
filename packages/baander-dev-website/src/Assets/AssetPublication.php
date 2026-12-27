@@ -66,7 +66,7 @@ final class AssetPublication
         ],
     ];
 
-    /** Font file names carry their content hash, so the fonts directory is cached as immutable. */
+    /** Font file names carry their content hash, as picture names do, so both directories are cached as immutable. */
     private const string FONT_DIRECTORY = '/assets/site/fonts/';
 
     /** The head link that declares the shared Latin faces; page font links go before it. */
@@ -152,7 +152,11 @@ final class AssetPublication
         }
         ksort($files);
         $routes = [
-            ['src' => preg_quote(self::FONT_DIRECTORY, '~') . '.+', 'headers' => ['Cache-Control' => 'public, max-age=31536000, immutable'], 'continue' => true],
+            ...array_map(static fn(string $directory): array => [
+                'src' => preg_quote($directory, '~') . '.+',
+                'headers' => ['Cache-Control' => 'public, max-age=31536000, immutable'],
+                'continue' => true,
+            ], [self::FONT_DIRECTORY, Screenshots::PUBLISHED]),
             ['src' => '/index\\.html', 'headers' => ['Location' => '/'], 'status' => 308],
             ['src' => '/(.+)/index\\.html', 'headers' => ['Location' => '/$1/'], 'status' => 308],
             ['src' => '/', 'dest' => '/index.html'],

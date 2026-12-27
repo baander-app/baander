@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\DevWebsite\Tests;
 
 use Baander\DevWebsite\Metadata\SourceHistory;
+use Baander\DevWebsite\Tests\Fixtures\RecordedPictures;
 use Baander\DevWebsite\WebsiteBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -182,29 +183,127 @@ final class WebsiteBuilderTest extends TestCase
         );
     }
 
-    public function testEveryTemplateReceivesTheDimensionsOfEachPictureWithBothFiles(): void
+    public function testEveryTemplateReceivesTheAddressesAndSizesOfTheRecordedPicturesAndTheirFilesArePublished(): void
     {
-        mkdir($this->root . '/ui/site/assets/screenshots', 0700, true);
-        $fixtures = dirname(__DIR__, 3) . '/packages/baander-dev-website/tests/Fixtures/';
-        copy($fixtures . 'picture-4x2.webp', $this->root . '/ui/site/assets/screenshots/music.webp');
-        copy($fixtures . 'picture-4x2.webp', $this->root . '/ui/site/assets/screenshots/music-light.webp');
-        copy($fixtures . 'picture-6x2.webp', $this->root . '/ui/site/assets/screenshots/dark-only.webp');
+        $pictures = new RecordedPictures($this->root);
+        foreach (['music', 'unrecorded'] as $name) {
+            $pictures->picture($name);
+        }
+        $pictures->record(['music' => RecordedPictures::files('music')]);
         foreach (['home', 'page', 'extra'] as $template) {
             file_put_contents($this->root . '/ui/site/templates/' . $template . '.php', '<?php echo json_encode($site["screenshots"], JSON_THROW_ON_ERROR);');
         }
         $this->builder()->build(publicPages: [['template' => 'extra', 'url' => '/extra/', 'title' => 'Extra', 'description' => 'Extra page', 'data' => []]]);
         foreach (['index.html', 'docs/index.html', 'extra/index.html'] as $artifact) {
-            self::assertSame('{"music":{"width":4,"height":2}}', file_get_contents($this->root . '/var/website/' . $artifact), $artifact);
+            $received = json_decode((string) file_get_contents($this->root . '/var/website/' . $artifact), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(['music'], array_keys($received), $artifact);
+            self::assertSame([
+                'src' => $pictures->address('music.webp'),
+                'srcset' => $pictures->address('music-half.webp') . ' 4w, ' . $pictures->address('music.webp') . ' 8w',
+                'width' => 4,
+                'height' => 2,
+            ], $received['music']['full']['dark'], $artifact);
         }
+        $published = array_map(
+            static fn(string $path): string => '/assets/site/screenshots/' . basename($path),
+            glob($this->root . '/var/website/assets/site/screenshots/*') ?: [],
+        );
+        self::assertEqualsCanonicalizing(array_map($pictures->address(...), RecordedPictures::files('music')), $published);
 
-        file_put_contents($this->root . '/ui/site/assets/screenshots/music.webp', 'not a picture');
+        $previous = file_get_contents($this->root . '/var/website/index.html');
+        $pictures->pad('music-half.webp', 1);
         try {
             $this->builder()->build();
-            self::fail('A picture whose dimensions cannot be read must fail the build.');
+            self::fail('A recorded picture whose file changed must fail the build, also when no page shows it.');
         } catch (\RuntimeException $error) {
-            self::assertSame('Cannot read picture dimensions: ' . $this->root . '/ui/site/assets/screenshots/music.webp', $error->getMessage());
+            self::assertSame(
+                'picture "music" cannot be shown: ui/site/assets/screenshots/music-half.webp is not the file recorded in ui/site/features/captures.json',
+                $error->getMessage(),
+            );
         }
-        self::assertSame('{"music":{"width":4,"height":2}}', file_get_contents($this->root . '/var/website/index.html'));
+        self::assertSame($previous, file_get_contents($this->root . '/var/website/index.html'));
+    }
+
+    /** @return iterable<string, array{string, string}> the homepage's markup and what is wrong with it */
+    public static function wrongSourceSets(): iterable
+    {
+        $missing = 'Missing artifact target in /index.html: /missing.webp';
+        $noWidth = 'A srcset address has no positive width in /index.html: ';
+        yield 'a source without its file' => ['<picture><source srcset="/missing.webp 4w"><img src="/half.webp" alt=""></picture>', $missing];
+        yield 'the second address of an image, after a sound one' => ['<img src="/half.webp" srcset="/half.webp 4w, /missing.webp 8w" sizes="50vw" alt="">', $missing];
+        yield 'the first of two addresses on lines of their own' => ["<img src=\"/half.webp\" srcset=\"\n  /missing.webp 4w,\n  /half.webp 8w\n\" alt=\"\">", $missing];
+        yield 'no width' => ['<img src="/half.webp" srcset="/half.webp" alt="">', $noWidth . '/half.webp'];
+        yield 'a width of zero before a sound one' => ['<img src="/half.webp" srcset="/half.webp 0w, /half.webp 8w" alt="">', $noWidth . '/half.webp 0w'];
+        yield 'a density' => ['<img src="/half.webp" srcset="/half.webp 4w, /half.webp 2x" alt="">', $noWidth . '/half.webp 2x'];
+    }
+
+    #[DataProvider('wrongSourceSets')]
+    public function testEveryAddressInASrcsetNamesAPublishedFileAndItsWidth(string $html, string $problem): void
+    {
+        $publish = static function (string $staging): void {
+            file_put_contents($staging . '/half.webp', 'half');
+            file_put_contents($staging . '/full.webp', 'full');
+        };
+        $sound = '<picture><source srcset="/half.webp 4w, /full.webp 8w" sizes="50vw"><img src="/full.webp" srcset="/full.webp 8w" alt=""></picture>';
+        file_put_contents($this->root . '/ui/site/templates/home.php', $sound);
+        $this->builder()->build($publish);
+
+        file_put_contents($this->root . '/ui/site/templates/home.php', $html);
+        try {
+            $this->builder()->build($publish);
+            self::fail('A srcset address a browser cannot use must fail the build.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($problem, $error->getMessage());
+        }
+        self::assertSame($sound, file_get_contents($this->root . '/var/website/index.html'));
+    }
+
+    public function testWhatThePageChecksFindFailsTheBuildUnderTheAddressOfEachPage(): void
+    {
+        file_put_contents($this->root . '/ui/site/templates/extra.php', '<p>Baander in the finished page</p>');
+        $extra = [['template' => 'extra', 'url' => '/extra/', 'title' => 'Extra', 'description' => 'Extra page', 'data' => []]];
+        $silent = static fn(string $html): array => [];
+        $this->builder()->build(publicPages: $extra, pageChecks: [$silent]);
+        $nested = $this->root . '/var/website/docs/operator-guide/nested/index.html';
+        $previous = file_get_contents($nested);
+
+        $this->source('part-1-operator-guide/nested/README.md', "# Nested\nBaander twice: Baander.");
+        $words = static fn(string $html): array => array_fill(0, substr_count($html, 'Baander'), 'the name is Bånder');
+        $length = static fn(string $html): array => str_contains($html, 'finished page') ? ['is too short'] : [];
+        try {
+            $this->builder()->build(publicPages: $extra, pageChecks: [$silent, $words, $length]);
+            self::fail('What a page check finds must fail the build.');
+        } catch (\RuntimeException $error) {
+            self::assertEqualsCanonicalizing([
+                '/docs/operator-guide/nested/: the name is Bånder',
+                '/docs/operator-guide/nested/: the name is Bånder',
+                '/extra/: the name is Bånder',
+                '/extra/: is too short',
+            ], explode("\n", $error->getMessage()));
+        }
+        self::assertSame($previous, file_get_contents($nested));
+    }
+
+    public function testALinkToTheSitesPublicAddressStaysOnTheSiteAndNeedsItsPage(): void
+    {
+        $this->source('part-1-operator-guide/nested/README.md', "# Nested\n[Chapter](https://baander.app/docs/operator-guide/chapter/#repeat-1)\n[Elsewhere](https://music.baander.app/docs/)");
+        $this->builder()->build();
+        $nested = $this->root . '/var/website/docs/operator-guide/nested/index.html';
+        $previous = (string) file_get_contents($nested);
+        self::assertStringContainsString('href="/docs/operator-guide/chapter/#repeat-1"', $previous);
+        self::assertStringContainsString('href="https://music.baander.app/docs/"', $previous);
+
+        foreach (['docs/operator-guide/gone/' => 'Missing artifact target', 'docs/operator-guide/chapter/#gone' => 'Missing artifact fragment'] as $address => $problem) {
+            $this->source('part-1-operator-guide/nested/README.md', "# Nested\n[Gone](https://baander.app/" . $address . ')');
+            try {
+                $this->builder()->build();
+                self::fail('A link to a page or heading the site does not have must fail the build: ' . $address);
+            } catch (\RuntimeException $error) {
+                self::assertStringStartsWith($problem, $error->getMessage());
+                self::assertStringEndsWith('/' . $address, $error->getMessage());
+            }
+        }
+        self::assertSame($previous, file_get_contents($nested));
     }
 
     public function testInvalidPublicRouteKeepsPreviousArtifact(): void
