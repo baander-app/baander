@@ -51,8 +51,11 @@ std::string subscriptionPath(const std::string &country)
 void describeStation(Json &station)
 {
     const Json &stream = station["streams"].at(0);
-    station.set("streamText", dotted({station["language"].string(), uppered(stream["format"].string()),
-                                      bitrateOf(stream["bitrate"].number()), genresOf(station, 3)}));
+    const std::string format = uppered(stream["format"].string());
+    const std::string bitrate = bitrateOf(stream["bitrate"].number());
+    station.set("streamText", dotted({station["language"].string(), format, bitrate, genresOf(station, 3)}));
+    const std::string known = format == "UNKNOWN" ? std::string() : format;
+    station.set("formatText", known.empty() || bitrate.empty() ? known + bitrate : known + ' ' + bitrate);
     station.set("placeText", dotted({station["country"].string(), genresOf(station, 2)}));
 }
 

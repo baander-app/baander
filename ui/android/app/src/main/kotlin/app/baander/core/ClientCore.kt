@@ -27,6 +27,9 @@ interface ClientCore {
     /** An operation on [bytes]. */
     suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray)
 
+    /** Reads bytes, such as a picture. */
+    suspend fun take(name: String, parameters: JsonObject): ByteArray
+
     /** Follows a state. Whoever is slow gets its newest value only. */
     fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value>
 }
@@ -42,8 +45,10 @@ class Watched<Value>(
 suspend inline fun <reified Value> ClientCore.call(name: String, vararg parameters: Pair<String, Any?>): Value =
     call(name, parametersOf(*parameters), serializer())
 
-suspend fun ClientCore.perform(name: String, vararg parameters: Pair<String, Any?>) {
-    call(name, parametersOf(*parameters), JsonElement.serializer())
+suspend fun ClientCore.perform(name: String, vararg parameters: Pair<String, Any?>) = perform(name, parametersOf(*parameters))
+
+suspend fun ClientCore.perform(name: String, parameters: JsonObject) {
+    call(name, parameters, JsonElement.serializer())
 }
 
 inline fun <reified Value> ClientCore.watch(name: String, vararg parameters: Pair<String, Any?>): Watched<Value> =
@@ -71,6 +76,8 @@ class RunningCore(private val client: BaanderClient) : ClientCore {
     override suspend fun give(name: String, parameters: JsonObject, bytes: ByteArray) {
         client.upload<JsonElement, JsonObject>(name, parameters, Bytes(bytes, "application/octet-stream"))
     }
+
+    override suspend fun take(name: String, parameters: JsonObject): ByteArray = client.bytes(name, parameters).data
 
     override fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value> {
         val watch = client.watch<JsonElement, JsonObject>(name, parameters)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.rememberSplineBasedDecay
@@ -51,7 +55,7 @@ fun Card(
     subtitle: String? = null,
     shape: ArtworkShape = ArtworkShape.Square,
     progress: Float? = null,
-    menu: (() -> List<MenuItem>)? = null,
+    menu: (@Composable () -> List<MenuItem>)? = null,
     artwork: @Composable BoxScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
@@ -82,16 +86,63 @@ fun Card(
     }
 }
 
+/** Stands in place of a [Card] that is still loading, in its size. */
+@Composable
+fun CardSkeleton(modifier: Modifier = Modifier, shape: ArtworkShape = ArtworkShape.Square) {
+    val sides = if (shape == ArtworkShape.Poster) 10.dp else 12.dp
+    Column(modifier.background(BaanderTheme.colors.card, RoundedCornerShape(Radius.Lg)).clip(RoundedCornerShape(Radius.Lg))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).background(BaanderTheme.colors.muted))
+        Column(Modifier.padding(start = sides, top = 8.dp, end = sides, bottom = sides).clearAndSetSemantics {}) {
+            Text("", TextRole.BodySm)
+            Text("", TextRole.Caption)
+        }
+    }
+}
+
+/**
+ * The artwork at the top of an item's own page. A press opens the item's [menu], and [label] is its name for a screen
+ * reader.
+ */
+@Composable
+fun PageArtwork(
+    label: String,
+    modifier: Modifier = Modifier,
+    shape: ArtworkShape = ArtworkShape.Square,
+    menu: (@Composable () -> List<MenuItem>)? = null,
+    artwork: @Composable BoxScope.() -> Unit,
+) {
+    val interactions = rememberInteractions()
+    val itemMenu = rememberItemMenu(menu)
+    val press = if (itemMenu == null) Modifier else Modifier.item(interactions, itemMenu::open, itemMenu).semantics { contentDescription = label }
+    Box(modifier.width(if (shape == ArtworkShape.Poster) 112.dp else 128.dp).then(press).states(interactions, Look.of(BaanderTheme.colors), Radius.Lg)) {
+        val form = RoundedCornerShape(if (shape == ArtworkShape.Round) 64.dp else Radius.Lg)
+        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).clip(form).background(BaanderTheme.colors.muted), content = artwork)
+        itemMenu?.Show()
+    }
+}
+
+/** Stands for an item without a picture: the first letter of its [name], or [text], on a color that is its own in every look. */
+@Composable
+fun BoxScope.InitialMark(name: String, text: String = initialOf(name)) {
+    val colors = remember(name) {
+        val hues = Accent.entries - Accent.White
+        palette(Mood.Balanced, hues[name.hashCode().mod(hues.size)])
+    }
+    BoxWithConstraints(Modifier.matchParentSize().background(colors.primary).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        Text(text, if (maxWidth < 80.dp) TextRole.Subtitle else TextRole.TitleLg, color = colors.primaryForeground)
+    }
+}
+
 /** How wide a card of this shape is in a [Shelf]. */
 val ArtworkShape.shelfWidth: Dp
     @Composable get() = when (BaanderTheme.form) {
         Form.Phone -> when (this) {
-            ArtworkShape.Square -> 148.dp
+            ArtworkShape.Square, ArtworkShape.Round -> 148.dp
             ArtworkShape.Poster -> 116.dp
             ArtworkShape.Wide -> 248.dp
         }
         Form.Tablet -> when (this) {
-            ArtworkShape.Square -> 168.dp
+            ArtworkShape.Square, ArtworkShape.Round -> 168.dp
             ArtworkShape.Poster -> 132.dp
             ArtworkShape.Wide -> 272.dp
         }
@@ -158,7 +209,7 @@ fun CardGrid(
     content: LazyGridScope.() -> Unit,
 ) {
     val leastWidth = when (shape) {
-        ArtworkShape.Square -> 156.dp
+        ArtworkShape.Square, ArtworkShape.Round -> 156.dp
         ArtworkShape.Poster -> if (BaanderTheme.form == Form.Phone) 108.dp else 132.dp
         ArtworkShape.Wide -> 248.dp
     }
@@ -181,7 +232,7 @@ fun TvTile(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     shape: ArtworkShape = ArtworkShape.Square,
-    menu: (() -> List<MenuItem>)? = null,
+    menu: (@Composable () -> List<MenuItem>)? = null,
     artwork: @Composable BoxScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors

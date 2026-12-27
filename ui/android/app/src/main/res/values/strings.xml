@@ -4,15 +4,117 @@
 
     <!-- On more than one page. -->
     <string name="another_server">Another server</string>
+    <string name="done">Done</string>
+    <string name="edit">Edit</string>
     <string name="not_now">Not now</string>
     <string name="off">Off</string>
+    <string name="play">Play</string>
+    <string name="shuffle">Shuffle</string>
     <string name="sign_out">Sign out</string>
     <string name="try_again">Try again</string>
+    <string name="undo">Undo</string>
 
-    <!-- The kinds of media. -->
+    <!-- The words along the lower edge of a phone. -->
     <string name="kind_movies">Movies</string>
     <string name="kind_music">Music</string>
+    <string name="kind_radio">Radio</string>
+    <string name="kind_search">Search</string>
     <string name="kind_tv">TV</string>
+
+    <!-- The sections of a kind, as tabs under its title. -->
+    <string name="section_albums">Albums</string>
+    <string name="section_all_movies">All movies</string>
+    <string name="section_artists">Artists</string>
+    <string name="section_favorites">Favorites</string>
+    <string name="section_genres">Genres</string>
+    <string name="section_home">Home</string>
+    <string name="section_playlists">Playlists</string>
+    <string name="section_shows">Shows</string>
+    <string name="section_songs">Songs</string>
+    <string name="section_starred">Starred</string>
+    <string name="section_stations">Stations</string>
+
+    <!-- The shelves of the start pages. -->
+    <string name="shelf_continue">Continue watching</string>
+    <string name="shelf_not_played">Not played in a while</string>
+    <string name="shelf_recently_added">Recently added</string>
+    <string name="shelf_recently_played">Recently played</string>
+    <string name="shelf_up_next">Up next</string>
+    <string name="home_empty">There is nothing here yet.</string>
+
+    <!-- Lists without anything in them. -->
+    <string name="albums_empty">There are no albums yet.</string>
+    <string name="artists_empty">There are no artists yet.</string>
+    <string name="favorite_movies_empty">You have no favorite movies yet. Hold a poster to add one.</string>
+    <string name="favorites_empty">You have no favorites yet. Hold a song or a cover to add one.</string>
+    <string name="genre_empty">There is nothing in this genre.</string>
+    <string name="genres_empty">There are no genres yet.</string>
+    <string name="movies_empty">There are no movies yet.</string>
+    <string name="playlists_empty">You have no playlists yet.</string>
+    <string name="shows_empty">There are no shows yet.</string>
+    <string name="songs_empty">There are no songs yet.</string>
+
+    <!-- The menu of a song, a cover or a poster. -->
+    <string name="menu_add_favorite">Add to favorites</string>
+    <string name="menu_add_to_playlist">Add to playlist…</string>
+    <string name="menu_add_to_queue">Add to queue</string>
+    <string name="menu_album">Go to album</string>
+    <string name="menu_artist">Go to artist</string>
+    <string name="menu_details">Details</string>
+    <string name="menu_play_next">Play next</string>
+    <string name="menu_remove_favorite">Remove from favorites</string>
+    <string name="menu_remove_song">Remove from this playlist</string>
+    <string name="menu_star">Add to starred</string>
+    <string name="menu_unstar">Remove from starred</string>
+    <string name="menu_unwatched">Mark as unwatched</string>
+    <string name="menu_watched">Mark as watched</string>
+
+    <!-- The page of an album, an artist, a movie or a series. -->
+    <plurals name="albums">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <string name="album_empty">This album has no songs.</string>
+    <string name="artist_empty">There are no albums by this artist.</string>
+    <string name="resume">Resume</string>
+    <!-- Resume at 1:02:05 -->
+    <string name="resume_at">Resume at %1$s</string>
+    <string name="start_over">Start over</string>
+    <!-- Play S01 E02 -->
+    <string name="play_episode">Play %1$s</string>
+    <string name="resume_episode">Resume %1$s</string>
+    <string name="shelf_similar">More like this</string>
+
+    <!-- What plays from the favorite songs, as the name of the queue. -->
+    <string name="favorite_songs">Favorite songs</string>
+
+    <!-- Playlists. -->
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="playlist_new">New playlist</string>
+    <string name="playlist_name">Name</string>
+    <string name="playlist_create">Create</string>
+    <string name="playlist_empty">This playlist has no songs yet.</string>
+    <string name="playlist_empty_own">This playlist has no songs yet. Hold a song or a cover and choose “Add to playlist…”.</string>
+    <!-- Controls beside a song while a playlist is edited, for a screen reader. -->
+    <string name="move_named">Move %1$s</string>
+    <string name="remove_named">Remove %1$s</string>
+
+    <!-- Radio. -->
+    <string name="starred_empty">You have no starred stations yet. Hold a station to add it.</string>
+    <string name="starred_choose">Show stations</string>
+    <string name="stations_none">Choose a country, and your server fetches its stations.</string>
+    <string name="stations_awaited">Your server is fetching the stations of %1$s. They appear here when they are there.</string>
+    <string name="stations_empty">Your server has no stations of %1$s.</string>
+    <string name="countries">Countries</string>
+    <string name="countries_choose">Choose countries</string>
+    <string name="countries_search">Search countries</string>
+
+    <!-- Search. -->
+    <string name="search_hint">Search your library</string>
+    <string name="search_recent">Recent</string>
+    <string name="search_nothing">Nothing in your library matches “%1$s”.</string>
+    <!-- The name of a queue that somebody has started from the results of a search. -->
+    <string name="search_queue">Search: %1$s</string>
 
     <!-- From the first start to the sign-in. -->
     <string name="start_find_title">Find your server</string>

@@ -54,6 +54,15 @@ TEST_CASE_FIXTURE(Fixture, "each kind of media has its own answer for what was p
     CHECK(value()["rows"].at(0)["openId"] == Json("m"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a list of songs begins where a part before it has ended")
+{
+    call("library.songs", R"({"limit": 50, "sort": "title", "cursor": "after-m"})");
+    CHECK(asked() == "GET /api/songs/?cursor=after-m&limit=50&sort=title");
+    answer(R"({"data": [{"publicId": "s", "title": "Nightjar"}], "meta": {"total": 10000, "next_cursor": "after-n", "has_next_page": true}})");
+    CHECK(value()["total"] == Json(10000));
+    CHECK(value()["value"]["next_cursor"] == Json("after-n"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "the offered media types follow the libraries")
 {
     std::vector<Json> offered;

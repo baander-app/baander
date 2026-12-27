@@ -7,15 +7,21 @@ import app.baander.core.json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** A client core that shows what a test puts into its states, and answers what the test wants. */
 class FakeCore : ClientCore {
     private val states = mutableMapOf<String, MutableStateFlow<JsonElement>>()
+    private val served = mutableMapOf<String, (JsonObject) -> JsonElement>()
+
+    /** Counts the changes of what is served. */
+    private val version = MutableStateFlow(0)
     private val answers = mutableMapOf<String, (JsonObject) -> JsonElement>()
 
     /** The calls and what was read again, as `server.set {"address":"https://music.baander.app"}`. */
@@ -24,12 +30,27 @@ class FakeCore : ClientCore {
     /** The states that somebody has begun to follow, one entry for each time. */
     val followed = mutableListOf<String>()
 
+    /** What is being followed now, as `library.albums {"limit":100}`. */
+    val following = mutableListOf<String>()
+
+    /** The pictures of the server. */
+    val pictures = mutableMapOf<String, ByteArray>()
+
     /** The newest call with this name, without the name. */
     fun last(name: String): String? = calls.lastOrNull { it.startsWith("$name ") }?.substringAfter(' ')
 
     fun show(name: String, value: String) {
         val element = json.parseToJsonElement(value)
         states.getOrPut(name) { MutableStateFlow(element) }.value = element
+    }
+
+    /** A state that depends on what is asked for. It is read again after [changed]. */
+    fun serve(name: String, state: (JsonObject) -> String) {
+        served[name] = { json.parseToJsonElement(state(it)) }
+    }
+
+    fun changed() {
+        version.value++
     }
 
     fun answer(name: String, answer: (JsonObject) -> String) {
@@ -41,8 +62,8 @@ class FakeCore : ClientCore {
     }
 
     override suspend fun <Value> call(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Value {
-        val state = states[name]
-        if (state != null) return json.decodeFromJsonElement(value, state.value)
+        val state = states[name]?.value ?: served[name]?.invoke(parameters)
+        if (state != null) return json.decodeFromJsonElement(value, state)
         calls += "$name $parameters"
         return json.decodeFromJsonElement(value, answers[name]?.invoke(parameters) ?: JsonNull)
     }
@@ -51,9 +72,20 @@ class FakeCore : ClientCore {
         calls += "$name $parameters"
     }
 
+    override suspend fun take(name: String, parameters: JsonObject): ByteArray {
+        calls += "$name $parameters"
+        return pictures[parameters["address"]?.jsonPrimitive?.content] ?: throw ClientFailure("There is no such picture.", "not_found", 404)
+    }
+
     override fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value> {
         val values = states[name]?.map { json.decodeFromJsonElement(value, it) }
+            ?: version.map { json.decodeFromJsonElement(value, served.getValue(name)(parameters)) }.takeIf { name in served }
             ?: flow { throw ClientFailure("The client core has no state $name.", "unknown_name") }
-        return Watched(values.onStart { followed += name }, retry = { calls += "$name retry" }, refresh = { calls += "$name refresh" })
+        val watch = "$name $parameters"
+        val counted = values.onStart {
+            followed += name
+            following += watch
+        }.onCompletion { following -= watch }
+        return Watched(counted, retry = { calls += "$name retry" }, refresh = { calls += "$name refresh" })
     }
 }

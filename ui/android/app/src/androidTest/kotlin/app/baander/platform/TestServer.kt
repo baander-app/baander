@@ -3,6 +3,7 @@ package app.baander.platform
 import java.net.InetAddress
 import java.util.Timer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.timer
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -47,6 +48,12 @@ class TestServer(private val certificate: HeldCertificate? = null, private val e
     public override fun after() {
         health.cancel()
         web.close()
+    }
+
+    /** Lets go of the requests that have come, which are kept twice: here and by the server itself. */
+    fun forgetRequests() {
+        requests.clear()
+        while (web.takeRequest(0, TimeUnit.SECONDS) != null) Unit
     }
 
     /** How often the app has asked for this path. */

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,6 +46,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Choices(Form.Phone, { WithoutAndWithFocus { ChoiceSample() } }),
     Rows(Form.Phone, { WithoutAndWithFocus { RowSample() } }),
     Cards(Form.Phone, { WithoutAndWithFocus { CardSample() } }),
+    Library(Form.Phone, { WithoutAndWithFocus { LibrarySample() } }),
     Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
     Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
     Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
@@ -213,6 +215,27 @@ private fun CardSample() = Stack {
         Card("The Lamp Keeper", {}, Modifier.width(ArtworkShape.Poster.shelfWidth), "2019", ArtworkShape.Poster) { Cover() }
         Card("Slack Water", {}, Modifier.width(ArtworkShape.Wide.shelfWidth), "1 h 5 min left", ArtworkShape.Wide, 0.4f) { Cover() }
     }
+}
+
+/** What the pages of the library add to rows and cards. */
+@Composable
+private fun LibrarySample() = Stack {
+    BackBar(null, {}) { Button("Edit", {}, kind = ButtonKind.Link) }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+        PageArtwork("Low Tide Radio", menu = { emptyList() }) { Cover() }
+        PageArtwork("The Lamp Keeper", shape = ArtworkShape.Poster, menu = { emptyList() }) { Cover() }
+        CardSkeleton(Modifier.width(100.dp), ArtworkShape.Poster)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ListRow("Mira Solberg", {}, shape = ArtworkShape.Round) { Cover() }
+        for (name in listOf("Radio Kysten", "Station Amager", "Nordlys FM")) ListRow(name, {}, subtitle = "Denmark · Jazz", time = "AAC 192 kbps") { InitialMark(name) }
+        val reordering = rememberReordering(rememberLazyListState(), first = 0, count = 1, onShift = { _, _ -> }, onDrop = {})
+        ListRow("Antenna Hill", {}, subtitle = "Northbound Static", end = {
+            IconButton(Lucide.X, "Remove Antenna Hill", {})
+            DragHandle(reordering, 0, "Move Antenna Hill")
+        })
+    }
+    Dock { BottomWords(listOf("Music", "Movies", "TV", "Radio", "Search"), 1, {}) }
 }
 
 @Composable

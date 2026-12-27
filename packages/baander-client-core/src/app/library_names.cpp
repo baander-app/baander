@@ -1,5 +1,6 @@
 #include "baander/client/app/library_names.h"
 
+#include "baander/client/library/images.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
 
@@ -32,7 +33,7 @@ void addLibraryNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &l
     routes.read("library.artists", {.path = "/api/artists/", .parts = Parts::Page, .families = {"catalog"}, .describeRow = describeArtist, .failure = "Could not load artists."});
     routes.read("library.genres", {.path = "/api/genres/", .families = {"catalog"}, .failure = "Could not load genres."});
     names.addOperation("library.image", [&loop, &api](const NamedCall &call, Registry::Report report) {
-        const auto address = Url::parse(call.parameters["address"].string());
+        const auto address = Url::parse(sizedImage(call.parameters["address"].string(), static_cast<int>(call.parameters["pixels"].integer())));
         const Url &server = api.server();
         if (!address || address->text().empty() || server.resolved(*address).origin() != server.origin()) {
             report(std::unexpected(failure("not_from_server", "The picture is not one of the server's.")));

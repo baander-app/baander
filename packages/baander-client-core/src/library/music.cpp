@@ -2,6 +2,7 @@
 
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
+#include "baander/client/library/artwork_color.h"
 #include "baander/client/library/media_facts.h"
 #include "baander/client/media/queue_navigation.h"
 
@@ -189,6 +190,9 @@ void describeAlbumPage(Json &album)
         playable = playable || song["available"].boolean(true);
     }
     album.set("playable", playable);
+    const std::string year = album["year"].integer() > 0 ? album["year"].dump() : std::string();
+    album.set("detailText", dotted({year, countText(static_cast<std::int64_t>(songs.size()), "song", "songs"), roughLength(length)}));
+    album.set("accentColor", artworkColor(album["coverImage"]["blurhash"].string()));
 
     Facts facts;
     facts.add("tracks", "Tracks", Json(songs.size()));

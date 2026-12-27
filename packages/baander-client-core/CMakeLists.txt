@@ -97,6 +97,7 @@ add_library(baander-client STATIC
     src/downloads/presets.cpp
     src/downloads/requests.cpp
     src/downloads/transfers.cpp
+    src/library/artwork_color.cpp
     src/library/catalog.cpp
     src/library/duplicates.cpp
     src/library/favorites.cpp

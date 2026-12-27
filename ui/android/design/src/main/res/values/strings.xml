@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="design_back">Back</string>
+    <!-- What a screen reader offers at the handle of a row that can change its place. -->
+    <string name="design_move_down">Move down</string>
+    <string name="design_move_up">Move up</string>
     <!-- What a screen reader offers for pressing and holding an item. -->
     <string name="design_open_menu">Open menu</string>
     <string name="design_pause">Pause</string>

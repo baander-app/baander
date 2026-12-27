@@ -44,16 +44,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
-/** The form of an item's artwork: a cover, a poster or a still. */
+/** The form of an item's artwork: a cover, the picture of an artist, a poster or a still. */
 enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize) {
     Square(1f, DpSize(44.dp, 44.dp)),
+    Round(1f, DpSize(44.dp, 44.dp)),
     Poster(2f / 3f, DpSize(36.dp, 54.dp)),
     Wide(16f / 9f, DpSize(96.dp, 54.dp)),
 }
 
 /**
  * A song, an episode or another item in a list. [number] is its place on an album and [time] its length. Holding the
- * row, or the Menu key, opens [menu].
+ * row, or the Menu key, opens [menu]. Controls of the row itself stand at its [end].
  */
 @Composable
 fun ListRow(
@@ -65,8 +66,9 @@ fun ListRow(
     time: String? = null,
     isPlaying: Boolean = false,
     isSelected: Boolean = false,
-    menu: (() -> List<MenuItem>)? = null,
+    menu: (@Composable () -> List<MenuItem>)? = null,
     shape: ArtworkShape = ArtworkShape.Square,
+    end: @Composable RowScope.() -> Unit = {},
     artwork: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val colors = BaanderTheme.colors
@@ -93,14 +95,16 @@ fun ListRow(
             else -> Text(number, TextRole.MonoSm, Modifier.widthIn(min = 24.dp), quiet, align = TextAlign.End)
         }
         if (artwork != null) {
-            Box(Modifier.size(shape.rowSize).clip(RoundedCornerShape(Radius.Sm)).background(colors.muted), content = artwork)
+            val form = if (shape == ArtworkShape.Round) CircleShape else RoundedCornerShape(Radius.Sm)
+            Box(Modifier.size(shape.rowSize).clip(form).background(colors.muted), content = artwork)
         }
         Column(Modifier.weight(1f)) {
             Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = true)
-            if (subtitle != null) Text(subtitle, TextRole.BodySm, color = quiet, cut = true)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, TextRole.BodySm, color = quiet, cut = true)
             itemMenu?.Show()
         }
         if (time != null) Text(time, TextRole.MonoSm, color = quiet)
+        end()
     }
 }
 

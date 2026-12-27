@@ -1,0 +1,175 @@
+package app.baander.search
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import app.baander.R
+import app.baander.core.ClientCore
+import app.baander.core.Following
+import app.baander.core.Item
+import app.baander.core.Shown
+import app.baander.core.WhileSeen
+import app.baander.core.shown
+import app.baander.design.BaanderTheme
+import app.baander.design.Field
+import app.baander.design.Lucide
+import app.baander.design.Notice
+import app.baander.design.SectionTitle
+import app.baander.design.Skeleton
+import app.baander.design.Space
+import app.baander.library.AlbumRow
+import app.baander.library.ArtistRow
+import app.baander.library.Choice
+import app.baander.library.Kind
+import app.baander.library.LibraryModel
+import app.baander.library.MovieRow
+import app.baander.library.Nothing
+import app.baander.library.SeriesRow
+import app.baander.library.SongRow
+import app.baander.library.StationRow
+import app.baander.library.itemOf
+import app.baander.library.Ways
+import app.baander.library.rowPadding
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+
+/** What was found for some words. Each part comes when it is there, and one that fails leaves the others. */
+class Found(core: ClientCore, val words: String, kinds: List<Kind>) {
+    val music = core.shown("search.music", "q" to words, "artists" to 3, "albums" to 4, "songs" to 5).takeIf { Kind.Music in kinds }
+    val movies = core.shown("search.movies", "q" to words).takeIf { Kind.Movies in kinds }
+    val series = core.shown("series.list", "q" to words, "limit" to MOST).takeIf { Kind.Tv in kinds }
+    val stations = core.shown("radio.stations", "q" to words, "limit" to 3)
+    val parts = listOfNotNull(music, movies, series, stations)
+
+    val isEmpty
+        get() = parts.all { it.reading.isAnswered && it.rows.isEmpty() } &&
+            listOf("artists", "albums", "songs").all { music?.value?.items(it).isNullOrEmpty() } &&
+            movies?.value?.items("movies").isNullOrEmpty()
+
+    companion object {
+        const val MOST = 4
+    }
+}
+
+@Stable
+class SearchModel(private val core: ClientCore, private val library: LibraryModel) {
+    /** Before anything is typed. */
+    val recent by lazy {
+        listOf(Kind.Music, Kind.Movies).filter { it in library.kinds.orEmpty() }
+            .map { core.shown("activity.recent", "mediaType" to it.key, "limit" to if (it == Kind.Music) 10 else 3) }
+    }
+    val field = TextFieldState()
+    var found by mutableStateOf<Found?>(null)
+        private set
+
+    /** Searches when somebody pauses, and not for each letter. */
+    @OptIn(FlowPreview::class)
+    suspend fun follow() = snapshotFlow { field.text.trim().toString() }.debounce { if (it.isEmpty()) 0 else PAUSE }.collect { words ->
+        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, words, library.kinds.orEmpty())
+    }
+
+    private companion object {
+        const val PAUSE = 250L
+    }
+}
+
+@Composable
+fun SearchPage(model: SearchModel, ways: Ways) {
+    WhileSeen(model, model::follow)
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalFocusManager.current
+    Column(Modifier.fillMaxSize()) {
+        Field(
+            model.field,
+            stringResource(R.string.search_hint),
+            Modifier.fillMaxWidth().padding(horizontal = BaanderTheme.pageMargin, vertical = 4.dp).focusRequester(focus),
+            showLabel = false,
+            placeholder = stringResource(R.string.search_hint),
+            icon = Lucide.Search,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            onSubmit = keyboard::clearFocus,
+        )
+        val found = model.found
+        if (found == null) Recent(model, ways) else key(found) { Results(found, ways) }
+    }
+    // Somebody who comes back to what they have found wants to read it.
+    LaunchedEffect(Unit) { if (model.field.text.isEmpty()) focus.requestFocus() }
+}
+
+/** What was played last. It is only a help, so nothing is said when it cannot be read. */
+@Composable
+private fun Recent(model: SearchModel, ways: Ways) {
+    Following(*model.recent.toTypedArray())
+    val played = model.recent.flatMap { it.rows }.filter { it.text("openKind") in listOf("album", "movie") }.distinctBy { it.text("openId") }
+    if (played.isEmpty()) return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = rowPadding) {
+        val (albums, movies) = played.partition { it.text("openKind") == "album" }
+        group("recent", R.string.search_recent, albums.take(4) + movies) { _, row ->
+            if (row.text("openKind") == "album") AlbumRow(itemOf(row), ways) else MovieRow(itemOf(row), ways)
+        }
+    }
+}
+
+@Composable
+private fun Results(found: Found, ways: Ways) {
+    val starred = ways.personal.library.starred
+    Following(*found.parts.toTypedArray(), starred)
+    val state = rememberLazyListState()
+    val name = stringResource(R.string.search_queue, found.words)
+    LazyColumn(Modifier.fillMaxSize(), state, rowPadding) {
+        val music = found.music?.value
+        group("artists", R.string.section_artists, music?.items("artists").orEmpty()) { _, artist -> ArtistRow(artist, ways) }
+        group("albums", R.string.section_albums, music?.items("albums").orEmpty()) { _, album -> AlbumRow(album, ways) }
+        val songs = music?.items("songs").orEmpty()
+        group("songs", R.string.section_songs, songs) { index, song ->
+            SongRow(song, ways) { ways.music.play(Choice(songs, "search:${found.words}", name), index) }
+        }
+        missing("music", found.music, R.string.kind_music)
+        group("movies", R.string.kind_movies, found.movies?.value?.items("movies").orEmpty().take(Found.MOST)) { _, movie -> MovieRow(movie, ways) }
+        missing("movies", found.movies, R.string.kind_movies)
+        group("tv", R.string.kind_tv, found.series?.rows.orEmpty()) { _, series -> SeriesRow(series, ways) }
+        missing("tv", found.series, R.string.kind_tv)
+        group("radio", R.string.kind_radio, found.stations.rows) { _, station -> StationRow(station, ways, starred.rows.any { it.id == station.id }) }
+        missing("radio", found.stations, R.string.kind_radio)
+        if (found.parts.any { it.reading.loading }) item("loading") { Skeleton(Modifier.padding(Space.Sm)) }
+        if (found.isEmpty) item("nothing") { Nothing(stringResource(R.string.search_nothing, found.words)) }
+    }
+}
+
+private fun LazyListScope.group(key: String, title: Int, rows: List<Item>, row: @Composable (Int, Item) -> Unit) {
+    if (rows.isEmpty()) return
+    item("$key title") { SectionTitle(stringResource(title), Modifier.padding(start = Space.Sm, top = 8.dp)) }
+    itemsIndexed(rows, { index, _ -> "$key $index" }) { index, item -> row(index, item) }
+}
+
+/** Says which part of a search failed, with a way to try it again. */
+private fun LazyListScope.missing(key: String, part: Shown?, title: Int) {
+    val problem = part?.reading?.failure ?: return
+    item("$key problem") {
+        SectionTitle(stringResource(title), Modifier.padding(start = Space.Sm, top = 8.dp))
+        Notice(problem.message, Modifier.padding(horizontal = Space.Sm), isError = true, action = stringResource(R.string.try_again), onAction = part::retry)
+    }
+}

@@ -110,8 +110,8 @@ layout and the theme, so those names fail there with its answer.
 | `library.albums` | A list, with the parameters of the server's: `q`, `sort`, `order`, `genre`, `artistId`. A row also has `artistName` and `artworkUrl` |
 | `library.artists` | A list, with `q`, `sort`, `order`, `genre`. A row also has `artworkUrl` |
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
-| `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText` |
-| `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, and its songs are those of a list |
+| `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText`. It has no numbered parts: `value` names the end of a part as `next_cursor`, and with that as `cursor` a list begins there |
+| `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, `detailText`, and as `accentColor` the strongest color of its cover, such as `#6d8ac6`, or an empty text; its songs are those of a list |
 | `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, and `podcasts` when the account can see a library of them. The server has no libraries of concerts or ebooks yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
@@ -121,7 +121,7 @@ layout and the theme, so those names fail there with its answer.
 | `playlists.rules` | What a rule of a smart playlist can be made of: `fields` and `operators`, each with `value` and `label`; an operator also with `needsValue`. `most` rules fit into a playlist, which `full` says, and `longest` characters into a value |
 | `lyrics.song` | The lyrics of the song `publicId`: `plainLyrics`, `source`, `isInstrumental`, `hasText`, and `lines` with `timestamp` in seconds, `timeText` and `content` |
 | `radio.countries` | The countries with stations, subscribed ones first: `code`, `name`, `stationsText`, `subscribed`, `sourceId`. The value has the `subscribed` codes, as `awaited` those whose stations the server has not fetched yet, and `subscriptionsKnown` and `subscriptionsFailure` for when only the subscriptions could not be read |
-| `radio.stations` | A list, with `country` and `q`. A row also has `streamText` and `placeText` |
+| `radio.stations` | A list, with `country` and `q`. A row also has `streamText`, `formatText` and `placeText` |
 | `radio.starred` | The starred stations, each with its `stationId` |
 | `radio.starredStations` | The same as rows of `radio.stations` |
 | `notifications.list` | A list, the newest first |
@@ -367,7 +367,7 @@ again after a failure.
 | `playback.setQualityLimit` | what changes of `on`, `video` and `music`, each one of the choices | nothing |
 | `queue.start` | what `music.tracks` answers | nothing |
 | `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
-| `queue.add` | `tracks`, and `next` for right after the one that plays | nothing |
+| `queue.add` | `tracks`, and `next` for right after the one that plays | `message`, how many songs were added and how many the queue had already |
 | `queue.clear`, `queue.toggleShuffle`, `queue.toggleRepeat` | | nothing |
 | `queue.undoClear` | | nothing. The cleared queue is back and its music goes on where it was, unless something else plays now |
 | `radio.play`, `radio.stop` | `station`, a row of `radio.stations` | nothing |
@@ -377,7 +377,7 @@ again after a failure.
 | `video.selectAudio`, `video.selectSubtitle`, `video.selectQuality` | `key` of a track, an empty one for no subtitles; `quality` | nothing |
 | `party.playHere` | | nothing. This device plays for the member from now on |
 | `party.resolveStart` | `choice`: `leave` the party for it, `add` it to the party, or `cancel` | nothing |
-| `library.image` | `address` from a row of the server | bytes with their media type |
+| `library.image` | `address` from a row of the server, and `pixels`, the width that it is shown in, for the smallest size of the server that is as wide | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
 | `favorites.setAll` | `kind`, `publicIds`, `favorite` | the same for several items. It stops at the first one that is refused, and the failure says how many went before it |

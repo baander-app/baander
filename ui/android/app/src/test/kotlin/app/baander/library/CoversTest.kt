@@ -1,0 +1,118 @@
+package app.baander.library
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.baander.FakeCore
+import app.baander.SampleLibrary
+import app.baander.awaitPictures
+import app.baander.core.ClientCore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h892dp-mdpi")
+class CoversTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** Signs one request at a time, as the client core does, and here none before the test wants it. */
+    private class SlowCore(private val core: FakeCore) : ClientCore by core {
+        val asked = mutableListOf<String>()
+        val given = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val ended = mutableListOf<String>()
+
+        override suspend fun take(name: String, parameters: JsonObject): ByteArray {
+            val address = parameters.getValue("address").jsonPrimitive.content
+            asked += "$address ${parameters["pixels"]}"
+            try {
+                given.getOrPut(address) { CompletableDeferred() }.await()
+            } finally {
+                ended += address
+            }
+            return core.take(name, parameters)
+        }
+    }
+
+    private val core = FakeCore()
+    private val slow = SlowCore(core)
+    private val covers = Covers(slow, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), limit = 200_000)
+
+    private fun show(addresses: List<String>) = compose.setContent {
+        CompositionLocalProvider(LocalCovers provides covers) {
+            LazyColumn(Modifier.fillMaxSize().testTag("list")) {
+                items(addresses.size) { Box(Modifier.size(100.dp)) { Cover(addresses[it], "Low Tide Radio") } }
+            }
+        }
+    }
+
+    @Test
+    fun aCoverThatHasLeftTheScreenIsNotWaitedForAnyMore() {
+        show(List(200) { "/covers/$it" })
+        compose.waitForIdle()
+        assertTrue("/covers/0 100" in slow.asked)
+        compose.onNodeWithTag("list").performScrollToIndex(150)
+        compose.waitForIdle()
+        assertTrue("/covers/0" in slow.ended)
+        assertTrue("/covers/150 100" in slow.asked)
+        // Those in sight, and a few that the list has made ready.
+        assertTrue("${covers.awaited} are waited for", covers.awaited <= 16)
+    }
+
+    @Test
+    fun severalRowsWithOneCoverAskForItOnce() {
+        core.pictures["/covers/tide"] = SampleLibrary.picture(20f, 300, 300)
+        show(List(5) { "/covers/tide" })
+        compose.waitForIdle()
+        assertEquals(listOf("/covers/tide 100"), slow.asked)
+        slow.given.getValue("/covers/tide").complete(Unit)
+        compose.awaitPictures(covers)
+        // As large as it is shown, and not as large as it came.
+        assertEquals(100, covers.kept("/covers/tide", IntSize(100, 100))?.width)
+    }
+
+    @Test
+    fun theOldestCoversMakeRoomForNewOnes() {
+        val addresses = List(9) { "/covers/$it" }
+        for (address in addresses) {
+            core.pictures[address] = SampleLibrary.picture(20f, 100, 100)
+            slow.given[address] = CompletableDeferred(Unit)
+        }
+        show(addresses)
+        compose.waitUntil(5_000) { slow.asked.size == 9 }
+        compose.awaitPictures(covers)
+        assertTrue("${covers.kept} bytes", covers.kept in 1..200_000)
+        val kept = addresses.count { covers.kept(it, IntSize(100, 100)) != null }
+        assertTrue("$kept are kept", kept in 1..5)
+    }
+
+    @Test
+    fun aPictureThatDoesNotComeLeavesItsPlaceEmpty() {
+        show(listOf("/covers/none"))
+        slow.given.getValue("/covers/none").complete(Unit)
+        compose.awaitPictures(covers)
+        assertNull(covers.kept("/covers/none", IntSize(100, 100)))
+    }
+}

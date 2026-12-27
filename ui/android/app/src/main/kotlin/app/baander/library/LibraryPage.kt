@@ -1,0 +1,98 @@
+package app.baander.library
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.baander.Page
+import app.baander.R
+import app.baander.core.Account
+import app.baander.core.Problem
+import app.baander.design.BaanderTheme
+import app.baander.design.ErrorState
+import app.baander.design.PageHead
+import app.baander.design.PersonButton
+import app.baander.design.Skeleton
+import app.baander.design.Tabs
+import app.baander.search.SearchPage
+import app.baander.start.ObstaclePage
+import app.baander.start.PageAction
+
+/** The page under every other one: the section of the [place] where a person is. */
+@Composable
+fun LibraryPage(place: Place, ways: Ways, account: Account, onAnotherServer: () -> Unit) {
+    val library = ways.personal.library
+    val onSettings = { ways.open(Page.Settings) }
+    val kinds = library.kinds ?: return UnknownLibrary(library.problem, library.libraries::retry, account, onSettings, onAnotherServer)
+    val kind = place.kindAmong(kinds) ?: return NoLibraryPage(library.libraries::retry, onSettings)
+    val section = place.sectionOf(kind)
+    val sections = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize()) {
+        if (section != null) {
+            Head(stringResource(kind.title), account, onSettings)
+            Tabs(kind.sections.map { stringResource(it.title) }, kind.sections.indexOf(section), { place.open(kind, kind.sections[it]) })
+        }
+        // Each section keeps the place that a person has scrolled to.
+        sections.SaveableStateProvider("$kind $section") {
+            SectionContent(kind, section, library, ways) { place.open(kind, it) }
+        }
+    }
+}
+
+@Composable
+private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) = when (kind) {
+    Kind.Music -> when (section) {
+        Section.Albums -> AlbumsSection(library, ways)
+        Section.Artists -> ArtistsSection(library, ways)
+        Section.Songs -> SongsSection(library, ways)
+        Section.Playlists -> PlaylistsSection(library, ways)
+        Section.Genres -> GenresSection(library, ways)
+        Section.Favorites -> FavoritesSection(library, ways)
+        else -> MusicHome(library, ways, onSection)
+    }
+    Kind.Movies -> when (section) {
+        Section.AllMovies -> MoviesSection(library, ways)
+        Section.Genres -> MovieGenresSection(library, ways)
+        Section.Favorites -> FavoriteMoviesSection(library, ways)
+        else -> MoviesHome(library, ways, onSection)
+    }
+    Kind.Tv -> if (section == Section.Shows) ShowsSection(library, ways) else TvHome(library, ways, onSection)
+    Kind.Radio -> if (section == Section.Stations) StationsSection(library, ways) else StarredSection(library, ways, onSection)
+    Kind.Search -> SearchPage(ways.personal.search, ways)
+}
+
+@Composable
+private fun Head(title: String, account: Account, onSettings: () -> Unit) =
+    PageHead(title) { PersonButton(account.name, stringResource(R.string.settings), onSettings) }
+
+/** What the account can see is not known yet, or cannot be read. */
+@Composable
+private fun UnknownLibrary(problem: Problem?, onRetry: () -> Unit, account: Account, onSettings: () -> Unit, onAnotherServer: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Head(if (problem == null) "" else stringResource(R.string.kind_music), account, onSettings)
+        if (problem == null) return@Column Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            ErrorState(
+                problem.message,
+                stringResource(R.string.try_again),
+                onRetry,
+                otherAction = stringResource(R.string.another_server),
+                onOtherAction = onAnotherServer,
+            )
+        }
+    }
+}
+
+/** Radio stands along the lower edge all the same. */
+@Composable
+private fun NoLibraryPage(onCheck: () -> Unit, onSettings: () -> Unit) =
+    ObstaclePage(stringResource(R.string.no_library_title), stringResource(R.string.no_library_text)) {
+        PageAction(stringResource(R.string.no_library_check), onCheck)
+        PageAction(stringResource(R.string.settings), onSettings, isPrimary = false)
+    }

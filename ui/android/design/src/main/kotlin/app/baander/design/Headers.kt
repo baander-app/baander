@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,16 +42,16 @@ fun PageHead(title: String, modifier: Modifier = Modifier, end: @Composable RowS
     }
 }
 
-/** The top of a page that lies over another one, with the way back to it. */
+/** The top of a page that lies over another one, with the way back to it. A page whose content names it has no [title]. */
 @Composable
-fun BackBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
+fun BackBar(title: String?, onBack: () -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
     Row(
         modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(start = 4.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(Lucide.ChevronLeft, stringResource(R.string.design_back), onBack)
-        Text(title, TextRole.Subtitle, Modifier.weight(1f), cut = true, heading = true)
+        if (title == null) Spacer(Modifier.weight(1f)) else Text(title, TextRole.Subtitle, Modifier.weight(1f), cut = true, heading = true)
         end()
     }
 }

@@ -635,7 +635,9 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
 - A question stands in a sheet: along the bottom of a phone, at the lower right of a
   tablet and in the middle of a TV. Back gives the answer that changes nothing, and that
   answer has the focus first.
-- A notice lies above the player and says its news once.
+- A notice lies above the player and says its news once. What became of an action stays for
+  four seconds, or longer when the person has asked the system for more time, and offers
+  Undo where the action can be taken back.
 - A page that asks for one thing, such as the sign-in or a permission, has a title, a sentence
   and its buttons. What stands in the way of a person has such a page too: what happened, and
   what to do. On a phone the buttons lie along the lower edge and above the keyboard. In a
@@ -662,6 +664,21 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
   page, with artwork, title, play and next. A tap or an upward swipe opens the page with
   the artwork, the queue and the lyrics, and a downward swipe closes it. Without anything
   loaded there is no strip.
+- Back leads from an item to the page that opened it, at the position it had. From a section
+  it leads to the first section of the kind, then to the first kind, and then out of the app.
+- A press on the word of the open kind leads back to its section, and a second one to the
+  first section.
+- A page that is about one item has only the way back in its bar, and the item's name in the
+  page. A line of 2 dp in the strongest color of the cover lies under the head of an album.
+- A start page has a shelf for each thing worth going on with. A shelf that has nothing is
+  not there.
+- In a long list every row that is not loaded yet holds its place with a placeholder of its
+  size.
+- "Edit" on a playlist of one's own gives each song a button that removes it and a handle
+  that moves it. The arrow keys and the screen reader's "Move up" and "Move down" do the same
+  as the handle.
+- An item without artwork has the first letter of its name on a color of its own. A station
+  always does, because the app loads pictures from the person's server only.
 - The strip also shows what plays on another device of the person, with that device's name
   in place of the artist.
 - A swipe from either edge goes back.

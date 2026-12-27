@@ -97,6 +97,7 @@ TEST_CASE("a page tells what is known of an item")
     CHECK(album["artistName"] == Json("ABBA, Benny"));
     CHECK(album["playable"] == Json(true));
     CHECK(all(album["songs"], "lengthText") == "1:00:00 1:05");
+    CHECK(album["detailText"] == Json("1976 · 2 songs · 1h 1m"));
     CHECK(all(album["facts"], "code") == "tracks duration type year catalogNumber language releaseGroup");
     CHECK(all(album["facts"], "value") == "2 1:01:05 album 1976 POLS 272 eng g");
     CHECK(described(R"({"songs": [{"publicId": "s", "available": false}]})", describeAlbumPage)["playable"] == Json(false));
@@ -111,6 +112,22 @@ TEST_CASE("a page tells what is known of an item")
     CHECK(described(R"({"bitrate": 0})", describeSongPage)["bitrateText"] == Json(""));
 
     CHECK(all(described(R"({"type": "group", "country": "SE"})", describeArtistPage)["facts"], "value") == "group SE");
+}
+
+TEST_CASE("an album has the strongest color of its cover, if the cover has one")
+{
+    const auto colorOf = [](const char *blurhash) {
+        Json album = Json::object({{"coverImage", Json::object({{"url", "/cover"}, {"blurhash", blurhash}})}});
+        describeAlbumPage(album);
+        return album["accentColor"].string();
+    };
+    CHECK(colorOf("LGF5]+Yk^6#M@-5c,1J5@[or[Q6.") == "#6d8ac6");
+    CHECK(colorOf("LEHV6nWB2yk8pyo0adR*.7kCMdnj") == "#a38268");
+    for (const char *grey : {"L00000fQfQfQfQfQfQfQfQfQfQfQ", "LGF5]+", "LGF5]+Yk^6#M@-5c,1J5@[or[Q6\"", ""}) {
+        CAPTURE(grey);
+        CHECK(colorOf(grey) == "");
+    }
+    CHECK(described(R"({"coverImage": null})", describeAlbumPage)["accentColor"] == Json(""));
 }
 
 TEST_CASE("what is added says what was there already")

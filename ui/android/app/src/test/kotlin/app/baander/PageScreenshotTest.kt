@@ -2,6 +2,10 @@ package app.baander
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -22,7 +26,10 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.RuntimeEnvironment
 
-/** Compares every page with its picture in `src/test/screenshots`, on a phone in both looks and on a tablet in the dark one. */
+/**
+ * Compares every page outside the library with its picture in `src/test/screenshots`, on a phone in both looks and on a
+ * tablet in the dark one.
+ */
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class PageScreenshotTest(private val page: Sample, private val screen: Screen, private val isDark: Boolean, private val textSize: Int) {
@@ -71,7 +78,6 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
             signedIn()
             core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":[]}}""")
         }),
-        Home(emptyList(), "Music", { signedIn() }),
         HomeWithoutServer(emptyList(), "The server cannot be reached.", {
             signedIn()
             core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":null}}""")
@@ -99,7 +105,8 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
         RuntimeEnvironment.setQualifiers("en-rUS-${screen.qualifiers.substringBeforeLast('-')}-${if (isDark) "night" else "notnight"}-${screen.qualifiers.substringAfterLast('-')}")
         RuntimeEnvironment.setFontScale(textSize / 100f)
         val app = TestApp().apply(page.prepare)
-        compose.setContent { app.Content() }
+        var drawing by mutableIntStateOf(0)
+        compose.setContent { key(drawing) { app.Content() } }
         if (page == Sample.Code) app.start.password.edit { append("correct horse") }
         for (label in page.pressed) {
             if (label == "Continue") app.start.code.edit { append("482193") }
@@ -107,7 +114,11 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
         }
         await(page.shown)
         if (page == Sample.SignIn) app.start.password.edit { append("correct horse") }
-        if (page == Sample.Code) app.start.code.edit { append("4821") }
+        if (page == Sample.Code) {
+            app.start.code.edit { append("4821") }
+            // Robolectric does not always draw a field again whose text has changed. A new one is drawn with its text.
+            compose.runOnIdle { drawing++ }
+        }
         // Without it the picture can miss a last change of a text that leaves everything in its place.
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")

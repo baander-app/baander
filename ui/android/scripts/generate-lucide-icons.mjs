@@ -12,8 +12,8 @@ const icons = resolve(repository, 'ui/web/node_modules/lucide-react/dist/esm/ico
 const output = resolve(repository, 'ui/android/design/src/main/kotlin/app/baander/design/Lucide.kt');
 
 const ICONS = [
-  'captions', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'eye', 'file-text', 'list-music', 'lock',
-  'monitor', 'pause', 'play', 'plus', 'refresh-cw', 'repeat', 'rotate-ccw', 'rotate-cw', 'search', 'server',
+  'captions', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'eye', 'file-text', 'grip-vertical',
+  'list-music', 'lock', 'monitor', 'pause', 'play', 'plus', 'refresh-cw', 'repeat', 'rotate-ccw', 'rotate-cw', 'search', 'server',
   'settings', 'shuffle', 'skip-back', 'skip-forward', 'smartphone', 'star', 'triangle-alert', 'wifi-off', 'x',
 ];
 

@@ -54,8 +54,18 @@ tasks.withType<Test>().configureEach {
     )
 }
 
+// A page reads and changes data by the names of the client core, so no Kotlin names a route of the server.
+val checkDomainRoutes = tasks.register<Exec>("checkDomainRoutes") {
+    workingDir = rootProject.file("scripts")
+    commandLine("node", "check-domain-routes.mjs")
+}
+val testDomainRoutes = tasks.register<Exec>("testDomainRoutes") {
+    workingDir = rootProject.file("scripts")
+    commandLine("node", "--test", "check-domain-routes.test.mjs")
+}
+
 tasks.named("check") {
-    dependsOn("verifyRoborazziDebug")
+    dependsOn("verifyRoborazziDebug", checkDomainRoutes, testDomainRoutes)
 }
 
 dependencies {

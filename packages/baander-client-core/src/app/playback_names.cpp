@@ -1,11 +1,13 @@
 #include "baander/client/app/playback_names.h"
 
+#include "baander/client/library/music.h"
 #include "baander/client/media/queue_navigation.h"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -199,9 +201,21 @@ void addMusic(const Wishes &wishes, const DevicePlayers &players, NowPlaying &pl
     MusicPlayback &music = players.music;
     // A start that another device or a party takes over leaves the queue of this device as it is.
     wishes.addRefusable("queue.start", kNothingToPlay, [&queue = players.queue](const Json &given) { return startQueue(queue, given); });
-    wishes.addRefusable("queue.add", kNotNow, [&music](const Json &given) {
-        const Json::Array &tracks = given["tracks"].items();
-        return given["next"].boolean() ? music.insertAfterCurrent(tracks) : music.addToQueue(tracks).has_value();
+    wishes.names.addAction("queue.add", [&music](const NamedCall &call) -> NamedOutcome {
+        const Json::Array &tracks = call.parameters["tracks"].items();
+        std::size_t wanted = tracks.size();
+        std::optional<int> added;
+        if (call.parameters["next"].boolean()) {
+            if (music.insertAfterCurrent(tracks)) added = static_cast<int>(wanted);
+        } else {
+            // The end of the queue takes each song once.
+            std::set<std::string> songs;
+            for (const Json &track : tracks) songs.insert(track["publicId"].string());
+            wanted = songs.size();
+            added = music.addToQueue(tracks);
+        }
+        if (!added) return std::unexpected(failure("not_possible", kNotNow));
+        return NamedReply{.value = Json::object({{"message", addedText(static_cast<std::size_t>(*added), wanted, "the queue")}})};
     });
     wishes.addRefusable("queue.remove", kNotNow, [&music](const Json &given) { return music.removeFromQueue(indexOf(given, "index")); });
     wishes.addRefusable("queue.move", kNotNow, [&music](const Json &given) { return music.moveInQueue(indexOf(given, "from"), indexOf(given, "to")); });

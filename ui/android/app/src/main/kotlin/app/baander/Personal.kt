@@ -2,7 +2,20 @@ package app.baander
 
 import androidx.lifecycle.ViewModel
 import app.baander.core.ClientCore
-import app.baander.library.HomeModel
+import app.baander.core.LongList
+import app.baander.core.News
+import app.baander.library.AlbumModel
+import app.baander.library.ArtistModel
+import app.baander.library.Covers
+import app.baander.library.LibraryModel
+import app.baander.library.MovieModel
+import app.baander.library.MusicActions
+import app.baander.library.NowPlaying
+import app.baander.library.PlaylistModel
+import app.baander.library.PlaylistPicker
+import app.baander.library.SeriesModel
+import app.baander.library.Viewing
+import app.baander.search.SearchModel
 import app.baander.settings.SettingsModel
 import app.baander.start.VerifyEmailModel
 import kotlinx.coroutines.CoroutineScope
@@ -11,29 +24,55 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 /** What the pages of one account show and do, for as long as the [scope] is there. */
-class Personal(core: ClientCore, val scope: CoroutineScope) {
+class Personal(private val core: ClientCore, private val account: String, val scope: CoroutineScope) {
+    val news = News(scope)
+    val covers = Covers(core, scope)
+    val nowPlaying = NowPlaying(core, news)
+    val music = MusicActions(core, news, account)
+    val viewing = Viewing(core, news)
+    val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
-    val home = HomeModel(core, scope)
+    val library = LibraryModel(core, account)
+    val search = SearchModel(core, library)
     val settings = SettingsModel(core, scope)
+
+    private val details = mutableMapOf<Page, Any>()
+
+    fun album(page: Page.Album) = detail(page) { AlbumModel(core, page.id) }
+    fun artist(page: Page.Artist) = detail(page) { ArtistModel(core, page.id) }
+    fun playlist(page: Page.Playlist) = detail(page) { PlaylistModel(core, news, page.id, account) }
+    fun genre(page: Page.Genre) =
+        detail(page) { LongList(core, "library.albums", "genre" to page.slug, "sort" to "title", "order" to "asc", size = 48) }
+    fun movie(page: Page.Movie) = detail(page) { MovieModel(core, page.id) }
+    fun movieGenre(page: Page.MovieGenre) = detail(page) { LongList(core, "movies.list", "genre" to page.slug, "sort" to "title_asc", size = 48) }
+    fun series(page: Page.Series) = detail(page) { SeriesModel(core, page.id) }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <Model : Any> detail(page: Page, make: () -> Model) = details.getOrPut(page, make) as Model
+
+    /** Keeps what the pages have shown that Back leads to, and nothing of the others. */
+    fun keepOnly(pages: Collection<Any>) {
+        details.keys.retainAll { it in pages }
+    }
 }
 
 /** Holds the models of the account that is signed in. The next one gets new ones, and so nothing of what the first has seen. */
 class PersonalModels(private val core: ClientCore) : ViewModel() {
     private var owner: String? = null
-    private lateinit var current: Personal
+    private var current: Personal? = null
 
     fun of(account: String): Personal {
-        if (account != owner) {
-            end()
-            owner = account
-            current = Personal(core, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
-        }
-        return current
+        current?.takeIf { account == owner }?.let { return it }
+        forget()
+        owner = account
+        return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { current = it }
     }
 
-    private fun end() {
-        if (owner != null) current.scope.cancel()
+    /** Lets go of everything, the pictures in memory too, once nobody is signed in. */
+    fun forget() {
+        current?.scope?.cancel()
+        current = null
     }
 
-    override fun onCleared() = end()
+    override fun onCleared() = forget()
 }

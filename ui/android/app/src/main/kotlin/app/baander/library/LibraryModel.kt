@@ -1,0 +1,73 @@
+package app.baander.library
+
+import app.baander.core.ClientCore
+import app.baander.core.LongList
+import app.baander.core.PartsBy
+import app.baander.core.Problem
+import app.baander.core.Reading
+import app.baander.core.Shown
+import app.baander.core.shown
+import kotlinx.serialization.json.JsonArray
+
+/** What the library of an account has to show. Each list is read when its section opens, and stays for the way back. */
+class LibraryModel(private val core: ClientCore, private val viewer: String) {
+    val types = core.shown("library.mediaTypes", "filled" to true)
+    val libraries = core.shown("library.libraries")
+
+    /** What stands along the lower edge. Null until the core knows what the account can see. */
+    val kinds: List<Kind>?
+        get() {
+            val value = types.value?.takeIf { it.json["filled"] is JsonArray } ?: return null
+            val filled = value.texts("filled")
+            return Kind.entries.filter { it.key == null || it.key in filled }
+        }
+    val problem: Problem? get() = libraries.reading.failure
+
+    val musicHome by lazy {
+        listOf(
+            HomeShelf.RecentlyPlayed to core.shown("activity.recent", "mediaType" to "music", "limit" to SHELF),
+            HomeShelf.RecentlyAdded to core.shown("library.albums", "sort" to "added", "order" to "desc", "limit" to SHELF),
+            HomeShelf.Playlists to core.shown("library.playlists", "viewer" to viewer, "limit" to SHELF),
+            HomeShelf.NotPlayed to core.shown("activity.notPlayed"),
+            HomeShelf.Favorites to core.shown("favorites.albums", "limit" to SHELF),
+        )
+    }
+    val albums by lazy { LongList(core, "library.albums", "sort" to "title", "order" to "asc") }
+    val artists by lazy { LongList(core, "library.artists", "sort" to "name", "order" to "asc") }
+    val songs by lazy { LongList(core, "library.songs", "sort" to "title", "order" to "asc", by = PartsBy.Cursor) }
+    val playlists by lazy { core.shown("library.playlists", "viewer" to viewer, "all" to true) }
+    val genres by lazy { core.shown("library.genres") }
+    val favoriteAlbums by lazy { core.shown("favorites.albums", "limit" to 48) }
+    val favoriteArtists by lazy { core.shown("favorites.artists", "limit" to 48) }
+    val favoriteSongs by lazy { LongList(core, "favorites.songs", size = 48) }
+
+    val begunMovies by lazy { core.shown("viewing.continueWatching", "kind" to "movie") }
+    val discovery by lazy { core.shown("movies.discovery") }
+    val movies by lazy { LongList(core, "movies.list", "sort" to "title_asc", size = 48) }
+    val movieGenres by lazy { core.shown("movies.allGenres") }
+    val favoriteMovies by lazy { LongList(core, "favorites.movies", size = 48) }
+
+    val upNext by lazy { core.shown("viewing.upNext") }
+    val someShows by lazy { core.shown("series.list", "limit" to SHELF) }
+    val shows by lazy { LongList(core, "series.list", size = 48) }
+
+    val starred by lazy { core.shown("radio.starredStations") }
+    val countries by lazy { core.shown("radio.countries") }
+
+    private val stations = mutableMapOf<String, LongList>()
+
+    fun stationsOf(country: String): LongList =
+        stations.getOrPut(country) { LongList(core, "radio.stations", "country" to country) }
+
+    private val genreShelves = mutableMapOf<String, Shown>()
+
+    /** Some movies of a genre, the newest first. */
+    fun moviesOf(genre: String) = genreShelves.getOrPut(genre) { core.shown("movies.list", "genre" to genre, "sort" to "added_desc", "limit" to SHELF) }
+
+    private companion object {
+        /** As many as somebody looks through sideways. */
+        const val SHELF = 20
+    }
+}
+
+val Reading.isEmpty get() = isAnswered && rows.isEmpty()

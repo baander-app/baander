@@ -499,6 +499,7 @@
           "data.year",
           "data.label",
           "data.coverImage.url",
+          "data.coverImage.blurhash",
           "data.songs.publicId",
           "data.songs.albumId",
           "data.songs.available",
@@ -775,7 +776,9 @@
       "request": [],
       "responses": {
         "200": [
-          "data"
+          "data",
+          "meta.total",
+          "meta.next_cursor"
         ]
       }
     },

@@ -104,7 +104,7 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Chevron (down) | `ChevronDown` | |
 | Chevron (left) | `ChevronLeft` | |
 | Sort toggle | `ArrowUpDown` | `sort-select.tsx` |
-| Drag handle | `GripVertical` | DnD sortable |
+| Drag handle | `GripVertical` | DnD sortable, and the songs of a playlist in the Android app |
 
 > **Do not use `SearchIcon`, `CheckIcon`, `XIcon`, or `ChevronRightIcon` in feature code.**
 > Those `*Icon` aliases exist only inside the shadcn/ui primitives, where they avoid name collisions.

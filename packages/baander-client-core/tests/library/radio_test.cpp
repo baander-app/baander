@@ -105,12 +105,13 @@ TEST_CASE("what a station plays and where it comes from")
     const auto described = [](const char *text) {
         Json station = json(text);
         describeStation(station);
-        return station["streamText"].string() + " / " + station["placeText"].string();
+        return station["streamText"].string() + " / " + station["formatText"].string() + " / " + station["placeText"].string();
     };
     CHECK(described(R"({"language": "Danish", "country": "DK", "genres": ["Pop", "Rock", "Soul", "Jazz"], "streams": [{"format": "mp3", "bitrate": 128}, {}]})")
-          == "Danish · MP3 · 128 kbps · Pop, Rock, Soul / DK · Pop, Rock");
-    CHECK(described(R"({"streams": [{"format": "flac", "bitrate": 1449}]})") == "FLAC · 1.4 Mbps / ");
-    CHECK(described(R"({"streams": [], "language": null, "genres": null})") == " / ");
+          == "Danish · MP3 · 128 kbps · Pop, Rock, Soul / MP3 128 kbps / DK · Pop, Rock");
+    CHECK(described(R"({"streams": [{"format": "flac", "bitrate": 1449}]})") == "FLAC · 1.4 Mbps / FLAC 1.4 Mbps / ");
+    CHECK(described(R"({"streams": [{"format": "unknown", "bitrate": null}]})") == "UNKNOWN /  / ");
+    CHECK(described(R"({"streams": [], "language": null, "genres": null})") == " /  / ");
 }
 
 TEST_CASE_FIXTURE(CountriesFixture, "subscribed countries come first, then those with the most stations")

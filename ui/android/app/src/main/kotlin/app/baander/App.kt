@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -11,8 +12,20 @@ import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.baander.core.Account
+import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
-import app.baander.library.HomePage
+import app.baander.library.AlbumCard
+import app.baander.library.AlbumPage
+import app.baander.library.ArtistPage
+import app.baander.library.CountriesPage
+import app.baander.library.GenrePage
+import app.baander.library.LibraryPage
+import app.baander.library.MovieCard
+import app.baander.library.MoviePage
+import app.baander.library.Place
+import app.baander.library.PlaylistPage
+import app.baander.library.SeriesPage
+import app.baander.library.Ways
 import app.baander.settings.AppearanceModel
 import app.baander.settings.AppearancePage
 import app.baander.settings.DevicesPage
@@ -29,7 +42,16 @@ import kotlinx.serialization.Serializable
 /** A page for somebody who is signed in. */
 @Serializable
 sealed interface Page : NavKey {
+    /** The library, with the kinds of media along its lower edge. Every other page lies over it. */
     @Serializable data object Home : Page
+    @Serializable data class Album(val id: String) : Page
+    @Serializable data class Artist(val id: String) : Page
+    @Serializable data class Playlist(val id: String) : Page
+    @Serializable data class Genre(val slug: String, val name: String) : Page
+    @Serializable data class Movie(val id: String) : Page
+    @Serializable data class MovieGenre(val slug: String, val name: String) : Page
+    @Serializable data class Series(val id: String) : Page
+    @Serializable data object Countries : Page
     @Serializable data object Settings : Page
     @Serializable data object QualityLimit : Page
     @Serializable data object Equalizer : Page
@@ -55,7 +77,7 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                 else -> {
                     val personal = remember(account.id) { personalModels.of(account.id) }
                     if (account.awaitsVerification) return@Box VerifyEmailPage(personal.verifyEmail, account)
-                    PageStack(pages, { pages.removeLastOrNull() }) { page ->
+                    Shell(pages, personal, account.id) { page, place ->
                         // A page that is on its way out can still be pressed.
                         val turn = { change: () -> Unit ->
                             if (pages.last() == page) {
@@ -65,7 +87,7 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                             }
                         }
                         PersonalPage(
-                            page as Page, personal, start, appearance, account,
+                            page, place, personal, start, appearance, account,
                             onOpen = { next -> turn { pages.add(next) } },
                             onBack = { turn { pages.removeLastOrNull() } },
                         )
@@ -73,7 +95,12 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                 }
             }
             // The next account begins at its library.
-            if (account == null) LaunchedEffect(Unit) { while (pages.size > 1) pages.removeLastOrNull() }
+            if (account == null) {
+                LaunchedEffect(Unit) {
+                    while (pages.size > 1) pages.removeLastOrNull()
+                    personalModels.forget()
+                }
+            }
         }
     }
 }
@@ -81,6 +108,7 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
 @Composable
 private fun PersonalPage(
     page: Page,
+    place: Place,
     personal: Personal,
     start: StartModel,
     appearance: AppearanceModel,
@@ -90,8 +118,17 @@ private fun PersonalPage(
 ) {
     val onAnotherServer = start::chooseServer
     val settings = personal.settings
+    val ways = Ways(personal, onOpen)
     when (page) {
-        Page.Home -> HomePage(personal.home, account, onSettings = { onOpen(Page.Settings) }, onAnotherServer)
+        Page.Home -> Inside { LibraryPage(place, ways, account, onAnotherServer) }
+        is Page.Album -> Inside { AlbumPage(remember(page) { personal.album(page) }, ways, onBack) }
+        is Page.Artist -> Inside { ArtistPage(remember(page) { personal.artist(page) }, ways, onBack) }
+        is Page.Playlist -> Inside { PlaylistPage(remember(page) { personal.playlist(page) }, ways, onBack) }
+        is Page.Genre -> Inside { GenrePage(remember(page) { personal.genre(page) }, page.name, ArtworkShape.Square, onBack) { AlbumCard(it, ways) } }
+        is Page.Movie -> Inside { MoviePage(remember(page) { personal.movie(page) }, ways, onBack) }
+        is Page.MovieGenre -> Inside { GenrePage(remember(page) { personal.movieGenre(page) }, page.name, ArtworkShape.Poster, onBack) { MovieCard(it, ways) } }
+        is Page.Series -> Inside { SeriesPage(remember(page) { personal.series(page) }, ways, onBack) }
+        Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
         Page.Settings -> SettingsPage(settings, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)
         Page.QualityLimit -> QualityLimitPage(settings, onBack)
         Page.Equalizer -> EqualizerPage(settings, onAnotherServer, onBack)
@@ -100,3 +137,7 @@ private fun PersonalPage(
         Page.Devices -> DevicesPage(settings, onAnotherServer, onBack)
     }
 }
+
+/** Clear of the clock and the edges of the screen. */
+@Composable
+private fun Inside(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() }

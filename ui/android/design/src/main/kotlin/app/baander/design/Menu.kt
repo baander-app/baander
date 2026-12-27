@@ -64,7 +64,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 class MenuItem(val label: String, val icon: Lucide? = null, val isDestructive: Boolean = false, val onClick: () -> Unit)
 
 /** The menu of one item on a page, which opens where the item is pressed. */
-internal class ItemMenu(private val items: State<(() -> List<MenuItem>)?>) {
+internal class ItemMenu(private val items: State<(@Composable () -> List<MenuItem>)?>) {
     var press = Offset.Unspecified
     var place: LayoutCoordinates? = null
     private var openAt by mutableStateOf<IntOffset?>(null)
@@ -83,7 +83,7 @@ internal class ItemMenu(private val items: State<(() -> List<MenuItem>)?>) {
     @Composable
     fun Show() {
         val at = openAt ?: return
-        val items = remember { items.value?.invoke().orEmpty() }
+        val items = items.value?.invoke().orEmpty()
         val density = LocalDensity.current
         Popup(
             remember(at, density) { MenuPosition(at, density) },
@@ -97,7 +97,7 @@ internal class ItemMenu(private val items: State<(() -> List<MenuItem>)?>) {
 }
 
 @Composable
-internal fun rememberItemMenu(items: (() -> List<MenuItem>)?): ItemMenu? {
+internal fun rememberItemMenu(items: (@Composable () -> List<MenuItem>)?): ItemMenu? {
     val current = rememberUpdatedState(items)
     return remember(items == null) { if (items == null) null else ItemMenu(current) }
 }

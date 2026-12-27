@@ -54,6 +54,13 @@ TEST_CASE_FIXTURE(Fixture, "a picture of the server is read with the session")
     CHECK(outcomes[0]->bodyType == "image/jpeg");
 }
 
+TEST_CASE_FIXTURE(Fixture, "a picture is asked for in the size that it is shown in")
+{
+    call("library.image", Json::object({{"address", "/api/images/a/file"}, {"pixels", 420}}));
+    clock.settle();
+    CHECK(http.last().target() == "https://music.baander.app/api/images/a/file?preset=medium");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a picture lets by what is asked for after it")
 {
     call("library.image", Json::object({{"address", "/api/images/a/file"}}));

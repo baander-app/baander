@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -102,6 +103,14 @@ fun BottomWords(words: List<String>, current: Int, onSelect: (Int) -> Unit, modi
             }
         }
     }
+}
+
+/** What stays along the lower edge of a phone under every page: the [BottomWords], and above them what plays. */
+@Composable
+fun Dock(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = BaanderTheme.colors
+    val line = Modifier.drawBehind { drawRect(colors.border, size = Size(size.width, 1.dp.toPx())) }
+    Column(modifier.fillMaxWidth().background(colors.card).then(line).padding(top = 1.dp), content = content)
 }
 
 /** A word that opens something, with [mark] drawn in it while that is open. */

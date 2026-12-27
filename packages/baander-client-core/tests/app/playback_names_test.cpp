@@ -185,6 +185,25 @@ TEST_CASE("an app starts a queue, skips in it and hears of each step")
     CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.client()->name == "Living room"; }));
 }
 
+TEST_CASE("what is added to the queue says how much of it was there already")
+{
+    App app;
+    const auto added = [&app](std::initializer_list<const char *> ids, bool next = false) {
+        Json parameters = app.album(ids);
+        parameters.set("next", next);
+        std::string message;
+        const Connection asked = app.names.call("queue.add", {.parameters = std::move(parameters)}, [&message](const NamedOutcome &outcome) {
+            message = outcome ? outcome->value["message"].string() : outcome.error().code;
+        });
+        return message;
+    };
+    CHECK(added({}, true) == "not_possible");
+    CHECK(added({"song-1", "song-2"}) == "2 songs added to the queue.");
+    CHECK(added({"song-2", "song-2"}) == "The song is already in the queue.");
+    CHECK(added({"song-2", "song-3"}) == "1 song added to the queue. 1 was already in it.");
+    CHECK(added({"song-1"}, true) == "Added to the queue.");
+}
+
 TEST_CASE("a song that the server does not convert is skipped, and the app reads which and why")
 {
     App app;

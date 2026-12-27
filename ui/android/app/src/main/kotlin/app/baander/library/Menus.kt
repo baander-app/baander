@@ -1,0 +1,128 @@
+package app.baander.library
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.stringResource
+import app.baander.Page
+import app.baander.Personal
+import app.baander.R
+import app.baander.client.ClientFailure
+import app.baander.core.Item
+import app.baander.design.Lucide
+import app.baander.design.MenuItem
+
+/** Where a page leads, and what it can do for the account it belongs to. */
+class Ways(val personal: Personal, val open: (Page) -> Unit) {
+    val music get() = personal.music
+    val viewing get() = personal.viewing
+}
+
+/** The page of an album's artist, once it is known which artist that is. */
+@Composable
+fun artistOf(ways: Ways, album: Item): Page.Artist? = produceState<Page.Artist?>(null, album.id) {
+    value = try {
+        ways.music.artistOf(album)?.let { Page.Artist(it) }
+    } catch (_: ClientFailure) {
+        null
+    }
+}.value
+
+@Composable
+fun songMenu(ways: Ways, song: Item, playlist: Item? = null): List<MenuItem> = listOfNotNull(
+    *queueing(ways, Choice("song", song)),
+    addToPlaylist(ways, "song", song),
+    favorite(ways, "song", song.id),
+    song.text("albumId").takeIf { it.isNotEmpty() }?.let { album -> MenuItem(stringResource(R.string.menu_album)) { ways.open(Page.Album(album)) } },
+    playlist?.let {
+        MenuItem(stringResource(R.string.menu_remove_song), isDestructive = true) { ways.music.removeFromPlaylist(it, song) }
+    },
+)
+
+@Composable
+fun albumMenu(ways: Ways, album: Item): List<MenuItem> = listOfNotNull(
+    *queueing(ways, Choice("album", album)),
+    addToPlaylist(ways, "album", album),
+    favorite(ways, "album", album.id),
+    artistOf(ways, album)?.let { artist -> MenuItem(stringResource(R.string.menu_artist)) { ways.open(artist) } },
+)
+
+@Composable
+fun artistMenu(ways: Ways, artist: Item): List<MenuItem> = listOf(
+    MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.play(Choice("artist", artist)) },
+    MenuItem(stringResource(R.string.shuffle), Lucide.Shuffle) { ways.music.play(Choice("artist", artist), shuffle = true) },
+    favorite(ways, "artist", artist.id),
+)
+
+@Composable
+fun playlistMenu(ways: Ways, playlist: Item): List<MenuItem> = listOf(
+    MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.playPlaylist(playlist.id, shuffle = false) },
+    MenuItem(stringResource(R.string.menu_play_next)) { ways.music.queuePlaylist(playlist.id, next = true) },
+    MenuItem(stringResource(R.string.menu_add_to_queue), Lucide.Plus) { ways.music.queuePlaylist(playlist.id, next = false) },
+)
+
+@Composable
+fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOf(
+    MenuItem(stringResource(if (movie.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playMovie(movie) },
+    favorite(ways, "movie", movie.id),
+    watched(ways, "movie", movie.id, movie.isTrue("watched")),
+    MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Movie(movie.id)) },
+)
+
+@Composable
+fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOf(
+    MenuItem(stringResource(if (episode.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playEpisode(episode) },
+    watched(ways, "episode", episode.id, episode.isTrue("watched")),
+)
+
+/** For what somebody has begun to watch, or the episode that follows. */
+@Composable
+fun begunMenu(ways: Ways, begun: Item): List<MenuItem> = listOfNotNull(
+    MenuItem(stringResource(if (begun.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.goOn(begun) },
+    watched(ways, begun.text("titleKind"), begun.text("titleId"), isWatched = false),
+    MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Movie(begun.text("titleId"))) }.takeIf { begun.text("titleKind") == "movie" },
+)
+
+@Composable
+fun seriesMenu(ways: Ways, series: Item): List<MenuItem> = listOf(
+    watched(ways, "series", series.id, series.items("seasons").none { it.number("watchedCount") < it.number("ownedCount") }),
+    MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Series(series.id)) },
+)
+
+@Composable
+fun stationMenu(ways: Ways, station: Item, isStarred: Boolean): List<MenuItem> = listOf(
+    MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.playStation(station) },
+    MenuItem(stringResource(if (isStarred) R.string.menu_unstar else R.string.menu_star), Lucide.Star) {
+        ways.music.star(station.id, !isStarred)
+    },
+)
+
+@Composable
+private fun queueing(ways: Ways, choice: Choice): Array<MenuItem> = arrayOf(
+    MenuItem(stringResource(R.string.menu_play_next), Lucide.Play) { ways.music.queue(choice, next = true) },
+    MenuItem(stringResource(R.string.menu_add_to_queue), Lucide.Plus) { ways.music.queue(choice, next = false) },
+)
+
+@Composable
+private fun addToPlaylist(ways: Ways, kind: String, item: Item) =
+    MenuItem(stringResource(R.string.menu_add_to_playlist)) { ways.personal.picker.open(kind, item) }
+
+/** Says what it does once the server has told whether the item is a favorite, which an open menu waits for. */
+@Composable
+private fun favorite(ways: Ways, kind: String, id: String): MenuItem {
+    val isFavorite by produceState(false, kind, id) {
+        value = try {
+            ways.music.isFavorite(kind, id)
+        } catch (_: ClientFailure) {
+            false
+        }
+    }
+    val text = stringResource(if (isFavorite) R.string.menu_remove_favorite else R.string.menu_add_favorite)
+    return MenuItem(text, Lucide.Star) { ways.music.setFavorite(kind, id, !isFavorite) }
+}
+
+@Composable
+private fun watched(ways: Ways, kind: String, id: String, isWatched: Boolean) =
+    MenuItem(stringResource(if (isWatched) R.string.menu_unwatched else R.string.menu_watched), Lucide.Check) {
+        ways.viewing.setWatched(kind, id, !isWatched)
+    }

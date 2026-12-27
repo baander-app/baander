@@ -1,7 +1,8 @@
 # Bånder Android client
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
-or tablet it finds a server, signs in and has its settings, and it plays nothing yet. On a TV it only shows its name.
+or tablet it finds a server, signs in, shows the library, searches it, plays music and radio and has its settings. It has
+no page for what plays yet, so a film is only heard. On a TV it only shows its name.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -11,7 +12,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library` and `settings` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library`, `search` and `settings` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -28,7 +29,7 @@ which Gradle downloads when the machine has none (`gradle/gradle-daemon-jvm.prop
 
 The tests of `client` run on this computer with a native library of their own. They need CMake, Ninja and a C++
 compiler on the `PATH`, as the
-[client core](../../packages/baander-client-core/README.md#build-and-test) does.
+[client core](../../packages/baander-client-core/README.md#build-and-test) does. `check` also needs Node.js.
 
 ```sh
 cd ui/android
@@ -176,6 +177,28 @@ adb shell am start -n app.baander.playback.test/app.baander.playback.service.Pag
 
 It plays tones of 60 seconds in a circle.
 
+## The library
+
+`Shell` lays the kinds of media along the lower edge, under every page of an account. `LibraryPage` is the page at the
+bottom of the stack: it shows the section that `Place` names, and album, artist, playlist, movie and series pages lie
+over it.
+
+- **Models.** `Personal` holds everything that an account has loaded, and goes when the person signs out. The models of
+  detail pages live as long as their page is in the stack, so Back finds them filled.
+- **Readings.** `Shown` follows one state of the core while its page can be seen, and keeps the last answer for the way
+  back. `Item` is a row as the core gave it, because the core wants it back unchanged to play or queue it.
+- **Long lists.** `LongList` reads a list in parts of up to 100 rows. It follows and keeps those around the rows on the
+  screen, at most three, and lets go of the others. The songs have no numbered parts, so it also keeps the marks at
+  which they begin.
+- **Pictures.** `Covers` reads them through `library.image`, in memory only and up to an eighth of the memory that
+  Android gives the app, because the server forbids to store them. A picture is decoded in the size it is shown in. A
+  request ends when nothing on the screen waits for it any more: the core signs one request after the other, and a
+  cover that has scrolled away would delay those in sight.
+- **Actions.** `MusicActions` and `Viewing` ask the core to play, queue and change something, and `News` tells the
+  person once what became of it.
+
+No Kotlin names a route of the server. `scripts/check-domain-routes.mjs` refuses one, and `check` runs it with Node.js.
+
 ## Measure a device
 
 A debug build has a second icon, "Bånder diagnostics". Its page signs in to a server and shows how long the live
@@ -232,9 +255,9 @@ What the project has already comes from there and has no second copy here:
 
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
-controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes,
-on a phone in dark and light and on a tablet in dark. `check` fails when a picture differs, and
-`build/outputs/roborazzi` of the module then holds the old and the new one side by side.
+controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
+on a phone in dark and light, and the pages outside the library also on a tablet in dark. `check` fails when a picture
+differs, and `build/outputs/roborazzi` of the module then holds the old and the new one side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
 

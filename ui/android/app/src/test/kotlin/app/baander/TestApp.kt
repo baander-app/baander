@@ -65,6 +65,9 @@ class TestApp {
     private val appearance by lazy { AppearanceModel(core, LookStore(context)) }
     private val personal by lazy { PersonalModels(core) }
 
+    /** What the pages of Mira's account use. */
+    val mira get() = personal.of("user_1")
+
     /** As when Android has ended the app and the person opens it again. Only what Android keeps is still there. */
     fun reopened() = TestApp().also { it.saved = SavedStateHandle.createHandle(keptByAndroid(), null) }
 
