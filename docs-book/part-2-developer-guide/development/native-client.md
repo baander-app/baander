@@ -1,10 +1,11 @@
 # Native Client
 
-Bånder's native client lives in `ui/qt/`. It is one C++26 process built with Qt 6.12
-and hosts two shells over the same `AppController`: a resizable desktop window with
-the web app's layout, and a full-screen TV shell driven by a remote. Switching shells
-changes which window is visible; playback, the queue, lyrics and live sessions stay in
-the process. The [client README](../../../ui/qt/README.md) describes the layers,
+Bånder's native client for computers and the TV box lives in `ui/qt/`, and most of this page
+is about it; the [Android app](#the-android-app) is a project of its own. The Qt client is one
+C++26 process built with Qt 6.12 and hosts two shells over the same `AppController`: a
+resizable desktop window with the web app's layout, and a full-screen TV shell driven by a
+remote. Switching shells changes which window is visible; playback, the queue, lyrics and live
+sessions stay in the process. The [client README](../../../ui/qt/README.md) describes the layers,
 engines, builds and packaging in detail. The rules that later native clients share with it
 are in the [client core](client-core.md), a C++ library without Qt.
 
@@ -100,3 +101,27 @@ containing a hyphen is marked as a prerelease. macOS signing uses optional
 signed, unnotarized DMG. The workflow has not run yet: no macOS or Windows package has
 been built, signed or started. CI builds the media prefix on both systems and links and
 runs two test programs against it.
+
+## The Android app
+
+`ui/android/` holds the app for Android phones, tablets and TVs: Kotlin with Jetpack Compose,
+Media3 for playback, and the same [client core](client-core.md) as the Qt client. Its
+[README](../../../ui/android/README.md) describes the modules, the build and the tests.
+
+A tag `android-v*` releases it through `.github/workflows/android-release.yml`, apart from
+the `v*` tags of the Qt client, so that no two workflows write to one GitHub release:
+
+- **Two jobs.** `build` runs Gradle and knows nothing of the signing key. `sign` gets the key
+  from the GitHub environment `android-release`, which only these tags can use, and runs
+  `apksigner` but no Gradle. It signs only the APK whose SHA-256 `build` has reported.
+- **One key.** `ui/android/packaging/release-certificate.txt` records the SHA-256 of the
+  key's certificate. An APK signed with another key gets no further than a draft, and the run
+  fails.
+- **One APK.** It carries the libraries for `arm64-v8a`, `armeabi-v7a` and `x86_64`, and R8
+  has shrunk and renamed its code. `packages/baander-client-core/kotlin/consumer-rules.pro`
+  keeps the classes that native code finds by name.
+
+`PublicationWorkflowTest` runs the scripts of the signing job with stand-ins for `apksigner`
+and `gh`, and fails when a job that runs Gradle names a secret of the key. The workflow has
+not run on GitHub yet. The README has the steps of a release, of making the key, and of what
+to do when it is lost or leaks.

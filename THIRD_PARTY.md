@@ -86,13 +86,17 @@ notices belonging to bundled or installed dependencies.
   text are in [Noto-OFL.txt](public/licenses/Noto-OFL.txt).
 - The Android app bundles Geist and Geist Mono under the SIL Open Font License 1.1, which
   its build converts from WOFF2 to TrueType without changing an outline, and icons of
-  Lucide under the ISC License, some of them MIT-licensed icons of Feather. The app
-  carries both texts, [Geist-OFL.txt](ui/android/design/src/main/assets/licenses/Geist-OFL.txt)
-  and [Lucide-LICENSE.txt](ui/android/design/src/main/assets/licenses/Lucide-LICENSE.txt).
-  It contains AndroidX with Jetpack Compose and Media3, Kotlin's standard library,
-  coroutines and serialization, and OkHttp with Okio, all Apache-2.0. The build alone uses
-  Google's Brotli decoder 0.1.2 (MIT), and its tests use Robolectric (MIT) and Roborazzi
-  (Apache-2.0).
+  Lucide under the ISC License, some of them MIT-licensed icons of Feather. It contains
+  AndroidX with Jetpack Compose and Media3, Kotlin's standard library, coroutines and
+  serialization, Guava, JSpecify, and OkHttp with Okio, all Apache-2.0. OkHttp brings the
+  Public Suffix List (MPL 2.0) as `assets/PublicSuffixDatabase.list`. The native library is
+  linked with LLVM's libc++ (Apache-2.0 with the LLVM exceptions) from the Android NDK. The
+  APK carries the license texts under `assets/licenses`: those of the fonts and icons from
+  [the design module](ui/android/design/src/main/assets/licenses), and those of what the
+  client core is compiled with from
+  [its Kotlin layer](packages/baander-client-core/kotlin/src/main/assets/licenses). The text
+  of the Apache License is among them as that of Argon2. The build alone uses Google's Brotli
+  decoder 0.1.2 (MIT), and its tests use Robolectric (MIT) and Roborazzi (Apache-2.0).
 
 The [application inventory procedure](docs-book/part-2-developer-guide/contributing/packaged-inventory.md)
 collects installed Debian and Composer packages, native build evidence, copied

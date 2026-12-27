@@ -25,6 +25,7 @@ store. The workflows select them at run time; nothing is edited per forge.
 | `ffmpeg.yaml` | Build FFmpeg Image | Pushes to `master` that touch `packages/baander-audio-core/**`, `docker/ffmpeg/**` or the capability gate script, and dispatch | Publishes `ffmpeg-baander-static` (amd64, with a multi-architecture index on GitHub) |
 | `audio-core.yml` | Audio Core | Pushes to `master` and pull requests that touch `packages/baander-audio-core/**`, and dispatch | GitHub only; tests the codec, see below |
 | `android-emulator.yml` | Android emulator | Pushes to `master` and pull requests that touch `ui/android/**`, `ui/design-tokens/**`, `packages/baander-client-core/**` or `packages/baander-audio-core/**`, and dispatch | GitHub only; runs the instrumented tests of the [Android client](../../../ui/android/README.md) on a phone and a TV emulator |
+| `android-release.yml` | Android client release | A tag `android-v*` | GitHub only; builds the Android client without the signing key, signs it in a second job and publishes it as a GitHub release, see [Release](../../../ui/android/README.md#release) |
 
 A workflow with path filters lists its own file among them, so editing the
 workflow runs it. The README's badges show GitHub's status for CI, Public website,

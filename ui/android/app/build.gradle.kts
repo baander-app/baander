@@ -18,11 +18,20 @@ android {
         applicationId = "app.baander"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow takes both from the tag.
+        versionCode = providers.gradleProperty("baander.versionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("baander.versionName").orElse("0.1.0").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    buildTypes {
+        release {
+            optimization { enable = true }
+            // The packaged libraries lose their symbols, which then lie in build/outputs/native-debug-symbols.
+            ndk { debugSymbolLevel = "FULL" }
         }
     }
 

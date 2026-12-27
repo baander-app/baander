@@ -6,8 +6,9 @@ the server until it has an address they can use. This page helps you choose that
 address, set it and protect the connection.
 
 The device then opens the address in its browser, or takes it as the server address of
-a music app that speaks the [Subsonic-compatible API](../media/subsonic-api.md). For a
-PC connected to a TV, follow [TV Box](../tv-box/README.md).
+an app: [Bånder's own app for Android](#the-android-app), or a music app that speaks the
+[Subsonic-compatible API](../media/subsonic-api.md). For a PC connected to a TV, follow
+[TV Box](../tv-box/README.md).
 
 ## Which address to use
 
@@ -186,3 +187,99 @@ the same limit. A Subsonic-compatible app can work over `http`; it sends its sig
 with every request, so give it an
 [app key](../media/subsonic-api.md#sign-a-client-in-with-an-app-key) instead of the
 account's password.
+
+## The Android app
+
+Bånder has an app of its own for Android phones, tablets and TVs. It is in development and
+has no release yet. This section describes how you get it once the first one is out.
+
+The app needs Android 9 or newer and none of Google's services. It should therefore run on
+Huawei devices with EMUI or with HarmonyOS up to version 4.3 too, but nobody has tried that
+yet. HarmonyOS 5 and newer runs no Android apps.
+
+### Install it on a phone or tablet
+
+1. On the device, open the
+   [releases of Bånder](https://github.com/baander-app/baander/releases) and look for the
+   newest one whose name begins with "Bånder for Android". The other releases there are for
+   computers.
+2. Download the file `baander-android-<version>.apk`.
+3. [Check who signed it](#check-who-signed-it). This matters most before the first
+   installation.
+4. Open the file. Android asks once whether your browser may install apps. Allow it, go
+   back, and choose Install.
+5. Open Bånder and type the address of your server.
+
+### Install it on a TV
+
+A TV rarely has a browser, so send the file from a computer with `adb`, which is part of
+Google's [platform tools](https://developer.android.com/tools/releases/platform-tools).
+The computer and the TV must be in the same network.
+
+1. Download the APK on the computer and [check who signed it](#check-who-signed-it).
+2. On the TV, open the page "About" in the settings and select the entry with the build
+   number seven times. The settings then have a page "Developer options". Turn on network
+   debugging there. Some makers call it USB debugging, and the other names differ a little
+   too.
+3. Connect to the TV's address and install the file. The TV asks whether it may trust the
+   computer. If it shows a pairing code instead, run `adb pair` with the address beside the
+   code first:
+
+   ```bash
+   adb connect 192.168.1.30:5555
+   adb install baander-android-1.0.0.apk
+   ```
+
+4. Turn the debugging off again. While it is on, other devices in your network can ask the
+   TV for the same access.
+
+For a newer version, install its file with `adb install -r`. That keeps your sign-in.
+
+### Check who signed it
+
+Anyone can offer a file that calls itself Bånder. Only the owner of the project can sign it
+with the project's key, and the SHA-256 fingerprint of that key's certificate is:
+
+```text
+NO RELEASE KEY YET
+```
+
+As long as this line shows no fingerprint, no genuine release exists.
+
+On a computer, `apksigner` from the build tools of the Android SDK shows the fingerprint of
+a file:
+
+```bash
+apksigner verify --print-certs baander-android-1.0.0.apk
+```
+
+Compare the value after "certificate SHA-256 digest". `apksigner` writes it in small letters
+and without colons; apart from that, all 64 characters must be the same. If they are not,
+delete the file and do not install it.
+
+Without a computer, let [Obtainium](#hear-about-new-versions) compare it.
+
+The file `SHA256SUMS.txt` beside the APK only tells whether the download is complete. It
+comes from the same page as the APK, so it says nothing about who made the two.
+
+After the first installation Android makes the comparison itself. It refuses every update
+that another key has signed.
+
+### Hear about new versions
+
+The app talks to your server and to nobody else, so it does not tell you about new
+versions. [Obtainium](https://github.com/ImranR98/Obtainium) does: it is a free app, not
+from this project, that looks at the releases on GitHub and installs new ones when you
+agree. The names below are those of Obtainium 1.7.6.
+
+1. Install Obtainium. It also runs on TVs.
+2. Choose "Add app" and enter `https://github.com/baander-app/baander` as the app source
+   URL.
+3. Among the additional options, put the fingerprint from above into "Expected signing
+   certificate hashes". Obtainium then installs no file that another key has signed.
+4. Turn on "Advanced extraction" and enter `\d+\.\d+\.\d+.*` as the "Version regex", so that
+   Obtainium compares the version without the words before it.
+5. Leave "Fallback to older releases" on. When the newest release is one for computers,
+   Obtainium then goes on to the newest one with an APK.
+6. Turn on "Include prereleases" only if you want to try betas.
+7. Choose "Add", and then install the app from there.

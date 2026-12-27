@@ -37,6 +37,20 @@ cd ui/android
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`. `check` runs lint and the tests that need no device.
 
+A release is built differently: R8 removes and renames the code that nothing calls by name, so a mistake in its rules
+shows only in that build. After a change in `packages/baander-client-core/kotlin/consumer-rules.pro` or of a library,
+build the minified app, sign it with the debug key that Gradle has made, and try it:
+
+```sh
+./gradlew :app:assembleRelease
+"$ANDROID_HOME"/build-tools/36.0.0/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android \
+    --out /tmp/minified.apk app/build/outputs/apk/release/app-release-unsigned.apk
+adb install /tmp/minified.apk
+```
+
+With `XDG_CONFIG_HOME` set, Gradle keeps the debug key in `$XDG_CONFIG_HOME/.android` instead of `~/.android`. Remove a
+debug build from the device first, since Android sees another key in it.
+
 `./gradlew connectedCheck` runs the instrumented tests on every connected device. To try them on emulators without
 touching your own virtual devices:
 
@@ -209,4 +223,158 @@ another library brings them along, and names the library and the module. The rul
 `android-client-quality` in `.github/workflows/ci.yaml` builds the app and runs `check` in an openSUSE Tumbleweed
 container. The CI selection assigns changes under `ui/android` to this job alone, and changes to `ui/design-tokens`,
 `packages/baander-client-core` or `packages/baander-audio-core` select it along with the jobs that already read them.
-`android-emulator.yml` runs the instrumented tests on a phone and a TV emulator, on GitHub only.
+`android-emulator.yml` runs the instrumented tests on a phone and a TV emulator, on GitHub only. `android-release.yml`
+makes a release from a tag.
+
+## Release
+
+A tag `android-v<version>` makes a release. `.github/workflows/android-release.yml` builds the APK from the tagged
+commit, signs it and publishes it on GitHub together with `SHA256SUMS.txt`. The one APK serves phones, tablets and TVs.
+No release exists yet, because the key does not.
+
+### Make a release
+
+1. Choose the version: `MAJOR.MINOR.PATCH`, or `MAJOR.MINOR.PATCH-beta.NUMBER` for a beta. It must be higher than the
+   last one, because Android installs no older version over a newer one.
+2. Choose a commit of `master` for which `android-client-quality` and `android-emulator.yml` have passed. The release
+   runs no tests of its own.
+3. Tag it and push the tag to GitHub:
+
+   ```sh
+   git tag android-v0.1.0 <commit>
+   git push baander-github android-v0.1.0
+   ```
+
+4. Open the run "Android client release" on GitHub. When "Build the APK" is done, "Sign and publish the APK" waits for
+   the owner's approval. Before you approve, look at the tag and its commit: the approval hands the key to the workflow
+   as that commit has it.
+5. Install the published APK over the last release on one phone and one TV. The sign-in must still be there.
+
+If a run fails before it has published, delete the tag, correct the mistake on `master` and tag the new commit. Never
+move the tag of a published release; take the next version.
+
+Android orders the versions by their version code, which the workflow computes from the version:
+`MAJOR * 1000000 + MINOR * 10000 + PATCH * 100`, plus the number of the beta, or plus 99 for a version without one. So
+`0.1.0-beta.2` has the code 10002 and `0.1.0` the code 10099. `MINOR` and `PATCH` go up to 99 and betas up to 98. A
+build without a tag has the code 1.
+
+### What the workflow checks
+
+- **The build has no key.** `build` runs Gradle with its plugins and libraries, restores no cache, and cannot read the
+  secrets. `packaging/check-apk.sh` then checks the APK: its version, the three processors, pages of 16 KB, no symbols
+  in the libraries, no Material class, and that R8 has left the classes alone that native code finds by name.
+- **The signing job runs no build.** `sign` compares the APK with the SHA-256 that `build` has reported before it
+  touches the key. Someone who could change the stored file between the two jobs would stop the release with that.
+- **Only the recorded key makes a public release.** `packaging/release-certificate.txt` holds the fingerprint of the
+  certificate. If the APK has another one, the workflow makes a draft with "another-key" in the name of the file and
+  the run fails. Without a key it makes nothing.
+
+`packaging/check-apk.sh 0.1.0 1` runs the same check on an APK that you have built for all three processors.
+
+### Read a crash report
+
+Each run keeps the artifact `android-symbols` for 90 days. Download that of a public release and keep it for as long as
+people use the version: GitHub deletes it, and without it a crash report is unreadable.
+
+- `mapping.txt` gives a Kotlin stack trace its names back:
+  `"$ANDROID_HOME"/cmdline-tools/latest/bin/retrace mapping.txt trace.txt`.
+- `native-debug-symbols.zip` has the symbols of the native library for each processor. Unpack it, take the ending `.dbg`
+  off the names, and run the NDK's `ndk-stack -sym arm64-v8a -dump trace.txt`.
+
+## The signing key
+
+One RSA key of 4,096 bits signs every release, and Google Play will get the same key. Android installs an update only
+when the key of the installed app has signed it, so this key decides who can update Bånder on people's devices. The
+SHA-256 of its certificate is:
+
+```text
+NO RELEASE KEY YET
+```
+
+### Set up the key
+
+Only the owner does this, once, in this order. The key never enters a repository, a chat or an agent's session.
+
+1. **Make the key** on your own computer, in a folder that no repository and no cloud service holds. `keytool` is part
+   of every JDK. It asks for a password twice; let your password manager make a long one.
+
+   ```sh
+   umask 077
+   keytool -genkeypair -storetype PKCS12 -keystore baander-android.p12 -alias baander \
+       -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=Baander"
+   ```
+
+   The certificate is valid for 30 years. Google Play asks for one that lasts beyond October 2033.
+2. **Keep two copies** of `baander-android.p12` outside GitHub, one of them on a medium that is not connected to a
+   computer. Keep the password apart from both. GitHub shows nobody a stored secret again, so its copy is no backup.
+   Open one copy with the command of step 6 to be sure that it and the password work.
+3. **Make the environment** on GitHub under Settings, Environments, New environment, with the name `android-release`:
+   - Under "Deployment branches and tags" take "Selected branches and tags" and add one rule with the ref type "Tag"
+     and the pattern `android-v*`.
+   - Select "Required reviewers" and enter yourself. Without this, everyone who can push such a tag can also change the
+     workflow in the tagged commit and read the key.
+   - Deselect "Allow administrators to bypass configured protection rules".
+4. **Protect the tags** under Settings, Rules, Rulesets, New ruleset, New tag ruleset: enforcement status "Active", the
+   target `android-v*`, and the rules that restrict creations, updates and deletions. Put yourself on the bypass list.
+5. **Store the key** in the environment. The second command asks for the password:
+
+   ```sh
+   base64 -w 0 baander-android.p12 | gh secret set ANDROID_RELEASE_KEYSTORE --env android-release --repo baander-app/baander
+   gh secret set ANDROID_RELEASE_KEYSTORE_PASSWORD --env android-release --repo baander-app/baander
+   ```
+
+6. **Record the fingerprint.** Read it, and put it in the place of `NO RELEASE KEY YET` in
+   `packaging/release-certificate.txt`, on this page and in
+   [Connecting a Phone or TV](../../docs-book/part-1-operator-guide/getting-started/connecting-a-phone-or-tv.md).
+   The workflow stops when the three differ.
+
+   ```sh
+   keytool -list -v -keystore baander-android.p12 | sed -n 's/^.*SHA256: //p'
+   ```
+
+7. **Register with Google** before the first public APK. Verify your identity in the
+   [Play Console](https://developer.android.com/developer-verification/guides/google-play-console), and register the
+   package name `app.baander` with this fingerprint. Google wants phones to refuse apps of unknown developers, in some
+   countries since September 2026 and everywhere in 2027.
+
+### Try the workflow without a release
+
+Before the key exists, the workflow can prove itself with a throwaway key: do steps 1, 3 and 5 with a key made for this
+purpose, leave `NO RELEASE KEY YET` where it is, and push a tag such as `android-v0.0.1-beta.1`. The run must end in red
+and leave a draft that only people with write access see. Then delete the draft, the tag, both secrets and the key. An
+APK that carries the name `app.baander` and another key must never become public: whoever installs it can never update to
+a real release.
+
+### When the key is lost
+
+If only your copies are gone, the secret on GitHub still signs releases, but GitHub does not give it back. Delete
+nothing there, and plan the change to a new key as [below](#when-the-key-leaks), where the old key signs one last
+statement. That step has to run in a workflow then.
+
+If the secret is gone too, nobody can sign an update any more. Make a new key as above, register it with Google, record
+its fingerprint and publish. Android refuses this APK as an update. Everyone has to remove the app, which deletes their
+sign-in and settings, and install it again. Say so in the release notes and in the operator guide.
+
+### When the key leaks
+
+Whoever has the key and its password can make an app that Android accepts as an update of Bånder. They still have to
+bring people to install it.
+
+1. Delete both secrets on GitHub, so that no further release uses the key.
+2. Compare the published APKs with the checksums in the logs of their runs, and take down what the workflow has not
+   made.
+3. Tell people on the releases page and in the operator guide what has happened, and that only the files of that page
+   are genuine.
+4. Make a new key as above, under another file name. Then let the old key sign the statement that the new one replaces
+   it. Android 9 and newer accept such a statement:
+
+   ```sh
+   apksigner rotate --out lineage.bin --old-signer --ks baander-android.p12 --new-signer --ks baander-android-2.p12
+   ```
+
+5. Add `lineage.bin`, which is not secret, to `packaging/`, and give the workflow's `apksigner sign` these options:
+   `--lineage ui/android/packaging/lineage.bin --rotation-min-sdk-version 28 --v1-signing-enabled false
+   --v2-signing-enabled false`. The new key alone then signs. In a trial with two test keys on Android 16, such an
+   update kept the sign-in, and Android refused the old key on that device from then on.
+6. Register the new key with Google, record its fingerprint, store it in the environment and publish. Once the app is on
+   Google Play, ask there for a key upgrade too.

@@ -3545,7 +3545,9 @@ jobs:
                     echo 24333f8a63b6825ea9c5514f83c2829b004d1fee > "$ANDROID_HOME/licenses/android-sdk-license"
             -   name: Build and check the Android client
                 working-directory: ui/android
-                run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest check
+                # R8 refuses code that a library lacks, which the debug build does not notice. It needs no
+                # native library, so the client core is not compiled for the release as well.
+                run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest check :app:minifyReleaseWithR8
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}

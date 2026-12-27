@@ -1469,6 +1469,146 @@ SH;
         }
     }
 
+    public function testTheAndroidSigningKeyStaysInTheOneStepThatSignsAndAwayFromGradle(): void
+    {
+        $holders = [];
+        $caches = [];
+        foreach (self::documents(dirname(__DIR__, 5)) as $path => ['document' => $document]) {
+            foreach ($document['jobs'] ?? [] as $name => $job) {
+                $where = $path . ' ' . $name;
+                $steps = $job['steps'] ?? [];
+                $source = Yaml::dump($job, 8);
+                if (str_contains($source, 'gradlew')) {
+                    self::assertStringNotContainsString('ANDROID_RELEASE_', $source, $where . ' runs Gradle and names a secret of the signing key');
+                    self::assertArrayNotHasKey('environment', $job, $where . ' runs Gradle and can read an environment\'s secrets');
+                }
+                foreach ($steps as $step) {
+                    if (str_contains(Yaml::dump($step, 8), 'ANDROID_RELEASE_')) {
+                        $holders[] = $where . ' ' . $step['name'];
+                    }
+                    if ($path === '.github/workflows/android-release.yml' && str_contains($step['uses'] ?? '', 'cache')) {
+                        $caches[] = $where . ' ' . $step['uses'];
+                    }
+                }
+                unset($job['steps']);
+                self::assertStringNotContainsString('ANDROID_RELEASE_', Yaml::dump($job, 8), $where . ' gives the signing key to every step');
+            }
+            self::assertStringNotContainsString('ANDROID_RELEASE_', Yaml::dump($document['env'] ?? [], 8), $path);
+        }
+        self::assertSame(['.github/workflows/android-release.yml sign Sign the APK'], $holders);
+        self::assertSame([], $caches, 'A release restores no cache, because runs on other branches write to it.');
+
+        $workflow = $this->workflow('android-release.yml');
+        self::assertSame(['contents' => 'read'], $workflow['permissions']);
+        ['build' => $build, 'sign' => $sign] = $workflow['jobs'];
+        self::assertArrayNotHasKey('permissions', $build);
+        self::assertSame(['contents' => 'write'], $sign['permissions']);
+        self::assertSame('android-release', $sign['environment']);
+        self::assertSame('build', $sign['needs']);
+        foreach ([$build, $sign] as $job) {
+            self::assertFalse(self::condition($job['if'], self::context(self::FORGEJO)));
+            self::assertFalse($this->step($job, 'Checkout')['with']['persist-credentials'], 'The checkout leaves no token behind.');
+        }
+    }
+
+    public function testAnAndroidTagStartsOnlyTheAndroidRelease(): void
+    {
+        self::assertSame(['push' => ['tags' => ['android-v*']]], $this->workflow('android-release.yml')['on'], 'A run on a branch could not reach the key.');
+        foreach (self::documents(dirname(__DIR__, 5)) as $path => ['document' => $document]) {
+            $push = $document['on']['push'] ?? [];
+            // Without a filter for branches or tags a workflow runs for every tag.
+            $unfiltered = array_key_exists('push', $document['on'] ?? []) && !isset($push['branches']);
+            $tags = $push['tags'] ?? ($unfiltered ? ['*'] : []);
+            $starts = array_any($tags, static fn(string $pattern): bool => fnmatch($pattern, 'android-v1.0.0'));
+            self::assertSame($path === '.github/workflows/android-release.yml', $starts, $path);
+        }
+    }
+
+    public function testTheAndroidVersionCodeGrowsWithTheTag(): void
+    {
+        $read = function (string $tag): ?array {
+            $environment = $this->directory . '/version-environment';
+            new Filesystem()->dumpFile($environment, '');
+            $process = new Process(
+                ['/bin/bash', '-e', '-c', $this->step($this->workflow('android-release.yml')['jobs']['build'], 'Read the version from the tag')['run']],
+                $this->directory,
+                ['GITHUB_REF_NAME' => $tag, 'GITHUB_ENV' => $environment],
+            );
+            return $process->run() === 0 ? parse_ini_file($environment, scanner_mode: INI_SCANNER_RAW) : null;
+        };
+
+        $codes = [];
+        foreach (['0.0.1-beta.1', '0.1.0-beta.1', '0.1.0-beta.2', '0.1.0-beta.98', '0.1.0', '0.1.1', '0.1.10', '0.2.0-beta.1', '0.10.0', '1.0.0-beta.1', '1.0.0', '1.99.99', '999.99.99'] as $version) {
+            $given = $read('android-v' . $version);
+            self::assertSame($version, $given['VERSION'] ?? null);
+            $codes[] = (int) $given['VERSION_CODE'];
+        }
+        $growing = array_unique($codes);
+        sort($growing);
+        self::assertSame($growing, $codes);
+        self::assertGreaterThan(1, $codes[0], 'A build without a tag has the code 1.');
+        self::assertLessThanOrEqual(2_100_000_000, array_last($codes), 'The highest code that Google Play accepts.');
+
+        foreach (['1.0', '1.0.0.0', '01.0.0', '1.00.0', '1.100.0', '1.0.100', '1.0.0-beta', '1.0.0-beta.0', '1.0.0-beta.99', '1.0.0-rc.1', '1.0.0+1', '1.0.0 '] as $version) {
+            self::assertNull($read('android-v' . $version), $version);
+        }
+    }
+
+    /**
+     * @param array<string, string> $changes what differs from a release with the recorded key
+     * @param string|null $file the released APK, or null when nothing may be released, a draft included
+     * @param list<string> $has arguments of `gh release create`
+     * @param list<string> $lacks
+     */
+    #[DataProvider('androidKeyProvider')]
+    public function testAnAndroidReleaseIsPublicOnlyWithTheRecordedKey(string $tag, array $changes, bool $succeeds, ?string $file, array $has, array $lacks): void
+    {
+        $result = $this->signAndroidRelease($tag, ...$changes);
+        self::assertSame($succeeds, $result['succeeds'], $result['output']);
+        if ($file === null) {
+            self::assertNull($result['release']);
+            return;
+        }
+        $release = $result['release'] ?? self::fail('There is no release.');
+        self::assertSame($tag, $release[0]);
+        self::assertContains('assets/' . $file, $release);
+        foreach ($has as $argument) {
+            self::assertContains($argument, $release);
+        }
+        foreach ($lacks as $argument) {
+            self::assertNotContains($argument, $release);
+        }
+        self::assertSame('the built APK, signed', file_get_contents($this->directory . '/android/assets/' . $file));
+        if ($succeeds) {
+            self::assertSame(hash('sha256', 'the built APK, signed') . '  ' . $file . "\n", file_get_contents($this->directory . '/android/assets/SHA256SUMS.txt'));
+        }
+        self::assertFileDoesNotExist($this->directory . '/release.p12', 'The key outlives the step.');
+    }
+
+    /** @return iterable<string, array{string, array<string, string>, bool, ?string, list<string>, list<string>}> */
+    public static function androidKeyProvider(): iterable
+    {
+        $draft = ['--draft', '--verify-tag'];
+        yield 'the recorded key' => ['android-v1.2.3', [], true, 'baander-android-1.2.3.apk', ['--verify-tag', '--latest=false', 'assets/SHA256SUMS.txt'], ['--draft', '--prerelease']];
+        yield 'the recorded key and a beta' => ['android-v1.2.3-beta.4', [], true, 'baander-android-1.2.3-beta.4.apk', ['--verify-tag', '--latest=false', '--prerelease'], ['--draft']];
+        yield 'an apksigner before version 37' => ['android-v1.2.3', ['signerName' => 'Signer #1'], true, 'baander-android-1.2.3.apk', [], ['--draft']];
+        yield 'another key' => ['android-v1.2.3', ['recorded' => implode(':', array_fill(0, 32, 'CD'))], false, 'baander-android-1.2.3-another-key.apk', $draft, ['--latest=false']];
+        yield 'no recorded key yet' => ['android-v1.2.3', ['recorded' => 'NO RELEASE KEY YET'], false, 'baander-android-1.2.3-another-key.apk', $draft, ['--latest=false']];
+        yield 'a secret without a value' => ['android-v1.2.3', ['key' => ''], false, null, [], []];
+        yield 'a key without its password' => ['android-v1.2.3', ['password' => ''], false, null, [], []];
+        yield 'an APK that is not the one the build measured' => ['android-v1.2.3', ['received' => 'another APK'], false, null, [], []];
+        yield 'a build that measured nothing' => ['android-v1.2.3', ['measured' => ''], false, null, [], []];
+        yield 'a tag that has moved since the build' => ['android-v1.2.3', ['tagged' => str_repeat('d', 40)], false, null, [], []];
+    }
+
+    public function testApksignerRunsOnlyWithTheMeasuredApkAndTheWholeKey(): void
+    {
+        self::assertSame(['sign', 'verify'], $this->signAndroidRelease('android-v1.2.3')['signer']);
+        foreach ([['received' => 'another APK'], ['measured' => ''], ['key' => ''], ['password' => '']] as $changes) {
+            self::assertSame([], $this->signAndroidRelease('android-v1.2.3', ...$changes)['signer'], (string) key($changes));
+        }
+    }
+
     /** @return iterable<string, array{0: string, 1: string, 2: string, 3: string, 4?: string}> */
     public static function failedQualificationProvider(): iterable
     {
@@ -1521,6 +1661,98 @@ SH;
             'registry backup' => ['registry-backup-quality', 'Qualify encrypted registry backup and recovery', 'php scripts/test.php run registry-backup'],
             'registry fuzz' => ['registry-fuzz-quality', 'Fuzz registry parser and registration validation', 'php scripts/test.php run registry fuzz'],
             'registry static' => ['registry-static-quality', 'Analyze registry and verify direct dependency licenses', 'php scripts/test.php run registry-static'],
+        ];
+    }
+
+    /**
+     * Runs the scripts of the job that signs the Android client, until one fails, with an `apksigner` and a
+     * `gh` that write down how they are called.
+     *
+     * @return array{succeeds: bool, output: string, signer: list<string>, release: ?list<string>}
+     */
+    private function signAndroidRelease(
+        string $tag,
+        string $key = 'the key store',
+        string $password = 'the password',
+        ?string $recorded = null,
+        string $received = 'the built APK',
+        ?string $measured = null,
+        ?string $tagged = null,
+        string $signerName = 'V3.0 Signer:',
+    ): array {
+        $files = new Filesystem();
+        $files->remove([$this->directory . '/android', $this->directory . '/calls']);
+        $files->mkdir($this->directory . '/calls');
+        $files->dumpFile($this->directory . '/unsigned/app-release-unsigned.apk', $received);
+        $files->dumpFile($this->directory . '/android/ui/android/packaging/release-certificate.txt', ($recorded ?? implode(':', array_fill(0, 32, 'AB'))) . "\n");
+        $files->dumpFile($this->directory . '/outputs', '');
+        $tool = $this->directory . '/sdk/build-tools/37.0.0/apksigner';
+        $files->dumpFile($tool, <<<'SH'
+            #!/bin/bash
+            echo "$1" >> "$CALLS/signer"
+            if [ "$1" = verify ]; then
+                printf '%s certificate DN: CN=Baander\n' "$SIGNER"
+                printf '%s certificate SHA-256 digest: %s\n' "$SIGNER" "$(printf 'ab%.0s' {1..32})"
+                exit
+            fi
+            while [ $# -gt 0 ]; do
+                case "$1" in --ks) keystore=$2;; --ks-pass) password=${2#env:};; --in) in=$2;; --out) out=$2;; esac
+                shift
+            done
+            [ "$(cat "$keystore")" = 'the key store' ] && [ "${!password}" = 'the password' ] && [ "$(stat -c %a "$keystore")" = 600 ] || exit 1
+            printf '%s, signed' "$(cat "$in")" > "$out"
+            SH);
+        $files->dumpFile($this->directory . '/sdk/build-tools/9.0.0/apksigner', "#!/bin/bash\nexit 1\n");
+        $files->dumpFile($this->directory . '/tools/gh', <<<'SH'
+            #!/bin/bash
+            case "$1 $2" in
+                "api repos/baander-app/baander/commits/tags/$GITHUB_REF_NAME") echo "$TAGGED";;
+                'release create') shift 2; printf '%s\0' "$@" > "$CALLS/release";;
+                *) echo "unexpected: gh $*" >&2; exit 1;;
+            esac
+            SH);
+        $files->chmod([$tool, $this->directory . '/sdk/build-tools/9.0.0/apksigner', $this->directory . '/tools/gh'], 0755);
+
+        $sha = str_repeat('c', 40);
+        $context = self::context(self::GITHUB);
+        $context['needs']['build']['outputs']['sha256'] = $measured ?? hash('sha256', 'the built APK');
+        $context['secrets']['ANDROID_RELEASE_KEYSTORE'] = base64_encode($key);
+        $context['secrets']['ANDROID_RELEASE_KEYSTORE_PASSWORD'] = $password;
+        $output = '';
+        foreach ($this->workflow('android-release.yml')['jobs']['sign']['steps'] as $step) {
+            if (!isset($step['run'])) {
+                continue;
+            }
+            $process = new Process(['/bin/bash', '-e', '-c', $step['run']], $this->directory . '/android', [
+                ...array_map(static fn(mixed $value): string => self::text(self::interpolate($value, $context)), $step['env'] ?? []),
+                'ANDROID_HOME' => $this->directory . '/sdk',
+                'CALLS' => $this->directory . '/calls',
+                'GITHUB_OUTPUT' => $this->directory . '/outputs',
+                'GITHUB_REF_NAME' => $tag,
+                'GITHUB_REPOSITORY' => self::REPOSITORY,
+                'GITHUB_SERVER_URL' => self::GITHUB,
+                'GITHUB_SHA' => $sha,
+                'PATH' => $this->directory . '/tools:' . getenv('PATH'),
+                'RUNNER_TEMP' => $this->directory,
+                'SIGNER' => $signerName,
+                'TAGGED' => $tagged ?? $sha,
+            ]);
+            $succeeds = $process->run() === 0;
+            $output .= $process->getOutput() . $process->getErrorOutput();
+            if (!$succeeds) {
+                break;
+            }
+            if (isset($step['id'])) {
+                $context['steps'][$step['id']]['outputs'] = parse_ini_file($this->directory . '/outputs', scanner_mode: INI_SCANNER_RAW);
+            }
+        }
+        $signer = $this->directory . '/calls/signer';
+        $release = $this->directory . '/calls/release';
+        return [
+            'succeeds' => $succeeds ?? self::fail('The job runs no script.'),
+            'output' => $output,
+            'signer' => is_file($signer) ? file($signer, FILE_IGNORE_NEW_LINES) : [],
+            'release' => is_file($release) ? file_get_contents($release) |> (static fn(string $arguments): array => explode("\0", $arguments, -1)) : null,
         ];
     }
 
