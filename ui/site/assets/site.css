@@ -30,89 +30,186 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 ::selection { color: var(--color-highlight-foreground); background: var(--color-highlight); }
 .arrow { flex: none; vertical-align: -3px; }
 .visually-hidden, .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip-link:focus { position: absolute; z-index: 40; top: 16px; left: 16px; padding: 16px; background: var(--color-background); }
+/* Fixed, because the page would scroll to its top to show it there. */
+.skip-link:focus { position: fixed; z-index: 40; top: 16px; left: 16px; padding: 16px; background: var(--color-background); }
 
-/* The header sticks with its upper part scrolled away, and the row inside it sticks to the window's
-   edge. So the header gets slimmer as the page scrolls without a script and without moving the page. */
-.site-header { position: sticky; z-index: 30; top: calc(var(--header-slim) - var(--header-full)); height: var(--header-full); padding-top: calc((var(--header-full) - var(--header-slim)) / 2); border-bottom: 1px solid var(--color-border); background: var(--color-background); }
-.header-inner { position: sticky; top: 0; display: flex; align-items: center; gap: 24px; height: calc(var(--header-slim) - 1px); max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-padding); }
+/* The header sticks with its upper part scrolled away, and each control in it sticks to the middle of
+   what stays. So the header gets slimmer as the page scrolls without a script and without moving the
+   page. The row itself takes no part, because an open panel hangs from the header's own edge and so
+   keeps one distance to it. */
+.site-header { --menu-selected-hover: color-mix(in oklab, var(--color-selected), var(--color-foreground) 10%); position: sticky; z-index: 30; top: calc(var(--header-slim) - var(--header-full)); container: site-header / inline-size; height: var(--header-full); border-bottom: 1px solid var(--color-border); background: var(--color-background); }
+.header-inner { display: flex; gap: clamp(12px, 2.4vw, 24px); height: 100%; max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-padding); }
+.brand, .site-header nav > details > summary, .menu-source, .header-actions { position: sticky; top: calc((var(--header-slim) - 45px) / 2); height: 44px; margin-top: calc((var(--header-full) - 45px) / 2); }
 /* Where the row has no room for the name, as with large text, it wraps below the mark and out of view. */
-.brand { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; column-gap: 12px; min-width: 32px; height: 44px; line-height: 44px; margin-right: auto; overflow: hidden; font-size: 20px; font-weight: 600; color: var(--color-foreground); text-decoration: none; }
+.brand { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; column-gap: 12px; min-width: 32px; margin-right: auto; overflow: hidden; font-size: 20px; font-weight: 600; line-height: 1.1; color: var(--color-foreground); text-decoration: none; }
 .brand img { width: 32px; height: 32px; margin-block: 6px; }
-.site-header nav { display: flex; align-items: center; gap: 24px; }
+.site-header nav { display: flex; gap: 4px; }
 .header-actions { display: flex; align-items: center; gap: 4px; }
 /* The controls that need a script keep their boxes from the first paint and become visible once the
    appearance script, which runs in the head, has marked the root with a theme. So the header has the
    same size before and after the scripts run, and without them. */
 .header-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-muted-foreground); cursor: pointer; visibility: hidden; }
 :root[data-theme] .header-icon { visibility: visible; }
-.header-icon:hover { background: var(--color-highlight); color: var(--color-foreground); }
-.header-icon:active { background: var(--color-secondary); }
+.header-icon:hover { background: var(--color-hover); color: var(--color-foreground); }
+.header-icon:active { background: var(--color-pressed); }
 .header-icon:focus-visible { outline-offset: -2px; }
 .theme-toggle .theme-icon-moon { display: none; }
 :root[data-theme="balanced"] .theme-toggle .theme-icon-sun { display: none; }
 :root[data-theme="balanced"] .theme-toggle .theme-icon-moon { display: block; }
-.button.header-install { min-height: 40px; margin-left: 12px; padding: 0 20px; }
+.button.header-install { min-height: 40px; margin-left: clamp(4px, 1.2vw, 12px); padding: 0 clamp(12px, 2vw, 20px); }
 
-/* The menu's panels are disclosures whose summaries sit in the header row like links. An open panel
-   lies over the page on the card surface with a boundary that shows on both, so opening it moves
-   nothing, and scrolls within itself when it is taller than the window below the header. */
-.site-header summary, .menu-source { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--color-muted-foreground); font-size: 14px; font-weight: 500; text-decoration: none; }
+/* The menu's panels are disclosures whose titles sit in the header row like links. An open panel lies
+   over the page on the card surface with a boundary that shows on both, so opening it moves nothing,
+   and scrolls within itself when it is taller than the window below the header. */
+.site-header summary, .menu-source { display: flex; align-items: center; gap: 8px; padding: 0 clamp(8px, 1.2vw, 12px); border-radius: var(--radius-md); color: var(--color-muted-foreground); font-size: var(--text-body-size); font-weight: 500; line-height: var(--text-body-line-height); text-decoration: none; white-space: nowrap; }
 .menu-source { gap: 4px; }
 .site-header summary { cursor: pointer; list-style: none; }
 .site-header summary::-webkit-details-marker { display: none; }
 /* The arrow of every disclosure on the site: down while it is closed, up while it is open. */
-.site-header summary::after, summary.disclosure::after { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-fast) ease-out; }
+.site-header summary::after, summary.disclosure::after { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-hover) ease-out; }
 .site-header details[open] > summary::after, details[open] > summary.disclosure::after { transform: translateY(2px) rotate(-135deg); }
-.site-header summary:hover, .site-header details[open] > summary, .menu-source:hover, .site-header summary[aria-current] { color: var(--color-foreground); }
-.site-header summary[aria-current], .menu-source:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .site-header summary::after, summary.disclosure::after { transition: none; } }
-.menu-panel-body { position: absolute; z-index: 30; top: calc(100% + 20px); right: var(--page-padding); left: var(--page-padding); max-height: calc(100dvh - var(--header-full) - 32px); overflow: auto; overscroll-behavior: contain; scroll-padding-block: 24px 56px; padding: 24px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-lg); background: var(--color-card); }
-.menu-panel-resources { left: auto; width: min(820px, 100% - 2 * var(--page-padding)); }
-.menu-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr)); gap: 24px; }
-@media (min-width: 1024px) { .menu-groups { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-.menu-panel-product .menu-group:first-child { grid-column: 1 / -1; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
-.menu-group ul { margin: 0; padding: 0; list-style: none; }
-.menu-panel-resources .menu-groups { display: block; }
-.menu-panel-resources ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr)); gap: 4px 24px; }
-.menu-group-title { margin-bottom: 4px; color: var(--color-muted-foreground); font-size: 13px; line-height: 20px; }
-.menu-entry { position: relative; margin-inline: -12px; padding: 6px 12px; border-radius: var(--radius-md); }
-.menu-entry:hover { background: var(--color-highlight); }
-.menu-entry a { display: block; color: var(--color-foreground); font-size: 14px; font-weight: 500; line-height: 24px; text-decoration: none; }
-/* The whole entry, description included, follows its link and shows its focus; the link's name stays
-   the page title. */
+.site-header summary:hover, .menu-source:hover { background: var(--color-hover); color: var(--color-foreground); }
+.site-header nav > details[open] > summary { background: var(--color-selected); color: var(--color-foreground); }
+.site-header nav > details[open] > summary:hover { background: var(--menu-selected-hover); }
+.site-header nav details > summary:active, .menu-source:active { background: var(--color-pressed); }
+.site-header summary[aria-current], .menu-fold:not([open]):has([aria-current]) > summary { color: var(--color-foreground); text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--color-accent-text); text-underline-offset: 8px; }
+.site-header summary:focus-visible, .menu-source:focus-visible { outline-offset: -2px; }
+.menu-panel-body { --panel-edge: max(var(--page-padding), (100% - var(--page-width)) / 2 + var(--page-padding)); position: absolute; top: calc(100% + 9px); right: var(--panel-edge); left: var(--panel-edge); max-height: calc(100dvh - var(--header-full) - 24px); overflow: auto; overscroll-behavior: contain; scroll-padding-block: 24px 56px; padding: 24px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-lg); background: var(--color-card); }
+.menu-panel-get-started { left: auto; width: min(760px, 100% - 2 * var(--panel-edge)); }
+.menu-groups { columns: 2; column-gap: 32px; }
+/* The margin above a group gives way at the top of a column. */
+.menu-group { break-inside: avoid; }
+.menu-group + .menu-group { margin-top: 16px; }
+.menu-panel-body ul { margin: 0; padding: 0; list-style: none; }
+.menu-group-title { margin-bottom: 4px; color: var(--color-muted-foreground); font-size: var(--text-body-sm-size); font-weight: 600; line-height: 24px; }
+.menu-group-title a { display: inline-block; border-radius: var(--radius-sm); outline-offset: 1px; text-decoration: none; }
+.menu-group-title a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.menu-group-title a:active { color: var(--color-foreground); }
+/* The whole entry, its line included, follows its link and shows its states; the link's name stays
+   the page's name. */
+.menu-entry { position: relative; margin-inline: -12px; padding: 4px 12px; border-radius: var(--radius-md); }
+.menu-entry:hover { background: var(--color-hover); }
+.menu-entry:has([aria-current="page"]) { background: var(--color-selected); }
+.menu-entry:has([aria-current="page"]):hover { background: var(--menu-selected-hover); }
+.menu-entry:hover:active { background: var(--color-pressed); }
+.menu-entry a { display: block; color: var(--color-foreground); font-size: var(--text-body-size); font-weight: 500; line-height: 24px; text-decoration: none; }
 .menu-entry a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .menu-entry a:focus-visible { outline: none; }
 .menu-entry a:focus-visible::after { outline: 2px solid var(--color-ring); outline-offset: -2px; }
-.menu-entry a[aria-current="page"] { color: var(--color-accent-text); text-decoration: underline; }
-.menu-entry-description { display: block; color: var(--color-muted-foreground); font-size: 13px; line-height: 20px; }
+.menu-entry a[aria-current="true"] { color: var(--color-accent-text); text-decoration: underline; text-decoration-thickness: 2px; }
+.menu-entry:is(:hover, :active) a[aria-current="true"] { color: var(--color-state-accent-text); }
+.menu-entry-line { display: block; text-wrap: balance; color: var(--color-muted-foreground); font-size: var(--text-body-sm-size); line-height: 20px; }
+.menu-entry:is(:hover, :active, :has([aria-current="page"])) .menu-entry-line { color: var(--color-state-muted-foreground); }
+.menu-entry:has([aria-current="page"]):hover .menu-entry-line { color: var(--color-foreground); }
+.menu-picture { display: none; }
+/* The picture stands beside the entries and is as high as they leave it, so it is cut at its lower
+   edge, as a window is that shows the top of a page. */
+@media (min-width: 1024px) {
+  .menu-panel-features .menu-panel-content { display: grid; grid-template: "groups picture" minmax(0, 1fr) "groups overview" auto / minmax(0, 1fr) 312px; gap: 12px 32px; }
+  .menu-panel-features .menu-groups { grid-area: groups; }
+  .menu-picture { position: relative; display: block; grid-area: picture; min-height: 240px; }
+  .menu-picture img { position: absolute; inset: 0; width: 100%; height: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-background); object-fit: cover; object-position: top left; }
+  .menu-overview { grid-area: overview; }
+}
+@media (max-width: 1023px) {
+  .menu-panel .menu-overview { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+}
 /* The note lies over the panel's lower edge without taking room, so showing it moves nothing. */
 .menu-end { display: block; height: 1px; margin-top: -1px; }
-.menu-more { position: sticky; bottom: -24px; display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 48px); height: 44px; margin: -20px -24px -24px; padding: 0; border: 0; border-top: 1px solid var(--color-border); background: var(--color-card); color: var(--color-foreground); font: 500 13px/20px var(--font-ui); cursor: pointer; visibility: hidden; }
-.menu-more:hover { background: var(--color-highlight); }
+.menu-more { position: sticky; z-index: 1; bottom: -24px; display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 48px); height: 44px; margin: -20px -24px -24px; padding: 0; border: 0; border-top: 1px solid var(--color-border); background: var(--color-card); color: var(--color-foreground); font-size: var(--text-body-sm-size); font-weight: 500; cursor: pointer; visibility: hidden; }
+.menu-more:hover { background: var(--color-hover); }
+.menu-more:active { background: var(--color-pressed); }
 [data-more] > .menu-more { visibility: visible; }
+/* Without the script the note always shows, but at the end of the panel a plain block covers it. */
+:root:not([data-theme]) .menu-more { margin-top: 0; cursor: default; visibility: visible; }
+:root:not([data-theme]) .menu-panel-body::after { content: ""; position: relative; z-index: 2; display: block; height: 45px; margin: -21px -24px -24px; background: var(--color-card); }
 .menu-phone { display: none; }
-.menu-section + .menu-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border); }
-.menu-section-title { margin-bottom: 4px; font-size: 20px; font-weight: 600; line-height: 1.25; }
-.menu-phone-end { display: grid; }
-.menu-phone-end > * { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--color-foreground); font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
-:root:not([data-theme]) .menu-phone-end > button { display: none; }
+.menu-section + .menu-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+.menu-section-title { margin-bottom: 4px; font-size: var(--text-title-size); font-weight: var(--text-title-weight); line-height: var(--text-title-line-height); }
+.menu-section .menu-fold > summary { justify-content: space-between; min-height: 44px; margin-inline: -12px; padding-inline: 12px; font-weight: 600; white-space: normal; color: var(--color-foreground); }
+.menu-fold[open] { padding-bottom: 8px; }
+.menu-fold .menu-entry a { font-weight: 400; }
+.menu-phone-end button { display: block; width: calc(100% + 24px); min-height: 44px; margin-inline: -12px; padding: 0 12px; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-foreground); font-size: var(--text-body-size); font-weight: 500; text-align: left; cursor: pointer; }
+.menu-phone-end button:hover { background: var(--color-hover); }
+.menu-phone-end button:active { background: var(--color-pressed); }
+.menu-phone-end button:focus-visible { outline-offset: -2px; }
+:root:not([data-theme]) .menu-phone-end { display: none; }
+@media (pointer: coarse) {
+  .menu-group-title a { min-height: 44px; line-height: 44px; }
+  .button.header-install { min-height: 44px; }
+}
+/* Forced colours take the fills away, so each state gets a line of its own. */
+@media (forced-colors: active) {
+  .menu-entry:hover, .site-header summary:hover, .menu-source:hover, .header-icon:hover, .menu-more:hover, .menu-phone-end button:hover { outline: 1px dashed; outline-offset: -1px; }
+  .menu-entry:active, .site-header summary:active, .menu-source:active, .header-icon:active, .menu-more:active, .menu-phone-end button:active { outline: 1px solid; outline-offset: -1px; }
+  .menu-entry:has([aria-current="page"]) { border-inline-start: 6px solid Highlight; padding-inline-start: 6px; }
+  .site-header nav > details[open] > summary { border-bottom: 3px solid Highlight; }
+  .button { border: 1px solid transparent; }
+}
 
-/* Search opens over the page. Its frame is here so it is dressed before the search stylesheet, which
-   loads with the first opening. */
+/* Search opens over the page. Its buttons and its frame are here, so they are dressed before the search
+   stylesheet, which loads with the first opening. A slash on a button is the key that opens it. */
+.header-search-word, .header-search .search-key { display: none; }
+.search-key { flex: none; min-width: 20px; padding: 0 4px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; line-height: 18px; text-align: center; }
+.sidebar-search { white-space: nowrap; }
+.sidebar-search .search-key { margin-left: auto; }
+/* 62em of the header's own text, so the word gives way to larger text as it does to a narrow window. */
+@container site-header (min-width: 62em) {
+  .header-search { gap: 8px; width: auto; padding: 0 12px; font-size: 14px; font-weight: 500; }
+  .header-search-word, .header-search .search-key { display: block; }
+  /* As wide in the fallback font, or the titles beside it would move when Geist arrives. */
+  .header-search-word { min-width: 3.3em; }
+}
+@media (hover: none) { .site-header .search-key, .sidebar-search .search-key { display: none; } }
+.button[data-search-open] { border: 0; cursor: pointer; }
+:root:not([data-theme]) .button[data-search-open] { display: none; }
 :root:has(.search-dialog[open]) { overflow: hidden; }
-.search-dialog { width: min(640px, 100% - 32px); max-width: none; max-height: calc(100dvh - 96px); margin: 72px auto auto; padding: 0; overflow: hidden; border: 1px solid var(--color-input-boundary); border-radius: 16px; background: var(--color-card); color: var(--color-foreground); }
+.search-dialog { width: min(680px, 100% - 32px); max-width: none; max-height: calc(100dvh - 96px); margin: 72px auto auto; padding: 0; overflow: hidden; border: 1px solid var(--color-input-boundary); border-radius: 16px; background: var(--color-card); color: var(--color-foreground); }
 .search-dialog::backdrop { background: rgb(0 0 0 / .6); }
-#manual-search { display: flex; flex-direction: column; max-height: calc(100dvh - 98px); padding: 16px 24px 24px; }
-.search-head { display: flex; align-items: center; justify-content: space-between; }
-.search-head label { font-size: 18px; font-weight: 600; }
-.search-close { min-height: 44px; margin-right: -12px; padding: 0 12px; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-muted-foreground); font-size: 14px; font-weight: 500; cursor: pointer; }
-.search-close:hover { background: var(--color-highlight); color: var(--color-foreground); }
-.search-close:focus-visible { outline-offset: -2px; }
-#manual-search-input { flex: none; width: 100%; min-height: 48px; margin-top: 8px; padding: 8px 16px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-md); background: var(--color-background); color: var(--color-foreground); font: inherit; }
+#manual-search { display: flex; flex-direction: column; max-height: calc(100dvh - 98px); }
+.search-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--color-border); }
+#manual-search-input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 16px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-md); background: var(--color-background); color: var(--color-foreground); font: inherit; }
 #manual-search-input:focus-visible { outline-offset: 0; }
-#manual-search-input::placeholder { color: var(--color-muted-foreground); }
-#manual-search-status { margin-top: 12px; color: var(--color-muted-foreground); font-size: 14px; }
+#manual-search-input::placeholder { color: var(--color-muted-foreground); opacity: 1; }
+#manual-search-input::-webkit-search-cancel-button { appearance: none; width: 24px; height: 24px; background: var(--color-muted-foreground); cursor: pointer; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center / contain; }
+#manual-search-input::-webkit-search-cancel-button:hover { background: var(--color-foreground); }
+.search-close, .search-scope button { min-height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: none; color: var(--color-muted-foreground); font-size: 14px; font-weight: 500; cursor: pointer; }
+.search-close:hover, .search-scope button:hover { background: var(--color-hover); color: var(--color-foreground); }
+.search-close:active, .search-scope button:active { background: var(--color-pressed); }
+.search-close:focus-visible, .search-scope button:focus-visible { outline-offset: -2px; }
+.search-scope { display: flex; flex-basis: 100%; order: 1; gap: 4px; }
+.search-scope button[aria-pressed="true"] { border-color: var(--color-input-boundary); background: var(--color-selected); color: var(--color-foreground); }
+.search-body { min-height: 0; padding: 12px 8px 16px; overflow-y: auto; overscroll-behavior: contain; }
+#manual-search-status { padding-inline: 16px; color: var(--color-muted-foreground); font-size: 14px; }
+.search-step { min-height: 44px; margin: 12px 16px 0; padding: 0 16px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-md); background: none; color: var(--color-foreground); font-size: 14px; font-weight: 500; cursor: pointer; }
+.search-step:hover { background: var(--color-hover); }
+.search-step:active { background: var(--color-pressed); }
+.search-help { margin: 8px 16px 0; padding: 0; list-style: none; }
+.search-help a { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 500; }
+@media (max-width: 640px) {
+  .search-dialog { width: 100%; max-height: 100dvh; margin: 0; border-width: 0 0 1px; border-radius: 0; }
+  #manual-search { max-height: 100dvh; }
+  .search-head { padding: 12px; }
+}
+@media (forced-colors: active) {
+  .search-scope button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  #manual-search-input::-webkit-search-cancel-button { background: CanvasText; forced-color-adjust: none; }
+}
+/* A phone held sideways has room for the results only when the dialog takes the whole window and its
+   controls share one row. */
+@media (max-height: 500px) {
+  .search-dialog { width: min(900px, 100%); max-height: 100dvh; margin-top: 0; border-top-width: 0; border-radius: 0 0 16px 16px; }
+  #manual-search { max-height: 100dvh; }
+  .search-head { padding: 8px 12px; }
+  #manual-search-input { min-height: 44px; }
+  .search-close { order: 2; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .search-head { flex-wrap: nowrap; }
+  .search-scope { flex-basis: auto; }
+  .search-scope button { white-space: nowrap; }
+}
 
 .eyebrow { color: var(--color-muted-foreground); font-size: 12px; line-height: 1.5; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 /* A type role from the design tokens. The typography page's script rules scale the tracking, raise the
@@ -150,6 +247,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .button:active { background: var(--color-primary-pressed); }
 .text-action { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; font-size: 14px; font-weight: 500; text-decoration: none; }
 .text-action:hover { text-decoration: underline; }
+@media (pointer: coarse) { .text-action { min-height: 44px; } }
 .release-note { max-width: var(--measure); margin: 24px auto 0; color: var(--color-muted-foreground); font-size: 14px; text-wrap: balance; }
 .app-screenshot { margin-top: 48px; }
 .app-screenshot picture { display: block; }
@@ -171,6 +269,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .experience-feature-reversed .feature-screenshot { order: 1; }
 .wide-feature-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 64px; align-items: start; margin-bottom: 40px; }
 .wide-feature-intro h2 { margin-bottom: 0; }
+.wide-feature-intro:last-child { margin-bottom: 0; }
 .wide-feature .feature-screenshot { margin-top: 0; }
 .feature-note p { max-width: var(--measure); }
 .feature-note { padding: 16px 20px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); font-size: 14px; }
@@ -208,10 +307,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .needs code { font-size: 13px; }
 /* An option in a command stays on one line; the command breaks between them. */
 .homepage code > span { white-space: nowrap; }
-.home-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; border-bottom: 0; }
-.home-pair h2 { margin-bottom: 16px; font-size: 24px; line-height: 1.25; }
-.home-pair p { max-width: 520px; color: var(--color-muted-foreground); }
-.home-pair .text-action { margin-top: 16px; }
+.home-section:has(+ .invitation) { border-bottom: 0; }
 /* The end of the homepage and of every feature page. */
 .invitation { display: flex; align-items: center; justify-content: space-between; gap: 24px 48px; padding: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); }
 .invitation h2 { margin-bottom: 8px; font-size: clamp(24px, 2.6vw, 30px); }
@@ -219,63 +315,106 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .invitation-actions { display: flex; flex: none; align-items: center; gap: 16px 24px; }
 
 .site-footer { max-width: var(--page-width); margin: auto; padding: 0 var(--page-padding); font-size: 14px; }
-.footer-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px 48px; padding: 40px 0 32px; border-top: 1px solid var(--color-border); }
+.footer-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 32px 48px; padding: 40px 0 32px; border-top: 1px solid var(--color-border); }
 .footer-brand { display: inline-flex; align-items: center; gap: 12px; min-height: 32px; font-size: 20px; font-weight: 600; color: var(--color-foreground); text-decoration: none; }
 .site-footer p { color: var(--color-muted-foreground); }
 .footer-intro p { margin-top: 8px; }
-.site-footer ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 0 24px; margin: 0; padding: 0; list-style: none; }
+/* A column is never narrower than its longest word, so larger text takes fewer columns. */
+.site-footer nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); gap: 32px 24px; }
+.footer-group-title { margin-bottom: 4px; font-size: 14px; line-height: 32px; letter-spacing: 0; }
+.site-footer ul { margin: 0; padding: 0; line-height: 1.4; list-style: none; }
 .site-footer li a, .footer-maker a { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--color-muted-foreground); text-decoration: none; }
-.site-footer li a:hover, .footer-maker a:hover { color: var(--color-foreground); text-decoration: underline; }
+.site-footer :is(li, .footer-maker) a:hover { color: var(--color-foreground); text-decoration: underline; }
+.site-footer :is(li, .footer-maker) a:active { color: var(--color-accent-text); }
 .footer-maker { font-size: 13px; }
+@media (pointer: coarse) { .site-footer li a, .footer-maker a, .footer-brand { min-height: 44px; } }
+/* The manual and the pages beside it: a sidebar, the page, and on a wide window the list of the page's
+   sections. A row of either list is --row high, and higher where the reader has enlarged the text. */
+:root { --row: max(32px, 1lh + 12px); --section-bar: 0px; }
+@media (pointer: coarse), (max-width: 640px) { :root { --row: max(44px, 1lh + 12px); } }
 .manual-layout { display: grid; grid-template-columns: 224px minmax(0, 760px); gap: 32px; max-width: var(--page-width); padding: 32px var(--page-padding); margin: auto; align-items: start; }
-.chapter-sidebar { position: sticky; top: calc(var(--header-slim) + 24px); max-height: calc(100dvh - var(--header-slim) - 48px); overflow: auto; scrollbar-gutter: stable; padding: 0 16px 16px 0; font-size: 13px; }
-/* The sidebar scrolls, so it clips anything painted past its edge. Inline padding, cancelled by an
-   equal negative margin, leaves room for focus rings (outline plus offset) without moving content. */
-.chapter-sidebar { --focus-room: 8px; padding-inline-start: var(--focus-room); margin-inline-start: calc(-1 * var(--focus-room)); }
-/* Opens the search that the header opens too, where a reader of the manual looks for it. */
-.sidebar-search { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 8px 0; padding: 0 12px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-muted-foreground); font-size: 14px; text-align: left; cursor: pointer; }
-.sidebar-search:hover { color: var(--color-foreground); background: var(--color-highlight); }
-:root:not([data-theme]) .sidebar-search { display: none; }
-.chapter-navigation > summary { padding: 12px 0; font-size: 14px; font-weight: 500; cursor: pointer; }
-.chapter-group { margin-top: 16px; }
-.chapter-group-title { margin-bottom: 8px; font-size: 15px; font-weight: 600; }
-.chapter-group ul, .section-navigation ul { list-style: none; margin: 0; padding: 0; }
-.chapter-group a { display: block; padding: 8px 16px; border-left: 2px solid transparent; color: var(--color-muted-foreground); text-decoration: none; overflow-wrap: anywhere; }
-.chapter-group a:hover { color: var(--color-foreground); background: var(--color-highlight); }
-.chapter-group a[aria-current="page"] { color: var(--color-accent-text); border-left-color: var(--color-accent-text); background: var(--color-card); }
-/* The chevron sits level with the first line, not the middle of the label: a paint that lands while a
-   long label still arrives shows one line, and a centred chevron would drop when the label wraps. */
-.chapter-fold summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 16px; border-left: 2px solid transparent; color: var(--color-muted-foreground); cursor: pointer; list-style: none; }
-.chapter-fold summary::-webkit-details-marker { display: none; }
-.chapter-fold summary::after { content: ""; width: 7px; height: 7px; flex: none; margin-top: calc((1lh - 7px) / 2); border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-fast) ease-out; }
-.chapter-fold details[open] > summary { color: var(--color-foreground); }
-.chapter-fold details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-.chapter-fold summary:hover { color: var(--color-foreground); background: var(--color-highlight); }
-.chapter-fold ul { margin: 4px 0 8px 16px; border-left: 1px solid var(--color-border); }
-.chapter-fold li a { padding-block: 6px; overflow-wrap: break-word; }
-.chapter-fold .chapter-fold-group ul { margin: 0; border-left: 0; }
-.chapter-fold-label { display: block; padding: 12px 16px 4px; color: var(--color-muted-foreground); font-size: 12px; font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .chapter-fold summary::after { transition: none; } }
 .manual-main { min-width: 0; }
-.manual-breadcrumb { display: flex; align-items: center; gap: 0 12px; flex-wrap: wrap; font-size: 13px; color: var(--color-muted-foreground); margin-bottom: 24px; }
-.manual-breadcrumb a { display: inline-flex; align-items: center; min-height: 24px; color: var(--color-muted-foreground); }
-.manual-breadcrumb [aria-current] { color: var(--color-foreground); }
-.section-navigation-desktop { display: none; }
-.section-navigation-inline { border-block: 1px solid var(--color-border); padding: 24px 0; font-size: 14px; }
-.section-navigation-inline ul { display: flex; flex-wrap: wrap; gap: 16px 24px; }
-.section-navigation-inline li { display: grid; align-items: center; justify-items: start; min-height: 24px; overflow-wrap: anywhere; }
-.section-navigation-inline a { padding-block: 1px; }
-.section-navigation-inline li::before, .section-navigation-inline li > a { grid-area: 1 / 1; }
-/* Reserve the bold label's space so scroll tracking cannot reflow the article. */
-.section-navigation-inline li::before { content: attr(data-label); font-weight: 600; visibility: hidden; }
-.section-navigation-inline a[aria-current="location"] { font-weight: 600; text-decoration-thickness: 2px; }
-.section-navigation-disclosure { border-block: 1px solid var(--color-border); margin-bottom: 32px; font-size: 13px; }
-.section-navigation-disclosure > summary { cursor: pointer; padding: 16px 0; font-weight: 500; }
-.section-navigation-disclosure .section-navigation-inline { border: 0; padding: 0 0 16px; font-size: inherit; }
-.section-navigation-disclosure ul { display: block; }
-.section-navigation-disclosure li { padding: 4px 0; }
-.manual-article .section-navigation ul { margin: 0; padding: 0; }
-.manual-article .section-navigation li { margin: 0; }
+.section-page.section-page-wide { padding-top: 32px; }
+
+/* The search stays above the list, which scrolls by itself. The name of the open chapter, and of the
+   open group in a chapter that folds its groups, stick to its upper edge. */
+.chapter-sidebar { position: sticky; container: chapter-sidebar / inline-size; top: calc(var(--header-slim) + 24px); display: flex; flex-direction: column; max-height: calc(100dvh - var(--header-full) - 56px); font-size: var(--text-body-sm-size); line-height: 1.5; }
+.sidebar-search { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; min-height: max(40px, var(--row)); margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-muted-foreground); font-size: inherit; line-height: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.sidebar-search svg { flex: none; }
+/* Enlarged text needs the room for the label itself. */
+@container chapter-sidebar (max-width: 14em) { .sidebar-search .search-key { display: none; } }
+.sidebar-search:hover { background: var(--color-hover); color: var(--color-foreground); }
+.sidebar-search:active { background: var(--color-pressed); }
+:root:not([data-theme]) .sidebar-search { display: none; }
+.chapter-navigation { min-height: 0; overflow: auto; scroll-padding-block: calc(2 * var(--row) + 8px) 8px; }
+.chapter-navigation[data-scrolls] { overscroll-behavior: contain; }
+/* Chromium counts a name that sticks as covered by that padding and scrolls the list to show it. */
+.chapter-navigation:has(summary:focus) { scroll-padding-top: 0; }
+.chapter-navigation summary { display: flex; align-items: flex-start; gap: 8px; padding: calc((var(--row) - 1lh) / 2) 12px; border-radius: var(--radius-md); color: var(--color-muted-foreground); list-style: none; overflow-wrap: anywhere; cursor: pointer; }
+.chapter-navigation summary::-webkit-details-marker { display: none; }
+/* The arrow sits level with the first line, not the middle of the name: a paint that lands while a
+   long name still arrives shows one line, and a centred arrow would drop when the name wraps. */
+.chapter-navigation summary::after { margin: calc((1lh - 7px) / 2) 0 0 auto; }
+.chapter-navigation > summary { color: var(--color-foreground); font-size: var(--text-body-size); font-weight: 600; }
+.chapter-navigation-place { display: none; }
+.chapter-navigation ul { margin: 0; padding: 0; list-style: none; }
+.chapter-list a { display: block; padding: calc((var(--row) - 1lh) / 2) 12px; border-radius: var(--radius-md); color: var(--color-muted-foreground); text-decoration: none; overflow-wrap: break-word; }
+.chapter-list :is(a, summary):hover { background: var(--color-hover); color: var(--color-foreground); }
+.chapter-list :is(a, summary):active { background: var(--color-pressed); }
+.chapter-list a[aria-current="page"] { background: var(--color-selected); color: var(--color-state-accent-text); font-weight: 500; }
+.chapter-list :focus-visible, .chapter-navigation > summary:focus-visible, .sidebar-search:focus-visible { outline-offset: -2px; }
+.chapter-fold details[open] > summary { position: sticky; z-index: 2; top: 0; color: var(--color-foreground); font-weight: 500; }
+.chapter-fold details[open] > summary:not(:hover) { background: var(--color-background); }
+.chapter-fold-group details[open] > summary { z-index: 1; top: var(--row); }
+.chapter-fold details > ul { margin-left: 12px; padding-block: 4px 8px; }
+.chapter-fold-group details > ul { padding-block: 0 4px; }
+.chapter-fold li > a + ul { margin-left: 12px; }
+.chapter-fold-label { display: block; padding: 12px 12px 4px; color: var(--color-muted-foreground); font-size: var(--text-caption-size); font-weight: 600; }
+.chapter-navigation .chapter-others { margin-block: 12px 0; padding-top: 12px; }
+.chapter-others a { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.manual-breadcrumb { margin-bottom: 24px; color: var(--color-muted-foreground); font-size: var(--text-body-sm-size); }
+.manual-breadcrumb ol { display: flex; flex-wrap: wrap; column-gap: 8px; margin: 0; padding: 0; list-style: none; }
+.manual-breadcrumb li { display: flex; align-items: center; max-width: 100%; min-height: max(24px, 1lh); }
+/* The slash belongs to the step it leads to. Its width is set, because it is narrower in the fallback
+   faces and would move what follows when Geist arrives. */
+.manual-breadcrumb li + li::before { content: "/"; content: "/" / ""; flex: none; width: max(15px, 1.07em); }
+.manual-breadcrumb a { display: flex; align-items: center; min-height: inherit; color: inherit; }
+.manual-breadcrumb a:hover { color: var(--color-foreground); }
+.manual-breadcrumb [aria-current] { min-width: 0; overflow: hidden; color: var(--color-foreground); text-overflow: ellipsis; white-space: nowrap; }
+
+/* The list of the page's sections: a bar that stays under the header, and from 1280px a column beside
+   the text. The bar covers its height of the page, so what a link or the keyboard leads to keeps clear
+   of it. Its list lies over the page. */
+.section-navigation ul, .section-bar nav ul { margin: 0; padding: 0; list-style: none; }
+.section-bar nav li { margin: 0; }
+.section-navigation-desktop { display: none; scroll-margin-top: calc(var(--header-slim) + var(--section-bar) + 24px); }
+.section-bar { position: sticky; z-index: 20; top: calc(var(--header-slim) - 1px); margin-bottom: 32px; border-block: 1px solid var(--color-border); background: var(--color-background); font-size: var(--text-body-sm-size); line-height: 1.5; }
+.section-bar > summary { display: flex; align-items: center; gap: 12px; min-height: 46px; padding-inline-end: 3px; color: var(--color-muted-foreground); list-style: none; cursor: pointer; }
+.section-bar > summary::-webkit-details-marker { display: none; }
+.section-bar > summary::after { margin-left: auto; }
+.section-bar > summary:hover, .section-bar[open] > summary { color: var(--color-foreground); }
+.section-bar > summary:focus-visible { outline-offset: -2px; }
+.section-bar-label { flex: none; }
+.section-bar-current { min-width: 0; overflow: hidden; color: var(--color-foreground); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.section-bar > nav { position: absolute; top: 100%; right: 0; left: 0; max-height: var(--section-room, 60dvh); overflow: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--color-input-boundary); border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: var(--color-card); }
+.section-bar nav a { display: block; padding: calc((var(--row) - 1lh) / 2) 12px; border-radius: var(--radius-md); color: var(--color-foreground); text-decoration: none; overflow-wrap: anywhere; }
+.section-bar nav ul ul a { padding-left: 28px; color: var(--color-muted-foreground); }
+.section-bar nav a:hover { background: var(--color-hover); color: var(--color-foreground); }
+.section-bar nav a:active { background: var(--color-pressed); }
+.section-bar nav a:focus-visible { outline-offset: -2px; }
+.section-bar nav a[aria-current="location"] { background: var(--color-selected); color: var(--color-state-accent-text); font-weight: 500; }
+/* Without the script that closes it, the list opens in its place in the text. */
+:root:not([data-theme]) :is(.section-bar, .section-bar > nav) { position: static; }
+:root:not([data-theme]) .section-bar > nav { max-height: none; padding: 0 0 8px; border: 0; background: none; }
+@media (max-width: 1279px) {
+  :root[data-theme]:has(.section-bar) { --section-bar: 47px; }
+  html:has(.section-bar) { scroll-padding-top: calc(var(--header-slim) + var(--section-bar) + 24px); }
+  /* As for a control in the header. The link that was pressed is in the bar itself, so where it leads keeps clear on its own. */
+  html:has(.section-bar :focus) { scroll-padding-top: 0; }
+  html:has(.section-bar :focus) :target { scroll-margin-top: calc(var(--header-slim) + var(--section-bar) + 24px); }
+}
+@media (min-width: 861px) { html:has(.chapter-sidebar :focus) { scroll-padding-top: 0; } }
 
 @media (min-width: 1280px) {
   /* The three columns start at the page's edge and may pass its right one, so wide diagrams and
@@ -294,7 +433,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   }
   .section-page.section-page-wide { grid-template-columns: minmax(0, 1fr) 176px; }
   .section-page-content { grid-column: 1; grid-row: 1; }
-  .section-navigation-inline, .section-navigation-disclosure { display: none; }
+  .section-bar { display: none; }
   .section-navigation-desktop {
     display: block;
     grid-column: -2;
@@ -306,19 +445,19 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
     overflow: auto;
     scrollbar-gutter: stable;
     padding: 8px;
-    font-size: 13px;
+    font-size: var(--text-body-sm-size);
   }
-  .section-page-wide > .section-navigation-desktop { margin-top: 64px; }
   .section-navigation-title { padding: 0 8px; margin-bottom: 8px; font-weight: 600; }
   .section-navigation-desktop a {
     display: block;
-    line-height: 20px;
+    line-height: 1.5;
     border-inline-start: 2px solid var(--color-border);
-    padding: 4px 8px;
+    padding: calc((var(--row) - 1lh) / 2 - 2px) 8px;
     color: var(--color-muted-foreground);
     text-decoration: none;
     overflow-wrap: anywhere;
   }
+  .section-navigation-desktop ul ul a { padding-left: 20px; }
   .section-navigation-desktop a:hover { color: var(--color-foreground); text-decoration: underline; }
   .section-navigation-desktop a:focus-visible { outline-offset: -3px; }
   .section-navigation-desktop a[aria-current="location"] {
@@ -327,6 +466,18 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
     font-weight: 600;
   }
 }
+/* These colors carry no fills, so the current entry gets a line that the others lack. */
+@media (forced-colors: active) {
+  .chapter-list a[aria-current="page"], .section-bar nav a[aria-current="location"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .chapter-list a[aria-current="page"]:focus-visible, .section-bar nav a[aria-current="location"]:focus-visible { outline-width: 4px; outline-offset: -4px; }
+  .section-navigation-desktop a { border-inline-start-color: Canvas; }
+  .section-navigation-desktop a[aria-current="location"] { border-inline-start-color: Highlight; }
+}
+
+/* What follows a page of the manual, in the order of the sidebar. */
+.manual-pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 16px; }
+.manual-pager .text-action { max-width: 100%; min-height: 44px; overflow-wrap: anywhere; }
+.manual-pager [rel="next"] { margin-left: auto; text-align: right; }
 .manual-article { --measure: 33.5em; overflow-wrap: anywhere; }
 /* Text keeps the measure; tables and code use the width of the column. */
 .manual-article :is(p, ul, ol, blockquote):not(:is(table, .diagram, .ds-pages, .type, nav) *, .ds-pages, .type) { max-width: var(--measure); }
@@ -397,8 +548,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   .rows a { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 16px; }
 }
 @media (max-width: 860px) {
-  .manual-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 32px; }
-  .experience-feature, .wide-feature-intro, .home-pair { gap: 24px 32px; }
+  .experience-feature, .wide-feature-intro { gap: 24px 32px; }
   .invitation { flex-direction: column; align-items: start; padding: 32px; }
 }
 @media (max-width: 760px) {
@@ -409,8 +559,21 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   .rows p { grid-row: 2; }
   .rows .arrow { grid-area: 1 / 2 / span 2; }
 }
-/* Below this width the row has no room for Source, which the footer holds too. */
-@media (max-width: 799px) { .menu-source { display: none; } }
+/* Below this width the row has no room for the source code, which Get started holds too. */
+@media (max-width: 859px) { .menu-source { display: none; } }
+/* The row counts in the size of its text as well: with larger text it changes at larger widths. */
+@container site-header (max-width: 29.5em) { .menu-source { display: none; } }
+@container site-header (max-width: 23em) {
+  .menu-panel, .header-icon.theme-toggle { display: none; }
+  .menu-phone { display: block; }
+}
+@container site-header (max-width: 11.5em) {
+  .header-inner { gap: 4px; padding-inline: 12px; }
+  .header-actions { gap: 0; }
+  .site-header .menu-phone > summary { padding: 0 4px; }
+  .menu-phone > summary::after { display: none; }
+  .button.header-install { margin: 0; padding: 0 8px; }
+}
 @media (max-width: 640px) {
   :root { --page-padding: 24px; --header-full: 65px; }
   .header-inner { gap: 8px; }
@@ -419,46 +582,62 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   .menu-phone { display: block; }
   .menu-phone > summary { padding: 0 8px; }
   .button.header-install { min-height: 44px; margin-left: 4px; padding: 0 16px; }
-  /* One column of names with a finger's height each; the panel spans the window under the header. */
-  .menu-phone .menu-panel-body { top: calc(100% + 12px); right: 12px; left: 12px; max-height: calc(100dvh - var(--header-full) - 12px); padding: 16px 24px 24px; }
-  .menu-phone .menu-group + .menu-group { margin-top: 12px; }
-  .menu-phone .menu-entry { padding: 0 12px; }
-  .menu-phone .menu-entry a { display: flex; align-items: center; min-height: 44px; font-size: 15px; }
-  .menu-phone .menu-entry-description { display: none; }
-  .search-dialog { width: 100%; max-height: 100dvh; margin: 0; border-width: 0 0 1px; border-radius: 0; }
-  #manual-search { max-height: 100dvh; }
+  /* The panel spans the window under the header, and a row is a finger high. */
+  .menu-phone .menu-panel-body { right: 12px; left: 12px; max-height: calc(100dvh - var(--header-full) - 20px); padding: 16px 24px 24px; }
   .homepage { padding-bottom: 48px; }
   .hero { padding-top: 40px; }
   .home-section { padding: 48px 0; }
   .rows h3, .process-list h3, .needs dt { font-size: 17px; }
   .feature-note { padding: 16px; }
-  .wide-feature-intro, .home-pair { grid-template-columns: minmax(0, 1fr); }
+  .wide-feature-intro { grid-template-columns: minmax(0, 1fr); }
   .wide-feature-intro { margin-bottom: 32px; }
   .section-intro + .rows { margin-top: 32px; }
-  .home-pair { gap: 40px; }
   .command { flex-direction: column; align-items: stretch; padding: 16px; }
   .command pre { font-size: 15px; }
   .invitation { padding: 24px; }
   .invitation-actions { flex-wrap: wrap; }
-  .footer-main { grid-template-columns: minmax(0, 1fr); padding-block: 32px 24px; }
-  .site-footer ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer-main { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 32px 24px; }
+  .site-footer nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8em, 34%)), 1fr)); gap: 24px; }
   .site-footer li a, .footer-maker a { min-height: 44px; }
   .not-found { padding-block: 64px 96px; }
 }
-@media (max-width: 640px) {
-  /* The manual and the reference pages. */
+@media (max-width: 860px) {
+  /* The manual, in one column: the chapters fold above the text, and both bars reach the page's edges. */
   .manual-layout { display: block; padding-block: 0 24px; }
-  .reference-page { padding-block: 24px 48px; }
-  .chapter-sidebar { position: static; max-height: none; padding: 0 0 0 var(--focus-room); margin-bottom: 16px; }
+  .chapter-sidebar { position: static; display: block; max-height: none; margin: 0 calc(-1 * var(--page-padding)) 16px; padding-inline: var(--page-padding); border-bottom: 1px solid var(--color-border); }
   .sidebar-search { display: none; }
-  .chapter-navigation { border-bottom: 1px solid var(--color-border); }
-  .chapter-navigation nav { max-height: 60dvh; overflow: auto; padding-bottom: 16px; }
-  .chapter-group a, .chapter-fold summary, .chapter-fold li a { padding-block: 10px; font-size: 14px; }
-  .manual-breadcrumb { gap: 0 6px; margin-bottom: 16px; }
+  .chapter-navigation { overflow: visible; }
+  .chapter-navigation > summary { align-items: center; min-height: 46px; padding: 0 3px 0 0; }
+  .chapter-navigation > summary::after { margin-top: 0; }
+  .chapter-navigation > summary > :first-child { flex: none; }
+  .chapter-navigation > summary:focus-visible { outline-offset: -2px; }
+  .chapter-navigation-place { display: block; min-width: 0; overflow: hidden; color: var(--color-muted-foreground); font-weight: 400; font-size: var(--text-body-sm-size); text-overflow: ellipsis; white-space: nowrap; }
+  .chapter-navigation nav { max-height: 60dvh; margin-inline: -12px; overflow: auto; padding-bottom: 16px; scroll-padding-block: calc(2 * var(--row) + 8px) 8px; }
+  .chapter-navigation:has(summary:focus) nav { scroll-padding-top: 0; }
+  .section-bar { margin-inline: calc(-1 * var(--page-padding)); padding-inline: var(--page-padding); }
+  .section-bar > nav { right: 12px; left: 12px; }
+}
+@media (max-width: 640px) {
+  /* The page's heading follows its trail at once, so the trail ends on it in what room the line has left. */
+  .manual-breadcrumb li:last-child { flex: 1 1 64px; min-width: 0; }
+  .manual-breadcrumb [aria-current] { color: inherit; }
+  .reference-page { padding-block: 24px 48px; }
+  .section-page.section-page-wide { padding-top: 24px; }
   .manual-article pre { --code-padding: 16px; }
 }
+/* Links with room for a finger. The trail's rows overlap the space around it, so it takes no more of the page. */
+@media (pointer: coarse), (max-width: 640px) {
+  .manual-breadcrumb { margin-block: -12px 12px; }
+  .manual-breadcrumb li, .manual-source a { min-height: 44px; }
+  .section-navigation-desktop a { padding-block: calc((var(--row) - 1lh) / 2); }
+}
+/* Nor does the list of sections stay on a window too low for the header. */
+@media (max-height: 360px) {
+  :root[data-theme]:has(.section-bar) { --section-bar: 0px; }
+  .section-bar { position: relative; top: 0; }
+}
 @media (max-width: 379px) {
-  .menu-phone > summary { padding: 0 4px; }
+  .menu-phone > summary { gap: 6px; padding: 0 6px; }
   .button.header-install { margin-left: 0; padding: 0 12px; }
 }
 /* The narrowest phones keep the mark and drop the name beside it. */
@@ -466,8 +645,8 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 /* On a window this low a header that stays would take too much of the page. */
 @media (max-height: 360px) {
   :root { --header-slim: 0px; }
-  .site-header { position: relative; top: 0; height: var(--header-full); padding-top: 0; }
-  .header-inner { position: relative; height: 100%; }
+  .site-header { position: relative; top: 0; }
+  .brand, .site-header nav > details > summary, .menu-source, .header-actions { position: static; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

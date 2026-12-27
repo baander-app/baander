@@ -57,7 +57,7 @@ const sitemap = readFileSync(`${site}/sitemap.xml`, 'utf8');
 const featurePages = [...sitemap.matchAll(/<loc>https:\/\/baander\.app(\/features\/[^<]+)<\/loc>/g)].map((match) => match[1]);
 const designSystemPages = [...sitemap.matchAll(/<loc>https:\/\/baander\.app(\/design-system\/[^<]*)<\/loc>/g)].map((match) => match[1]);
 
-const pages = ['/', '/docs/operator-guide/', '/bac/', '/features/', ...featurePages, ...designSystemPages];
+const pages = ['/', '/docs/operator-guide/', '/docs/operator-guide/getting-started/installation/', '/docs/operator-guide/media/watch-parties/', '/bac/', '/features/', ...featurePages, ...designSystemPages];
 const viewports = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const fontFiles = '**/assets/site/fonts/*.woff2';
 
@@ -253,8 +253,8 @@ const geometryPages = [
   },
   ...['/features/', ...featurePages].map((path) => ({
     path,
-    blocks: '.hero-copy :is(h1, p), .home-section :is(h2, h3, p, li), .site-header nav, .feature-breadcrumb, .feature-pager',
-    rows: '.site-header nav, .feature-breadcrumb',
+    blocks: '.hero-copy :is(h1, p), .home-section :is(h2, h3, p, li), .site-header nav, .manual-breadcrumb, .feature-pager',
+    rows: '.site-header nav, .manual-breadcrumb',
   })),
   ...designSystemPages.map((path) => ({
     path,

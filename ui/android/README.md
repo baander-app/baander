@@ -552,7 +552,7 @@ Only the owner does this, once, in this order. The key never enters a repository
 
 6. **Record the fingerprint.** Read it, and put it in the place of `NO RELEASE KEY YET` in
    `packaging/release-certificate.txt`, on this page and in
-   [Connecting a Phone or TV](../../docs-book/part-1-operator-guide/getting-started/connecting-a-phone-or-tv.md).
+   [Connect a phone or TV](../../docs-book/part-1-operator-guide/getting-started/connecting-a-phone-or-tv.md).
    The workflow stops when the three differ.
 
    ```sh

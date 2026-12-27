@@ -34,23 +34,25 @@ async function overviewLinks(page: Page): Promise<string[]> {
 }
 
 test('visitors reach the features overview from the header and the footer, and the header marks it on every feature page', async ({ page }) => {
-  const overview = async () => (await openMenuPanel(page, 'Product')).getByRole('link', { name: 'All features', exact: true });
+  const overview = async () => (await openMenuPanel(page, 'Features')).getByRole('link', { name: 'All features', exact: true });
   await page.goto('/');
   await expect(await overview()).not.toHaveAttribute('aria-current');
-  await expect(page.getByRole('navigation', { name: 'Footer navigation' }).getByRole('link', { name: 'Features', exact: true }))
+  await expect(page.getByRole('navigation', { name: 'Footer navigation' }).getByRole('link', { name: 'All features', exact: true }))
     .toHaveAttribute('href', '/features/');
   await (await overview()).click();
   await expect(page).toHaveURL(/\/features\/$/);
   await expect(page.locator('main h1')).toBeVisible();
   await expect(await overview()).toHaveAttribute('aria-current', 'page');
-  await expect((await openMenuPanel(page, 'Resources')).locator('a[aria-current]')).toHaveCount(0);
-  for (const path of featurePages) {
+  await expect((await openMenuPanel(page, 'Get started')).locator('a[aria-current]')).toHaveCount(0);
+  for (const path of featurePages.filter((path) => path !== DEVELOPERS)) {
     await page.goto(path);
     await expect(await overview(), path).toHaveAttribute('aria-current', 'true');
-    const own = (await openMenuPanel(page, 'Product')).locator(`a[href="${path}"]`);
-    if (path === DEVELOPERS) await expect(own, path).toHaveCount(0);
-    else await expect(own, path).toHaveAttribute('aria-current', 'page');
+    await expect((await openMenuPanel(page, 'Features')).locator(`a[href="${path}"]`), path).toHaveAttribute('aria-current', 'page');
   }
+  // The page for contributors stands under their guide.
+  await page.goto(DEVELOPERS);
+  await expect((await openMenuPanel(page, 'Features')).locator('a[aria-current]')).toHaveCount(0);
+  await expect((await openMenuPanel(page, 'Get started')).getByRole('link', { name: 'Developer guide', exact: true })).toHaveAttribute('aria-current', 'true');
 });
 
 test('the overview leads to every feature page the sitemap lists, except the one for developers, which their guide leads to', async ({ page }) => {
@@ -131,18 +133,34 @@ test('a feature page describes itself under Features, and its breadcrumb shows t
     { name: 'Features', url: 'https://baander.app/features/' },
     { name: 'Equalizer', url: 'https://baander.app/features/equalizer/' },
   ]);
-  // The header's brand link is the homepage, so the visible trail starts below it. It adds the
-  // page's group, a place on the overview, and ends on the page itself.
+  // The visible trail adds the page's group, a place on the overview, and ends on the page itself.
   const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
   expect(await breadcrumb.locator('a, [aria-current]').evaluateAll((steps) => steps.map((step) => [step.textContent, step.getAttribute('href')]))).toEqual([
-    ['Features', '/features/'], ['Listening', '/features/#listening'], ['Equalizer', null],
+    ['Bånder', '/'], ['Features', '/features/'], ['Listening', '/features/#listening'], ['Equalizer', null],
   ]);
   await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(listed.at(-1)!.name);
   await breadcrumb.getByRole('link', { name: 'Listening' }).click();
   await expect(page.getByRole('heading', { name: 'Listening', exact: true })).toBeInViewport();
 
+  await expect(breadcrumb.locator('a, [aria-current]')).toHaveText(['Bånder', 'Features']);
+
   await page.goto(DEVELOPERS);
-  await expect(breadcrumb.locator('a, [aria-current]')).toHaveText(['Features', 'Developers']);
+  await expect(page).toHaveTitle('Find your way around — Developer guide — Bånder');
+  await expect(breadcrumb.locator('a, [aria-current]')).toHaveText(['Bånder', 'Developer guide', 'Find your way around']);
+});
+
+test('a feature page names its feature above the headline, as the menu calls it, without a label in capitals', async ({ page }) => {
+  await page.goto('/');
+  const entries = await (await openMenuPanel(page, 'Features')).locator('.menu-groups .menu-entry a')
+    .evaluateAll((links) => links.map((link) => [link.getAttribute('href')!, link.textContent!.trim()]));
+  expect(entries.length).toBe(featurePages.length - 1);
+  for (const [path, name] of entries) {
+    await page.goto(path);
+    const label = page.locator('.hero-copy > p').first();
+    await expect(label, path).toHaveText(name);
+    await expect(label, path).toHaveCSS('text-transform', 'none');
+    expect((await label.boundingBox())!.y, path).toBeLessThan((await page.locator('main h1').boundingBox())!.y);
+  }
 });
 
 test.describe('without JavaScript', () => {
@@ -261,7 +279,8 @@ test('each feature page links to its neighbours in the overview\'s order and to 
   for (const path of featurePages) {
     await page.goto(path);
     const pager = page.getByRole('navigation', { name: 'Feature pages' });
-    await expect(pager.getByRole('link', { name: 'All features' }), path).toHaveAttribute('href', '/features/');
+    const above = path === DEVELOPERS ? ['Developer guide', '/docs/developer-guide/'] : ['All features', '/features/'];
+    await expect(pager.getByRole('link', { name: above[0] }), path).toHaveAttribute('href', above[1]);
     const neighbours = await pager.locator('a[rel]').evaluateAll((links) => links.map((link) => [link.getAttribute('rel'), link.getAttribute('href')]));
     const position = order.indexOf(path);
     expect(neighbours, path).toEqual(position < 0 ? [] : [
@@ -422,7 +441,7 @@ test('the homepage gives its reasons without naming another server and links to 
   const reasons = page.getByRole('region', { name: 'Built to be yours.' });
   expect(await reasons.getByRole('link').evaluateAll((items) => items.map((item) => item.getAttribute('href'))))
     .toEqual(['/features/disc-menus/', '/features/destinations/', '/features/equalizer/', '/features/parties/', 'https://github.com/baander-app/baander']);
-  await page.getByRole('link', { name: 'Move from another server' }).last().click();
+  await page.getByRole('region', { name: 'Try it beside the server you have.' }).getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`${MIGRATING}$`));
   for (const path of [
     '/docs/operator-guide/getting-started/migrating-from-plex/',

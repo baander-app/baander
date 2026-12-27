@@ -14,6 +14,7 @@ use Baander\DevWebsite\Content\DesignTokens;
 use Baander\DevWebsite\Content\FeaturePages;
 use Baander\DevWebsite\Content\ProductName;
 use Baander\DevWebsite\Content\ReferencePages;
+use Baander\DevWebsite\Content\SearchAnswers;
 use Baander\DevWebsite\Assets\Screenshots;
 use Baander\DevWebsite\Markdown\BlockRendering;
 use Baander\DevWebsite\Assets\AssetPublication;
@@ -48,6 +49,9 @@ final class Command
      */
     private const string MONO_SELECTOR = '.step-number, .type-timecode:not(.typography-without-numerals), .type-mono-sm';
 
+    /** What the search leaves out of the pages it reads: code blocks, directory trees and picture captions explain no result. */
+    private const string UNSEARCHED = 'pre, .app-screenshot figcaption';
+
     private const string DESIGN = 'ui/DESIGN.md';
 
     /** @param list<string> $arguments
@@ -72,6 +76,7 @@ final class Command
             $features = FeaturePages::load($root);
             $references = ReferencePages::load($root);
             $designSystem = DesignSystemPages::load($root);
+            $answers = SearchAnswers::load($root);
             $history = $executor->run(new ProcessSpec([...SourceHistory::GIT_LOG, '--', ...self::SITE_SOURCES, ...array_column($references, 'markdown')]))->stdout
                 |> SourceHistory::fromGitLog(...);
             $typography = [
@@ -84,7 +89,8 @@ final class Command
                 'data' => ['typography' => self::typography($root)],
             ];
             $pages = new WebsiteBuilder($root, $revisionUrl, SiteMenu::load($root, $features))->build(
-                static function (string $staging) use ($executor, $root): void {
+                static function (string $staging) use ($executor, $root, $answers): void {
+                    $answers->publish($staging);
                     $latinFaces = AssetPublication::assets($root, $staging);
                     AssetPublication::pageFonts($root, $staging, self::MONO_SELECTOR, $latinFaces);
                     $executor->run(new ProcessSpec(
@@ -92,7 +98,7 @@ final class Command
                         cwd: $root . '/ui/site',
                     ));
                     $executor->run(new ProcessSpec(
-                        ['corepack', 'yarn', 'pagefind', '--site', $staging, '--output-subdir', 'pagefind'],
+                        ['corepack', 'yarn', 'pagefind', '--site', $staging, '--output-subdir', 'pagefind', '--exclude-selectors', self::UNSEARCHED],
                         cwd: $root . '/ui/site',
                     ));
                     AssetPublication::package($staging);

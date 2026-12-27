@@ -18,7 +18,7 @@ Bånder plays the media files of a Jellyfin library as they are, from a copy in 
 
 1. Back up Jellyfin's configuration and database, and confirm the media directories are unchanged.
 2. Install Bånder on its own port with the [installation guide](installation.md#turnkey-docker-compose). Give it a different `BAANDER_ORIGIN` from Jellyfin.
-3. Copy the media into the `baander-media` volume, as [Installation](installation.md#6-add-media-and-scan-a-library) shows. This takes the size of the collection once more. Create one library per media root and run `app:library:scan`.
+3. Copy the media into the `baander-media` volume, as [Install](installation.md#6-add-media-and-scan-a-library) shows. This takes the size of the collection once more. Create one library per media root and run `app:library:scan`.
 4. Create the administrator and member accounts and grant libraries through [User Management](../administration/user-management.md).
 5. Verify the catalog, artwork and a movie and song playback. If a movie uses a disc backup or NFO file, confirm it is listed as expected.
 6. Recreate playlists and favorites. Music clients can connect through the [Subsonic-compatible API](../media/subsonic-api.md); Jellyfin apps cannot.

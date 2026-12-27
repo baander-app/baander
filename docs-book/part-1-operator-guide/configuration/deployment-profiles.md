@@ -118,7 +118,7 @@ audio-only: zero video slots disable video conversion, and two audio slots run
 renditions. The 64 GB point stays
 unqualified guidance until a larger qualification host exists. ARM hosts and
 the Raspberry Pi remain unqualified.
-[System Requirements](../getting-started/system-requirements.md) records what has been measured.
+[What you need](../getting-started/system-requirements.md) records what has been measured.
 
 ### Worker layout
 
@@ -206,7 +206,7 @@ Preserve the private state directory to recover an interrupted operation: the ne
 `start` or `stop` first removes the helper containers that a killed one left behind. If
 the worker containers were removed outside Bånder, `start` or `stop` needs
 [`--workers-removed`](../workers/background-work.md#workers-removed-outside-bånder). See
-[Installation](../getting-started/installation.md) for image preparation and account setup.
+[Install](../getting-started/installation.md) for image preparation and account setup.
 
 Each `start` compiles the application's Symfony container once, after PostgreSQL,
 Redis and the pooler are up and before migrations, web or the worker pair run. A
@@ -226,7 +226,7 @@ set `OTEL_ENABLED` and `OTEL_EXPORTER_OTLP_ENDPOINT` in the configuration's
 No rendered service or worker unit carries a CPU, memory or PID limit or a CPU
 set. The only limit the preset keeps is Redis's own `maxmemory`, set by
 `resources.redisMaxmemoryMiB` (default 192). Media work is bounded by the media
-slots instead; [System Requirements](../getting-started/system-requirements.md) explains how to choose
+slots instead; [What you need](../getting-started/system-requirements.md) explains how to choose
 them and the kill order that applies under host memory pressure.
 
 ### Media slots

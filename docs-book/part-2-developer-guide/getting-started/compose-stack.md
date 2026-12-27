@@ -4,14 +4,14 @@ The repository's `docker-compose.yml` describes a development stack, not an
 installation. Its `app` service runs the `dev` image target with `APP_ENV=dev`,
 `privileged: true` and the checkout mounted read-write, and nginx terminates TLS
 with the bundled development certificate. Operators install Bånder through the
-deployment preset instead; see [Installation](../../part-1-operator-guide/getting-started/installation.md).
+deployment preset instead; see [Install](../../part-1-operator-guide/getting-started/installation.md).
 
 For everyday development, the managed preview and persistent instance described in
 [Development Environment](development-environment.md) build and start their own
 Compose model; they do not read this file. Tools that attach to a service of this
 file by name, such as a PhpStorm remote interpreter, use it directly. The
 procedure below starts the whole file by hand. It
-was the operator guide's source installation until that guide moved to the
+was the operator manual's source installation until that manual moved to the
 preset.
 
 ## Known gap: log collector settings
@@ -34,7 +34,7 @@ through `Baander\Deployment\Observability\LogCollection`.
   the media jobs you run at once. Containers carry no resource limits; the media
   slots bound media work, 8 video and 12 audio by default in a `transcode`
   deployment.
-  [System Requirements](../../part-1-operator-guide/getting-started/system-requirements.md) gives the measured cost of each job
+  [What you need](../../part-1-operator-guide/getting-started/system-requirements.md) gives the measured cost of each job
   and how to choose the slots for your host.
 - Host PHP 8.5 with Swoole for image-build tooling, Composer, and `posix` and
   `pdo_pgsql` for the worker controller. Tooling and application dependencies are
@@ -413,6 +413,6 @@ identifies the state that needs preservation.
 ## See Also
 
 - [Development Environment](development-environment.md) — the managed preview and persistent instance
-- [Installation](../../part-1-operator-guide/getting-started/installation.md) — the operator installation through the deployment preset
+- [Install](../../part-1-operator-guide/getting-started/installation.md) — the operator installation through the deployment preset
 - [Configuration](../../part-1-operator-guide/configuration/README.md) — environment variables and integrations
 - [Background work](../../part-1-operator-guide/workers/background-work.md) — queues, scheduling and worker operation

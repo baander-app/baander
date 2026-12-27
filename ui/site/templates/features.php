@@ -4,8 +4,10 @@ $openingEnd = 'opening-end';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
-<main id="main" class="features-page" data-pagefind-body>
-  <span class="visually-hidden" data-pagefind-meta="label">Features</span>
+<main id="main" class="features-page" data-pagefind-body data-pagefind-filter="part:features">
+  <span class="visually-hidden" data-pagefind-meta="label" data-pagefind-ignore>Features</span>
+  <?php include __DIR__ . '/breadcrumb.php'; ?>
+
   <section class="hero" aria-labelledby="features-title">
     <div class="hero-copy">
       <h1 id="features-title" data-pagefind-meta="title:All features"><?= $features['opening']['headline'] ?></h1>

@@ -6,7 +6,7 @@ in separate stages, each owned by a component. If you know which component owns
 the stage that stalled, you can choose the right check before restarting anything.
 
 Read this chapter first, then [Storage and Data](storage-and-data.md) and
-[Installation](installation.md). If the instance is already installed, use
+[Install](installation.md). If the instance is already installed, use
 [Monitoring](../operations/README.md) to find the evidence for the stage you are checking.
 
 ## The components
@@ -65,7 +65,7 @@ conditions; the application's health response does not cover it.
 ## Which installation a command targets
 
 The installed-instance procedures use the `dc` shell function defined in
-[Installation](installation.md#command-context). Run those commands on the
+[Install](installation.md#command-context). Run those commands on the
 installation host, from that installation's checkout, in the shell where `dc` is
 defined. The function selects the deployment's Compose project by name. An
 application console command runs inside `web`; the deployment preset's `start`,
@@ -81,5 +81,5 @@ guide when working on those instances.
 The repository's `docker-compose.yml` is a development stack, not an
 installation; the developer guide describes it. Following the installation
 procedure does not qualify the result for every hosting arrangement. Work through
-the checkpoints in [Installation](installation.md#check-the-installation) before
+the checkpoints in [Install](installation.md#check-the-installation) before
 treating a new installation as ready for use.

@@ -47,8 +47,9 @@ final class DesignSystemPagesTest extends TestCase
         );
         self::assertSame(array_fill(0, 10, 'design-system'), array_column($pages, 'template'));
         self::assertSame(array_fill(0, 10, 'design-system.css'), array_column($pages, 'stylesheet'));
-        self::assertSame([], $pages[0]['trail']);
-        self::assertSame([['name' => 'Design system', 'url' => '/design-system/']], $pages[1]['trail']);
+        foreach ($pages as $page) {
+            self::assertArrayNotHasKey('trail', $page, 'The site menu says where the section belongs');
+        }
         self::assertSame('Color', $pages[1]['title']);
     }
 

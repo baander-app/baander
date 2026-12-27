@@ -360,7 +360,7 @@ final class PublicationTest extends TestCase
         $staging = $this->stagePages([
             '/docs/one/' => $search . '<p>直</p><article data-pagefind-body><h1>Flow</h1><p>Interface → Domain</p>'
                 . '<a data-pagefind-ignore="all">ไทย</a></article>',
-            '/docs/two/' => $search . '<article data-pagefind-body><pre><code>Сезон</code></pre></article>',
+            '/docs/two/' => $search . '<article data-pagefind-body><p><code>Сезон</code></p><pre>ไทย</pre></article>',
             '/' => '<p>続</p>',
         ]);
         $stylesheets = glob($staging . '/assets/site/fonts/search-*.css') ?: [];
@@ -370,7 +370,7 @@ final class PublicationTest extends TestCase
         self::assertSame(
             ['geist-cyrillic-wght-normal', 'noto-sans-sc-109-wght-normal'],
             $faces[1],
-            'Results set code in the interface stack and show no text outside the indexed body or from an ignored part',
+            'Results set inline code in the interface stack and show no text outside the indexed body, from an ignored part or from a code block',
         );
         $path = '/assets/site/fonts/' . basename($stylesheets[0]);
         foreach (['/docs/one/', '/docs/two/'] as $url) {

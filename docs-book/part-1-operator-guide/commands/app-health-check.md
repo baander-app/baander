@@ -5,7 +5,7 @@ Check the health of the system's components, such as the database, Redis and the
 ## Quick start
 
 Run from the installed-instance host shell with the `dc` function from
-[Installation](../getting-started/installation.md#command-context). Paths name locations
+[Install](../getting-started/installation.md#command-context). Paths name locations
 inside the application container.
 
 ```bash

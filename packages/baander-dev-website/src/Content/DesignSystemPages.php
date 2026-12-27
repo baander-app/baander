@@ -128,7 +128,6 @@ final class DesignSystemPages
                     ...array_column($borrow, 'document'),
                     ...$inputs,
                 ] |> array_unique(...) |> array_values(...),
-                'trail' => $entry['slug'] === self::OVERVIEW ? [] : [['name' => self::SECTION, 'url' => self::URL]],
                 'data' => ['designSystem' => [
                     'slug' => $entry['slug'],
                     'title' => $entry['title'],

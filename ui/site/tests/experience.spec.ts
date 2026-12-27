@@ -85,7 +85,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: opposite });
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
     expect((await loadedPicture(picture)).appearance).toBe(colorScheme);
-    await (await openMenuPanel(page, 'Resources')).getByRole('link', { name: /^Operator manual/ }).click();
+    await (await openMenuPanel(page, 'Get started')).getByRole('link', { name: /^Operator manual/ }).click();
     await expect(page).toHaveURL(/\/docs\/operator-guide\/$/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', initial);
     await page.reload();

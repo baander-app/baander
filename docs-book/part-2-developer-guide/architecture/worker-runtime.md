@@ -6,7 +6,7 @@ unit of the worker pair run everything that is queued, scheduled or encoded. Thi
 page is the developer reference for that division: which process owns which work,
 how the asynchronous workload catalog decides whether a dispatched message leaves
 the calling process, and which state the processes share. Deployment and operation
-belong to the operator guide: [Background Work](../../part-1-operator-guide/workers/background-work.md)
+belong to the operator manual: [Background Work](../../part-1-operator-guide/workers/background-work.md)
 covers the pair's duties, admission and recovery,
 [Worker Deployment](../../part-1-operator-guide/workers/worker-deployment.md) the
 host manifest and controller, and

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect, type Page } from '@playwright/test';
-import { openSearch } from './site-search';
+import { openSearch, searchFor } from './site-search';
 
 // Checks every page of the design system section shares: the menu entry, the section navigation,
 // the breadcrumb, the page's own metadata, search, containment in both site themes and reading
@@ -42,7 +42,7 @@ test('the overview lists every page the sitemap lists, in the order of the secti
   await page.goto('/design-system/');
   const listed = await page.locator('.ds-pages a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect([...listed].sort()).toEqual(sectionPages.filter((path) => path !== '/design-system/').sort());
-  const navigation = await sectionNavigation(page).locator('.chapter-group').first().getByRole('link')
+  const navigation = await sectionNavigation(page).locator('.chapter-list').first().getByRole('link')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect(navigation).toEqual(['/design-system/', ...listed]);
   for (const summary of await page.locator('.ds-pages li span').allTextContents()) expect(summary).toMatch(/\S/);
@@ -68,7 +68,7 @@ for (const path of sectionPages) {
       await expect(crumbs.getByRole('link', { name: 'Design system', exact: true })).toHaveAttribute('href', '/design-system/');
       await expect(page).toHaveTitle(`${heading} — Design system — Bånder`);
     } else {
-      await expect(page).toHaveTitle('Design system — Bånder');
+      await expect(page).toHaveTitle('Design system — Developer guide — Bånder');
     }
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://baander.app${path}`);
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', `https://baander.app${path}`);
@@ -81,18 +81,16 @@ for (const path of sectionPages) {
 
 test('a manual search finds the layout page by its prose under the Design system label, and no page by a color value', async ({ page }) => {
   await page.goto('/docs/');
-  const input = await openSearch(page);
+  await openSearch(page);
   const results = page.locator('#manual-search-results');
-  await input.fill('Context panel width');
+  await searchFor(page, 'Context panel width');
   const layout = results.locator('li').filter({ has: page.locator('a[href^="/design-system/layout/"]') });
   await expect(layout).toHaveCount(1);
   await expect(layout.locator('.search-context')).toHaveText('Design system');
   await expect(layout.locator('a').first()).toHaveAttribute('href', '/design-system/layout/');
 
   expect(colorPage).toContain(`<code>${primaryColor}</code>`);
-  await input.fill(primaryColor);
-  await expect(results).toHaveAttribute('aria-busy', 'false');
-  await expect(page.getByRole('status')).not.toHaveText('Searching…');
+  await searchFor(page, primaryColor);
   await expect(results.locator('a[href^="/design-system/"]')).toHaveCount(0);
 });
 

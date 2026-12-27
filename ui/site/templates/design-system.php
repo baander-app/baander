@@ -16,38 +16,30 @@ $swatch = static fn (string $color): string => '<span class="ds-swatch" style="-
 ?>
 <div class="manual-layout design-system">
   <aside class="chapter-sidebar" aria-label="Design system pages">
-    <details class="chapter-navigation" open><?= $closedOnPhones ?>
-      <summary>Design system</summary>
+    <?php
+    $searchLabel = 'Search';
+    include __DIR__ . '/sidebar-search.php';
+    ?>
+    <details class="chapter-navigation" open><?= $foldedWhenNarrow ?>
+      <summary class="disclosure"><span>Design system</span></summary>
       <nav aria-label="Design system">
-        <div class="chapter-group">
-          <ul>
-            <?php foreach ($section['navigation'] as $link): ?>
-              <li><a href="<?= $escape($link['url']) ?>"<?= $link['current'] ? ' aria-current="page"' : '' ?>><?= $escape($link['title']) ?></a></li>
-            <?php endforeach; ?>
-          </ul>
-        </div>
-        <div class="chapter-group">
-          <p class="chapter-group-title">Related</p>
-          <ul>
-            <?php foreach ($section['related'] as $link): ?>
-              <li><a href="<?= $escape($link['url']) ?>"><?= $escape($link['title']) ?></a></li>
-            <?php endforeach; ?>
-          </ul>
-        </div>
+        <ul class="chapter-list">
+          <?php foreach ($section['navigation'] as $link): ?>
+            <li><a href="<?= $escape($link['url']) ?>"<?= $link['current'] ? ' aria-current="page"' : '' ?>><?= $escape($link['title']) ?></a></li>
+          <?php endforeach; ?>
+        </ul>
+        <ul class="chapter-list chapter-others">
+          <?php foreach ($section['related'] as $link): ?>
+            <li><a href="<?= $escape($link['url']) ?>"><?= $escape($link['title']) ?> <?= $arrow() ?></a></li>
+          <?php endforeach; ?>
+        </ul>
       </nav>
     </details>
   </aside>
   <main id="main" class="manual-main">
-    <nav class="manual-breadcrumb" aria-label="Breadcrumb">
-      <?php foreach ($page['meta']->breadcrumbs as $index => $crumb): ?>
-        <?php if ($index > 0): ?><span aria-hidden="true">/</span><?php endif; ?>
-        <a href="<?= $escape($crumb['url']) ?>"><?= $escape($crumb['name']) ?></a>
-      <?php endforeach; ?>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page"><?= $escape($section['title']) ?></span>
-    </nav>
-    <article class="manual-article ds-article" data-pagefind-body>
-      <span class="visually-hidden" data-pagefind-meta="label">Design system</span>
+    <?php include __DIR__ . '/breadcrumb.php'; ?>
+    <article class="manual-article ds-article" data-pagefind-body data-pagefind-filter="part:design">
+      <span class="visually-hidden" data-pagefind-meta="label" data-pagefind-ignore>Design system</span>
       <h1><?= $escape($section['title']) ?></h1>
       <p class="ds-opening"><?= $section['opening'] ?></p>
       <?php include __DIR__ . '/design-system/' . $section['slug'] . '.php'; ?>

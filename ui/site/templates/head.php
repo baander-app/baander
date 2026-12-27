@@ -9,9 +9,9 @@ $arrow = static fn (string $direction = 'right'): string => '<svg class="arrow" 
     'down' => 'M8 2.5v11M4 9.5l4 4 4-4',
     'out' => 'M4.5 11.5l7-7M5.5 4.5h6v6',
 } . '"/></svg>';
-// A chapter list stands open beside the page, and starts closed on a phone, where it would push the
-// page's title out of view. The script runs inside the disclosure, before anything of it is painted.
-$closedOnPhones = '<script>if (matchMedia("(max-width: 640px)").matches) document.currentScript.parentElement.open = false;</script>';
+// A chapter list stands open beside the page. Where the page has no column for it, it stands above the
+// title and starts closed. The script runs inside the disclosure, before anything of it is painted.
+$foldedWhenNarrow = '<script>if (matchMedia("(max-width: 860px)").matches) document.currentScript.parentElement.open = false;</script>';
 /** @var SearchMetadata $meta */
 $meta = $page['meta'];
 [$imageWidth, $imageHeight] = SearchMetadata::SOCIAL_IMAGE_SIZE;
@@ -59,8 +59,10 @@ $image = $site['origin'] . SearchMetadata::SOCIAL_IMAGE;
   <?php if (isset($page['stylesheet'])): ?>
     <link rel="stylesheet" href="/assets/site/<?= $escape($page['stylesheet']) ?>">
   <?php endif; ?>
-  <?php if (str_starts_with($page['url'], '/docs/')): ?>
+  <?php if (preg_match('~^/(?:docs|design-system)/~', $page['url']) === 1): ?>
     <script src="/assets/site/manual-navigation.js" defer></script>
+  <?php endif; ?>
+  <?php if (str_starts_with($page['url'], '/docs/')): ?>
     <script src="/assets/site/diagram-explore.js" defer></script>
   <?php endif; ?>
   <script src="/assets/site/appearance.js"></script>

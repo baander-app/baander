@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Playlists',
     'summary' => 'Collect songs into playlists and share them with other people on your server.',
+    'menu' => 'Choose the songs, then share the list',
     'description' => "Bånder's playlists: choose the songs yourself, play a playlist from its own page, share it with other accounts on your server and let them change it too.",
     'headline' => 'Choose the songs.<br>Share the list.',
     'lead' => [
@@ -72,6 +73,6 @@ return [
         'A collaborator can add only songs that their own library access lets them see, and in a shared playlist, each person sees the songs their libraries include.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: who can share a playlist', 'href' => '/docs/operator-guide/administration/sessions-and-access/#who-can-change-the-catalog-and-who-can-share-a-playlist'],
+        ['label' => 'Operator manual: who can share a playlist', 'href' => '/docs/operator-guide/administration/sessions-and-access/#who-can-change-the-catalog-and-who-can-share-a-playlist'],
     ],
 ];

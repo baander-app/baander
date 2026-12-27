@@ -199,5 +199,5 @@ guide.
 - [Background Work](../workers/background-work.md) — the worker deployment pair, admission and recovery
 - [Storage and Data](storage-and-data.md) — every store, its writers and its preservation meaning
 - [Configuration](../configuration/README.md) — deployment capability and size, the pooler, Redis and proxy trust
-- [Installation](installation.md) — the installation through the deployment preset, step by step
+- [Install](installation.md) — the installation through the deployment preset, step by step
 - [Registry](../administration/registry.md) — the separately operated discovery service

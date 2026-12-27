@@ -6,22 +6,20 @@ $lines = static fn (string $heading): string => str_replace('<br>', ' <br>', $he
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
-<main id="main" class="feature-page" data-pagefind-body data-pagefind-weight="3">
-  <span class="visually-hidden" data-pagefind-meta="label">Features</span>
-  <nav class="manual-breadcrumb feature-breadcrumb" aria-label="Breadcrumb" data-pagefind-ignore="all">
-    <?php foreach (array_slice($page['meta']->breadcrumbs, 1) as $crumb): ?>
-      <a href="<?= $escape($crumb['url']) ?>"><?= $escape($crumb['name']) ?></a>
-      <span aria-hidden="true">/</span>
-    <?php endforeach; ?>
-    <?php if ($data['group'] !== null): ?>
-      <a href="<?= $escape($data['overview'] . '#' . $data['group']['id']) ?>"><?= $escape($data['group']['title']) ?></a>
-      <span aria-hidden="true">/</span>
-    <?php endif; ?>
-    <span aria-current="page"><?= $escape($feature['name']) ?></span>
-  </nav>
+<main id="main" class="feature-page" data-pagefind-body data-pagefind-filter="part:<?= $data['group'] === null ? 'developer' : 'features' ?>">
+  <span class="visually-hidden" data-pagefind-meta="label" data-pagefind-ignore><?= $data['group'] === null ? 'Developer guide' : 'Features' ?></span>
+  <?php
+  $crumb = $feature['name'];
+  $within = $data['group'] === null ? [] : [['name' => $data['group']['title'], 'url' => $data['overview']['url'] . '#' . $data['group']['id']]];
+  include __DIR__ . '/breadcrumb.php';
+  ?>
 
   <section class="hero" aria-labelledby="feature-title">
     <div class="hero-copy">
+      <?php // The headline does not say the name that the menu gave, so it stands above. ?>
+      <?php if ($data['group'] !== null): ?>
+        <p class="feature-name"><?= $escape($feature['name']) ?></p>
+      <?php endif; ?>
       <h1 id="feature-title" data-pagefind-meta="title:<?= $escape($feature['name']) ?>"><?= $lines($feature['headline']) ?></h1>
       <?php foreach ($feature['lead'] as $paragraph): ?>
         <p class="hero-description"><?= $paragraph ?></p>
@@ -89,7 +87,7 @@ include __DIR__ . '/header.php';
     </div>
     <ol class="process-list">
       <?php foreach ($feature['guide']['steps'] as $position => $step): ?>
-        <li><span class="step-number" aria-hidden="true"><?= $position + 1 ?></span><div><h3><?= $escape($step['title']) ?></h3><p><?= $step['text'] ?></p></div></li>
+        <li><span class="step-number" aria-hidden="true" data-pagefind-ignore><?= $position + 1 ?></span><div><h3><?= $escape($step['title']) ?></h3><p><?= $step['text'] ?></p></div></li>
       <?php endforeach; ?>
     </ol>
   </section>
@@ -126,7 +124,7 @@ include __DIR__ . '/header.php';
     <?php if ($data['previous'] !== null): ?>
       <a class="text-action" rel="prev" href="<?= $escape($data['previous']['url']) ?>"><?= $arrow('left') ?><span><span class="visually-hidden">Previous: </span><?= $escape($data['previous']['name']) ?></span></a>
     <?php endif; ?>
-    <a class="text-action feature-pager-overview" href="<?= $escape($data['overview']) ?>">All features</a>
+    <a class="text-action feature-pager-overview" href="<?= $escape($data['overview']['url']) ?>"><?= $escape($data['overview']['name']) ?></a>
     <?php if ($data['next'] !== null): ?>
       <a class="text-action" rel="next" href="<?= $escape($data['next']['url']) ?>"><span><span class="visually-hidden">Next: </span><?= $escape($data['next']['name']) ?></span><?= $arrow() ?></a>
     <?php endif; ?>

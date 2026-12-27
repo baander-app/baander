@@ -30,13 +30,16 @@ final class FeaturePages
     public const string DIRECTORY = 'ui/site/features';
     private const string INDEX = self::DIRECTORY . '/index.php';
     private const string OVERVIEW_URL = '/features/';
-    /** The overview's title, and the section every feature page's title and breadcrumb name. */
+    /** What the menu and the pages call the overview, whose own title is the section's name. */
+    public const string OVERVIEW_NAME = 'All features';
     private const string SECTION = 'Features';
     private const string STYLESHEET = 'features.css';
     private const string TEMPLATES = 'ui/site/templates/';
     /** Above a page's steps, unless they happen elsewhere and the page names them itself. */
     private const string GUIDE_HEADING = 'How it works in the app';
     private const string COMMAND_REFERENCE = '/docs/operator-guide/commands/';
+    /** A line in the site's menu fits its column beside the picture in every font. */
+    private const int MENU_LINE_LIMIT = 40;
 
     private const array MANUAL_LINK = ['label' => FeatureField::Text, 'href' => FeatureField::ManualUrl];
     private const array NOTE = ['title' => FeatureField::Text, 'text' => FeatureField::Html];
@@ -56,6 +59,7 @@ final class FeaturePages
     private const array PAGE_SHAPE = [
         'name' => FeatureField::Text,
         'summary' => FeatureField::Text,
+        'menu?' => FeatureField::Text,
         'description' => FeatureField::Description,
         'headline' => FeatureField::Html,
         'lead' => [FeatureField::Html],
@@ -101,6 +105,7 @@ final class FeaturePages
         self::checkOrder($index, $pages, [...$order, ...$outside]);
         self::checkGroups($index);
         self::checkTitles($pages);
+        self::checkMenuLines($pages, $order, $outside);
         self::checkRepeats([$index, ...array_values($pages)], 'description', '');
         self::checkRepeats(array_values($pages), 'name', ', so both pages would have one title');
         self::checkPictures($screenshots, [$index, ...array_values($pages)]);
@@ -118,6 +123,17 @@ final class FeaturePages
     private static function path(string $slug): string
     {
         return self::DIRECTORY . '/' . $slug . '.php';
+    }
+
+    private static function url(string $slug): string
+    {
+        return self::OVERVIEW_URL . $slug . '/';
+    }
+
+    /** @return ?array{name: string, url: string} the page a feature page stands directly below */
+    private static function above(string $slug): ?array
+    {
+        return self::url($slug) |> SiteMenu::parents(...) |> array_last(...);
     }
 
     /** @return list<string> the slugs the index lists, in its order across the groups */
@@ -187,14 +203,39 @@ final class FeaturePages
     }
 
     /**
+     * A page of a group has a line in the site's menu; a page outside the groups has no entry there.
+     *
+     * @param array<string, FeatureFile> $pages
+     * @param list<string> $order
+     * @param list<string> $outside
+     */
+    private static function checkMenuLines(array $pages, array $order, array $outside): void
+    {
+        foreach ($pages as $path => $page) {
+            $line = $page->data['menu'] ?? null;
+            $slug = basename($path, '.php');
+            $problem = match (true) {
+                $line === null => $page->data !== [] && in_array($slug, $order, true) ? 'missing' : null,
+                in_array($slug, $outside, true) => 'the menu has no entry for a page outside the groups',
+                is_string($line) && mb_strlen($line) > self::MENU_LINE_LIMIT => 'has ' . mb_strlen($line) . ' characters; a line in the menu has at most ' . self::MENU_LINE_LIMIT,
+                default => null,
+            };
+            if ($problem !== null) {
+                $page->fail(['menu'], $problem);
+            }
+        }
+    }
+
+    /**
      * A page's title is its name, the section and the site's name, and must fit in full.
      *
      * @param array<string, FeatureFile> $pages
      */
     private static function checkTitles(array $pages): void
     {
-        foreach ($pages as $page) {
-            $title = is_string($page->data['name'] ?? null) ? SearchMetadata::fullTitle($page->data['name'], self::SECTION) : '';
+        foreach ($pages as $path => $page) {
+            $section = self::above(basename($path, '.php'))['name'] ?? null;
+            $title = is_string($page->data['name'] ?? null) ? SearchMetadata::fullTitle($page->data['name'], $section) : '';
             if (mb_strlen($title) > SearchMetadata::TITLE_LIMIT) {
                 $page->fail(['name'], 'makes the title "' . $title . '", which has ' . mb_strlen($title) . ' characters; a title has at most ' . SearchMetadata::TITLE_LIMIT);
             }
@@ -248,7 +289,8 @@ final class FeaturePages
         $cards = array_combine($listed, array_map(static fn(string $slug): array => [
             'name' => $pages[self::path($slug)]->data['name'],
             'summary' => $pages[self::path($slug)]->data['summary'],
-            'url' => self::OVERVIEW_URL . $slug . '/',
+            'menu' => $pages[self::path($slug)]->data['menu'] ?? null,
+            'url' => self::url($slug),
         ], $listed));
         $groups = [];
         foreach ($index->data['groups'] as $group) {
@@ -264,19 +306,19 @@ final class FeaturePages
                 'group' => $groups[$slug],
                 'previous' => $neighbour($order[$position - 1] ?? null),
                 'next' => $neighbour($order[$position + 1] ?? null),
-                'overview' => self::OVERVIEW_URL,
+                'overview' => ['name' => self::OVERVIEW_NAME, 'url' => self::OVERVIEW_URL],
             ], $screenshots), $order, array_keys($order)),
             ...array_map(static fn(string $slug): array => self::page($pages[self::path($slug)], $cards[$slug], [
                 'group' => null,
                 'previous' => null,
                 'next' => null,
-                'overview' => self::OVERVIEW_URL,
+                'overview' => self::above($slug),
             ], $screenshots), $outside),
         ];
     }
 
     /**
-     * @param array<string, array{name: string, summary: string, url: string}> $cards each page's name, summary and URL, by slug
+     * @param array<string, array{name: string, summary: string, menu: ?string, url: string}> $cards each page's name, summary, line in the menu and URL, by slug
      * @return PublicPage
      */
     private static function overview(FeatureFile $index, array $cards): array
@@ -301,7 +343,7 @@ final class FeaturePages
     }
 
     /**
-     * @param array{name: string, summary: string, url: string} $card
+     * @param array{name: string, summary: string, menu: ?string, url: string} $card
      * @param array<string, mixed> $navigation the page's group, its neighbours in the index's order and the overview; a page outside the groups has neither group nor neighbours
      * @return PublicPage
      */
@@ -313,7 +355,7 @@ final class FeaturePages
             'title' => $card['name'],
             'description' => $page->data['description'],
             'stylesheet' => self::STYLESHEET,
-            'trail' => [['name' => self::SECTION, 'url' => self::OVERVIEW_URL]],
+            'trail' => SiteMenu::parents($card['url']),
             'sources' => self::sources($page, $screenshots),
             'references' => self::references($page, 'feature'),
             'data' => ['feature' => self::feature($page), ...$navigation],

@@ -4,10 +4,10 @@ $page['script'] = 'copy-command.js';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
-<main id="main" class="homepage">
+<main id="main" class="homepage" data-pagefind-body data-pagefind-meta="label:Bånder" data-pagefind-filter="part:home">
   <section class="hero" aria-labelledby="intro-title">
     <div class="hero-copy">
-      <h1 id="intro-title">Your collection.<br>Ready to play.</h1>
+      <h1 id="intro-title" data-pagefind-meta="title:Homepage">Your collection.<br>Ready to play.</h1>
       <p class="hero-description">Bånder is a media server you run yourself. Give it a copy of your music and films, and play them in your browser.</p>
       <div class="actions">
         <a class="button" href="<?= $escape($site['menu']['install']) ?>">Install Bånder <?= $arrow() ?></a>
@@ -144,23 +144,35 @@ include __DIR__ . '/header.php';
     </dl>
     <div class="section-links">
       <a class="text-action" href="<?= $escape($site['menu']['install']) ?>">The installation guide <?= $arrow() ?></a>
-      <a class="text-action" href="/docs/operator-guide/getting-started/system-requirements/">System requirements <?= $arrow() ?></a>
+      <a class="text-action" href="/docs/operator-guide/getting-started/system-requirements/">What you need <?= $arrow() ?></a>
       <a class="text-action" href="/docs/operator-guide/getting-started/connecting-a-phone-or-tv/">Connect a phone or TV <?= $arrow() ?></a>
     </div>
   </section>
 
-  <div class="home-section home-pair">
-    <section aria-labelledby="moving-title">
+  <section class="home-section" aria-labelledby="moving-title">
+    <div class="section-intro wide-feature-intro">
       <h2 id="moving-title">Try it beside the server you have.</h2>
-      <p>Bånder works on a copy, so your files stay as they are and your old server can keep running while you compare the two. Accounts, play history, favorites and playlists do not come along.</p>
-      <a class="text-action" href="/docs/operator-guide/getting-started/migrating-to-baander/">Move from another server <?= $arrow() ?></a>
-    </section>
-    <section id="invited" aria-labelledby="invited-title">
-      <h2 id="invited-title">Did somebody send you a link?</h2>
-      <p>Then their server already runs, and you need nothing from this page. Open the link in your browser, on a phone or a computer. Sign in to the account they made for you, or set up your guest account there. A guest link works once and for 24 hours; if yours has run out, ask for a new one.</p>
-      <a class="text-action" href="/features/#together">What you can do together <?= $arrow() ?></a>
-    </section>
-  </div>
+      <div>
+        <p>Bånder works on a copy, so your files stay as they are and your old server can keep running while you compare the two. Accounts, play history, favorites and playlists do not come along.</p>
+        <div class="section-links">
+          <a class="text-action" href="/docs/operator-guide/getting-started/migrating-to-baander/">How the two run side by side <?= $arrow() ?></a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-section" id="invited" aria-labelledby="invited-title">
+    <div class="section-intro wide-feature-intro">
+      <h2 id="invited-title">Invited to a server</h2>
+      <div>
+        <p>Did somebody send you a link? Then their server already runs, and you need nothing from this page. Open the link in your browser, on a phone or a computer.</p>
+        <p>Sign in to the account they made for you, or set up your guest account there. A guest link works once and for 24 hours; if yours has run out, ask for a new one.</p>
+        <div class="section-links">
+          <a class="text-action" href="/features/#together">What you can do together <?= $arrow() ?></a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <?php
   $requirementsAreAbove = true;

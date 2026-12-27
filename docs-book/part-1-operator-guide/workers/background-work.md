@@ -183,7 +183,7 @@ the caller does not by itself free the native slot. A media file that makes a
 command print more than the 1 MiB output bound fails that one command, for example
 the playback of that file; other playbacks and the worker pair keep running. The native daemon starts each
 FFmpeg command at nice 10, so encodes yield CPU to the execution unit's own
-processes; [System Requirements](../getting-started/system-requirements.md#kill-order) describes the
+processes; [What you need](../getting-started/system-requirements.md#kill-order) describes the
 out-of-memory kill order.
 
 Worker admission accepts one device: the hardware encoder the deployment profile

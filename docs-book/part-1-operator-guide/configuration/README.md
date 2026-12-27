@@ -31,7 +31,7 @@ database instead.
 | User settings | One user's explicitly stored preferences | Change through the account UI, admin tools or user settings API. Removing a choice restores the applicable default. |
 
 An installation's private configuration file, written in
-[Installation](../getting-started/installation.md#3-write-the-private-configuration),
+[Install](../getting-started/installation.md#3-write-the-private-configuration),
 sets the operator's variables in its `environment` object. The preset refuses the
 variables it derives: `APP_ENV`, always `prod`, and `APP_DEBUG`; `APP_URL`,
 `DEFAULT_URI` and `APP_DOMAIN` from `origin`; `DATABASE_URL` and

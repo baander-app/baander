@@ -8,7 +8,7 @@ openSUSE Tumbleweed, connected to the TV and, when used, a receiver through
 HDMI, with a USB HDMI-CEC adapter for the TV remote.
 
 The [client README](../../../ui/qt/README.md) describes the build and its
-library layout. The [Installation](../getting-started/installation.md) chapter
+library layout. The [Install](../getting-started/installation.md) chapter
 covers the Bånder server that the box signs in to.
 
 ## Before you start

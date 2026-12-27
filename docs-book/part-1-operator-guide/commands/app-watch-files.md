@@ -7,7 +7,7 @@ command reports events; it does not scan libraries or dispatch ingestion. See
 ## Quick start
 
 Run from the installed-instance host shell with the `dc` function from
-[Installation](../getting-started/installation.md#command-context). Paths name locations
+[Install](../getting-started/installation.md#command-context). Paths name locations
 inside the application container. The examples use the installation's media
 root; substitute your configured paths and ensure each directory exists first.
 

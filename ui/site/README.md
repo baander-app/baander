@@ -56,13 +56,14 @@ Every page also carries its search and link-preview metadata, built by
 `SearchMetadata` in the website tooling:
 
 - **Title:** the page name, then its chapter or manual, then Bånder, for example
-  `app:user:enable — CLI Commands — Bånder`. The middle part is dropped when the
+  `app:user:enable — Commands — Bånder`. The middle part is dropped when the
   title would exceed 60 characters.
 - **Description:** the page's opening paragraphs before its first subsection, as
   plain text cut at a word boundary within 155 characters. To change a page's
   search snippet, edit its opening paragraph.
-- **Breadcrumbs:** the visible breadcrumb names the manual and, for a page in a
-  fold-out chapter, that chapter.
+- **Breadcrumbs:** the visible breadcrumb starts at the homepage, names the manual and,
+  for a page in a fold-out chapter, that chapter, and ends on the page.
+  `SiteMenu::parents` places the pages outside the manuals.
 - **Structured data:** the same trail appears as schema.org `BreadcrumbList` data,
   next to a `TechArticle` carrying the page's last commit date. The homepage
   describes the site and the software, including the ASCII spelling Baander.
@@ -76,17 +77,17 @@ Manual text belongs in `docs-book/`. Homepage text and layout belong in
 `ui/site/templates/`, and the text of the feature pages in `ui/site/features/`
 (see [Feature pages](#feature-pages)). A reference page's body is its repository
 document; the page's title, search description and the short opening shown under
-its heading belong in its data file in `ui/site/reference/`. The Resources panel's
-titles and descriptions and the footer's links belong in `ui/site/menu.php`, whose
-first entry is also the header's Install button; the Product panel lists the feature
-pages by their names. The
+its heading belong in its data file in `ui/site/reference/`. The entries of the
+Get started panel with their lines, the picture in the Features panel and the footer's
+links belong in `ui/site/menu.php`, where `'phone' => 'button'` marks the entry behind
+the header's Install button. The Features panel lists the feature pages by their names,
+each with the line in the field `menu` of its data file, 40 characters at most. The
 design system pages read their rules and values from their sources; only their
 titles, descriptions and openings belong in `ui/site/design-system/index.php`. Site styles and the pictures of the application
 belong in `ui/site/assets/`. The build copies shared token CSS, licensed fonts and
 the three cassette marks from `ui/web/public/` into `/assets/site/`: the header and
 footer show `logo.svg`, `favicon.svg` is the site icon, and the logo page shows all
-three. It then builds search from the rendered manual,
-reference and design system pages, labelling each result with its page.
+three. It then builds the [search](#search).
 
 A link in a manual or reference document to a manual page or to one of the four
 published documents opens that page on the site, and the build fails when its
@@ -152,6 +153,35 @@ Run the rendering fixtures and dedicated site browser suite after building:
 The suite starts its own disposable static server. It uses a locally routed
 `website.baander.app` origin and does not require the application preview. Only
 taking pictures needs a preview; see [Pictures](#pictures).
+
+## Search
+
+The build indexes every page but the 404 page with Pagefind. The search loads with the
+first opening of its dialog: from the header, from a manual's sidebar, or with `/` or
+`Ctrl+K`. On a manual page it starts in that manual and can switch to the whole site.
+
+Each template names its page for the search on its `data-pagefind-body` element:
+
+- `data-pagefind-meta="label"` is the name a result shows beside its title.
+- `data-pagefind-filter="part:…"` is the part of the site. `src/search-query.ts` gives
+  each part a factor for its rank: the operator manual and the feature pages count for
+  more than the command reference and the developer guide. The search does not
+  find a page without one of these parts.
+
+Code blocks and picture captions stay out of the index (`UNSEARCHED` in `Command.php`), and
+`data-pagefind-ignore` leaves out one more element.
+
+`ui/site/search-answers.php` holds answers written by hand. An answer appears before the
+ranked pages when its words are in the question. The words and titles of the answers are also
+the spelling list: a word that no page has is searched for as the listed word that is one
+letter off. To add an answer:
+
+1. Name the words people type, without question words, the page and place that answers
+   them, and one sentence that the page states.
+2. Run `make website-build`. The build refuses an address without a page or a heading, a
+   sentence over 125 characters and a third answer for the same words.
+3. Add the question and its page to the list in `tests/search.spec.ts`, which asks the
+   built search every question.
 
 ## Feature pages
 

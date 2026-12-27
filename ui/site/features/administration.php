@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Administration',
     'summary' => 'Follow background jobs from the browser, and manage schedules, accounts, library access and server settings there.',
+    'menu' => 'See what your server is doing right now',
     'description' => "Bånder's administration pages: the job monitor, the scheduler, user accounts and library access, server settings, and health alerts in the app.",
     'headline' => 'See what the server<br>is doing.',
     'lead' => [
@@ -86,8 +87,8 @@ return [
         'These role checks apply to the browser and the API. The <a href="/features/console/">command line</a> gives full authority to anyone with shell access to the installation.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: monitoring', 'href' => '/docs/operator-guide/operations/'],
-        ['label' => 'Operator guide: user management', 'href' => '/docs/operator-guide/administration/user-management/'],
-        ['label' => 'Operator guide: server settings', 'href' => '/docs/operator-guide/configuration/server-settings/'],
+        ['label' => 'Operator manual: monitoring', 'href' => '/docs/operator-guide/operations/'],
+        ['label' => 'Operator manual: user management', 'href' => '/docs/operator-guide/administration/user-management/'],
+        ['label' => 'Operator manual: server settings', 'href' => '/docs/operator-guide/configuration/server-settings/'],
     ],
 ];

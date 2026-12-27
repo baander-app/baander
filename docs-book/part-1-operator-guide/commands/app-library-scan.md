@@ -5,7 +5,7 @@ Scan a media library, or every library, for new, changed, returning, or missing 
 ## Quick start
 
 Run from the installed-instance host shell with the `dc` function from
-[Installation](../getting-started/installation.md#command-context). Paths name locations
+[Install](../getting-started/installation.md#command-context). Paths name locations
 inside the application container.
 
 ```bash

@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Desktop and TV app',
     'summary' => 'Bånder in a window of its own on your desk, and full screen on the TV with a remote.',
+    'menu' => 'For Linux, built from its source code',
     'description' => "Bånder's app for the desktop and the TV: music, films and series in a window of its own, downloads to watch offline, and a TV mode for a remote.",
     'headline' => 'A window on your desk.<br>The TV in the evening.',
     'lead' => [
@@ -73,7 +74,7 @@ return [
     ],
     'manual' => [
         ['label' => 'Developer guide: native client', 'href' => '/docs/developer-guide/development/native-client/'],
-        ['label' => 'Operator guide: offline downloads', 'href' => '/docs/operator-guide/media/offline-downloads/'],
-        ['label' => 'Operator guide: TV box', 'href' => '/docs/operator-guide/tv-box/'],
+        ['label' => 'Operator manual: offline downloads', 'href' => '/docs/operator-guide/media/offline-downloads/'],
+        ['label' => 'Operator manual: TV box', 'href' => '/docs/operator-guide/tv-box/'],
     ],
 ];

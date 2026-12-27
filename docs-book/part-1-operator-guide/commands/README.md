@@ -1,11 +1,11 @@
-# CLI Commands
+# Commands
 
 Bånder ships console commands for users, libraries, catalog records, metadata,
 background jobs and the server. Application console commands run inside the
 application container; worker deployment uses a separate host entrypoint.
 
 For an installed instance, use the host shell and `dc` function established in
-[Installation](../getting-started/installation.md#command-context):
+[Install](../getting-started/installation.md#command-context):
 
 ```bash
 dc exec web php bin/console app:user:create --help

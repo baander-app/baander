@@ -174,4 +174,4 @@ jobs:
                       --verify-tag --latest=false \
                       --title "Bånder for Android $version" \
                       "${prerelease_args[@]}" \
-                      --notes "Bånder for Android phones, tablets and TVs, version $version. [Connecting a Phone or TV]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs-book/part-1-operator-guide/getting-started/connecting-a-phone-or-tv.md) says how to install it, how to check who signed it and how to hear about new versions. The certificate's SHA-256 is $CERTIFICATE. SHA256SUMS.txt has the SHA-256 of the file."
+                      --notes "Bånder for Android phones, tablets and TVs, version $version. [Connect a phone or TV]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs-book/part-1-operator-guide/getting-started/connecting-a-phone-or-tv.md) says how to install it, how to check who signed it and how to hear about new versions. The certificate's SHA-256 is $CERTIFICATE. SHA256SUMS.txt has the SHA-256 of the file."

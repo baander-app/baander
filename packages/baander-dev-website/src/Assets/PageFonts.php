@@ -84,8 +84,8 @@ final readonly class PageFonts
 
     /**
      * The faces search results reach when they show the pages' indexed text: each `data-pagefind-body`
-     * element without its `data-pagefind-ignore` parts. Results set every excerpt, code included, in the
-     * interface stack, without the languages of the elements it came from.
+     * element without its code blocks and its `data-pagefind-ignore` parts. Results set every excerpt,
+     * inline code included, in the interface stack, without the languages of the elements it came from.
      *
      * @param iterable<string> $pages rendered pages
      * @return list<Face>
@@ -97,7 +97,7 @@ final readonly class PageFonts
             $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
             foreach ($document->querySelectorAll('[data-pagefind-body]') as $body) {
                 foreach (self::texts($body) as $text) {
-                    if ($text->parentElement?->closest('[data-pagefind-ignore]') === null) {
+                    if ($text->parentElement?->closest('[data-pagefind-ignore], pre') === null) {
                         foreach (mb_str_split($text->data) as $character) {
                             $codes[mb_ord($character)] = true;
                         }

@@ -6,7 +6,7 @@ server can restore a web process, but it does not restart the separate worker
 deployment or deliver work waiting in the outbox.
 
 These examples run on the installation host, from its checkout, using the `dc`
-function from [Installation](../getting-started/installation.md#command-context). They target the
+function from [Install](../getting-started/installation.md#command-context). They target the
 deployment's Compose services: `gateway`, `web`, `postgres`, `pooler`, `redis` and
 `log-agent`. The worker pair is not among them. `deploy/preset/deploy.sh status`
 reports in `workersRunning` whether both of its containers run, and

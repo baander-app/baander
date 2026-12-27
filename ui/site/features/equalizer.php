@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Equalizer',
     'summary' => 'Shape the sound for your headphones and your speakers, and keep a profile for each.',
+    'menu' => 'Shape the sound to fit your headphones',
     'description' => "Bånder's equalizer: presets, ten bands or parametric control, compression, stereo width and crossfeed, A/B comparison and a profile for each device.",
     'headline' => 'Find your<br>sound.',
     'lead' => [
@@ -88,6 +89,6 @@ return [
         'The input analyzer shows the signal before EQ and gain. It does not measure what your headphones or speakers put out.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: sound when playback moves', 'href' => '/docs/operator-guide/media/playback-destinations/'],
+        ['label' => 'Operator manual: playback destinations', 'href' => '/docs/operator-guide/media/playback-destinations/'],
     ],
 ];

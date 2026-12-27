@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\DevWebsite;
 
 use Baander\DevWebsite\Assets\Screenshots;
+use Baander\DevWebsite\Content\ManualNavigation;
 use Baander\DevWebsite\Content\SiteMenu;
 use Baander\DevWebsite\Content\TableColumns;
 use Baander\DevWebsite\Markdown\CodeBlock;
@@ -37,15 +38,18 @@ use RuntimeException;
 use Throwable;
 
 /**
- * A public page names its template and data. Its trail lists the ancestors below the homepage. Its
- * references are what it takes from the manual: links to manual pages, and blocks borrowed from
- * them, each placed as `html` at the path `into` of the data; `file` is the repository file that
- * states the references and is named when one does not resolve. A page that names `markdown`, a
- * repository Markdown file, is rendered from it: the file's title, its only level-1 heading and its
- * first block, reaches the template as `heading`, the rest as `html`, and links elsewhere in the site
- * to the file open the page.
+ * A public page names its template and data. Its trail lists the ancestors below the homepage; for a
+ * page without one the site menu says where it belongs. Its references are what it takes from the
+ * manual: links to manual pages, and blocks borrowed from them, each placed as `html` at the path
+ * `into` of the data; `file` is the repository file that states the references and is named when one
+ * does not resolve. A page that names `markdown`, a repository Markdown file, is rendered from it: the
+ * file's title, its only level-1 heading and its first block, reaches the template as `heading`, the
+ * rest as `html`, and links elsewhere in the site to the file open the page.
  *
  * @phpstan-import-type Picture from Screenshots
+ * @phpstan-import-type Chapter from ManualNavigation
+ * @phpstan-import-type ChapterPage from ManualNavigation
+ * @phpstan-type PageSection array{id:string,title:string,children:list<array{id:string,title:string}>}
  * @phpstan-type ManualBlockReference array{manual:string,contains:string,into:list<int|string>}
  * @phpstan-type PublicPage array{template:string,url:string,title:string,description:string,stylesheet?:string,script?:string,sources?:list<string>,markdown?:string,trail?:list<array{name:string,url:string}>,references?:array{file:string,links:list<string>,blocks:list<ManualBlockReference>},data:array<string,mixed>}
  */
@@ -74,10 +78,11 @@ final class WebsiteBuilder
     public const string ORIGIN = 'https://baander.app';
     /** Repository paths whose changes update the homepage's last-modified date. */
     private const array HOME_SOURCES = ['ui/site/templates/home.php', Screenshots::DIRECTORY];
-    /** Each guide's breadcrumb, shared by the page header and the structured data. */
-    private const array GUIDES = [
-        'operator' => ['name' => 'Operator manual', 'url' => '/docs/operator-guide/'],
-        'developer' => ['name' => 'Developer guide', 'url' => '/docs/developer-guide/'],
+    /** A page with fewer sections than this lists their subsections too. */
+    private const int FEW_SECTIONS = 4;
+    /** Addresses that headings had under an earlier text, by page. Links from outside the site still lead to the heading. */
+    private const array FORMER_ANCHORS = [
+        'part-1-operator-guide/getting-started/installation.md' => ['installation-1' => 'install-from-source'],
     ];
     /** Chapter indexes whose linked pages fold out under the chapter in the manual navigation. */
     private const array FOLD_OUT_CHAPTERS = [
@@ -96,12 +101,12 @@ final class WebsiteBuilder
         'part-2-developer-guide/contexts/README.md',
         'part-2-developer-guide/contributing/README.md',
     ];
-    /** @var array<string,list<array{url:string,title:string,children?:list<array{url:string,title:string,group?:string}>}>> */
-    private array $navigation = ['operator' => [], 'developer' => []];
+    private ManualNavigation $navigation;
 
     /** @param ?SiteMenu $menu the top menu every page's header and footer render; templates that render neither may go without */
     public function __construct(string $root, private readonly string $revisionUrl, private readonly ?SiteMenu $menu = null)
     {
+        $this->navigation = new ManualNavigation(['operator' => [], 'developer' => []]);
         $this->root = realpath($root) ?: throw new RuntimeException('Repository root does not exist.');
         $this->columns = TableColumns::load($this->root);
         if (!preg_match('~^https://github\.com/baander-app/baander/(?:tree|blob)/[a-zA-Z0-9._-]+$~', $revisionUrl)) {
@@ -132,12 +137,11 @@ final class WebsiteBuilder
     public function build(?Closure $afterRender = null, ?Closure $renderBlocks = null, array $publicPages = [], ?SourceHistory $history = null, array $pageChecks = []): array
     {
         $this->pages = $this->documents = $this->references = $this->assets = [];
-        $this->navigation = ['operator' => [], 'developer' => []];
         $this->checkOutput();
         $this->discover();
         $this->discoverReferences($publicPages);
         $this->transformLinks();
-        $this->buildNavigation();
+        $this->navigation = $this->buildNavigation();
         $borrowed = $this->manualReferences($publicPages);
         $screenshots = Screenshots::load($this->root);
         $problems = $screenshots->allProblems();
@@ -150,11 +154,15 @@ final class WebsiteBuilder
         try {
             $this->renderBlocks($staging, $renderBlocks);
             $renderer = new HtmlRenderer($this->environment);
-            $chapters = $this->foldOutParents();
             foreach ($this->pages as $source => &$page) {
-                $page['html'] = $this->columns->fix((string) $renderer->renderDocument($this->documents[$source]));
-                $meta = $this->manualMetadata($source, $page, $chapters, $history);
-                $this->write($staging . $page['url'] . 'index.html', $this->template('page', $page + ['meta' => $meta]));
+                $page['html'] = $this->columns->fix((string) $renderer->renderDocument($this->documents[$source]))
+                    |> (static fn(string $html): string => self::withFormerAnchors($source, $html));
+                $meta = $this->manualMetadata($source, $page, $history);
+                $this->write($staging . $page['url'] . 'index.html', $this->template('page', $page + [
+                    'meta' => $meta,
+                    'sections' => self::sections($page['headings']),
+                    ...$this->navigation->neighbors($page['url']),
+                ]));
             }
             unset($page);
             $this->write($staging . '/index.html', $this->template('home', [
@@ -181,7 +189,7 @@ final class WebsiteBuilder
                     url: $url,
                     heading: $descriptor['title'],
                     description: $descriptor['description'],
-                    trail: $descriptor['trail'] ?? [],
+                    trail: $descriptor['trail'] ?? SiteMenu::parents($url),
                     lastModified: $history?->lastModified($descriptor['sources'] ?? ['ui/site/templates/' . $descriptor['template'] . '.php']),
                     schemaType: 'WebPage',
                 );
@@ -481,7 +489,7 @@ final class WebsiteBuilder
      * other page.
      *
      * @param PublicPage $descriptor
-     * @return array{heading?:string,html?:string,headings?:list<array{id:string,title:string,level:int}>,source?:string}
+     * @return array{heading?:string,html?:string,headings?:list<array{id:string,title:string,level:int}>,sections?:list<PageSection>,source?:string}
      */
     private function referenceContent(HtmlRenderer $renderer, array $descriptor): array
     {
@@ -497,6 +505,7 @@ final class WebsiteBuilder
             'heading' => (string) $renderer->renderNodes([$title]),
             'html' => (string) $renderer->renderNodes($body),
             'headings' => $headings,
+            'sections' => self::sections($headings),
             'source' => $source,
         ];
     }
@@ -514,6 +523,44 @@ final class WebsiteBuilder
             $result[] = ['id' => $slug, 'title' => $title, 'level' => $node->getLevel()];
         }
         return $result;
+    }
+
+    /**
+     * What "On this page" lists: the second-level headings, and the third-level ones below them where
+     * the page has few of the second.
+     *
+     * @param list<array{id:string,title:string,level:int}> $headings
+     * @return list<PageSection>
+     */
+    private static function sections(array $headings): array
+    {
+        $second = array_filter($headings, static fn(array $heading): bool => $heading['level'] === 2);
+        $listed = count($second) < self::FEW_SECTIONS
+            ? array_filter($headings, static fn(array $heading): bool => in_array($heading['level'], [2, 3], true))
+            : $second;
+        $sections = [];
+        foreach ($listed as ['id' => $id, 'title' => $title, 'level' => $level]) {
+            if ($level === 3 && $sections !== []) {
+                $sections[array_key_last($sections)]['children'][] = ['id' => $id, 'title' => $title];
+            } else {
+                $sections[] = ['id' => $id, 'title' => $title, 'children' => []];
+            }
+        }
+
+        return $sections;
+    }
+
+    /** @return string the page with an empty element at each earlier address of one of its headings */
+    private static function withFormerAnchors(string $source, string $html): string
+    {
+        foreach (self::FORMER_ANCHORS[$source] ?? [] as $former => $heading) {
+            $html = preg_replace('~(<h[1-6] id="' . preg_quote($heading, '~') . '">)~', '$1<span id="' . $former . '"></span>', $html, 1, $found) ?? $html;
+            if ($found !== 1) {
+                throw new RuntimeException($source . ' has no heading ' . $heading . ', which the earlier address #' . $former . ' leads to.');
+            }
+        }
+
+        return $html;
     }
 
     private function pageUrl(string $source): string
@@ -624,77 +671,93 @@ final class WebsiteBuilder
         return in_array(strtolower($extension), ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif', 'pdf'], true);
     }
 
-    private function buildNavigation(): void
+    private function buildNavigation(): ManualNavigation
     {
-        foreach (['operator' => 'part-1-operator-guide/README.md', 'developer' => 'part-2-developer-guide/README.md'] as $guide => $index) {
-            if (!isset($this->documents[$index])) {
-                throw new RuntimeException('Missing guide index: ' . $index);
-            }
-            $rootPage = $this->pages[$index];
-            $seen = [$rootPage['url'] => true];
-            $this->navigation[$guide][] = ['url' => $rootPage['url'], 'title' => $rootPage['title']];
-            foreach ($this->linkedPages($index, $guide, $seen) as ['page' => $page]) {
-                $entry = ['url' => $page['url'], 'title' => $page['title']];
-                if (in_array($page['source'], self::FOLD_OUT_CHAPTERS, true)) {
-                    $entry['children'] = $this->linkedPages($page['source'], $guide, $seen, dirname($page['source']))
-                        |> (static fn(array $linked): array => array_map(self::foldOutEntry(...), $linked));
-                }
-                $this->navigation[$guide][] = $entry;
-            }
+        $navigation = new ManualNavigation([
+            'operator' => $this->chapters('operator', 'part-1-operator-guide/README.md'),
+            'developer' => $this->chapters('developer', 'part-2-developer-guide/README.md'),
+        ]);
+        $unlisted = array_filter($this->pages, static fn(array $page): bool => $page['guide'] !== null && !$navigation->lists($page['url']));
+        if ($unlisted !== []) {
+            throw new RuntimeException('No index of the manual leads to these pages, so its navigation cannot show them; link each from its chapter or from a page of it: '
+                . implode(', ', array_keys($unlisted)));
         }
+
+        return $navigation;
+    }
+
+    /** @return list<Chapter> a guide's first page, then the chapters its index lists */
+    private function chapters(string $guide, string $index): array
+    {
+        if (!isset($this->documents[$index])) {
+            throw new RuntimeException('Missing guide index: ' . $index);
+        }
+        $root = $this->pages[$index];
+        $seen = [$root['url'] => true];
+        $chapters = [['url' => $root['url'], 'title' => $root['title']]];
+        foreach ($this->linkedPages($index, $guide, $seen) as ['page' => $page]) {
+            $chapter = ['url' => $page['url'], 'title' => $page['title']];
+            if (in_array($page['source'], self::FOLD_OUT_CHAPTERS, true)) {
+                $chapter['children'] = $this->chapterPages($page['source'], $guide, $seen);
+            }
+            $chapters[] = $chapter;
+        }
+
+        return $chapters;
     }
 
     /**
-     * Search metadata for a manual page: its guide and, inside a fold-out chapter, that chapter form
-     * the trail; the opening paragraphs form the description.
+     * The pages a chapter's index lists, each under the index's section heading before it. A page of the
+     * chapter that only another of its pages links to stands below that page.
+     *
+     * @param array<string,true> $seen
+     * @return list<ChapterPage>
+     */
+    private function chapterPages(string $index, string $guide, array &$seen): array
+    {
+        $directory = dirname($index);
+        $entries = [];
+        foreach ($this->linkedPages($index, $guide, $seen, $directory) as ['page' => $page, 'group' => $group]) {
+            $entry = ['url' => $page['url'], 'title' => $page['title']];
+            $entries[$page['source']] = $group === null ? $entry : [...$entry, 'group' => $group];
+        }
+        foreach (array_keys($entries) as $source) {
+            $below = $this->linkedPages($source, $guide, $seen, $directory);
+            if ($below !== []) {
+                $entries[$source]['children'] = array_map(
+                    static fn(array $linked): array => ['url' => $linked['page']['url'], 'title' => $linked['page']['title']],
+                    $below,
+                );
+            }
+        }
+
+        return array_values($entries);
+    }
+
+    /**
+     * Search metadata for a manual page: its guide, its chapter and the page it stands below form the
+     * trail; the opening paragraphs form the description.
      *
      * @param array{source:string,url:string,title:string,guide:?string} $page
-     * @param array<string, array{name: string, url: string}> $chapters fold-out page URL => its chapter
      */
-    private function manualMetadata(string $source, array $page, array $chapters, ?SourceHistory $history): SearchMetadata
+    private function manualMetadata(string $source, array $page, ?SourceHistory $history): SearchMetadata
     {
-        $guide = $page['guide'] === null ? null : self::GUIDES[$page['guide']];
-        $trail = $guide === null || $guide['url'] === $page['url'] ? [] : [$guide];
-        if (isset($chapters[$page['url']])) {
-            $trail[] = $chapters[$page['url']];
-        }
+        $guide = SiteMenu::parents($page['url']);
+        $above = array_map(
+            static fn(array $link): array => ['name' => $link['title'], 'url' => $link['url']],
+            $this->navigation->above($page['url']),
+        );
         $description = SearchMetadata::description($this->documents[$source])
-            ?? $page['title'] . ' in the ' . SearchMetadata::SITE_NAME . ' ' . ($guide['name'] ?? 'manual') . '.';
+            ?? $page['title'] . ' in the ' . SearchMetadata::SITE_NAME . ' ' . ($guide[0]['name'] ?? 'manual') . '.';
 
         return SearchMetadata::page(
             origin: self::ORIGIN,
             url: $page['url'],
             heading: $page['title'],
             description: $description,
-            trail: $trail,
+            trail: [...$guide, ...$above],
             lastModified: $history?->lastModified(['docs-book/' . $source]),
         );
-    }
-
-    /** @return array<string, array{name: string, url: string}> fold-out page URL => the chapter that lists it */
-    private function foldOutParents(): array
-    {
-        $parents = [];
-        foreach (array_merge(...array_values($this->navigation)) as $chapter) {
-            foreach ($chapter['children'] ?? [] as $child) {
-                $parents[$child['url']] = ['name' => $chapter['title'], 'url' => $chapter['url']];
-            }
-        }
-
-        return $parents;
-    }
-
-    /**
-     * A fold-out child keeps the chapter index's section heading as its group label.
-     *
-     * @param array{page: array{url: string, title: string}, group: ?string} $linked
-     * @return array{url: string, title: string, group?: string}
-     */
-    private static function foldOutEntry(array $linked): array
-    {
-        $entry = ['url' => $linked['page']['url'], 'title' => $linked['page']['title']];
-
-        return $linked['group'] === null ? $entry : $entry + ['group' => $linked['group']];
     }
 
     /**
@@ -740,7 +803,7 @@ final class WebsiteBuilder
      */
     private function template(string $name, array $page, array $data = []): string
     {
-        $navigation = $this->navigation;
+        $navigation = $this->navigation->guides;
         $site = [
             'origin' => self::ORIGIN,
             'repositoryUrl' => 'https://github.com/baander-app/baander',

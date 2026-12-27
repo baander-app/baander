@@ -2,7 +2,7 @@
 
 The Download context is the home of offline downloads, in which a member takes a movie, an episode, an extra or a disc title onto a device as one plain media file. A download is either the **Original**, the library's own file, or a **conversion**, an MP4 the media worker encodes. The context decides who may download and what a download offers, keeps the queue and the storage, runs the preparation, and serves the file to the device.
 
-The encode belongs to Transcode, behind `OfflineEncodeInterface`; the media worker, also in Transcode, takes work from this context through `DownloadWorkSourceInterface`. The [operator guide](../../part-1-operator-guide/media/offline-downloads.md) describes the feature from the outside, and the [API reference](../development/api-reference.md#offline-downloads) lists the codes a client meets.
+The encode belongs to Transcode, behind `OfflineEncodeInterface`; the media worker, also in Transcode, takes work from this context through `DownloadWorkSourceInterface`. The [operator manual](../../part-1-operator-guide/media/offline-downloads.md) describes the feature from the outside, and the [API reference](../development/api-reference.md#offline-downloads) lists the codes a client meets.
 
 ## Settings
 

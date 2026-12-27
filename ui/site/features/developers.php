@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'name' => 'Developers',
+    'name' => 'Find your way around',
     'summary' => 'Find your way around the code, then try a change in a preview of its own.',
     'description' => 'How Bånder is built: 21 bounded contexts, a REST API with a generated TypeScript client, live updates over one WebSocket, previews and tests.',
     'headline' => 'Find your way around.',

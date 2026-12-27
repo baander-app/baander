@@ -1,4 +1,4 @@
-# Part II — Developer's Guide
+# Developer guide
 
 Start with the [Quick Start](getting-started/quick-start.md) to run an isolated
 preview. Then choose the guide for the change you are making. You do not need to
@@ -59,7 +59,7 @@ These pages stand outside the manual:
 
 ## Contributing
 
-[Contributing](contributing/contributing.md) covers branches, commits, review and
+[Contribute](contributing/contributing.md) covers branches, commits, review and
 documentation maintenance. [Continuous Integration](contributing/continuous-integration.md)
 explains the shared Forgejo and GitHub workflows and their failure checks.
 
@@ -77,7 +77,7 @@ explains the shared Forgejo and GitHub workflows and their failure checks.
 ## See Also
 
 - [All manuals](../README.md) links the operator and developer guides.
-- [Part I — Operator's Guide](../part-1-operator-guide/README.md) explains running
+- [Operator manual](../part-1-operator-guide/README.md) explains running
   an installed instance. Local development uses the preview workflow above.
 - [AGENTS.md](../../AGENTS.md) gives agent instructions and links to the canonical
   rules and repository skills.

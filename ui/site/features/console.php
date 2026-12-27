@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Command line',
     'summary' => 'Run every action of the administration pages, and more, as a command in a shell or a script.',
+    'menu' => 'Every admin action, from a shell',
     'description' => "Bånder's command line: more than 180 documented commands for libraries, users, metadata, jobs and the server, run in the application container.",
     'headline' => 'Every admin action,<br>from a shell.',
     'lead' => [

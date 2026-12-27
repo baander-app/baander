@@ -195,7 +195,7 @@ library.
 You will need a Linux host with a rootful Docker daemon, cgroup v2 and Docker Compose.
 Building from source also takes Buildx, Git and `bash`; the build and deployment tools
 run in Bånder's operator image, so the host needs no PHP.
-Read [System Requirements](docs-book/part-1-operator-guide/getting-started/system-requirements.md)
+Read [What you need](docs-book/part-1-operator-guide/getting-started/system-requirements.md)
 before choosing hardware; the worker deployment and media jobs need capacity as
 well as the web application.
 

@@ -176,7 +176,7 @@ FFmpeg processes and their process groups belong to the worker deployment. Web h
 
 Private media jobs use one asynchronous file-I/O thread, configured before the job connects to the native daemon or the database. The shipped Swoole build uses its thread backend for coroutine file reads under the worker's default Docker security restrictions. The worker containers carry no CPU, memory or PID limit, so the slots are the only bound on media work. The native daemon starts each FFmpeg command at nice 10 and with a higher out-of-memory score than the worker's own processes.
 
-Ordinary admission can change within the profile's bounds; all ordinary consumers remain resident when parked. Media slots remain independent of the ordinary target. [System Requirements](../getting-started/system-requirements.md#choose-media-slots) gives the measured cost of each job and how to choose the slots; see [Worker deployment](../workers/worker-deployment.md) for the storage recipe.
+Ordinary admission can change within the profile's bounds; all ordinary consumers remain resident when parked. Media slots remain independent of the ordinary target. [What you need](../getting-started/system-requirements.md#choose-media-slots) gives the measured cost of each job and how to choose the slots; see [Worker deployment](../workers/worker-deployment.md) for the storage recipe.
 
 ## Video sessions per user
 

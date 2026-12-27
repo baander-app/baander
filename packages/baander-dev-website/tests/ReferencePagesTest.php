@@ -30,9 +30,9 @@ final class ReferencePagesTest extends TestCase
         foreach (['page', 'home', '404'] as $template) {
             file_put_contents($this->root . '/ui/site/templates/' . $template . '.php', '<?php echo $page["html"];');
         }
-        // The real page template and its section navigation between a head that only defines the
-        // escaper and an empty header and footer.
-        foreach (['reference', 'section-navigation'] as $template) {
+        // The real page template with its breadcrumb and section navigation, between a head that only
+        // defines the escaper and an empty header and footer.
+        foreach (['reference', 'section-navigation', 'breadcrumb'] as $template) {
             copy(dirname(__DIR__, 3) . '/ui/site/templates/' . $template . '.php', $this->root . '/ui/site/templates/' . $template . '.php');
         }
         file_put_contents(
@@ -85,12 +85,12 @@ final class ReferencePagesTest extends TestCase
         self::assertNotNull($opening);
         self::assertSame('reference-opening', $opening->getAttribute('class'));
         self::assertStringContainsString('The shared vocabulary of the manual.', $opening->textContent);
-        // The desktop column and the narrow-screen disclosure each carry every section link.
+        // The column of a wide page and the bar of a narrow one each carry every section, and with so few of them their terms too.
         $navigations = self::query($page, '//nav[@aria-label="On this page"]');
         self::assertCount(2, $navigations);
         foreach ($navigations as $navigation) {
             self::assertSame(
-                ['#identity', '#playback'],
+                ['#identity', '#public-id', '#playback', '#selected-video-endpoint'],
                 array_map(static fn(\DOMElement $link): string => $link->getAttribute('href'), iterator_to_array(self::query($page, './/a', $navigation))),
             );
         }
@@ -99,6 +99,10 @@ final class ReferencePagesTest extends TestCase
             iterator_to_array($page->getElementsByTagName('h3')),
         ));
         self::assertSame('Concepts', self::query($page, '//*[@data-pagefind-body]/*[@data-pagefind-meta="label"]')->item(0)?->textContent);
+        self::assertSame(['Bånder', 'Developer guide', 'Concepts'], array_map(
+            static fn(\DOMElement $crumb): string => trim($crumb->textContent),
+            iterator_to_array(self::query($page, '//nav[@aria-label="Breadcrumb"]//li')),
+        ));
     }
 
     public function testEditingTheSourceChangesThePageWithoutTouchingTheDataFile(): void
@@ -118,8 +122,8 @@ final class ReferencePagesTest extends TestCase
     public function testLicensingLinkToTheReviewRecordOpensTheSourceRepository(): void
     {
         file_put_contents($this->root . '/third_party/inventory/application-review.md', '# Review');
-        file_put_contents($this->root . '/THIRD_PARTY.md', "# Third-party licensing\nSee the [application review record](third_party/inventory/application-review.md).");
-        $this->data('licensing', ['source' => 'THIRD_PARTY.md', 'title' => 'Third-party licensing', 'description' => 'Licences of what Bånder ships.', 'opening' => 'Licences.']);
+        file_put_contents($this->root . '/THIRD_PARTY.md', "# Third-party licenses\nSee the [application review record](third_party/inventory/application-review.md).");
+        $this->data('licensing', ['source' => 'THIRD_PARTY.md', 'title' => 'Third-party licenses', 'description' => 'Licences of what Bånder ships.', 'opening' => 'Licences.']);
 
         $link = self::query($this->build('licensing'), '//a[text()="application review record"]')->item(0);
 

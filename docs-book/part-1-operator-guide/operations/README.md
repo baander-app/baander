@@ -5,7 +5,7 @@ path as well as the web server. A successful web probe does not establish that a
 scan, outbox relay or consumer is making progress.
 
 Run the commands below on the installation host, from its checkout, with the `dc`
-function from [Installation](../getting-started/installation.md#command-context).
+function from [Install](../getting-started/installation.md#command-context).
 `dc exec -T web` runs a command inside the deployment's web container; it does not
 enter the worker pair. For HTTP probes, set `BAANDER_URL` to the origin clients use,
 the configuration's `origin`, with no trailing slash. For an HTTPS origin, the client
@@ -72,10 +72,10 @@ symptom-led checks.
 
 ## See Also
 
-- [CLI Reference: app:health:check](../commands/app-health-check.md)
-- [CLI Reference: app:config:validate](../commands/app-config-validate.md)
-- [CLI Reference: app:monitor:transport](../commands/app-monitor-transport.md)
-- [CLI Reference: app:failed-message:list](../commands/app-failed-message-list.md)
-- [CLI Reference: app:failed-message:flush](../commands/app-failed-message-flush.md)
+- [app:health:check](../commands/app-health-check.md)
+- [app:config:validate](../commands/app-config-validate.md)
+- [app:monitor:transport](../commands/app-monitor-transport.md)
+- [app:failed-message:list](../commands/app-failed-message-list.md)
+- [app:failed-message:flush](../commands/app-failed-message-flush.md)
 - [Background Work](../workers/background-work.md)
 - [Troubleshooting](troubleshooting.md)

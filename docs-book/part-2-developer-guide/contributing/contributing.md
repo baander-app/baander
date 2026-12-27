@@ -1,4 +1,4 @@
-# Contributing
+# Contribute
 
 Contributions are welcome. This page covers the workflow and conventions for contributing code to Bånder.
 
@@ -66,11 +66,11 @@ When you change code, update the corresponding documentation. The
 [operator manual](../../part-1-operator-guide/README.md) explains installation,
 routine operation, monitoring and recovery. Update the affected
 chapter when a change alters those tasks; keep argument and option detail in the
-CLI reference.
+command pages.
 
 | Code Change | Documentation to Update |
 |-------------|------------------------|
-| Add or modify a CLI command | Use the [documentation-maintainer](../../../.agents/skills/documentation-maintainer/SKILL.md) CLI mode to update [CLI Reference](../../part-1-operator-guide/commands/README.md) (`CommandDocsCoverageTest` checks every `#[AsCommand]` command under `src/`) |
+| Add or modify a CLI command | Use the [documentation-maintainer](../../../.agents/skills/documentation-maintainer/SKILL.md) CLI mode to update [Commands](../../part-1-operator-guide/commands/README.md) (`CommandDocsCoverageTest` checks every `#[AsCommand]` command under `src/`) |
 | Add or modify an admin endpoint | Declare `#[CliCounterpart]` or `#[CliParityExemption]` on the admin route (`AdminCliParityTest`) and document the counterpart command in `docs-book/part-1-operator-guide/commands/` |
 | Introduce a new entity, named process, or status concept | Add an entry to [CONCEPTS.md](../../../CONCEPTS.md) |
 | Deliver a planned item or verification checkpoint | Record the delivered scope, suite counts and static gates in the commit messages, and remove or narrow the items it closes in [ROADMAP.md](../../../ROADMAP.md) |
@@ -78,7 +78,7 @@ CLI reference.
 | Add or change an environment variable | Update `.env.example`, then update [Configuration](../../part-1-operator-guide/configuration/README.md) |
 | Add or change an API endpoint | Update [API Reference](../development/api-reference.md) |
 | Add a new bounded context | Update [Architecture Overview](../architecture/overview.md) and [Shared Kernel](../architecture/shared-kernel.md) |
-| Change the build process | Update [Development Environment](../getting-started/development-environment.md) and [Getting Started](../../part-1-operator-guide/getting-started/installation.md) |
+| Change the build process | Update [Development Environment](../getting-started/development-environment.md) and [Install](../../part-1-operator-guide/getting-started/installation.md) |
 
 ### Convention Synchronization
 

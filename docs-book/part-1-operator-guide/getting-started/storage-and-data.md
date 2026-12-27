@@ -6,7 +6,7 @@ in different places. Before maintenance, identify each store and the processes
 that can still write to it.
 
 This chapter describes the data to account for. Use [Backup and Recovery](../maintenance/backup-and-recovery.md)
-for capture and recovery prerequisites, and [Installation](installation.md)
+for capture and recovery prerequisites, and [Install](installation.md)
 for the installation's volume layout.
 
 ## What must be preserved
@@ -45,7 +45,7 @@ the old deployment's state resolved before replacement work is admitted; see
 
 The deployment preset names each volume after the configuration's `name` and the
 volume's role, unless the configuration's `volumes` object names it. The table
-uses the name `baander` from [Installation](installation.md); check the
+uses the name `baander` from [Install](installation.md); check the
 configuration's `volumes` object when identifying your data.
 
 | Volume | Application path | Purpose |
@@ -79,7 +79,7 @@ deployment actually in use; see [Backup and Recovery](../maintenance/backup-and-
 
 An installation plays from its media volume, not from the directory where you keep
 your collection. The installer's `--media` option and the command in
-[Installation](installation.md#6-add-media-and-scan-a-library) copy files into it, so
+[Install](installation.md#6-add-media-and-scan-a-library) copy files into it, so
 plan for the size of the collection once more on the disk that holds Docker's
 volumes. The deployment accepts named volumes only: it refuses a directory of the host
 and a volume that points to one.

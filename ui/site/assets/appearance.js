@@ -4,6 +4,8 @@
   const storageKey = 'baander-site-appearance';
   let choice = null;
   let button = null;
+  // On a phone the header has no room for the button, so the menu holds one that says it in words.
+  let entry = null;
   try {
     const saved = localStorage.getItem(storageKey);
     if (saved === 'light' || saved === 'dark') choice = saved;
@@ -23,11 +25,12 @@
   const apply = () => {
     const mode = choice ?? (preference.matches ? 'light' : 'dark');
     document.documentElement.dataset.theme = mode === 'light' ? 'balanced' : 'dark';
+    const label = `Switch to ${mode === 'light' ? 'dark' : 'light'} mode`;
     if (button) {
-      const label = `Switch to ${mode === 'light' ? 'dark' : 'light'} mode`;
       button.setAttribute('aria-label', label);
       button.title = label;
     }
+    if (entry) entry.textContent = label;
   };
   apply();
   preference.addEventListener('change', apply);
@@ -50,7 +53,7 @@
   // carries a theme, which this script set above, so the header never changes size. Clicks are
   // handled from the document so the button works from its first paint, before the body has parsed.
   document.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element) || !event.target.closest('[data-appearance-toggle]')) return;
+    if (!(event.target instanceof Element) || !event.target.closest('[data-appearance-toggle], [data-appearance-switch]')) return;
     choice = document.documentElement.dataset.theme === 'balanced' ? 'dark' : 'light';
     apply();
     dressAll();
@@ -64,7 +67,8 @@
     parsing?.disconnect();
     if (choice !== null) dressAll();
     button = document.querySelector('[data-appearance-toggle]');
-    if (button) apply();
+    entry = document.querySelector('[data-appearance-switch]');
+    if (button || entry) apply();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', connect, { once: true });
   else connect();

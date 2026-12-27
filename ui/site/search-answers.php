@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+// Answers the search shows before the pages it ranks. `words` holds what people type, without question
+// words such as "how do I", which the search drops; it also matches other endings of a word (install,
+// installing, installation). An answer appears when all words of one entry are in the question and carry
+// most of it. Of two answers that fit equally well, the earlier one stands first, and no more
+// than two are shown. `text` is one or two short sentences that the page behind `url` states.
+return [
+    'answers' => [
+        [
+            'words' => ['install', 'install docker', 'install server', 'set up', 'set up server', 'get started', 'download', 'download server'],
+            'title' => 'Install Bånder',
+            'url' => '/docs/operator-guide/getting-started/installation/#one-command-install',
+            'text' => 'One command on a Linux computer with Docker starts the server and prints your administrator password.',
+        ],
+        [
+            'words' => ['port', 'change port', '8080'],
+            'title' => 'Change the port',
+            'url' => '/docs/operator-guide/getting-started/installation/#one-command-install',
+            'text' => 'Bånder answers on port 8080. Give the install command another one with --port.',
+        ],
+        [
+            'words' => ['update', 'upgrade', 'new version', 'latest version', 'update docker'],
+            'title' => 'Update an installation',
+            'url' => '/docs/operator-guide/getting-started/installation/#stop-update-and-reset',
+            'text' => 'After the one-command install, choose the version in the .env file and start the stack again.',
+        ],
+        [
+            'words' => ['update', 'upgrade', 'new version', 'migration', 'rollback', 'downgrade'],
+            'title' => 'Upgrading, step by step',
+            'url' => '/docs/operator-guide/maintenance/upgrading/',
+            'text' => 'For an installation from source: what to save first, how to replace the images, and how to go back.',
+        ],
+        [
+            'words' => ['phone', 'iphone', 'mobile', 'smartphone', 'tablet', 'ipad', 'tv', 'television', 'smart tv', 'other device', 'other computer', 'local network', 'home network', 'lan', 'wifi', 'localhost', 'ip address', 'connect'],
+            'title' => 'Connect a phone or TV',
+            'url' => '/docs/operator-guide/getting-started/connecting-a-phone-or-tv/',
+            'text' => 'A new server answers only on its own computer. Choose an address your other devices can reach, and set it.',
+        ],
+        [
+            'words' => ['android', 'android app', 'android phone', 'app', 'phone app', 'mobile app', 'ios', 'ios app', 'iphone app', 'apk', 'app store', 'play store', 'android tv'],
+            'title' => 'The Android app',
+            'url' => '/docs/operator-guide/getting-started/connecting-a-phone-or-tv/#the-android-app',
+            'text' => "It is in development and has no release yet. Until then, open Bånder in the phone's browser.",
+        ],
+        [
+            'words' => ['app', 'desktop', 'desktop app', 'desktop client', 'linux app', 'windows app', 'tv app', 'kde'],
+            'title' => 'The desktop and TV app',
+            'url' => '/features/native-client/',
+            'text' => 'An app for the Linux desktop and the TV. It has no download yet, so you build it from source.',
+        ],
+        [
+            'words' => ['https', 'http', 'ssl', 'tls', 'certificate', 'reverse proxy', 'proxy', 'domain', 'own domain', 'nginx', 'caddy', 'traefik', 'lets encrypt', 'sign phone', 'log phone', 'login phone'],
+            'title' => 'HTTPS through a reverse proxy',
+            'url' => '/docs/operator-guide/getting-started/connecting-a-phone-or-tv/#https-through-a-reverse-proxy',
+            'text' => 'The web app signs people in on other devices only over HTTPS. Put a reverse proxy in front of the server.',
+        ],
+        [
+            'words' => ['remote', 'remote access', 'access outside', 'outside home', 'away home', 'internet', 'open internet', 'vpn', 'port forwarding', 'public'],
+            'title' => 'Reach your server away from home',
+            'url' => '/docs/operator-guide/getting-started/connecting-a-phone-or-tv/#which-address-to-use',
+            'text' => 'You need a host name you own, a reverse proxy with a certificate and a way in from the internet.',
+        ],
+        [
+            'words' => ['need', 'install', 'install server', 'requirements', 'system requirements', 'hardware', 'ram', 'memory', 'cpu', 'disk space', 'specs', 'minimum', 'linux', 'run'],
+            'title' => 'What you need',
+            'url' => '/docs/operator-guide/getting-started/system-requirements/#in-short',
+            'text' => 'A 64-bit Linux computer with Docker, and room for a second copy of your collection.',
+        ],
+        [
+            'words' => ['windows', 'install windows', 'mac', 'macos', 'install mac', 'nas', 'install nas', 'synology', 'install synology', 'qnap', 'unraid', 'install unraid', 'truenas', 'install truenas', 'docker desktop'],
+            'title' => 'Windows, macOS and network storage',
+            'url' => '/docs/operator-guide/getting-started/system-requirements/#in-short',
+            'text' => 'Bånder has been installed on Linux only. Docker on macOS or Windows and network storage devices have not been tried.',
+        ],
+        [
+            'words' => ['docker', 'docker compose', 'compose', 'compose file', 'container', 'image', 'portainer'],
+            'title' => 'Bånder with Docker Compose',
+            'url' => '/docs/operator-guide/getting-started/installation/#turnkey-docker-compose',
+            'text' => 'Everything runs from ready-made images and one Compose file. The Docker daemon has to run as root.',
+        ],
+        [
+            'words' => ['backup', 'back up', 'back up server', 'restore', 'restore backup', 'save data', 'recover data'],
+            'title' => 'Back up and restore',
+            'url' => '/docs/operator-guide/maintenance/backup-and-recovery/',
+            'text' => 'There is no single backup command. See what belongs in a backup, how to take it and how to test it.',
+        ],
+        [
+            'words' => ['password', 'forgot password', 'reset password', 'change password', 'lost password', 'login', 'log', 'sign', 'locked out', 'admin password'],
+            'title' => 'Reset a password',
+            'url' => '/docs/operator-guide/administration/account-recovery/#resetting-a-password',
+            'text' => 'Set a new one with a command. Once your server can send email, people reset theirs on the login page.',
+        ],
+        [
+            'words' => ['2fa', 'two factor', 'totp', 'authenticator', 'lost authenticator', 'one time code'],
+            'title' => 'Two-factor sign-in',
+            'url' => '/docs/operator-guide/administration/account-recovery/#totp-2fa',
+            'text' => 'Everyone switches it on under Settings, Security. If somebody loses the authenticator, you switch it off for them.',
+        ],
+        [
+            'words' => ['passkey', 'passkeys', 'webauthn', 'fingerprint', 'face id', 'login fingerprint'],
+            'title' => 'Passkeys',
+            'url' => '/docs/operator-guide/administration/account-recovery/#passkeys-webauthn',
+            'text' => 'Everyone adds their own in the browser. A passkey works only at the address it was made for.',
+        ],
+        [
+            'words' => ['add music', 'add media', 'add movies', 'add films', 'add songs', 'add files', 'add folder', 'add library', 'create library', 'new library', 'library', 'import music', 'import media', 'upload music', 'upload'],
+            'title' => 'Add music and films',
+            'url' => '/docs/operator-guide/media/library-management/#creating-libraries',
+            'text' => 'Put the files in the media volume, register their folder as a library, then scan it.',
+        ],
+        [
+            'words' => ['scan', 'scan library', 'rescan', 'refresh library', 'new files', 'new music'],
+            'title' => 'Scan a library',
+            'url' => '/docs/operator-guide/media/library-management/#scanning',
+            'text' => 'A scan finds new and changed files. Workers then build the albums, films and series from them.',
+        ],
+        [
+            'words' => ['music missing', 'music showing', 'files missing', 'files showing', 'files appearing', 'media missing', 'media appearing', 'media showing', 'movies missing', 'movies showing', 'albums missing', 'songs missing', 'library empty', 'scan working', 'scan failed', 'nothing scan'],
+            'title' => 'Files do not appear after a scan',
+            'url' => '/docs/operator-guide/operations/troubleshooting/#media-not-appearing-after-scan',
+            'text' => 'Check the path and the kind of library, then whether the workers have finished.',
+        ],
+        [
+            'words' => ['video play', 'video playing', 'film play', 'movie play', 'play', 'playback', 'playback error', 'playback failed', 'buffering', 'stutter', 'transcoding failed', 'transcoding error', 'conversion failed'],
+            'title' => 'A film does not play',
+            'url' => '/docs/operator-guide/operations/troubleshooting/#transcoding-failures',
+            'text' => 'What to check when a conversion fails and a film does not start.',
+        ],
+        [
+            'words' => ['tmdb', 'tmdb key', 'tmdb api key', 'api key', 'tvdb', 'thetvdb', 'tvdb key', 'discogs', 'lastfm', 'metadata', 'metadata key', 'posters', 'movie posters'],
+            'title' => 'Get keys for TMDB and other sources',
+            'url' => '/docs/operator-guide/media/external-apis/#getting-api-keys',
+            'text' => 'Where each key comes from and the setting it belongs in. MusicBrainz and LRCLIB need none.',
+        ],
+        [
+            'words' => ['name files', 'name movies', 'file names', 'folder structure', 'folder names', 'organize files', 'organize movies', 'tv shows', 'tv series', 'series', 'seasons', 'episodes', 'extras'],
+            'title' => 'Name film and series files',
+            'url' => '/docs/operator-guide/media/video-matching/#arrange-the-files',
+            'text' => 'Bånder reads the title, the year, the season and the episode from folder and file names.',
+        ],
+        [
+            'words' => ['wrong movie', 'wrong film', 'wrong match', 'wrong title', 'wrong metadata', 'wrong poster', 'fix match', 'rematch'],
+            'title' => 'Fix a wrong match',
+            'url' => '/docs/operator-guide/media/video-matching/#review-and-fix-a-match',
+            'text' => 'Choose the right title for a film or a series, or start the match again.',
+        ],
+        [
+            'words' => ['subtitles', 'subtitle file', 'subtitle language', 'srt', 'captions', 'add subtitles'],
+            'title' => 'Subtitles',
+            'url' => '/docs/operator-guide/media/transcoding/#subtitles',
+            'text' => "Choose a track in the player's settings, or put a subtitle file beside the film.",
+        ],
+        [
+            'words' => ['lyrics', 'add lyrics', 'lrc', 'karaoke'],
+            'title' => 'Lyrics',
+            'url' => '/docs/operator-guide/media/library-management/#lyrics-files',
+            'text' => 'Put an .lrc file beside the song. Fetching lyrics from LRCLIB is off until you switch it on.',
+        ],
+        [
+            'words' => ['album art', 'cover', 'cover art', 'album cover', 'artwork', 'missing cover', 'covers missing'],
+            'title' => 'Album covers',
+            'url' => '/docs/operator-guide/media/library-management/#cover-art-extraction',
+            'text' => 'A scan takes covers from the audio files. A command tries again for albums that have none.',
+        ],
+        [
+            'words' => ['formats', 'file formats', 'supported formats', 'audio formats', 'video formats', 'file types', 'flac', 'mp3', 'mkv', 'wma', 'avi'],
+            'title' => 'Supported files',
+            'url' => '/docs/operator-guide/media/library-management/#supported-media-formats',
+            'text' => 'The audio and video formats a scan finds and Bånder can open.',
+        ],
+        [
+            'words' => ['storage', 'data stored', 'files stored', 'files live', 'media volume', 'volume', 'second copy', 'copy files', 'external drive', 'network drive', 'smb', 'nfs'],
+            'title' => 'Where your files live',
+            'url' => '/docs/operator-guide/getting-started/storage-and-data/#the-media-volume-holds-a-copy',
+            'text' => 'Bånder plays from a copy in a Docker volume of its own, not from the folder you keep your collection in.',
+        ],
+        [
+            'words' => ['gpu', 'graphics card', 'hardware acceleration', 'hardware encoding', 'hardware transcoding', 'nvidia', 'intel', 'amd', 'vaapi', 'nvenc', 'qsv', 'quick sync'],
+            'title' => 'Convert video on a graphics card',
+            'url' => '/docs/operator-guide/media/hardware-acceleration/',
+            'text' => 'Name the encoder and its device before the start. A worker tests the encoder before it uses it.',
+        ],
+        [
+            'words' => ['cast', 'cast tv', 'chromecast', 'google cast', 'airplay', 'dlna', 'speakers', 'sonos'],
+            'title' => 'Play on another device',
+            'url' => '/docs/operator-guide/media/playback-destinations/',
+            'text' => 'Another signed-in browser works today, and AirPlay in Safari. Chromecast and DLNA are in development.',
+        ],
+        [
+            'words' => ['subsonic', 'subsonic app', 'music app', 'music apps', 'other apps', 'third party apps', 'app key', 'symfonium', 'client apps'],
+            'title' => 'Use another music app',
+            'url' => '/docs/operator-guide/media/subsonic-api/#sign-a-client-in-with-an-app-key',
+            'text' => 'Make a key for it under Settings, Music apps, and sign the app in with that key.',
+        ],
+        [
+            'words' => ['offline', 'offline download', 'download', 'download music', 'download song', 'download movie', 'download film', 'plane'],
+            'title' => 'Offline downloads',
+            'url' => '/docs/operator-guide/media/offline-downloads/',
+            'text' => 'The desktop app takes films and episodes along. The web app in a browser has no downloads.',
+        ],
+        [
+            'words' => ['migrate', 'migrating', 'switch plex', 'switch jellyfin', 'switch navidrome', 'switch', 'switch server', 'move server', 'another server', 'import playlists', 'import library', 'transfer', 'compare'],
+            'title' => 'Move from another server',
+            'url' => '/docs/operator-guide/getting-started/migrating-to-baander/',
+            'text' => 'Your files stay as they are, because Bånder works on a copy. Accounts and play history do not come along.',
+        ],
+        [
+            'words' => ['invited', 'invitation', 'invite', 'join', 'join server', 'join party', 'guest', 'guest link', 'link sent', 'sent link'],
+            'title' => 'Invited to a server',
+            'url' => '/#invited',
+            'text' => 'Open the link you were sent in your browser. The server already runs, so you install nothing.',
+        ],
+        [
+            'words' => ['invite link', 'invitation link', 'link expired', 'invite expired', 'invitation expired', 'link broken', 'link working'],
+            'title' => 'Your link does not work',
+            'url' => '/#invited',
+            'text' => 'A guest link works once and for 24 hours. If yours has run out, ask for a new one.',
+        ],
+        [
+            'words' => ['watch together', 'watch party', 'listen together', 'jam', 'party'],
+            'title' => 'Watch parties and jams',
+            'url' => '/features/parties/',
+            'text' => 'Watch a film or listen together: everybody plays on their own device, in step with the others.',
+        ],
+        [
+            'words' => ['equalizer', 'equaliser', 'eq', 'bass', 'crossfeed'],
+            'title' => 'Equalizer',
+            'url' => '/features/equalizer/',
+            'text' => 'Presets, ten bands or parametric control, and a profile for each device.',
+        ],
+        [
+            'words' => ['playlist', 'share playlist', 'create playlist'],
+            'title' => 'Playlists',
+            'url' => '/features/playlists/',
+            'text' => 'Choose the songs yourself, and share the list with other accounts on your server.',
+        ],
+        [
+            'words' => ['invite', 'invite friend', 'invite guest', 'guest', 'guest account', 'guest link'],
+            'title' => 'Invite a guest',
+            'url' => '/docs/operator-guide/media/watch-parties/#guest-accounts',
+            'text' => 'A guest gets a link that works once, and then joins your parties.',
+        ],
+        [
+            'words' => ['user', 'users', 'add user', 'create user', 'new user', 'invite user', 'account', 'accounts', 'add account', 'create account', 'new account', 'family', 'register', 'sign up', 'registration'],
+            'title' => 'Add an account',
+            'url' => '/docs/operator-guide/administration/user-management/#creating-users',
+            'text' => 'Create it with a command or in the admin panel. Signing up by oneself is off until you allow it.',
+        ],
+        [
+            'words' => ['delete user', 'remove user', 'delete account', 'remove account'],
+            'title' => 'Delete an account',
+            'url' => '/docs/operator-guide/administration/user-management/#deleting-users',
+            'text' => 'This cannot be undone. To keep the account and stop the sign-in, disable it instead.',
+        ],
+        [
+            'words' => ['email', 'smtp', 'mail', 'mail server', 'send email', 'set up email'],
+            'title' => 'Let the server send email',
+            'url' => '/docs/operator-guide/configuration/environment-variables/#mail',
+            'text' => 'Password resets and other mail need the address of a mail server in MAILER_DSN.',
+        ],
+        [
+            'words' => ['uninstall', 'uninstall server', 'remove', 'remove server', 'delete everything', 'stop', 'stop server', 'shut down', 'restart', 'restart server', 'start again', 'reset'],
+            'title' => 'Stop or remove an installation',
+            'url' => '/docs/operator-guide/getting-started/installation/#stop-update-and-reset',
+            'text' => 'docker compose down stops the server and keeps its data. The guide names the volumes that remain.',
+        ],
+        [
+            'words' => ['price', 'pricing', 'cost', 'free', 'paid', 'subscription', 'ads', 'license', 'open source'],
+            'title' => 'Free and open source',
+            'url' => '/#reasons-title',
+            'text' => 'No ads, no subscription and no account with a vendor. The license is Apache-2.0.',
+        ],
+        [
+            'words' => ['settings', 'server settings', 'configure', 'configuration', 'config', 'config file', 'environment variables', 'env file'],
+            'title' => 'Where to change a setting',
+            'url' => '/docs/operator-guide/configuration/#where-a-change-takes-effect',
+            'text' => 'Some settings apply at once, others after a restart. See which is which.',
+        ],
+        [
+            'words' => ['error', 'error message', 'troubleshooting', 'working', 'server working', 'broken', 'crash', 'fails', 'failed', 'fix', 'slow'],
+            'title' => 'Troubleshooting',
+            'url' => '/docs/operator-guide/operations/troubleshooting/',
+            'text' => 'Start from what you see: where to look first, and what to do about the usual causes.',
+        ],
+        [
+            'words' => ['help', 'get help', 'support', 'contact', 'bug', 'report bug', 'report problem', 'problem', 'issue'],
+            'title' => 'Get help',
+            'url' => '/docs/operator-guide/operations/troubleshooting/#getting-help',
+            'text' => 'What to collect before you report a problem, and what to leave out.',
+        ],
+        [
+            'words' => ['contribute', 'contributing', 'pull request', 'develop', 'source code', 'build source'],
+            'title' => 'Contribute',
+            'url' => '/docs/developer-guide/contributing/contributing/',
+            'text' => 'How to set up a checkout, what the checks expect and how a change gets in.',
+        ],
+    ],
+];

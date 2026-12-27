@@ -52,7 +52,7 @@ launches to 600, and each PHP media child raises its own score to 600; see
 ## Building the worker image
 
 `deploy/preset/deploy.sh build` builds the worker image and the operator image of one
-revision, as [Installation](../getting-started/installation.md#2-build-the-images)
+revision, as [Install](../getting-started/installation.md#2-build-the-images)
 describes. Print the immutable ID of the worker image for the manifest's `imageId`:
 
 ```bash

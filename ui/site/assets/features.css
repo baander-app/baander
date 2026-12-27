@@ -1,8 +1,9 @@
 /* The features overview and the feature pages use the homepage's column, opening and sections; this
    sheet adds what those lack. */
 .feature-page, .features-page { max-width: var(--page-width); margin: auto; padding: 0 var(--page-padding) 64px; }
-.feature-breadcrumb { margin: 0; padding-top: 24px; }
-.feature-page .hero { padding-top: 40px; }
+:is(.feature-page, .features-page) > .manual-breadcrumb { margin: 0; padding-top: 24px; }
+:is(.feature-page, .features-page) .hero { padding-top: 40px; }
+.feature-name { margin-bottom: 12px; color: var(--color-muted-foreground); font-size: var(--text-body-size); font-weight: 500; line-height: 24px; }
 .hero-description + .hero-description { margin-top: 16px; }
 .feature-about { margin-top: 16px; font-size: 16px; font-weight: 500; text-wrap: balance; }
 /* A path or an address in the text breaks at the column's edge rather than widening the page. */
@@ -71,11 +72,8 @@
 }
 @media (max-width: 640px) {
   .feature-page, .features-page { padding-bottom: 48px; }
-  .feature-page .hero { padding-top: 24px; }
-  /* One line in every font: the name of the page gives way, which its headline follows at once. */
-  .feature-breadcrumb { flex-wrap: nowrap; white-space: nowrap; }
-  .feature-breadcrumb > * { flex: none; }
-  .feature-breadcrumb > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  :is(.feature-page, .features-page) > .manual-breadcrumb { padding-top: 12px; }
+  :is(.feature-page, .features-page) .hero { padding-top: 24px; }
   :is(.feature-page, .features-page) > .invitation { margin-top: 48px; }
   .features-page .feature-group { padding-bottom: 48px; }
   .feature-group .section-intro p { font-size: 16px; }

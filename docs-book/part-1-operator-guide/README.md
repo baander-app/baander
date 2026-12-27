@@ -1,10 +1,10 @@
-# Part I — Operator's Guide
+# Operator manual
 
 For a new Bånder instance, follow the reading path below. For an existing
 instance, use the task and symptom tables to find the procedure you need.
 
 Commands for an installation use the `dc` function that
-[Installation](getting-started/installation.md#command-context) defines, and run
+[Install](getting-started/installation.md#command-context) defines, and run
 on the installation host from its checkout. The deployment preset starts, stops
 and reports the installation from the same host. Repository Make targets select
 development instances, not an installation; see
@@ -23,7 +23,7 @@ before carrying a command from one environment to another.
 | [Administration](administration/README.md) | User accounts, roles, passkeys, OAuth clients, notifications, and the optional server-discovery registry |
 | [Monitoring and Troubleshooting](operations/README.md) | Health probes, Prometheus metrics, Swoole stats, job and transport monitoring, logs, and symptom-led diagnostics |
 | [Maintenance and Security](maintenance/README.md) | Backups, isolated restore verification, upgrading, secret rotation, breach recovery, and host hardening |
-| [CLI Commands](commands/README.md) | Complete reference for every `app:*` and `debug:*` console command |
+| [Commands](commands/README.md) | Complete reference for every `app:*` and `debug:*` console command |
 
 ## Reading path
 
@@ -31,8 +31,8 @@ before carrying a command from one environment to another.
    for the path from files to playback, then [Deployment Topology](getting-started/deployment-topology.md)
    for the components and [Storage and Data](getting-started/storage-and-data.md)
    for what must be preserved.
-2. **Install it.** Check [System Requirements](getting-started/system-requirements.md),
-   then follow [Installation](getting-started/installation.md).
+2. **Install it.** Check [What you need](getting-started/system-requirements.md),
+   then follow [Install](getting-started/installation.md).
 3. **Operate it.** Choose a task below. [Monitoring and Troubleshooting](operations/README.md)
    explains where to look when a step fails.
 4. **Prepare for changes.** Read [Backup and Recovery](maintenance/backup-and-recovery.md)
@@ -44,10 +44,10 @@ before carrying a command from one environment to another.
 | I need to… | Start here |
 | --- | --- |
 | See how the pieces fit together | [Deployment Topology](getting-started/deployment-topology.md) |
-| Size a host or choose a deployment capability | [System Requirements](getting-started/system-requirements.md) and [Deployment Capability, Size and Runtime](configuration/deployment-profiles.md) |
-| Install an instance and scan its first library | [Installation](getting-started/installation.md) |
-| Reach the server from a phone, a tablet or a TV, at home or away | [Connecting a Phone or TV](getting-started/connecting-a-phone-or-tv.md) |
-| Move music and movies from Plex, Jellyfin or Navidrome | [Migrating to Bånder](getting-started/migrating-to-baander.md) |
+| Size a host or choose a deployment capability | [What you need](getting-started/system-requirements.md) and [Deployment Capability, Size and Runtime](configuration/deployment-profiles.md) |
+| Install an instance and scan its first library | [Install](getting-started/installation.md) |
+| Reach the server from a phone, a tablet or a TV, at home or away | [Connect a phone or TV](getting-started/connecting-a-phone-or-tv.md) |
+| Move music and movies from Plex, Jellyfin or Navidrome | [Try it beside your server](getting-started/migrating-to-baander.md) |
 | Change an environment variable or server setting | [Environment Variables](configuration/environment-variables.md) and [Server and User Settings](configuration/server-settings.md) |
 | Configure OAuth lifetimes, rate limits or passkeys | [Authentication and Rate Limiting](configuration/authentication-and-limits.md) |
 | Add media, scan again or inspect file-watcher limits | [Library Management](media/library-management.md) |
@@ -85,5 +85,5 @@ before carrying a command from one environment to another.
 ## Components and reference
 
 [Deployment Topology](getting-started/deployment-topology.md) is the component map.
-For command arguments, options and outcomes, use the [CLI Reference](commands/README.md).
+For command arguments, options and outcomes, use [Commands](commands/README.md).
 The chapter indexes above link to each subsystem's operating reference.

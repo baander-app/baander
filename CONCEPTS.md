@@ -50,7 +50,7 @@ Every authorization-code request is a pushed request. The authorization code it 
 
 ### Installation
 
-An instance started through the deployment preset from production images built from or published for one source revision. It is the only installation the operator guide documents; worktree previews, the persistent development instance and the [development Compose stack](#development-compose-stack) are not installations.
+An instance started through the deployment preset from production images built from or published for one source revision. It is the only installation the operator manual documents; worktree previews, the persistent development instance and the [development Compose stack](#development-compose-stack) are not installations.
 
 The source installation builds its images on the host with `deploy/preset/deploy.sh`, which runs the build and deployment tools in the operator image; the [turnkey Compose installation](#turnkey-compose-installation) pulls published images.
 
@@ -594,7 +594,7 @@ A TV library groups files by series and episode. A movie library groups a featur
 its versions and its extras by folder. Members see titles with available files in
 a library they can access. When a drive goes offline, its titles retain their
 matches, file assignments and member state. They return when the files are
-available again. See the [operator guide to video matching](docs-book/part-1-operator-guide/media/video-matching.md).
+available again. See the [operator manual on video matching](docs-book/part-1-operator-guide/media/video-matching.md).
 
 ### Disc backup
 
@@ -1097,7 +1097,7 @@ does not need, and pauses, giving the slot back, when a playback start needs the
 While a live start on another slot waits for its first picture, the download is held
 instead: it keeps its slot, and its commands stop until the start is ready, for at most
 10 s. Unlike a streaming presentation it is not a resolution tier: the same height can
-carry any rate. The [operator guide](docs-book/part-1-operator-guide/media/offline-downloads.md)
+carry any rate. The [operator manual](docs-book/part-1-operator-guide/media/offline-downloads.md)
 describes it.
 *Avoid: sync, which names the separate automatic keeping of next-up episodes on a device.*
 

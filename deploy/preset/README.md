@@ -9,13 +9,13 @@ PostgreSQL memory. Each service gets an out-of-memory score so that web and
 media work are killed before Redis, PostgreSQL, the pooler and the control worker.
 [Deployment capability and size](../../docs-book/part-1-operator-guide/configuration/deployment-profiles.md#deployment-capability-and-size)
 lists the settings, their bounds and the starting points;
-[System Requirements](../../docs-book/part-1-operator-guide/getting-started/system-requirements.md)
+[What you need](../../docs-book/part-1-operator-guide/getting-started/system-requirements.md)
 states which starting points are qualified. ARM64 images are published, but ARM
 hardware and Raspberry Pi qualification remain unqualified.
 
 ## Prepare
 
-[Installation](../../docs-book/part-1-operator-guide/getting-started/installation.md)
+[Install](../../docs-book/part-1-operator-guide/getting-started/installation.md)
 gives the complete procedure in order, from the source checkout to the first library
 scan. This section and the next state what the preset expects.
 

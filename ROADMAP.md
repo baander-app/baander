@@ -724,7 +724,7 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   restart, recovery and replacement scenarios on 4 GiB with swap off, then the
   insufficient-memory case on 3 GiB; follow KTD8 before reducing sizes, and publish the
   values in `deploy/preset/example-4gb-remux.json` and
-  [System Requirements](docs-book/part-1-operator-guide/getting-started/system-requirements.md).
+  [What you need](docs-book/part-1-operator-guide/getting-started/system-requirements.md).
   The agreed profile is 2,000 songs, 50 movies, 250 TV episodes and one or two streams
   with normal background work. The harness's replacement does not check fixture
   borrowers, and recovery fails if web or workers restart during the database outage.
@@ -974,18 +974,19 @@ plays music, radio, films and series online. Open:
 - **Gaps the feature pages found.** Podcast and audiobook libraries have no scanner;
   both clients label the types as not scanned yet.
 - **Website.** No picture shows the web app on a phone, and the page about the command
-  line has code blocks only. The manual is called "Operator manual" in the menu and
-  "Operator guide" in its links. The equalizer has no operator page. SVG marks inside
-  `<img>` are unchecked in Firefox and Safari. The package inventory page waits for a
-  per-package snapshot refreshed with the shipped images and a rule for Debian
-  copyright-text license declarations. Hero text, search description and social-card
-  paraphrases are synchronized by hand with no comparison test. Korean typography
-  samples need native-speaker review. The shift measurements, including the check that
-  splits each page's HTML, cover Chromium at 1440 and 390 pixels only, not diagram
-  pages, Firefox or WebKit. First paint is unmeasured. Locally, the fonts test fails
-  when Docker adds or removes a network interface during a page load: Chromium aborts
-  the font requests with `net::ERR_NETWORK_CHANGED`, and the site suite does not retry
-  the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
+  line has code blocks only. The equalizer has no operator page. With text at 200 % the
+  homepage's install command runs out of windows below 900 pixels. The menus, the search
+  and the manual's navigation are unchecked in Safari, on a real phone and with a screen
+  reader. SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
+  inventory page waits for a per-package snapshot refreshed with the shipped images and
+  a rule for Debian copyright-text license declarations. Hero text, search description
+  and social-card paraphrases are synchronized by hand with no comparison test. Korean
+  typography samples need native-speaker review. The shift measurements, including the
+  check that splits each page's HTML, cover Chromium at 1440 and 390 pixels only, not
+  diagram pages, Firefox or WebKit. First paint is unmeasured. Locally, the fonts test
+  fails when Docker adds or removes a network interface during a page load: Chromium
+  aborts the font requests with `net::ERR_NETWORK_CHANGED`, and the site suite does not
+  retry the load as `ui/web/tests/e2e/auth/passkey-fixtures.ts` does.
 - **Feature-page copy.** Capture gaps: an intermittent sign-in timeout, hardcoded
   browser names, no WebKit, and `INSTANCE` fixture execution not tied to the browser
   `--base-url`; the font-arrival precondition once failed in eleven runs.

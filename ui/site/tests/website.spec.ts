@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect, type Page } from '@playwright/test';
 import { openMenuPanel } from './site-menu';
-import { openSearch } from './site-search';
+import { openSearch, searchFor } from './site-search';
 
 const test = base.extend<{ outbound: string[] }>({
   outbound: [async ({ context, baseURL }, use) => {
@@ -60,15 +60,15 @@ test('pages set their text in the self-hosted Geist faces', async ({ page }) => 
 
 test('one click from any page leads to the installation, whose guide goes on from there', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Source', exact: true }))
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Source code', exact: true }))
     .toHaveAttribute('href', 'https://github.com/baander-app/baander');
   await page.getByRole('banner').getByRole('link', { name: 'Install', exact: true }).click();
   await expect(page).toHaveURL(/\/getting-started\/installation\/#one-command-install$/);
   await expect(page.locator('#one-command-install')).toBeInViewport();
   await expect(page.locator('main')).toContainText('curl -fsSL https://baander.app/install.sh | bash');
   const chapters = page.getByRole('navigation', { name: 'Manual chapters', exact: true });
-  await chapters.getByRole('link', { name: 'System Requirements', exact: true }).click();
-  await expect(page.locator('main h1')).toContainText('System Requirements');
+  await chapters.getByRole('link', { name: 'What you need', exact: true }).click();
+  await expect(page.locator('main h1')).toContainText('What you need');
 });
 
 test('chapters fold out as collapsible categories in the manual navigation', async ({ page }) => {
@@ -87,13 +87,13 @@ test('chapters fold out as collapsible categories in the manual navigation', asy
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).toHaveAttribute('open', '');
   await expect(testingFold.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(testingFold.getByRole('link')).toHaveCount(27);
+  await expect(testingFold.getByRole('link')).toHaveCount(28);
   await page.goto('/docs/developer-guide/architecture/overview/');
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).not.toHaveAttribute('open', '');
   await expect(archFold).toHaveAttribute('open', '');
   await expect(archFold.getByRole('link', { name: 'Architecture Overview', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(chapters.locator('.chapter-group > ul > li > a[href^="/docs/developer-guide/contexts/"]')).toHaveCount(0);
+  await expect(chapters.locator('.chapter-list > li > a[href^="/docs/developer-guide/contexts/"]')).toHaveCount(0);
   const summary = fold.locator('summary');
   await summary.focus();
   await summary.press('Enter');
@@ -103,20 +103,20 @@ test('chapters fold out as collapsible categories in the manual navigation', asy
   await expect(fold).toHaveAttribute('open', '');
   const sizes = await chapters.evaluate((nav) => {
     const size = (selector: string) => parseFloat(getComputedStyle(nav.querySelector(selector)!).fontSize);
-    return { chapter: size('.chapter-group > ul > li > a'), fold: size('.chapter-fold summary'), page: size('.chapter-fold li a') };
+    return { chapter: size('.chapter-list > li > a'), fold: size('.chapter-fold summary'), page: size('.chapter-fold li a') };
   });
   expect(sizes.fold, 'A fold-out chapter matches its sibling chapters').toBe(sizes.chapter);
   expect(sizes.page, 'Pages inside a fold-out are not larger than the chapter line').toBeLessThanOrEqual(sizes.fold);
 });
 
-test('CLI commands fold out by section and the sidebar reveals the current command', async ({ page }) => {
+test('commands fold out by section and the sidebar reveals the current command', async ({ page }) => {
   const chapters = page.getByRole('navigation', { name: 'Manual chapters' });
-  const fold = chapters.locator('.chapter-fold details').filter({ has: page.locator('summary', { hasText: 'CLI Commands' }) });
+  const fold = chapters.locator('.chapter-fold details').filter({ has: page.locator('summary', { hasText: /^Commands$/ }) });
   await page.goto('/docs/operator-guide/getting-started/');
   await expect(fold).not.toHaveAttribute('open', '');
   await page.goto('/docs/operator-guide/commands/app-user-enable/');
   await expect(fold).toHaveAttribute('open', '');
-  await expect(fold.locator('.chapter-fold-label', { hasText: 'Auth & Users' })).toBeVisible();
+  await expect(fold.locator('.chapter-fold-group summary', { hasText: 'Auth & Users' })).toBeVisible();
   const current = fold.getByRole('link', { name: 'app:user:enable', exact: true });
   await expect(current).toHaveAttribute('aria-current', 'page');
   expect(await page.evaluate(() => scrollY), 'Revealing the link scrolls only the sidebar').toBe(0);
@@ -174,8 +174,8 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/docs/operator-guide/getting-started/');
     const targets = [
-      ...(width === 390 ? [] : [page.getByRole('button', { name: 'Search the manuals' })]),
-      page.getByRole('navigation', { name: 'Manual chapters' }).getByRole('link', { name: 'Installation', exact: true }),
+      ...(width === 390 ? [] : [page.getByRole('button', { name: 'Search manual' })]),
+      page.getByRole('navigation', { name: 'Manual chapters' }).getByRole('link', { name: 'Install', exact: true }),
     ];
     // On a phone the chapters start closed.
     if (width === 390) await page.locator('.chapter-navigation > summary').press('Enter');
@@ -196,7 +196,7 @@ for (const width of [1440, 390]) {
 
 test('manual pages describe themselves to search engines and link previews', async ({ page }) => {
   await page.goto('/docs/operator-guide/commands/app-user-enable/');
-  await expect(page).toHaveTitle('app:user:enable — CLI Commands — Bånder');
+  await expect(page).toHaveTitle('app:user:enable — Commands — Bånder');
   const head = await page.evaluate(() => {
     const content = (selector: string) => document.querySelector(selector)?.getAttribute('content') ?? null;
     return {
@@ -216,7 +216,7 @@ test('manual pages describe themselves to search engines and link previews', asy
   expect(head.graph.map((node: { '@type': string }) => node['@type'])).toEqual(['TechArticle', 'BreadcrumbList']);
   const listed = head.graph[1].itemListElement.map((item: { name: string }) => item.name);
   expect(listed).toEqual([...head.crumbs, 'app:user:enable']);
-  expect(head.crumbs).toEqual(['Bånder', 'Operator manual', 'CLI Commands']);
+  expect(head.crumbs).toEqual(['Bånder', 'Operator manual', 'Commands']);
   const card = await page.evaluate(async (url) => {
     const image = new Image();
     image.src = new URL(url!).pathname;
@@ -272,7 +272,7 @@ test('the search opens over the page without moving it, and a click outside clos
   await page.goto('/docs/operator-guide/');
   const place = () => page.locator('main h1').evaluate((element) => element.getBoundingClientRect().left);
   const before = await place();
-  await page.getByRole('button', { name: 'Search the manuals' }).click();
+  await page.getByRole('button', { name: 'Search manual' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await place()).toBe(before);
   await page.mouse.click(20, 700);
@@ -290,7 +290,7 @@ test('real Pagefind results include shareable sections and keyboard navigation',
   await expect(section).toBeVisible();
   await input.press('ArrowDown');
   await expect(results.locator('a').first()).toBeFocused();
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowUp');
   await expect(input).toBeFocused();
   const href = await section.getAttribute('href');
   await section.click();
@@ -308,16 +308,13 @@ test('search results carry the label of the page they come from', async ({ page 
   await expect(concepts.locator('.search-context')).toHaveText('Concepts');
   await expect(concepts.locator('a.search-section[href="/concepts/#source-timestamp-origin"]')).toBeVisible();
 
-  await input.fill('scanning');
-  await expect(results).toBeVisible();
-  const labels = await results.locator('li').evaluateAll((items) => items.map((item) => ({
-    url: item.querySelector<HTMLAnchorElement>('a')!.getAttribute('href')!,
-    label: item.querySelector('.search-context')!.textContent,
-  })));
-  const guides = labels.filter(({ url }) => /^\/docs\/(operator|developer)-guide\//.test(url));
-  expect(guides.map(({ url }) => url.split('/')[2])).toEqual(expect.arrayContaining(['operator-guide', 'developer-guide']));
-  for (const { url, label } of guides) {
-    expect(label, url).toBe(url.startsWith('/docs/operator-guide/') ? 'Operator guide' : 'Developer guide');
+  for (const [words, guide, label] of [
+    ['scanning', 'operator-guide', 'Operator manual'],
+    ['bounded context', 'developer-guide', 'Developer guide'],
+  ]) {
+    await searchFor(page, words);
+    const item = results.locator('> li').filter({ has: page.locator(`a[href^="/docs/${guide}/"]`) }).first();
+    await expect(item.locator('.search-context')).toHaveText(label);
   }
 });
 
@@ -336,28 +333,24 @@ test('the preset comparison scrolls inside its own focusable region on a phone',
 test('unmatched and empty queries have distinct states', async ({ page }) => {
   await page.goto('/docs/');
   const input = await openSearch(page);
-  // An invented word is no reliable miss: Pagefind answers a word it lacks with the longest indexed
-  // word that begins it ("cardboard" finds "card"), searching only the index chunks the query
-  // loads, and leaves out a query word that still matches nothing, so the outcome moves with
-  // unrelated edits to the manuals. No indexed word contains ASCII punctuation other than the
-  // underscore, so a word that starts with a tilde matches nothing.
-  await input.fill('~xylophone');
-  await expect(page.getByRole('status')).toContainText('No matches');
+  await input.fill('xylophone');
+  await expect(page.getByRole('status')).toContainText('No page mentions “xylophone”.');
   await expect(page.locator('#manual-search-results')).toBeHidden();
   await input.fill('');
-  await expect(page.getByRole('status')).toHaveText('Search the features and both manuals.');
+  await expect(page.getByRole('status')).toHaveText('Searches the whole site.');
   await expect(page.locator('#manual-search-results')).toHaveAttribute('aria-busy', 'false');
 });
 
 test('unavailable search leaves chapter navigation usable', async ({ page }) => {
-  await page.route('**/pagefind/pagefind.js', (route) => route.abort());
+  // The search asks for the index again under another address before it gives up.
+  await page.route('**/pagefind/pagefind.js*', (route) => route.abort());
   await page.goto('/docs/');
   await (await openSearch(page)).fill('scanning');
   await expect(page.getByRole('status')).toContainText('Search is unavailable');
   await page.keyboard.press('Escape');
   if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape');
-  await page.getByRole('navigation', { name: 'Manual chapters', exact: true }).getByRole('link', { name: "Part I — Operator's Guide", exact: true }).click();
-  await expect(page.locator('main h1')).toContainText("Operator's Guide");
+  await page.getByRole('navigation', { name: 'Manual chapters', exact: true }).getByRole('link', { name: 'Operator manual', exact: true }).click();
+  await expect(page.locator('main h1')).toContainText('Operator manual');
 });
 
 test('late real index load cannot restore results after query is cleared', async ({ page }) => {
@@ -378,7 +371,7 @@ test('late real index load cannot restore results after query is cleared', async
   const loaded = page.waitForResponse('**/pagefind/pagefind.js');
   release();
   await loaded;
-  await expect(page.getByRole('status')).toHaveText('Search the features and both manuals.');
+  await expect(page.getByRole('status')).toHaveText('Searches the whole site.');
   await expect(page.locator('#manual-search-results')).toBeHidden();
   await input.fill('scanning');
   await expect(page.locator('#manual-search-results')).toBeVisible();
@@ -393,8 +386,8 @@ test('manual remains readable and navigable with JavaScript disabled', async ({ 
     await expect(page.locator('main h1')).toBeVisible();
     await expect(page.getByRole('button', { name: /Search/ })).toHaveCount(0);
     await expect(page.getByRole('searchbox')).toHaveCount(0);
-    await page.getByRole('navigation', { name: 'Manual chapters', exact: true }).getByRole('link', { name: 'Installation', exact: true }).click();
-    await expect(page.locator('main h1')).toContainText('Installation');
+    await page.getByRole('navigation', { name: 'Manual chapters', exact: true }).getByRole('link', { name: 'Install', exact: true }).click();
+    await expect(page.locator('main h1')).toContainText('Install');
   } finally {
     await context.close();
   }
@@ -402,18 +395,14 @@ test('manual remains readable and navigable with JavaScript disabled', async ({ 
 
 const manualWithSections = '/docs/operator-guide/getting-started/installation/';
 
-for (const [path, disclosure] of [
-  [manualWithSections, true],
-  ['/deploy/', true],
-  ['/typography/', false],
-  ['/bac/', false],
-] as const) {
-  test(`section navigation moves between the right column and inline on ${path}`, async ({ page }) => {
+for (const path of [manualWithSections, '/deploy/', '/typography/', '/bac/']) {
+  test(`section navigation moves between the right column and the bar on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(path);
     const navigation = page.getByRole('navigation', { name: 'On this page' });
     const content = page.locator('.manual-main, .section-page-content');
-    const summary = page.locator('summary').filter({ hasText: /^On this page$/ });
+    const summary = page.locator('[data-section-bar] > summary');
+    await expect(summary).toBeHidden();
     await expect(navigation).toHaveCount(1);
     const [column, article] = await Promise.all([navigation.boundingBox(), content.boundingBox()]);
     expect(column!.x).toBeGreaterThan(article!.x + article!.width);
@@ -422,18 +411,15 @@ for (const [path, disclosure] of [
 
     for (const width of [1279, 320]) {
       await page.setViewportSize({ width, height: 900 });
-      if (disclosure) {
-        await summary.click();
-      }
+      await expect(navigation).toHaveCount(0);
+      await summary.click();
       await expect(navigation).toHaveCount(1);
       await expect(navigation.getByRole('link')).toHaveText(links);
-      const [inline, body] = await Promise.all([navigation.boundingBox(), content.boundingBox()]);
-      expect(inline!.x).toBeGreaterThanOrEqual(body!.x);
-      expect(inline!.x + inline!.width).toBeLessThanOrEqual(body!.x + body!.width);
+      const list = (await navigation.boundingBox())!;
+      expect(list.x).toBeGreaterThanOrEqual(0);
+      expect(list.x + list.width).toBeLessThanOrEqual(width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      if (disclosure) {
-        await summary.click();
-      }
+      await summary.click();
     }
   });
 }
@@ -469,12 +455,12 @@ test.describe('section navigation without JavaScript', () => {
       const navigation = page.getByRole('navigation', { name: 'On this page' });
       if (width === 390) {
         await expect(navigation).toHaveCount(0);
-        await page.locator('summary').filter({ hasText: /^On this page$/ }).press('Enter');
+        await page.locator('[data-section-bar] > summary').press('Enter');
       }
-      const link = navigation.getByRole('link', { name: 'Installation', exact: true });
+      const link = navigation.getByRole('link', { name: 'Install from source', exact: true });
       await link.press('Enter');
-      await expect(page).toHaveURL(/#installation-1$/);
-      await expect(page.locator('h2#installation-1')).toBeInViewport();
+      await expect(page).toHaveURL(/#install-from-source$/);
+      await expect(page.locator('h2#install-from-source')).toBeInViewport();
     }
   });
 });
@@ -504,29 +490,22 @@ test('section navigation follows the reading position in both directions', async
 
   await page.evaluate(() => window.scrollBy(0, 300));
   await page.setViewportSize({ width: 960, height: 900 });
-  await expect(current).toHaveAttribute('href', '#quality');
+  const named = page.locator('[data-current-section]');
+  await expect(named).toHaveText('Quality');
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(current).toHaveCount(0);
+  await expect(named).toBeEmpty();
 });
 
-test('section navigation keeps inline links from moving the article when the active label gets heavier', async ({ page }) => {
-  await page.setViewportSize({ width: 500, height: 900 });
-  await page.goto('/typography/');
+test('the bar names a section with a long title on one line and keeps its height', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/deploy/');
   await page.evaluate(() => document.fonts.ready);
-  const navigation = page.getByRole('navigation', { name: 'On this page' });
-  const width = await navigation.locator('ul').evaluate((list) => {
-    const links = [...list.querySelectorAll('a')];
-    const labels = links.reduce((sum, link) => sum + link.getBoundingClientRect().width, 0);
-    const gaps = (links.length - 1) * Number.parseFloat(getComputedStyle(list).columnGap);
-    return Math.ceil(window.innerWidth - list.clientWidth + labels + gaps);
-  });
-  await page.setViewportSize({ width, height: 900 });
-  const before = await navigation.evaluate((element) => element.getBoundingClientRect().height);
-
-  await scrollPastSection(page, 'scripts');
-  await page.evaluate(() => window.scrollBy(0, 150));
-  await expect(navigation.getByRole('link', { name: 'Scripts' })).toHaveAttribute('aria-current', 'location');
-  expect(await navigation.evaluate((element) => element.getBoundingClientRect().height)).toBe(before);
+  const height = () => page.locator('[data-section-bar]').evaluate((element) => element.getBoundingClientRect().height);
+  const before = await height();
+  await page.goto('/deploy/#example-presets');
+  await expect(page.locator('[data-current-section]')).toHaveText('Example presets compared');
+  expect(await height()).toBe(before);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
 test('section navigation selects native fragments and follows browser history', async ({ page }) => {
@@ -756,7 +735,7 @@ test('visitors reach the typography page from the design system and it describes
   await page.getByRole('navigation', { name: 'Design system' }).getByRole('link', { name: 'Typography', exact: true }).click();
   await expect(page).toHaveURL(/\/typography\/$/);
   await expect(page).toHaveTitle(/^Typography/);
-  await expect((await openMenuPanel(page, 'Resources')).getByRole('link', { name: 'Audio Core', exact: true }))
+  await expect((await openMenuPanel(page, 'Get started')).getByRole('link', { name: 'Audio Core', exact: true }))
     .not.toHaveAttribute('aria-current');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://baander.app/typography/');
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://baander.app/typography/');

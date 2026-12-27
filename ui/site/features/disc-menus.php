@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Disc menus',
     'summary' => "Play a DVD backup the way the disc meant: its warnings, its intro and its own menus.",
+    'menu' => 'A DVD plays with its own menu',
     'description' => "Bånder plays the menus of DVD backups in the browser: the disc's warnings, intro and menus, with its buttons chosen by keyboard or mouse.",
     'headline' => 'Your discs.<br>Their own menus.',
     'lead' => [
@@ -71,6 +72,6 @@ return [
         'A film on a disc offers only the disc\'s own picture subtitles. Text subtitles on a disc and subtitle files beside the backup are not used.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: disc menus', 'href' => '/docs/operator-guide/media/transcoding/#disc-menus'],
+        ['label' => 'Operator manual: disc menus', 'href' => '/docs/operator-guide/media/transcoding/#disc-menus'],
     ],
 ];

@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Move between devices',
     'summary' => 'Start an album at your desk and hear the rest in the kitchen, from the same place in the same queue.',
+    'menu' => 'Start at your desk, go on in the kitchen',
     'description' => 'Move what Bånder plays to another browser or app signed in to your account, control it from the first, and bring it back. Safari offers AirPlay too.',
     'headline' => 'Start in one room.<br>Keep listening in another.',
     'lead' => [
@@ -71,8 +72,8 @@ return [
         'AirPlay has not been tried on a physical receiver yet. The receiver must reach the media itself, over the same network, and the route ends when Safari suspends or closes the tab.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: playback destinations', 'href' => '/docs/operator-guide/media/playback-destinations/'],
-        ['label' => 'Operator guide: Subsonic-compatible music apps', 'href' => '/docs/operator-guide/media/subsonic-api/'],
+        ['label' => 'Operator manual: playback destinations', 'href' => '/docs/operator-guide/media/playback-destinations/'],
+        ['label' => 'Operator manual: Subsonic-compatible music apps', 'href' => '/docs/operator-guide/media/subsonic-api/'],
         ['label' => 'Developer guide: sessions and playback transfer', 'href' => '/docs/developer-guide/contexts/session/'],
     ],
 ];

@@ -89,18 +89,92 @@ final class WebsiteBuilderTest extends TestCase
     {
         mkdir($this->root . '/docs-book/part-1-operator-guide/commands', 0700, true);
         file_put_contents($this->root . '/ui/site/templates/page.php', '<?php echo json_encode($navigation, JSON_THROW_ON_ERROR);');
-        $this->source('part-1-operator-guide/README.md', "# Operator\n[Chapter](chapter.md)\n[CLI](commands/README.md)");
-        $this->source('part-1-operator-guide/commands/README.md', "# CLI Commands\nRun them from [Chapter](../chapter.md).\n[Ungrouped](app-about.md)\n## Auth & Users\n[app:user:create](app-user-create.md)\n## Server\n[app:settings](app-settings.md)");
+        $this->source('part-1-operator-guide/README.md', "# Operator\n[Chapter](chapter.md)\n[Commands](commands/README.md)\n[Nested](nested/README.md)");
+        $this->source('part-1-operator-guide/commands/README.md', "# Commands\nRun them from [Chapter](../chapter.md).\n[Ungrouped](app-about.md)\n## Auth & Users\n[app:user:create](app-user-create.md)\n## Server\n[app:settings](app-settings.md)");
         foreach (['app-about' => 'app:about', 'app-user-create' => 'app:user:create', 'app-settings' => 'app:settings'] as $file => $title) {
             $this->source('part-1-operator-guide/commands/' . $file . '.md', '# ' . $title);
         }
         $this->builder()->build();
         $navigation = json_decode((string) file_get_contents($this->root . '/var/website/docs/operator-guide/chapter/index.html'), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(['url' => '/docs/operator-guide/commands/', 'title' => 'CLI Commands', 'children' => [
+        self::assertSame(['url' => '/docs/operator-guide/commands/', 'title' => 'Commands', 'children' => [
             ['url' => '/docs/operator-guide/commands/app-about/', 'title' => 'app:about'],
             ['url' => '/docs/operator-guide/commands/app-user-create/', 'title' => 'app:user:create', 'group' => 'Auth & Users'],
             ['url' => '/docs/operator-guide/commands/app-settings/', 'title' => 'app:settings', 'group' => 'Server'],
         ]], $navigation['operator'][2]);
+    }
+
+    public function testAPageThatOnlyAnotherPageOfItsChapterLinksToStandsBelowThatPage(): void
+    {
+        mkdir($this->root . '/docs-book/part-1-operator-guide/media', 0700, true);
+        file_put_contents(
+            $this->root . '/ui/site/templates/page.php',
+            '<?php echo json_encode(["navigation" => $navigation, "previous" => $page["previous"], "next" => $page["next"], "above" => $page["meta"]->breadcrumbs], JSON_THROW_ON_ERROR);',
+        );
+        $this->source('part-1-operator-guide/README.md', "# Operator\n[Media](media/README.md)\n[Chapter](chapter.md)\n[Nested](nested/README.md)");
+        $this->source('part-1-operator-guide/media/README.md', "# Media\n[Moving](moving.md)\n[Radio](radio.md)");
+        $this->source('part-1-operator-guide/media/moving.md', "# Moving\n[Radio](radio.md)\n[From a disc](from-a-disc.md)");
+        $this->source('part-1-operator-guide/media/from-a-disc.md', '# From a disc');
+        $this->source('part-1-operator-guide/media/radio.md', '# Radio');
+        $this->builder()->build();
+        $page = fn(string $url): array => json_decode((string) file_get_contents($this->root . '/var/website' . $url . 'index.html'), true, flags: JSON_THROW_ON_ERROR);
+
+        $guide = '/docs/operator-guide/';
+        self::assertSame(['url' => $guide . 'media/', 'title' => 'Media', 'children' => [
+            ['url' => $guide . 'media/moving/', 'title' => 'Moving', 'children' => [['url' => $guide . 'media/from-a-disc/', 'title' => 'From a disc']]],
+            ['url' => $guide . 'media/radio/', 'title' => 'Radio'],
+        ]], $page($guide)['navigation']['operator'][1]);
+        self::assertSame(
+            ['Bånder', 'Operator manual', 'Media', 'Moving'],
+            array_column($page($guide . 'media/from-a-disc/')['above'], 'name'),
+        );
+
+        $visited = [];
+        for ($next = ['url' => $guide]; $next !== null; $next = $read['next']) {
+            $read = $page($next['url']);
+            self::assertSame($visited === [] ? null : $visited[array_key_last($visited)], $read['previous']['title'] ?? null, 'The way back is the way there');
+            $visited[] = $next['title'] ?? 'Operator';
+        }
+        self::assertSame(['Operator', 'Media', 'Moving', 'From a disc', 'Radio', 'Café', 'Nested'], $visited, 'The next page never leaves the guide');
+        self::assertSame([null, null], [$page('/docs/')['previous'], $page('/docs/')['next']]);
+    }
+
+    public function testAManualPageThatTheNavigationCannotShowFailsTheBuild(): void
+    {
+        $this->source('part-1-operator-guide/nested/alone.md', '# Alone');
+        $this->expectExceptionMessage('link each from its chapter or from a page of it: part-1-operator-guide/nested/alone.md');
+        $this->builder()->build();
+    }
+
+    public function testAPageWithFewSectionsListsTheirSubsectionsToo(): void
+    {
+        file_put_contents($this->root . '/ui/site/templates/page.php', '<?php echo json_encode($page["sections"], JSON_THROW_ON_ERROR);');
+        $sections = function (string $markdown): array {
+            $this->source('part-1-operator-guide/chapter.md', "# Chapter\n" . $markdown);
+            $this->builder()->build();
+            return json_decode((string) file_get_contents($this->root . '/var/website/docs/operator-guide/chapter/index.html'), true, flags: JSON_THROW_ON_ERROR);
+        };
+        $section = static fn(string $title, array $children = []): array => ['id' => strtolower($title), 'title' => $title, 'children' => $children];
+        $term = static fn(string $title): array => ['id' => strtolower($title), 'title' => $title];
+
+        self::assertSame(
+            [$section('Early'), $section('One', [$term('Two'), $term('Three')]), $section('Four')],
+            $sections("### Early\n## One\n### Two\n#### Deep\n### Three\n## Four"),
+        );
+        self::assertSame(
+            [$section('One'), $section('Three'), $section('Four'), $section('Five')],
+            $sections("## One\n### Two\n## Three\n## Four\n## Five"),
+        );
+        self::assertSame([], $sections('Only text.'));
+    }
+
+    public function testAPageWithoutATrailStandsWhereTheSiteMenuPutsIt(): void
+    {
+        file_put_contents($this->root . '/ui/site/templates/extra.php', '<?php echo json_encode($page["meta"]->breadcrumbs, JSON_THROW_ON_ERROR);');
+        $this->builder()->build(publicPages: [['template' => 'extra', 'url' => '/typography/', 'title' => 'Typography', 'description' => 'Type', 'data' => []]]);
+        self::assertSame(
+            [['name' => 'Bånder', 'url' => '/'], ['name' => 'Developer guide', 'url' => '/docs/developer-guide/'], ['name' => 'Design system', 'url' => '/design-system/']],
+            json_decode((string) file_get_contents($this->root . '/var/website/typography/index.html'), true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 
     public function testWritesSitemapAndRobotsForEveryPublishedPage(): void

@@ -60,6 +60,7 @@ final class FeaturePagesTest extends TestCase
             'feature' => [
                 'name' => 'Equalizer',
                 'summary' => 'Shape the sound of every song.',
+                'menu' => 'Shape the sound',
                 'description' => 'Tune ten bands and save the result as a profile while the music plays.',
                 'headline' => 'Sound, <em>your</em> way.',
                 'lead' => ['Open the equalizer from the player.', 'Read <a href="/docs/operator-guide/media/#equalizer">how it processes audio</a>.'],
@@ -79,7 +80,7 @@ final class FeaturePagesTest extends TestCase
             'group' => ['id' => 'listeners', 'title' => 'For listeners'],
             'previous' => null,
             'next' => ['name' => 'Console', 'url' => '/features/console/'],
-            'overview' => '/features/',
+            'overview' => ['name' => 'All features', 'url' => '/features/'],
         ], $equalizer['data']);
         self::assertSame([
             self::EQUALIZER,
@@ -119,13 +120,13 @@ final class FeaturePagesTest extends TestCase
             'opening' => ['headline' => 'Everything Bånder does.', 'lead' => ['Pick a feature.']],
             'groups' => [
                 [...self::index()['groups'][0], 'pages' => [
-                    ['name' => 'Equalizer', 'summary' => 'Shape the sound of every song.', 'url' => '/features/equalizer/'],
+                    ['name' => 'Equalizer', 'summary' => 'Shape the sound of every song.', 'menu' => 'Shape the sound', 'url' => '/features/equalizer/'],
                 ], 'more' => [
                     ['planned' => false, 'name' => 'Radio', 'text' => 'Play a station.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']],
                     ['planned' => true, 'name' => 'Podcasts', 'text' => 'Not yet.', 'manual' => ['label' => 'Media', 'href' => '/docs/operator-guide/media/']],
                 ]],
                 [...self::index()['groups'][1], 'pages' => [
-                    ['name' => 'Console', 'summary' => 'Run Bånder from the command line.', 'url' => '/features/console/'],
+                    ['name' => 'Console', 'summary' => 'Run Bånder from the command line.', 'menu' => 'Work from a shell', 'url' => '/features/console/'],
                 ], 'more' => []],
             ],
         ]], $overview['data']);
@@ -208,13 +209,18 @@ final class FeaturePagesTest extends TestCase
         $index = self::index(['outside' => ['console']]);
         $index['groups'][1]['pages'] = [];
         $this->data('index', $index);
+        self::assertSame(self::CONSOLE . ': menu: the menu has no entry for a page outside the groups', $this->failure());
+
+        $page = self::console();
+        unset($page['menu']);
+        $this->data('console', $page);
         [$overview, $equalizer, $console] = FeaturePages::load($this->root);
 
         self::assertSame([], $overview['data']['features']['groups'][1]['pages']);
         self::assertNull($equalizer['data']['next']);
         self::assertSame('/features/console/', $console['url']);
         self::assertSame(
-            ['group' => null, 'previous' => null, 'next' => null, 'overview' => '/features/'],
+            ['group' => null, 'previous' => null, 'next' => null, 'overview' => ['name' => 'Features', 'url' => '/features/']],
             array_diff_key($console['data'], ['feature' => null]),
         );
     }
@@ -343,6 +349,20 @@ final class FeaturePagesTest extends TestCase
         self::assertSame(self::EQUALIZER . ': description: has 156 characters; a search description has at most 155', $this->failure());
         $this->data('index', self::index(['description' => str_repeat('a', 156)]));
         self::assertStringContainsString(self::INDEX . ': description: has 156 characters; a search description has at most 155', $this->failure());
+    }
+
+    public function testAPageOfAGroupHasALineOfAtMost40CharactersForTheMenu(): void
+    {
+        $this->site();
+        $this->data('equalizer', self::equalizer(['menu' => str_repeat('å', 40)]));
+        $page = self::console();
+        unset($page['menu']);
+        $this->data('console', $page);
+        self::assertSame(self::CONSOLE . ': menu: missing', $this->failure());
+        $this->data('console', self::console());
+        self::assertCount(3, FeaturePages::load($this->root));
+        $this->data('equalizer', self::equalizer(['menu' => str_repeat('å', 41)]));
+        self::assertSame(self::EQUALIZER . ': menu: has 41 characters; a line in the menu has at most 40', $this->failure());
     }
 
     public function testComposedTitleHasAtMost60Characters(): void
@@ -562,6 +582,7 @@ final class FeaturePagesTest extends TestCase
         return array_replace([
             'name' => 'Equalizer',
             'summary' => 'Shape the sound of every song.',
+            'menu' => 'Shape the sound',
             'description' => 'Tune ten bands and save the result as a profile while the music plays.',
             'headline' => 'Sound, <em>your</em> way.',
             'lead' => ['Open the equalizer from the player.', 'Read <a href="/docs/operator-guide/media/#equalizer">how it processes audio</a>.'],
@@ -587,6 +608,7 @@ final class FeaturePagesTest extends TestCase
         return array_replace([
             'name' => 'Console',
             'summary' => 'Run Bånder from the command line.',
+            'menu' => 'Work from a shell',
             'description' => 'Scan libraries and manage accounts with console commands.',
             'headline' => 'Every task has a command.',
             'lead' => ['The console reaches what the administration pages reach.'],

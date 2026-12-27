@@ -19,30 +19,73 @@ CSS instead of the application's React shell, styled-components and Radix
 primitives. Ordinary links, native disclosure elements and locally bundled scripts
 provide its navigation and manual search without application authentication or APIs.
 
-The header holds two fold-out panels, Product and Resources, the source link, search,
-the theme toggle and one primary button, Install, which stays visible at every width.
+The header holds two fold-out panels, Features and Get started, a link to the source code,
+search, the theme toggle and one primary button, Install, which stays visible at every width.
 It stays at the top of the window while the page scrolls, and anchors stop below it.
-Product lists the feature pages by name in the groups of the features page; Resources
-lists what a person needs to set Bånder up, with a line of description each. Each panel
-is a native disclosure element; the two share a name so only one is open, and both open
-and close without JavaScript. A small script closes an open panel on Escape, an outside
-click or focus leaving it, and moves focus to a panel's first entry when it opens. An
-open panel lies over the page on the card surface inside a border that stands out from
-it, without a shadow, so opening it moves nothing, and it scrolls within itself when it
-is taller than the window. At 640px and narrower one Menu disclosure replaces the
-panels and the source link. Its entries stand in one column, 44px high. A panel that
-is longer than the window has a button at its lower edge, "More below", which scrolls it on
-and goes away when the end is in view. A press on an entry closes the panel, also when
-the entry leads to a place on the same page. With large text the name beside the mark gives
+
+Features lists the feature pages under the groups of the features page. An entry has the
+name of its page and a line of at most 40 characters that says what a person gets, so
+"Disc menus" reads "A DVD plays with its own menu". The name of a group links to its
+section of the features page. The last entry, All features, names some of what has no page of
+its own. From 1024px a real picture of the application stands beside the entries, in the
+appearance of the page. The browser asks for it when the panel opens, and its place is
+reserved. Get started has two named groups: setting a server up, which ends with the answer
+to an invitation, and the manuals and the code. An address has the same name in the menu and
+in the footer, and the build refuses a second one.
+
+Each panel is a native disclosure element. The two share a name so only one is open, and
+both open and close without JavaScript. An open panel lies over the page on the card
+surface inside a border that stands out from it, without a shadow, so opening it moves
+nothing. It hangs 8px below the header at every scroll position and scrolls within itself
+when it is taller than the window. A panel that is cut says "More below" at its lower edge.
+That note is a button: it scrolls the panel on, and goes away once the end is in view.
+
+Opening a panel leaves the focus on its title, so a second Enter or Space closes it. Tab or
+the down arrow leads into the panel, and the arrows walk through its entries. Escape, a press
+outside, the focus leaving the panel and a press on an entry close it, the last also when the
+entry leads to a place on the same page. A wheel over a panel never moves the page.
+
+The entries use the `body` role at weight 500 and their lines `body-sm`. An entry takes the
+`hover` fill under the pointer, `pressed` while it is pressed and `selected` when it is the
+current page; the section above that page is underlined in the accent text color. The title of
+the panel that holds either is underlined too, and the title of an open panel takes
+`selected`. In the phone menu the title of a fold has weight 600 and its entries 400, so the
+two levels read apart. Where forced colors remove the fills, the current page has a bar at
+its edge and the pointer a dashed outline. A target is 44px high where the pointer is coarse.
+
+At 640px and narrower one Menu disclosure replaces the panels and the source link. The row
+of the header also counts in the size of its text, so for a reader who enlarges the text it
+changes sooner: at twice the size, up to 736px. The groups become folds, and
+with all of them closed the menu fits a window of 390 by 844. It opens with Features, then
+shows the answer to an invitation open to view, then Get started, which leaves Install to the
+button above it. The fold with the current page is open, with that entry in view, and the
+title Menu carries no mark. Where the row is short of room, the name beside the mark gives
 way first.
 
-The footer has a short list of its own: installing, requirements, the manual, the
-features, the source, the issue tracker and the license. Search opens from the header of
-every page and loads its script and index only then. Every page has the same left edge.
+The footer has three named groups: setting up, the features and manuals, and the project. A
+link that leaves the site carries an arrow that points out of it. Every page has the same left
+edge.
+
+Search opens from the header of every page, and with `/` or Ctrl+K, and loads its script and
+index only then. In a manual it starts in that manual, and one press widens it to the whole
+site. Enter opens the first result. Escape clears the words first and closes the dialog second.
+
+The sidebar of a manual lists that manual alone, with one link to the other. Its search button
+and the name of the open chapter stay in view while the list scrolls. The commands are folded
+by group, and only the group of the page is open. Every page marks an entry of the list, and
+the build refuses a page that it cannot place. Up to 860px wide the whole sidebar is folded.
+The breadcrumb starts at Bånder and ends on the page, and a page of a manual ends with links to
+the pages before and after it.
+
+Below 1280px a bar under the header names the section on the screen and opens the list of
+sections. From 1280px that list stands beside the text instead. In a window 360px high or lower
+the bar scrolls away with the page.
 
 Internal links that stand alone carry an arrow to the right, drawn inline so that no
-page loads a font slice for it. A page that explains a feature ends with one invitation:
-what an installation needs, and the Install button.
+page loads a font slice for it. A page that explains a feature names it above the headline, as
+quietly as its breadcrumb, and ends with one invitation: what an installation needs, and the
+Install button.
+
 Its page composition adapts to a public introduction and long-form manuals. Body
 copy may use 16px text, the homepage may use larger responsive headings, and section
 spacing may use the shared 48px and 64px spacing tokens. Keep the shared typography,

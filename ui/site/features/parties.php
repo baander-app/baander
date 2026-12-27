@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Watch parties and jams',
     'summary' => 'Watch a film or play music together, everybody on their own screen and all at the same place.',
+    'menu' => 'Press play, and it plays for everybody',
     'description' => 'Watch a film or listen to music together in Bånder: everybody plays on their own device, in step with the others, and joins from an invitation.',
     'headline' => 'Press play<br>for everybody.',
     'lead' => [
@@ -67,8 +68,8 @@ return [
         'In our tests in Chromium and Firefox, against a development server, somebody who joined late was within half a second of the others after 0.5 to 3.9 seconds. Over the internet, in Safari and on the iPhone it has not been measured.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: watch parties and jams', 'href' => '/docs/operator-guide/media/watch-parties/'],
-        ['label' => 'Operator guide: guest accounts', 'href' => '/docs/operator-guide/media/watch-parties/#guest-accounts'],
-        ['label' => 'Operator guide: reaching the server away from home', 'href' => '/docs/operator-guide/getting-started/connecting-a-phone-or-tv/'],
+        ['label' => 'Operator manual: watch parties and jams', 'href' => '/docs/operator-guide/media/watch-parties/'],
+        ['label' => 'Operator manual: guest accounts', 'href' => '/docs/operator-guide/media/watch-parties/#guest-accounts'],
+        ['label' => 'Operator manual: reaching the server away from home', 'href' => '/docs/operator-guide/getting-started/connecting-a-phone-or-tv/'],
     ],
 ];

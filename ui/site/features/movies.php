@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Movies',
     'summary' => 'Your films by poster and title, picked up where you stopped, with subtitles and the quality you choose.',
+    'menu' => 'Your films, picked up where you stopped',
     'description' => "Bånder's film library: find a film by genre, year or whether you have seen it, go on where you stopped, and choose quality, sound and subtitles.",
     'headline' => 'Your films,<br>ready for tonight.',
     'lead' => [
@@ -83,8 +84,8 @@ return [
         'TV series play too, from libraries of their own. That part is newer and less complete than the films.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: how a film is delivered', 'href' => '/docs/operator-guide/media/transcoding/'],
-        ['label' => 'Operator guide: naming and matching films and series', 'href' => '/docs/operator-guide/media/video-matching/'],
-        ['label' => 'Operator guide: hardware acceleration', 'href' => '/docs/operator-guide/media/hardware-acceleration/'],
+        ['label' => 'Operator manual: how a film is delivered', 'href' => '/docs/operator-guide/media/transcoding/'],
+        ['label' => 'Operator manual: naming and matching films and series', 'href' => '/docs/operator-guide/media/video-matching/'],
+        ['label' => 'Operator manual: hardware acceleration', 'href' => '/docs/operator-guide/media/hardware-acceleration/'],
     ],
 ];

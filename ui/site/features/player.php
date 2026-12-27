@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Player',
     'summary' => 'A player that stays available while you browse, with a queue you can see and rearrange.',
+    'menu' => 'Look around while the music plays on',
     'description' => "Bånder's web player keeps playing while you browse, shows its queue and lets you choose what plays next.",
     'headline' => 'Look around.<br>The music plays on.',
     'lead' => [
@@ -73,6 +74,6 @@ return [
         'You cannot jump to another position in a track while the server is still converting it.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: audio transcoding and the web player', 'href' => '/docs/operator-guide/media/audio-transcoding/#web-player'],
+        ['label' => 'Operator manual: audio transcoding and the web player', 'href' => '/docs/operator-guide/media/audio-transcoding/#web-player'],
     ],
 ];

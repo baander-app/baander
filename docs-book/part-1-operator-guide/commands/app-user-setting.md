@@ -6,7 +6,7 @@ Show, set or reset one user's settings, such as the language Bånder emails them
 
 The Make examples below target the checkout's development preview. For an
 installation, use the `dc` function from
-[Installation](../getting-started/installation.md#command-context) and replace
+[Install](../getting-started/installation.md#command-context) and replace
 `make exec cmd="php bin/console …"` with `dc exec web php bin/console …`.
 
 List a user's settings:

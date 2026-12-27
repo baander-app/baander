@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Music library',
     'summary' => 'Browse your collection by artist, album, song and genre, and find an artist, album or song by typing.',
+    'menu' => 'Find an album by its cover, or by typing',
     'description' => "Bånder's music library: browse by artist, album, song and genre, return to what you played recently, and search from any page with Ctrl+K.",
     'headline' => 'Your collection,<br>ready to browse.',
     'lead' => [
@@ -85,6 +86,6 @@ return [
         'Only administrators change the catalog: albums, songs, genres and covers.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: library management', 'href' => '/docs/operator-guide/media/library-management/'],
+        ['label' => 'Operator manual: library management', 'href' => '/docs/operator-guide/media/library-management/'],
     ],
 ];

@@ -1,4 +1,4 @@
-# Third-party licensing
+# Third-party licenses
 
 The root Apache-2.0 license applies to Bånder-authored code, with the
 package-specific exceptions below. It does not replace licenses or copyright

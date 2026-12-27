@@ -165,7 +165,7 @@ exposing the installation:
 The preset does not publish web's port 9501 either, where the web server answers
 `/metrics` and the health probes without authentication. The gateway answers
 `/metrics` with `404`. Review every publication and host firewall rule for your
-deployment; [Installation](../getting-started/installation.md) describes the
+deployment; [Install](../getting-started/installation.md) describes the
 installation's topology.
 
 ### TLS at the reverse proxy

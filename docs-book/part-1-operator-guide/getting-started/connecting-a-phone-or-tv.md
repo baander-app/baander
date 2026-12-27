@@ -1,4 +1,4 @@
-# Connecting a Phone or TV
+# Connect a phone or TV
 
 A new installation answers at `http://localhost:8080`, and only on its own host. On a
 phone, a tablet or a TV, `localhost` means that device itself, so none of them reaches

@@ -5,7 +5,7 @@ Set or clear the one Subsonic password of an account, which all of its Subsonic 
 ## Quick start
 
 Run from the installed-instance host shell with the `dc` function from
-[Installation](../getting-started/installation.md#command-context). Password files in these
+[Install](../getting-started/installation.md#command-context). Password files in these
 examples are protected files on that host. Use `-T` for redirected input.
 
 Set the password, prompting without echo:

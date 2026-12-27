@@ -38,11 +38,11 @@ final class SearchMetadataTest extends TestCase
 
     public function testManualPageTitlesNameTheirSectionWhileTheyFit(): void
     {
-        $page = SearchMetadata::page('https://baander.app', '/docs/a/', 'app:user:enable', 'Enables a user.', [['name' => 'CLI Commands', 'url' => '/docs/c/']], null);
-        self::assertSame('app:user:enable — CLI Commands — Bånder', $page->title);
+        $page = SearchMetadata::page('https://baander.app', '/docs/a/', 'app:user:enable', 'Enables a user.', [['name' => 'Commands', 'url' => '/docs/c/']], null);
+        self::assertSame('app:user:enable — Commands — Bånder', $page->title);
         $long = SearchMetadata::page('https://baander.app', '/docs/b/', str_repeat('Long heading ', 4), 'D.', [['name' => 'Operator manual', 'url' => '/docs/o/']], null);
         self::assertSame(str_repeat('Long heading ', 4) . ' — Bånder', $long->title);
-        self::assertSame([['name' => 'Bånder', 'url' => '/'], ['name' => 'CLI Commands', 'url' => '/docs/c/']], $page->breadcrumbs);
+        self::assertSame([['name' => 'Bånder', 'url' => '/'], ['name' => 'Commands', 'url' => '/docs/c/']], $page->breadcrumbs);
     }
 
     public function testStructuredDataIsValidJsonThatCannotCloseItsScriptElement(): void

@@ -26,9 +26,12 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
 ?>
 <div class="bac-page section-page section-page-wide">
   <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
-<main id="main" class="section-page-content">
+<main id="main" class="section-page-content" data-pagefind-body data-pagefind-meta="label:Audio Core" data-pagefind-filter="part:reference">
+  <?php
+  $crumb = 'Audio Core';
+  include __DIR__ . '/breadcrumb.php';
+  ?>
   <section class="bac-intro" aria-labelledby="bac-title">
-    <p class="eyebrow">The codec library</p>
     <h1 id="bac-title">Bånder Audio Core</h1>
     <p class="bac-lead">AAC and lossless FLAC for Bånder.</p>
     <p>Bånder Audio Core is a C++26 codec library with a C API, a command-line tool and an FFmpeg codec that Bånder's server transcoder uses by default. Its lossless mode writes and reads standard FLAC through the C API and the command-line tool. Explore what it implements and how its recorded measurements compare with other AAC, FLAC and ALAC encoders.</p>
@@ -60,7 +63,7 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
     <div class="bac-note">
       <h3>Server transcoding through FFmpeg</h3>
       <p>Bånder's own FFmpeg build carries Bånder Audio Core as the <code>libbac</code> encoder and decoder, beside Fraunhofer's fdk-aac and FFmpeg's built-in AAC codec. In FFmpeg, Bånder Audio Core encodes AAC-LC in mono, stereo and 5.1. The server transcoder uses it by default to encode AAC audio renditions and the audio of DASH video sessions, and to decode AAC sources for those encodes. Stream copies and probes keep FFmpeg's own handling.</p>
-      <p>An operator can move the server to fdk-aac or the built-in codec with the <code>transcode.aac_implementation</code> setting, from the admin settings or the console. A DASH session keeps the implementation it started with, and a switch re-encodes no cached rendition. The operator guide's <a href="/docs/operator-guide/media/audio-transcoding/#aac-implementation">AAC implementation</a> section describes the setting.</p>
+      <p>An operator can move the server to fdk-aac or the built-in codec with the <code>transcode.aac_implementation</code> setting, from the admin settings or the console. A DASH session keeps the implementation it started with, and a switch re-encodes no cached rendition. The operator manual's <a href="/docs/operator-guide/media/audio-transcoding/#aac-implementation">AAC implementation</a> section describes the setting.</p>
     </div>
   </section>
 

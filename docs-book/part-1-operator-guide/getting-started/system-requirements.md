@@ -1,4 +1,4 @@
-# System Requirements
+# What you need
 
 This page describes what a Bånder host needs and how to size media work for it.
 Bånder bounds media work with its own job slots. No container carries a CPU,
@@ -31,14 +31,14 @@ network storage device have not been tried.
   preset and creating worker units both refuse a rootless daemon, which cannot
   apply the negative out-of-memory scores described under [Kill order](#kill-order).
 - Docker with Compose and Buildx. The turnkey Compose installation in
-  [Installation](installation.md#turnkey-docker-compose) needs nothing else.
+  [Install](installation.md#turnkey-docker-compose) needs nothing else.
 - Disk space for a [second copy of your collection](storage-and-data.md#the-media-volume-holds-a-copy)
   in Docker's volumes, and for the images, the database and converted media beside it.
 - Git and `bash` for an installation from a source checkout. The host needs no PHP in
   either installation: the image build, the deployment preset and the worker controller
   run in the operator image.
 
-[Installation](installation.md#prerequisites) lists the complete prerequisites
+[Install](installation.md#prerequisites) lists the complete prerequisites
 and the installation order.
 
 ## Choose a capability and size

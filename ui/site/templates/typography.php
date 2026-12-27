@@ -26,7 +26,8 @@ $scripts = static function (string $text): string {
 };
 $sample = static function (string $role, string $lang, string $text, string $class = '') use ($escape, $scripts): string {
     $markers = $scripts($text);
-    return '<p class="type type-' . $role . ($class === '' ? '' : ' ' . $class) . '" lang="' . $escape($lang) . '"'
+    // A sample shows a script and says nothing about it, so the search leaves it out.
+    return '<p data-pagefind-ignore class="type type-' . $role . ($class === '' ? '' : ' ' . $class) . '" lang="' . $escape($lang) . '"'
         . ($markers === '' ? '' : ' data-script="' . $markers . '"') . '>' . $escape($text) . '</p>';
 };
 $tracking = static fn (string $value): string => match (true) {
@@ -59,9 +60,9 @@ $rules = [
 ?>
 <div class="typography-page section-page section-page-wide">
   <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
-<main id="main" class="section-page-content">
+<main id="main" class="section-page-content" data-pagefind-body data-pagefind-meta="label:Design system" data-pagefind-filter="part:design">
+  <?php include __DIR__ . '/breadcrumb.php'; ?>
   <section class="typography-intro" aria-labelledby="typography-title">
-    <p class="eyebrow">Type and scripts</p>
     <h1 id="typography-title">Typography</h1>
     <p class="typography-lead">Every title in its own script, set in bundled fonts.</p>
     <p>Bånder sets its interface in Geist and Geist Mono. Thai, Burmese, Korean, Chinese and Japanese text falls back, glyph by glyph, to Noto fonts that Bånder serves itself, and script rules adjust spacing and size from the characters each element contains.</p>
@@ -102,7 +103,7 @@ $rules = [
       <?php foreach ($type['forms'] as $form): ?>
         <figure class="typography-form">
           <figcaption><?= $escape($form['language']) ?><span><?= $escape($form['family']) ?> · lang="<?= $escape($form['lang']) ?>"</span></figcaption>
-          <p class="typography-glyphs" lang="<?= $escape($form['lang']) ?>" data-script="<?= $scripts($type['han']) ?>"><?= implode(' ', mb_str_split($type['han'])) |> $escape(...) ?></p>
+          <p data-pagefind-ignore class="typography-glyphs" lang="<?= $escape($form['lang']) ?>" data-script="<?= $scripts($type['han']) ?>"><?= implode(' ', mb_str_split($type['han'])) |> $escape(...) ?></p>
         </figure>
       <?php endforeach; ?>
     </div>
@@ -146,7 +147,7 @@ $rules = [
         <li class="typography-role" data-role="<?= $escape($role) ?>">
           <div class="typography-role-meta">
             <h3><code><?= $escape($role) ?></code></h3>
-            <dl>
+            <dl data-pagefind-ignore>
               <div><dt>Desktop</dt><dd><?= $escape($values['desktop']) ?></dd></div>
               <div><dt>Phone</dt><dd><?= $escape($values['phone']) ?></dd></div>
               <div><dt>Weight</dt><dd><?= $escape($values['weight'] . ($values['mono'] ? ', mono' : '')) ?></dd></div>

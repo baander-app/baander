@@ -24,7 +24,7 @@ instances; they do not operate this installation.
 2. **Select the reviewed target revision.** Update the checkout to it, keeping the
    private configuration and the state directory outside the checkout.
 3. **Build the new images.** Run `deploy/preset/deploy.sh build` from that revision, as
-   [Installation](../getting-started/installation.md#2-build-the-images) describes. The
+   [Install](../getting-started/installation.md#2-build-the-images) describes. The
    new images may carry the tags the configuration already names:
    rendering resolves each tag to an immutable image ID. The application, worker
    and operator images must declare the same source revision, or rendering refuses
@@ -190,7 +190,7 @@ Rebuild the affected image when any of the following have changed:
 
 Build the application, worker, operator and PostgreSQL images with
 `deploy/preset/deploy.sh build`, as
-[Installation](../getting-started/installation.md#2-build-the-images) describes.
+[Install](../getting-started/installation.md#2-build-the-images) describes.
 A successful build does not replace running services or migrate their data; the
 next `start` renders the new image IDs, recreates the services, migrates and starts
 a fresh worker pair. Build inputs and cache settings are described in the
@@ -285,5 +285,5 @@ Check the commit log for notable changes before upgrading — particularly look 
 
 ## See Also
 
-- [CLI Reference](../commands/README.md) -- all available console commands
+- [Commands](../commands/README.md) -- all available console commands
 - [Configuration](../configuration/README.md) -- environment variables that may change between versions

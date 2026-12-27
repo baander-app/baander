@@ -1,4 +1,4 @@
-# Installation
+# Install
 
 This guide installs Bånder through either the [turnkey Docker Compose
 installation](#turnkey-docker-compose) from pre-built images or the source-checkout
@@ -19,19 +19,10 @@ host without PHP. The [turnkey procedure](#turnkey-docker-compose) ran end to en
 locally built images. [Verified](#verified) records what each run established and what
 each left unchecked.
 
-## Turnkey Docker Compose
+## One-command install
 
-For a first installation, use the pre-built images and the Compose file in
-`deploy/compose/docker-compose.yml`. The Docker host needs a rootful daemon with
-cgroup v2 on a local Unix socket, Docker Compose, a free TCP port and an x86-64 or
-arm64 Linux host with enough memory for the selected [starting point](system-requirements.md).
-The controller runs the same [deployment preset](../../../deploy/preset/README.md) as the
-source installation below, so it keeps the generated secrets, size profile, kill
-order, gateway and managed worker pair.
-
-### One-command install
-
-On the Docker host, run:
+On a Docker host that has what the [turnkey installation](#turnkey-docker-compose)
+needs, run:
 
 ```bash
 curl -fsSL https://baander.app/install.sh | bash
@@ -68,6 +59,17 @@ same email or slug unchanged. The script also runs from a checkout as
 
 The installer performs the manual steps below. Follow them when you want to
 manage the launcher yourself, use your own built images, or inspect each phase.
+
+## Turnkey Docker Compose
+
+For a first installation, use the pre-built images and the Compose file in
+`deploy/compose/docker-compose.yml`. The Docker host needs a rootful daemon with
+cgroup v2 on a local Unix socket, Docker Compose, a free TCP port and an x86-64 or
+arm64 Linux host with enough memory for the selected [starting point](system-requirements.md).
+The controller runs the same [deployment preset](../../../deploy/preset/README.md) as the
+source installation below, so it keeps the generated secrets, size profile, kill
+order, gateway and managed worker pair. The [one-command install](#one-command-install)
+performs the steps below for you.
 
 ### 1. Get the Compose file
 
@@ -112,7 +114,7 @@ existing file path inside a mounted volume when you want to manage the preset
 configuration yourself. Set `BAANDER_PULL_IMAGES=false` when the images are already
 present, such as in an air-gapped installation.
 
-[Connecting a Phone or TV](connecting-a-phone-or-tv.md) explains which address to choose for
+[Connect a phone or TV](connecting-a-phone-or-tv.md) explains which address to choose for
 other devices and what each choice needs.
 
 Set `BAANDER_ANNOUNCE_AS` to a name, such as `'Living room'`, to let the desktop client
@@ -204,7 +206,7 @@ manage the preset configuration from the host.
   out-of-memory scores of the [kill order](system-requirements.md#kill-order). The
   host needs enough CPU and memory for web, PostgreSQL, Redis, the worker pair and
   the media jobs you run at once; containers carry no resource limits, and the
-  media slots bound media work. [System Requirements](system-requirements.md) gives
+  media slots bound media work. [What you need](system-requirements.md) gives
   the measured cost of each job and the starting points for each host size.
 - Docker with Compose and Buildx. The image builds pull base images and the
   project's FFmpeg image from public registries.
@@ -259,7 +261,7 @@ Make commands select the checkout's development preview, or with
 `INSTANCE=persistent` the persistent development instance. Neither selects this
 installation. See [Which installation a command targets](understanding-baander.md#which-installation-a-command-targets).
 
-## Installation
+## Install from source
 
 Use a fresh checkout and fresh volumes. For an existing installation, follow
 [Upgrading](../maintenance/upgrading.md) instead; do not replace its database or
@@ -325,7 +327,7 @@ use the images the daemon has.
 
 Copy the example for the nearest starting point and capability into a private
 directory. The capability decides whether the deployment may re-encode audio and
-video; [System Requirements](system-requirements.md) helps you choose. This guide
+video; [What you need](system-requirements.md) helps you choose. This guide
 uses `/srv/baander`; any absolute directory that only the operator account can read
 works:
 
@@ -733,4 +735,4 @@ ARM64 images, hardware passthrough and upgrades.
 - [Background work](../workers/background-work.md) — queues, scheduling and worker operation
 - [External APIs](../media/external-apis.md) — metadata provider credentials
 - [Monitoring](../operations/README.md) — health and background jobs
-- [CLI Reference](../commands/README.md) — console commands and worker deployment
+- [Commands](../commands/README.md) — console commands and worker deployment

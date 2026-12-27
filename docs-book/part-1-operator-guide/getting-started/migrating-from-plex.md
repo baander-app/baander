@@ -18,8 +18,8 @@ Bånder plays the music and movie files of a Plex library as they are, from a co
 ## Steps
 
 1. Back up the Plex database and note the media paths Plex reads.
-2. Install Bånder on another port, as described in [Migrating to Bånder](migrating-to-baander.md). Set a distinct `BAANDER_ORIGIN`; do not reuse Plex's origin.
-3. Copy the media into the `baander-media` volume, as [Installation](installation.md#6-add-media-and-scan-a-library) shows. This takes the size of the collection once more. Add one Bånder library per media root and scan it.
+2. Install Bånder on another port, as described in [Try it beside your server](migrating-to-baander.md). Set a distinct `BAANDER_ORIGIN`; do not reuse Plex's origin.
+3. Copy the media into the `baander-media` volume, as [Install](installation.md#6-add-media-and-scan-a-library) shows. This takes the size of the collection once more. Add one Bånder library per media root and scan it.
 4. Create the administrator and member accounts, then grant each member the libraries they should see.
 5. Open a known song and a movie, check artwork and metadata, and play both. Configure `transcode.enabled` before testing converted audio.
 6. Recreate playlists and favorites you want to keep. Connect music clients with the [Subsonic-compatible API](../media/subsonic-api.md) if needed.

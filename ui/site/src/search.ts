@@ -1,157 +1,235 @@
-interface SearchSection {
-  title: string;
-  url: string;
-  plain_excerpt: string;
-  weighted_locations: { balanced_score: number }[];
-}
+import { answersTo, bare, SearchIndex, subjectOf, type Answer, type Findings, type Pagefind, type SearchResult } from './search-query';
+import { answerItem, pageItem } from './search-results';
 
-interface SearchPage {
-  url: string;
-  plain_excerpt: string;
-  // `label` names the part of the site a result comes from; each indexed page sets it.
-  meta: { title: string; label: string };
-  sub_results: SearchSection[];
-}
+// The parts a search keeps to when it starts in a manual.
+const scopes: Record<string, { name: string; parts: string[] }> = {
+  operator: { name: 'operator manual', parts: ['operator', 'commands'] },
+  developer: { name: 'developer guide', parts: ['developer'] },
+};
+const pageSize = 8;
+const wordLimit = 12;
 
-interface SearchResponse {
-  results: { data(): Promise<SearchPage> }[];
-}
-
-interface Pagefind {
-  search(query: string): Promise<SearchResponse>;
-}
-
-// The page renders the dialog with the field, the status line and the results list, and loads this
-// script when somebody first opens it.
+// The page renders the dialog, and the menu script loads this one when somebody first opens it.
 const mount = document.querySelector<HTMLElement>('#manual-search');
-const field = mount?.querySelector<HTMLInputElement>('#manual-search-input');
-const statusLine = mount?.querySelector<HTMLElement>('#manual-search-status');
-const resultList = mount?.querySelector<HTMLOListElement>('#manual-search-results');
-if (mount && field && statusLine && resultList) {
-  mountSearch(mount, field, statusLine, resultList);
-}
+const frame = mount?.closest('dialog');
+if (mount && frame) mountSearch(mount, frame);
 
-function mountSearch(container: HTMLElement, input: HTMLInputElement, status: HTMLElement, results: HTMLOListElement): void {
-  const idleStatus = 'Search the features and both manuals.';
+function mountSearch(container: HTMLElement, dialog: HTMLDialogElement): void {
+  const part = <T extends HTMLElement>(selector: string): T => container.querySelector<T>(selector)
+    ?? (() => { throw new Error(`The search has no ${selector}.`); })();
+  const input = part<HTMLInputElement>('#manual-search-input');
+  const body = part('[data-search-body]');
+  const status = part('#manual-search-status');
+  const results = part('#manual-search-results');
+  const more = part('[data-search-more]');
+  const widen = part('[data-search-widen]');
+  const retry = part('[data-search-retry]');
+  const help = part('[data-search-help]');
+  const scopeButtons = [...container.querySelectorAll<HTMLElement>('[data-search-in]')];
 
+  let scope = scopes[container.dataset.searchScope ?? ''];
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let library: Promise<Pagefind> | undefined;
+  let attempts = 0;
+  let library: Promise<{ index: SearchIndex; answers: Answer[] }> | undefined;
+  let found: { pages: SearchResult[]; shown: number; status: (shown: number) => string } | undefined;
+  // Enter pressed before the results are there opens the first one as soon as they are.
+  let opensFirst = false;
   // Results show other pages' text, so the fonts for every indexed character load only once results appear.
   let resultFonts = container.dataset.resultFonts;
+
+  /** Shows one state of the dialog: its status and, of the parts below it, only the named ones. */
+  const show = (text: string, ...visible: HTMLElement[]): void => {
+    for (const element of [results, more, widen, retry, help]) element.hidden = !visible.includes(element);
+    if (results.hidden) results.replaceChildren();
+    results.setAttribute('aria-busy', 'false');
+    status.textContent = text;
+  };
+
+  const fail = (error: unknown, current: number): void => {
+    console.error(error);
+    library = undefined;
+    if (current === generation) show('Search is unavailable. Check your connection and try again, or start here:', retry, help);
+  };
 
   const update = (): void => {
     generation += 1;
     const current = generation;
     clearTimeout(timer);
-    results.replaceChildren();
-    results.hidden = true;
-    const query = input.value.trim();
-    results.setAttribute('aria-busy', query ? 'true' : 'false');
-    if (!query) {
-      status.textContent = idleStatus;
+    opensFirst = false;
+    const words = subjectOf(input.value).slice(0, wordLimit);
+    if (!words.length) {
+      show(scope ? `Searches the ${scope.name}.` : 'Searches the whole site.');
+      // Words that only ask, such as "what is this", have no subject. While somebody types, one may follow.
+      if (bare(input.value)) timer = setTimeout(() => show('These may help:', help), 600);
       return;
     }
-    status.textContent = 'Searching…';
+    // The results of the words before stay until the new ones replace them, so the dialog keeps its size.
+    if (results.hidden) show('Searching…');
+    results.setAttribute('aria-busy', 'true');
     timer = setTimeout(() => {
-      search(query, current).catch(() => {
-        if (current !== generation) return;
-        results.setAttribute('aria-busy', 'false');
-        status.textContent = 'Search is unavailable. Browse the guides or reload this page to try again.';
-      });
+      search(words, current).catch((error) => fail(error, current));
     }, 150);
   };
-  input.addEventListener('input', update);
-  // The field takes text before this script arrives.
-  if (input.value.trim()) update();
-  else status.textContent = idleStatus;
 
-  async function search(query: string, current: number): Promise<void> {
-    const moduleUrl = '/pagefind/pagefind.js';
-    library ??= import(moduleUrl) as Promise<Pagefind>;
-    const pagefind = await library;
-    if (current !== generation) return;
-    const response = await pagefind.search(query);
-    if (current !== generation) return;
-    const pages = await Promise.all(response.results.slice(0, 8).map((result) => result.data()));
-    if (current !== generation) return;
-    results.setAttribute('aria-busy', 'false');
-    if (!pages.length) {
-      status.textContent = `No matches for “${query}”.`;
-      return;
-    }
+  async function load(): Promise<{ index: SearchIndex; answers: Answer[] }> {
+    // A browser may keep a failed import under its address, so each new attempt has one of its own.
+    const moduleUrl = `/pagefind/pagefind.js${attempts ? `?retry=${attempts}` : ''}`;
+    attempts += 1;
+    const [pagefind, answers] = await Promise.all([
+      import(moduleUrl) as Promise<Pagefind>,
+      fetch('/assets/site/search-answers.json').then((response) => response.json() as Promise<Answer[]>),
+    ]);
+    return { index: await SearchIndex.open(pagefind, answers), answers };
+  }
 
-    for (const page of pages) {
-      const item = document.createElement('li');
-      const context = document.createElement('p');
-      context.className = 'search-context';
-      context.textContent = page.meta.label;
-      item.append(context);
-      const title = document.createElement('a');
-      title.href = page.url;
-      title.textContent = page.meta.title;
-      item.append(title);
-      const sections = page.sub_results.length ? bestSections(page.sub_results) : [{
-        title: page.meta.title,
-        url: page.url,
-        plain_excerpt: page.plain_excerpt,
-      }];
-      for (const section of sections) {
-        // The part above a page's first section carries the title of the page, which stands above already.
-        if (section.url !== page.url && section.title !== page.meta.title) {
-          const heading = document.createElement('a');
-          heading.className = 'search-section';
-          heading.href = section.url;
-          heading.textContent = section.title;
-          item.append(heading);
-        }
-        const excerpt = document.createElement('p');
-        excerpt.className = 'search-excerpt';
-        excerpt.textContent = section.plain_excerpt;
-        item.append(excerpt);
+  async function search(words: string[], current: number): Promise<void> {
+    library ??= load();
+    const { index, answers } = await library;
+    if (current !== generation) return;
+    const findings = await index.find(words);
+    const inScope = (name: string): boolean => !scope || scope.parts.includes(name);
+    // An answer outside the manual is better than none; its label says where it leads.
+    const [here, anywhere] = [answers.filter((answer) => inScope(answer.part)), answers].map((some) => answersTo(findings.meant, some));
+    const shownAnswers = here.length ? here : anywhere;
+    const answered = new Set(shownAnswers.map((answer) => answer.url.split('#')[0]));
+    // A page that an answer leads to is not listed a second time.
+    const pages = findings.results.filter((result) => inScope(index.partOf(result)));
+    const first = await Promise.all(pages.slice(0, pageSize + answered.size).map((result) => result.data()));
+    if (current !== generation) return;
+    pages.splice(0, first.length, ...pages.slice(0, first.length).filter((_, position) => !answered.has(first[position].url)));
+
+    const elsewhere = pages.length ? 0 : findings.results.length;
+    if (elsewhere) widen.textContent = `Search the whole site (${counted(elsewhere)})`;
+    if (!pages.length && !shownAnswers.length) {
+      if (elsewhere) {
+        show(`The ${scope.name} does not mention this.`, widen);
+      } else {
+        show(`${unmentioned(findings.missing.length ? findings.missing : words)} These may help:`, help);
       }
-      results.append(item);
+    } else {
+      found = { pages, shown: 0, status: (shown) => describe(findings, shown, pages.length) };
+      const items = await nextItems();
+      if (current !== generation) return;
+      results.replaceChildren(...shownAnswers.map(answerItem), ...items);
+      loadResultFonts();
+      show(found.status(found.shown), results, ...(found.shown < pages.length ? [more] : []), ...(elsewhere && scope ? [widen] : []));
+      body.scrollTop = 0;
     }
-    if (resultFonts) {
-      const stylesheet = document.createElement('link');
-      stylesheet.rel = 'stylesheet';
-      stylesheet.href = resultFonts;
-      document.head.append(stylesheet);
-      resultFonts = undefined;
-    }
-    results.hidden = false;
-    status.textContent = response.results.length > pages.length
-      ? `Showing ${pages.length} of ${response.results.length} matching pages.`
-      : `${pages.length} matching ${pages.length === 1 ? 'page' : 'pages'}.`;
+    if (opensFirst) open();
   }
 
-  // Pagefind lists a page's sections in page order; on a long page such as the glossary the matching
-  // section would fall outside the first three, so the sections with the strongest matches are shown.
-  function bestSections(sections: SearchSection[]): SearchSection[] {
-    return sections
-      .map((section) => ({
-        section,
-        score: section.weighted_locations.reduce((total, location) => total + location.balanced_score, 0),
-      }))
-      .sort((first, second) => second.score - first.score)
-      .slice(0, 3)
-      .map(({ section }) => section);
+  async function nextItems(): Promise<HTMLLIElement[]> {
+    if (!found) return [];
+    const next = found.pages.slice(found.shown, found.shown + pageSize);
+    found.shown += next.length;
+    return (await Promise.all(next.map((result) => result.data()))).map(pageItem);
   }
 
+  function loadResultFonts(): void {
+    if (!resultFonts) return;
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = resultFonts;
+    document.head.append(stylesheet);
+    resultFonts = undefined;
+  }
+
+  /** Follows the first result, or the one step there is without any. */
+  function open(): void {
+    [results.querySelector('a'), widen, retry].find((target) => target?.checkVisibility())?.click();
+  }
+
+  function searchIn(name: string): void {
+    scope = scopes[name];
+    for (const button of scopeButtons) button.setAttribute('aria-pressed', String(button.dataset.searchIn === name));
+    update();
+  }
+
+  function clear(): void {
+    input.value = '';
+    input.focus();
+    update();
+  }
+
+  input.addEventListener('input', update);
+  retry.addEventListener('click', () => {
+    input.focus();
+    update();
+  });
+  widen.addEventListener('click', () => {
+    input.focus();
+    searchIn('');
+  });
+  for (const button of scopeButtons) button.addEventListener('click', () => searchIn(button.dataset.searchIn ?? ''));
+  more.addEventListener('click', () => {
+    if (results.getAttribute('aria-busy') === 'true') return;
+    const current = generation;
+    results.setAttribute('aria-busy', 'true');
+    nextItems().then((items) => {
+      if (current !== generation || !found) return;
+      results.append(...items);
+      results.setAttribute('aria-busy', 'false');
+      status.textContent = found.status(found.shown);
+      more.hidden = found.shown >= found.pages.length;
+      items[0]?.querySelector('a')?.focus();
+    }).catch((error) => fail(error, current));
+  });
+
+  // Escape clears the words first and closes second. Browsers differ in what the key does in a search
+  // field, so it is taken there; from anywhere else, and from a phone's back gesture, it asks the dialog.
+  dialog.addEventListener('cancel', (event) => {
+    if (event.target !== dialog || !input.value) return;
+    event.preventDefault();
+    clear();
+  });
   container.addEventListener('keydown', (event) => {
-    const links = [...results.querySelectorAll<HTMLAnchorElement>('a')];
-    if (!links.length) return;
-    const index = links.findIndex((link) => link === document.activeElement);
-    if (event.key === 'ArrowDown' && (event.target === input || index >= 0)) {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
       event.preventDefault();
-      links[Math.min(index + 1, links.length - 1)].focus();
-    } else if (event.key === 'ArrowUp' && index >= 0) {
+      if (input.value) clear();
+      else dialog.close();
+    } else if (event.key === 'Enter' && event.target === input) {
       event.preventDefault();
-      (index === 0 ? input : links[index - 1]).focus();
-    } else if (event.key === 'Escape' && index >= 0) {
-      // The first Escape returns from the results to the field, the next one closes the dialog.
+      if (results.getAttribute('aria-busy') === 'true') opensFirst = true;
+      else open();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const stops = [input, ...results.querySelectorAll('a'), more].filter((stop) => stop.checkVisibility());
+      const position = stops.findIndex((stop) => stop === document.activeElement);
+      if (position < 0) return;
       event.preventDefault();
-      input.focus();
+      stops[Math.max(0, Math.min(stops.length - 1, position + (event.key === 'ArrowDown' ? 1 : -1)))].focus();
     }
   });
+
+  // The index loads while the first words are typed. If that fails, the first search tries again.
+  library = load();
+  library.catch(() => { library = undefined; });
+  // The field takes text and Enter before this script arrives.
+  update();
+  opensFirst = input.value !== '' && input.dataset.entered === input.value;
+}
+
+const counted = (count: number): string => `${count} ${count === 1 ? 'page' : 'pages'}`;
+
+const quoted = (words: string[], conjunction: string): string =>
+  words.map((word) => `“${word}”`).join(', ').replace(/, (?=[^,]*$)/, ` ${conjunction} `);
+
+const unmentioned = (words: string[]): string => `No page mentions ${quoted(words, 'or')}.`;
+
+/** Says how many pages there are and, when they fit only loosely, in which way. */
+function describe({ known, missing, similar, partial }: Findings, shown: number, total: number): string {
+  const strangers = [...missing, ...similar];
+  const loosely = [
+    ...(strangers.length ? [unmentioned(strangers)] : []),
+    ...(partial ? ['No page has all of these words.'] : []),
+  ];
+  if (!total) return [...loosely, 'This may help:'].join(' ');
+  const kind = (() => {
+    if (partial) return 'with some of them';
+    if (similar.length) return 'with a similar word';
+    return missing.length ? `for ${quoted(known, 'and')}` : '';
+  })();
+  const pages = kind ? `${total === 1 ? 'page' : 'pages'} ${kind}` : `matching ${total === 1 ? 'page' : 'pages'}`;
+  return [...loosely, `${shown < total ? `Showing ${shown} of ${total}` : total} ${pages}.`].join(' ');
 }

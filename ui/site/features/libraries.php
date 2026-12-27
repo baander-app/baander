@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Libraries and scanning',
     'summary' => 'Give a folder of music or films a name, scan it, and background workers build the catalog.',
+    'menu' => 'A folder goes in, a catalog comes out',
     'description' => "Bånder's libraries: name a directory and scan it, and workers read the tags and build the catalog. MusicBrainz and lyrics lookups are off by default.",
     'headline' => 'From a folder<br>to a catalog.',
     'lead' => [
@@ -86,9 +87,9 @@ return [
         'A scan does not clear away the entries of deleted files. A song stays in the list, marked unavailable; a film or a series is hidden until its file returns.',
     ],
     'manual' => [
-        ['label' => 'Operator guide: library management', 'href' => '/docs/operator-guide/media/library-management/'],
-        ['label' => 'Operator guide: video matching', 'href' => '/docs/operator-guide/media/video-matching/'],
-        ['label' => 'Operator guide: external APIs', 'href' => '/docs/operator-guide/media/external-apis/'],
+        ['label' => 'Operator manual: library management', 'href' => '/docs/operator-guide/media/library-management/'],
+        ['label' => 'Operator manual: video matching', 'href' => '/docs/operator-guide/media/video-matching/'],
+        ['label' => 'Operator manual: external APIs', 'href' => '/docs/operator-guide/media/external-apis/'],
         ['label' => 'Command reference: app:library:scan', 'href' => '/docs/operator-guide/commands/app-library-scan/'],
     ],
 ];

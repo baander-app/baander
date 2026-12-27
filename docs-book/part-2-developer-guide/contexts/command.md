@@ -47,4 +47,4 @@ permits that application contract; the general Command Utility layer keeps its
 existing dependency rules. The protected `/api/doc.json` endpoint uses the same
 port and exporter.
 
-The OpenAPI export command is documented in the [CLI Reference](../../part-1-operator-guide/commands/app-export-openapi-spec.md).
+The OpenAPI export command is documented at [app:export-openapi-spec](../../part-1-operator-guide/commands/app-export-openapi-spec.md).
