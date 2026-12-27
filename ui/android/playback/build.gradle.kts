@@ -24,6 +24,9 @@ val robolectricAndroid = configurations.create("robolectricAndroid") {
     isTransitive = false
 }
 
+// The sound chain is native code, which `client` builds for this computer.
+val hostLibraries = project(":client").layout.buildDirectory.dir("host")
+
 tasks.withType<Test>().configureEach {
     val android: FileCollection = robolectricAndroid
     inputs.files(android).withPropertyName("robolectricAndroid").withPathSensitivity(PathSensitivity.NONE)
@@ -32,14 +35,19 @@ tasks.withType<Test>().configureEach {
             listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${android.singleFile.parent}")
         },
     )
+    dependsOn(":client:buildHostLibrary")
+    inputs.file(hostLibraries.map { it.file(System.mapLibraryName("baander-client-jni")) })
+        .withPropertyName("hostLibrary").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("java.library.path", hostLibraries.get().asFile.path)
 }
 
 dependencies {
     api(project(":client"))
     api(libs.okhttp)
+    api(libs.media3.exoplayer)
     implementation(libs.media3.datasource.okhttp)
-    implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.inspector)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

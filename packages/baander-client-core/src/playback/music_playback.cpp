@@ -1566,9 +1566,14 @@ void MusicPlayback::setAudioPreferences(const AudioPreferences &preferences)
 {
     if (audioPreferences_ == preferences) return;
     const Update update(*this);
+    const bool normalizesNow = preferences.normalizationEnabled && !audioPreferences_.normalizationEnabled;
     audioPreferences_ = preferences;
     change_.preferences = true;
     updateSound();
+    if (!normalizesNow || current_ == 0 || isBesideQueue()) return;
+    // An app may have left them unmeasured, because nobody would have heard it.
+    measure(index_);
+    prepareNext();
 }
 
 bool MusicPlayback::isProcessed() const

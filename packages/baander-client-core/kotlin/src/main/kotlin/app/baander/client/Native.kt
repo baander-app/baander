@@ -51,4 +51,12 @@ internal object Native {
     @JvmStatic external fun measureLoudness(sampleRate: Int, channels: Int, source: SampleSource): DoubleArray?
     /** The position is in bytes and the count in samples. */
     @JvmStatic external fun writeSamples(sink: Long, buffer: ByteBuffer, position: Int, count: Int)
+
+    // A sound chain is the address that createSoundChain() returned.
+
+    @JvmStatic external fun createSoundChain(sound: DoubleArray, sampleRate: Int, channels: Int): Long
+    @JvmStatic external fun destroySoundChain(chain: Long)
+    @JvmStatic external fun changeSound(chain: Long, sound: DoubleArray)
+    /** The positions are in bytes and the count in samples. */
+    @JvmStatic external fun processSound(chain: Long, input: ByteBuffer, position: Int, count: Int, output: ByteBuffer, outputPosition: Int)
 }

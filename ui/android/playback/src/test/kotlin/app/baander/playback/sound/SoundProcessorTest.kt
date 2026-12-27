@@ -1,0 +1,153 @@
+package app.baander.playback.sound
+
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessingPipeline
+import androidx.media3.common.audio.AudioProcessor.AudioFormat
+import androidx.media3.common.audio.AudioProcessor.StreamMetadata
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.baander.client.ItemId
+import app.baander.client.SoundChain
+import app.baander.client.SoundStage
+import com.google.common.collect.ImmutableList
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The order in which ExoPlayer's sink calls its processors is that of DefaultAudioSink. */
+@RunWith(AndroidJUnit4::class)
+class SoundProcessorTest {
+    private val processor = SoundProcessor()
+    private val sink = AudioProcessingPipeline(ImmutableList.of(processor))
+    private val stereo = AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
+
+    /** A bass that rings, and a limiter that has work to do and looks into the next song. */
+    private val deep = listOf(SoundStage.Biquad(1.0136, -1.9956, 0.9822, -1.9956, 0.9959), SoundStage.Limiter(0.3))
+    private val half = listOf(SoundStage.Gain(0.5))
+
+    private val tone = List(48_000) { (16_000 * sin(2 * PI * 60 * (it / 2) / 48_000)).toInt() }
+    private val first = tone.take(20_002)
+    private val second = tone.drop(20_002)
+
+    private fun begin(item: ItemId, format: AudioFormat = stereo) {
+        sink.configure(format)
+        val media = SinglePeriodTimeline(C.TIME_UNSET, true, false, false, null, MediaItem.Builder().setMediaId("$item").build())
+        sink.flush(StreamMetadata.Builder().setTimeline(media).setPeriodUid(media.getUidOfPeriod(0)).build())
+    }
+
+    private fun play(samples: List<Int>): List<Int> = samples.chunked(1802).flatMap { part ->
+        val buffer = ByteBuffer.allocateDirect(part.size * 2).order(ByteOrder.nativeOrder())
+        part.forEach { buffer.putShort(it.toShort()) }
+        buffer.flip()
+        buildList { while (buffer.hasRemaining()) { sink.queueInput(buffer); addAll(drained()) } }
+    }
+
+    private fun end(): List<Int> {
+        sink.queueEndOfStream()
+        return drained().also { assertTrue(sink.isEnded) }
+    }
+
+    private fun drained(): List<Int> = buildList {
+        while (true) sink.output.takeIf { it.hasRemaining() }?.let { while (it.hasRemaining()) add(it.getShort().toInt()) } ?: break
+    }
+
+    /** One stream without interruption. */
+    private fun alone(stages: List<SoundStage>, samples: List<Int>, format: AudioFormat = stereo): List<Int> {
+        val other = SoundProcessorTest()
+        other.processor.apply(1, stages)
+        other.begin(1, format)
+        return other.play(samples) + other.end()
+    }
+
+    private fun half(samples: List<Int>) = samples.map { Math.rint(it / 2.0).toInt() }
+
+    @Test
+    fun `without stages the samples stay as they are`() {
+        begin(1)
+        assertEquals(tone, play(tone) + end())
+    }
+
+    @Test
+    fun `a song that follows goes on with the filters of the one before it`() {
+        processor.apply(1, deep)
+        begin(1)
+        val heard = play(first) + end()
+        begin(2)
+        assertEquals(alone(deep, tone), heard + play(second) + end())
+    }
+
+    @Test
+    fun `a jump starts the filters anew`() {
+        processor.apply(1, deep)
+        begin(1)
+        play(first)
+        begin(1)
+        assertEquals(alone(deep, second), play(second) + end())
+    }
+
+    @Test
+    fun `another format starts the filters anew`() {
+        processor.apply(1, deep)
+        begin(1)
+        play(first)
+        end()
+        val mono = AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT)
+        begin(2, mono)
+        assertEquals(alone(deep, second, mono), play(second) + end())
+    }
+
+    @Test
+    fun `stages wait for the first sample of their song`() {
+        processor.apply(1, emptyList())
+        processor.apply(2, half)
+        begin(1)
+        assertEquals(first, play(first) + end())
+        begin(2)
+        // The new sound fades in within a tenth of a second.
+        assertEquals(half(second).drop(9600), (play(second) + end()).drop(9600))
+    }
+
+    @Test
+    fun `stages change during a song`() {
+        begin(7)
+        assertEquals(first, play(first))
+        processor.apply(7, half)
+        assertEquals(half(second).drop(9600), play(second).drop(9600))
+        // Of a song that has passed.
+        processor.apply(6, emptyList())
+        assertEquals(half(first), play(first))
+    }
+
+    @Test
+    fun `a limiter tells that normalization is on`() {
+        assertFalse(processor.isNormalizing)
+        processor.apply(1, deep)
+        assertTrue(processor.isNormalizing)
+        processor.apply(1, half)
+        assertFalse(processor.isNormalizing)
+    }
+
+    @Test
+    fun `more channels than the stages take pass by`() {
+        val wide = AudioFormat(48_000, SoundChain.MOST_CHANNELS + 2, C.ENCODING_PCM_16BIT)
+        assertEquals(AudioFormat.NOT_SET, processor.configure(wide))
+        assertFalse(processor.isActive)
+    }
+
+    @Test
+    fun `the last sound survives a reset of the sink`() {
+        processor.apply(1, half)
+        begin(1)
+        play(first)
+        sink.reset()
+        begin(1)
+        assertEquals(half(second), play(second))
+    }
+}

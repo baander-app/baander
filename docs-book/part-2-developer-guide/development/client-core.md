@@ -500,6 +500,9 @@ albums.more()       // when the end of the list comes into view
   thread of its own, as 32-bit floats in direct buffers, and the core reads them there without a copy.
 - Android has no Argon2id either, and the library has the reference implementation built in. A television
   passes `Household(Argon2)`.
+- `SoundChain` applies the stages of `MediaPlaying.setSound` to 16-bit samples in direct buffers, for a player
+  with the ability `PROCESSING`. Its filters and its compressor sound as those of the Qt client do. A change of the
+  stages fades, so it makes no click.
 - A service that throws has failed. The core gets the reason when it waits for an answer, and the app's
   log gets it otherwise.
 - The app closes the client before it ends the looper. Until then the core holds the services.

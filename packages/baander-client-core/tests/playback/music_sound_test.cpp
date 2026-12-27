@@ -175,6 +175,36 @@ TEST_CASE("a measurement that fails is tried again with the next start")
     CHECK(f.meter.asked.size() == 2);
 }
 
+TEST_CASE("songs that were not measured are asked for again when normalization is turned on")
+{
+    // An app can leave out the measurement while the loudness of a song changes nothing.
+    Fixture f;
+    f.start(songs({"a", "b"}));
+    const auto refuse = [&f](std::size_t from) {
+        for (std::size_t i = from; i < f.meter.asked.size(); ++i) f.meter.asked[i].second(std::nullopt);
+    };
+    REQUIRE(f.meter.asked.size() == 2);
+    refuse(0);
+    AudioPreferences preferences = plain();
+    preferences.masterGain = -1;
+    f.playback->setAudioPreferences(preferences);
+    CHECK(f.meter.asked.size() == 2);
+
+    f.playback->setAudioPreferences(normalized());
+    REQUIRE(f.meter.asked.size() == 4);
+    CHECK(f.meter.asked[2].first == f.player.current().url);
+    f.meter.asked[2].second(loudnessOf(-8));
+    CHECK(hasGain(f.player.items.front().sound, 0.501187));
+
+    // Nothing is asked for without a song.
+    refuse(3);
+    f.playback->setAudioPreferences(plain());
+    f.playback->stop();
+    f.playback->setAudioPreferences(normalized());
+    f.run();
+    CHECK(f.meter.asked.size() == 4);
+}
+
 TEST_CASE("a player without processing gets the loudness as one gain, and the settings say what has no effect")
 {
     PlayerAbilities abilities = test::FakePlayer::allAbilities();

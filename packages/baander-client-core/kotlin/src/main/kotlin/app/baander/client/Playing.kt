@@ -207,6 +207,17 @@ sealed interface SoundStage {
                 else -> error("The client core has a new kind of sound stage.")
             }
         }
+
+        /** The same numbers for these stages. */
+        internal fun numbersOf(sound: List<SoundStage>): DoubleArray = sound.flatMap { stage ->
+            when (stage) {
+                is Gain -> listOf(1.0, stage.factor)
+                is Biquad -> listOf(2.0, stage.b0, stage.b1, stage.b2, stage.a1, stage.a2)
+                is Compressor -> listOf(3.0, stage.threshold, stage.ratio, stage.knee, stage.attack, stage.release)
+                is ChannelMatrix -> listOf(4.0, stage.direct, stage.cross)
+                is Limiter -> listOf(5.0, stage.limit)
+            }.let { numbers -> numbers + List(6 - numbers.size) { 0.0 } }
+        }.toDoubleArray()
     }
 }
 

@@ -3,12 +3,16 @@
 #include "argon2id.h"
 #include "java.h"
 #include "platform.h"
+#include "sound_chain.h"
 
+#include <algorithm>
 #include <array>
 #include <iterator>
+#include <span>
 #include <vector>
 
 using namespace baander::jni;
+using baander::sound::SoundChain;
 
 // The tables, the callbacks and what crosses here are written for this one.
 static_assert(BAANDER_CLIENT_INTERFACE == 2);
@@ -236,6 +240,49 @@ void writeSamples(JNIEnv *env, jclass, jlong sink, jobject buffer, jint position
                               static_cast<std::size_t>(count));
 }
 
+/** Each stage as its kind and its five values, as player.cpp hands them to Kotlin. */
+std::vector<baander_sound_stage> soundOf(JNIEnv *env, jdoubleArray numbers)
+{
+    constexpr std::size_t kNumbers = 1 + std::size(baander_sound_stage{}.values);
+    std::vector<double> values(static_cast<std::size_t>(env->GetArrayLength(numbers)));
+    env->GetDoubleArrayRegion(numbers, 0, static_cast<jsize>(values.size()), values.data());
+    std::vector<baander_sound_stage> sound(values.size() / kNumbers);
+    for (std::size_t i = 0; i < sound.size(); ++i) {
+        const auto stage = std::span(values).subspan(i * kNumbers, kNumbers);
+        sound[i].kind = static_cast<std::int32_t>(stage.front());
+        std::ranges::copy(stage.subspan(1), sound[i].values);
+    }
+    return sound;
+}
+
+jlong createSoundChain(JNIEnv *env, jclass, jdoubleArray sound, jint sampleRate, jint channels)
+{
+    return addressOf(new SoundChain(soundOf(env, sound), sampleRate, channels));
+}
+
+void destroySoundChain(JNIEnv *, jclass, jlong chain)
+{
+    delete pointerOf<SoundChain>(chain);
+}
+
+void changeSound(JNIEnv *env, jclass, jlong chain, jdoubleArray sound)
+{
+    pointerOf<SoundChain>(chain)->set(soundOf(env, sound));
+}
+
+/** The samples of a direct buffer from this position in bytes. */
+std::int16_t *samplesOf(JNIEnv *env, jobject buffer, jint position)
+{
+    return reinterpret_cast<std::int16_t *>(static_cast<char *>(env->GetDirectBufferAddress(buffer)) + position);
+}
+
+/** The positions are in bytes and the count in samples. */
+void processSound(JNIEnv *env, jclass, jlong chain, jobject input, jint position, jint count, jobject output, jint outputPosition)
+{
+    const std::span<const std::int16_t> samples(samplesOf(env, input, position), static_cast<std::size_t>(count));
+    pointerOf<SoundChain>(chain)->process(samples, samplesOf(env, output, outputPosition));
+}
+
 /** The JDK's header has the texts without const. */
 template<class Function>
 JNINativeMethod native(const char *name, const char *signature, Function *function)
@@ -271,6 +318,10 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *)
         native("loudnessMeasured", "(JJ[D)V", loudnessMeasured),
         native("measureLoudness", "(IILapp/baander/client/SampleSource;)[D", measureLoudness),
         native("writeSamples", "(JLjava/nio/ByteBuffer;II)V", writeSamples),
+        native("createSoundChain", "([DII)J", createSoundChain),
+        native("destroySoundChain", "(J)V", destroySoundChain),
+        native("changeSound", "(J[D)V", changeSound),
+        native("processSound", "(JLjava/nio/ByteBuffer;IILjava/nio/ByteBuffer;I)V", processSound),
     };
     const jclass kotlin = env->FindClass("app/baander/client/Native");
     if (kotlin == nullptr || env->RegisterNatives(kotlin, natives, static_cast<jint>(std::size(natives))) != JNI_OK) return JNI_ERR;
