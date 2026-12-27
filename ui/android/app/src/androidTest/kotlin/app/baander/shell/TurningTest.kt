@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.UiAutomation
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.view.Surface
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -50,10 +53,11 @@ class TurningTest {
 
     @Test
     fun thePageGoesOnInTheSameActivity() {
-        device.setRotation(UiAutomation.ROTATION_FREEZE_0)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var before: Activity
             scenario.onActivity { before = it }
+            // Once the app is open: Android gives an app that opens the rotation from before its home screen.
+            standAsMade(before)
             val lay = before.isLying
             compose.waitUntil(20_000) { compose.isShown("Your servers") || compose.isShown("Find your server") }
             if (compose.isShown("Find your server")) compose.onNode(hasText("Type an address instead") and hasClickAction()).performClick()
@@ -64,8 +68,17 @@ class TurningTest {
             compose.waitUntil("the window has turned", 20_000) { before.isLying != lay }
             scenario.onActivity { assertSame(before, it) }
             compose.onNode(hasSetTextAction()).assertTextContains("music.baander.app", substring = true)
+
+            // Before the app closes, for the same reason: the next one would open turned.
+            standAsMade(before)
         }
     }
 
+    private fun standAsMade(activity: Activity) {
+        device.setRotation(UiAutomation.ROTATION_FREEZE_0)
+        compose.waitUntil("the device stands as it was made", 20_000) { activity.isUnturned }
+    }
+
     private val Activity.isLying get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val Activity.isUnturned get() = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).rotation == Surface.ROTATION_0
 }

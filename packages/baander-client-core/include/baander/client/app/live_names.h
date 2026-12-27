@@ -3,6 +3,7 @@
 #include "baander/client/app/registry.h"
 #include "baander/client/base/loop.h"
 #include "baander/client/live/live_updates.h"
+#include "baander/client/media/delivery.h"
 
 #include <functional>
 
@@ -15,11 +16,17 @@ namespace baander::client {
  */
 void addLiveStates(Registry &names, Loop &loop, LiveUpdates &updates);
 
-/** `live.pause` and `live.resume`, for an app that is suspended. The first one answers when `pause` calls what it gets. */
-void addPauseNames(Registry &names, std::function<void(std::function<void()> done)> pause, std::function<void()> resume);
+/**
+ * `live.pause` and `live.resume`, for an app that is suspended. The first one answers when `pause` calls what it gets,
+ * and `standby` says that the whole device is switched off.
+ */
+void addPauseNames(Registry &names, std::function<void(bool standby, std::function<void()> done)> pause, std::function<void()> resume);
 
 /** `live.picture`, for an app with a player that goes on while nobody sees it: whether a film can be `shown`. */
 void addPictureName(Registry &names, std::function<void(bool shown)> show);
+
+/** `device.changed`, for an app with a player: what it plays of `video` with another screen or sound output. */
+void addDeviceName(Registry &names, std::function<void(DestinationCapabilities video)> changed);
 
 /**
  * `network.changed`: the device has got a connection or moved to another one, or the use of the present one costs

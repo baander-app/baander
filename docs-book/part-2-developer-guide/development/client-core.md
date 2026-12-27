@@ -378,6 +378,8 @@ parameters can name an album or a playlist that only the earlier one may see.
 - A group ends when somebody who did not start it uses the device.
 - `suspend()` is for an app that sleeps or exits: senders get an answer, the last position is sent, and
   the server hears that playback has ended before `done` is called. `resume()` registers the device again.
+  When a television is switched off, `HouseholdClient` then takes it from its member, because somebody else may
+  switch it on. Only a single member without a PIN keeps it.
 
 In `HouseholdClient` some names of playback belong to the device and others to a turn. A state that
 shows what the device does, such as `playback`, `video` or `members.send`, keeps its watchers when the

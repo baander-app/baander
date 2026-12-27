@@ -37,10 +37,10 @@ void addLiveStates(Registry &names, Loop &loop, LiveUpdates &updates)
     });
 }
 
-void addPauseNames(Registry &names, std::function<void(std::function<void()> done)> pause, std::function<void()> resume)
+void addPauseNames(Registry &names, std::function<void(bool standby, std::function<void()> done)> pause, std::function<void()> resume)
 {
-    names.addOperation("live.pause", [pause = std::move(pause)](const NamedCall &, Registry::Report report) {
-        pause([report = std::move(report)] { report(NamedReply{}); });
+    names.addOperation("live.pause", [pause = std::move(pause)](const NamedCall &call, Registry::Report report) {
+        pause(call.parameters["standby"].boolean(), [report = std::move(report)] { report(NamedReply{}); });
         return Connection();
     });
     names.addAction("live.resume", [resume = std::move(resume)](const NamedCall &) {
@@ -53,6 +53,14 @@ void addPictureName(Registry &names, std::function<void(bool shown)> show)
 {
     names.addAction("live.picture", [show = std::move(show)](const NamedCall &call) {
         show(call.parameters["shown"].boolean(true));
+        return NamedReply{};
+    });
+}
+
+void addDeviceName(Registry &names, std::function<void(DestinationCapabilities video)> changed)
+{
+    names.addAction("device.changed", [changed = std::move(changed)](const NamedCall &call) {
+        if (call.parameters["video"].isObject()) changed(destinationCapabilitiesOf(call.parameters["video"]));
         return NamedReply{};
     });
 }

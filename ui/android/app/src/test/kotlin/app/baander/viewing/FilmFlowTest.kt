@@ -122,7 +122,7 @@ class FilmFlowTest {
         compose.press("Back 10 seconds")
         assertEquals("""{"position":816.0}""", core.last("playback.seek"))
         compose.press("Forward 10 seconds")
-        assertEquals("""{"position":836.0}""", core.last("playback.seek"))
+        assertEquals("""{"position":826.0}""", core.last("playback.seek"))
         compose.press("Pause")
         assertEquals(1, count("playback.pause"))
         film.tell("state" to "paused")

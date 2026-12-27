@@ -36,8 +36,12 @@ internal class Core(val services: ClientServices, val household: Household?, pri
     private var isAwaited = false
 
     /** Carries this out on the client's thread, at once when that is the present one: the core takes calls inside its callbacks. */
-    fun on(task: () -> Unit) {
-        if (thread.isCurrent) carryOut(task) else thread.post { carryOut(task) }
+    fun on(task: () -> Unit) = on(hasEnded = {}, task)
+
+    /** The same for somebody who waits: once the thread has ended nothing is carried out, and [hasEnded] is called here. */
+    fun on(hasEnded: () -> Unit, task: () -> Unit) {
+        if (thread.isCurrent) return carryOut(task)
+        if (!thread.post { carryOut(task) }) hasEnded()
     }
 
     /** The same for what is of no use after the end of the client. */

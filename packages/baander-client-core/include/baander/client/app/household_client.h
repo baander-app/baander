@@ -45,7 +45,8 @@ namespace baander::client {
  * following a party need an account that is at home on the device, so their names do not exist here.
  *
  * With a player, `live.pause` ends what plays and answers when the server knows of every member that the device
- * is gone. The app waits for that before it ends or sleeps.
+ * is gone. The app waits for that before it ends or sleeps. With `standby` nobody uses the device afterwards, except the
+ * only member when they have no PIN.
  */
 class HouseholdClient final : public AppClient
 {
@@ -63,7 +64,10 @@ private:
     /** Keeps to the member who uses the device and to the session they have. */
     void followMember();
     void endTurn();
-    void pause(std::function<void()> done);
+    /** In `standby` the device is switched off, and whoever switches it on may be somebody else. */
+    void pause(bool standby, std::function<void()> done);
+    /** Not for the only member, unless they have a PIN. */
+    bool asksWhoIsNext() const;
     void resume();
 
     Loop &loop_;

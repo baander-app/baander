@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonObject
 import org.robolectric.Shadows.shadowOf
@@ -61,7 +62,12 @@ internal fun song(id: String = "song-1", playing: Boolean = true) = Playback(
 internal class TestApplication : Application(), PlaybackHost {
     val core = FakeCore()
 
-    override val playback by lazy { PlaybackKeeper(this, core) }
+    /** The client of a household knows no other devices. */
+    var isHousehold = false
+
+    override val playback by lazy {
+        PlaybackKeeper(this, if (isHousehold) object : PlaybackCore by core { override val devices = emptyFlow<Devices>() } else core)
+    }
 
     override fun onCreate() {
         super.onCreate()

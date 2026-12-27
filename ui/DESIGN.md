@@ -751,6 +751,10 @@ console. A device that the system calls a TV has the TV's.
 - The choice of who is listening, a code and a PIN have the whole screen, without the rail.
 - A menu, sheet or question takes the focus to its first control. When it closes, the
   element that had the focus gets it back.
+- A film has the whole screen. Without controls the arrows seek and OK pauses. Every key brings the
+  title and one console at the lower edge, which go away by themselves while the film plays. Back
+  takes them away before it leaves the film. What can be done only now, such as Skip intro, stands
+  above the console and has the focus when it appears.
 
 ---
 

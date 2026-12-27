@@ -24,8 +24,11 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
     addServerSearchNames(names, services.loop, services.http);
     addSessionNames(names, services.loop, session_, server_);
     addLiveStates(names, services.loop, updates_);
-    addPauseNames(names, [this](std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
-    if (player_.plays()) addPictureName(names, [this](bool shown) { player_.commands().setShowsPicture(shown); });
+    addPauseNames(names, [this](bool, std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
+    if (player_.plays()) {
+        addPictureName(names, [this](bool shown) { player_.commands().setShowsPicture(shown); });
+        addDeviceName(names, [this](DestinationCapabilities video) { player_.setVideoCapabilities(std::move(video)); });
+    }
     addNetworkName(names, [this](bool metered) {
         // First, so that what is asked for again below keeps to it.
         if (QualityLimit *const limit = player_.qualityLimit()) limit->setMetered(metered);

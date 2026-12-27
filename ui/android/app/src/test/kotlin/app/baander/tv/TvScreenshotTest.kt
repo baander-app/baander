@@ -6,6 +6,9 @@ import app.baander.HOME_SERVER
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitPictures
+import app.baander.playing.SamplePlaying.serveLyrics
+import app.baander.playing.SamplePlaying.showSong
+import app.baander.viewing.SampleFilm
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
@@ -54,11 +57,21 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
         Search("Albums", {
             go(Entry.Search); awaitFocus("a"); right(); down(); ok(); up(); left(); ok()
         }),
-        NowPlaying("Pause", { go(Entry.NowPlaying); awaitFocus("Pause") }, {
-            core.show(
-                "playback",
-                """{"kind":"song","id":"harbour-1","title":"Glass Harbour","subtitle":"Mira Solberg","playing":true,"canSkip":true,"artworkUrl":"/covers/harbour","message":""}""",
-            )
+        NowPlaying("If I break you with a pebble", { go(Entry.NowPlaying); awaitFocus("Pause") }, {
+            core.serveLyrics()
+            core.showSong()
+        }),
+        Queue("Boats We Didn’t Take", { go(Entry.NowPlaying); awaitFocus("Pause"); right(); right(); ok(); down() }, { core.showSong(1) }),
+        Film("A Light on Skerry Nine", { awaitFocus("Pause") }, { SampleFilm(core).tell("canSkipIntro" to true) }),
+        FilmTracks("Subtitles", { awaitFocus("Pause"); right(); right(); right(); ok(); awaitFocus("Dansk") }, { SampleFilm(core).tell() }),
+        FilmEnds("Up next: Slack Water", { awaitFocus("Cancel") }, { SampleFilm(core).tell("nextEpisode" to """{"title":"Slack Water","seconds":8}""") }),
+        FilmFailed("Try again", { awaitFocus("Try again") }, { SampleFilm(core).tell("state" to "error", "error" to "The server cannot be reached.") }),
+        Send("Switch to Signe?", { awaitFocus("Decline") }, {
+            core.show("members.send", """{"question":{"member":"signe","name":"Signe","title":"Switch to Signe?","message":"Signe sent a movie to this TV.","secondsLeft":23}}""")
+        }),
+        SendFailed("What Signe sent does not play", { awaitFocus("Close") }, {
+            core.show("members.send", """{"failure":{"name":"Signe","message":"Signe's send could not be played (unknown).",
+                "interrupted":{"member":"mira","name":"Mira","position":754,"resumeText":"Resume Mira's movie"}}}""")
         }),
         Settings("Crossfade", { go(Entry.Settings); awaitFocus("Your PIN") }),
         SignOut("Sign Mira out of this TV?", { go(Entry.Settings); awaitFocus("Your PIN"); down(); ok(); awaitFocus("Not now") }),
@@ -82,7 +95,7 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
         val remote = Remote(compose)
         compose.setContent { tv.OnTv() }
         compose.waitForIdle()
-        if (tv.household.pages.isEmpty() && tv.household.serverPages.isEmpty() && page != Sample.WithoutServer) remote.awaitFocus("Low Tide Radio")
+        if (tv.household.pages.isEmpty() && tv.household.serverPages.isEmpty() && page !in BEGINS_ELSEWHERE) remote.awaitFocus("Low Tide Radio")
         page.way(remote)
         compose.await(page.shown)
         if (tv.household.household?.active != null) compose.awaitPictures(tv.miraOnTv.covers)
@@ -92,6 +105,9 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
     }
 
     companion object {
+        /** What lies over the start page of the music from the beginning. */
+        private val BEGINS_ELSEWHERE = listOf(Sample.WithoutServer, Sample.Film, Sample.FilmTracks, Sample.FilmEnds, Sample.FilmFailed, Sample.Send, Sample.SendFailed)
+
         @JvmStatic
         @Parameters(name = "{0}, {1} percent")
         fun cases() = Sample.entries.flatMap { page -> listOf(100, 200).map { arrayOf<Any>(page, it) } }

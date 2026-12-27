@@ -1,6 +1,7 @@
 package app.baander.client
 
 import android.os.Looper
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -89,7 +90,7 @@ class BaanderClient internal constructor(private val core: Core) : AutoCloseable
         suspendCancellableCoroutine { continuation ->
             // On the client's thread
             var id = 0L
-            core.on {
+            core.on(hasEnded = { continuation.resumeWithException(ClientFailure.ended()) }) {
                 if (continuation.isActive) id = core.call(name, parameters, bytes.data, bytes.type) { continuation.resumeWith(it) }
             }
             continuation.invokeOnCancellation { core.on { core.cancel(id) } }

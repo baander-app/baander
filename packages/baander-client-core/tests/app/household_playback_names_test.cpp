@@ -717,6 +717,104 @@ TEST_CASE("an app that sleeps or ends tells the server of every member first")
     CHECK(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
 }
 
+TEST_CASE("a television that is switched off starts with the choice of a member, unless its only one has no PIN")
+{
+    App app;
+    const Json standby = Json::object({{"standby", true}});
+    const auto leaves = [&app](const std::string &id) {
+        for (const char *other : {"a", "b", "c"}) {
+            if (other == id) continue;
+            app.servers.of(other).intercept = [](const FakePlaybackServer::Request &request) -> std::optional<Reply> {
+                if (request.path == "/api/oauth/revoke") return Reply{.status = 200, .body = Json::object()};
+                return std::nullopt;
+            };
+            REQUIRE(app.call("members.signOut", App::member(other)) == "done");
+        }
+    };
+    SUBCASE("several members")
+    {
+        REQUIRE(app.call("members.choose", App::member("a")) == "done");
+        REQUIRE(app.call("video.open", App::film()) == "done");
+        REQUIRE(app.plays("Heat"));
+        app.player.playTo(100);
+        const auto live = app.watch("live");
+        SUBCASE("while the film plays") { REQUIRE(app.call("live.pause", standby) == "done"); }
+        SUBCASE("after the app was hidden")
+        {
+            REQUIRE(app.call("live.pause") == "done");
+            CHECK(app.activeMember() == "a");
+            REQUIRE(app.call("live.pause", standby) == "done");
+        }
+        SUBCASE("and on again at once")
+        {
+            app.calls.push_back(app.names.call("live.pause", {.parameters = standby}, [](const NamedOutcome &) {}));
+            app.calls.push_back(app.names.call("live.resume", {}, [](const NamedOutcome &) {}));
+            app.clock.settle();
+        }
+        CHECK(app.activeMember().empty());
+        CHECK_FALSE(live->outcomes.back());
+        CHECK(app.player.items.empty());
+        CHECK(app.progress("a") == Names{"pause 100"});
+        CHECK(app.servers.of("a").bodies("/api/session/close").size() == 1);
+    }
+    SUBCASE("one who has a PIN")
+    {
+        app.setPin("a", "1234");
+        REQUIRE(app.call("members.unlock", App::entered("a", "1234")) == "done");
+        leaves("a");
+        REQUIRE(app.call("live.pause", standby) == "done");
+        CHECK(app.activeMember().empty());
+    }
+    SUBCASE("one without a PIN")
+    {
+        REQUIRE(app.call("members.choose", App::member("a")) == "done");
+        leaves("a");
+        REQUIRE(app.call("live.pause", standby) == "done");
+        CHECK(app.activeMember() == "a");
+    }
+    REQUIRE(app.call("live.resume") == "done");
+    app.clock.settle();
+    CHECK(app.servers.of("a").client() != nullptr);
+    CHECK(app.call("members.choose", App::member("a")) == (app.get("members")["members"].items().front()["hasPin"].boolean() ? "pin_needed" : "done"));
+}
+
+TEST_CASE("the next film is asked for with what another screen or receiver takes")
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    REQUIRE(app.call("video.open", App::film()) == "done");
+    REQUIRE(app.plays("Heat"));
+    CHECK(app.media["a"].deliveries.back()["supportsHdr"] == Json(false));
+    const Json video = Json::object({{"videoCodecs", Json::array({"hevc"})}, {"passthroughAudioCodecs", Json::array({"truehd"})}, {"supportsHdr", true}});
+    REQUIRE(app.call("device.changed", Json::object({{"video", video}})) == "done");
+    CHECK(app.media["a"].deliveries.size() == 1);
+
+    REQUIRE(app.call("video.open", App::film()) == "done");
+    REQUIRE(app.media["a"].deliveries.size() == 2);
+    const Json &asked = app.media["a"].deliveries.back();
+    CHECK(asked["supportsHdr"] == Json(true));
+    CHECK(asked["videoCodecs"] == video["videoCodecs"]);
+    CHECK(asked["passthroughAudioCodecs"] == video["passthroughAudioCodecs"]);
+}
+
+TEST_CASE("a member who came by a send keeps their pages when they choose a PIN")
+{
+    App app;
+    app.send("a", kSong);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
+    REQUIRE(app.activeMember() == "a");
+    REQUIRE(app.call("members.setPin", Json::object({{"current", ""}, {"pin", "1234"}})) == "done");
+    CHECK(app.get("members.send")["playerOnly"] == Json(false));
+    CHECK(app.call("members.leavePlayer") == "done");
+    CHECK(app.get("members.send")["pin"].isNull());
+
+    // The next send is let in without it.
+    REQUIRE(app.call("members.leave") == "done");
+    app.send("a", kSong);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
+    CHECK(app.get("members.send")["playerOnly"] == Json(true));
+}
+
 TEST_CASE("a television that nobody sees refuses every send as busy")
 {
     App app;
@@ -765,7 +863,7 @@ TEST_CASE("an app without a player is no destination and has no names for one")
     App app(false);
     REQUIRE(app.call("members.choose", App::member("a")) == "done");
     for (const char *name : {"playback", "playback.position", "queue", "video", "members.send", "together", "playback.play", "queue.start",
-                             "video.open", "video.close", "live.picture", "members.acceptSend", "members.leavePlayer", "together.start"}) {
+                             "video.open", "video.close", "live.picture", "device.changed", "members.acceptSend", "members.leavePlayer", "together.start"}) {
         CHECK_MESSAGE(app.call(name, App::film()) == "unknown_name", name);
     }
     CHECK(app.servers.of("a").client() == nullptr);

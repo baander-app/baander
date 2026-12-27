@@ -102,7 +102,9 @@ private fun Members(household: HouseholdModel, content: @Composable (Member) -> 
 private fun PickerPage(household: HouseholdModel, focus: PageFocus) {
     val members = household.household?.members.orEmpty()
     var leaving by remember { mutableStateOf<Member?>(null) }
-    LaunchedEffect(household.arrived) { household.welcome()?.let(focus::want) }
+    // The core can tell of the sign-in before it has the member in its list.
+    val hasArrived = members.any { it.id == household.arrived }
+    LaunchedEffect(hasArrived) { if (hasArrived) household.welcome()?.let(focus::want) }
     Centered {
         Text(stringResource(R.string.tv_who_title), TextRole.Hero, heading = true)
         if (members.isEmpty()) {

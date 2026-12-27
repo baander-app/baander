@@ -156,11 +156,12 @@ class TvStartTest {
 
     @Test
     fun aSignInThatFailsSaysWhyAndBeginsAgain() {
-        val tv = tvOf(member("Mira"))
+        val tv = tvOf(member("Mira"), member("Jon"))
         tv.core.show("members.pair", pairing("failed", more = ",\"error\":\"The code was declined.\""))
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Mira")
         remote.down()
+        remote.right()
         assertEquals("Add a member", remote.focused)
         remote.ok()
         compose.await("The code was declined.")

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import androidx.media3.session.MediaSessionService
+import app.baander.playback.video.FilmOutputs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -23,8 +24,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 
 /** What the notification and the lock screen show. */
 internal data class Shown(
@@ -58,6 +62,8 @@ interface PlaybackHost {
  * to that of others, pauses when headphones are unplugged, keeps the device awake and has a [PlaybackService] in the
  * foreground. It tells the core what the core cannot see: whether the app is visible and what the connection costs.
  *
+ * A film pauses when nobody sees it any more. A TV that is switched off ends everything.
+ *
  * It decides from its own copy of the core's state, on the main thread, and lives as long as the client.
  */
 class PlaybackKeeper(private val app: Application, private val core: PlaybackCore) : AutoCloseable {
@@ -69,6 +75,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private val playback = MutableStateFlow(Playback())
     private val devices = MutableStateFlow(Devices())
     private var isVisible = false
+
+    /** The TV is switched off. */
+    private var isAsleep = false
 
     /** Android has paused the music, for a call for example, and it goes on by itself. */
     private var isHeld = false
@@ -83,9 +92,36 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     /** How often the service has come to the foreground. */
     private val foregrounds = MutableStateFlow(0)
 
-    /** Runs while the app is hidden and playback moves between devices, for as long as that may keep the connection. */
-    private var moving: Job? = null
-    private var isMoveLate = false
+    /** Something keeps the connection of the hidden app, but for no longer than the [limit]. */
+    private inner class AtMost(private val limit: Duration) {
+        private var time: Job? = null
+        private var isOver = false
+        val isRunning get() = time != null && !isOver
+
+        fun follow(holds: Boolean) {
+            if (!holds) {
+                time?.cancel()
+                time = null
+                isOver = false
+            } else if (time == null) {
+                time = scope.launch(Dispatchers.Main) {
+                    delay(limit)
+                    end()
+                    update()
+                }
+            }
+        }
+
+        fun end() {
+            isOver = time != null
+        }
+    }
+
+    /** Playback moves between devices. */
+    private val moving = AtMost(MOVE_LIMIT)
+
+    /** The music of a TV is paused, which its core forgets with the connection. Android's play button would do nothing then. */
+    private val resting = AtMost(REST_LIMIT)
 
     // As the core has it. It begins connected and with a picture.
     private var isConnected = true
@@ -97,6 +133,11 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     internal val position: Flow<Position> get() = core.position
     internal val queue: Flow<Queue> get() = core.queue
 
+    /** The one of a phone goes off in a pocket, where the music goes on. */
+    private val screen = if (app.isTelevision) Screen(app, ::followScreen) else null
+
+    /** Somebody changes the screen or the receiver of a TV, and seldom those of a phone. */
+    private val outputs = if (app.isTelevision) FilmOutputs(app) { video -> tell("device.changed", "video" to describing.encodeToJsonElement(video)) } else null
     private val network = NetworkWatch(app) { isMetered -> tell("network.changed", "metered" to JsonPrimitive(isMetered)) }
     private val visibility = Visibility(app) { isVisible ->
         this.isVisible = isVisible
@@ -118,6 +159,8 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
                 devices.value = it
                 update()
             }
+            // A household has no other devices, and so no music that could have moved to one.
+            devices.value = Devices(connected = true)
         }
         update()
     }
@@ -178,7 +221,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         starting?.cancel()
         starting = null
         isHeld = false
-        if (moving != null) isMoveLate = true
+        moving.end()
         if (playback.value.isHere) tell("playback.pause")
         update()
     }
@@ -194,8 +237,10 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
      * started it also waits for the place where the music stood, which comes over the connection. When that says that the
      * music has moved to another device, nothing plays: the person may be far from there.
      */
-    internal fun play() {
-        if (starting != null) return
+    internal fun play() = start("playback.play")
+
+    private fun start(name: String, vararg parameters: Pair<String, JsonElement>) {
+        if (starting != null || isAsleep) return
         isPutAway = false
         val foregroundsBefore = foregrounds.value
         starting = scope.launch(Dispatchers.Main) {
@@ -204,7 +249,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
                 if (!hasPlayed) withTimeoutOrNull(PLACE_LIMIT) { devices.first { it.isRestored } }
                 // Asked anew, because the news of the devices can come before that of the music.
                 if (core.playback.firstOrNull()?.isHere == true) {
-                    tell("playback.play")
+                    tell(name, *parameters)
                     withTimeoutOrNull(ANSWER_LIMIT) { playback.first { it.playsHere } }
                 }
             }
@@ -214,10 +259,24 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         update()
     }
 
-    internal fun next() = tell("playback.next")
-    internal fun previous() = tell("playback.previous")
+    internal fun next() = skip("playback.next")
+    internal fun previous() = skip("playback.previous")
     internal fun seek(seconds: Double) = tell("playback.seek", "position" to JsonPrimitive(seconds))
-    internal fun playAt(index: Int) = tell("queue.playAt", "index" to JsonPrimitive(index))
+    internal fun playAt(index: Int) = skip("queue.playAt", "index" to JsonPrimitive(index))
+
+    /** In the core another song also begins to play, so without music that plays it waits as [play] does. */
+    private fun skip(name: String, vararg parameters: Pair<String, JsonElement>) {
+        val begun = starting
+        when {
+            begun != null -> scope.launch {
+                begun.join()
+                if (!begun.isCancelled) tell(name, *parameters)
+            }
+            isVisible || isHeld || playback.value.playsHere -> tell(name, *parameters)
+            else -> start(name, *parameters)
+        }
+    }
+
     internal suspend fun picture(address: String): ByteArray = core.picture(address)
 
     /** The music that a card in Android's settings offers after a restart, or null. */
@@ -235,44 +294,31 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     // What follows from all of it
 
     private fun update() {
-        val now = playback.value
-        if (now.isVideo && !isVisible && (now.playsHere || isHeld)) {
+        if (playback.value.isVideo && !isVisible && (playback.value.playsHere || isHeld)) {
             // A film goes on only where somebody sees it.
             isHeld = false
-            if (now.playsHere) tell("playback.pause")
+            if (playback.value.playsHere) tell("playback.pause")
         }
-        followMove()
-        val isActive = now.playsHere || isHeld || starting != null
+        val now = playback.value
+        val isActive = !isAsleep && (now.playsHere || isHeld || starting != null)
+        val isMusicPaused = now.isHere && !now.isVideo && !isActive && !isPutAway
+        moving.follow(!isVisible && devices.value.isMoving)
+        resting.follow(app.isTelevision && !isVisible && !isAsleep && isMusicPaused)
         if (!isActive) focus.abandon()
         headphones.isWatched = isActive
         showPicture(isVisible)
-        connect(isVisible || isActive || isMoving)
-        wakefulness.isHeld = isActive || !isVisible && (isConnected || lettingGo != null)
+        connect(!isAsleep && (isVisible || isActive || moving.isRunning || resting.isRunning))
+        wakefulness.isHeld = isActive || (isAsleep || !isVisible) && (isConnected || lettingGo != null)
         state.value = show(now)
         bind(state.value.wants)
     }
 
-    private val isMoving get() = moving != null && !isMoveLate
-
-    private fun followMove() {
-        if (isVisible || !devices.value.isMoving) {
-            moving?.cancel()
-            moving = null
-            isMoveLate = false
-        } else if (moving == null) {
-            moving = scope.launch(Dispatchers.Main) {
-                delay(MOVE_LIMIT)
-                isMoveLate = true
-                update()
-            }
-        }
-    }
-
     private fun show(now: Playback): Shown {
+        if (isAsleep) return Shown()
         val music = now.takeIf { it.isHere && !it.isVideo && !isPutAway }
         val plays = music?.playsHere == true
-        val wants = plays || (music != null && isHeld) || starting != null || isMoving
-        val reason = if (starting != null) Shown.Reason.STARTS else Shown.Reason.MOVES.takeIf { isMoving }
+        val wants = plays || (music != null && isHeld) || starting != null || moving.isRunning
+        val reason = if (starting != null) Shown.Reason.STARTS else Shown.Reason.MOVES.takeIf { moving.isRunning }
         return Shown(music, reason.takeIf { music == null }, wants, waits = wants && (!plays || isHeld || now.waiting || now.reconnecting))
     }
 
@@ -291,23 +337,42 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
             isConnected = true
             tell("live.resume")
         } else if (isConnected && lettingGo == null) {
-            lettingGo = scope.launch(Dispatchers.Main) {
-                delay(LETS_GO_AFTER)
-                isConnected = false
-                core.perform("live.pause")
-                lettingGo = null
-                update()
-            }
+            letGo(LETS_GO_AFTER)
         }
     }
 
-    private fun tell(name: String, vararg parameters: Pair<String, JsonPrimitive>) {
+    private fun letGo(after: Duration, vararg how: Pair<String, JsonElement>) {
+        lettingGo?.cancel()
+        lettingGo = scope.launch(Dispatchers.Main) {
+            delay(after)
+            isConnected = false
+            core.perform("live.pause", JsonObject(how.toMap()))
+            lettingGo = null
+            update()
+        }
+    }
+
+    /** A TV that is switched off ends what plays, and the core decides who has it afterwards, also when the app was hidden before. */
+    private fun followScreen(isOn: Boolean) {
+        isAsleep = !isOn
+        if (isAsleep) {
+            starting?.cancel()
+            starting = null
+            isHeld = false
+            letGo(Duration.ZERO, "standby" to JsonPrimitive(true))
+        }
+        update()
+    }
+
+    private fun tell(name: String, vararg parameters: Pair<String, JsonElement>) {
         scope.launch { core.perform(name, JsonObject(parameters.toMap())) }
     }
 
     /** Ends it before the client. */
     override fun close() {
         scope.cancel()
+        screen?.close()
+        outputs?.close()
         network.close()
         visibility.close()
         focus.abandon()
@@ -318,8 +383,13 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     }
 
     private companion object {
+        val describing = Json { explicitNulls = false }
+
         /** Playback that moves waits for a person at the other device for this long. */
         val MOVE_LIMIT: Duration = 3.minutes
+
+        /** As long as Media3 keeps a service in the foreground whose player is paused. */
+        val REST_LIMIT: Duration = 10.minutes
         val LETS_GO_AFTER: Duration = 1.seconds
         val FOREGROUND_LIMIT: Duration = 2.seconds
         val START_LIMIT: Duration = 5.seconds

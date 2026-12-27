@@ -91,11 +91,13 @@ class TestApp {
 
     @Composable
     fun Content() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) {
-        App(start, appearance, personal) { modifier, covered -> Box(modifier.testTag("film below $covered").background(Color(0xFF12355B))) }
+        App(start, appearance, personal, picture)
     }
 
+    private val picture: FilmPicture = { modifier, covered -> Box(modifier.testTag("film below $covered").background(Color(0xFF12355B))) }
+
     @Composable
-    fun OnTv() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) { TvApp(household, members) }
+    fun OnTv() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) { TvApp(household, members, picture) }
 
     private val android = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {

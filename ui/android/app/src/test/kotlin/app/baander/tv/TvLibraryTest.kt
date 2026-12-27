@@ -12,10 +12,14 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
+import app.baander.playing.SamplePlaying.serveLyrics
+import app.baander.playing.SamplePlaying.showSong
+import app.baander.playing.SamplePlaying.showStation
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -299,6 +303,33 @@ class TvLibraryTest {
         assertEquals("Next", remote.focused)
         remote.ok()
         assertTrue(tv.core.calls.last().startsWith("playback.next"))
+
+        tv.core.serveLyrics()
+        tv.core.showSong()
+        compose.await("Mend yourself before the tide can teach")
+        compose.onNodeWithText("If I break you with a pebble").assertIsSelected()
+        tv.core.show("playback.position", """{"position":70.5}""")
+        compose.await("Mend yourself")
+        compose.onNodeWithText("Mend yourself before the tide can teach").assertIsSelected()
+        remote.up()
+        remote.awaitFocus("Position")
+        remote.right()
+        assertEquals("""{"position":80.5}""", tv.core.last("playback.seek"))
+        remote.down()
+        while (remote.focused != "Queue") remote.right()
+        remote.ok()
+        remote.down()
+        remote.down()
+        assertTrue(remote.focused, remote.focused.startsWith(SampleLibrary.albums[3].songs[1]))
+        remote.ok()
+        assertEquals("""{"index":1}""", tv.core.last("queue.playAt"))
+
+        tv.core.showStation()
+        compose.await("Radio Kysten")
+        compose.await("Live")
+        remote.awaitFocus("Pause")
+        remote.right()
+        assertEquals("A station has nothing before or after it.", "Pause", remote.focused)
 
         remote.go(Entry.Settings)
         val before = tv.core.calls.count { it.startsWith("playback.toggle") }

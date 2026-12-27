@@ -28,7 +28,7 @@ class PlaybackKeeperTest {
     private val core = app.core
     private val audio = shadowOf(app.getSystemService(AudioManager::class.java))
     private val keeper by lazy { app.playback }
-    private val page = Robolectric.buildActivity(Activity::class.java)
+    private var page = Robolectric.buildActivity(Activity::class.java)
 
     /** The app is open and has music. */
     private fun open(music: Playback = song(playing = false)) {
@@ -339,6 +339,65 @@ class PlaybackKeeperTest {
         keeper.cameToForeground()
         pass()
         assertTrue(core.playback.value.playing)
+    }
+
+    @Test
+    fun `a skip in a hidden app that is paused plays once the service is in the foreground`() {
+        for ((skip, name) in listOf<Pair<() -> Unit, String>>(
+            keeper::next to "playback.next", keeper::previous to "playback.previous", { keeper.playAt(2) } to "queue.playAt index=2",
+        )) {
+            open()
+            play()
+            keeper.pause()
+            hide()
+            pass(3600.0)
+            core.told.clear()
+            skip()
+            pass()
+            assertEquals("Android would let nobody hear it.", 0, core.count(name))
+            assertTrue(hasService)
+            keeper.cameToForeground()
+            pass()
+            assertEquals(1, core.count(name))
+            assertEquals("The skip itself begins to play.", 0, core.count("playback.play"))
+            page = Robolectric.buildActivity(Activity::class.java)
+        }
+    }
+
+    @Test
+    fun `a skip while a play still waits comes after it, and not after a pause`() {
+        open()
+        hide()
+        pass(3600.0)
+        keeper.play()
+        keeper.next()
+        pass()
+        assertEquals(0, core.count("playback"))
+        keeper.cameToForeground()
+        pass()
+        assertEquals(listOf("playback.play", "playback.next"), core.told.filter { it.startsWith("playback") })
+
+        keeper.pause()
+        pass(3600.0)
+        core.told.clear()
+        keeper.play()
+        keeper.next()
+        keeper.pause()
+        pass(60.0)
+        assertEquals(0, core.count("playback.next"))
+    }
+
+    @Test
+    fun `a skip reaches music that plays or an app that is visible at once`() {
+        open()
+        keeper.next()
+        pass()
+        assertEquals(1, core.count("playback.next"))
+        play()
+        hide()
+        keeper.next()
+        pass()
+        assertEquals(2, core.count("playback.next"))
     }
 
     @Test

@@ -347,6 +347,8 @@ void addMemberNames(Registry &names, const MemberRules &rules)
     names.addAction("members.setPin", [rules](const NamedCall &call) -> NamedOutcome {
         if (!rules.hasPins) return std::unexpected(failure("no_pins", "This device cannot keep a PIN."));
         if (rules.active.id().empty()) return std::unexpected(noActiveMember());
+        // Somebody who came by a send without a PIN would owe this first one at once.
+        if (rules.sends != nullptr && !rules.pins.has(rules.active.id())) rules.sends->memberPicked(rules.active.id());
         const PinResult changed = rules.pins.change(rules.active.id(), call.parameters["current"].string(), call.parameters["pin"].string());
         if (const auto refused = failureOf(changed)) return std::unexpected(*refused);
         return NamedReply{};

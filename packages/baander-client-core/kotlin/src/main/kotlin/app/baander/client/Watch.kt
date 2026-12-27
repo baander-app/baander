@@ -46,7 +46,7 @@ class Watch<Value> internal constructor(
         // On the client's thread
         var id = 0L
         var hasEnded = false
-        core.on {
+        core.on(hasEnded = { values.close(ClientFailure.ended()) }) {
             if (hasEnded) return@on
             id = core.watch(name, parameters) { result -> result.onSuccess { values.trySend(it.json) }.onFailure { values.close(it) } }
             running += id

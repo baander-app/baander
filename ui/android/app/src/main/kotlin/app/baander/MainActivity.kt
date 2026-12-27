@@ -42,12 +42,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // It hears of each page that appears from now on.
         app.playback
-        if (app.isTv) return setContent { TvApp(household, personal) }
+        val film = (app.services.player as Media3Player).film
+        if (app.isTv) return setContent { TvApp(household, personal) { modifier, covered -> FilmPicture(film, modifier, covered) } }
         // The same of the activity library would color the bars again as here each time the window changes.
         WindowCompat.enableEdgeToEdge(window)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         showSystemBars(onDark = true)
-        val film = (app.services.player as Media3Player).film
         setContent {
             val isDark = appearance.look.moodShown(isSystemInDarkTheme()) == Mood.Dark
             LaunchedEffect(isDark) { showSystemBars(isDark) }

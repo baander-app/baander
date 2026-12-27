@@ -1,6 +1,7 @@
 package app.baander.tv
 
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
@@ -48,6 +49,9 @@ fun tvOf(vararg members: String, server: String = PUBLIC_SERVER): TestApp =
         core.show("members", household(*members, server = server))
         core.show("together", """{"members":[],"starter":"","playing":false,"denied":[],"warning":""}""")
         core.show("live", """{"status":"current"}""")
+        core.show("members.send", "{}")
+        core.show("playback.position", """{"position":0}""")
+        core.show("queue", """{"tracks":[],"index":0}""")
         core.show("playback", """{"kind":"","message":""}""")
         core.show("playback.unavailableSettings", """{"settings":["crossfade"]}""")
         core.answer("members.choose") { asked ->
@@ -64,6 +68,17 @@ class Remote(private val compose: TvRule) {
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) compose.runOnIdle { window.dispatchKeyEvent(KeyEvent(action, code)) }
             compose.waitForIdle()
         }
+    }
+
+    /** Long enough for Android to repeat the key. */
+    fun holdOk() {
+        val now = SystemClock.uptimeMillis()
+        for (repeat in 0..2) {
+            compose.runOnIdle { window.dispatchKeyEvent(KeyEvent(now, now + 500L * repeat, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, repeat)) }
+            compose.waitForIdle()
+        }
+        compose.runOnIdle { window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)) }
+        compose.waitForIdle()
     }
 
     /** Without waiting for what follows from it. */

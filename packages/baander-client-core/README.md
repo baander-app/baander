@@ -74,13 +74,13 @@ begin with `members` or `together` to the second. Both have all others, except t
 no `playback.devices`, `playback.moveTo`, `playback.startOn`, `playback.checkDevice`,
 `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery`, `party.playback`,
 `party.messages`, `party.playHere` and `party.resolveStart`. Without a player the first client has no
-`live.picture` and no names that play on the device, and the second none that begin with `playback`,
-`queue`, `video` or `together`, nor `live.picture`, `radio.play`, `radio.stop`, `members.send` and the
+`live.picture`, no `device.changed` and no names that play on the device, and the second none that begin with `playback`,
+`queue`, `video` or `together`, nor `live.picture`, `device.changed`, `radio.play`, `radio.stop`, `members.send` and the
 operations on a send. `playback.qualityLimit` and `playback.setQualityLimit` belong to the first client,
 to one of the kind `mobile` with a player.
 
 On a shared device `server.set`, `server.check`, `servers.nearby`, `servers.receive`, `live.pause`,
-`live.resume`, `live.picture`, `network.changed`, the names that begin with `members` or `together`, and the states `playback`,
+`live.resume`, `live.picture`, `device.changed`, `network.changed`, the names that begin with `members` or `together`, and the states `playback`,
 `playback.position`, `playback.unavailableSettings`, `queue` and `video` belong to the device. A watch
 of them goes on when the member changes. All others, the operations on what plays among them, belong to
 the member who uses the device. They fail with `no_active_member` while nobody does. When that member's
@@ -358,8 +358,9 @@ again after a failure.
 | `session.inspectAccess` | `clientId`, `requestUri` | `message` |
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
-| `live.pause`, `live.resume` | | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too |
+| `live.pause`, `live.resume` | `live.pause`: `standby`, whether the whole device is switched off | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too. With `standby` nobody uses the shared device afterwards, except its only member when they have no PIN. It works also after a `live.pause` without it |
 | `live.picture` | `shown`, whether a film can be seen on this device | nothing. An app says no when it is hidden and goes on with its music. A phone then refuses films from other devices as busy and takes music, and a shared device refuses everything that is sent. It is yes from the start, and holds through `live.pause` and `live.resume` |
+| `device.changed` | `video`, what the player plays of videos with the screen and the sound output that the device has now, as in the description of the device | nothing. The next video is asked for with it, and one that plays stays as it is |
 | `network.changed` | `metered`, whether the use of the connection costs something | nothing. An app calls it once it has a connection, when the device moves to another one, and when the present one begins or ceases to be metered. The live connection, the music or film that waits and the reports that could not be sent then use the new connection at once. Before the first call the connection counts as not metered |
 | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
 | `playback.seek`, `playback.setVolume` | `position` in seconds; `volume` from 0 to 1 | nothing |

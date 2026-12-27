@@ -203,6 +203,8 @@ public:
     void setApiClient(ApiClient *api);
     /** Whom playback answers to; without one, to its viewer. */
     void setAuthority(PlaybackAuthority *authority);
+    /** What the player plays with another screen or sound output. The next request for a delivery names them. */
+    void setCapabilities(DestinationCapabilities capabilities) { capabilities_ = std::move(capabilities); }
     /** What the server knows of the tracks in the file, for a player that finds a chosen one by it. It holds until the next call. */
     void setFileTracks(std::vector<AudioTrack> audio, std::vector<SubtitleTrack> subtitles);
 

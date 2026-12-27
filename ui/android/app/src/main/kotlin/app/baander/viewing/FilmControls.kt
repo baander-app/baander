@@ -235,7 +235,7 @@ internal fun News(scene: Scene, modifier: Modifier) {
 
 /** The [notice], for as long as a person needs to read it. */
 @Composable
-private fun rememberNotice(notice: String): String {
+internal fun rememberNotice(notice: String): String {
     val accessibility = LocalAccessibilityManager.current
     var shown by remember { mutableStateOf("") }
     LaunchedEffect(notice) {
@@ -246,12 +246,13 @@ private fun rememberNotice(notice: String): String {
     return shown
 }
 
+/** The episode that begins by itself, with a [button] that says no to it. */
 @Composable
-private fun UpNext(next: Video.NextEpisode, onCancel: () -> Unit) {
+internal fun UpNext(next: Video.NextEpisode, onCancel: () -> Unit, modifier: Modifier = Modifier, button: Modifier = Modifier) {
     val colors = BaanderTheme.colors
     val shape = RoundedCornerShape(Radius.Lg)
     Row(
-        Modifier.fillMaxWidth().background(colors.card, shape).border(1.dp, colors.border, shape).padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().background(colors.card, shape).border(1.dp, colors.border, shape).padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(Space.Sm),
         Alignment.CenterVertically,
     ) {
@@ -260,7 +261,7 @@ private fun UpNext(next: Video.NextEpisode, onCancel: () -> Unit) {
             Text(stringResource(R.string.film_up_next, next.title), TextRole.BodySm, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             Text(stringResource(R.string.film_starts_in, next.seconds), TextRole.BodySm, color = colors.mutedForeground)
         }
-        Button(stringResource(R.string.cancel), onCancel)
+        Button(stringResource(R.string.cancel), onCancel, button)
     }
 }
 

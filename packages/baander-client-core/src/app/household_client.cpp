@@ -191,7 +191,7 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
 
     addDataNames(services, names);
     addServerSearchNames(names, services.loop, services.http);
-    addPauseNames(names, [this](std::function<void()> done) { pause(std::move(done)); }, [this] { resume(); });
+    addPauseNames(names, [this](bool standby, std::function<void()> done) { pause(standby, std::move(done)); }, [this] { resume(); });
     addNetworkName(names, [this](bool) {
         sessions_.networkChanged();
         if (playback_) playback_->player.networkChanged();
@@ -215,6 +215,7 @@ HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinH
             playback_->player.commands().setShowsPicture(shown);
             playback_->household.setShowsPicture(shown);
         });
+        addDeviceName(names, [this](DestinationCapabilities video) { playback_->player.setVideoCapabilities(std::move(video)); });
         addPlayingStates(names, loop_, playback_->player);
         addHouseholdPlaybackNames(names, rules, {
             .playback = playback_->household, .sends = playback_->sends, .group = playback_->group, .access = playback_->access,
@@ -283,15 +284,25 @@ void HouseholdClient::endTurn()
     turn->end();
 }
 
-void HouseholdClient::pause(std::function<void()> done)
+void HouseholdClient::pause(bool standby, std::function<void()> done)
 {
     paused_ = true;
-    auto end = scope_.callback([this, done = std::move(done)]() mutable {
-        if (playback_) playback_->household.suspend(std::move(done));
-        else done();
+    auto ended = scope_.callback([this, standby, done = std::move(done)] {
+        const auto answer = done;
+        if (standby && asksWhoIsNext()) active_.vacate();
+        answer();
+    });
+    auto end = scope_.callback([this, ended = std::move(ended)]() mutable {
+        if (playback_) playback_->household.suspend(std::move(ended));
+        else ended();
     });
     if (turn_) turn_->session()->setListening(false);
     end();
+}
+
+bool HouseholdClient::asksWhoIsNext() const
+{
+    return members_.members().size() > 1 || pins_.has(active_.id());
 }
 
 void HouseholdClient::resume()

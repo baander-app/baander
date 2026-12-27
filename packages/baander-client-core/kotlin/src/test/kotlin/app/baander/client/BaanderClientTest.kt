@@ -3,6 +3,7 @@ package app.baander.client
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.util.Base64
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -10,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertArrayEquals
@@ -261,6 +263,20 @@ internal class BaanderClientTest {
         }
         closed.join()
         assertEquals("client_ended", thrownBy<ClientFailure> { client.perform("session") }.code)
+    }
+
+    @Test
+    fun `a client whose thread has ended fails what is asked of it`() = clientTest {
+        val own = TestThread()
+        withContext(own.dispatcher) {}
+        val client = BaanderClient(Core(FakeServices(), null, own))
+        client.perform("session")
+        client.close()
+        withContext(Dispatchers.IO) { own.end() }
+        assertEquals("client_ended", withTimeout(5.seconds) { thrownBy<ClientFailure> { client.perform("session") } }.code)
+        assertEquals("client_ended", withTimeout(5.seconds) { thrownBy<ClientFailure> { client.watch<JsonObject>("session").collect {} } }.code)
+        client.deviceAwoke()
+        client.close()
     }
 
     @Test

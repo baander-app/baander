@@ -108,6 +108,23 @@ class TvMembersTest {
     }
 
     @Test
+    fun whoeverSignsInGetsTheFocusAlsoWhenTheNewsOfThemComesLate() {
+        val tv = tvOf(member("Mira"), member("Jon"))
+        tv.core.show("members.pair", """{"state":"waiting","code":{"userCode":"HRBR-4821","address":"https://music.baander.app/device","qr":[]}}""")
+        compose.setContent { tv.OnTv() }
+        remote.awaitFocus("Mira")
+        remote.down()
+        remote.right()
+        remote.ok()
+        remote.awaitFocus("Cancel")
+        tv.core.show("members.pair", """{"state":"completed","member":"signe"}""")
+        remote.awaitFocus("Add a member")
+        compose.mainClock.advanceTimeBy(1_000)
+        tv.core.show("members", household(member("Mira"), member("Jon"), member("Signe")))
+        remote.awaitFocus("Signe")
+    }
+
+    @Test
     fun severalMembersWatchTogetherAndThoseWithAPinEnterItFirst() {
         val tv = tvOf(member("Mira"), member("Signe", asks = "pin"), member("Jon"))
         val core = tv.core

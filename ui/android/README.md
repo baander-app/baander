@@ -2,8 +2,8 @@
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
 or tablet it finds a server, signs in, shows the library, searches it, plays music, radio and films, controls the
-person's other devices and has its settings. On a TV it does the same for the members of a household, but a film that is
-chosen there can only be heard yet, because the page that shows it does not exist.
+person's other devices and has its settings. On a TV it does the same for the members of a household, whose phones can
+send films and music to it.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -125,6 +125,8 @@ with ten bits for a color. The client core then has the server encode that film.
 - **After a restart.** The page keeps which movie or episode was open. When Android has ended the app meanwhile, the
   client core has nothing open, and the page offers Resume and Start over from the position that the server has.
 
+A TV has a page of its own for the film, see [Pages of a TV](#pages-of-a-tv).
+
 The countdown to the next episode begins with the credits. It needs a server that has found where they begin, and
 "Skip intro" one that has found the intro.
 
@@ -198,6 +200,16 @@ the server. The way to a server is the same as on a phone, `ServerFinder`.
 - **Typing.** The pages bring a keyboard of their own, so no Android keyboard covers them. A real keyboard and the digits
   of a remote work as well.
 - **Search.** The server refuses a shared device the search for movies, so the TV looks through `movies.list` with `q`.
+- **Film.** `tv/FilmPage` covers everything while the client core has a film open, and goes with it. Without its controls
+  the arrows seek by ten seconds, OK pauses, and "Skip intro" and the countdown take the focus when they appear. Back takes
+  the controls away first and then ends the film with `members.leavePlayer`. Home also ends it, because the core closes a
+  film with the connection. Its movie or series then opens with Resume.
+- **Sends.** `Sends` asks the member who uses the TV, over whatever it shows, and the core counts the 30 seconds. While
+  nobody uses the TV, a send brings its own member. One with a PIN gets the player alone, without the rail and the menus
+  that lead into their library, and the PIN is asked for when they leave it.
+- **Standby.** When the screen goes off, `PlaybackKeeper` ends films and music and tells the core with `standby` in
+  `live.pause`. The core then takes the TV from its member, unless that is the only one and has no PIN. Such a member
+  also has the TV at once when the app starts, because Android can end the app while the TV is off.
 
 `Remote` in the tests presses the keys of a remote, and its `focused` fails unless exactly one element has the focus.
 
@@ -219,6 +231,11 @@ client. `PlaybackService` is the foreground service with the media session, and 
 - **Connection.** The live connection is open while the app is visible or music plays. It also stays open, for three
   minutes at most, while playback moves to or from this device. In all other cases the keeper calls `live.pause`, and the
   account's other devices no longer list this one.
+- **TV.** A TV's screen goes off with the device, so that ends what plays, also music. The core of a household forgets its
+  music with the connection, so music that is paused in a hidden app keeps the connection for ten minutes, and Android's
+  play button works for as long. A household has no `playback.devices`, and nothing waits for them. `FilmOutputs`
+  describes again what the TV plays of films when its screen or its receiver changes, and the core asks for the next
+  film with that.
 - **Play button after a restart.** Headsets and the card in Android's quick settings can start the app. It opens the
   connection first, waits up to ten seconds for the place where the music stood, and then plays. When the account's
   music has moved to another device meanwhile, nothing plays.

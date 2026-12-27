@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.baander.client.Bytes
+import app.baander.client.ClientFailure
 import app.baander.client.Clock
 import app.baander.client.DeviceClock
 import app.baander.playback.Media3Player
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -82,5 +84,7 @@ class RunningClientTest {
         assertTrue(checkNotNull(services.device.music).audioCodecs.contains("mp3"))
         running.close()
         assertFalse(thread.isAlive)
+        val failure = withTimeout(5.seconds) { runCatching { running.client.perform("playback.setVolume", Loudness(0.5)) }.exceptionOrNull() }
+        assertEquals("client_ended", (failure as ClientFailure).code)
     }
 }

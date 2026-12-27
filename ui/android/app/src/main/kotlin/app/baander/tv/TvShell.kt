@@ -29,7 +29,6 @@ import app.baander.Personal
 import app.baander.R
 import app.baander.core.Following
 import app.baander.core.News
-import app.baander.core.WhileSeen
 import app.baander.design.Lucide
 import app.baander.design.Notice
 import app.baander.design.Tv
@@ -65,14 +64,17 @@ data class All(val kind: Kind, val section: Section) : NavKey
 @Serializable
 data object NewPin : NavKey
 
-/** The pages of the member who uses the TV, beside the rail. Somebody who comes [fromPicker] is where they went there from. */
+/**
+ * The pages of the member who uses the TV, beside the rail. Somebody who comes [fromPicker] is where they went there from.
+ * What becomes of a send or of a film [moves] them.
+ */
 @Composable
-fun TvShell(household: HouseholdModel, member: Member, personal: Personal, top: TopPage, fromPicker: Boolean) {
+fun TvShell(household: HouseholdModel, member: Member, personal: Personal, top: TopPage, fromPicker: Boolean, moves: @Composable (NavBackStack<NavKey>) -> Unit) {
     val library = personal.library
     Following(library.types, library.libraries)
-    WhileSeen(personal) { personal.playing.follow() }
     val pages = rememberNavBackStack(Start())
     LaunchedEffect(personal, pages) { snapshotFlow { pages.toList() }.collect(personal::keepOnly) }
+    moves(pages)
     val kinds = library.kinds
     if (kinds == null && library.problem == null) return
     val entries = Entry.entries.filter { it.kind == null || it.kind in kinds.orEmpty() }
@@ -116,7 +118,7 @@ fun TvShell(household: HouseholdModel, member: Member, personal: Personal, top: 
 /** How far a page reaches over its content, so that the ring of a focused element has room. */
 val PageSides = 16.dp
 
-private fun NavBackStack<NavKey>.begin(entry: Entry) {
+internal fun NavBackStack<NavKey>.begin(entry: Entry) {
     this[0] = Start(entry)
     while (size > 1) removeLastOrNull()
 }
@@ -161,7 +163,7 @@ private fun StartOf(entry: Entry, isUnchosen: Boolean, ways: TvWays, household: 
             Entry.Tv -> SeriesStart(ways)
             Entry.Radio -> RadioStart(ways)
             Entry.Search -> SearchPage(ways)
-            Entry.NowPlaying -> NowPlayingPage(household.playing)
+            Entry.NowPlaying -> NowPlayingPage(ways.personal.playing, ways.shared)
             Entry.Who -> Unit
             Entry.Settings -> SettingsPage(ways, household, member)
         }
@@ -170,7 +172,7 @@ private fun StartOf(entry: Entry, isUnchosen: Boolean, ways: TvWays, household: 
 
 /** The newest message, for as long as a person needs to read it. */
 @Composable
-private fun Told(news: News, modifier: Modifier) {
+internal fun Told(news: News, modifier: Modifier) {
     val message = news.current ?: return
     LaunchedEffect(message) {
         delay(4_000)

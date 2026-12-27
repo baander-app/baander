@@ -1,5 +1,6 @@
 package app.baander.tv
 
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -71,6 +72,32 @@ data class Pairing(
 @Serializable
 data class Together(val members: List<String> = emptyList(), val starter: String = "", val warning: String = "")
 
+/** The state `members.send`: what another device has sent to a member here. */
+@Serializable
+data class Send(
+    /** The one who uses the TV is asked whether somebody else may play here. */
+    val question: Question? = null,
+    /** What was let in and does not play. */
+    val failure: Failure? = null,
+    /** The sender has a PIN that nobody has entered, so the TV shows the player and none of their pages. */
+    val playerOnly: Boolean = false,
+    /** That PIN is due now. */
+    val pin: Due? = null,
+) {
+    @Serializable
+    data class Question(val title: String = "", val message: String = "", val secondsLeft: Int = 0)
+
+    @Serializable
+    data class Failure(val name: String = "", val message: String = "", val interrupted: Interrupted? = null)
+
+    /** What the send has ended, and the words of the button that goes back to it. */
+    @Serializable
+    data class Interrupted(val name: String = "", val position: Double = 0.0, val resumeText: String = "")
+
+    @Serializable
+    data class Due(val member: String = "", val name: String = "")
+}
+
 /** A page about the people of the household. It lies over the pages of the member who uses the TV. */
 sealed interface HouseholdPage {
     /** Who's listening. */
@@ -96,6 +123,13 @@ class HouseholdModel(
     var together by mutableStateOf(Together())
         private set
 
+    var send by mutableStateOf(Send())
+        private set
+
+    /** The member who uses the TV has come by a send, or gone back to what one has ended, and not from the picker. */
+    var isBySend by mutableStateOf(false)
+        private set
+
     /** Counts the turns of the members. The core ends every watch with a turn, also when the same member begins the next one. */
     var turn by mutableIntStateOf(0)
         private set
@@ -110,7 +144,6 @@ class HouseholdModel(
     /** The pages of the way to a server. Empty while there is one. */
     val serverPages = mutableStateListOf<StartPage>()
     val finder = ServerFinder(core, network, search, dns, viewModelScope, serverPages, ::connected)
-    val playing = PlayingHere(core, viewModelScope)
 
     /** What is to know of a server on the internet before somebody signs in there. */
     var serverNotice by mutableStateOf("")
@@ -136,6 +169,7 @@ class HouseholdModel(
     init {
         viewModelScope.launch { core.watch<Household>("members").collect(::follow) }
         viewModelScope.launch { core.watch<Together>("together").failing { Together() }.collect { together = it } }
+        viewModelScope.launch { core.watch<Send>("members.send").failing { Send() }.collect { send = it } }
         viewModelScope.launch {
             val state = withContext(Dispatchers.IO) { keys.state }
             if (!state.usable) keyProblem = state.summary
@@ -158,12 +192,21 @@ class HouseholdModel(
     }
 
     private fun follow(next: Household) {
-        val isFirst = household == null
+        val before = household
+        val isFirst = before == null
         household = next
+        val isNew = !isFirst && next.active != null && next.active?.id != before.active?.id
+        if (isNew) {
+            // Whoever is chosen here is at work until the pages of the choice have gone.
+            isBySend = !isBusy
+            if (isBySend) pages.clear()
+        }
         if (isFirst && next.server.isEmpty()) serverPages += finder.firstPage()
         if (next.active == null && pages.isEmpty()) pages += HouseholdPage.Who
         if (isFirst && next.server.isNotEmpty() && next.members.isEmpty()) pages += HouseholdPage.Code()
         chosen.retainAll { next.member(it) != null }
+        // Android ends an app that is not in use, and there is nothing to choose for the only member.
+        if (isFirst && next.active == null) next.members.singleOrNull()?.takeIf { it.asks == "nothing" }?.let(::choose)
     }
 
     private suspend fun connected(server: CheckedServer) {
@@ -327,6 +370,27 @@ class HouseholdModel(
         } catch (_: ClientFailure) {
             // It only warns.
         }
+    }
+
+    // What plays, and what others send
+
+    /** Nothing happens when nothing plays, or when somebody else was faster with an answer. */
+    fun tell(operation: String) {
+        viewModelScope.launch {
+            try {
+                core.perform(operation)
+            } catch (failure: ClientFailure) {
+                Log.w("Baander", "$operation: ${failure.message}")
+            }
+        }
+    }
+
+    /** The PIN of a member who has come by a send. */
+    fun enterDuePin(due: Send.Due, pin: String) = work { core.perform("members.unlock", "member" to due.member, "pin" to pin) }
+
+    fun cancelDuePin() {
+        problem = null
+        tell("members.cancelPin")
     }
 
     fun forgetProblem() {

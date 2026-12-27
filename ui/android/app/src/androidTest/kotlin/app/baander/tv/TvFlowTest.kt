@@ -1,5 +1,6 @@
 package app.baander.tv
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -11,12 +12,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.baander.BaanderApplication
 import app.baander.MainActivity
 import app.baander.await
-import app.baander.core.perform
 import app.baander.forgetServer
 import app.baander.platform.TestServer
 import app.baander.platform.json
 import app.baander.platform.liveMessage
-import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
 import okhttp3.WebSocket
@@ -45,6 +44,11 @@ class TvFlowTest {
     @Volatile
     private var approves = false
 
+    /** How often the TV has said that it plays nothing more. */
+    @Volatile
+    private var closes = 0
+    private var closesBefore = 0
+
     @Before
     fun beginLikeANewApp() {
         assumeTrue("Only a TV has these pages.", app.isTv)
@@ -69,6 +73,7 @@ class TvFlowTest {
             if (approves) json("""{"access_token":"access","refresh_token":"refresh","expires_in":2592000,"token_type":"DPoP"}""")
             else json("""{"error":"authorization_pending"}""", 400)
         "/api/oauth/revoke" -> json("{}")
+        "/api/session/close" -> json("{}").also { closes++ }
         "/api/libraries" -> json("""{"data":[{"publicId":"library-1","name":"Music","type":"music"}]}""")
         "/api/albums/", "/api/albums" ->
             json("""{"data":[{"publicId":"album-1","title":"Glass Harbour","artistName":"Mira Solberg"}],"meta":{"last_page":1,"total":1}}""")
@@ -131,6 +136,10 @@ class TvFlowTest {
             ok()
             awaitFocus("Glass Harbour")
 
+            // The only member has nothing to choose after standby, until they have a PIN.
+            switchOffAndOn()
+            awaitFocus("Glass Harbour")
+
             press(KeyEvent.KEYCODE_DPAD_LEFT)
             awaitFocus("Music")
             // Radio, Search and Now playing are between Music and Who's listening.
@@ -142,7 +151,7 @@ class TvFlowTest {
             enterPin(digits = 4)
             awaitFocus("On")
 
-            runBlocking { app.core.perform("members.leave") }
+            switchOffAndOn()
             awaitFocus("Anna Sørensen")
             ok()
             awaitFocus("1")
@@ -154,6 +163,21 @@ class TvFlowTest {
             enterPin(digits = 4)
             awaitFocus("Glass Harbour")
             assertEquals("the sign-ins that the TV has begun, the expired one among them", 2, codes)
+        }
+    }
+
+    private fun switchOffAndOn() {
+        keys.uiAutomation.executeShellCommand("input keyevent KEYCODE_SLEEP").close()
+        await("the server hears that playback has ended") { closes > closesBefore }
+        closesBefore = closes
+        keys.uiAutomation.executeShellCommand("input keyevent KEYCODE_WAKEUP").close()
+    }
+
+    private fun await(what: String, holds: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + 20_000
+        while (!holds()) {
+            check(SystemClock.uptimeMillis() < end) { "Waited in vain until $what." }
+            SystemClock.sleep(50)
         }
     }
 

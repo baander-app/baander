@@ -1,6 +1,7 @@
 package app.baander.client
 
 import java.lang.ref.WeakReference
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,12 @@ internal class TestThread : CoreThread {
 
     override val isCurrent get() = Thread.currentThread() === thread
 
-    override fun post(task: () -> Unit) = executor.execute { guarded(task) }
+    override fun post(task: () -> Unit): Boolean = try {
+        executor.execute { guarded(task) }
+        true
+    } catch (_: RejectedExecutionException) {
+        false
+    }
 
     /** How long nothing is due that the client asked for last. */
     var idleMillis = 0L

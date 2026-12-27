@@ -7,7 +7,8 @@ import android.os.Looper
 internal interface CoreThread {
     val isCurrent: Boolean
 
-    fun post(task: () -> Unit)
+    /** False once the thread has ended, and then nothing carries out the task. */
+    fun post(task: () -> Unit): Boolean
 
     /** Runs the task once after this time, which does not pass while the device sleeps. It replaces the one before. */
     fun wakeUpAfter(millis: Long, task: () -> Unit)
@@ -20,9 +21,7 @@ internal class LooperThread(looper: Looper) : CoreThread {
 
     override val isCurrent: Boolean get() = handler.looper.isCurrentThread
 
-    override fun post(task: () -> Unit) {
-        handler.post(task)
-    }
+    override fun post(task: () -> Unit): Boolean = handler.post(task)
 
     override fun wakeUpAfter(millis: Long, task: () -> Unit) {
         cancelWakeUp()

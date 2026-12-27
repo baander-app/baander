@@ -3,7 +3,6 @@ package app.baander.playback.service
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.PendingIntent
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Process
 import androidx.annotation.RequiresApi
 import androidx.media3.common.C
@@ -57,7 +56,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun pagesOfTheApp(): PendingIntent? {
-        val isTelevision = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         val start = if (isTelevision) packageManager.getLeanbackLaunchIntentForPackage(packageName) else packageManager.getLaunchIntentForPackage(packageName)
         return start?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
     }

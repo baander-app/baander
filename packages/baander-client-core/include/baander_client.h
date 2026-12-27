@@ -415,7 +415,7 @@ typedef struct baander_platform
      * Those two are objects with the lists `containers`, `videoCodecs`, `audioCodecs`, `passthroughAudioCodecs`,
      * `transports` and `pixelFormats`, in FFmpeg's names, and with `maxWidth`, `maxHeight`, `maxAudioChannels`,
      * `maxBitDepth`, `supportsHdr` and `selectsTracksInFile`. The server picks a version of the media by them,
-     * so a player without them plays nothing.
+     * so a player without them plays nothing. `device.changed` replaces `video` when the device gets another screen or sound output.
      */
     baander_bytes device;
     /**

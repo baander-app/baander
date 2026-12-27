@@ -201,7 +201,7 @@ private fun OpenFilm(film: FilmModel, video: Video, ways: Ways, frame: Frame, on
 }
 
 @Composable
-private fun factsOf(film: FilmModel, video: Video): Facts {
+internal fun factsOf(film: FilmModel, video: Video): Facts {
     val title = video.shownTitle ?: return Facts(video.title)
     val shown = film.factsOf(title)
     Following(shown)
@@ -261,7 +261,7 @@ private fun Upright(scene: Scene, picture: FilmPicture) {
 
 /** Tells the height that something over the picture has, now and after each change. */
 @Composable
-private fun Modifier.heightOf(told: (Dp) -> Unit): Modifier {
+internal fun Modifier.heightOf(told: (Dp) -> Unit): Modifier {
     val density = LocalDensity.current
     return onSizeChanged { told(with(density) { it.height.toDp() }) }
 }

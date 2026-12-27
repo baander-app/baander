@@ -3,7 +3,11 @@ package app.baander.playback.service
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.ConnectivityManager.NetworkCallback
 import android.net.Network
@@ -16,6 +20,22 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+
+/** A TV has no pocket: it is seen or switched off. */
+internal val Context.isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+/** Tells on the main thread when the screen goes on or off. The one of a TV goes off with the device, and stays on for a screen saver. */
+internal class Screen(private val context: Context, private val changed: (isOn: Boolean) -> Unit) {
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = changed(intent.action == Intent.ACTION_SCREEN_ON)
+    }
+
+    init {
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
+    }
+
+    fun close() = context.unregisterReceiver(receiver)
+}
 
 /** Keeps the processor and the Wi-Fi of a device awake whose screen is off. */
 internal class Wakefulness(context: Context) {

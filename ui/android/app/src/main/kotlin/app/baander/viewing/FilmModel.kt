@@ -116,7 +116,11 @@ class FilmModel(private val core: ClientCore, private val news: News) {
 
     fun playOrPause() = tell(if (video?.plays == true) "playback.pause" else "playback.play")
 
-    fun seek(place: Duration) = tell("playback.seek", "position" to place.inWholeMilliseconds / 1000.0)
+    fun seek(place: Duration) {
+        // The next step of a key counts from here, before the core has told of it.
+        position = place
+        tell("playback.seek", "position" to place.inWholeMilliseconds / 1000.0)
+    }
 
     fun move(by: Duration) = seek((position + by).coerceIn(Duration.ZERO, length))
 

@@ -23,6 +23,7 @@
 #include "baander/client/settings/quality_limit.h"
 
 #include <optional>
+#include <utility>
 
 namespace baander::client {
 
@@ -62,6 +63,8 @@ public:
     NowPlaying &nowPlaying() { return nowPlaying_; }
     /** The device has another connection, so that what plays asks again at once where it waits. */
     void networkChanged();
+    /** The next title is asked for with these. One that plays stays as it is. */
+    void setVideoCapabilities(DestinationCapabilities capabilities) { video_.setCapabilities(std::move(capabilities)); }
     /** Null in an app without a player, and on any device but a telephone or a tablet. */
     QualityLimit *qualityLimit() { return limit_ ? &*limit_ : nullptr; }
 

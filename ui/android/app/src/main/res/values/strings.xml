@@ -337,6 +337,15 @@
     <string name="tv_pause">Pause</string>
     <string name="tv_silence">Nothing is playing.</string>
 
+    <string name="tv_film_failed">This film does not play</string>
+
+    <!-- What stands after the question whether somebody else may play on this TV, for example after "Signe sent a movie to this TV." -->
+    <string name="tv_send_left">Without an answer it is declined in %1$d s.</string>
+    <string name="tv_send_decline">Decline</string>
+    <string name="tv_send_failed">What %1$s sent does not play</string>
+    <!-- Where a member was in a song or film that a send has ended, for example "Mira was at 12:34." -->
+    <string name="tv_send_was_at">%1$s was at %2$s.</string>
+
     <!-- The keys that a remote types with. -->
     <string name="tv_key_delete">Delete</string>
     <string name="tv_key_space">Space</string>
