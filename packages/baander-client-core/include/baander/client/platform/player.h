@@ -156,6 +156,8 @@ struct PlayerHandlers
     std::function<void(ItemId, bool)> hdrChanged{};
     /** Whether the sound output decodes the sound itself. */
     std::function<void(ItemId, bool)> passthroughChanged{};
+    /** Whether a video plays without its sound, because no sound output could be opened. */
+    std::function<void(ItemId, bool)> silentChanged{};
     /** The system or a key of the device paused the item or let it go on. The core's own command makes no event. */
     std::function<void(ItemId, bool paused)> pauseChanged;
     /** The item waits for data, or no longer does. */

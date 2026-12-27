@@ -342,6 +342,29 @@ TEST_CASE("the choice in the player is saved for the series, and one the server 
     CHECK(f.saves.empty());
 }
 
+TEST_CASE("a film without a sound output says so until the sound is back")
+{
+    Fixture f;
+    f.openTo(20, f.film());
+    const std::string silent = "No sound output could be opened. Check the audio output. The sound comes back by itself.";
+    f.player.handlers().silentChanged(f.player.currentId(), true);
+    CHECK(f.session.notice() == silent);
+    CHECK(f.state() == "playing");
+    f.refusedSaves = 1;
+    f.openTo(20);
+    CHECK(f.session.notice().empty());
+    f.player.handlers().silentChanged(f.player.currentId(), true);
+    REQUIRE(f.session.selectSubtitle("s-en"));
+    f.run();
+    CHECK(f.session.notice() == silent);
+    f.player.handlers().silentChanged(f.player.currentId(), false);
+    CHECK(f.session.notice() == "Not saved.");
+    f.session.dismissNotice();
+    f.player.handlers().silentChanged(f.player.currentId(), true);
+    f.session.close();
+    CHECK(f.session.notice().empty());
+}
+
 TEST_CASE("a subtitle that takes long is announced and appears when it is ready")
 {
     Fixture f;

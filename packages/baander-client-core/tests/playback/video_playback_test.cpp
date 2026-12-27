@@ -1257,13 +1257,16 @@ TEST_CASE("what the player finds out about the picture and the sound is of the p
     f.player.handlers().frameRate(id, 23.976);
     f.player.handlers().hdrChanged(id, true);
     f.player.handlers().passthroughChanged(id, true);
+    f.player.handlers().silentChanged(id, true);
     f.player.handlers().hdrChanged(id - 1, false);
     CHECK(f.video->frameRate() == 23.976);
     CHECK(f.video->isHdr());
     CHECK(f.video->isPassthrough());
-    CHECK(f.count(&VideoChange::output) == 4);
+    CHECK(f.video->isSilent());
+    CHECK(f.count(&VideoChange::output) == 5);
     f.play(f.film());
     CHECK_FALSE(f.video->isHdr());
+    CHECK_FALSE(f.video->isSilent());
     CHECK(f.video->frameRate() == 0);
 }
 

@@ -153,7 +153,7 @@ struct VideoChange
     bool delivery = false;
     /** The tracks and the chapters of the file. */
     bool contents = false;
-    /** The frame rate, high dynamic range or passthrough. */
+    /** The frame rate, high dynamic range, passthrough or whether there is a sound output. */
     bool output = false;
     bool finished = false;
     bool failed = false;
@@ -287,6 +287,8 @@ public:
     double frameRate() const { return frameRate_; }
     bool isHdr() const { return hdr_; }
     bool isPassthrough() const { return passthrough_; }
+    /** No sound output could be opened, and the picture goes on without one. */
+    bool isSilent() const { return silent_; }
 
     /** The server has worked on the chosen subtitle for a few seconds and is not done. The video plays on. */
     bool isPreparingSubtitle() const { return preparingSubtitle_; }
@@ -478,6 +480,7 @@ private:
     double frameRate_ = 0;
     bool hdr_ = false;
     bool passthrough_ = false;
+    bool silent_ = false;
 
     ItemId lastItem_ = 0;
     ItemId item_ = 0;

@@ -15,6 +15,7 @@ constexpr milliseconds kSecond{1000};
 /** How a playback session names the choice of no subtitles. */
 constexpr const char *kNoSubtitle = "off";
 constexpr const char *kAsks = "The server cannot send this video within your quality limit for metered connections. Play it anyway?";
+constexpr const char *kSilent = "No sound output could be opened. Check the audio output. The sound comes back by itself.";
 constexpr const char *kPreparingSubtitle = "The subtitles are being prepared. They appear when they are ready.";
 
 /** Stream -1, because without any stream the player shows the one that the file marks as default. */
@@ -559,6 +560,11 @@ void VideoSession::setNotice(const std::string &notice)
     if (std::exchange(notice_, notice) != notice) change_.notice = true;
 }
 
+std::string VideoSession::notice() const
+{
+    return silent_ ? kSilent : notice_;
+}
+
 void VideoSession::dismissNotice()
 {
     const Update update(*this);
@@ -612,6 +618,7 @@ void VideoSession::videoChanged(const VideoChange &change)
         change_.tracks = true;
         setNotice(change.subtitleFailure);
     }
+    if (std::exchange(silent_, video_.isSilent()) != video_.isSilent()) change_.notice = true;
     if (change.contents) readFile();
     if (limitWaits_) followLimit();
     follow();

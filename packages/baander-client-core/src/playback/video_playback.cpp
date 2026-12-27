@@ -192,6 +192,7 @@ PlayerHandlers VideoPlayback::handlers()
     handlers.frameRate = keep(&VideoPlayback::frameRate_);
     handlers.hdrChanged = keep(&VideoPlayback::hdr_);
     handlers.passthroughChanged = keep(&VideoPlayback::passthrough_);
+    handlers.silentChanged = keep(&VideoPlayback::silent_);
     return handlers;
 }
 
@@ -488,6 +489,7 @@ void VideoPlayback::close()
     clearSubtitle();
     if (item_ != 0) player_.close(std::exchange(item_, 0));
     asking_ = renewing_ = held_ = loaded_ = tracksPending_ = tracksRead_ = false;
+    if (std::exchange(silent_, false)) change_.output = true;
     setBuffered(0);
 }
 

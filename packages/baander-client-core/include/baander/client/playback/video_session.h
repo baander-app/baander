@@ -155,7 +155,7 @@ public:
     bool skipsIntros() const { return skipsIntros_; }
     bool playsNextEpisode() const { return playsNextEpisode_; }
     /** What the viewer should know while the video plays on, such as a subtitle that cannot be shown or takes long. */
-    const std::string &notice() const { return notice_; }
+    std::string notice() const;
     /** Where the title was picked up, until the viewer dismisses it or starts over; 0 for the beginning. */
     double resumedAt() const { return resumedAt_; }
 
@@ -252,6 +252,8 @@ private:
     State state_ = State::Idle;
     std::string errorMessage_;
     std::string notice_;
+    /** The notice says so for as long as it lasts, since others can stay for the whole title. */
+    bool silent_ = false;
     /** Where the title last played, which its end does not change. */
     double played_ = 0;
     double resumedAt_ = 0;

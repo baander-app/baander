@@ -44,6 +44,7 @@ PlayerHandlers SharedPlayer::handlers()
     handlers.frameRate = toOwner(&PlayerHandlers::frameRate);
     handlers.hdrChanged = toOwner(&PlayerHandlers::hdrChanged);
     handlers.passthroughChanged = toOwner(&PlayerHandlers::passthroughChanged);
+    handlers.silentChanged = toOwner(&PlayerHandlers::silentChanged);
     handlers.pauseChanged = toOwner(&PlayerHandlers::pauseChanged);
     handlers.waitingChanged = toOwner(&PlayerHandlers::waitingChanged);
     handlers.bufferWanted = toOwner(&PlayerHandlers::bufferWanted);
