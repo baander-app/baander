@@ -14,8 +14,12 @@ TestCase {
     height: 900
 
     ScreenReader { id: reader }
+    HeldKey { id: held }
+
+    readonly property string longName: "The Extraordinarily Long and Winding Chronicle of a Household That Named Every Film After Its Entire Plot, Part Two"
 
     function init() { reader.spoken(); }
+    function cleanup() { DesktopTheme.textScale = 1; }
 
     Component {
         id: overlayControllerComponent
@@ -1109,6 +1113,142 @@ TestCase {
         tryCompare(overlay.retryButton, "activeFocus", false);
         keyClick(Qt.Key_Space);
         compare(controller.videoEngine.toggleCalls, 1);
+    }
+
+    /** The player at the smallest size of the window, below its title bar. */
+    function makeSmallPlayer(scale) {
+        const place = createTemporaryObject(placeComponent, testCase.Window.window.contentItem, {
+            width: DesktopTheme.layout.windowMinWidth, height: DesktopTheme.layout.windowMinHeight - 32 });
+        DesktopTheme.textScale = scale;
+        const overlay = createTemporaryObject(overlayComponent, place, { controller: makeController(place) });
+        wait(0);
+        return overlay;
+    }
+
+    Component { id: placeComponent; Item {} }
+
+    function isInside(item, area) {
+        const place = item.mapToItem(area, 0, 0);
+        return place.x >= -0.5 && place.y >= -0.5 && place.x + item.width <= area.width + 0.5 && place.y + item.height <= area.height + 0.5;
+    }
+
+    function test_an_error_of_any_length_leaves_retry_in_the_window() {
+        const overlay = makeSmallPlayer(1.3);
+        overlay.controller.videoError = "The encoder failed: " + "/storage/media/averyveryveryveryveryveryveryveryveryverylongpathwithoutanyspace.mkv ".repeat(20);
+        tryCompare(overlay.retryButton, "activeFocus", true);
+        verify(isInside(overlay.errorPanel, overlay));
+        verify(isInside(overlay.retryButton, overlay.errorPanel));
+        verify(isInside(overlay.errorBackButton, overlay.errorPanel));
+        verify(overlay.errorText.contentWidth <= overlay.errorText.width);
+
+        // The keys that change the volume of a film read the message on.
+        const view = overlay.errorScroller.flickableItem;
+        verify(view.contentHeight > view.height);
+        keyClick(Qt.Key_Down);
+        verify(view.contentY > 0);
+        keyClick(Qt.Key_End);
+        fuzzyCompare(view.contentY, view.contentHeight - view.height, 1);
+        compare(overlay.controller.videoEngine.volumeCalls, 0);
+
+        overlay.controller.videoError = "Not found.";
+        tryVerify(() => overlay.errorPanel.height < 300);
+        compare(overlay.errorScroller.height, overlay.errorText.height);
+    }
+
+    function test_up_next_stands_above_the_controls_however_much_they_say() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const session = controller.videoSession;
+        const overlay = makeOverlay(controller);
+        session.nextEpisodeTitle = longName;
+        wait(0);
+        const bottom = () => overlay.countdownCard.y + overlay.countdownCard.height;
+        verify(bottom() <= overlay.controlsBar.y);
+        const before = overlay.controlsBar.y;
+        session.qualityMessage = "The chosen quality is not available for this video, so it plays in Auto quality.";
+        session.notice = longName.repeat(8);
+        tryVerify(() => overlay.controlsBar.y < before);
+        verify(bottom() <= overlay.controlsBar.y);
+        verify(overlay.countdownTitleText.lineCount <= 3);
+        // The message is read in full, unless it is longer than any of the client's own.
+        compare(overlay.playbackNoticeText.lineCount, 3);
+        session.notice = longName.repeat(3);
+        tryVerify(() => !overlay.playbackNoticeText.truncated);
+        compare(overlay.playbackNoticeText.lineCount, 2);
+    }
+
+    function test_the_times_stay_in_a_small_window_data() {
+        return [{ tag: "normal text", scale: 1, remaining: true }, { tag: "larger text", scale: 1.3, remaining: false }];
+    }
+
+    function test_the_times_stay_in_a_small_window(data) {
+        const overlay = makeSmallPlayer(data.scale);
+        const engine = overlay.controller.videoEngine;
+        engine.duration = 11000;
+        engine.position = 5025;
+        engine.informationLine = "SDR · The screen shows no high dynamic range · decoder vaapi · 12 dropped frames";
+        overlay.controller.videoSession.deliveryLabel = "Cached transcode";
+        overlay.controller.videoSession.chapters = [{ start: 0, end: 11000, title: longName }];
+        wait(50);
+        verify(isInside(overlay.positionTextLabel, overlay));
+        verify(isInside(overlay.durationTextLabel, overlay));
+        verify(isInside(overlay.streamModeBadge, overlay));
+        compare(overlay.remainingText.visible, data.remaining);
+        verify(!data.remaining || isInside(overlay.remainingText, overlay));
+        for (const button of [overlay.playPauseButton, overlay.settingsButton]) verify(isInside(button, overlay));
+
+        // A length that nobody knows is none.
+        engine.duration = 0;
+        wait(0);
+        verify(!overlay.durationTextLabel.visible);
+        verify(!overlay.remainingText.visible);
+    }
+
+    function test_the_list_of_chapters_opens_at_the_current_one() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        controller.videoEngine.duration = 10800;
+        controller.videoEngine.position = 5025;
+        controller.videoSession.chapters = Array.from({ length: 60 }, (_, i) => ({ start: i * 180, end: (i + 1) * 180, title: "رحلة " + i }));
+        openPanel(overlay, overlay.chaptersButton);
+        const row = overlay.chaptersPanel.chapterButtons.itemAt(27);
+        compare(overlay.chaptersPanel.currentIndex, 27);
+        tryVerify(() => isInside(row, overlay.sidePanel));
+        // They can come later than the panel.
+        const chapters = controller.videoSession.chapters;
+        controller.videoSession.chapters = [];
+        wait(0);
+        controller.videoSession.chapters = chapters;
+        tryVerify(() => isInside(overlay.chaptersPanel.chapterButtons.itemAt(27), overlay.sidePanel));
+        // The time stands before a name that is read from right to left.
+        compare(overlay.chaptersPanel.chapterButtons.itemAt(27).text, "1:21:00 · \u2068رحلة 27\u2069");
+        overlay.closePanel();
+
+        controller.videoEngine.position = 0;
+        openPanel(overlay, overlay.chaptersButton);
+        tryVerify(() => isInside(overlay.chaptersPanel.chapterButtons.itemAt(0), overlay.sidePanel));
+    }
+
+    function test_a_held_key_switches_once_and_skips_again() {
+        const overlay = makeQuietPlayer();
+        const controller = overlay.controller;
+        const hold = key => {
+            keyPress(key);
+            for (let i = 0; i < 3; ++i) held.repeat(focused(), key);
+            keyRelease(key);
+        };
+        hold(Qt.Key_Space);
+        compare(controller.videoEngine.toggleCalls, 1);
+        hold(Qt.Key_F);
+        compare(controller.fullscreenCalls, 1);
+        hold(Qt.Key_M);
+        compare(controller.videoEngine.volumeCalls, 1);
+        hold(Qt.Key_Right);
+        compare(controller.videoSession.seekRelativeCalls, 4);
+        // One Escape closes the panel and not the film as well.
+        overlay.openPanel("settings");
+        hold(Qt.Key_Escape);
+        verify(!overlay.sidePanel.visible);
+        compare(controller.leaveCalls, 0);
     }
 
     function test_up_next_is_spoken_once_and_escape_or_its_button_cancels_it() {

@@ -1,6 +1,7 @@
 import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Typography
 
 /** The chapter list of the player: the current chapter is marked, choosing one seeks to its start. */
 Column {
@@ -33,7 +34,7 @@ Column {
             required property int index
             width: root.width
             alignment: Text.AlignLeft
-            text: root.formatTime(modelData.start) + (modelData.title ? " · " + modelData.title : "")
+            text: root.formatTime(modelData.start) + (modelData.title ? " · " + Typography.isolated(modelData.title) : "")
             variant: "ghost"
             twoState: true
             checked: index === root.currentIndex

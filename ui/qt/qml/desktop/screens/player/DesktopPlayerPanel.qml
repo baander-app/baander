@@ -16,6 +16,14 @@ FocusScope {
     /** The title takes the focus, so Tab begins at the top, whichever control of the panel had it before. */
     function takeFocus() { titleLabel.forceActiveFocus(); }
 
+    /** Scrolls until `item` stands in the middle, or as near to it as the content reaches. */
+    function reveal(item) {
+        const view = scroller.flickableItem;
+        body.forceLayout();
+        const middle = item.mapToItem(body, 0, item.height / 2).y;
+        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, middle - view.height / 2));
+    }
+
     Accessible.role: Accessible.Pane
     Accessible.name: root.title
 

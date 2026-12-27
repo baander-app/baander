@@ -10,6 +10,7 @@ qt_add_library(playback STATIC
     mpv_player.cpp mpv_player.h
     trusted_roots.cpp trusted_roots.h
     mpv_video_player.cpp mpv_video_player.h
+    sound_output_watch.cpp sound_output_watch.h
     video_playback_engine.cpp video_playback_engine.h
     video_player_session.cpp video_player_session.h
     disc_menu_client.cpp disc_menu_client.h

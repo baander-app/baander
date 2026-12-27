@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import Baander.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -320,6 +321,35 @@ TestCase {
         wait(0);
         verify(screen.chromeVisible);
         verify(screen.backButton.activeFocus);
+    }
+
+    HeldKey { id: held }
+
+    function hold(key) {
+        keyPress(key);
+        for (let i = 0; i < 3; ++i) held.repeat(testCase.Window.window.activeFocusItem, key);
+        keyRelease(key);
+        wait(0);
+    }
+
+    function test_a_held_key_does_not_leave_the_film() {
+        const screen = create(playerWithEngineComponent, { chromeVisible: false });
+        wait(0);
+        fakeEngine.paused = false;
+        fakeEngine.toggleCount = 0;
+        fakeEngine.volume = 0.5;
+        let leaves = 0;
+        screen.backRequested.connect(() => ++leaves);
+
+        hold(Qt.Key_Return);
+        verify(screen.chromeVisible);
+        compare(leaves, 0);
+        hold(Qt.Key_MediaTogglePlayPause);
+        compare(fakeEngine.toggleCount, 1);
+        screen.volumeUpButton.forceActiveFocus();
+        hold(Qt.Key_Return);
+        fuzzyCompare(fakeEngine.volume, 0.7, 0.0001);
+        fakeEngine.volume = 0.5;
     }
 
     function test_volume_controls_show_and_adjust_engine_volume() {

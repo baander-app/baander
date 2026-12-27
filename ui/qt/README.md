@@ -79,6 +79,11 @@ pause state stay. It seeks relative to a position that the audio delay shifts, s
 to the position from before the change. The information line and `outputRange` say HDR only while mpv's own window sends
 an HDR film to an HDR screen.
 
+A film goes on without a sound output. `audio-fallback-to-null` has mpv play into its output `null`, and
+`SoundOutputWatch` sends `ao-reload` every three seconds until another one opens, at once when a device appears or a
+pause ends. It also does so when the output that plays loses its last device, because the film would stand still with
+it. The player reports the loss as `silentChanged`, and `VideoSession::notice()` says it, in the TV mode with the controls.
+
 A render context belongs to the OpenGL context of one window and is made and freed on that window's render thread.
 mpv never draws into one that is gone: `vo` is `null` until `MpvVideoSurface` has a context, and becomes `null` again
 before the surface frees it, for a change of output as for a window that is hidden, closed or destroyed. The film's
@@ -1277,10 +1282,11 @@ playback is paused or waiting, while a panel or menu is open, and while a contro
 click on a control leaves the keys with the film, so Space still pauses. Tab stays in the player. Error and disc-menu
 states replace the chrome.
 
-An error gives the focus to Retry, and a failed disc menu gives it to "Play the film". Both are announced, and so are
-the resume notice, Skip Intro, a wait once it has a line, and the notices about subtitles, quality, credit and the
-party. Up Next is announced once, with its title. A drag on the timeline that ends without a release, because the player
-closed or moved to the other window, does not seek.
+A key that is held down repeats for skips and the volume, and switches anything else once. An error gives the focus to
+Retry, below its message, which Up and Down scroll when it is long. A failed disc menu gives the focus to "Play the
+film". Both are announced, and so are the resume notice, Skip Intro, a wait once it has a line, and the notices about
+the sound output, subtitles, quality, credit and the party. Up Next is announced once, with its title. A drag on the
+timeline that ends without a release, because the player closed or moved to the other window, does not seek.
 
 In full screen on Linux with LayerShellQt two windows can have the keyboard: the layer surface with the controls, whose
 keyboard mode is OnDemand, and mpv's window below it. The compositor gives it to the one that appears last or is clicked.

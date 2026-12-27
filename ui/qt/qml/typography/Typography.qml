@@ -211,6 +211,14 @@ QtObject {
         };
     }
 
+    /**
+     * A name for the middle of a text. One in a script that runs from right to left would otherwise take the numbers and
+     * signs around it along to its other side.
+     */
+    function isolated(name) {
+        return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(name) ? "\u2068" + name + "\u2069" : name;
+    }
+
     function noteFonts(text, profile) {
         if (profile.han || profile.kana || profile.hangul || root.eastAsianSigns.test(text)) root.eastAsianShown();
     }

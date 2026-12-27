@@ -130,6 +130,7 @@ FocusScope {
             model: root.keys
 
             delegate: Focusable {
+                repeats: true
                 id: keyItem
                 width: root.keyWidth
                 height: root.keyHeight

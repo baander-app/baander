@@ -1,6 +1,7 @@
 #pragma once
 
 #include "playback/media_backend.h"
+#include "playback/sound_output_watch.h"
 
 #include "baander/client/platform/player.h"
 
@@ -144,6 +145,7 @@ private:
     /** What the core wants, or was told of. */
     bool paused_ = false;
     std::unique_ptr<QTemporaryDir> subtitle_;
+    SoundOutputWatch sound_;
 
     QVariantList tracks_;
     QString decoder_;

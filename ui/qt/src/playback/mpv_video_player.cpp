@@ -94,6 +94,7 @@ MpvVideoPlayer::MpvVideoPlayer(Options options, QObject *parent)
     , options_(std::move(options))
     , factory_([] { return std::make_unique<MpvPlayer>(); })
 {
+    connect(&sound_, &SoundOutputWatch::lostChanged, this, [this](bool lost) { tell(&client::PlayerHandlers::silentChanged, lost); });
 }
 
 MpvVideoPlayer::~MpvVideoPlayer() = default;
@@ -130,6 +131,7 @@ std::expected<void, std::string> MpvVideoPlayer::prepare()
         for (const char *property : {"demuxer-cache-time", "paused-for-cache", "video-target-params"}) {
             backend_->observeProperty(QString::fromLatin1(property));
         }
+        sound_.follow(backend_.get(), options.value(QStringLiteral("ao")));
         for (auto it = properties_.cbegin(); it != properties_.cend(); ++it) backend_->setPropertyString(it.key(), it.value());
     }
     // The handle outlives a video and ignores later options.
@@ -232,6 +234,7 @@ std::expected<void, std::string> MpvVideoPlayer::open(const client::PlayerItem &
     write(QStringLiteral("loop-file"), loops_ ? QStringLiteral("inf") : QStringLiteral("no"));
     if (!backend_->load(core::toQt(item.url), item.start, paused)) return std::unexpected("mpv could not load the delivered media.");
     entry_ = backend_->lastEntryId();
+    sound_.start();
     return {};
 }
 
@@ -242,6 +245,7 @@ void MpvVideoPlayer::close(client::ItemId id)
     item_ = 0;
     opened_ = false;
     subtitle_.reset();
+    sound_.stop();
     backend_->stop();
     write(QStringLiteral("loop-file"), QStringLiteral("no"));
     tracks_.clear();
@@ -425,6 +429,7 @@ void MpvVideoPlayer::fileEnded(const QString &reason, qint64 entry)
 
 void MpvVideoPlayer::propertyChanged(const QString &name, const QVariant &value)
 {
+    sound_.propertyChanged(name, value);
     if (name == QStringLiteral("hwdec-current") || name == QStringLiteral("frame-drop-count")) return refreshStatistics();
     if (item_ == 0) return;
     if (name == QStringLiteral("estimated-vf-fps") || name == QStringLiteral("container-fps")) {

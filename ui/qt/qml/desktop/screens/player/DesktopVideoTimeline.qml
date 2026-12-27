@@ -1,6 +1,7 @@
 import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
+import Baander.Typography
 
 /**
  * The player's timeline: played and buffered ranges, chapter marks, and a preview of the frame,
@@ -139,7 +140,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, 320)
                 text: root.formatTime(Math.max(0, root.previewTime))
-                    + (chapter !== null && chapter.title ? " · " + chapter.title : "")
+                    + (chapter !== null && chapter.title ? " · " + Typography.isolated(chapter.title) : "")
                 typeRole: DesktopTheme.text.timecode
                 color: DesktopTheme.color.popoverForeground
                 horizontalAlignment: Text.AlignHCenter

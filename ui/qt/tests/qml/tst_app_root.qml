@@ -596,6 +596,12 @@ TestCase {
         verify(f.root.playbackFailureOverlay.visible);
         verify(f.root.playbackFailureOverlay.retryButton.activeFocus
                || f.root.playbackFailureOverlay.backButton.activeFocus);
+        f.controller.videoError = "The encoder failed. ".repeat(400);
+        const button = f.root.playbackFailureOverlay.retryButton;
+        // The buttons get their new place with the next frame.
+        const place = button.mapToItem(f.root, 0, 0).y;
+        tryVerify(() => button.mapToItem(f.root, 0, 0).y > place);
+        verify(button.mapToItem(f.root, 0, button.height).y < f.root.height);
         pressKey(Qt.Key_Right);
         wait(0);
         pressKey(Qt.Key_Return);

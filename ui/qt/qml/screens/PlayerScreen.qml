@@ -76,7 +76,8 @@ FocusScope {
     readonly property string resolvedQualityMessage: {
         const quality = session && session.qualityMessage !== undefined
             ? String(session.qualityMessage) : qualityMessage;
-        return quality.length > 0 || !session || !session.notice ? quality : String(session.notice);
+        // The quality's stays for the whole title.
+        return session && session.notice ? String(session.notice) : quality;
     }
     readonly property string streamModeLabel: session && session.deliveryLabel ? String(session.deliveryLabel) : ""
     readonly property string qualityButtonText: {
@@ -616,6 +617,11 @@ FocusScope {
     Keys.onPressed: function(event) {
         const name = root.keyName(event.key);
         if (name.length === 0) return;
+        // A held key repeats many times a second. That may move, skip and change the volume, but switch nothing.
+        if (event.isAutoRepeat && ["left", "right", "up", "down", "volumeUp", "volumeDown"].indexOf(name) < 0) {
+            event.accepted = true;
+            return;
+        }
         if (root.handleRemoteKey(name)) event.accepted = true;
     }
 
@@ -723,6 +729,7 @@ FocusScope {
                 objectName: "playerVolumeDown"
                 text: "Volume -"
                 variant: "secondary"
+                repeats: true
                 onActivated: root.adjustVolume(-root.volumeStep)
             }
 
@@ -731,6 +738,7 @@ FocusScope {
                 objectName: "playerVolumeUp"
                 text: "Volume +"
                 variant: "secondary"
+                repeats: true
                 onActivated: root.adjustVolume(root.volumeStep)
             }
 

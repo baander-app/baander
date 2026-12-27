@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Screens
+import Baander.Typography
 
 /**
  * Desktop video playback surface. Bound to the shared AppController's VideoPlaybackEngine,
@@ -74,8 +75,9 @@ FocusScope {
         if (root.discMenu !== null && root.discMenu.lostDuringTitle === true) {
             return "The disc menu stopped working. Close the player, then open the disc menu again.";
         }
-        const notice = root.session && root.session.notice !== undefined ? String(root.session.notice) : "";
-        return notice.length > 0 ? notice : partyControls.notice;
+        // The party's goes again after a moment, and the session's can stay for the whole title.
+        if (partyControls.notice.length > 0) return partyControls.notice;
+        return root.session && root.session.notice !== undefined ? String(root.session.notice) : "";
     }
     readonly property string creditWarning: root.controller && root.controller.playbackCreditWarning !== undefined
         ? String(root.controller.playbackCreditWarning) : ""
@@ -186,11 +188,14 @@ FocusScope {
         }
     }
     readonly property var qualityOptions: root.buildQualityOptions()
+    readonly property var repeatingKeys: ["left", "right", "up", "down", "volumeUp", "volumeDown"]
+    /** Enough for each message of the client. The server's own can be of any length. */
+    readonly property int noticeLines: 3
     readonly property string positionText: root.formatTime(root.shownPosition)
     readonly property string durationText: root.formatTime(root.duration)
     readonly property string volumeText: "Volume " + Math.round(root.volume * 100) + "%"
     readonly property string countdownHeadline: root.nextEpisodeTitle.length > 0
-        ? "Up next: " + root.nextEpisodeTitle : "Up next"
+        ? "Up next: " + Typography.isolated(root.nextEpisodeTitle) : "Up next"
     readonly property string countdownRemainingText: "Starts in " + root.countdownSeconds + "s"
     /** The control that holds the focus, or null while the keys are the film's. */
     readonly property Item focusedControl: {
@@ -203,6 +208,8 @@ FocusScope {
     readonly property alias titleText: titleLabel
     readonly property alias positionTextLabel: positionLabel
     readonly property alias durationTextLabel: durationLabel
+    readonly property alias remainingText: remainingLabel
+    readonly property alias controlsBar: consoleBar
     readonly property alias timeline: timelineItem
     readonly property alias seekSlider: timelineItem.slider
     readonly property alias chapterText: chapterLabel
@@ -239,6 +246,7 @@ FocusScope {
     readonly property alias waitingScreen: waitingItem
     readonly property alias errorPanel: errorPanelItem
     readonly property alias errorText: errorLabel
+    readonly property alias errorScroller: errorScroller
     readonly property alias retryButton: retryControl
     readonly property alias errorBackButton: errorBackControl
     readonly property alias discMenuOverlay: discOverlay
@@ -650,6 +658,16 @@ FocusScope {
         root.panel = name;
         root.noteActivity();
         sidePanelItem.takeFocus();
+        if (name === "chapters") Qt.callLater(root.revealChapter);
+    }
+
+    /** The film can be far into a long list. */
+    function revealChapter() {
+        const row = chaptersItem.chapterButtons.itemAt(chaptersItem.currentIndex);
+        if (root.panel !== "chapters" || row === null) return;
+        // The rows get their places with the next frame otherwise.
+        chaptersItem.forceLayout();
+        sidePanelItem.reveal(row);
     }
 
     function closePanel() {
@@ -835,7 +853,17 @@ FocusScope {
             return;
         }
         if (event.modifiers & (Qt.AltModifier | Qt.ControlModifier | Qt.MetaModifier)) return;
+        // A long message covers the film, whose volume Up and Down would change.
+        if (root.hasError && !root.discMenuVisible && DesktopKeys.scrolls(event, errorPanelItem)) {
+            event.accepted = true;
+            return;
+        }
         const name = DesktopKeys.opensMenu(event) ? "menu" : root.keyName(event.key);
+        // A key that is held down repeats many times a second, which skips and the volume can use.
+        if (event.isAutoRepeat && name.length > 0 && root.repeatingKeys.indexOf(name) < 0) {
+            event.accepted = true;
+            return;
+        }
         // Inside a panel the arrows, the letters and the menu key belong to its controls.
         if (sidePanelItem.activeFocus && ["", "space", "k", "m", "f", "left", "right", "up", "down", "menu"].indexOf(name) >= 0) {
             event.accepted = DesktopKeys.scrolls(event, sidePanelItem);
@@ -884,6 +912,8 @@ FocusScope {
         waiting: root.loading ? root.waiting : ({})
         preview: root.timelinePreview
         formatTime: root.formatTime
+        topInset: root.controlsShown ? headerBar.height : 0
+        bottomInset: root.controlsShown ? consoleBar.height : 0
     }
 
     Item {
@@ -937,7 +967,7 @@ FocusScope {
                     typeRole: DesktopTheme.text.body
                     fontWeight: DesktopTheme.font.weightSemiBold
                     color: DesktopTheme.color.foreground
-                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
                 }
 
                 Row {
@@ -1035,7 +1065,8 @@ FocusScope {
                             text: root.creditWarning
                             typeRole: DesktopTheme.text.bodySm
                             color: DesktopTheme.color.warning
-                            elide: Text.ElideRight
+                            fit: "wrap"
+                            maxLines: root.noticeLines
                         }
                     }
                 }
@@ -1048,7 +1079,8 @@ FocusScope {
                     text: root.qualityMessage
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.warning
-                    elide: Text.ElideRight
+                    fit: "wrap"
+                    maxLines: root.noticeLines
                 }
 
                 DesktopText {
@@ -1059,7 +1091,8 @@ FocusScope {
                     text: root.playbackNotice
                     typeRole: DesktopTheme.text.bodySm
                     color: DesktopTheme.color.warning
-                    elide: Text.ElideRight
+                    fit: "wrap"
+                    maxLines: root.noticeLines
                 }
 
                 RowLayout {
@@ -1077,14 +1110,15 @@ FocusScope {
                             ? String(root.currentChapter.title) : root.title
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
-                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignLeft
                     }
 
                     DesktopText {
                         id: infoLine
                         objectName: "desktopPlayerInformation"
-                        Layout.minimumWidth: 0
-                        Layout.maximumWidth: readoutRow.width * 0.4
+                        // The row gives an item its own width, also where that pushes the times out of the window.
+                        Layout.maximumWidth: Math.max(0, Math.min(readoutRow.width * 0.4, readoutRow.width - timesRow.width
+                            - (streamModeBadgeItem.visible ? streamModeBadgeItem.width + readoutRow.spacing : 0) - 2 * readoutRow.spacing))
                         Layout.alignment: Qt.AlignVCenter
                         visible: text.length > 0
                         text: root.informationLine
@@ -1103,6 +1137,7 @@ FocusScope {
                     }
 
                     Row {
+                        id: timesRow
                         Layout.alignment: Qt.AlignVCenter
                         spacing: 4
 
@@ -1116,6 +1151,7 @@ FocusScope {
 
                         DesktopText {
                             anchors.verticalCenter: parent.verticalCenter
+                            visible: root.duration > 0
                             text: "/"
                             typeRole: DesktopTheme.text.timecode
                             color: DesktopTheme.color.mutedForeground
@@ -1124,14 +1160,17 @@ FocusScope {
                         DesktopText {
                             id: durationLabel
                             anchors.verticalCenter: parent.verticalCenter
+                            visible: root.duration > 0
                             text: root.durationText
                             typeRole: DesktopTheme.text.timecode
                             color: DesktopTheme.color.mutedForeground
                         }
 
                         DesktopText {
+                            id: remainingLabel
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: root.duration > 0
+                            // The two times before it say the same.
+                            visible: root.duration > 0 && root.width >= DesktopTheme.scaled(780)
                             text: " · −" + root.formatTime(Math.max(0, root.duration - root.shownPosition)) + " remaining"
                             typeRole: DesktopTheme.text.timecode
                             color: DesktopTheme.color.mutedForeground
@@ -1360,6 +1399,7 @@ FocusScope {
                 informationState: root.informationState
                 formatTime: root.formatTime
                 onChapterChosen: function(start) { root.chooseChapter(start); }
+                onChaptersChanged: Qt.callLater(root.revealChapter)
             }
 
             // The panel of the party scrolls by itself, so it takes the height that the side panel leaves.
@@ -1468,19 +1508,29 @@ FocusScope {
                 elide: Text.ElideNone
             }
 
-            DesktopText {
-                id: errorLabel
-                objectName: "desktopPlayerErrorMessage"
+            // A message of the server can be longer than the window, and Retry stays below it.
+            DesktopScrollArea {
+                id: errorScroller
+                readonly property real room: root.height - 2 * DesktopTheme.space.lg - 2 * errorColumn.y
+                    - errorTitle.height - errorButtons.height - 2 * errorColumn.spacing
                 width: parent.width
-                text: root.errorMessage
-                typeRole: DesktopTheme.text.bodySm
-                color: DesktopTheme.color.mutedForeground
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+                height: Math.min(errorLabel.height, Math.max(DesktopTheme.scaled(40), room))
+                readable: true
+
+                DesktopText {
+                    id: errorLabel
+                    objectName: "desktopPlayerErrorMessage"
+                    width: errorScroller.availableWidth
+                    text: root.errorMessage
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
+                    horizontalAlignment: Text.AlignHCenter
+                    fit: "wrap"
+                }
             }
 
             Row {
+                id: errorButtons
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 8
 
@@ -1509,8 +1559,10 @@ FocusScope {
         visible: root.countdownVisible && !root.hasError && !root.discMenuVisible
         anchors.right: parent.right
         anchors.rightMargin: sidePanelItem.visible ? sidePanelItem.width + 2 * DesktopTheme.space.md : 20
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.chromeVisible ? 184 : 20
+        // Above the controls, however many messages they hold. Without the room for it the card covers them.
+        y: root.controlsShown
+            ? Math.max(headerBar.height + DesktopTheme.space.sm, consoleBar.y - DesktopTheme.space.sm - height)
+            : root.height - 20 - height
         width: Math.min(320, Math.max(0, root.width - 40))
         height: countdownColumn.implicitHeight + 28
         radius: DesktopTheme.radius.lg
@@ -1535,8 +1587,8 @@ FocusScope {
                 text: root.countdownHeadline
                 typeRole: DesktopTheme.text.bodySm
                 color: DesktopTheme.color.popoverForeground
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
+                fit: "wrap"
+                maxLines: 3
             }
 
             DesktopText {

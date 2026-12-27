@@ -457,7 +457,10 @@ FocusScope {
                 typeRole: Theme.text.body
                 color: Theme.color.mutedForeground
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
+                wrapMode: Text.Wrap
+                // A message of the server can be of any length, and the buttons stay on the screen below it.
+                maximumLineCount: 6
+                elide: Text.ElideRight
             }
 
             Row {

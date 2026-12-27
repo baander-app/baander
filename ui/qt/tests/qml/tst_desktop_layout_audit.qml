@@ -409,7 +409,7 @@ TestCase {
         const label = createTemporaryObject(textFitComponent, testCase.Window.window.contentItem);
         verify(label !== null);
         wait(0);
-        compare(label.wrapMode, Text.WordWrap);
+        compare(label.wrapMode, Text.Wrap);
         compare(label.elide, Text.ElideNone);
         verify(label.implicitHeight > DesktopTheme.text.body.size);
         verify(label.height + 0.5 >= label.implicitHeight);

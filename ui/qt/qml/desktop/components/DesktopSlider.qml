@@ -51,6 +51,9 @@ Item {
         stepSize: root.stepSize
         orientation: root.orientation
         enabled: root.enabled
+        // A value that came before its range was cut to the range of before.
+        onFromChanged: if (!pressed) value = root.value
+        onToChanged: if (!pressed) value = root.value
         Accessible.name: root.accessibleName
         Accessible.description: root.valueText
         onMoved: {

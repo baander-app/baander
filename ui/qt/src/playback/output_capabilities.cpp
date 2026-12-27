@@ -154,6 +154,10 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     options.insert(QStringLiteral("hwdec"), QStringLiteral("auto"));
     // mpv draws a frame this many seconds ahead and then waits for its time.
     options.insert(QStringLiteral("video-timing-offset"), QStringLiteral("0.05"));
+    // Without a sound output mpv would leave out the sound for good.
+    options.insert(QStringLiteral("audio-fallback-to-null"), QStringLiteral("yes"));
+    // It would keep the output of one film for the next, and SoundOutputWatch would hear nothing of it.
+    options.insert(QStringLiteral("gapless-audio"), QStringLiteral("no"));
     // Compressed audio is decoded to PCM unless an explicit override requests passthrough.
     // Requesting audio-spdif on an output without an IEC 61937 path makes mpv fail the
     // audio stream (no target node on PipeWire) instead of falling back to PCM.

@@ -26,11 +26,13 @@ SystemIntegration::SystemIntegration(AppController *controller, UiModeStore *uiM
     showTray();
 
     playback::VideoPlaybackEngine *video = &controller->videoEngine();
-    connect(video, &playback::VideoPlaybackEngine::stateChanged, this, [this, video] {
-        // While a playing video waits for more data the display must not sleep either.
-        const QString state = video->state();
-        sleepInhibitor_.setActive(state == QStringLiteral("playing") || state == QStringLiteral("loading"));
-    });
+    const auto keepDisplayOn = [this, video] {
+        // While a playing video waits for the server or for more data the display must not sleep either.
+        static const QStringList playing{QStringLiteral("playing"), QStringLiteral("loading"), QStringLiteral("negotiating")};
+        sleepInhibitor_.setActive(playing.contains(video->state()) && !video->paused());
+    };
+    connect(video, &playback::VideoPlaybackEngine::stateChanged, this, keepDisplayOn);
+    connect(video, &playback::VideoPlaybackEngine::pausedChanged, this, keepDisplayOn);
 
     connect(&wakeMonitor_, &platform::WakeMonitor::woke, video, &playback::VideoPlaybackEngine::checkDeliveryExpiry);
 

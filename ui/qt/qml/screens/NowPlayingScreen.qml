@@ -612,6 +612,7 @@ FocusScope {
                     text: "Volume -"
                     variant: "secondary"
                     spaceActivates: false
+                    repeats: true
                     onActivated: root.adjustVolume(-root.volumeStep)
                 }
 
@@ -621,6 +622,7 @@ FocusScope {
                     text: "Volume +"
                     variant: "secondary"
                     spaceActivates: false
+                    repeats: true
                     onActivated: root.adjustVolume(root.volumeStep)
                 }
             }

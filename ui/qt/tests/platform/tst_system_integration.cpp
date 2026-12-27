@@ -117,6 +117,26 @@ private slots:
         QTRY_VERIFY(screenSaver_.holds.isEmpty());
     }
 
+    void theDisplayStaysOnWhileTheServerIsAskedForAVideo()
+    {
+        // A status of 0 leaves the request to the server's own answers.
+        server_->intercept = [](const LocalHttpServer::Request &request) {
+            const bool isDelivery = request.path == "/api/stream/delivery";
+            return LocalHttpServer::Response{.status = isDelivery ? 503 : 0, .headers = {}, .body = {}, .delayMs = isDelivery ? 60'000 : 0};
+        };
+        baander::playback::VideoPlaybackEngine &video = desktop_->controller->videoEngine();
+        desktop_->controller->playViewingItem(film());
+        QTRY_COMPARE(video.state(), u"negotiating"_s);
+        QTRY_COMPARE(screenSaver_.holds.size(), 1);
+        QCOMPARE(video.state(), u"negotiating"_s);
+        video.pause();
+        QTRY_VERIFY(screenSaver_.holds.isEmpty());
+        video.resume();
+        QTRY_COMPARE(screenSaver_.holds.size(), 1);
+        video.stop();
+        QTRY_VERIFY(screenSaver_.holds.isEmpty());
+    }
+
     void theEndOfTheApplicationLetsTheDisplaySleep()
     {
         desktop_->controller->playViewingItem(film());

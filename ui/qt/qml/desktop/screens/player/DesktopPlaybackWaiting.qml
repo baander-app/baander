@@ -14,6 +14,9 @@ Item {
     property var waiting: ({})
     property var preview: ({})
     property var formatTime: function(seconds) { return String(seconds); }
+    /** What the controls cover of the picture, so that the card stands between them. */
+    property real topInset: 0
+    property real bottomInset: 0
 
     readonly property int spinnerDelayMs: 500
     readonly property int lineDelayMs: 3000
@@ -38,7 +41,8 @@ Item {
         switch (root.cause) {
         case "start": return starting;
         case "skip": return producing;
-        case "change": return root.waiting.change === "subtitles" ? "Preparing subtitles…" : "Switching quality…";
+        case "change": return root.waiting.change === "subtitles" ? "Preparing subtitles…"
+            : root.waiting.change === "audio" ? "Switching the audio track…" : "Switching quality…";
         default: return "Waiting for the server…";
         }
     }
@@ -103,6 +107,7 @@ Item {
         id: progressCard
         objectName: "desktopPlayerWaiting"
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: Math.round((root.topInset - root.bottomInset) / 2)
         width: progressColumn.width + 2 * DesktopTheme.space.lg
         height: progressColumn.height + 2 * DesktopTheme.space.lg
         radius: DesktopTheme.radius.lg
@@ -126,7 +131,8 @@ Item {
                 id: lineLabel
                 objectName: "desktopPlayerWaitingLine"
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(implicitWidth, 464)
+                width: Math.min(implicitWidth, 464, root.width - 4 * DesktopTheme.space.lg)
+                fit: "wrap"
                 visible: text.length > 0
                 text: root.line
                 typeRole: DesktopTheme.text.body

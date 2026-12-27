@@ -457,6 +457,50 @@ private slots:
         engine.stop();
     }
 
+    void aFilmWithoutASoundOutputGoesOnAndGetsItsSoundBack()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString film = makeFilm(directory);
+        QVERIFY(!film.isEmpty());
+
+        // An output that cannot be opened as long as the folder of its file is not there.
+        const QString folder = directory.filePath(u"sound"_s);
+        MpvVideoPlayer player([&] {
+            QMap<QString, QString> options = buildVideoMpvOptions({}, {{u"vo"_s, u"null"_s}, {u"ao"_s, u"pcm"_s}, {u"fullscreen"_s, u"no"_s}}, {});
+            options.insert(u"ao-pcm-file"_s, folder + u"/film.wav"_s);
+            return options;
+        });
+        QList<bool> silent;
+        bool failed = false;
+        baander::client::PlayerHandlers handlers;
+        handlers.silentChanged = [&](baander::client::ItemId, bool to) { silent.append(to); };
+        handlers.ended = [&](baander::client::ItemId, baander::client::PlayerEnd end) { failed = end != baander::client::PlayerEnd::Finished; };
+        player.setHandlers(std::move(handlers));
+        baander::client::PlayerItem item;
+        item.id = 1;
+        item.url = film.toStdString();
+        item.staysAtEnd = item.isVideo = true;
+        QVERIFY(player.open(item, false).has_value());
+        QTRY_COMPARE_WITH_TIMEOUT(silent, QList<bool>{true}, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.position(1) > 0.3, 5000);
+
+        // The next film comes before mpv has done with this one, and has no sound either.
+        player.close(1);
+        item.id = 2;
+        QVERIFY(player.open(item, false).has_value());
+        QTRY_COMPARE_WITH_TIMEOUT(silent, (QList<bool>{true, true}), 5000);
+
+        QVERIFY(QDir().mkpath(folder));
+        player.setPaused(2, true);
+        QTRY_VERIFY(player.backend()->isPaused());
+        player.setPaused(2, false);
+        QTRY_COMPARE_WITH_TIMEOUT(silent, (QList<bool>{true, true, false}), 5000);
+        QVERIFY(!failed);
+        player.close(2);
+    }
+
     void aDownloadedFilmPlaysItsTracksSubtitlesAndChaptersWithoutAnAccount()
     {
         if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);

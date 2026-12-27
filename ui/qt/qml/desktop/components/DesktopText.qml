@@ -11,8 +11,8 @@ Text {
     /** Render this text in the mono family while keeping the role's size and weight. */
     property bool mono: false
     /**
-     * Fit mode: `elide` is a single line with right ellipsis, `wrap` wraps words and takes
-     * its implicit height from the wrapped lines, and `bounded` wraps inside an explicit
+     * Fit mode: `elide` is a single line with right ellipsis, `wrap` wraps words, breaks one that is
+     * longer than a line, and takes its implicit height from the wrapped lines, and `bounded` wraps inside an explicit
      * height. `maxLines` bounds a `wrap` label with a trailing ellipsis.
      */
     property string fit: "elide"
@@ -33,7 +33,7 @@ Text {
     lineHeight: root.scriptRules.lineHeightPx
     lineHeightMode: root.scriptRules.lineHeightMode
     verticalAlignment: Text.AlignVCenter
-    wrapMode: root.fit === "elide" ? Text.NoWrap : Text.WordWrap
+    wrapMode: root.fit === "elide" ? Text.NoWrap : Text.Wrap
     elide: root.fit === "elide" || root.maxLines > 0 ? Text.ElideRight : Text.ElideNone
     maximumLineCount: root.maxLines > 0 ? root.maxLines : 0
     // A text item never paints outside its own bounds, even when a parent constrains it below

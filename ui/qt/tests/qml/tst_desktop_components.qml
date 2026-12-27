@@ -255,6 +255,17 @@ TestCase {
     Component { id: sliderComponent; DesktopSlider { width: 200 } }
     Component { id: comboComponent; DesktopComboBox { width: 180 } }
 
+    function test_slider_shows_a_value_that_came_before_its_range() {
+        const slider = create(sliderComponent, { from: 0, to: 1, value: 5025 })
+        compare(slider.control.value, 1)
+        slider.to = 11000
+        compare(slider.control.value, 5025)
+        slider.from = 6000
+        compare(slider.control.value, 6000)
+        slider.from = 0
+        compare(slider.control.value, 5025)
+    }
+
     function test_slider_steps_by_key_from_the_value_it_shows() {
         const slider = create(sliderComponent, { value: 40 })
         const committed = []

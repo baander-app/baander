@@ -34,6 +34,8 @@ private slots:
         QCOMPARE(plan.options.value(u"demuxer-max-bytes"_s), u"67108864"_s);
         QCOMPARE(plan.options.value(u"demuxer-max-back-bytes"_s), u"8388608"_s);
         QCOMPARE(plan.options.value(u"cache-secs"_s), u"60"_s);
+        QCOMPARE(plan.options.value(u"audio-fallback-to-null"_s), u"yes"_s);
+        QCOMPARE(plan.options.value(u"gapless-audio"_s), u"no"_s);
         QCOMPARE(plan.options.value(u"hwdec"_s), u"auto"_s);
         QVERIFY(!plan.options.contains(u"audio-spdif"_s));
         QCOMPARE(informationLineHeadline(capabilities, true), u"HDR"_s);
