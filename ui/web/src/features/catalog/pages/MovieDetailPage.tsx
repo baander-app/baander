@@ -28,7 +28,7 @@ import { ActiveVideoOverlay } from '../components/ActiveVideoOverlay'
 import { WorkPeople } from '../components/WorkPeople'
 import { ExtrasRow } from '../components/ExtrasRow'
 import { MetadataAttribution } from '../components/MetadataAttribution'
-import { VideoActionMenu } from '../components/VideoActionMenu'
+import { VideoContextActions, VideoMoreActions } from '../components/VideoActionMenu'
 import { DiscMenuOverlay } from '../components/DiscMenuOverlay'
 import type { DiscMenuTitle } from '../api/disc-menu-api'
 import { useDiscMenuSession } from '../hooks/use-disc-menu-session'
@@ -65,16 +65,6 @@ const PageContainer = styled.div`
   height: 100%;
   flex-direction: column;
   overflow-y: auto;
-`
-
-const HeaderActions = styled(VideoActionMenu)`
-  align-items: flex-end;
-  padding-inline-end: var(--space-lg);
-
-  > :first-child {
-    flex: 1;
-    min-width: 0;
-  }
 `
 
 const DetailSection = styled.div`
@@ -342,64 +332,69 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   return (
     <>
       <PageContainer>
-        <HeaderActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen}>
-          <MovieHeader
-            movie={{
-              ...movie,
-              posterUrl: data.posterUrl?.startsWith('/api/') ? poster.src : movie.posterUrl,
-              backdropUrl: data.backdropUrl?.startsWith('/api/') ? backdrop.src : movie.backdropUrl,
-            }}
-            onPlay={play}
-            unplayable={unplayable}
-            versionControl={<>{versions.length > 1 ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    aria-label="Movie version"
-                    aria-description={video?.label}
-                  >
-                    {video?.label ?? 'Choose version'}
-                    <ChevronDown size={16} aria-hidden />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuRadioGroup value={video?.publicId ?? ''} onValueChange={setSelectedVersionId}>
-                    {versions.map(version => (
-                      <DropdownMenuRadioItem key={version.publicId} value={version.publicId}>
-                        {version.label}
-                      </DropdownMenuRadioItem>
+        <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+          <div>
+            <MovieHeader
+              movie={{
+                ...movie,
+                posterUrl: data.posterUrl?.startsWith('/api/') ? poster.src : movie.posterUrl,
+                backdropUrl: data.backdropUrl?.startsWith('/api/') ? backdrop.src : movie.backdropUrl,
+              }}
+              onPlay={play}
+              unplayable={unplayable}
+              moreActions={(
+                <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+              )}
+              versionControl={<>{versions.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      aria-label="Movie version"
+                      aria-description={video?.label}
+                    >
+                      {video?.label ?? 'Choose version'}
+                      <ChevronDown size={16} aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuRadioGroup value={video?.publicId ?? ''} onValueChange={setSelectedVersionId}>
+                      {versions.map(version => (
+                        <DropdownMenuRadioItem key={version.publicId} value={version.publicId}>
+                          {version.label}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+              {discMenus.length === 1 ? (
+                <Button variant="outline" size="lg" onClick={() => openDiscMenu(discMenus[0])}>
+                  Disc menu
+                </Button>
+              ) : null}
+              {discMenus.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="lg">
+                      Disc menu
+                      <ChevronDown size={16} aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DiscMenuList align="start">
+                    {discMenus.map(choice => (
+                      <DropdownMenuItem key={choice.videoPublicId} onSelect={() => openDiscMenu(choice)}>
+                        {choice.name}
+                      </DropdownMenuItem>
                     ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-            {discMenus.length === 1 ? (
-              <Button variant="outline" size="lg" onClick={() => openDiscMenu(discMenus[0])}>
-                Disc menu
-              </Button>
-            ) : null}
-            {discMenus.length > 1 ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="lg">
-                    Disc menu
-                    <ChevronDown size={16} aria-hidden />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DiscMenuList align="start">
-                  {discMenus.map(choice => (
-                    <DropdownMenuItem key={choice.videoPublicId} onSelect={() => openDiscMenu(choice)}>
-                      {choice.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DiscMenuList>
-              </DropdownMenu>
-            ) : null}
-            </>}
-          />
-        </HeaderActions>
+                  </DiscMenuList>
+                </DropdownMenu>
+              ) : null}
+              </>}
+            />
+          </div>
+        </VideoContextActions>
         <DetailSection>
           {playback.error ? <ErrorText role="alert">{playback.error}</ErrorText> : null}
           {isWatched ? <Watched>Watched</Watched> : data.progress ? <ProgressBar value={data.progress * 100} label="Progress" /> : null}

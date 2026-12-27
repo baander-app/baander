@@ -119,9 +119,11 @@ interface MovieHeaderProps {
   /** Why the chosen version cannot play on this server, shown in place of Play. */
   unplayable?: string
   versionControl?: ReactNode
+  /** The button that opens the movie's other actions, last in the row of Play. */
+  moreActions?: ReactNode
 }
 
-export function MovieHeader({ movie, onPlay, unplayable, versionControl }: MovieHeaderProps) {
+export function MovieHeader({ movie, onPlay, unplayable, versionControl, moreActions }: MovieHeaderProps) {
   const hasVideo = movie.videos && movie.videos.length > 0
   const runtime = movie.runtime
     ? `${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m`
@@ -174,17 +176,18 @@ export function MovieHeader({ movie, onPlay, unplayable, versionControl }: Movie
             <Tagline>&ldquo;<ContentText textRole="body" text={movie.tagline} />&rdquo;</Tagline>
           )}
 
-          {hasVideo && (
+          {(hasVideo || moreActions) && (
             <PlaybackActions>
-              {unplayable ? (
+              {hasVideo && (unplayable ? (
                 <Unplayable>{unplayable}</Unplayable>
               ) : (
                 <Button onClick={onPlay} size="lg">
                   <Play size={18} fill="currentColor" />
                   Play
                 </Button>
-              )}
-              {versionControl}
+              ))}
+              {hasVideo && versionControl}
+              {moreActions}
             </PlaybackActions>
           )}
         </MetaArea>
