@@ -73,7 +73,7 @@ return [
     'guide' => [
         'needs' => 'A Bånder instance and an account with the administrator role; granting library access and changing settings need a super administrator. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
-            ['title' => 'Open the administration', 'text' => 'Open <strong>Settings</strong> and choose <strong>Admin</strong> under Administration.'],
+            ['title' => 'Open the administration', 'text' => 'Choose <strong>Admin</strong> at the bottom of the sidebar.'],
             ['title' => 'Find a job', 'text' => 'Choose the <strong>Jobs</strong> tab, then select a job to open its details.'],
             ['title' => 'See what is scheduled', 'text' => "Choose the <strong>Scheduler</strong> tab and read each job's next run."],
             ['title' => 'Grant a library', 'text' => "As a super administrator, choose <strong>Security</strong>, open the menu on a user's row and choose <strong>Library access</strong>. Tick a library and choose <strong>Save</strong>."],

@@ -133,6 +133,12 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Server | `Server` | List of servers in the Android app |
 | No connection | `WifiOff` | Notices of the Android app |
 | Fullscreen | `Maximize2` | Lyrics overlay |
+| Settings | `Settings` | Sidebar footer where only icons fit |
+| Administration | `Shield` | Sidebar footer where only icons fit |
+| Equalizer | `SlidersHorizontal` | Not for customizing something |
+| Party, party rooms | `Users` | Party chip, sidebar |
+| Downloads | `Download` | Sidebar of the Qt client |
+| TV series | `Tv` | Media type. TV mode has no icon of its own |
 | Exit fullscreen | `Minimize` | Lyrics overlay |
 | Missing image | `ImageOff` | Fallback |
 | Globe | `Globe` | Country picker |

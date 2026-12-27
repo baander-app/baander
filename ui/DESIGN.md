@@ -148,6 +148,38 @@ on `--color-muted` with no inset edge or lip. Keep surrounding panels and contro
 flat so the well remains the focal surface. Focus indicators and the separation of
 transient menus and overlays retain their existing rules.
 
+### Sidebar footer
+
+The footer holds what belongs to the person and the server, whatever media type is open. The web app
+and the Qt client show the same entries in the same order:
+
+| Entry | Who sees it | Where it leads |
+|---|---|---|
+| Settings | everyone | `/settings` |
+| Admin | administrators | `/admin` |
+| Bell, at the right end | everyone | opens the notification pane |
+
+- One row, never two. The words have no icons and no separators between them. The entry of the open
+  page has the fill of the navigation.
+- Nothing appears in the row, leaves it or moves in it after the account is known.
+- Where only icons fit, in the icon rail and on a phone with the navigation closed, the same entries
+  stand under each other as icons with tooltips.
+- The count of unread notifications stands to the left of the bell, so the bell keeps its place when
+  the count comes. Where only the icon fits, a dot stands for it.
+
+Everything else has another home, and a new entry needs a decision of the owner. The last section
+of the navigation, "Yours", holds the places that a member keeps things in:
+
+| Thing | Home |
+|---|---|
+| Party rooms; for a guest, Party invitations | "Yours", for every media type |
+| Downloads | "Yours", in clients that have downloads |
+| Equalizer | the output menu of the music player, and Settings |
+| TV mode | the title bar's menu below "Toggle Full Screen", and Settings |
+| Customize sidebar | Settings, "Sidebar" |
+
+"Yours" is part of the saved sidebar, so a member can shorten or empty it. An empty section has no heading.
+
 ### Notification pane
 
 The sidebar bell opens the notification pane above it. While open, the pane holds
@@ -176,8 +208,8 @@ shell has no footer player to take it from.
 ### Window size (Qt client)
 - The client works from 800 × 480 up, which is a Full HD screen at 200 %.
 - Below 1100 px the sidebar is an icon rail and the context panel lies over the page.
-- An icon rail that has less room than six entries need keeps the navigation and folds the
-  footer into one "More" menu.
+- An icon rail that has less room than six entries need drops its logo, and with less room than two also
+  its search button. The footer stays whole.
 - A page of cards asks for as many whole rows as fill the window. More room shows more items,
   not larger cards.
 - A list that gets narrow drops its secondary columns, never the text it is there for.

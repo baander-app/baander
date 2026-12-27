@@ -3,7 +3,7 @@
 // pictures show is set here to a stated value, and the two device profiles are found by name
 // before they are created, so a later run photographs the same state.
 import {
-  answerTo, bringIntoView, card, closeSidePanel, isPlaying, openFromSidebar, pausePlayback, playSong, requireStored, scrollToTop, setSlider,
+  answerTo, bringIntoView, card, closeSidePanel, isPlaying, pausePlayback, playSong, playerBar, requireStored, scrollToTop, setSlider,
 } from '../application.mjs';
 import { LISTENER } from '../checks.mjs';
 
@@ -48,7 +48,9 @@ export default {
       run: async ({ page }) => {
         // The page reads the account's device profiles as it opens; a profile is looked for only once the list shows them all.
         const profilesRead = answerTo(page, 'GET', /^\/api\/user\/eq-profiles\/$/);
-        await openFromSidebar(page, 'Equalizer', '/equalizer');
+        await playerBar(page).getByRole('button', { name: 'Playback destination', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'Equalizer', exact: true }).click();
+        await page.waitForURL(url => url.pathname === '/equalizer');
         const stored = (await (await profilesRead).json()).data.length;
         if (stored > 0) await card(page, 'Device Profiles').getByRole('button', { name: 'Save', exact: true }).nth(stored - 1).waitFor();
         // The equalizer's cards stand side by side only when the panel beside the page is closed.

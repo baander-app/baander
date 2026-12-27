@@ -75,7 +75,7 @@ return [
         'needs' => 'A Bånder instance with music in its library. Bånder is pre-release; install it from pre-built Docker Compose images or build from source, and the <a href="/docs/operator-guide/getting-started/installation/">installation guide</a> has the steps.',
         'steps' => [
             ['title' => 'Play a song', 'text' => 'Start any track, so there is sound to shape.'],
-            ['title' => 'Open the equalizer', 'text' => 'Choose <strong>Equalizer</strong> at the bottom of the sidebar.'],
+            ['title' => 'Open the equalizer', 'text' => 'Choose the <strong>Playback destination</strong> button in the player bar, then <strong>Equalizer</strong>. It is also in <strong>Settings</strong>.'],
             ['title' => 'Start from a preset', 'text' => 'Pick one under <strong>Presets</strong>, then move the bands until it sounds right.'],
             ['title' => 'Create a profile', 'text' => 'Under <strong>EQ Profiles</strong>, choose <strong>+ New</strong> and name the profile. Creating it saves the current settings. Use <strong>Save</strong> after later edits.'],
             ['title' => 'Assign an output', 'text' => 'Under <strong>Output profiles</strong>, choose an audio output from the browser picker or its available outputs, or name one manually, select its profile and choose <strong>Assign profile</strong>.'],

@@ -5,16 +5,14 @@
 import { openFromSidebar } from './application.mjs';
 
 /**
- * Opens the administration the way the feature pages tell a visitor to: Settings in the
- * application's sidebar, then Admin under Administration. A window that is already in the
- * administration goes back to the application first, so every scene starts with the same steps.
+ * Opens the administration the way the feature pages tell a visitor to: Admin at the bottom of
+ * the application's sidebar. A window that is already in the administration goes back to the
+ * application first, so every scene starts with the same step.
  */
 export async function openAdministration(page) {
   const back = page.locator('aside').first().getByRole('link', { name: 'Back to app', exact: true });
   if (await back.isVisible()) await openFromSidebar(page, 'Back to app', '/music');
-  await openFromSidebar(page, 'Settings', '/settings');
-  await page.locator('main').getByRole('link', { name: 'Admin', exact: true }).click();
-  await page.waitForURL(url => url.pathname === '/admin');
+  await openFromSidebar(page, 'Admin', '/admin');
 }
 
 /** The content of one tab of an administration page, by the tab's name. */
