@@ -61,11 +61,12 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .menu-source { gap: 4px; }
 .site-header summary { cursor: pointer; list-style: none; }
 .site-header summary::-webkit-details-marker { display: none; }
-.site-header summary::after { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-fast) ease-out; }
-.site-header details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+/* The arrow of every disclosure on the site: down while it is closed, up while it is open. */
+.site-header summary::after, summary.disclosure::after { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--duration-fast) ease-out; }
+.site-header details[open] > summary::after, details[open] > summary.disclosure::after { transform: translateY(2px) rotate(-135deg); }
 .site-header summary:hover, .site-header details[open] > summary, .menu-source:hover, .site-header summary[aria-current] { color: var(--color-foreground); }
 .site-header summary[aria-current], .menu-source:hover { text-decoration: underline; }
-@media (prefers-reduced-motion: reduce) { .site-header summary::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .site-header summary::after, summary.disclosure::after { transition: none; } }
 .menu-panel-body { position: absolute; z-index: 30; top: calc(100% + 20px); right: var(--page-padding); left: var(--page-padding); max-height: calc(100dvh - var(--header-full) - 32px); overflow: auto; overscroll-behavior: contain; scroll-padding-block: 24px 56px; padding: 24px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-lg); background: var(--color-card); }
 .menu-panel-resources { left: auto; width: min(820px, 100% - 2 * var(--page-padding)); }
 .menu-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr)); gap: 24px; }
@@ -442,9 +443,12 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   .footer-main { grid-template-columns: minmax(0, 1fr); padding-block: 32px 24px; }
   .site-footer ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-footer li a, .footer-maker a { min-height: 44px; }
+  .not-found { padding-block: 64px 96px; }
+}
+@media (max-width: 640px) {
+  /* The manual and the reference pages. */
   .manual-layout { display: block; padding-block: 0 24px; }
   .reference-page { padding-block: 24px 48px; }
-  .not-found { padding-block: 64px 96px; }
   .chapter-sidebar { position: static; max-height: none; padding: 0 0 0 var(--focus-room); margin-bottom: 16px; }
   .sidebar-search { display: none; }
   .chapter-navigation { border-bottom: 1px solid var(--color-border); }
