@@ -427,6 +427,21 @@ class PlaybackKeeperTest {
     }
 
     @Test
+    fun `a skip after a play button that starts nothing does not reach the other device`() {
+        core.devices.value = Devices()
+        core.playback.value = song(playing = false)
+        keeper.play()
+        keeper.next()
+        keeper.cameToForeground()
+        pass(1.0)
+        core.playback.value = song().copy(remote = true)
+        core.devices.value = Devices(connected = true)
+        pass(60.0)
+        assertEquals(0, core.count("playback"))
+        assertTrue(keeper.shown.value.isNothing)
+    }
+
+    @Test
     fun `a pause ends a play that still waits`() {
         core.playback.value = song(playing = false)
         keeper.play()

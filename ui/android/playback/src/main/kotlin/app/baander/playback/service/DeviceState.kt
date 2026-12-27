@@ -20,21 +20,55 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import kotlinx.coroutines.CompletableDeferred
 
 /** A TV has no pocket: it is seen or switched off. */
 val Context.isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
-/** Tells on the main thread when the screen goes on or off. The one of a TV goes off with the device, and stays on for a screen saver. */
+/**
+ * Tells on the main thread when the screen goes on or off. The one of a TV goes off with the device, and stays on for a
+ * screen saver. Since Android 14 a hidden app that Android has frozen hears nothing until somebody opens it, and then
+ * only the last of what has happened.
+ */
 internal class Screen(private val context: Context, private val changed: (isOn: Boolean) -> Unit) {
+    private var asked = 0
+    private var answer = CompletableDeferred<Unit>()
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = changed(intent.action == Intent.ACTION_SCREEN_ON)
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != ASKED) changed(intent.action == Intent.ACTION_SCREEN_ON)
+            else if (intent.getIntExtra(ASKED, 0) == asked) answer.complete(Unit)
+        }
     }
 
     init {
-        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        filter.addAction(Intent.ACTION_SCREEN_ON)
+        filter.addAction(ASKED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            // Another app could answer here in place of this one, but these versions keep no news back.
+            @SuppressLint("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(receiver, filter)
+        }
+    }
+
+    /**
+     * Returns once all is told that has happened until now. Android keeps the order of the broadcasts to one app among
+     * those of the foreground, so everything before one that the app sends to itself is here when that arrives.
+     */
+    suspend fun catchUp() {
+        answer = CompletableDeferred()
+        val foreground = Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_RECEIVER_REGISTERED_ONLY
+        context.sendBroadcast(Intent(ASKED).setPackage(context.packageName).addFlags(foreground).putExtra(ASKED, ++asked))
+        answer.await()
     }
 
     fun close() = context.unregisterReceiver(receiver)
+
+    private companion object {
+        const val ASKED = "app.baander.playback.SCREEN_CAUGHT_UP"
+    }
 }
 
 /** Keeps the processor and the Wi-Fi of a device awake whose screen is off. */

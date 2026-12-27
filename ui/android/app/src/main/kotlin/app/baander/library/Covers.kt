@@ -19,11 +19,15 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import app.baander.core.Item
@@ -35,16 +39,21 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The covers, posters and photos of one account. They are in memory only, because the server forbids to store them, and
@@ -94,8 +103,10 @@ class Covers(private val core: ClientCore, private val scope: CoroutineScope, li
                 val bytes = core.take("library.image", parametersOf("address" to key.address, "pixels" to key.size.width))
                 return withContext(Dispatchers.Default) { decode(bytes, key.size) }.also { pictures.put(key, it) }
             } catch (failure: ClientFailure) {
-                val hasAnswered = failure.status != null
-                if (hasAnswered || !awaitServer()) return null
+                // As the core tells an outage: no answer, or that of a gateway, which gives no reason.
+                val isAway = failure.status == null || failure.status in 502..504 && failure.reason == null
+                if (!isAway) return null
+                awaitServer()
             } catch (_: IOException) {
                 return null
             }
@@ -103,11 +114,18 @@ class Covers(private val core: ClientCore, private val scope: CoroutineScope, li
     }
 
     /**
-     * Waits until the live connection is there again. It can seem to be there for a while after the server is gone. False
-     * when the core does not tell.
+     * Waits until the live connection is there again. It can seem to be there for a while after the server is gone, and it
+     * notices nothing of a single request that fails, so the wait has a [LIMIT].
      */
-    private suspend fun awaitServer(): Boolean =
-        core.watch<Item>("live").failing { Item() }.map { it.text("status") == "current" }.dropWhile { it }.firstOrNull { it } == true
+    private suspend fun awaitServer() {
+        withTimeoutOrNull(LIMIT) {
+            core.watch<Item>("live").failing { Item() }.map { it.text("status") == "current" }.dropWhile { it }.first { it }
+        }
+    }
+
+    private companion object {
+        val LIMIT = 30.seconds
+    }
 
     private fun decode(bytes: ByteArray, shown: IntSize): ImageBitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, picture, _ ->
@@ -152,9 +170,10 @@ private data class PictureElement(val covers: Covers, val address: String, val a
     override fun update(node: PictureNode) = node.show(covers, address, alignment)
 }
 
-/** Draws the picture. What it waits for ends when it leaves the screen. */
+/** Draws the picture. What it waits for ends when it leaves the screen, and also when nobody sees the app. */
+@OptIn(ExperimentalCoroutinesApi::class)
 private class PictureNode(private var covers: Covers, private var address: String, private var alignment: Alignment) :
-    Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode {
+    Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode {
     private var size = IntSize.Zero
     private var picture: ImageBitmap? = null
     private var loading: Job? = null
@@ -181,8 +200,9 @@ private class PictureNode(private var covers: Covers, private var address: Strin
         if (address.isNotEmpty() && size.width > 0 && size.height > 0) {
             picture = covers.kept(address, size)
             if (picture == null) {
+                val isSeen = currentValueOf(LocalLifecycleOwner).lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
                 loading = coroutineScope.launch {
-                    picture = covers.load(address, size)
+                    picture = isSeen.distinctUntilChanged().transformLatest { if (it) emit(covers.load(address, size)) }.first()
                     invalidateDraw()
                 }
             }

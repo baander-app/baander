@@ -79,6 +79,17 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     /** The TV is switched off. */
     private var isAsleep = false
 
+    /** What has happened to the TV while nobody saw the app is still on its way. */
+    private var isBehind = false
+    private var catchingUp: Job? = null
+    private val upToDate = MutableStateFlow(true)
+
+    /**
+     * Whether the core knows if the TV was switched off, and has decided who has it now. It is false while nobody sees the
+     * app and for a moment afterwards. Until then a page can be that of a member who has the TV no more.
+     */
+    val isUpToDate: StateFlow<Boolean> get() = upToDate
+
     /** Android has paused the music, for a call for example, and it goes on by itself. */
     private var isHeld = false
 
@@ -128,6 +139,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private var showsPicture = true
     private var lettingGo: Job? = null
 
+    /** That is because the TV was switched off. */
+    private var isStandby = false
+
     private val state = MutableStateFlow(Shown())
     internal val shown: StateFlow<Shown> get() = state
     internal val position: Flow<Position> get() = core.position
@@ -141,6 +155,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private val network = NetworkWatch(app) { isMetered -> tell("network.changed", "metered" to JsonPrimitive(isMetered)) }
     private val visibility = Visibility(app) { isVisible ->
         this.isVisible = isVisible
+        if (screen != null) catchUp(screen)
         update()
     }
 
@@ -270,7 +285,8 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         when {
             begun != null -> scope.launch {
                 begun.join()
-                if (!begun.isCancelled) tell(name, *parameters)
+                // The play has perhaps found the music on another device.
+                if (!begun.isCancelled) skip(name, *parameters)
             }
             isVisible || isHeld || playback.value.playsHere -> tell(name, *parameters)
             else -> start(name, *parameters)
@@ -307,10 +323,12 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         if (!isActive) focus.abandon()
         headphones.isWatched = isActive
         showPicture(isVisible)
-        connect(!isAsleep && (isVisible || isActive || moving.isRunning || resting.isRunning))
+        // A TV that was off meanwhile has perhaps nobody any more for whom it could connect.
+        connect(!isAsleep && (isVisible && !isBehind || isActive || moving.isRunning || resting.isRunning))
         wakefulness.isHeld = isActive || (isAsleep || !isVisible) && (isConnected || lettingGo != null)
         state.value = show(now)
         bind(state.value.wants)
+        upToDate.value = !isBehind && !isStandby
     }
 
     private fun show(now: Playback): Shown {
@@ -331,37 +349,56 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     /** It lets go of the connection a moment later, because one page follows another and a song the next. */
     private fun connect(wanted: Boolean) {
         if (wanted) {
+            // Nothing keeps standby from the core. The connection comes after it.
+            if (isStandby) return
             lettingGo?.cancel()
             lettingGo = null
             if (isConnected) return
             isConnected = true
             tell("live.resume")
         } else if (isConnected && lettingGo == null) {
-            letGo(LETS_GO_AFTER)
+            letGo()
         }
     }
 
-    private fun letGo(after: Duration, vararg how: Pair<String, JsonElement>) {
+    private fun letGo() {
         lettingGo?.cancel()
         lettingGo = scope.launch(Dispatchers.Main) {
-            delay(after)
+            if (!isStandby) delay(LETS_GO_AFTER)
             isConnected = false
-            core.perform("live.pause", JsonObject(how.toMap()))
+            core.perform("live.pause", if (isStandby) JsonObject(mapOf("standby" to JsonPrimitive(true))) else JsonObject(emptyMap()))
             lettingGo = null
+            isStandby = false
             update()
         }
     }
 
-    /** A TV that is switched off ends what plays, and the core decides who has it afterwards, also when the app was hidden before. */
+    /** Whoever hears that the screen goes on, and not that it went off before, was frozen meanwhile. */
     private fun followScreen(isOn: Boolean) {
+        if (!isOn || !isAsleep) switchOff()
         isAsleep = !isOn
-        if (isAsleep) {
-            starting?.cancel()
-            starting = null
-            isHeld = false
-            letGo(Duration.ZERO, "standby" to JsonPrimitive(true))
-        }
         update()
+    }
+
+    /** A TV that is switched off ends what plays, and the core decides who has it afterwards, also when the app was hidden before. */
+    private fun switchOff() {
+        starting?.cancel()
+        starting = null
+        isHeld = false
+        isStandby = true
+        letGo()
+    }
+
+    /** Without an answer of Android nobody knows whether the TV was off, and a member with a PIN has to be safe. */
+    private fun catchUp(screen: Screen) {
+        isBehind = true
+        catchingUp?.cancel()
+        if (!isVisible) return
+        catchingUp = scope.launch {
+            if (withTimeoutOrNull(NEWS_LIMIT) { screen.catchUp() } == null) switchOff()
+            isBehind = false
+            update()
+        }
     }
 
     private fun tell(name: String, vararg parameters: Pair<String, JsonElement>) {
@@ -391,6 +428,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         /** As long as Media3 keeps a service in the foreground whose player is paused. */
         val REST_LIMIT: Duration = 10.minutes
         val LETS_GO_AFTER: Duration = 1.seconds
+
+        /** It takes Android a few milliseconds, and longer on a TV that has just started. */
+        val NEWS_LIMIT: Duration = 5.seconds
         val FOREGROUND_LIMIT: Duration = 2.seconds
         val START_LIMIT: Duration = 5.seconds
         val PLACE_LIMIT: Duration = 10.seconds

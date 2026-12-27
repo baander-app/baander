@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAncestors
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -272,6 +274,41 @@ class ChangingWindowTest {
         resize(FOLDED)
         assertTrue(hasStrip())
         compose.onAllNodesWithContentDescription("Close").assertCountEquals(0)
+    }
+
+    @Test
+    fun aQueueThatIsBeingEditedGoesOnInEveryLayout() {
+        core.showSong()
+        val songs = (1..60).joinToString { """{"publicId":"q$it","title":"Queued $it","artistName":"Mira Solberg","length":200}""" }
+        core.show("queue", """{"tracks":[$songs],"index":0,"name":"Glass Harbour"}""")
+        open(FOLDED)
+        compose.onNode(SamplePlaying.strip).performClick()
+        compose.press("Queue")
+        compose.press("Edit")
+        compose.onNodeWithText("Queued 1").onAncestors().filterToOne(hasScrollToIndexAction()).performScrollToIndex(40)
+        compose.onNodeWithText("Queued 40").assertIsDisplayed()
+        // A phone that is turned and unfolded, and a tablet that is turned.
+        for (size in listOf(SIDEWAYS, FOLDED, UPRIGHT, LYING)) {
+            resize(size)
+            compose.onNodeWithText("Queued 40").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Remove Queued 40").assertIsDisplayed()
+        }
+        android.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription("Remove Queued 40").assertIsDisplayed()
+    }
+
+    @Test
+    fun theLyricsStayWhereAPersonHasScrolledThemWhenThePhoneIsTurned() {
+        core.showSong(position = 1.0)
+        core.serveLyrics("""{"hasText":true,"lines":[${(0..60).joinToString { """{"timestamp":${it * 5},"timeText":"0:00","content":"Line $it"}""" }}]}""")
+        open(FOLDED)
+        compose.onNode(SamplePlaying.strip).performClick()
+        compose.press("Lyrics")
+        compose.onNodeWithText("Line 1").onAncestors().filterToOne(hasScrollToIndexAction()).performScrollToIndex(40)
+        for (size in listOf(SIDEWAYS, FOLDED)) {
+            resize(size)
+            compose.onNodeWithText("Line 40").assertIsDisplayed()
+        }
     }
 
     @Test

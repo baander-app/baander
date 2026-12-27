@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.collect.ImmutableList
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,6 +146,69 @@ class KeeperOnTvTest {
         assertEquals("live.pause", connection)
         screen(isOn = false)
         assertEquals("live.pause standby=true", connection)
+    }
+
+    /** Android has frozen the app, and what it has kept arrives while the page is already coming back. */
+    private fun comeBackWith(vararg kept: String) {
+        for (action in kept) app.sendBroadcast(Intent(action))
+        page.start().resume()
+    }
+
+    private val sinceHome get() = core.told.filter { it.startsWith("live.pause") || it.startsWith("live.resume") }
+
+    @Test
+    fun `a TV that went on while the app was frozen was off before`() {
+        open(Playback())
+        home()
+        pass(60.0)
+        core.pausing = CompletableDeferred()
+        comeBackWith(Intent.ACTION_SCREEN_ON)
+        assertFalse(keeper.isUpToDate.value)
+        pass()
+        assertEquals(listOf("live.pause", "live.pause standby=true"), sinceHome)
+        assertFalse("The core has not decided who has the TV.", keeper.isUpToDate.value)
+        core.pausing?.complete(Unit)
+        pass()
+        assertTrue(keeper.isUpToDate.value)
+        assertEquals("live.resume", connection)
+    }
+
+    @Test
+    fun `a page that comes back at once does not keep standby from the core`() {
+        open(song())
+        home()
+        comeBackWith(Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON)
+        pass()
+        assertEquals(listOf("live.pause standby=true", "live.resume"), sinceHome)
+        assertTrue(keeper.isUpToDate.value)
+    }
+
+    @Test
+    fun `whoever only went home has the TV as before, once nothing else is known`() {
+        open(Playback())
+        home()
+        assertFalse(keeper.isUpToDate.value)
+        pass(3600.0)
+        assertFalse(keeper.isUpToDate.value)
+        comeBackWith()
+        assertFalse(keeper.isUpToDate.value)
+        pass()
+        assertTrue(keeper.isUpToDate.value)
+        assertEquals(listOf("live.pause", "live.resume"), sinceHome)
+    }
+
+    @Test
+    fun `news that Android does not bring counts as standby`() {
+        open(Playback())
+        home()
+        app.isDeaf = true
+        comeBackWith()
+        pass(1.0)
+        assertFalse(keeper.isUpToDate.value)
+        pass(10.0)
+        assertTrue(keeper.isUpToDate.value)
+        assertTrue("live.pause standby=true" in core.told)
+        assertEquals("live.resume", connection)
     }
 
     @Test

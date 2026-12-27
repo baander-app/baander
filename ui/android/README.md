@@ -259,6 +259,21 @@ the server. The way to a server is the same as on a phone, `ServerFinder`.
 - **Standby.** When the screen goes off, `PlaybackKeeper` ends films and music and tells the core with `standby` in
   `live.pause`. The core then takes the TV from its member, unless that is the only one and has no PIN. Such a member
   also has the TV at once when the app starts, because Android can end the app while the TV is off.
+- **Curtain.** Since Android 14 a hidden app that Android has frozen hears nothing of the screen until somebody opens
+  it. Then only the last news comes, after the first picture. A screen that goes on without having gone off before
+  therefore counts as standby. The keeper also sends a broadcast to its own app when a page appears: Android keeps
+  their order, so all earlier news is there when it arrives. Until then, and until the core has decided who has the TV,
+  `PlaybackKeeper.isUpToDate` is false and `Curtain` lies over every window of the app.
+
+To try a missed standby on an emulator, choose a member with a PIN and then run:
+
+```sh
+adb shell input keyevent HOME
+adb shell dumpsys activity processes app.baander | grep isFrozen # true after about a minute
+adb shell input keyevent SLEEP
+adb shell input keyevent WAKEUP
+adb shell am start -n app.baander/.MainActivity # asks who is listening
+```
 
 `Remote` in the tests presses the keys of a remote, and its `focused` fails unless exactly one element has the focus.
 
@@ -329,6 +344,7 @@ over it.
   Android gives the app, because the server forbids to store them. A picture is decoded in the size it is shown in. A
   request ends when nothing on the screen waits for it any more: the core signs one request after the other, and a
   cover that has scrolled away would delay those in sight.
+  After an outage it asks again once the live connection is back, and after 30 seconds at the latest.
 - **Actions.** `MusicActions` and `Viewing` ask the core to play, queue and change something, and `News` tells the
   person once what became of it.
 

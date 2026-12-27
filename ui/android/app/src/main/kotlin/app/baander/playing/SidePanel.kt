@@ -39,7 +39,9 @@ private val PanelShadow = Shadow(radius = 21.dp, color = Color.Black.copy(alpha 
 
 /** The queue or the lyrics at the side of a tablet, whichever [part] is, beside the page or [isOver] it. */
 @Composable
-fun SidePanel(playing: Playing, ways: Ways, part: Part, onPart: (Part) -> Unit, modifier: Modifier = Modifier, isOver: Boolean = false) = BesidePage {
+fun SidePanel(
+    playing: Playing, ways: Ways, part: Part, onPart: (Part) -> Unit, queueOrLyrics: QueueOrLyrics, modifier: Modifier = Modifier, isOver: Boolean = false,
+) = BesidePage {
     val colors = BaanderTheme.colors
     val title = stringResource(R.string.panel_title)
     val parts = listOf(Part.Queue, Part.Lyrics)
@@ -59,6 +61,6 @@ fun SidePanel(playing: Playing, ways: Ways, part: Part, onPart: (Part) -> Unit, 
             .width(336.dp),
     ) {
         Tabs(parts.map { stringResource(it.title) }, parts.indexOf(part), { onPart(parts[it]) }, Modifier.padding(top = 8.dp))
-        Box(Modifier.weight(1f).fillMaxWidth()) { QueueOrLyrics(part, playing, ways, listName(playing)) }
+        Box(Modifier.weight(1f).fillMaxWidth()) { queueOrLyrics(part, ways, listName(playing)) }
     }
 }

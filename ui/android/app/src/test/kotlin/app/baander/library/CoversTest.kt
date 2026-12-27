@@ -1,5 +1,6 @@
 package app.baander.library
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +14,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import app.baander.FakeCore
 import app.baander.SampleLibrary
 import app.baander.awaitPictures
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -109,34 +113,86 @@ class CoversTest {
         assertTrue("$kept are kept", kept in 1..5)
     }
 
-    @Test
-    fun aCoverIsAskedForAgainOnceTheServerIsBack() {
-        core.pictures["/covers/tide"] = SampleLibrary.picture(20f, 100, 100)
-        core.show("live", """{"status":"current"}""")
-        var isAway = true
-        val far = object : ClientCore by core {
+    /** A picture of a server that fails with [failure], until it does not any more. */
+    private inner class Outage(var failure: ClientFailure?) {
+        private val far = object : ClientCore by core {
             override suspend fun take(name: String, parameters: JsonObject): ByteArray {
                 val picture = core.take(name, parameters)
-                if (isAway) throw ClientFailure("The server cannot be reached.", "server_unreachable")
+                failure?.let { throw it }
                 return picture
             }
         }
         val covers = Covers(far, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
-        compose.setContent {
-            CompositionLocalProvider(LocalCovers provides covers) { Box(Modifier.size(100.dp)) { Cover("/covers/tide", "Low Tide Radio") } }
+        val asked get() = core.calls.count { it.startsWith("library.image") }
+
+        init {
+            core.pictures["/covers/tide"] = SampleLibrary.picture(20f, 100, 100)
+            core.show("live", """{"status":"current"}""")
+            compose.setContent {
+                CompositionLocalProvider(LocalCovers provides covers) { Box(Modifier.size(100.dp)) { Cover("/covers/tide", "Low Tide Radio") } }
+            }
+            compose.waitForIdle()
+            assertEquals(1, asked)
         }
-        val asked = { core.calls.count { it.startsWith("library.image") } }
-        compose.waitForIdle()
+
+        /** Lets time pass, in which the live connection notices nothing. */
+        fun letPass(seconds: Long) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+            compose.waitForIdle()
+        }
+
+        fun assertIsThere() {
+            compose.awaitPictures(covers)
+            assertEquals(100, covers.kept("/covers/tide", IntSize(100, 100))?.width)
+        }
+    }
+
+    private fun returnAfter(failure: ClientFailure) {
+        val outage = Outage(failure)
         // The live connection notices later than the picture that the server is gone.
-        assertEquals(1, asked())
         core.show("live", """{"status":"connecting"}""")
         compose.waitForIdle()
-        isAway = false
-        assertEquals(1, asked())
+        outage.failure = null
+        assertEquals(1, outage.asked)
         core.show("live", """{"status":"current"}""")
-        compose.awaitPictures(covers)
-        assertEquals(2, asked())
-        assertEquals(100, covers.kept("/covers/tide", IntSize(100, 100))?.width)
+        outage.assertIsThere()
+        assertEquals(2, outage.asked)
+    }
+
+    @Test
+    fun aCoverIsAskedForAgainOnceTheServerIsBack() = returnAfter(ClientFailure("The server cannot be reached.", "server_unreachable"))
+
+    @Test
+    fun aCoverIsAskedForAgainOnceTheGatewayHasAServerAgain() = returnAfter(ClientFailure("Bad gateway.", "http_502", 502))
+
+    @Test
+    fun aCoverIsAskedForAgainWhenTheLiveConnectionHasNoticedNothing() {
+        val outage = Outage(ClientFailure("The server did not answer in time.", "server_timeout"))
+        outage.letPass(5)
+        assertEquals(1, outage.asked)
+        outage.failure = null
+        outage.letPass(60)
+        outage.assertIsThere()
+        assertEquals(2, outage.asked)
+    }
+
+    @Test
+    fun aCoverThatTheServerRefusesIsNotAskedForAgain() {
+        val outage = Outage(ClientFailure("The server is being updated.", "maintenance", 503, reason = "maintenance"))
+        outage.letPass(600)
+        assertEquals(1, outage.asked)
+    }
+
+    @Test
+    fun nobodyAsksForACoverWhileTheAppIsHidden() {
+        val outage = Outage(ClientFailure("The server cannot be reached.", "server_unreachable"))
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        outage.letPass(600)
+        assertEquals(1, outage.asked)
+        outage.failure = null
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        outage.assertIsThere()
+        assertEquals(2, outage.asked)
     }
 
     @Test

@@ -48,6 +48,7 @@ import app.baander.playing.PlayerStrip
 import app.baander.playing.PlayingPage
 import app.baander.playing.SidePanel
 import app.baander.playing.rememberOpenPart
+import app.baander.playing.rememberQueueOrLyrics
 import app.baander.shell.ShellLayout
 import app.baander.shell.Sidebar
 import app.baander.shell.currentShellLayout
@@ -101,6 +102,7 @@ fun Shell(
         open.isOver = false
         if (pages.last() != page) pages.add(page)
     }
+    val queueOrLyrics = rememberQueueOrLyrics(playing)
     val backToLibrary = { while (pages.size > 1) pages.removeLastOrNull() }
     val onKind = { kind: Kind ->
         when {
@@ -142,11 +144,11 @@ fun Shell(
                         }
                         if (isBelowPanel) {
                             BackHandler { open.isOver = false }
-                            SidePanel(playing, fromPlaying, panel, { open.part = it }, Modifier.align(Alignment.CenterEnd), isOver = true)
+                            SidePanel(playing, fromPlaying, panel, { open.part = it }, queueOrLyrics, Modifier.align(Alignment.CenterEnd), isOver = true)
                         }
                         if (!isFilm && !isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 480.dp))
                     }
-                    if (panel != null && hasPanelBeside) SidePanel(playing, fromPlaying, panel, { open.part = it })
+                    if (panel != null && hasPanelBeside) SidePanel(playing, fromPlaying, panel, { open.part = it }, queueOrLyrics)
                 }
                 if (hasDock) {
                     Dock {
@@ -172,7 +174,7 @@ fun Shell(
                 }
             }
             if (!isTablet) {
-                PlayingPage(playing, fromPlaying, open.part, { open.part = it }, isCovered, { open.isOver = false }) {
+                PlayingPage(playing, fromPlaying, open.part, { open.part = it }, isCovered, { open.isOver = false }, queueOrLyrics) {
                     Notices(personal)
                 }
             }

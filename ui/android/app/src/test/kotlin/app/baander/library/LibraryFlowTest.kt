@@ -283,6 +283,25 @@ class LibraryFlowTest {
         assertEquals(listOf(c, d, a, e, b), orderOf("sunday"))
     }
 
+    @Test
+    fun aSecondMoveIsSavedAlsoWhenThePageIsLeftBeforeTheFirstIsAnswered() {
+        open()
+        compose.pressTab("Playlists")
+        compose.press("Sunday, slowly")
+        val ids = app.mira.playlist(Page.Playlist("sunday")).songs.map { it.id }
+        val first = orderOf("sunday").first()
+        compose.press("Edit")
+        core.isAnswering = false
+        repeat(2) { compose.onNodeWithContentDescription("Move $first").performCustomAccessibilityActionWithLabel("Move down") }
+        back()
+        core.isAnswering = true
+        compose.waitUntil("the second save") { core.calls.count { it.startsWith("playlists.reorder") } == 2 }
+        val moved = listOf(ids[1], ids[2], ids[0], ids[3], ids[4])
+        assertTrue(core.last("playlists.reorder")!!.contains(moved.joinToString(",") { "\"$it\"" }))
+        compose.waitForIdle()
+        assertTrue("Nothing is followed any more.", core.following.none { it.startsWith("library.playlist {") })
+    }
+
     /** Somebody else changes the playlist "Sunday, slowly". */
     private fun putFirstSongLastElsewhere() {
         val shown = app.mira.playlist(Page.Playlist("sunday")).playlist.value!!

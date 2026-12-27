@@ -15,6 +15,7 @@ import app.baander.client.SigningKeyStore
 import app.baander.core.ClientCore
 import app.baander.core.Item
 import app.baander.core.MEMBER_CHANGED
+import app.baander.core.call
 import app.baander.core.failing
 import app.baander.core.parametersOf
 import app.baander.core.perform
@@ -156,6 +157,10 @@ class HouseholdModel(
     var arrived by mutableStateOf<String?>(null)
         private set
 
+    /** Whether the pages show who has the TV now. They do not after the app was hidden, until [catchUp]. */
+    var isCaughtUp by mutableStateOf(true)
+        private set
+
     /** Why the last thing that somebody asked for has not happened. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -205,6 +210,22 @@ class HouseholdModel(
         chosen.retainAll { next.member(it) != null }
         // Android ends an app that is not in use, and there is nothing to choose for the only member.
         if (isFirst && next.active == null) next.members.singleOrNull()?.takeIf { it.asks == "nothing" }?.let(::choose)
+    }
+
+    fun fallBehind() {
+        isCaughtUp = false
+    }
+
+    /** Whoever opens a TV that nobody has begins at the first page, without the choice and the PINs that somebody else has left. */
+    suspend fun catchUp() {
+        val now = core.call<Household>("members")
+        if (now.active == null) {
+            pages.removeAll { it == HouseholdPage.Together || it is HouseholdPage.Pin }
+            chosen.clear()
+            pins.clear()
+        }
+        follow(now)
+        isCaughtUp = true
     }
 
     private suspend fun connected(server: CheckedServer) {

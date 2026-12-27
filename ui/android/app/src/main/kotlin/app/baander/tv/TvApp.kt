@@ -39,9 +39,11 @@ import app.baander.viewing.FilmModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The app on a TV, which belongs to a household. */
+/** The app on a TV, which belongs to a household. [onCaughtUp] is called once its pages are those of whoever has the TV now. */
 @Composable
-fun TvApp(household: HouseholdModel, personalModels: PersonalModels, filmPicture: FilmPicture) = BaanderTheme(form = Form.Tv) {
+fun TvApp(household: HouseholdModel, personalModels: PersonalModels, onCaughtUp: () -> Unit, filmPicture: FilmPicture) = BaanderTheme(form = Form.Tv) {
+    val isCaughtUp = household.isCaughtUp
+    SideEffect { if (isCaughtUp) onCaughtUp() }
     val top = remember { TopPage() }
     val kept = rememberKeptPages()
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onPreviewKeyEvent { pressed(it, household, top) }) {

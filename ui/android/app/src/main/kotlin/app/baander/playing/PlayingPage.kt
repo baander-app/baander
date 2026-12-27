@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ fun PlayingPage(
     onPart: (Part) -> Unit,
     isOpen: Boolean,
     onClose: () -> Unit,
+    queueOrLyrics: QueueOrLyrics,
     notices: @Composable BoxScope.() -> Unit,
 ) {
     // How far it is away, from 0 to 1.
@@ -107,7 +109,7 @@ fun PlayingPage(
             .semantics { paneTitle = title }
             .safeDrawingPadding(),
     ) {
-        PlayingContent(playing, ways, part, onPart, onClose, notices)
+        PlayingContent(playing, ways, part, onPart, onClose, queueOrLyrics, notices)
     }
 }
 
@@ -118,6 +120,7 @@ private fun PlayingContent(
     chosen: Part,
     onPart: (Part) -> Unit,
     onClose: () -> Unit,
+    queueOrLyrics: QueueOrLyrics,
     notices: @Composable BoxScope.() -> Unit,
 ) {
     val playback = playing.playback
@@ -135,7 +138,7 @@ private fun PlayingContent(
                         Artwork(playback, Radius.Lg, Modifier.size(minOf(maxWidth, maxHeight)))
                     }
                 } else {
-                    QueueOrLyrics(part, playing, ways)
+                    queueOrLyrics(part, ways, "")
                 }
                 Box(Modifier.align(Alignment.BottomCenter).padding(8.dp), content = notices)
             }
@@ -160,9 +163,17 @@ private fun PlayingContent(
     }
 }
 
-/** The part of a song that is no artwork, or what a station has in its place. A queue says [where] its songs are from. */
+/** Draws the part of a song that is no artwork. A queue says where its songs are from. */
+typealias QueueOrLyrics = @Composable (part: Part, ways: Ways, where: String) -> Unit
+
+/** One for the page of a phone and the panel of a tablet, so that a person goes on where they were when the window changes. */
 @Composable
-internal fun QueueOrLyrics(part: Part, playing: Playing, ways: Ways, where: String = "") {
+fun rememberQueueOrLyrics(playing: Playing): QueueOrLyrics =
+    remember(playing) { movableContentOf { part: Part, ways: Ways, where: String -> QueueOrLyrics(part, playing, ways, where) } }
+
+/** A station has a sentence in its place. */
+@Composable
+private fun QueueOrLyrics(part: Part, playing: Playing, ways: Ways, where: String) {
     val playback = playing.playback
     val isSong = playback.isSong
     when {

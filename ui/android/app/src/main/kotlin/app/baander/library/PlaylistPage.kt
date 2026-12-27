@@ -56,6 +56,7 @@ import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.rememberReordering
 import app.baander.design.reorderable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -99,7 +100,12 @@ class PlaylistModel(private val core: ClientCore, private val news: News, id: St
                 order = null
                 throw failure
             }
-            snapshotFlow { playlist.value?.text("revision") }.first { it != revision }
+            // The person can have left the page, which followed the playlist.
+            coroutineScope {
+                val following = launch { playlist.follow() }
+                snapshotFlow { playlist.value?.text("revision") }.first { it != revision }
+                following.cancel()
+            }
             if (order == wanted) order = null
         }
     }
