@@ -43,7 +43,7 @@ TEST_CASE("a job says how far it is and what can be done with it")
     CHECK_FALSE(job["canRetry"].boolean());
     CHECK(job["durationText"] == Json("—"));
 
-    job = described(Json::object({{"jobId", "j2"}, {"status", "failed"}, {"attempt", 3}, {"duration", 1500}, {"progress", 20}}));
+    job = described(Json::object({{"jobId", "j2"}, {"status", "failed"}, {"attempt", 3}, {"duration", 1.5}, {"progress", 20}}));
     CHECK(job["title"] == Json("j2"));
     CHECK(job["summary"] == Json("failed · queue — · attempt 3 · not started"));
     CHECK(job["progressText"] == Json(""));
@@ -83,12 +83,14 @@ TEST_CASE("the shares of the states are in one order and leave out what did not 
 
 TEST_CASE("times and exceptions are compared with the largest")
 {
-    Json timing = Json::object({{"executionTimes", Json::array({Json::object({{"name", "SyncMetadataCommand"}, {"avg", 500}, {"median", 250}, {"p95", 2000}})})},
-                                {"queueLatency", Json::array({Json::object({{"avg", 20}})})}});
+    Json timing = Json::object({{"executionTimes", Json::array({Json::object({{"name", "SyncMetadataCommand"}, {"avg", 6}, {"median", 0.25}, {"p95", 125}})})},
+                                {"queueLatency", Json::array({Json::object({{"avg", 0.02}})})}});
     describeJobTiming(timing);
     CHECK(timing["executionTimes"].at(0)["title"] == Json("Sync metadata"));
-    CHECK(timing["executionTimes"].at(0)["averageText"] == Json("500ms"));
-    CHECK(timing["executionTimes"].at(0)["averageShare"] == Json(0.25));
+    CHECK(timing["executionTimes"].at(0)["averageText"] == Json("6.0s"));
+    CHECK(timing["executionTimes"].at(0)["medianText"] == Json("250ms"));
+    CHECK(timing["executionTimes"].at(0)["p95Text"] == Json("2m 5s"));
+    CHECK(timing["executionTimes"].at(0)["medianShare"] == Json(0.002));
     CHECK(timing["executionTimes"].at(0)["p95Share"] == Json(1));
     CHECK(timing["queueLatency"].at(0)["averageText"] == Json("20ms"));
 

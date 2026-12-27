@@ -19,6 +19,7 @@ export interface JobListItem {
 }
 
 export interface JobDetail extends JobListItem {
+  /** In seconds. */
   duration: number | null;
   /** Running or queued, or finished with queued work, such as lyrics fetches, still waiting. */
   cancellable: boolean;
@@ -59,6 +60,7 @@ export interface AnalyticsSummary {
   throughputPerHour: number;
 }
 
+/** Its figures are in seconds. */
 export interface AnalyticsTiming {
   executionTimes: Array<{ name: string; avg: number; median: number; p95: number }>;
   queueLatency: Array<{ name: string; avg: number }>;

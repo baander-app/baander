@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { useJobDetail, useRetryJob, useCancelJob } from '../../hooks/use-job-monitor'
 import { jobNameText } from './job-name'
+import { jobTimeText } from './job-time'
 import {
   Dialog,
   DialogContent,
@@ -25,17 +26,6 @@ function formatTimestamp(iso: string | null): string {
   if (!iso) return '--'
   const date = new Date(iso)
   return date.toLocaleString()
-}
-
-function formatDuration(ms: number | null): string {
-  if (ms === null) return '--'
-  if (ms < 1) return '<1ms'
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  const seconds = ms / 1000
-  if (seconds < 60) return `${seconds.toFixed(1)}s`
-  const minutes = Math.floor(seconds / 60)
-  const remainingSeconds = (seconds % 60).toFixed(0)
-  return `${minutes}m ${remainingSeconds}s`
 }
 
 // --- Styled Components ---
@@ -470,7 +460,7 @@ export function JobDetailPanel({ jobId, onClose }: JobDetailPanelProps) {
 
                 <MetadataItem>
                   <MetadataLabel>Duration</MetadataLabel>
-                  <MetadataValue><TextValue>{formatDuration(job.duration)}</TextValue></MetadataValue>
+                  <MetadataValue><TextValue>{job.duration === null ? '--' : jobTimeText(job.duration)}</TextValue></MetadataValue>
                 </MetadataItem>
               </MetadataGrid>
 

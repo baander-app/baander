@@ -79,7 +79,7 @@ TestCase {
         const { page } = open(overview, "/admin?tab=jobs", {
             "/api/monitor/status": { counts: { queued: 2, running: 1, finished: 9, failed: 3, cancelled: 1 } },
             "/api/monitor/analytics/summary": { successRate: 0.75, throughputPerHour: 2.25, statusCounts: { failed: 3, finished: 9, cancelled: 0 } },
-            "/api/monitor/analytics/timing": { executionTimes: [{ name: "Scan", avg: 500, median: 250, p95: 1000 }], queueLatency: [] },
+            "/api/monitor/analytics/timing": { executionTimes: [{ name: "Scan", avg: 0.5, median: 0.25, p95: 1 }], queueLatency: [] },
             "/api/monitor/analytics/failures": { retryFrequency: { retried: 1, total: 3, rate: 0.33 }, recentFailures: [],
                 topExceptionClasses: [{ "class": "App\\Scan\\DiskGone", count: 2 }, { "class": "Timeout", count: 1 }] }
         })

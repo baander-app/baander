@@ -218,7 +218,7 @@ TestCase {
         const job = { jobId: "job-1", name: "Old Job", queue: "default", status: "failed", progress: null,
             attempt: 1, retried: false, startedAt: null, finishedAt: "2026-12-19T09:01:00Z",
             createdAt: "2026-12-19T09:00:00Z", updatedAt: "2026-12-19T09:01:00Z",
-            duration: 60000, cancellable: true, exceptionClass: "RuntimeException" }
+            duration: 60, cancellable: true, exceptionClass: "RuntimeException" }
         const failed = { id: "11", messageClass: "App\\Message", originalTransport: "async",
             errorClass: "RuntimeException", errorMessage: "boom", failedAt: "2026-12-19T09:05:00Z", retryCount: 1 }
         return function(method, path, body, query) {
@@ -232,7 +232,7 @@ TestCase {
             if (method === "GET" && path === "/api/monitor/analytics/summary")
                 return testCase.ok({ data: { statusCounts: { failed: 1, finished: 2 }, jobTypeBreakdown: [], successRate: 0.75, throughputPerHour: 4.5 } })
             if (method === "GET" && path === "/api/monitor/analytics/timing")
-                return testCase.ok({ data: { executionTimes: [{ name: "lyrics", avg: 100, median: 90, p95: 150 }], queueLatency: [{ name: "lyrics", avg: 20 }] } })
+                return testCase.ok({ data: { executionTimes: [{ name: "lyrics", avg: 0.1, median: 0.09, p95: 0.15 }], queueLatency: [{ name: "lyrics", avg: 0.02 }] } })
             if (method === "GET" && path === "/api/monitor/analytics/failures")
                 return testCase.ok({ data: { topFailingTypes: [], topExceptionClasses: [{ class: "RuntimeException", count: 1 }],
                     retryFrequency: { retried: 1, total: 2, rate: 0.5 },

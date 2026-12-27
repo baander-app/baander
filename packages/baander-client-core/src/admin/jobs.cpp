@@ -19,6 +19,9 @@ double numberOf(const Json &job, const char *name) { return job[name].number(); 
 
 std::string percentText(double share, int decimals) { return fixedText(share * 100, decimals) + '%'; }
 
+/** How long a job ran or waited, from the seconds that the server gives. */
+std::string timeText(double seconds) { return millisecondsText(seconds * 1000); }
+
 std::string elapsedText(const Json &job, WallTime now)
 {
     const auto started = parseIsoTime(job["startedAt"].string());
@@ -96,7 +99,7 @@ void describeJob(Json &job, WallTime now)
     job.set("elapsedText", elapsed);
     job.set("summary", status + " · queue " + job["queue"].maybeString().value_or("—") + " · attempt " + figureText(job["attempt"]) + " · " + elapsed);
     job.set("progressText", status == "running" && progress ? fixedText(*progress, 0) + '%' : "");
-    job.set("durationText", duration ? millisecondsText(*duration) : "—");
+    job.set("durationText", duration ? timeText(*duration) : "—");
     job.set("canRetry", status == "failed" && !job["retried"].boolean());
     job.set("canCancel", job["cancellable"].boolean());
 }
@@ -139,11 +142,11 @@ void describeJobTiming(Json &timing)
         time.set("title", jobNameText(time["name"].string()));
         for (const auto &[figure, name] : kFigures) {
             const double value = numberOf(time, figure);
-            time.set(std::string(name) + "Text", millisecondsText(value));
+            time.set(std::string(name) + "Text", timeText(value));
             time.set(std::string(name) + "Share", longest > 0 ? value / longest : 0.0);
         }
     }
-    for (Json &latency : timing.member("queueLatency").mutableItems()) latency.set("averageText", millisecondsText(numberOf(latency, "avg")));
+    for (Json &latency : timing.member("queueLatency").mutableItems()) latency.set("averageText", timeText(numberOf(latency, "avg")));
 }
 
 void describeJobFailures(Json &failures)

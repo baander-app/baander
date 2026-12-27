@@ -1,7 +1,9 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { jobNameText } from './job-name'
+import { jobTimeText } from './job-time'
 
+/** The figures are in seconds. */
 interface TimingEntry {
   name: string
   avg: number
@@ -11,12 +13,6 @@ interface TimingEntry {
 
 interface TimingChartProps {
   executionTimes: TimingEntry[]
-}
-
-function formatMs(ms: number): string {
-  if (ms < 1000) return `${ms.toFixed(0)}ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
-  return `${(ms / 60_000).toFixed(1)}m`
 }
 
 const Card = styled.div`
@@ -142,7 +138,7 @@ export function TimingChart({ executionTimes }: TimingChartProps) {
                   value={entry[stat.key]}
                   max={globalMax}
                   color={stat.color}
-                  formatValue={formatMs}
+                  formatValue={jobTimeText}
                 />
               ))}
             </Bars>
