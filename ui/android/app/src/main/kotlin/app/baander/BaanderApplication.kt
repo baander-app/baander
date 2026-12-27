@@ -1,7 +1,6 @@
 package app.baander
 
 import android.app.Application
-import android.content.pm.PackageManager
 import app.baander.client.Argon2
 import app.baander.client.Household
 import app.baander.core.ClientCore
@@ -14,6 +13,7 @@ import app.baander.playback.Media3Player
 import app.baander.playback.service.ClientPlaybackCore
 import app.baander.playback.service.PlaybackHost
 import app.baander.playback.service.PlaybackKeeper
+import app.baander.playback.service.isTelevision
 import app.baander.playback.sound.SoundProcessor
 
 class BaanderApplication : Application(), PlaybackHost {
@@ -25,7 +25,7 @@ class BaanderApplication : Application(), PlaybackHost {
     }
 
     /** A TV belongs to a household, and any other device to one person. */
-    val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+    val isTv by lazy { isTelevision }
 
     /** It lives as long as the app, whatever becomes of its pages and its service. */
     private val client by lazy { RunningClient(this, services, if (isTv) Household(pins = Argon2) else null, thread).client }

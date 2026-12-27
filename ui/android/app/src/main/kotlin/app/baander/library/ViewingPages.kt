@@ -13,38 +13,48 @@ import app.baander.core.ClientCore
 import app.baander.core.Following
 import app.baander.core.Item
 import app.baander.core.News
+import app.baander.core.parametersOf
 import app.baander.core.perform
 import app.baander.design.ArtworkShape
 import app.baander.design.Card
 import app.baander.design.ListRow
 import app.baander.design.MenuItem
 import app.baander.design.shelfWidth
+import kotlinx.serialization.json.JsonObject
 
 /** What a person does with films and episodes. The core opens the player for them. */
 class Viewing(private val core: ClientCore, private val news: News) {
-    fun playMovie(movie: Item, fromStart: Boolean = false) =
-        open("movie", movie.id, movie.text("playsVideoId"), movie.title, if (fromStart) 0.0 else movie.number("positionSeconds"))
-
-    fun playEpisode(episode: Item, fromStart: Boolean = false) =
-        open("episode", episode.id, episode.text("playsVideoId"), episode.text("fileName"), if (fromStart) 0.0 else episode.number("positionSeconds"))
+    fun playMovie(movie: Item, fromStart: Boolean = false) = open(videoOfMovie(movie, fromStart))
+    fun playEpisode(episode: Item, fromStart: Boolean = false) = open(videoOfEpisode(episode, fromStart))
 
     /** What somebody has begun, or the episode that follows, where it was left. */
-    fun goOn(begun: Item, fromStart: Boolean = false) =
-        open(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), if (fromStart) 0.0 else begun.number("positionSeconds"))
+    fun goOn(begun: Item, fromStart: Boolean = false) = open(videoOfBegun(begun, fromStart))
 
     fun setWatched(kind: String, id: String, watched: Boolean) =
         news.work { core.perform("viewing.setWatched", "kind" to kind, "publicId" to id, "watched" to watched) }
 
-    private fun open(kind: String, id: String, video: String, title: String, position: Double) = news.work {
-        core.perform("video.open", "videoId" to video, "titleKind" to kind, "titleId" to id, "title" to title, "position" to position)
-    }
+    private fun open(video: JsonObject) = news.work { core.perform("video.open", video) }
 }
+
+// What the core's `video.open` takes. Without [fromStart] it goes on where the person left it.
+
+internal fun videoOfMovie(movie: Item, fromStart: Boolean = false) =
+    videoOf("movie", movie.id, movie.text("playsVideoId"), movie.title, movie, fromStart)
+
+internal fun videoOfEpisode(episode: Item, fromStart: Boolean = false) =
+    videoOf("episode", episode.id, episode.text("playsVideoId"), episode.text("fileName"), episode, fromStart)
+
+internal fun videoOfBegun(begun: Item, fromStart: Boolean = false) =
+    videoOf(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), begun, fromStart)
+
+private fun videoOf(kind: String, id: String, video: String, title: String, left: Item, fromStart: Boolean) = parametersOf(
+    "videoId" to video, "titleKind" to kind, "titleId" to id, "title" to title, "position" to if (fromStart) 0.0 else left.number("positionSeconds"),
+)
 
 @Composable
 fun MoviesHome(library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) {
     val discovery = library.discovery
-    // Those that have the most.
-    val genres = discovery.value?.items("genres").orEmpty().sortedByDescending { it.number("count") }.take(2)
+    val genres = library.topMovieGenres
     StartPage(listOf(library.begunMovies, discovery) + genres.map { library.moviesOf(it.text("slug")) }) {
         shelf({ stringResource(R.string.shelf_continue) }, "begun", library.begunMovies.rows) { BegunCard(it, ways) }
         shelf({ stringResource(R.string.shelf_recently_added) }, "added", discovery.value?.items("recentlyAdded").orEmpty(), { onSection(Section.AllMovies) }) {

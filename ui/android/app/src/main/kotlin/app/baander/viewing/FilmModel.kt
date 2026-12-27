@@ -82,6 +82,10 @@ class FilmModel(private val core: ClientCore, private val news: News) {
     var length by mutableStateOf(Duration.ZERO)
         private set
 
+    /** How far the film is loaded. It grows every second, and only the bar with the position shows it. */
+    var loaded by mutableStateOf(Duration.ZERO)
+        private set
+
     /** The notice that a person has had the time to read. The core keeps it until they choose another track. */
     private var read by mutableStateOf("")
     val notice get() = video?.notice.orEmpty().takeIf { it != read }.orEmpty()
@@ -106,7 +110,8 @@ class FilmModel(private val core: ClientCore, private val news: News) {
      */
     suspend fun follow(onOpen: () -> Unit, onClose: () -> Unit) = core.watch<Video>("video").failing { Video() }.collect { now ->
         val before = video
-        video = now
+        loaded = now.bufferedUntil.seconds
+        video = now.copy(bufferedUntil = 0.0)
         if (now.notice != read) read = ""
         when {
             now.plays && before?.plays != true -> onOpen()

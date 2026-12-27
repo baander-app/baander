@@ -37,7 +37,9 @@ class HomeTest {
     fun theAppOpensAtTheFirstKindOfMediaThatTheAccountCanSee() {
         core.show("library.mediaTypes", """{"value":{"types":["music","movies","tv"],"filled":["tv","movies"]}}""")
         open()
-        await("Movies")
+        // The sidebar lists the sections of the kind that is open.
+        await("All movies")
+        compose.onNodeWithText("Shows").assertDoesNotExist()
     }
 
     @Test

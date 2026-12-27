@@ -180,7 +180,6 @@ private fun rememberShelfFling(state: LazyListState): FlingBehavior {
     return remember(state, decay) { snapFlingBehavior(SnapLayoutInfoProvider(state, SnapPosition.Start), decay, easeOut()) }
 }
 
-/** The title of a part of a page, 48 dp high and on a TV 40. It leads to a page of its own with [onOpen]. */
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
     val colors = BaanderTheme.colors

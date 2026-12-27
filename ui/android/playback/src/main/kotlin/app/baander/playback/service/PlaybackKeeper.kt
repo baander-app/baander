@@ -277,7 +277,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         }
     }
 
-    internal suspend fun picture(address: String): ByteArray = core.picture(address)
+    internal suspend fun picture(address: String, pixels: Int): ByteArray = core.picture(address, pixels)
 
     /** The music that a card in Android's settings offers after a restart, or null. */
     internal suspend fun lastMusic(): Playback? =

@@ -1,8 +1,5 @@
 package app.baander.tv
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +31,8 @@ import app.baander.start.Logo
 import app.baander.start.ServerFinder
 import app.baander.start.StartPage
 import app.baander.start.nearbyServers
+import app.baander.start.openAppSettings
+import app.baander.start.serversTextOf
 
 /** The way to a server, at the first start and from the settings. */
 @Composable
@@ -68,10 +67,7 @@ fun Obstacle(title: String, text: String, hasLogo: Boolean = false, actions: @Co
 private fun NetworkBlocked(onAnotherServer: () -> Unit) {
     val activity = LocalActivity.current
     Obstacle(stringResource(R.string.start_blocked_title), stringResource(R.string.start_blocked_text)) {
-        Button(stringResource(R.string.start_open_settings), {
-            val app = Uri.fromParts("package", activity?.packageName, null)
-            activity?.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-        }, Modifier.spot("settings"), ButtonKind.Primary)
+        Button(stringResource(R.string.start_open_settings), { activity?.openAppSettings() }, Modifier.spot("settings"), ButtonKind.Primary)
         Button(stringResource(R.string.another_server), onAnotherServer, Modifier.spot("other"))
     }
 }
@@ -80,11 +76,6 @@ private fun NetworkBlocked(onAnotherServer: () -> Unit) {
 @Composable
 private fun Servers(finder: ServerFinder) {
     val nearby = nearbyServers(finder)
-    val state = when {
-        finder.isNetworkClosed -> R.string.start_servers_blocked
-        nearby.isEmpty() -> R.string.start_servers_looking
-        else -> R.string.start_servers_found
-    }
     Row(
         Modifier.fillMaxSize().padding(Tv.SafeAreaHorizontal, Tv.SafeAreaVertical),
         Arrangement.spacedBy(48.dp),
@@ -92,7 +83,7 @@ private fun Servers(finder: ServerFinder) {
     ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(4.dp)) {
             Text(stringResource(R.string.start_servers_title), TextRole.Hero, Modifier.padding(bottom = 10.dp), heading = true)
-            Text(stringResource(state), TextRole.Body, Modifier.padding(bottom = 20.dp), BaanderTheme.colors.mutedForeground)
+            Text(stringResource(serversTextOf(finder, nearby)), TextRole.Body, Modifier.padding(bottom = 20.dp), BaanderTheme.colors.mutedForeground)
             for (server in nearby) {
                 ListRow(server.name, { finder.choose(server) }, Modifier.spot("server ${server.url}", Rank.First), subtitle = server.url)
             }

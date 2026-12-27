@@ -32,9 +32,11 @@ import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
 import app.baander.hold
+import app.baander.keepsScreenOn
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.press
 import app.baander.pressTab
+import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -252,7 +254,7 @@ class FilmFlowTest {
     fun theScreenStaysOnOnlyWhileTheFilmPlays() {
         open()
         val view = compose.activity.window.decorView
-        fun staysOn(): Boolean = compose.runOnIdle { anyKeepsOn(view) }
+        fun staysOn(): Boolean = compose.runOnIdle { view.keepsScreenOn() }
         assertFalse(staysOn())
         film.tell()
         compose.await("A Light on Skerry Nine")
@@ -411,6 +413,19 @@ class FilmFlowTest {
     }
 
     @Test
+    fun aFilmThatHasLoadedFurtherIsTheSameFilmForItsPage() {
+        play()
+        val shown = app.mira.film
+        val before = shown.video
+        film.tell("bufferedUntil" to 1101)
+        compose.waitForIdle()
+        assertEquals(before, shown.video)
+        assertEquals(1101.seconds, shown.loaded)
+        film.tell("canSkipIntro" to true)
+        compose.await("Skip intro")
+    }
+
+    @Test
     fun aDiscThatTheServerCannotPlaySaysWhyInPlaceOfPlay() {
         core.serve("movies.movie") {
             SampleLibrary.value("""{"publicId":"lamp","title":"The Lamp Keeper","playsVideoId":"disc","videos":[
@@ -435,6 +450,3 @@ class FilmFlowTest {
         assertTrue(core.last("video.open").orEmpty(), """"position":0.0""" in core.last("video.open").orEmpty())
     }
 }
-
-private fun anyKeepsOn(view: android.view.View): Boolean =
-    view.keepScreenOn || view is android.view.ViewGroup && (0 until view.childCount).any { anyKeepsOn(view.getChildAt(it)) }

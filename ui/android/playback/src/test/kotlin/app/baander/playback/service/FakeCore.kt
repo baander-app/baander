@@ -47,7 +47,7 @@ internal class FakeCore : PlaybackCore {
         moves.tryEmit(Position(seconds))
     }
 
-    override suspend fun picture(address: String): ByteArray = error("There is no picture at $address.")
+    override suspend fun picture(address: String, pixels: Int): ByteArray = error("There is no picture at $address.")
 
     /** The last word it was told of these names. */
     fun last(vararg names: String) = told.lastOrNull { line -> names.any(line::startsWith) }

@@ -15,7 +15,6 @@ import app.baander.Page
 import app.baander.R
 import app.baander.core.Following
 import app.baander.core.Item
-import app.baander.core.LongList
 import app.baander.core.Shown
 import app.baander.design.ArtworkShape
 import app.baander.design.ListRow
@@ -30,16 +29,20 @@ import app.baander.library.HomeShelf
 import app.baander.library.Kind
 import app.baander.library.Mosaic
 import app.baander.library.Section
+import app.baander.library.SongRow
 import app.baander.library.UpperPart
 import app.baander.library.albumMenu
 import app.baander.library.artistMenu
 import app.baander.library.begunMenu
+import app.baander.library.isPlayedAlbum
 import app.baander.library.itemOf
 import app.baander.library.movieMenu
+import app.baander.library.noStationsOf
 import app.baander.library.playlistMenu
 import app.baander.library.seriesMenu
 import app.baander.library.songMenu
 import app.baander.library.stationMenu
+import app.baander.library.subscriptionsProblem
 import app.baander.start.outdented
 
 // The tiles. Holding OK opens the menu of an item.
@@ -98,12 +101,10 @@ fun MusicStart(ways: TvWays) {
     val home = ways.library.musicHome
     RowsPage(stringResource(R.string.kind_music), ways.toSections(Kind.Music), home.map { it.second }, stringResource(R.string.home_empty)) {
         for ((shelf, reading) in home) {
-            // Several songs of an album are one album here.
-            val rows = if (shelf == HomeShelf.RecentlyPlayed) reading.rows.distinctBy { it.text("openId") } else reading.rows
-            row(shelf.name, rows, { stringResource(shelf.title) }) { item, place ->
+            row(shelf.name, shelf.rowsOf(reading), { stringResource(shelf.title) }) { item, place ->
                 when (shelf) {
                     HomeShelf.RecentlyPlayed, HomeShelf.NotPlayed ->
-                        if (item.text("openKind") == "album") AlbumTile(itemOf(item), ways, place) else SongTile(itemOf(item), ways, place)
+                        if (item.isPlayedAlbum) AlbumTile(itemOf(item), ways, place) else SongTile(itemOf(item), ways, place)
                     HomeShelf.Playlists -> PlaylistTile(item, ways, place)
                     else -> AlbumTile(item, ways, place)
                 }
@@ -116,9 +117,7 @@ fun MusicStart(ways: TvWays) {
 fun MoviesStart(ways: TvWays) {
     val library = ways.library
     val added = library.discovery.value?.items("recentlyAdded").orEmpty()
-    // Those that have the most.
-    val genres = library.discovery.value?.items("genres").orEmpty().sortedByDescending { it.number("count") }.take(2)
-    val shelves = genres.map { it to library.moviesOf(it.text("slug")) }
+    val shelves = library.topMovieGenres.map { it to library.moviesOf(it.text("slug")) }
     RowsPage(
         stringResource(R.string.kind_movies),
         ways.toSections(Kind.Movies),
@@ -149,27 +148,25 @@ fun RadioStart(ways: TvWays) {
     val library = ways.library
     val chosen = library.countries.rows.filter { it.isTrue("subscribed") }
     val starred = library.starred.rows
+    val reading = library.countries.reading
+    val unknown = subscriptionsProblem(reading.value)
+    val hasNone = chosen.isEmpty() && starred.isEmpty() && reading.isAnswered && reading.value?.isTrue("subscriptionsKnown") == true
     val countries = stringResource(R.string.countries) to { ways.open(Page.Countries) }
-    val awaited = library.countries.value?.texts("awaited").orEmpty()
     RowsPage(
         stringResource(R.string.kind_radio), listOf(countries), listOf(library.starred, library.countries), stringResource(R.string.stations_none),
-        hasSome = starred.isNotEmpty() || library.countries.reading.isAnswered,
+        hasSome = starred.isNotEmpty() || reading.isAnswered,
     ) {
+        if (unknown != null) item("unknown") { PartProblem(unknown, library.countries::retry, again = "countries again") }
         row("starred", starred, { stringResource(R.string.section_starred) }) { item, place -> StationOf(item, ways, true, place) }
         for (country in chosen) {
             val code = country.text("code")
             item("country $code") {
                 val list = library.stationsOf(code)
                 LongRow(list, country.title, code) { item, place -> StationOf(item, ways, starred.any { it.id == item.id }, place) }
-                if (list.total == 0) {
-                    val text = if (code in awaited) R.string.stations_awaited else R.string.stations_empty
-                    Quiet(stringResource(text, country.title), Modifier.padding(horizontal = PageSides))
-                }
+                if (list.total == 0) Quiet(stringResource(noStationsOf(country, reading.value), country.title), Modifier.padding(horizontal = PageSides))
             }
         }
-        if (chosen.isEmpty() && starred.isEmpty()) {
-            item("none") { Quiet(stringResource(R.string.stations_none), Modifier.padding(PageSides, Tv.SafeAreaVertical)) }
-        }
+        if (hasNone) item("none") { Quiet(stringResource(R.string.stations_none), Modifier.padding(PageSides, Tv.SafeAreaVertical)) }
     }
 }
 
@@ -184,7 +181,7 @@ fun AllOf(page: All, ways: TvWays) {
         Section.Albums -> Grid(library.albums, ArtworkShape.Square, stringResource(R.string.albums_empty), head) { item, place -> AlbumTile(item, ways, place) }
         Section.Artists -> Grid(library.artists, ArtworkShape.Square, stringResource(R.string.artists_empty), head) { item, place -> ArtistTile(item, ways, place) }
         Section.Songs -> LongRows(library.songs, stringResource(R.string.songs_empty), head = head) { index, song, place ->
-            SongRow(song, ways, place) { playFrom(library.songs, index, "songs", title, ways) }
+            SongRow(song, ways.shared, modifier = place) { ways.music.playFrom(library.songs, index, "songs", title) }
         }
         Section.Playlists -> WholeGrid(library.playlists, stringResource(R.string.playlists_empty), head) { item, place -> PlaylistTile(item, ways, place) }
         Section.AllMovies -> Grid(library.movies, ArtworkShape.Poster, stringResource(R.string.movies_empty), head) { item, place -> MovieTile(item, ways, place) }
@@ -218,7 +215,7 @@ private fun FavoriteMusic(ways: TvWays) {
         if (hasRows && (songs.total ?: 0) > 0) SectionTitle(stringResource(R.string.section_songs))
     }
     LongRows(songs, if (hasRows) "" else stringResource(R.string.favorites_empty), head = head) { index, song, place ->
-        SongRow(song, ways, place) { playFrom(songs, index, "favorites", name, ways) }
+        SongRow(song, ways.shared, modifier = place) { ways.music.playFrom(songs, index, "favorites", name) }
     }
 }
 
@@ -228,23 +225,6 @@ private fun FavoriteRow(key: String, @StringRes title: Int, shown: Shown, tile: 
     // A row of tiles reaches from edge to edge of the page.
     Shelf(stringResource(title), Modifier.outdented(PageSides)) { items(shown.rows) { tile(it, Modifier.spot("$key ${it.id}")) } }
 }
-
-fun playFrom(list: LongList, index: Int, source: String, name: String, ways: TvWays) {
-    val (place, songs) = list.around(index)
-    ways.music.play(Choice(songs, source, name), place)
-}
-
-/** A song of a list that is no album. */
-@Composable
-fun SongRow(song: Item, ways: TvWays, modifier: Modifier, onPlay: () -> Unit) = ListRow(
-    song.title,
-    onPlay,
-    modifier,
-    subtitle = song.text("artistName").ifEmpty { song.text("albumName") },
-    time = song.text("lengthText"),
-    isPlaying = ways.personal.playing.isSong(song.id),
-    menu = { songMenu(ways.shared, song) },
-) { Cover(song.artworkUrl, song.title) }
 
 /** The names of genres, each of which leads to a page of its own. */
 @Composable

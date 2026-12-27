@@ -21,8 +21,8 @@ interface PlaybackCore {
     /** Operations reach the core in the order of these calls. One that fails is in the log. */
     suspend fun perform(name: String, parameters: JsonObject = JsonObject(emptyMap()))
 
-    /** It throws a [ClientFailure]. */
-    suspend fun picture(address: String): ByteArray
+    /** The smallest picture of the server that is at least so many [pixels] wide. It throws a [ClientFailure]. */
+    suspend fun picture(address: String, pixels: Int): ByteArray
 }
 
 /** The state `playback`: what plays on this device, or with [remote] on another one. */
@@ -48,6 +48,8 @@ data class Playback(
 ) {
     val isHere get() = kind.isNotEmpty() && !remote
     val playsHere get() = isHere && playing
+    val isSong get() = kind == "song"
+    val isStation get() = kind == "station"
     val isVideo get() = kind == "video"
 }
 
@@ -88,8 +90,8 @@ class ClientPlaybackCore(private val client: BaanderClient) : PlaybackCore {
         Unit
     }
 
-    override suspend fun picture(address: String): ByteArray = client.bytes("library.image", Picture(address)).data
+    override suspend fun picture(address: String, pixels: Int): ByteArray = client.bytes("library.image", Picture(address, pixels)).data
 
     @Serializable
-    private data class Picture(val address: String)
+    private data class Picture(val address: String, val pixels: Int)
 }

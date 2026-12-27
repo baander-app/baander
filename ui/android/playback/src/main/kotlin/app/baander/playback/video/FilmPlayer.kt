@@ -1,7 +1,6 @@
 package app.baander.playback.video
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -44,8 +43,9 @@ import app.baander.client.TrackKind
 import app.baander.playback.FilmReports
 import app.baander.playback.Retries
 import app.baander.playback.endOf
+import app.baander.playback.millisOf
+import app.baander.playback.service.isTelevision
 import kotlin.math.ceil
-import kotlin.math.roundToLong
 import okhttp3.Call
 
 internal val FILM_SOUND: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
@@ -73,7 +73,7 @@ internal class FilmPlayer(private val context: Context, private val looper: Loop
     val film = Film(handler)
 
     private val network = DataSource.Factory { PatientSource(OkHttpDataSource.Factory(http).createDataSource()) }
-    private val isTv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    private val isTv = context.isTelevision
     private var entry: Entry? = null
     private var volume = 1.0
     private var isMuted = false
@@ -393,7 +393,5 @@ internal class FilmPlayer(private val context: Context, private val looper: Loop
 
     private companion object {
         const val POSITION_EVERY_MILLIS = 250L
-
-        fun millisOf(seconds: Double) = (seconds * 1000).roundToLong()
     }
 }

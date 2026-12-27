@@ -1,7 +1,6 @@
 package app.baander.platform
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.provider.Settings
@@ -11,6 +10,7 @@ import app.baander.client.DeviceDescription
 import app.baander.client.LoudnessMeasuring
 import app.baander.client.MediaPlaying
 import app.baander.playback.playableMusic
+import app.baander.playback.service.isTelevision
 import app.baander.playback.sound.LoudnessService
 import app.baander.playback.sound.SoundProcessor
 import app.baander.playback.video.playableVideo
@@ -44,7 +44,7 @@ class PlatformServices(
 
 private fun describe(context: Context, plays: Boolean) = DeviceDescription(
     name = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME).orEmpty().ifBlank { Build.MODEL },
-    kind = if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) DeviceDescription.Kind.TELEVISION else DeviceDescription.Kind.MOBILE,
+    kind = if (context.isTelevision) DeviceDescription.Kind.TELEVISION else DeviceDescription.Kind.MOBILE,
     music = if (plays) playableMusic() else null,
     video = if (plays) playableVideo(context) else null,
 )

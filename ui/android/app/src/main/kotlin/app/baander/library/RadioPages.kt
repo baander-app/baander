@@ -1,5 +1,6 @@
 package app.baander.library
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import app.baander.Page
 import app.baander.R
@@ -50,12 +50,11 @@ fun StarredSection(library: LibraryModel, ways: Ways, onSection: (Section) -> Un
 fun StationRow(station: Item, ways: Ways, isStarred: Boolean) {
     val place = station.text("placeText")
     val format = station.text("formatText")
-    // Large text leaves no room for both beside each other.
-    val hasRoom = LocalDensity.current.fontScale <= 1.3f
+    val hasRoom = !BaanderTheme.hasLargeText
     ListRow(
         station.title,
         { ways.music.playStation(station) },
-        subtitle = if (hasRoom) place else listOf(place, format).filter { it.isNotEmpty() }.joinToString(" · "),
+        subtitle = if (hasRoom) place else dotted(place, format),
         time = format.takeIf { hasRoom && it.isNotEmpty() },
         isPlaying = ways.personal.playing.isStation(station.id),
         menu = { stationMenu(ways, station, isStarred) },
@@ -68,8 +67,8 @@ fun StationsSection(library: LibraryModel, ways: Ways) {
     Following(library.countries, library.starred)
     val reading = library.countries.reading
     Readable(library.countries) {
-        val unknown = reading.value?.takeIf { !it.isTrue("subscriptionsKnown") }?.text("subscriptionsFailure").orEmpty()
-        if (unknown.isNotEmpty()) return@Readable Readable(isThere = false, Problem(unknown), library.countries::retry) {}
+        val unknown = subscriptionsProblem(reading.value)
+        if (unknown != null) return@Readable Readable(isThere = false, unknown, library.countries::retry) {}
         val chosen = reading.rows.filter { it.isTrue("subscribed") }
         if (chosen.isEmpty()) {
             return@Readable Nothing(stringResource(R.string.stations_none), stringResource(R.string.countries_choose)) { ways.open(Page.Countries) }
@@ -85,8 +84,7 @@ fun StationsSection(library: LibraryModel, ways: Ways) {
             )
             if (chosen.size > 1) Tabs(chosen.map { it.title }, chosen.indexOf(country), { open = it })
             val starred = library.starred.rows.map { it.id }.toSet()
-            val isAwaited = country.text("code") in reading.value?.texts("awaited").orEmpty()
-            val empty = if (isAwaited) R.string.stations_awaited else R.string.stations_empty
+            val empty = noStationsOf(country, reading.value)
             key(country.text("code")) {
                 LongRows(library.stationsOf(country.text("code")), { Nothing(stringResource(empty, country.title)) }) { _, station ->
                     StationRow(station, ways, station.id in starred)
@@ -94,6 +92,26 @@ fun StationsSection(library: LibraryModel, ways: Ways) {
             }
         }
     }
+}
+
+/** Why nobody knows which countries are chosen, as the value of `radio.countries` tells. The countries are there all the same. */
+fun subscriptionsProblem(countries: Item?): Problem? =
+    countries?.takeIf { !it.isTrue("subscriptionsKnown") }?.text("subscriptionsFailure")?.takeIf { it.isNotEmpty() }?.let { Problem(it) }
+
+/** Why there are no stations of a [country], as the value of `radio.countries` tells. */
+@StringRes
+fun noStationsOf(country: Item, countries: Item?): Int =
+    if (country.text("code") in countries?.texts("awaited").orEmpty()) R.string.stations_awaited else R.string.stations_empty
+
+/**
+ * Those of the [countries] that somebody looks for with these [words], in the order in which they stood when the page
+ * opened: the core puts the chosen ones first, and one that is pressed would move away.
+ */
+@Composable
+fun countriesNamed(words: CharSequence, countries: List<Item>): List<Item> {
+    val order = remember { countries.map { it.text("code") } }
+    val byCode = countries.associateBy { it.text("code") }
+    return order.mapNotNull(byCode::get).filter { it.title.contains(words.trim(), ignoreCase = true) }
 }
 
 /** Where a person chooses the countries whose stations they want. */
@@ -113,12 +131,9 @@ fun CountriesPage(library: LibraryModel, ways: Ways, onBack: () -> Unit) {
                 placeholder = stringResource(R.string.countries_search),
                 icon = Lucide.Search,
             )
-            // The core puts the chosen ones first, and a country that is pressed would leave from under the finger.
-            val order = remember { reading.rows.map { it.text("code") } }
-            val countries = reading.rows.associateBy { it.text("code") }
-            val wanted = filter.text.trim()
+            val countries = countriesNamed(filter.text, reading.rows)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = rowPadding) {
-                items(order.mapNotNull(countries::get).filter { it.title.contains(wanted, ignoreCase = true) }, { it.text("code") }) { country ->
+                items(countries, { it.text("code") }) { country ->
                     CheckRow(
                         country.title,
                         country.isTrue("subscribed"),

@@ -1,13 +1,6 @@
 package app.baander.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,9 +58,11 @@ import app.baander.design.Tv
 import app.baander.design.Well
 import app.baander.library.Ways
 import app.baander.viewing.Choices
+import app.baander.viewing.ControlsBar
 import app.baander.viewing.FilmWindow
 import app.baander.viewing.PictureFrame
 import app.baander.viewing.Position
+import app.baander.viewing.STEP
 import app.baander.viewing.Scene
 import app.baander.viewing.UpNext
 import app.baander.viewing.Video
@@ -75,7 +70,6 @@ import app.baander.viewing.factsOf
 import app.baander.viewing.heightOf
 import app.baander.viewing.noticeOf
 import app.baander.viewing.rememberControlsTime
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
 /** What a remote does with the controls that lie over the picture. */
@@ -135,10 +129,10 @@ fun FilmPage(personal: Personal, household: HouseholdModel, top: TopPage, pictur
                         val press = Modifier.spot("picture", Rank.Last).clickable(null, null, onClickLabel = stringResource(R.string.film_controls), onClick = film::playOrPause)
                         Box(Modifier.fillMaxSize().then(press).semantics { contentDescription = scene.facts.heading })
                     }
-                    Bar(controls, -1, Modifier.align(Alignment.TopCenter)) { TitleBar(scene, household.together.warning) }
+                    ControlsBar(controls.isShown, -1, Modifier.align(Alignment.TopCenter)) { TitleBar(scene, household.together.warning) }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightOf { covered = it }) {
                         Beside(scene, Modifier.align(Alignment.End).onFocusChanged { controls.isBesideFocused = it.hasFocus })
-                        Bar(controls, 1) { Console(scene) }
+                        ControlsBar(controls.isShown, 1) { Console(scene) }
                     }
                 }
             }
@@ -212,8 +206,6 @@ private fun pressed(event: KeyEvent, scene: Scene, controls: Controls): Boolean 
     return true
 }
 
-private val STEP = 10.seconds
-
 private val KeyEvent.isOk get() = key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 
 /** The position itself does nothing with OK, which pauses and plays there as it does on the picture. */
@@ -221,17 +213,6 @@ internal fun Modifier.onOk(action: () -> Unit) = onKeyEvent { event ->
     if (event.isOk && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) action()
     event.isOk
 }
-
-/** A part of the controls, at the upper edge with -1 for [side] and at the lower one with 1. */
-@Composable
-private fun Bar(controls: Controls, side: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
-    controls.isShown,
-    modifier,
-    slideInVertically(tween(MOTION, easing = EaseOut)) { it * side } + fadeIn(tween(MOTION, easing = EaseOut)),
-    slideOutVertically(tween(MOTION, easing = EaseOut)) { it * side } + fadeOut(tween(MOTION, easing = EaseOut)),
-) { content() }
-
-private const val MOTION = 120
 
 @Composable
 private fun TitleBar(scene: Scene, warning: String) = Column(

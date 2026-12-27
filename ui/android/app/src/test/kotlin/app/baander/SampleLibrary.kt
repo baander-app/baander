@@ -57,6 +57,13 @@ object SampleLibrary {
     fun list(rows: List<String>, total: Int = rows.size, value: String = "null") = """{"rows":[${rows.joinToString()}],"total":$total,"value":$value,"loading":false}"""
     fun value(value: String) = """{"value":$value,"loading":false}"""
 
+    /** The part that is [asked] for of a thousand albums, all of which lead to the same one. */
+    fun manyAlbums(asked: JsonObject): String {
+        val page = asked["page"]?.jsonPrimitive?.content?.toInt() ?: 1
+        val size = asked.text("limit").toInt()
+        return list(((page - 1) * size until page * size).map { """{"publicId":"slate","title":"Album $it","artistName":"Somebody"}""" }, total = 1000)
+    }
+
     /** Puts the whole library into the [app], whose account can see all kinds of media. */
     fun into(app: TestApp) = with(app.core) {
         show("session", session(PUBLIC_SERVER, MIRA))

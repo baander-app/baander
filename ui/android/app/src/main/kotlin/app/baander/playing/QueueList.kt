@@ -75,7 +75,7 @@ internal fun QueueList(playing: Playing, ways: Ways, where: String) {
                 { playing.playAt(index) },
                 if (isEditing) reorderable(reordering, index) else Modifier,
                 subtitle = song.text("artistName"),
-                time = clock(song.number("length").seconds).takeIf { !isEditing && song.number("length") > 0 },
+                time = if (isEditing) null else lengthOf(song),
                 isPlaying = index == queue.index,
                 menu = if (isEditing) null else ({ songMenu(ways, song) + MenuItem(stringResource(R.string.queue_remove), isDestructive = true) { playing.remove(index) } }),
                 end = {
@@ -88,6 +88,9 @@ internal fun QueueList(playing: Playing, ways: Ways, where: String) {
         }
     }
 }
+
+/** Null where the core does not know it. */
+internal fun lengthOf(song: Item): String? = song.number("length").takeIf { it > 0 }?.let { clock(it.seconds) }
 
 /** A song can stand in the queue several times. */
 @Composable

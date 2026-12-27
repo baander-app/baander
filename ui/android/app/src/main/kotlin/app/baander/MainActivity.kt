@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         app.playback
         val film = (app.services.player as Media3Player).film
         if (app.isTv) return setContent { TvApp(household, personal) { modifier, covered -> FilmPicture(film, modifier, covered) } }
-        // The same of the activity library would color the bars again as here each time the window changes.
+        // `enableEdgeToEdge` of androidx.activity would style the bars anew on each change of the configuration.
         WindowCompat.enableEdgeToEdge(window)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         showSystemBars(onDark = true)

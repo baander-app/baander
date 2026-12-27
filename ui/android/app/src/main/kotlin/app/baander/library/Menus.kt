@@ -10,7 +10,6 @@ import app.baander.Personal
 import app.baander.R
 import app.baander.client.ClientFailure
 import app.baander.core.Item
-import app.baander.core.parametersOf
 import app.baander.design.Lucide
 import app.baander.design.MenuItem
 import app.baander.playing.Start
@@ -76,7 +75,7 @@ fun playlistMenu(ways: Ways, playlist: Item): List<MenuItem> = listOfNotNull(
 @Composable
 fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (movie.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playMovie(movie) },
-    playOn(ways, movie.title) { videoOf("movie", movie.id, movie.text("playsVideoId"), movie.title, movie) },
+    playOn(ways, movie.title) { videoOfMovie(movie) },
     favorite(ways, "movie", movie.id),
     watched(ways, "movie", movie.id, movie.isTrue("watched")),
     ways.entry(R.string.menu_details, Page.Movie(movie.id)),
@@ -85,7 +84,7 @@ fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOfNotNull(
 @Composable
 fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (episode.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playEpisode(episode) },
-    playOn(ways, episode.text("displayName")) { videoOf("episode", episode.id, episode.text("playsVideoId"), episode.text("fileName"), episode) },
+    playOn(ways, episode.text("displayName")) { videoOfEpisode(episode) },
     watched(ways, "episode", episode.id, episode.isTrue("watched")),
 )
 
@@ -93,7 +92,7 @@ fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOfNotNull(
 @Composable
 fun begunMenu(ways: Ways, begun: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (begun.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.goOn(begun) },
-    playOn(ways, begun.title) { videoOf(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), begun) },
+    playOn(ways, begun.title) { videoOfBegun(begun) },
     watched(ways, begun.text("titleKind"), begun.text("titleId"), isWatched = false),
     if (begun.text("titleKind") == "movie") ways.entry(R.string.menu_details, Page.Movie(begun.text("titleId"))) else null,
 )
@@ -119,10 +118,6 @@ private fun playOn(ways: Ways, title: String, parameters: suspend () -> JsonObje
     if (playing.devices.others.isEmpty()) return null
     return MenuItem(stringResource(R.string.menu_play_on)) { playing.start = Start(title, parameters) }
 }
-
-/** What the core's `video.open` takes, to go on where [from] was left. */
-private fun videoOf(kind: String, id: String, video: String, title: String, from: Item) =
-    parametersOf("videoId" to video, "titleKind" to kind, "titleId" to id, "title" to title, "position" to from.number("positionSeconds"))
 
 @Composable
 private fun queueing(ways: Ways, choice: Choice): Array<MenuItem> = arrayOf(

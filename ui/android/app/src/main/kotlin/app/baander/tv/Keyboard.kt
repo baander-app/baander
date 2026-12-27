@@ -20,7 +20,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baander.R
@@ -52,7 +51,7 @@ fun Keyboard(state: TextFieldState, signs: String, columns: Int, modifier: Modif
     }
     Column(modifier.then(keys), Arrangement.spacedBy(6.dp)) {
         // Large words need a row of their own.
-        val isApart = hasSpace && LocalDensity.current.fontScale > 1.3f
+        val isApart = hasSpace && BaanderTheme.hasLargeText
         val rows = signs.chunked(columns)
         for ((index, row) in rows.withIndex()) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {

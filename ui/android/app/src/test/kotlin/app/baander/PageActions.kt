@@ -1,6 +1,8 @@
 package app.baander
 
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
@@ -34,6 +36,9 @@ fun ComposeTestRule.awaitPictures(covers: Covers) = waitUntil("the pictures", 10
     shadowOf(Looper.getMainLooper()).idle()
     covers.awaited == 0
 }
+
+/** Whether something in this view keeps the screen on. */
+fun View.keepsScreenOn(): Boolean = keepScreenOn || this is ViewGroup && (0 until childCount).any { getChildAt(it).keepsScreenOn() }
 
 private fun ComposeTestRule.find(label: String) = run {
     waitUntil(label, 10_000) { onAllNodes(named(label)).fetchSemanticsNodes().isNotEmpty() }

@@ -11,7 +11,6 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -417,6 +416,20 @@ class LibraryFlowTest {
         compose.await("Password")
         core.show("session", session(PUBLIC_SERVER, MIRA))
         compose.await("Recently played")
+    }
+
+    @Test
+    fun aLongListStandsWhereItWasWhenAnAlbumOfItIsLeft() {
+        core.serve("library.albums", SampleLibrary::manyAlbums)
+        open()
+        compose.pressTab("Albums")
+        compose.await("Album 0")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(700)
+        compose.press("Album 700")
+        compose.await("Hat on the Radiator")
+        core.isAnswering = false
+        back()
+        compose.onNodeWithText("Album 700").assertIsDisplayed()
     }
 
     @Test

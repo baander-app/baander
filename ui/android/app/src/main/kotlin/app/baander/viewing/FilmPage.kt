@@ -1,13 +1,6 @@
 package app.baander.viewing
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +90,7 @@ import app.baander.library.Quiet
 import app.baander.library.Readable
 import app.baander.library.UpperPart
 import app.baander.library.Ways
+import app.baander.library.dotted
 import app.baander.playing.DevicesButton
 import app.baander.playing.DevicesSheet
 import app.baander.start.outdented
@@ -231,7 +225,7 @@ internal fun factsOf(film: FilmModel, video: Video): Facts {
 private fun headingOf(title: Title, item: Item) = if (title.isEpisode) item.text("displayName") else item.title
 
 private fun lineOf(title: Title, item: Item) =
-    if (title.isEpisode) listOf(item.text("seriesName"), item.text("placeLine")).filter { it.isNotEmpty() }.joinToString(" · ") else item.text("detailLine")
+    if (title.isEpisode) dotted(item.text("seriesName"), item.text("placeLine")) else item.text("detailLine")
 
 private val pagePadding: PaddingValues
     @Composable get() = PaddingValues(BaanderTheme.pageMargin, 12.dp, BaanderTheme.pageMargin, Space.Lg)
@@ -358,7 +352,7 @@ private fun rememberControls(staysFor: Boolean): Controls {
     return controls
 }
 
-/** A part of the controls, at the upper edge with -1 for [side] and at the lower one with 1. */
+/** A finger on them keeps the controls there. */
 @Composable
 private fun Bar(controls: Controls, side: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val touched = Modifier.pointerInput(controls) {
@@ -369,15 +363,8 @@ private fun Bar(controls: Controls, side: Int, modifier: Modifier = Modifier, co
             }
         }
     }
-    AnimatedVisibility(
-        controls.isShown,
-        modifier,
-        slideInVertically(tween(MOTION, easing = EaseOut)) { it * side } + fadeIn(tween(MOTION, easing = EaseOut)),
-        slideOutVertically(tween(MOTION, easing = EaseOut)) { it * side } + fadeOut(tween(MOTION, easing = EaseOut)),
-    ) { Box(touched) { content() } }
+    ControlsBar(controls.isShown, side, modifier) { Box(touched) { content() } }
 }
-
-private const val MOTION = 120
 
 @Composable
 private fun Beside(scene: Scene, picture: FilmPicture) = Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

@@ -15,6 +15,8 @@ import java.security.ProviderException
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Android's key storage, which signs with a private key and never gives it out. There is no other place for keys: on
@@ -38,7 +40,6 @@ class AndroidKeys : SigningKeyStore {
         )
     }
 
-    /** The names of the stored keys. */
     fun names(): List<String> = attempt { keys.aliases().toList() - TRIAL }
 
     override fun create(name: String): SigningKey {
@@ -81,6 +82,9 @@ class AndroidKeys : SigningKeyStore {
         const val TRIAL = "trial"
     }
 }
+
+/** Why nobody can sign in on this device, or null when it can keep a key. */
+suspend fun SigningKeyStore.problem(): String? = withContext(Dispatchers.IO) { state }.run { summary.takeUnless { usable } }
 
 private class AndroidKey(private val privateKey: PrivateKey, private val counterpart: ECPublicKey) : SigningKey {
     override val publicKey = PublicKey.P256(counterpart.w.affineX.toP256Bytes(), counterpart.w.affineY.toP256Bytes())

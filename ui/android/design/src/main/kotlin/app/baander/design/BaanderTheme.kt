@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,10 @@ object BaanderTheme {
     /** The free space at the sides of a page. */
     val pageMargin: Dp
         @Composable @ReadOnlyComposable get() = if (form == Form.Tablet && !LocalIsBeside.current) Space.Lg else Space.Md
+
+    /** Text that Android shows so large that two things which stand beside each other need a line each. */
+    val hasLargeText: Boolean
+        @Composable @ReadOnlyComposable get() = LocalDensity.current.fontScale > 1.3f
 }
 
 /** Something beside the page of a tablet, no wider than a phone, that has the margin of a phone's page. */

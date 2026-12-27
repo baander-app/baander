@@ -94,7 +94,6 @@ private fun UnknownLibrary(problem: Problem?, onRetry: () -> Unit, account: Acco
     }
 }
 
-/** Radio stands along the lower edge all the same. */
 @Composable
 private fun NoLibraryPage(onCheck: () -> Unit, onSettings: () -> Unit) =
     ObstaclePage(stringResource(R.string.no_library_title), stringResource(R.string.no_library_text)) {

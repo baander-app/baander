@@ -49,7 +49,10 @@ enum class HomeShelf(@param:StringRes val title: Int, val section: Section?) {
     RecentlyAdded(R.string.shelf_recently_added, Section.Albums),
     Playlists(R.string.section_playlists, Section.Playlists),
     NotPlayed(R.string.shelf_not_played, null),
-    Favorites(R.string.section_favorites, Section.Favorites),
+    Favorites(R.string.section_favorites, Section.Favorites);
+
+    /** Several songs of an album were played as one album. */
+    fun rowsOf(reading: Shown) = if (this == RecentlyPlayed) reading.rows.distinctBy { it.text("openId") } else reading.rows
 }
 
 /**
@@ -104,9 +107,7 @@ fun LazyListScope.shelf(title: @Composable () -> String, key: String, rows: List
 fun MusicHome(library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) = StartPage(library.musicHome.map { it.second }) {
     for ((shelf, reading) in library.musicHome) {
         val open = shelf.section?.let { section -> { onSection(section) } }
-        // Several songs of an album are one album here.
-        val rows = if (shelf == HomeShelf.RecentlyPlayed) reading.rows.distinctBy { it.text("openId") } else reading.rows
-        shelf({ stringResource(shelf.title) }, shelf.name, rows, open) { row ->
+        shelf({ stringResource(shelf.title) }, shelf.name, shelf.rowsOf(reading), open) { row ->
             val width = Modifier.width(ArtworkShape.Square.shelfWidth)
             when (shelf) {
                 HomeShelf.RecentlyPlayed, HomeShelf.NotPlayed -> RecentCard(row, ways, width)
@@ -127,11 +128,14 @@ fun PlaylistCard(playlist: Item, ways: Ways, modifier: Modifier = Modifier) =
         Mosaic(playlist.texts("artworkUrls"), playlist.title)
     }
 
+/** What was played belongs to an album, which is what a press leads to. */
+val Item.isPlayedAlbum get() = text("openKind") == "album"
+
 /** The album or movie of which something was played, or the song that belongs to no album, as a row of its own kind. */
 fun itemOf(played: Item) = Item(
     parametersOf(
         "publicId" to played.text("openId"),
-        "title" to if (played.text("openKind") == "album") played.text("albumTitle") else played.title,
+        "title" to if (played.isPlayedAlbum) played.text("albumTitle") else played.title,
         "artistName" to played.text("subtitle"),
         "gridLine" to played.text("subtitle"),
         "artworkUrl" to played.artworkUrl,
@@ -142,7 +146,7 @@ fun itemOf(played: Item) = Item(
 @Composable
 private fun RecentCard(played: Item, ways: Ways, modifier: Modifier) {
     val item = itemOf(played)
-    if (played.text("openKind") == "album") return AlbumCard(item, ways, modifier)
+    if (played.isPlayedAlbum) return AlbumCard(item, ways, modifier)
     Card(item.title, { ways.music.play(Choice("song", item)) }, modifier, item.text("artistName"), menu = { songMenu(ways, item) }) {
         Cover(item.artworkUrl, item.title)
     }
@@ -166,9 +170,10 @@ fun AlbumRow(album: Item, ways: Ways) =
 
 /** A song of a list that is no album. */
 @Composable
-fun SongRow(song: Item, ways: Ways, playlist: Item? = null, onPlay: () -> Unit) = ListRow(
+fun SongRow(song: Item, ways: Ways, modifier: Modifier = Modifier, playlist: Item? = null, onPlay: () -> Unit) = ListRow(
     song.title,
     onPlay,
+    modifier,
     subtitle = song.text("artistName").ifEmpty { song.text("albumName") },
     time = song.text("lengthText"),
     isPlaying = ways.personal.playing.isSong(song.id),
@@ -179,10 +184,7 @@ fun SongRow(song: Item, ways: Ways, playlist: Item? = null, onPlay: () -> Unit) 
 fun SongsSection(library: LibraryModel, ways: Ways) {
     val name = stringResource(R.string.section_songs)
     LongRows(library.songs, { Nothing(stringResource(R.string.songs_empty)) }) { index, song ->
-        SongRow(song, ways) {
-            val (place, songs) = library.songs.around(index)
-            ways.music.play(Choice(songs, "songs", name), place)
-        }
+        SongRow(song, ways) { ways.music.playFrom(library.songs, index, "songs", name) }
     }
 }
 
@@ -236,10 +238,7 @@ fun FavoritesSection(library: LibraryModel, ways: Ways) {
             if ((songs.total ?: 0) > 0) SectionTitle(stringResource(R.string.section_songs), Modifier.padding(horizontal = Space.Sm))
         }
         LongRows(songs, { Nothing(stringResource(R.string.favorites_empty)) }, head = head.takeIf { hasShelves }) { index, song ->
-            SongRow(song, ways) {
-                val (place, around) = songs.around(index)
-                ways.music.play(Choice(around, "favorites", name), place)
-            }
+            SongRow(song, ways) { ways.music.playFrom(songs, index, "favorites", name) }
         }
     }
 }

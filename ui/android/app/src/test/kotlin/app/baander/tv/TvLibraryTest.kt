@@ -256,16 +256,24 @@ class TvLibraryTest {
         assertEquals(setOf("\"s2\""), seasons)
     }
 
+    /** What the core is asked for with this [name] by a press of OK. */
+    private fun askedByOk(name: String): String {
+        val calls = { tv.core.calls.filter { it.startsWith("$name ") } }
+        val before = calls().size
+        val pressed = remote.focused
+        remote.ok()
+        return calls().drop(before).singleOrNull()?.substringAfter(' ') ?: throw AssertionError("OK on $pressed led to ${calls().drop(before)} and not to one $name")
+    }
+
     @Test
     fun whatIsChosenPlaysThroughTheCore() {
         open()
         remote.ok()
         remote.awaitFocus("Play")
-        remote.ok()
-        assertTrue(tv.core.last("queue.start")!!.contains("album"))
+        assertTrue(askedByOk("queue.start").contains("album"))
         remote.right(); remote.right()
-        remote.ok()
-        assertTrue(tv.core.last("music.tracks")!!, tv.core.last("music.tracks")!!.contains(""""index":"""))
+        assertTrue(remote.focused, "Breakwater" in remote.focused)
+        assertTrue(""""index":1""" in askedByOk("music.tracks"))
 
         remote.go(Entry.Movies)
         remote.awaitFocus("The Lamp Keeper")
@@ -274,25 +282,22 @@ class TvLibraryTest {
         remote.awaitFocus("Resume")
         remote.right()
         assertEquals("Start over", remote.focused)
-        remote.ok()
-        assertEquals("""{"videoId":"video-lamp","titleKind":"movie","titleId":"lamp","title":"The Lamp Keeper","position":0.0}""", tv.core.last("video.open"))
+        assertEquals("""{"videoId":"video-lamp","titleKind":"movie","titleId":"lamp","title":"The Lamp Keeper","position":0.0}""", askedByOk("video.open"))
 
         remote.go(Entry.Tv)
         remote.awaitFocus("Harbour Watch")
-        remote.ok()
-        assertTrue(tv.core.last("video.open")!!.contains(""""titleId":"s1-e4""""))
+        assertTrue(""""titleId":"s1-e4"""" in askedByOk("video.open"))
         remote.down()
         remote.ok()
         remote.awaitFocus("Resume S01 E04")
         remote.right()
         remote.down()
-        remote.ok()
-        assertTrue(tv.core.last("video.open")!!.contains(""""titleId":"s1-e"""))
+        assertTrue(remote.focused, remote.focused.startsWith("The Long Mole"))
+        assertTrue(""""titleId":"s1-e5"""" in askedByOk("video.open"))
 
         remote.go(Entry.Radio)
         remote.awaitFocus("Radio Kysten")
-        remote.ok()
-        assertTrue(tv.core.last("radio.play")!!.contains("kysten"))
+        assertTrue("kysten" in askedByOk("radio.play"))
     }
 
     @Test
@@ -416,6 +421,72 @@ class TvLibraryTest {
         while (!remote.focused.startsWith("Denmark")) remote.up()
         remote.ok()
         assertEquals("""{"countryCode":"DK"}""", tv.core.last("radio.subscribe"))
+    }
+
+    @Test
+    fun theRadioAsksForACountryOnlyWhenTheServerHasToldThatNoneIsChosen() {
+        val choose = "Choose a country, and your server fetches its stations."
+        val problem = "Your subscriptions could not be loaded."
+        val hasNot = { text: String -> assertEquals(text, 0, compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size) }
+        tv.core.serve("radio.starredStations") { SampleLibrary.list(emptyList()) }
+        tv.core.serve("radio.countries") { SampleLibrary.countries() }
+        tv.core.beSlow()
+        for (name in tv.core.slow) if (!name.startsWith("radio.")) tv.core.arrive(name)
+        open()
+        remote.go(Entry.Radio)
+        compose.waitForIdle()
+        hasNot(choose)
+        tv.core.arrive("radio.starredStations")
+        compose.waitForIdle()
+        hasNot(choose)
+
+        tv.core.serve("radio.countries") {
+            SampleLibrary.countries().replace(""""subscriptionsKnown":true,"subscriptionsFailure":""""", """"subscriptionsKnown":false,"subscriptionsFailure":"$problem"""")
+        }
+        tv.core.arrive("radio.countries")
+        compose.await(problem)
+        hasNot(choose)
+        while (remote.focused != "Try again") remote.down()
+        remote.ok()
+        assertEquals("radio.countries retry", tv.core.calls.last())
+
+        // The stations that the member has starred stay beside it.
+        tv.core.serve("radio.starredStations") { SampleLibrary.list(SampleLibrary.stationsNamed("Kysten")) }
+        tv.core.changed()
+        compose.await("Radio Kysten")
+        compose.await(problem)
+
+        tv.core.serve("radio.starredStations") { SampleLibrary.list(emptyList()) }
+        tv.core.serve("radio.countries") { SampleLibrary.countries() }
+        tv.core.changed()
+        compose.await(choose)
+        hasNot(problem)
+    }
+
+    @Test
+    fun aStationShowsItsLetterBecauseTheAppLoadsPicturesFromTheServerOnly() {
+        open()
+        tv.core.showStation()
+        remote.go(Entry.NowPlaying)
+        remote.awaitFocus("Pause")
+        compose.await("Radio Kysten")
+        assertEquals(emptyList<String>(), tv.core.calls.filter { "radio.baander.app" in it })
+    }
+
+    @Test
+    fun aGridStandsWhereItWasWhenAnAlbumOfItIsLeft() {
+        tv.core.serve("library.albums") { asked -> SampleLibrary.manyAlbums(asked) }
+        open()
+        remote.goUpTo("Albums")
+        remote.awaitFocus("Album 0")
+        repeat(60) { remote.down() }
+        val album = remote.focused
+        assertTrue(album, album.startsWith("Album 30"))
+        remote.ok()
+        remote.awaitFocus("Play")
+        tv.core.isAnswering = false
+        remote.back()
+        remote.awaitFocus(album)
     }
 
     @Test

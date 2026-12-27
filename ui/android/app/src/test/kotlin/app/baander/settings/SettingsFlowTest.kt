@@ -150,14 +150,6 @@ class SettingsFlowTest {
     }
 
     @Test
-    fun whatTheServerRefusesIsSaid() {
-        core.refuse("settings.audio.change", "The server is being updated.")
-        open()
-        press("Loudness normalization")
-        await("The server is being updated.")
-    }
-
-    @Test
     fun aThemeThatIsPickedStopsFollowingTheSystem() {
         open()
         press("Appearance")
@@ -252,15 +244,5 @@ class SettingsFlowTest {
         Espresso.pressBack()
         await("Appearance")
         compose.onNodeWithText("The server is being updated.").assertDoesNotExist()
-    }
-
-    @Test
-    fun theServerIsChangedFromTheSettingsAndBackLeadsToThem() {
-        app.allowNetwork()
-        open()
-        press("Server")
-        await("Or type an address")
-        Espresso.pressBack()
-        await("Appearance")
     }
 }

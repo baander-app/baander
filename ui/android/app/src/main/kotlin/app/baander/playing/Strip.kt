@@ -35,6 +35,7 @@ import app.baander.design.InitialMark
 import app.baander.design.Lucide
 import app.baander.design.PlayButton
 import app.baander.design.Radius
+import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
@@ -80,7 +81,7 @@ fun PlayerStrip(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Modif
             if (playback.duration > 0) PositionLine(playing, Modifier.align(Alignment.BottomCenter))
         }
         PlayButton(playback.playing, playing::toggle, large = false)
-        if (playback.kind == "song") IconButton(Lucide.SkipForward, stringResource(R.string.next), playing::next, enabled = playback.canSkip)
+        if (playback.isSong) IconButton(Lucide.SkipForward, stringResource(R.string.next), playing::next, enabled = playback.canSkip)
     }
 }
 
@@ -98,11 +99,16 @@ private fun PositionLine(playing: Playing, modifier: Modifier) {
     )
 }
 
+/** Where it plays, to be moved by a person. It reads the position itself, so that it alone is composed again while that changes. */
+@Composable
+internal fun PositionBar(playing: Playing, modifier: Modifier = Modifier) =
+    SeekBar(playing.position, playing.playback.duration.seconds, playing::seek, modifier)
+
 /** The cover or the poster of what plays. A station shows its first letter, since the app loads pictures from the server only. */
 @Composable
 internal fun Artwork(playback: Playback, radius: Dp, modifier: Modifier) =
     Box(modifier.clip(RoundedCornerShape(radius)).background(BaanderTheme.colors.muted)) {
-        if (playback.kind == "station") InitialMark(playback.title) else Cover(playback.artworkUrl, playback.title)
+        if (playback.isStation) InitialMark(playback.title) else Cover(playback.artworkUrl, playback.title)
     }
 
 /** What keeps it from playing, or null. */

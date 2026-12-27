@@ -2,6 +2,7 @@ package app.baander.start
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -9,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -95,6 +97,18 @@ fun nearbyServers(finder: ServerFinder): List<NearbyServer> {
     return finder.nearby.collectAsStateWithLifecycle().value
 }
 
+/** What there is to say above the [nearby] servers. */
+@StringRes
+fun serversTextOf(finder: ServerFinder, nearby: List<NearbyServer>): Int = when {
+    finder.isNetworkClosed -> R.string.start_servers_blocked
+    nearby.isEmpty() -> R.string.start_servers_looking
+    else -> R.string.start_servers_found
+}
+
+/** Android's page about this app, where a person allows what they have refused. */
+fun Activity.openAppSettings() =
+    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
 @Composable
 private fun ServersPage(finder: ServerFinder) {
     val nearby = nearbyServers(finder)
@@ -104,12 +118,7 @@ private fun ServersPage(finder: ServerFinder) {
             PageAction(stringResource(label), finder::connect, enabled = !finder.isConnecting)
         },
     ) {
-        val state = when {
-            finder.isNetworkClosed -> R.string.start_servers_blocked
-            nearby.isEmpty() -> R.string.start_servers_looking
-            else -> R.string.start_servers_found
-        }
-        PageTitle(stringResource(R.string.start_servers_title), stringResource(state))
+        PageTitle(stringResource(R.string.start_servers_title), stringResource(serversTextOf(finder, nearby)))
         Column(Modifier.outdented().padding(bottom = 30.dp), Arrangement.spacedBy(2.dp)) {
             for (server in nearby) {
                 SettingRow(server.name, { finder.choose(server) }, Modifier.heightIn(min = 64.dp), subtitle = server.url, icon = Lucide.Server)
@@ -130,10 +139,7 @@ private fun ServersPage(finder: ServerFinder) {
 fun NetworkBlockedPage(onAnotherServer: () -> Unit) {
     val activity = LocalActivity.current
     ObstaclePage(stringResource(R.string.start_blocked_title), stringResource(R.string.start_blocked_text)) {
-        PageAction(stringResource(R.string.start_open_settings), {
-            val app = Uri.fromParts("package", activity?.packageName, null)
-            activity?.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-        })
+        PageAction(stringResource(R.string.start_open_settings), { activity?.openAppSettings() })
         PageAction(stringResource(R.string.another_server), onAnotherServer, isPrimary = false)
     }
 }

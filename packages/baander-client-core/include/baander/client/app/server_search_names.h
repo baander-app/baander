@@ -15,9 +15,9 @@ namespace baander::client {
  *
  * `server.check` with `address` asks whether a Bånder server is there, without showing it anything of an account.
  * `resolved` has the IP addresses to which the app has resolved its name. It answers with the `address` as it would
- * be saved, the `name` by which the search has found this address, or an empty one, `localNetwork`, `encrypted` and
- * the `notice` of addressNotice(). It fails with `server_address` for a text that is no address, `no_baander_server`
- * when something else answers, and what is wrong with the connection.
+ * be saved, the `name` by which the search has found this address, or an empty one, `localNetwork`, `encrypted`, and
+ * the `notice` of addressNotice() with `noticeAbout`, what it is about. It fails with `server_address` for a text that
+ * is no address, `no_baander_server` when something else answers, and what is wrong with the connection.
  */
 void addServerSearchNames(Registry &names, Loop &loop, Http &http);
 

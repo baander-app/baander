@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -77,7 +76,7 @@ fun PersonTile(
         if (note != null) {
             val mark = @Composable { if (icon != null) Icon(icon, size = 18.dp, color = quiet) }
             // Beside large text the icon would leave too little room for a word, and some words need all of the tile.
-            if (LocalDensity.current.fontScale > 1.3f) {
+            if (BaanderTheme.hasLargeText) {
                 mark()
                 Text(note, TextRole.Caption, color = quiet, align = TextAlign.Center)
             } else {

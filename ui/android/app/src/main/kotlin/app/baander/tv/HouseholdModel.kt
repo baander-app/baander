@@ -21,16 +21,15 @@ import app.baander.core.perform
 import app.baander.core.watch
 import app.baander.platform.LocalNetwork
 import app.baander.platform.ServerSearch
+import app.baander.platform.problem
 import app.baander.start.CheckedServer
 import app.baander.start.ServerFinder
 import app.baander.start.StartPage
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import okhttp3.Dns
@@ -171,10 +170,7 @@ class HouseholdModel(
         viewModelScope.launch { core.watch<Household>("members").collect(::follow) }
         viewModelScope.launch { core.watch<Together>("together").failing { Together() }.collect { together = it } }
         viewModelScope.launch { core.watch<Send>("members.send").failing { Send() }.collect { send = it } }
-        viewModelScope.launch {
-            val state = withContext(Dispatchers.IO) { keys.state }
-            if (!state.usable) keyProblem = state.summary
-        }
+        viewModelScope.launch { keyProblem = keys.problem() }
         viewModelScope.launch { snapshotFlow { household?.active?.id }.collectLatest { if (it != null) countTurns() } }
     }
 

@@ -1,6 +1,5 @@
 package app.baander.tv
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -21,8 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,9 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -58,19 +53,21 @@ import app.baander.design.Lucide
 import app.baander.design.MenuItem
 import app.baander.design.Radius
 import app.baander.design.Ring
-import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Tv
 import app.baander.design.Well
-import app.baander.design.clock
 import app.baander.library.Cover
 import app.baander.library.Ways
 import app.baander.library.songMenu
+import app.baander.playing.Artwork
 import app.baander.playing.Playing
+import app.baander.playing.PositionBar
+import app.baander.playing.followedLine
+import app.baander.playing.lengthOf
+import app.baander.playing.noLyricsOf
 import app.baander.playing.statusOf
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.first
+import app.baander.playing.timesOf
 import kotlinx.coroutines.launch
 
 /** The song or the station that plays, with its lyrics or the queue. Without [ways] nothing here leads to the library. */
@@ -79,16 +76,15 @@ fun NowPlayingPage(playing: Playing, ways: Ways?) {
     val now = playing.playback
     if (!playing.isAnything) return Silence()
     var showsQueue by rememberSaveable { mutableStateOf(false) }
-    val isSong = now.kind == "song"
     Row(Modifier.fillMaxSize().padding(PageSides, Tv.SafeAreaVertical), Arrangement.spacedBy(32.dp)) {
-        Box(Modifier.size(300.dp).clip(RoundedCornerShape(Radius.Lg)).background(BaanderTheme.colors.muted)) { Cover(now.artworkUrl, now.title) }
+        Artwork(now, Radius.Lg, Modifier.size(300.dp))
         Column(Modifier.weight(1f)) {
             Text(now.title, TextRole.TitleLg, heading = true)
             Text(statusOf(now) ?: now.subtitle, TextRole.Body, Modifier.padding(top = 3.dp, bottom = 14.dp), BaanderTheme.colors.mutedForeground)
             when {
                 now.live -> Text(stringResource(R.string.playing_live), TextRole.BodySm, Modifier.padding(bottom = 14.dp), BaanderTheme.colors.mutedForeground)
                 now.canSeek -> Well(Modifier.fillMaxWidth()) {
-                    SeekBar(playing.position, now.duration.seconds, playing::seek, Modifier.padding(horizontal = 16.dp).onOk(playing::toggle).spot("position"))
+                    PositionBar(playing, Modifier.padding(horizontal = 16.dp).onOk(playing::toggle).spot("position"))
                 }
             }
             FlowRow(Modifier.padding(top = 14.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(12.dp)) {
@@ -101,11 +97,11 @@ fun NowPlayingPage(playing: Playing, ways: Ways?) {
                     if (now.playing) Lucide.Pause else Lucide.Play,
                 )
                 if (now.canSkip) IconButton(Lucide.SkipForward, stringResource(R.string.tv_next), playing::next, Modifier.spot("next"))
-                if (isSong) {
+                if (now.isSong) {
                     IconButton(Lucide.ListMusic, stringResource(R.string.part_queue), { showsQueue = !showsQueue }, Modifier.spot("queue"), on = showsQueue)
                 }
             }
-            if (isSong) Box(Modifier.weight(1f)) { if (showsQueue) QueueRows(playing, ways) else Lyrics(playing, now.id) }
+            if (now.isSong) Box(Modifier.weight(1f)) { if (showsQueue) QueueRows(playing, ways) else Lyrics(playing, now.id) }
         }
     }
 }
@@ -128,7 +124,7 @@ private fun QueueRows(playing: Playing, ways: Ways?) {
                 { playing.playAt(index) },
                 Modifier.spot("song $index"),
                 subtitle = song.text("artistName"),
-                time = clock(song.number("length").seconds).takeIf { song.number("length") > 0 },
+                time = lengthOf(song),
                 isPlaying = index == queue.index,
                 menu = ways?.let { { songMenu(it, song) + remove } },
             ) { Cover(song.artworkUrl, song.title) }
@@ -147,20 +143,14 @@ private fun Lyrics(playing: Playing, song: String) = key(song) {
         !lyrics.reading.isAnswered -> Unit
         lines.isNotEmpty() -> TimedLines(playing, lines)
         text?.isTrue("hasText") == true -> PlainLyrics(text.text("plainLyrics"))
-        else -> Quiet(stringResource(if (text?.isTrue("isInstrumental") == true) R.string.lyrics_instrumental else R.string.lyrics_none), Modifier.padding(top = 10.dp))
+        else -> Quiet(stringResource(noLyricsOf(text)), Modifier.padding(top = 10.dp))
     }
 }
 
 @Composable
 private fun TimedLines(playing: Playing, lines: List<Item>) {
-    val times = remember(lines) { lines.map { it.number("timestamp").seconds } }
-    val current by remember(times) { derivedStateOf { times.indexOfLast { it <= playing.position } } }
     val state = rememberLazyListState()
-    LaunchedEffect(current) {
-        if (current < 0) return@LaunchedEffect
-        val height = snapshotFlow { state.layoutInfo.viewportSize.height }.first { it > 0 }
-        state.animateScrollToItem(current, -height / 3)
-    }
+    val current by followedLine(playing, remember(lines) { timesOf(lines) }, state)
     // No key gets here, but a screen reader scrolls to the lines that are out of sight.
     LazyColumn(Modifier.fillMaxSize(), state) {
         itemsIndexed(lines) { index, line ->

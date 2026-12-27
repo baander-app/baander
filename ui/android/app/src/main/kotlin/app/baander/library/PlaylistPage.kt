@@ -154,7 +154,7 @@ private fun PlaylistSongs(model: PlaylistModel, playlist: Item, ways: Ways, stat
                 )
             } else {
                 Box(Modifier.padding(bottom = 2.dp)) {
-                    SongRow(song, ways, playlist.takeIf { it.isTrue("mayEditSongs") }) { ways.music.play(choice, index) }
+                    SongRow(song, ways, playlist = playlist.takeIf { it.isTrue("mayEditSongs") }) { ways.music.play(choice, index) }
                 }
             }
         }

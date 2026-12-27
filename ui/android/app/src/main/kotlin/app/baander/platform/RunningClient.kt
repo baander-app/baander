@@ -14,7 +14,6 @@ import app.baander.client.Household
 /** A thread for a client, which is not the main one: the core waits for files and signatures. A player works on it too. */
 fun clientThread() = HandlerThread("client").apply { start() }
 
-/** A client core with the [thread] it works on. */
 class RunningClient(
     private val context: Context, private val services: ClientServices, household: Household? = null, private val thread: HandlerThread = clientThread(),
 ) : AutoCloseable {

@@ -1,6 +1,13 @@
 package app.baander.viewing
 
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -56,6 +63,7 @@ import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
 import app.baander.design.over
+import app.baander.library.dotted
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
@@ -85,9 +93,8 @@ internal fun PictureFrame(scene: Scene, modifier: Modifier, picture: @Composable
 
 @Composable
 internal fun Position(scene: Scene, modifier: Modifier) =
-    SeekBar(scene.film.position, scene.film.length, scene.film::seek, modifier, loaded = scene.video.bufferedUntil.seconds)
+    SeekBar(scene.film.position, scene.film.length, scene.film::seek, modifier, loaded = scene.film.loaded)
 
-/** The five buttons of an episode. A film has no others beside it, so it has three. */
 @Composable
 internal fun Transport(scene: Scene) {
     val isEpisode = scene.facts.isEpisode
@@ -116,7 +123,19 @@ private fun BackwardButton(scene: Scene) = IconButton(Lucide.RotateCcw, stringRe
 @Composable
 private fun ForwardButton(scene: Scene) = IconButton(Lucide.RotateCw, stringResource(R.string.film_forward), { scene.film.move(STEP) })
 
-private val STEP = 10.seconds
+/** How far one press jumps. */
+internal val STEP = 10.seconds
+
+/** A part of the controls over the picture, at the upper edge with -1 for [side] and at the lower one with 1. */
+@Composable
+internal fun ControlsBar(isShown: Boolean, side: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
+    isShown,
+    modifier,
+    slideInVertically(tween(MOTION, easing = EaseOut)) { it * side } + fadeIn(tween(MOTION, easing = EaseOut)),
+    slideOutVertically(tween(MOTION, easing = EaseOut)) { it * side } + fadeOut(tween(MOTION, easing = EaseOut)),
+) { content() }
+
+private const val MOTION = 120
 
 @Composable
 internal fun ChoicesButtons(scene: Scene) {
@@ -165,7 +184,7 @@ internal fun tracksText(video: Video): String {
 }
 
 internal fun qualityText(video: Video): String =
-    listOf(video.qualities.firstOrNull { it.key == video.quality }?.label.orEmpty(), video.delivery).filter { it.isNotEmpty() }.joinToString(" · ")
+    dotted(video.qualities.firstOrNull { it.key == video.quality }?.label.orEmpty(), video.delivery)
 
 /** The sound and the subtitles, or the qualities, over a part of the page. */
 @Composable

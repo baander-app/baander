@@ -102,9 +102,7 @@ fun LongRows(
     row: @Composable (Int, Item) -> Unit,
 ) {
     val above = if (head == null) 0 else 1
-    WhileSeen(list) {
-        list.follow(snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.index - above }.let { rangeOf(it) } })
-    }
+    FollowSeen(list, above) { state.layoutInfo.visibleItemsInfo.map { it.index } }
     val total = list.total
     val isWaiting = isWaiting(total == null) { state.firstVisibleItemIndex > 0 }
     Readable(total != null || head != null && !isWaiting, list.problem, list::retry) {
@@ -134,9 +132,7 @@ fun LongCards(
     card: @Composable (Item) -> Unit,
 ) {
     val above = if (head == null) 0 else 1
-    WhileSeen(list) {
-        list.follow(snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.index - above }.let { rangeOf(it) } })
-    }
+    FollowSeen(list, above) { state.layoutInfo.visibleItemsInfo.map { it.index } }
     val total = list.total
     val isWaiting = isWaiting(total == null) { state.firstVisibleItemIndex > 0 }
     Readable(total != null || head != null && !isWaiting, list.problem, list::retry) {
@@ -167,4 +163,13 @@ fun isWaiting(isLoading: Boolean, isScrolled: () -> Boolean): Boolean {
     return !isOver
 }
 
-internal fun rangeOf(indexes: List<Int>): IntRange = (indexes.minOrNull() ?: 0).coerceAtLeast(0)..(indexes.maxOrNull() ?: 0).coerceAtLeast(0)
+/** Follows the parts of a [list] around the items that are [seen], of which so many stand [above] its first row. */
+@Composable
+internal fun FollowSeen(list: LongList, above: Int = 0, seen: () -> List<Int>) = WhileSeen(list) {
+    list.follow(
+        snapshotFlow {
+            val rows = seen().map { (it - above).coerceAtLeast(0) }
+            (rows.minOrNull() ?: 0)..(rows.maxOrNull() ?: 0)
+        },
+    )
+}

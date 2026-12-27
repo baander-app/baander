@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,7 +31,6 @@ import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.Problem
 import app.baander.core.Shown
-import app.baander.core.WhileSeen
 import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
@@ -44,8 +42,8 @@ import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Tv
 import app.baander.design.shelfWidth
+import app.baander.library.FollowSeen
 import app.baander.library.keyOf
-import app.baander.library.rangeOf
 import app.baander.library.wide
 
 /** What scrolls on a page begins and ends inside the margins that every TV shows. */
@@ -138,11 +136,12 @@ fun RowsPage(
     }
 }
 
+/** The button has the name [again] as a place of the focus. */
 @Composable
-private fun PartProblem(problem: Problem, onRetry: () -> Unit) =
+internal fun PartProblem(problem: Problem, onRetry: () -> Unit, again: String = "again") =
     Row(Modifier.padding(PageSides, 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Refusal(problem.message, Modifier.weight(1f, fill = false))
-        Button(stringResource(R.string.try_again), onRetry, Modifier.spot("again", Rank.Last))
+        Button(stringResource(R.string.try_again), onRetry, Modifier.spot(again, Rank.Last))
     }
 
 /** A row of [rows], if there are any. Its [tile] gets the name that it has as a place of the focus. */
@@ -159,7 +158,7 @@ fun LazyListScope.row(key: String, rows: List<Item>, title: @Composable () -> St
 @Composable
 fun LongRow(list: LongList, title: String, key: String, tile: @Composable (Item, Modifier) -> Unit) {
     val state = rememberLazyListState()
-    WhileSeen(list) { list.follow(snapshotFlow { rangeOf(state.layoutInfo.visibleItemsInfo.map { it.index }) }) }
+    FollowSeen(list) { state.layoutInfo.visibleItemsInfo.map { it.index } }
     Shelf(title, state = state) {
         items(list.total ?: 0, ::keyOf) { index -> list[index]?.let { tile(it, Modifier.spot("$key ${it.id}")) } }
     }
@@ -169,7 +168,7 @@ fun LongRow(list: LongList, title: String, key: String, tile: @Composable (Item,
 @Composable
 fun Grid(list: LongList, shape: ArtworkShape, empty: String, head: @Composable () -> Unit, tile: @Composable (Item, Modifier) -> Unit) {
     val state = rememberLazyGridState()
-    WhileSeen(list) { list.follow(snapshotFlow { rangeOf(state.layoutInfo.visibleItemsInfo.map { it.index - 1 }) }) }
+    FollowSeen(list, above = 1) { state.layoutInfo.visibleItemsInfo.map { it.index } }
     val total = list.total
     LazyVerticalGrid(
         GridCells.FixedSize(shape.shelfWidth),
@@ -217,7 +216,7 @@ fun WholeGrid(shown: Shown, empty: String, head: @Composable () -> Unit, tile: @
 @Composable
 fun LongRows(list: LongList, empty: String, modifier: Modifier = Modifier, head: (@Composable () -> Unit)? = null, row: @Composable (Int, Item, Modifier) -> Unit) {
     val state = rememberLazyListState()
-    WhileSeen(list) { list.follow(snapshotFlow { rangeOf(state.layoutInfo.visibleItemsInfo.map { it.index - 1 }) }) }
+    FollowSeen(list, above = 1) { state.layoutInfo.visibleItemsInfo.map { it.index } }
     val total = list.total
     LazyColumn(modifier.fillMaxSize(), state, RowSpace) {
         item("head") {

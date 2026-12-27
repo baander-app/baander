@@ -55,14 +55,12 @@ import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.PlayButton
 import app.baander.design.Radius
-import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
 import app.baander.design.over
 import app.baander.library.Ways
 import app.baander.playback.service.Playback
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Lays what plays over the whole window of a phone while [isOpen], with the [part] a person has chosen. Back closes it, and so does a finger that drags it beyond its
@@ -166,7 +164,7 @@ private fun PlayingContent(
 @Composable
 internal fun QueueOrLyrics(part: Part, playing: Playing, ways: Ways, where: String = "") {
     val playback = playing.playback
-    val isSong = playback.kind == "song"
+    val isSong = playback.isSong
     when {
         part == Part.Lyrics -> if (isSong) Lyrics(playing, playback.id) else Without(stringResource(R.string.lyrics_station))
         isSong -> QueueList(playing, ways, where)
@@ -203,7 +201,7 @@ private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizont
                 Text(statusOf(playback) ?: playback.subtitle, TextRole.BodySm, color = quiet, cut = true)
                 if (playback.message.isNotEmpty()) Text(playback.message, TextRole.Caption, Modifier.padding(top = 4.dp), quiet)
             }
-            if (playback.kind == "song") Favorite(playback, ways)
+            if (playback.isSong) Favorite(playback, ways)
         }
         when {
             playback.live -> Text(
@@ -213,7 +211,7 @@ private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizont
                 quiet,
                 align = TextAlign.Center,
             )
-            playback.canSeek -> SeekBar(playing.position, playback.duration.seconds, playing::seek)
+            playback.canSeek -> PositionBar(playing)
         }
     }
 }
@@ -237,7 +235,7 @@ internal fun Favorite(playback: Playback, ways: Ways) {
 internal fun Transport(playing: Playing, modifier: Modifier, arrangement: Arrangement.Horizontal) {
     val playback = playing.playback
     val queue = playing.queue
-    val isSong = playback.kind == "song"
+    val isSong = playback.isSong
     Row(modifier, if (isSong) arrangement else Arrangement.Center, Alignment.CenterVertically) {
         if (isSong) {
             IconButton(Lucide.Shuffle, stringResource(R.string.shuffle), playing::toggleShuffle, on = queue.shuffled)

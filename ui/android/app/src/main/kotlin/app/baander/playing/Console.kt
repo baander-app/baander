@@ -23,13 +23,11 @@ import app.baander.design.BaanderTheme
 import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.Radius
-import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
 import app.baander.design.returnsHere
 import app.baander.library.Ways
-import kotlin.time.Duration.Companion.seconds
 
 private val WellWidth = 600.dp
 
@@ -81,7 +79,7 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
     val quiet = BaanderTheme.colors.wellSecondaryText
     val leads = stringResource(if (playback.isVideo) R.string.playing_open else R.string.panel_toggle)
     val press = if (onOpen == null) Modifier else Modifier.returnsHere().clickable(onClickLabel = leads, role = Role.Button, onClick = onOpen)
-    val hasStar = playback.kind == "song"
+    val hasStar = playback.isSong
     Row(press.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Artwork(playback, Radius.Md, Modifier.size(48.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -95,7 +93,7 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
             }
             when {
                 playback.live -> Text(stringResource(R.string.playing_live), TextRole.BodySm, Modifier.padding(top = 4.dp), quiet, align = TextAlign.Center)
-                playback.canSeek -> SeekBar(playing.position, playback.duration.seconds, playing::seek, Modifier.overlapping())
+                playback.canSeek -> PositionBar(playing, Modifier.overlapping())
             }
         }
     }

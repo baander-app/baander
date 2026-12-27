@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -151,8 +150,7 @@ fun Notice(
 ) {
     val colors = BaanderTheme.colors
     val shape = RoundedCornerShape(Radius.Lg)
-    // Large text leaves no room for both beside each other.
-    val isBeside = LocalDensity.current.fontScale <= 1.3f
+    val isBeside = !BaanderTheme.hasLargeText
     Column(
         modifier
             .fillMaxWidth()

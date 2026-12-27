@@ -383,10 +383,10 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
     private companion object {
         const val POSITION_EVERY_MILLIS = 250L
         val MUSIC: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
-
-        fun millisOf(seconds: Double) = (seconds * 1000).roundToLong()
     }
 }
+
+internal fun millisOf(seconds: Double) = (seconds * 1000).roundToLong()
 
 internal fun endOf(error: PlaybackException) = if (error.cause is AudioSink.InitializationException) End.NO_OUTPUT else End.FAILED
 

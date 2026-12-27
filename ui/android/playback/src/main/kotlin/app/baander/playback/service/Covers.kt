@@ -12,14 +12,15 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CoroutineScope
 
 /** Has the core fetch the covers for Android, because the server gives them only for a signature. */
-internal class Covers(context: Context, private val scope: CoroutineScope, private val picture: suspend (address: String) -> ByteArray) :
+internal class Covers(context: Context, private val scope: CoroutineScope, private val picture: suspend (address: String, pixels: Int) -> ByteArray) :
     BitmapLoader {
+    private val most = MediaSession.getBitmapDimensionLimit(context)
+
     /** The session makes the pictures exactly as large as Android wants them, and this one not much larger. */
-    private val decoder = DataSourceBitmapLoader.Builder(context)
-        .setMaximumOutputDimension(MediaSession.getBitmapDimensionLimit(context) * 2 - 1).build()
+    private val decoder = DataSourceBitmapLoader.Builder(context).setMaximumOutputDimension(most * 2 - 1).build()
 
     override fun supportsMimeType(mimeType: String) = decoder.supportsMimeType(mimeType)
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = decoder.decodeBitmap(data)
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
-        Futures.transformAsync(scope.future { picture(uri.toString()) }, decoder::decodeBitmap, MoreExecutors.directExecutor())
+        Futures.transformAsync(scope.future { picture(uri.toString(), most) }, decoder::decodeBitmap, MoreExecutors.directExecutor())
 }

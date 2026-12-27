@@ -1,7 +1,5 @@
 package app.baander.tv
 
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -9,6 +7,7 @@ import androidx.lifecycle.Lifecycle
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
+import app.baander.keepsScreenOn
 import app.baander.viewing.SampleFilm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -264,10 +263,7 @@ class TvFilmTest {
         assertFalse(keepsOn())
     }
 
-    private fun keepsOn(): Boolean {
-        fun any(view: View): Boolean = view.keepScreenOn || view is ViewGroup && (0 until view.childCount).any { any(view.getChildAt(it)) }
-        return any(compose.activity.window.decorView)
-    }
+    private fun keepsOn() = compose.activity.window.decorView.keepsScreenOn()
 
     /** The core ends the film while the app is hidden. */
     private fun goHomeAndComeBack() {

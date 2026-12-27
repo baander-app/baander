@@ -32,6 +32,8 @@ import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Tv
 import app.baander.library.Choice
+import app.baander.library.countriesNamed
+import app.baander.library.isPlayedAlbum
 import app.baander.library.itemOf
 import app.baander.search.Found
 import app.baander.search.SearchModel
@@ -65,7 +67,7 @@ fun SearchPage(ways: TvWays) {
 private fun Recent(model: SearchModel, ways: TvWays) {
     Following(*model.recent.toTypedArray())
     val played = model.recent.flatMap { it.rows }.distinctBy { it.text("openId") }
-    val (albums, others) = played.partition { it.text("openKind") == "album" }
+    val (albums, others) = played.partition { it.isPlayedAlbum }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = Tv.SafeAreaVertical)) {
         row("recent album", albums, { stringResource(R.string.shelf_recently_played) }) { item, place -> AlbumTile(itemOf(item), ways, place) }
         row("recent movie", others.filter { it.text("openKind") == "movie" }, { stringResource(R.string.kind_movies) }) { item, place -> MovieTile(itemOf(item), ways, place) }
@@ -117,11 +119,8 @@ fun CountriesPage(ways: TvWays) {
     val filter = remember { TextFieldState() }
     val rows = countries.reading.rows
     Readable(countries) {
-        // The core puts the chosen ones first, and one that is pressed would move away.
-        val order = remember { rows.map { it.text("code") } }
         KeysAnd(stringResource(R.string.countries), filter, stringResource(R.string.countries_search)) {
-            val byCode = rows.associateBy { it.text("code") }
-            val shown = order.mapNotNull(byCode::get).filter { it.title.contains(filter.text.trim(), ignoreCase = true) }
+            val shown = countriesNamed(filter.text, rows)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PageSpace) {
                 items(shown, { it.text("code") }) { country ->
                     Box(Modifier.padding(bottom = 2.dp)) {

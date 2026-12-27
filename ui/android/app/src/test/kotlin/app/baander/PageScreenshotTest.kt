@@ -112,7 +112,7 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
             if (label == "Continue") app.start.code.edit { append("482193") }
             press(label)
         }
-        await(page.shown)
+        compose.await(page.shown)
         if (page == Sample.SignIn) app.start.password.edit { append("correct horse") }
         if (page == Sample.Code) {
             app.start.code.edit { append("4821") }
@@ -125,16 +125,13 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
         compose.checkAccessibility(withKeys = isDark && textSize == 100)
     }
 
-    private fun await(text: String) =
-        compose.waitUntil(text, 10_000) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
-
     private fun press(label: String) {
         if (label == "Settings") {
-            await("Music")
+            compose.await("Music")
             val way = if (screen == Screen.Phone) hasContentDescription(label) else hasText("Account and settings")
             return compose.onNode(way).performClick().let {}
         }
-        await(label)
+        compose.await(label)
         val target = compose.onNode(hasText(label) and hasClickAction())
         val scrolling = compose.onAllNodes(hasText(label) and hasClickAction() and hasAnyAncestor(hasScrollAction()))
         if (scrolling.fetchSemanticsNodes().isNotEmpty()) target.performScrollTo()

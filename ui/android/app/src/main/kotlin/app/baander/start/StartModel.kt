@@ -20,10 +20,9 @@ import app.baander.core.perform
 import app.baander.core.watch
 import app.baander.platform.LocalNetwork
 import app.baander.platform.ServerSearch
-import kotlinx.coroutines.Dispatchers
+import app.baander.platform.problem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.Dns
 
 /** What a person should know of the address before they sign in. */
@@ -89,10 +88,7 @@ class StartModel(
             begin(core.call("session"), pagesLeft, left?.getBoolean(CHOOSING) == true)
             core.watch<Session>("session").collect(::follow)
         }
-        viewModelScope.launch {
-            val state = withContext(Dispatchers.IO) { keys.state }
-            if (!state.usable) keyProblem = state.summary
-        }
+        viewModelScope.launch { keyProblem = keys.problem() }
     }
 
     private fun begin(first: Session, pagesLeft: List<StartPage>, wasChoosingServer: Boolean) {

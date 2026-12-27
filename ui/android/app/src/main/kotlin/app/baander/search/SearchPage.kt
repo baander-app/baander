@@ -53,6 +53,7 @@ import app.baander.library.Nothing
 import app.baander.library.SeriesRow
 import app.baander.library.SongRow
 import app.baander.library.StationRow
+import app.baander.library.isPlayedAlbum
 import app.baander.library.isWaiting
 import app.baander.library.itemOf
 import app.baander.library.Ways
@@ -143,9 +144,9 @@ private fun Recent(model: SearchModel, ways: Ways) {
     val played = model.recent.flatMap { it.rows }.filter { it.text("openKind") in listOf("album", "movie") }.distinctBy { it.text("openId") }
     if (played.isEmpty()) return
     LazyColumn(Modifier.fillMaxSize(), contentPadding = rowPadding) {
-        val (albums, movies) = played.partition { it.text("openKind") == "album" }
+        val (albums, movies) = played.partition { it.isPlayedAlbum }
         group("recent", R.string.search_recent, albums.take(4) + movies) { _, row ->
-            if (row.text("openKind") == "album") AlbumRow(itemOf(row), ways) else MovieRow(itemOf(row), ways)
+            if (row.isPlayedAlbum) AlbumRow(itemOf(row), ways) else MovieRow(itemOf(row), ways)
         }
     }
 }

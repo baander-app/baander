@@ -2,6 +2,7 @@ package app.baander.library
 
 import app.baander.core.ClientCore
 import app.baander.core.Item
+import app.baander.core.LongList
 import app.baander.core.News
 import app.baander.core.Reading
 import app.baander.core.Shown
@@ -29,6 +30,12 @@ class MusicActions(private val core: ClientCore, private val news: News, private
         val music = tracksOf(choice, "index" to index, "shuffle" to shuffle)
         core.perform("queue.start", music.json)
         news.tell(music.text("notice"))
+    }
+
+    /** From the song at [index] of a long [list] on, among the songs around it. */
+    fun playFrom(list: LongList, index: Int, sourceId: String, name: String) {
+        val (place, songs) = list.around(index)
+        play(Choice(songs, sourceId, name), place)
     }
 
     /** Adds the songs to the end of the queue, or with [next] right after the one that plays. */

@@ -22,7 +22,7 @@ import android.os.Looper
 import android.os.PowerManager
 
 /** A TV has no pocket: it is seen or switched off. */
-internal val Context.isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+val Context.isTelevision get() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
 /** Tells on the main thread when the screen goes on or off. The one of a TV goes off with the device, and stays on for a screen saver. */
 internal class Screen(private val context: Context, private val changed: (isOn: Boolean) -> Unit) {

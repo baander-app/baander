@@ -36,7 +36,6 @@ import app.baander.design.BaanderTheme
 import app.baander.design.Button
 import app.baander.design.ButtonKind
 import app.baander.design.IconButton
-import app.baander.design.InitialMark
 import app.baander.design.ListRow
 import app.baander.design.Lucide
 import app.baander.design.Radius
@@ -49,13 +48,18 @@ import app.baander.library.AlbumModel
 import app.baander.library.ArtistModel
 import app.baander.library.Choice
 import app.baander.library.Cover
+import app.baander.library.EpisodePicture
 import app.baander.library.Mosaic
 import app.baander.library.MovieModel
 import app.baander.library.PlaylistModel
 import app.baander.library.SeriesModel
+import app.baander.library.SongRow
 import app.baander.library.albumsText
+import app.baander.library.dotted
+import app.baander.library.episodeLine
 import app.baander.library.episodeMenu
 import app.baander.library.openSeason
+import app.baander.library.refusalOf
 import app.baander.library.songMenu
 import app.baander.start.outdented
 
@@ -131,7 +135,7 @@ fun PlaylistPage(model: PlaylistModel, ways: TvWays) = DetailPage(model.playlist
             Quiet(playlist.text("detailText"))
             if (playlist.isTrue("playable")) PlayAndShuffle(ways, choice)
         }
-        Songs(songs, stringResource(R.string.playlist_empty)) { index, song, place -> SongRow(song, ways, place) { ways.music.play(choice, index) } }
+        Songs(songs, stringResource(R.string.playlist_empty)) { index, song, place -> SongRow(song, ways.shared, modifier = place) { ways.music.play(choice, index) } }
     }
 }
 
@@ -166,11 +170,11 @@ fun MoviePage(model: MovieModel, ways: TvWays, household: HouseholdModel) = Deta
         Box(Modifier.padding(vertical = Tv.SafeAreaVertical)) { Artwork(240.dp, 2f / 3f) { Cover(movie.text("posterUrl"), movie.title) } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(4.dp, Tv.SafeAreaVertical)) {
             Text(movie.title, TextRole.Hero, Modifier.padding(bottom = 6.dp), heading = true)
-            Quiet(listOf(movie.text("detailLine"), movie.text("genreLine")).filter { it.isNotEmpty() }.joinToString(" · "))
+            Quiet(dotted(movie.text("detailLine"), movie.text("genreLine")))
             val about = movie.text("overview").ifEmpty { movie.text("summary") }
             if (about.isNotEmpty()) Text(about, TextRole.Body, Modifier.padding(top = 14.dp))
             GroupWarning(household, "movie", movie.id)
-            val refusal = movie.items("videos").firstOrNull { it.id == movie.text("playsVideoId") }?.text("unavailableText")
+            val refusal = refusalOf(movie)
             when {
                 refusal == null -> Unit
                 refusal.isNotEmpty() -> Quiet(refusal, Modifier.padding(top = 16.dp))
@@ -203,7 +207,7 @@ fun SeriesPage(model: SeriesModel, ways: TvWays, household: HouseholdModel) = De
         About {
             Artwork(150.dp, 2f / 3f) { Cover(series.text("posterUrl"), series.title) }
             Text(series.title, TextRole.TitleLg, Modifier.padding(top = 10.dp, bottom = 2.dp), heading = true)
-            Quiet(listOf(series.text("seasonCountText"), series.text("episodeCountText")).filter { it.isNotEmpty() }.joinToString(" · "))
+            Quiet(dotted(series.text("seasonCountText"), series.text("episodeCountText")))
             series.item("nextEpisode")?.let { next ->
                 val label = stringResource(if (next.isTrue("resumes")) R.string.resume_episode else R.string.play_episode, next.text("label"))
                 Button(label, { ways.viewing.goOn(next) }, Modifier.padding(top = 12.dp).spot("play", Rank.First), ButtonKind.Primary, Lucide.Play)
@@ -221,18 +225,11 @@ fun SeriesPage(model: SeriesModel, ways: TvWays, household: HouseholdModel) = De
 }
 
 @Composable
-private fun EpisodeRow(episode: Item, ways: TvWays, modifier: Modifier) {
-    val name = episode.text("displayName")
-    val lines = listOf(episode.text("numberText"), episode.text("stateText")).filter { it.isNotEmpty() && it != name }
-    ListRow(
-        name,
-        { ways.viewing.playEpisode(episode) },
-        modifier.fillMaxWidth(),
-        subtitle = lines.joinToString(" · "),
-        menu = { episodeMenu(ways.shared, episode) },
-        shape = ArtworkShape.Wide,
-    ) {
-        val still = episode.text("stillUrl")
-        if (still.isEmpty()) InitialMark(name, episode.text("episodeNumber")) else Cover(still, name)
-    }
-}
+private fun EpisodeRow(episode: Item, ways: TvWays, modifier: Modifier) = ListRow(
+    episode.text("displayName"),
+    { ways.viewing.playEpisode(episode) },
+    modifier.fillMaxWidth(),
+    subtitle = episodeLine(episode),
+    menu = { episodeMenu(ways.shared, episode) },
+    shape = ArtworkShape.Wide,
+) { EpisodePicture(episode) }

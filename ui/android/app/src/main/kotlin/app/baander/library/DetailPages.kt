@@ -4,6 +4,7 @@ import android.graphics.Color.parseColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.baander.Page
 import app.baander.R
 import app.baander.core.ClientCore
 import app.baander.core.Following
@@ -90,6 +90,9 @@ private fun Hero(
 fun Quiet(text: String) {
     if (text.isNotEmpty()) Text(text, TextRole.BodySm, color = BaanderTheme.colors.mutedForeground)
 }
+
+/** What there is of these [parts], on one line. */
+fun dotted(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString(" · ")
 
 @Composable
 fun About(text: String) {
@@ -217,11 +220,13 @@ fun MoviePage(model: MovieModel, ways: Ways, onBack: () -> Unit) = DetailPage(mo
     }
 }
 
+/** Why a movie or an episode cannot play. Empty when it can, and null when there is nothing to play. */
+fun refusalOf(title: Item): String? = title.items("videos").firstOrNull { it.id == title.text("playsVideoId") }?.text("unavailableText")
+
 /** Play, or for something that was begun Resume and Start over. A movie or an episode that cannot play says why. */
 @Composable
 fun PlayOrGoOn(title: Item, onPlay: (fromStart: Boolean) -> Unit) {
-    val video = title.items("videos").firstOrNull { it.id == title.text("playsVideoId") } ?: return
-    val refusal = video.text("unavailableText")
+    val refusal = refusalOf(title) ?: return
     if (refusal.isNotEmpty()) return Box(Modifier.padding(horizontal = Space.Sm)) { Quiet(refusal) }
     val resumes = title.isTrue("resumes")
     Actions {
@@ -291,10 +296,18 @@ fun SeriesPage(model: SeriesModel, ways: Ways, onBack: () -> Unit) = DetailPage(
 fun EpisodeRow(episode: Item, ways: Ways) = ListRow(
     episode.text("displayName"),
     { ways.viewing.playEpisode(episode) },
-    subtitle = listOf(episode.text("numberText"), episode.text("stateText")).filter { it.isNotEmpty() && it != episode.text("displayName") }.joinToString(" · "),
+    subtitle = episodeLine(episode),
     menu = { episodeMenu(ways, episode).withStartOver(episode) { ways.viewing.playEpisode(episode, fromStart = true) } },
     shape = ArtworkShape.Wide,
-) {
+) { EpisodePicture(episode) }
+
+/** The number of an episode and how far it was watched. One without a name of its own is called by its number already. */
+fun episodeLine(episode: Item) =
+    listOf(episode.text("numberText"), episode.text("stateText")).filter { it.isNotEmpty() && it != episode.text("displayName") }.joinToString(" · ")
+
+@Composable
+fun BoxScope.EpisodePicture(episode: Item) {
+    val name = episode.text("displayName")
     val still = episode.text("stillUrl")
-    if (still.isEmpty()) InitialMark(episode.text("displayName"), episode.text("episodeNumber")) else Cover(still, episode.text("displayName"))
+    if (still.isEmpty()) InitialMark(name, episode.text("episodeNumber")) else Cover(still, name)
 }

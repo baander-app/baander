@@ -50,6 +50,9 @@ class LibraryModel(private val core: ClientCore, private val viewer: String) {
 
     val begunMovies by lazy { core.shown("viewing.continueWatching", "kind" to "movie") }
     val discovery by lazy { core.shown("movies.discovery") }
+
+    /** The two that have the most movies. */
+    val topMovieGenres get() = discovery.value?.items("genres").orEmpty().sortedByDescending { it.number("count") }.take(2)
     val movies by lazy { LongList(core, "movies.list", "sort" to "title_asc", size = 48) }
     val movieGenres by lazy { core.shown("movies.allGenres") }
     val favoriteMovies by lazy { LongList(core, "favorites.movies", size = 48) }
