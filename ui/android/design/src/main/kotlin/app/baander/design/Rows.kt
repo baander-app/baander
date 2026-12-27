@@ -82,7 +82,7 @@ fun ListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
+            .defaultMinSize(minHeight = if (BaanderTheme.form == Form.Tv) 44.dp else 56.dp)
             .item(interactions, onClick, itemMenu)
             .semantics { if (isPlaying) stateDescription = playing }
             .states(interactions, Look.of(colors, isSelected = isSelected))

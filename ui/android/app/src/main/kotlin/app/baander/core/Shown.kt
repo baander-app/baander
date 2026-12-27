@@ -48,9 +48,14 @@ class Shown(private val watched: Watched<Reading>) {
 
 fun ClientCore.shown(name: String, vararg parameters: Pair<String, Any?>) = Shown(watch(name, *parameters))
 
-/** A watch that the core ends, with its reason as the last value. */
-internal fun <Value> Flow<Value>.failing(value: (Problem) -> Value): Flow<Value> =
-    catch { if (it is ClientFailure) emit(value(Problem(it.message, it.code))) else throw it }
+/** On a TV the turn of the member who has asked is over. Their pages are about to go. */
+const val MEMBER_CHANGED = "member_changed"
+
+/** A watch that the core ends, with its reason as the last value. The end of a member's turn is none that somebody reads. */
+internal fun <Value> Flow<Value>.failing(value: (Problem) -> Value): Flow<Value> = catch {
+    if (it !is ClientFailure) throw it
+    if (it.code != MEMBER_CHANGED) emit(value(Problem(it.message, it.code)))
+}
 
 /** Runs [work] while the page can be seen, and again when it is back. */
 @Composable

@@ -323,4 +323,67 @@
     <string name="devices_sign_out_text">It plays nothing of yours until somebody signs in to your account on it again.</string>
 
     <string name="server_title">Server</string>
+    <!-- The TV, which several people share. The words of the rail that a phone has too are above. -->
+    <string name="tv_now_playing">Now playing</string>
+    <string name="tv_who">Who’s listening</string>
+    <string name="tv_cancel">Cancel</string>
+    <string name="tv_on">On</string>
+    <string name="tv_next">Next</string>
+    <string name="tv_pause">Pause</string>
+    <string name="tv_silence">Nothing is playing.</string>
+
+    <!-- The keys that a remote types with. -->
+    <string name="tv_key_delete">Delete</string>
+    <string name="tv_key_space">Space</string>
+
+    <!-- The choice of who uses the TV. -->
+    <string name="tv_who_title">Who’s listening?</string>
+    <string name="tv_who_nobody">Nobody is signed in on this TV yet.</string>
+    <string name="tv_who_add">Add a member</string>
+    <string name="tv_who_wait">Your server is changing the member…</string>
+    <!-- Under the name of a member. -->
+    <string name="tv_who_approve">Approve again</string>
+    <string name="tv_who_pin">PIN</string>
+    <string name="tv_sign_out_title">Sign %1$s out of this TV?</string>
+    <string name="tv_sign_out_text">To use it again, %1$s signs in with a phone.</string>
+
+    <!-- Several members watch together. -->
+    <string name="tv_together">Watch together</string>
+    <string name="tv_together_title">Who watches together?</string>
+    <string name="tv_together_hint">Choose at least two. Progress is saved for each of them.</string>
+    <string name="tv_together_first">The TV shows the pages of %1$s. Progress is saved for everybody.</string>
+    <string name="tv_together_chosen">Watches</string>
+    <string name="tv_together_start">Start</string>
+    <string name="tv_together_end">Stop watching together</string>
+
+    <!-- The code that somebody approves on their phone. -->
+    <string name="tv_code_title">Sign in on your phone</string>
+    <string name="tv_code_requesting">Your server is making a code…</string>
+    <!-- The address of a page, such as music.baander.app/device. The code stands below. -->
+    <string name="tv_code_text">Scan the code, or open %1$s in a browser where you are signed in, and type:</string>
+    <string name="tv_code_text_member">%2$s has to approve this TV again. Scan the code, or open %1$s in a browser where %2$s is signed in, and type:</string>
+    <string name="tv_code_unreachable">Your server cannot be reached</string>
+    <string name="tv_code_unreachable_text">The TV keeps trying. You can check the connection meanwhile.</string>
+    <string name="tv_code_other">Another account has approved</string>
+    <string name="tv_code_other_text">%1$s has approved this TV instead of %2$s.</string>
+    <string name="tv_code_other_add">Add %1$s as a new member</string>
+    <string name="tv_code_failed">The sign-in did not work</string>
+    <!-- For a screen reader. -->
+    <string name="tv_code_qr">QR code with the address and the code</string>
+
+    <!-- PINs. -->
+    <string name="tv_pin_title">PIN of %1$s</string>
+    <string name="tv_pin_hint">4 to 12 digits</string>
+    <string name="tv_pin_enter">Continue</string>
+    <string name="tv_pin_forgotten">Forgot the PIN?</string>
+    <string name="tv_pin_set">Choose a PIN</string>
+    <string name="tv_pin_current">Your present PIN</string>
+    <string name="tv_pin_new">Your new PIN</string>
+    <string name="tv_pin_remove">Remove the PIN with your phone</string>
+    <!-- What a screen reader says of the dots. -->
+    <string name="tv_pin_typed">%1$d digits typed</string>
+
+    <string name="tv_settings_pin">Your PIN</string>
+    <string name="tv_settings_leave">Sign %1$s out of this TV</string>
+    <string name="tv_settings_sound">Sound settings without effect here</string>
 </resources>

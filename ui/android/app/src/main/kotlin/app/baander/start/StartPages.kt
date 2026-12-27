@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.res.stringResource
@@ -26,13 +25,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.baander.PageStack
 import app.baander.R
+import app.baander.core.WhileSeen
 import app.baander.design.BaanderTheme
 import app.baander.design.CodeField
 import app.baander.design.Field
@@ -47,16 +44,12 @@ import app.baander.platform.LocalNetwork
 /** The way from the first start to a signed-in account, and from any page to another server. */
 @Composable
 fun StartPages(model: StartModel) {
-    AskForNetwork(model)
-    LifecycleStartEffect(model) {
-        model.returned()
-        onStopOrDispose {}
-    }
+    AskForNetwork(model.finder)
     BackHandler(model.isChoosingServer && model.pages.size == 1, model::back)
     PageStack(model.pages, model::back) { page ->
         when (page) {
-            StartPage.FindServer -> FindServerPage(onContinue = model::askForNetwork, onTypeAddress = model::typeAddress)
-            StartPage.Servers -> ServersPage(model)
+            StartPage.FindServer -> FindServerPage(onContinue = model.finder::askForNetwork, onTypeAddress = model.finder::typeAddress)
+            StartPage.Servers -> ServersPage(model.finder)
             StartPage.NetworkBlocked -> NetworkBlockedPage(onAnotherServer = model::back)
             StartPage.SignIn -> SignInPage(model)
             StartPage.Code -> CodePage(model)
@@ -67,15 +60,19 @@ fun StartPages(model: StartModel) {
 /** Asks only while [LocalNetwork] says that it is closed, which it never is on an Android without this permission. */
 @SuppressLint("InlinedApi")
 @Composable
-private fun AskForNetwork(model: StartModel) {
+fun AskForNetwork(finder: ServerFinder) {
+    LifecycleStartEffect(finder) {
+        finder.returned()
+        onStopOrDispose {}
+    }
     val activity = LocalActivity.current
-    val question = rememberLauncherForActivityResult(RequestPermission()) { model.networkAnswered() }
-    if (!model.isAskingForNetwork) return
+    val question = rememberLauncherForActivityResult(RequestPermission()) { finder.networkAnswered() }
+    if (!finder.isAskingForNetwork) return
     LaunchedEffect(question) {
-        model.networkAsked()
+        finder.networkAsked()
         // Somebody who has refused it once gets the page that names the permission, not a second question.
         val wasRefused = activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK) == true
-        if (wasRefused && model.pages.last() == StartPage.Servers) model.networkAnswered()
+        if (wasRefused && finder.pages.last() == StartPage.Servers) finder.networkAnswered()
         else question.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 }
@@ -91,35 +88,40 @@ fun FindServerPage(onContinue: () -> Unit, onTypeAddress: () -> Unit) = PageFram
     PageTitle(stringResource(R.string.start_find_title), stringResource(R.string.start_find_text))
 }
 
+/** The servers of the home network, for as long as they are on the screen. */
 @Composable
-private fun ServersPage(model: StartModel) {
-    val nearby by model.nearby.collectAsStateWithLifecycle()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(model, model.isNetworkClosed) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.findServers() } }
+fun nearbyServers(finder: ServerFinder): List<NearbyServer> {
+    WhileSeen(finder to finder.isNetworkClosed, finder::findServers)
+    return finder.nearby.collectAsStateWithLifecycle().value
+}
+
+@Composable
+private fun ServersPage(finder: ServerFinder) {
+    val nearby = nearbyServers(finder)
     PageFrame(
         actions = {
-            val label = if (model.isConnecting) R.string.start_connecting else R.string.start_connect
-            PageAction(stringResource(label), model::connect, enabled = !model.isConnecting)
+            val label = if (finder.isConnecting) R.string.start_connecting else R.string.start_connect
+            PageAction(stringResource(label), finder::connect, enabled = !finder.isConnecting)
         },
     ) {
         val state = when {
-            model.isNetworkClosed -> R.string.start_servers_blocked
+            finder.isNetworkClosed -> R.string.start_servers_blocked
             nearby.isEmpty() -> R.string.start_servers_looking
             else -> R.string.start_servers_found
         }
         PageTitle(stringResource(R.string.start_servers_title), stringResource(state))
         Column(Modifier.outdented().padding(bottom = 30.dp), Arrangement.spacedBy(2.dp)) {
             for (server in nearby) {
-                SettingRow(server.name, { model.choose(server) }, Modifier.heightIn(min = 64.dp), subtitle = server.url, icon = Lucide.Server)
+                SettingRow(server.name, { finder.choose(server) }, Modifier.heightIn(min = 64.dp), subtitle = server.url, icon = Lucide.Server)
             }
         }
         Field(
-            model.address,
-            stringResource(if (model.isNetworkClosed) R.string.start_address_only else R.string.start_address),
+            finder.address,
+            stringResource(if (finder.isNetworkClosed) R.string.start_address_only else R.string.start_address),
             placeholder = "https://",
-            error = model.addressProblem,
+            error = finder.problem,
             keyboardOptions = typed(KeyboardType.Uri, ImeAction.Go),
-            onSubmit = model::connect,
+            onSubmit = finder::connect,
         )
     }
 }

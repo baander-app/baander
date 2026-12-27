@@ -57,6 +57,14 @@ fun Text(
     )
 }
 
+/** A code that a person types on another device. */
+@Composable
+fun CodeText(code: String, modifier: Modifier = Modifier) = BasicText(
+    code,
+    modifier,
+    TextRole.Hero.style(ScriptRules.None).copy(fontFamily = GeistMono, letterSpacing = 0.08.em, color = BaanderTheme.colors.foreground),
+)
+
 /** A typed value has no language, so a field gives every script the same room. */
 @Composable
 internal fun inputStyle(): TextStyle {

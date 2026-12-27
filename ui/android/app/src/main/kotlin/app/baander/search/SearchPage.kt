@@ -56,10 +56,14 @@ import app.baander.library.rowPadding
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 
-/** What was found for some words. Each part comes when it is there, and one that fails leaves the others. */
-class Found(core: ClientCore, val words: String, kinds: List<Kind>) {
+/**
+ * What was found for some words. Each part comes when it is there, and one that fails leaves the others. The server
+ * refuses the search for movies to a device that [isShared], which looks through their list instead.
+ */
+class Found(core: ClientCore, val words: String, kinds: List<Kind>, isShared: Boolean = false) {
     val music = core.shown("search.music", "q" to words, "artists" to 3, "albums" to 4, "songs" to 5).takeIf { Kind.Music in kinds }
-    val movies = core.shown("search.movies", "q" to words).takeIf { Kind.Movies in kinds }
+    val movies = (if (isShared) core.shown("movies.list", "q" to words, "limit" to MOST) else core.shown("search.movies", "q" to words))
+        .takeIf { Kind.Movies in kinds }
     val series = core.shown("series.list", "q" to words, "limit" to MOST).takeIf { Kind.Tv in kinds }
     val stations = core.shown("radio.stations", "q" to words, "limit" to 3)
     val parts = listOfNotNull(music, movies, series, stations)
@@ -67,7 +71,8 @@ class Found(core: ClientCore, val words: String, kinds: List<Kind>) {
     val isEmpty
         get() = parts.all { it.reading.isAnswered && it.rows.isEmpty() } &&
             listOf("artists", "albums", "songs").all { music?.value?.items(it).isNullOrEmpty() } &&
-            movies?.value?.items("movies").isNullOrEmpty()
+            movieRows.isEmpty()
+    val movieRows get() = movies?.run { rows.ifEmpty { value?.items("movies").orEmpty() } }.orEmpty()
 
     companion object {
         const val MOST = 4
@@ -75,7 +80,7 @@ class Found(core: ClientCore, val words: String, kinds: List<Kind>) {
 }
 
 @Stable
-class SearchModel(private val core: ClientCore, private val library: LibraryModel) {
+class SearchModel(private val core: ClientCore, private val library: LibraryModel, private val isShared: Boolean = false) {
     /** Before anything is typed. */
     val recent by lazy {
         listOf(Kind.Music, Kind.Movies).filter { it in library.kinds.orEmpty() }
@@ -88,7 +93,7 @@ class SearchModel(private val core: ClientCore, private val library: LibraryMode
     /** Searches when somebody pauses, and not for each letter. */
     @OptIn(FlowPreview::class)
     suspend fun follow() = snapshotFlow { field.text.trim().toString() }.debounce { if (it.isEmpty()) 0 else PAUSE }.collect { words ->
-        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, words, library.kinds.orEmpty())
+        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, words, library.kinds.orEmpty(), isShared)
     }
 
     private companion object {
@@ -148,7 +153,7 @@ private fun Results(found: Found, ways: Ways) {
             SongRow(song, ways) { ways.music.play(Choice(songs, "search:${found.words}", name), index) }
         }
         missing("music", found.music, R.string.kind_music)
-        group("movies", R.string.kind_movies, found.movies?.value?.items("movies").orEmpty().take(Found.MOST)) { _, movie -> MovieRow(movie, ways) }
+        group("movies", R.string.kind_movies, found.movieRows.take(Found.MOST)) { _, movie -> MovieRow(movie, ways) }
         missing("movies", found.movies, R.string.kind_movies)
         group("tv", R.string.kind_tv, found.series?.rows.orEmpty()) { _, series -> SeriesRow(series, ways) }
         missing("tv", found.series, R.string.kind_tv)

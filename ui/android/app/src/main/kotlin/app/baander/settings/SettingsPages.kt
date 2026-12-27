@@ -287,7 +287,7 @@ private fun lastUsed(device: SignedInDevice): String {
 
 /** What the app calls the sound settings that the client core names. */
 @Composable
-private fun soundNames(settings: List<String>): List<String> = settings.map { name ->
+fun soundNames(settings: List<String>): List<String> = settings.map { name ->
     when (name) {
         "eq" -> stringResource(R.string.equalizer_title)
         "compressor" -> stringResource(R.string.sound_compressor)

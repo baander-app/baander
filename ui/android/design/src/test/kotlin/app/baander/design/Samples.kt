@@ -317,4 +317,15 @@ private fun TvSample() = Stack {
         TvTile("Glass Harbour", {}, subtitle = "Mira Solberg") { Cover(Color(0xFF1F8A9B)) }
         TvTile("Harbour Watch", {}, subtitle = "Episode 4: Slack Water", shape = ArtworkShape.Wide) { Cover() }
     }
+    Row(Modifier.width(340.dp).padding(8.dp), Arrangement.spacedBy(8.dp)) {
+        for (sign in "ab") Key("$sign", {})
+        Key("Delete", {}, Modifier.weight(1f))
+    }
+    Row(Modifier.padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.Top) {
+        PersonTile("Mira", {}, note = "PIN", icon = Lucide.Lock)
+        PersonTile("Jonas", {}, note = "Watches", icon = Lucide.Check, isChosen = true)
+    }
+    StationTile("Radio Kysten", {}, Modifier.padding(8.dp), "Denmark · Jazz")
+    ListRow("Your PIN", {}, Modifier.width(340.dp), end = { Text("Off", TextRole.Body) })
+    CodeText("HRBR-4821")
 }

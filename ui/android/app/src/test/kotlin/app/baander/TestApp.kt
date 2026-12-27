@@ -24,6 +24,8 @@ import app.baander.platform.ServerSearch
 import app.baander.settings.AppearanceModel
 import app.baander.settings.LookStore
 import app.baander.start.StartModel
+import app.baander.tv.HouseholdModel
+import app.baander.tv.TvApp
 import java.net.InetAddress
 import java.net.UnknownHostException
 import okhttp3.Dns
@@ -62,12 +64,17 @@ class TestApp {
         hosts["music.baander.app"] = "203.0.113.5"
     }
 
-    val start by lazy {
-        val dns = Dns { host -> listOf(InetAddress.getByAddress(host, bytesOf(hosts[host] ?: host))) }
-        StartModel(core, keys(), LocalNetwork(context), ServerSearch { emptyList() }, dns, saved)
-    }
+    private val dns = Dns { host -> listOf(InetAddress.getByAddress(host, bytesOf(hosts[host] ?: host))) }
+    val start by lazy { StartModel(core, keys(), LocalNetwork(context), ServerSearch { emptyList() }, dns, saved) }
     private val appearance by lazy { AppearanceModel(core, LookStore(context)) }
     private val personal by lazy { PersonalModels(core) }
+
+    /** The same device as the TV of a household. */
+    val household by lazy { HouseholdModel(core, keys(), LocalNetwork(context), ServerSearch { emptyList() }, dns) }
+    private val members by lazy { PersonalModels(core, isShared = true) }
+
+    /** What the pages of Mira use while she has the TV. */
+    val miraOnTv get() = members.of("user_mira", "mira" to household.turn)
 
     /** What the pages of Mira's account use. */
     val mira get() = personal.of("user_1")
@@ -86,6 +93,9 @@ class TestApp {
     fun Content() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) {
         App(start, appearance, personal) { modifier, covered -> Box(modifier.testTag("film below $covered").background(Color(0xFF12355B))) }
     }
+
+    @Composable
+    fun OnTv() = CompositionLocalProvider(LocalActivityResultRegistryOwner provides android) { TvApp(household, members) }
 
     private val android = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {

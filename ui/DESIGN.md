@@ -725,7 +725,13 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
 - Exactly one element has the focus, and it shows it. A focused tile also grows by the
   focus scale of the design tokens, and nothing else changes its size.
 - Focus that enters the rail lands on the open entry, whichever entry is nearest.
-- Back returns to the previous page and to the element that had the focus there.
+- A page opens with the focus on what it is for, such as Play, or on its first tile. When a list
+  loses the focused element, the nearest one gets the focus.
+- Back returns to the previous page and to the element that had the focus there. From a start
+  page it leads to the rail, and from there out of the app.
+- Buttons at the right of a start page's title lead to the whole library, such as Albums.
+- The page itself has the keyboard for a search or an address, at the side of what it finds.
+- The choice of who is listening, a code and a PIN have the whole screen, without the rail.
 - A menu, sheet or question takes the focus to its first control. When it closes, the
   element that had the focus gets it back.
 

@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -236,6 +238,33 @@ class ControlTest {
 
         compose.onNodeWithText("Radio").performKeyInput { pressKey(Key.DirectionUp) }
         compose.onNodeWithText("TV").assertIsFocused()
+    }
+
+    @Test
+    fun aPageCanGiveTheFocusToAnyEntryOfTheRail() {
+        val places = List(3) { FocusRequester() }
+        show(Form.Tv) { TvRail(listOf("Music", "Movies", "TV"), 0, {}, places = places) }
+        useKeys()
+        compose.runOnIdle { places[2].requestFocus() }
+        compose.onNodeWithText("TV").assertIsFocused()
+        compose.runOnIdle { places[0].requestFocus() }
+        compose.onNodeWithText("Music").assertIsFocused()
+    }
+
+    @Test
+    fun somebodyWhoSharesATvIsChosenWithAnotherAndHasAMenu() {
+        val done = mutableListOf<String>()
+        var chosen by mutableStateOf<Boolean?>(null)
+        show(Form.Tv) { PersonTile("Mira", { done += "press" }, note = "PIN", icon = Lucide.Lock, isChosen = chosen, menu = { listOf(MenuItem("Sign out") { done += "out" }) }) }
+        val tile = compose.onNodeWithText("Mira")
+        tile.assertRole(Role.Button)
+        tile.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+        tile.performClick()
+        tile.performTouchInput { longClick() }
+        compose.onNodeWithText("Sign out").performClick()
+        assertEquals(listOf("press", "out"), done)
+        chosen = true
+        tile.assertIsSelected()
     }
 
     @Test

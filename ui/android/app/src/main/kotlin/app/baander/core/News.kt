@@ -29,12 +29,12 @@ class News(private val scope: CoroutineScope) {
         if (current === message) current = null
     }
 
-    /** Does what a person asked for, and tells why when it fails. A play that another one has overtaken tells nothing. */
+    /** Does what a person asked for, and tells why when it fails. A play that another one or the next member has overtaken tells nothing. */
     fun work(task: suspend () -> Unit): Job = scope.launch {
         try {
             task()
         } catch (failure: ClientFailure) {
-            if (failure.code != "overtaken") tell(failure.message, isError = true)
+            if (failure.code != "overtaken" && failure.code != MEMBER_CHANGED) tell(failure.message, isError = true)
         }
     }
 }

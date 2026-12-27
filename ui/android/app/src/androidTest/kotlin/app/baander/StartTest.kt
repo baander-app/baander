@@ -23,9 +23,8 @@ class StartTest {
         val packages = context.packageManager
         val isTv = packages.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         val start = if (isTv) packages.getLeanbackLaunchIntentForPackage(context.packageName) else packages.getLaunchIntentForPackage(context.packageName)
-        if (!isTv) context.forgetServer()
+        context.forgetServer()
         val title = when {
-            isTv -> "Bånder"
             LocalNetwork(context).isClosed -> "Find your server"
             else -> "Your servers"
         }

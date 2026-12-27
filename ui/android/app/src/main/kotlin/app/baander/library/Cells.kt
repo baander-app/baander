@@ -54,7 +54,7 @@ fun Nothing(text: String, action: String? = null, onAction: () -> Unit = {}) =
     EmptyState(text, Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = Space.Md), action, onAction)
 
 /** One row or card stays the same item for its whole life in a list, so that its picture is not read again. */
-private fun keyOf(index: Int) = "row $index"
+internal fun keyOf(index: Int) = "row $index"
 
 /**
  * The rows of a [list], with what stands above them in [head]. A part of the list that could not be read says so over
@@ -121,7 +121,7 @@ fun LongCards(
 /** Something as wide as the page in a grid of cards. */
 fun LazyGridScope.wide(content: @Composable LazyGridItemScope.() -> Unit) = item(span = { GridItemSpan(maxLineSpan) }, content = content)
 
-private fun rangeOf(indexes: List<Int>): IntRange = (indexes.minOrNull() ?: 0).coerceAtLeast(0)..(indexes.maxOrNull() ?: 0).coerceAtLeast(0)
+internal fun rangeOf(indexes: List<Int>): IntRange = (indexes.minOrNull() ?: 0).coerceAtLeast(0)..(indexes.maxOrNull() ?: 0).coerceAtLeast(0)
 
 @Composable
 private fun PartProblem(list: LongList, modifier: Modifier) {

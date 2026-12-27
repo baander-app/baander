@@ -1,6 +1,5 @@
 package app.baander
 
-import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -15,9 +14,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.baander.core.call
 import app.baander.core.perform
 import app.baander.platform.TestServer
 import app.baander.platform.json
+import app.baander.tv.Household
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,18 +38,17 @@ class SignInFlowTest {
     val server = TestServer()
 
     private val app = ApplicationProvider.getApplicationContext<BaanderApplication>()
-    private val isTv = app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     @Before
     fun beginLikeANewApp() {
-        assumeFalse("The pages for a TV do not exist yet.", isTv)
+        assumeFalse("On a TV members sign in with a code.", app.isTv)
         app.forgetServer()
     }
 
-    /** A test that was skipped counts as failed when this is skipped as well. */
     @After
     fun leaveNothingBehind() {
-        if (!isTv) app.forgetServer()
+        // JUnit takes a second assumption that fails for a failure of the test.
+        if (!app.isTv) app.forgetServer()
     }
 
     private fun press(text: String) = compose.onNode(hasText(text) and hasClickAction()).performClick()
@@ -104,8 +104,10 @@ class SignInFlowTest {
     }
 }
 
+/** The app as it is after its installation, but for its settings. */
 fun BaanderApplication.forgetServer() = runBlocking {
-    core.perform("session.logout")
+    if (isTv) for (member in core.call<Household>("members").members) core.perform("members.signOut", "member" to member.id)
+    else core.perform("session.logout")
     core.perform("server.set", "address" to "")
 }
 

@@ -24,8 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
-/** What the pages of one account show and do, for as long as the [scope] is there. */
-class Personal(private val core: ClientCore, private val account: String, val scope: CoroutineScope) {
+/** What the pages of one account show and do, for as long as the [scope] is there. On a TV [isShared] says that several people use the device. */
+class Personal(private val core: ClientCore, private val account: String, val scope: CoroutineScope, val isShared: Boolean = false) {
     val news = News(scope)
     val covers = Covers(core, scope)
     val playing = Playing(core, news)
@@ -35,7 +35,7 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
     val library = LibraryModel(core, account)
-    val search = SearchModel(core, library)
+    val search = SearchModel(core, library, isShared)
     val settings = SettingsModel(core, scope)
 
     private val details = mutableMapOf<Page, Any>()
@@ -59,15 +59,16 @@ class Personal(private val core: ClientCore, private val account: String, val sc
 }
 
 /** Holds the models of the account that is signed in. The next one gets new ones, and so nothing of what the first has seen. */
-class PersonalModels(private val core: ClientCore) : ViewModel() {
-    private var owner: String? = null
+class PersonalModels(private val core: ClientCore, private val isShared: Boolean = false) : ViewModel() {
+    private var owner: Any? = null
     private var current: Personal? = null
 
-    fun of(account: String): Personal {
-        current?.takeIf { account == owner }?.let { return it }
+    /** On a TV each [turn] of a member is another owner, because the core ends what the one before has followed. */
+    fun of(account: String, turn: Any = account): Personal {
+        current?.takeIf { turn == owner }?.let { return it }
         forget()
-        owner = account
-        return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { current = it }
+        owner = turn
+        return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), isShared).also { current = it }
     }
 
     /** What plays for the account that is signed in. */

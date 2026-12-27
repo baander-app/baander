@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -187,14 +188,22 @@ fun SidebarEntry(
     }
 }
 
-/** The places of the TV app. Focus that comes from the page lands on the open entry, whichever entry is nearest. */
+/**
+ * The places of the TV app. Focus that comes from the page lands on the open entry, whichever entry is nearest. A page
+ * can give the focus to any entry through its one of the [places].
+ */
 @Composable
-fun TvRail(entries: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val open = remember { FocusRequester() }
+fun TvRail(
+    entries: List<String>,
+    current: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    places: List<FocusRequester> = remember(entries.size) { List(entries.size) { FocusRequester() } },
+) {
     Column(
         modifier
             .width(150.dp)
-            .focusProperties { onEnter = { open.requestFocus() } }
+            .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) places[current].requestFocus() } }
             .focusGroup()
             .selectableGroup()
             .verticalScroll(rememberScrollState())
@@ -202,7 +211,7 @@ fun TvRail(entries: List<String>, current: Int, onSelect: (Int) -> Unit, modifie
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         entries.forEachIndexed { index, label ->
-            TvRailEntry(label, index == current, { onSelect(index) }, if (index == current) Modifier.focusRequester(open) else Modifier)
+            TvRailEntry(label, index == current, { onSelect(index) }, Modifier.focusRequester(places[index]))
         }
     }
 }

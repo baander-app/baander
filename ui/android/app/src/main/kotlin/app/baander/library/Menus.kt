@@ -125,9 +125,10 @@ private fun queueing(ways: Ways, choice: Choice): Array<MenuItem> = arrayOf(
     MenuItem(stringResource(R.string.menu_add_to_queue), Lucide.Plus) { ways.music.queue(choice, next = false) },
 )
 
+/** Nobody changes playlists on a TV. */
 @Composable
 private fun addToPlaylist(ways: Ways, kind: String, item: Item) =
-    MenuItem(stringResource(R.string.menu_add_to_playlist)) { ways.personal.picker.open(kind, item) }
+    MenuItem(stringResource(R.string.menu_add_to_playlist)) { ways.personal.picker.open(kind, item) }.takeUnless { ways.personal.isShared }
 
 /** Says what it does once the server has told whether the item is a favorite, which an open menu waits for. */
 @Composable

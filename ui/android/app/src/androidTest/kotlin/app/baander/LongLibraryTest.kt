@@ -1,6 +1,5 @@
 package app.baander
 
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -48,7 +47,7 @@ class LongLibraryTest {
 
     @Before
     fun signIn() {
-        assumeFalse("The pages for a TV do not exist yet.", app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
+        assumeFalse("On a TV members sign in with a code.", app.isTv)
         server.respond = ::answer
         app.forgetServer()
         runBlocking {

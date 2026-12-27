@@ -2,7 +2,8 @@
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
 or tablet it finds a server, signs in, shows the library, searches it, plays music, radio and films, controls the
-person's other devices and has its settings. On a TV the app only shows its name.
+person's other devices and has its settings. On a TV it does the same for the members of a household, but a film that is
+chosen there can only be heard yet, because the page that shows it does not exist.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -12,7 +13,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library`, `search`, `playing`, `viewing` and `settings` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages of a phone or tablet in `start`, `library`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -145,6 +146,34 @@ over the account's pages, and Back leads back to them.
 - **Home network.** `ServerSearch` asks the local network for servers while the list is on the screen. Before the app
   checks an address it resolves the name itself. An address at home then asks for the permission "Nearby devices", and
   the page about it opens when a person has refused that.
+
+## Pages of a TV
+
+A TV belongs to a household, so `BaanderApplication` makes the client core of several members there: it has the names
+that begin with `members` and `together`, and no `session`. `MainActivity` shows `TvApp`, whose pages are in `tv`. They
+use the models of `library`, `search` and `settings`, and have one of their own, `HouseholdModel`, for the members and
+the server. The way to a server is the same as on a phone, `ServerFinder`.
+
+- **Members.** `HouseholdPages` have the whole screen: who is listening, the code that somebody approves on their phone, a
+  PIN, and the choice of those who watch together. The code lives as long as its page can be seen, and the core replaces
+  one that has expired.
+- **Turns.** The core ends every watch with the turn of its member. Each turn therefore has a `Personal` of its own, and
+  `HouseholdModel.turn` counts them, since the same member can begin the next one, for example after an approval that has
+  removed their PIN.
+- **Rail.** `TvShell` has the rail with its entries, and beside it the pages in a stack. A page of its own takes the place
+  of each tab of a phone: the buttons above the rows of a start page lead there.
+- **Focus.** One element always has it. Each element that takes it is a `spot` with a name, and `PageFocus` hands it on:
+  to the page's first element when the page opens, to the same one after Back, and to the nearest one when a list has lost
+  it. Until somebody presses a key, an element that comes later and stands first still gets it. A page without anything to
+  choose leaves it to the rail.
+- **Typing.** The pages bring a keyboard of their own, so no Android keyboard covers them. A real keyboard and the digits
+  of a remote work as well.
+- **Search.** The server refuses a shared device the search for movies, so the TV looks through `movies.list` with `q`.
+
+`Remote` in the tests presses the keys of a remote, and its `focused` fails unless exactly one element has the focus.
+
+A phone cannot approve a code in the app yet. Open the address that the TV shows in a browser, or call
+`session.verifyDevice` and `session.decideDevice` of a signed-in client.
 
 ## Playing in the background
 
@@ -282,9 +311,9 @@ What the project has already comes from there and has no second copy here:
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
-on a phone in dark and light, and the pages outside the library also on a tablet in dark. The page of a film is there on
-an upright and a turned phone and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the
-module then holds the old and the new one side by side.
+on a phone in dark and light, the pages outside the library also on a tablet in dark, and those of a TV. The page of a
+film is there on an upright and a turned phone and on a tablet. `check` fails when a picture differs, and
+`build/outputs/roborazzi` of the module then holds the old and the new one side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
 

@@ -4,9 +4,12 @@ import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import app.baander.core.Watched
 import app.baander.core.json
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.DeserializationStrategy
@@ -22,6 +25,7 @@ class FakeCore : ClientCore {
 
     /** Counts the changes of what is served. */
     private val version = MutableStateFlow(0)
+    private val ends = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 1)
     private val answers = mutableMapOf<String, (JsonObject) -> JsonElement>()
 
     /** The calls and what was read again, as `server.set {"address":"https://music.baander.app"}`. */
@@ -42,6 +46,11 @@ class FakeCore : ClientCore {
     fun show(name: String, value: String) {
         val element = json.parseToJsonElement(value)
         states.getOrPut(name) { MutableStateFlow(element) }.value = element
+    }
+
+    /** Ends whoever follows this state now. Whoever comes next follows it as before. */
+    fun end(name: String, code: String) {
+        ends.tryEmit(name to code)
     }
 
     /** A state that depends on what is asked for. It is read again after [changed]. */
@@ -82,7 +91,8 @@ class FakeCore : ClientCore {
             ?: version.map { json.decodeFromJsonElement(value, served.getValue(name)(parameters)) }.takeIf { name in served }
             ?: flow { throw ClientFailure("The client core has no state $name.", "unknown_name") }
         val watch = "$name $parameters"
-        val counted = values.onStart {
+        val ended = ends.filter { it.first == name }.map { (_, code) -> throw ClientFailure("It has ended.", code) }
+        val counted = merge(values, ended).onStart {
             followed += name
             following += watch
         }.onCompletion { following -= watch }

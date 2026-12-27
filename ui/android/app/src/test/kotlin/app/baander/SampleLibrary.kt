@@ -85,7 +85,7 @@ object SampleLibrary {
         serve("library.genres") { list(listOf("Electronic", "Folk", "Indie", "Jazz").map { """{"publicId":"$it","name":"$it","slug":"${it.lowercase()}"}""" }) }
         serve("activity.recent") { asked ->
             if (asked.text("mediaType") == "movies") list(listOf(recentMovie(movies.last())))
-            else list(listOf(albums[5], albums[3], albums[6]).map(::recentAlbum))
+            else list(recentAlbums())
         }
         serve("activity.notPlayed") { list(listOf(albums[0], albums[2]).map(::recentAlbum)) }
         serve("favorites.albums") { list(listOf(albumRow(albums[3]), albumRow(albums[4]))) }
@@ -183,6 +183,8 @@ object SampleLibrary {
         "available":true,"artworkUrl":"/covers/${album.id}"}"""
 
     private fun artistRow(name: String) = """{"publicId":"artist $name","name":"$name","artworkUrl":"/covers/${albums.first { it.artist == name }.id}"}"""
+
+    fun recentAlbums() = listOf(albums[5], albums[3], albums[6]).map(::recentAlbum)
 
     private fun recentAlbum(album: Album) = """{"title":"${album.songs[0]}","albumTitle":"${album.title}","subtitle":"${album.artist}",
         "artworkUrl":"/covers/${album.id}","openKind":"album","openId":"${album.id}"}"""
