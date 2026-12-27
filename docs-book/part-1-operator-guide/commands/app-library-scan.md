@@ -92,7 +92,9 @@ failed relay attempts, the intent is dead-lettered. See
 [app:outbox:consume](app-outbox-consume.md) for relay operation and diagnostics.
 Once the underlying failure is fixed, run `app:library:scan my-music --rescan`
 to queue the indexed files again. An ordinary incremental scan skips unchanged
-available files, including those whose earlier intent exhausted its retries.
+available files whose import succeeded. It queues a file again when no import of
+it has succeeded a day after a scan queued it, which includes a file whose earlier
+intent exhausted its retries.
 
 ### What a rescan repairs
 
@@ -178,16 +180,55 @@ a new length is queued for a lyrics fetch.
 ### Missing and returning files
 
 A completed scan retains catalog entries and file-index records when sources are
-missing, including when every file under a library root or mounted subtree has
-disappeared. It marks those sources unavailable. Music remains visible with an
-“Unavailable” label, and the web player skips it during bulk playback and disables
-individual playback actions. For video, the catalog hides unavailable titles,
-seasons, episodes and versions until a scan sees their files again. An unreadable
-movie or TV library root counts as empty. Matches, assignments and viewing state
-remain stored.
+missing, and marks the sources it confirmed as gone unavailable. Music remains
+visible with an “Unavailable” label, and the web player skips it during bulk playback
+and disables individual playback actions. For video, the catalog hides unavailable
+titles, seasons, episodes and versions until a scan sees their files again. Matches,
+assignments and viewing state remain stored.
 
-Availability records the last discovery or ingestion observation. It cannot tell
-whether a mount failed or a file was permanently removed, and it is not a live
+A drive that is not connected leaves an empty folder, which looks like a folder whose
+files were deleted. A missing file therefore counts as gone only when the closest
+folder that still exists above it, within the library, can be read and holds at least
+one entry. Otherwise its title keeps its state, and the command prints the folder that
+is empty or cannot be read:
+
+- When a drive is not connected, connect it and scan again.
+- When you emptied the folder on purpose, delete the folder or put a file named
+  `empty.txt` into it, and scan again.
+- When the folder cannot be read, give the server the right to read it. The scan skips
+  such a folder and reads the others.
+
+A drive that is not connected can also leave a folder that is not empty, for example with
+the `.directory` file of a file manager or with what a download program has written there
+since. A scan therefore fails as well when it finds none of the files the library knows,
+neither at their old places nor under other names, and it changes nothing. If you removed
+or replaced the whole collection on purpose, put a file named `empty.txt` into the
+library's folder, or into the folder below it that held all of it, and scan again: the scan
+then marks the old files unavailable and imports the new ones. Remove `empty.txt`
+afterwards. One known song, video or disc backup at its place is enough for the others to
+count as deleted. A file beside them, such as an `.nfo` file, a poster or a subtitle file,
+is not enough, because a program that manages the collection writes such files again into
+the folder of a missing drive.
+
+When the folder in question is the library's own, the scan fails with this reason and its
+status becomes `failed`.
+For a scan that the admin panel queued,
+[`app:monitor:analytics --section=failures`](app-monitor-analytics.md) lists the reason,
+and the log names the folders of a scan that completed. A library folder that is
+missing or cannot be read fails the scan of a new library too, while a new library
+whose folder is empty scans without an error.
+
+The same rule covers the disc backups of a movie library, and a queued directory whose
+files are missing when it is imported. That import fails for the titles it could not
+read again. After its retries it stays with the
+[failed messages](../operations/job-monitoring.md#failed-messages), and the next scan that
+finds the files queues them again, although their content has not changed since. This holds
+for every file whose import failed for good. When three imports of the same content have
+failed, ordinary scans leave the file alone until its content changes; `--rescan` tries it
+again. An import that got lost, for example because the server was stopped, is repeated by
+the first scan a day later.
+
+Availability records the last discovery or ingestion observation; it is not a live
 filesystem check. Tracks without a file-index observation remain unavailable until
 a scan confirms their source. A failed or cancelled scan does not mark unvisited
 paths unavailable; directories already queued may still be ingested.
@@ -199,7 +240,9 @@ renamed music file when its content hash matches an existing song whose file is 
 the same directory, its old path is missing, and its new path remains inside the
 available library root. The song moves to the new path and keeps its identity,
 album, metadata and playlist links; it is then repaired as a rescan repairs a known
-song. Moves to another directory are outside this repair.
+song. Moves to another directory are outside this repair, with one exception: when only
+the name of a folder changed and its old name still leads to the file, because the drive
+ignores letter case or a link stands in the old place, the song moves to the new path too.
 
 ### The claim lease
 

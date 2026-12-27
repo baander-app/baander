@@ -67,7 +67,7 @@ return [
             'words' => ['need', 'install', 'install server', 'requirements', 'system requirements', 'hardware', 'ram', 'memory', 'cpu', 'disk space', 'specs', 'minimum', 'linux', 'run'],
             'title' => 'What you need',
             'url' => '/docs/operator-guide/getting-started/system-requirements/#in-short',
-            'text' => 'A 64-bit Linux computer with Docker, and room for a second copy of your collection.',
+            'text' => 'A 64-bit Linux computer with Docker. Your collection stays in the folders it is in.',
         ],
         [
             'words' => ['windows', 'install windows', 'mac', 'macos', 'install mac', 'nas', 'install nas', 'synology', 'install synology', 'qnap', 'unraid', 'install unraid', 'truenas', 'install truenas', 'docker desktop'],
@@ -109,7 +109,7 @@ return [
             'words' => ['add music', 'add media', 'add movies', 'add films', 'add songs', 'add files', 'add folder', 'add library', 'create library', 'new library', 'library', 'import music', 'import media', 'upload music', 'upload'],
             'title' => 'Add music and films',
             'url' => '/docs/operator-guide/media/library-management/#creating-libraries',
-            'text' => 'Put the files in the media volume, register their folder as a library, then scan it.',
+            'text' => 'Register the folder with your files as a library, then scan it. Bånder builds the catalog from it.',
         ],
         [
             'words' => ['scan', 'scan library', 'rescan', 'refresh library', 'new files', 'new music'],
@@ -172,10 +172,16 @@ return [
             'text' => 'The audio and video formats a scan finds and Bånder can open.',
         ],
         [
-            'words' => ['storage', 'data stored', 'files stored', 'files live', 'media volume', 'volume', 'second copy', 'copy files', 'external drive', 'network drive', 'smb', 'nfs'],
+            'words' => ['storage', 'data stored', 'files stored', 'files live', 'media folder', 'media volume', 'volume', 'second copy', 'copy files', 'add folder', 'another folder', 'second folder', 'remove folder', 'external drive', 'usb drive', 'network drive', 'network share', 'smb', 'nfs', 'samba', 'exfat', 'ntfs'],
             'title' => 'Where your files live',
-            'url' => '/docs/operator-guide/getting-started/storage-and-data/#the-media-volume-holds-a-copy',
-            'text' => 'Bånder plays from a copy in a Docker volume of its own, not from the folder you keep your collection in.',
+            'url' => '/docs/operator-guide/getting-started/storage-and-data/#media-folders',
+            'text' => 'Bånder reads your folders where they are and cannot change them. Network shares have not been tried yet.',
+        ],
+        [
+            'words' => ['folder refused', 'folder missing', 'folder empty', 'drive missing', 'drive disconnected', 'drive mounted', 'read folder', 'selinux', 'permission denied', 'setfacl', 'chcon'],
+            'title' => 'A folder is refused or missing',
+            'url' => '/docs/operator-guide/operations/troubleshooting/#a-media-folder-is-refused-or-missing',
+            'text' => 'The message names the folder and what to do. A missing folder keeps its titles until it is back.',
         ],
         [
             'words' => ['gpu', 'graphics card', 'hardware acceleration', 'hardware encoding', 'hardware transcoding', 'nvidia', 'intel', 'amd', 'vaapi', 'nvenc', 'qsv', 'quick sync'],
@@ -205,7 +211,7 @@ return [
             'words' => ['migrate', 'migrating', 'switch plex', 'switch jellyfin', 'switch navidrome', 'switch', 'switch server', 'move server', 'another server', 'import playlists', 'import library', 'transfer', 'compare'],
             'title' => 'Move from another server',
             'url' => '/docs/operator-guide/getting-started/migrating-to-baander/',
-            'text' => 'Your files stay as they are, because Bånder works on a copy. Accounts and play history do not come along.',
+            'text' => 'Your files stay as they are, because Bånder only reads them. Accounts and play history do not come along.',
         ],
         [
             'words' => ['invited', 'invitation', 'invite', 'join', 'join server', 'join party', 'guest', 'guest link', 'link sent', 'sent link'],

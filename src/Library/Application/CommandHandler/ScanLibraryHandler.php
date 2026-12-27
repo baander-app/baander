@@ -77,6 +77,7 @@ final class ScanLibraryHandler
             filesProcessed: $result->filesProcessed,
             filesSkipped: $result->filesSkipped,
             directoriesQueued: count($result->directories),
+            unjudgedFolders: $result->unjudgedFolders,
         );
     }
 

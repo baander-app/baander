@@ -14,7 +14,10 @@ use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
 use App\Library\Infrastructure\Filesystem\MediaFileGuard;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Tests\Fixtures\FunctionHook;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -59,6 +62,53 @@ final class LibraryMediaFilesConfinementTest extends TestCase
         self::assertNull($this->files()->readSidecar($this->libraryId, $this->root . '/album/01 Track.lrc', self::LIMIT));
     }
 
+    /** Somebody replaces the sidecar after its place was looked up and before it is opened. */
+    #[TestWith(['../../elsewhere/secret.txt'])]
+    #[TestWith([null])]
+    #[RunInSeparateProcess]
+    public function testASidecarSwappedBeforeItIsOpenedBringsNothingFromOutside(?string $target): void
+    {
+        $sidecar = $this->root . '/album/01 Track.lrc';
+        file_put_contents($sidecar, "[00:01.00]Sidecar line\n");
+        $swapped = false;
+        FunctionHook::beforeFirstCall(
+            ['App\\Library\\Infrastructure\\Filesystem\\is_file', 'App\\Shared\\Application\\Service\\fopen'],
+            static function () use ($sidecar, $target, &$swapped): void {
+                unlink($sidecar);
+                $target === null ? posix_mkfifo($sidecar, 0600) : symlink($target, $sidecar);
+                $swapped = true;
+            },
+        );
+
+        self::assertNull($this->files()->readSidecar($this->libraryId, $sidecar, self::LIMIT));
+        self::assertTrue($swapped);
+    }
+
+    public function testTheRealPathOfAFileIsOneInsideTheLibrary(): void
+    {
+        symlink('01 Track.flac', $this->root . '/album/inside.flac');
+        symlink('../../elsewhere/secret.txt', $this->root . '/album/outside.flac');
+        $realPath = fn (string $name): ?string => $this->files()->realPath($this->libraryId, $this->root . '/album/' . $name);
+
+        self::assertSame(realpath($this->root) . '/album/01 Track.flac', $realPath('inside.flac'));
+        self::assertNull($realPath('outside.flac'));
+        self::assertNull($realPath('missing.flac'));
+    }
+
+    public function testOnlyARenamedFileAnswersToItsOldName(): void
+    {
+        rename($this->root . '/album', $this->root . '/renamed');
+        symlink('renamed', $this->root . '/album');
+        link($this->root . '/renamed/01 Track.flac', $this->root . '/renamed/copy.flac');
+        symlink('01 Track.flac', $this->root . '/renamed/link.flac');
+        $renamed = fn (string $old, string $new): bool => $this->files()->answersToOldName($this->libraryId, $this->root . '/' . $old, $this->root . '/' . $new);
+
+        self::assertTrue($renamed('album/01 Track.flac', 'renamed/01 Track.flac'));
+        self::assertFalse($renamed('renamed/copy.flac', 'renamed/01 Track.flac'), 'Both names are listed.');
+        self::assertFalse($renamed('renamed/link.flac', 'renamed/01 Track.flac'), 'A link to a file is a file of its own to a scan.');
+        self::assertFalse($renamed('album/missing.flac', 'renamed/01 Track.flac'));
+    }
+
     public function testASidecarOverTheLimitIsNotRead(): void
     {
         file_put_contents($this->root . '/album/01 Track.lrc', str_repeat('x', self::LIMIT + 1));
@@ -82,7 +132,7 @@ final class LibraryMediaFilesConfinementTest extends TestCase
         $index = $this->createMock(LibraryFileIndexRepositoryInterface::class);
         $index->expects($this->once())->method('markUnavailableByPaths')->with($this->libraryId, [$link]);
 
-        self::assertSame([$link], $this->files(index: $index)->markMissingUnavailable($this->libraryId, [$present, $link]));
+        self::assertSame([$link => null], $this->files(index: $index)->markMissingUnavailable($this->libraryId, [$present, $link]));
     }
 
     private function files(bool $known = true, ?LibraryFileIndexRepositoryInterface $index = null): LibraryMediaFiles

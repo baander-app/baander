@@ -8,11 +8,14 @@ use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Library\Application\Command\ScanLibraryCommand;
 use App\Library\Application\CommandHandler\ScanLibraryHandler;
 use App\Library\Application\Exception\LibraryBusyException;
+use App\Library\Application\Exception\LibraryRootUnavailableException;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\LibraryDiscovery;
 use App\Library\Domain\Event\LibraryDirectoryIndexed;
 use App\Library\Domain\Event\LibraryDiscBackupObserved;
+use App\Library\Application\DTO\DirectoryScan;
 use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\DTO\FolderState;
 use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
@@ -36,6 +39,7 @@ use App\Tests\Fixtures\Library\InMemoryLibraryRepository;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
 use Closure;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -91,13 +95,14 @@ final class ScanLibraryHandlerTest extends TestCase
         $claim = $this->claims()->claim('movies');
         $backup = new Uuid();
         $discBackups = $this->createStub(DiscBackupObservationPortInterface::class);
-        $discBackups->method('hasPresent')->willReturn(true);
+        $discBackups->method('findKnownPaths')->willReturn(['Heat (1995)/Heat.iso' => true]);
         $discBackups->method('reconcile')->willReturn([
             new DiscBackupObserved($backup, $this->library->getId(), 'Heat (1995)/Heat.iso', DiscCandidateKind::IsoImage, false, null),
         ]);
         $published = [];
 
-        ($this->handler(discBackups: $discBackups, publishedDiscs: $published))(new ScanLibraryCommand(new LibrarySlug('movies'), claimId: $claim->claimId));
+        // The backup is the only title the library knew, and its owner removed it on purpose.
+        ($this->handler(discBackups: $discBackups, publishedDiscs: $published, emptiedOnPurpose: true))(new ScanLibraryCommand(new LibrarySlug('movies'), claimId: $claim->claimId));
 
         self::assertEquals([new LibraryDiscBackupObserved(
             $backup->toString(),
@@ -137,6 +142,36 @@ final class ScanLibraryHandlerTest extends TestCase
         }
 
         self::assertSame(['claimed movies', 'claimed movies', 'failed movies'], $this->libraries->log);
+    }
+
+    public function testAnUnreadableLibraryFolderMarksTheScanFailedAndNamesTheFolder(): void
+    {
+        $claim = $this->claims()->claim('movies');
+
+        try {
+            ($this->handler(root: FolderState::Unreadable))(new ScanLibraryCommand(new LibrarySlug('movies'), claimId: $claim->claimId));
+            self::fail('The scan must fail.');
+        } catch (LibraryRootUnavailableException $failure) {
+            self::assertStringStartsWith('The folder ' . $this->library->getPath()->toString() . ' is empty or cannot be read.', $failure->getMessage());
+        }
+
+        self::assertSame(['claimed movies', 'claimed movies', 'failed movies'], $this->libraries->log);
+        self::assertSame('failed', $this->library->getDiscoveryStatus());
+    }
+
+    public function testACompletedScanReportsAndLogsTheFoldersItCouldNotJudge(): void
+    {
+        $claim = $this->claims()->claim('movies');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(
+            self::stringContains('titles in them keep their state'),
+            self::callback(static fn (array $context): bool => $context['folders'] === ['/media/drive']),
+        );
+
+        $result = ($this->handler(unreadableFolders: ['/media/drive'], logger: $logger))(new ScanLibraryCommand(new LibrarySlug('movies'), claimId: $claim->claimId));
+
+        self::assertSame(['/media/drive'], $result->unjudgedFolders);
+        self::assertSame('completed', $this->library->getDiscoveryStatus());
     }
 
     public function testAScanWhoseClaimAnotherScanHoldsStopsWithAConflictAndScansNothing(): void
@@ -270,12 +305,17 @@ final class ScanLibraryHandlerTest extends TestCase
     /**
      * @param (Closure(LibraryDirectoryIndexed): void)|null $publish        runs as each directory is published
      * @param list<LibraryDiscBackupObserved>               $publishedDiscs receives each published disc backup event
+     * @param list<string>                                  $unreadableFolders
      */
     private function handler(
         ?Closure $publish = null,
         CancelAtCheckpoint $cancellation = new CancelAtCheckpoint(),
         ?DiscBackupObservationPortInterface $discBackups = null,
         array &$publishedDiscs = [],
+        FolderState $root = FolderState::Listed,
+        array $unreadableFolders = [],
+        LoggerInterface $logger = new NullLogger(),
+        bool $emptiedOnPurpose = false,
     ): ScanLibraryHandler {
         $events = $this->createStub(EventDispatcherInterface::class);
         $events->method('dispatch')->willReturnCallback(function (object $event) use ($publish, &$publishedDiscs): object {
@@ -295,13 +335,15 @@ final class ScanLibraryHandlerTest extends TestCase
             return $event;
         });
         $directoryScanner = $this->createStub(DirectoryScannerPortInterface::class);
-        $directoryScanner->method('scanSources')->willReturn(array_map(function (string $relativePath): MediaFile {
+        $directoryScanner->method('scanSources')->willReturn(new DirectoryScan($this->directory, $root, array_map(function (string $relativePath): MediaFile {
             $path = $this->directory . '/' . $relativePath;
 
             return new MediaFile($path, $relativePath, 'mp4', (int) filesize($path), (int) filemtime($path));
-        }, ['Fixture Movie/clip.mp4', 'Second Movie/clip.mp4']));
+        }, ['Fixture Movie/clip.mp4', 'Second Movie/clip.mp4']), $unreadableFolders, emptiedFolders: $emptiedOnPurpose ? [$this->directory] : []));
+        $directoryScanner->method('missing')->willReturnCallback(
+            static fn (LibraryPath $path, array $paths): array => array_fill_keys($paths, null),
+        );
         $fileIndex = $this->createStub(LibraryFileIndexRepositoryInterface::class);
-        $logger = new NullLogger();
 
         $movieScanner = new MovieScanner(
             $directoryScanner,

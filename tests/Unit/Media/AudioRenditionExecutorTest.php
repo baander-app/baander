@@ -185,6 +185,27 @@ final class AudioRenditionExecutorTest extends TestCase
         self::assertFileDoesNotExist($this->final());
     }
 
+    public function testACopySourceSwappedForALinkFailsBeforeAnyNativeAdmission(): void
+    {
+        $this->selectCopy();
+        $source = $this->claim->runtime->input->sourcePath;
+        rename($source, $source . '.other');
+        symlink($source . '.other', $source);
+        $client = $this->createMock(NativeExecutionClientInterface::class);
+        $client->expects(self::never())->method('submit');
+        ProcessExecutor::configureNativeExecution($client);
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('start')->willReturn(true);
+        $runtime->method('renew')->willReturn(true);
+        $runtime->expects(self::once())->method('fail')->with($this->claim, 'The admitted audio source cannot be read.')->willReturn(true);
+        $runtime->expects(self::never())->method('complete');
+        $policy = new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2));
+
+        new AudioRenditionExecutor($policy, $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), '/usr/bin/ffmpeg')->run($this->claim, static fn (): bool => false);
+
+        self::assertFileDoesNotExist($this->final());
+    }
+
     public function testNonAacSourceCannotStartAnAudioCopy(): void
     {
         $this->selectCopy();

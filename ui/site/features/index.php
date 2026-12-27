@@ -137,7 +137,7 @@ return [
         [
             'id' => 'running',
             'title' => 'Running it',
-            'lead' => 'Copy your files in, see what the server is doing, and decide who gets in.',
+            'lead' => 'Choose the folders, see what the server is doing, and decide who gets in.',
             'picture' => [
                 'picture' => 'administration',
                 'alt' => 'The administration of Bånder: background jobs counted by status above a list with the name, state and duration of each.',
@@ -152,7 +152,7 @@ return [
                 ],
                 [
                     'name' => 'Moving from another server',
-                    'text' => 'Bånder works on a copy, so your files stay as they are and the old server can keep running while you compare. Accounts, play history and playlists do not come along.',
+                    'text' => 'Bånder only reads your folders, so your files stay as they are and the old server can keep running while you compare. Accounts, play history and playlists do not come along.',
                     'manual' => ['label' => 'Plan the move', 'href' => '/docs/operator-guide/getting-started/migrating-to-baander/'],
                 ],
                 [

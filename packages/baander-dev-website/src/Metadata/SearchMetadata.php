@@ -23,7 +23,7 @@ final readonly class SearchMetadata
     public const string SOCIAL_IMAGE = '/assets/site/social-card.png';
     public const array SOCIAL_IMAGE_SIZE = [1200, 630];
     private const string HOME_TITLE = 'Bånder — A home for your media';
-    private const string HOME_DESCRIPTION = 'A free, open source media server you run yourself. Give it a copy of your music and films, '
+    private const string HOME_DESCRIPTION = 'A free, open source media server you run yourself. Point it at your music and films, '
         . 'and play them in your browser, alone or in a watch party.';
     public const int TITLE_LIMIT = 60;
     public const int DESCRIPTION_LIMIT = 155;

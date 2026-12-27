@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Baander\DevEnvironment\Tests;
 
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
+use App\Shared\Infrastructure\Worker\DeploymentContainerRecipe as ApplicationRecipe;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Configuration\ToolingConfiguration;
@@ -700,6 +702,39 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         self::assertSame($original, $this->recipeFingerprint($recipe));
         $sourceEntries = array_diff(scandir($source), ['.', '..']);
         self::assertSame([], array_values($sourceEntries));
+    }
+
+    public function testTheDoubleAdmitsTheFoldersThatTheApplicationRecipeAdmits(): void
+    {
+        $folder = ['source' => $this->root, 'target' => '/media/movies', 'readOnly' => true, 'role' => 'source'];
+        $admits = static function (string $recipe, array $mount, string $policy): bool {
+            $unit = $recipe === DeploymentContainerRecipe::class
+                ? ['memoryBytes' => 128 * 1024 ** 2, 'nanoCpus' => 1000000000, 'pidsLimit' => 64, 'cpuSet' => [0]]
+                : ['appHome' => ApplicationLayout::load()->root, 'deploymentProfile' => new DeploymentProfile()];
+            try {
+                new $recipe(...[
+                    'namespace' => 'historical-pair', 'bootId' => str_repeat('a', 32), 'daemonId' => 'daemon', 'imageId' => 'sha256:' . str_repeat('b', 64),
+                    'command' => ['/usr/local/bin/php'], 'network' => 'historical-network', 'unit' => DeploymentUnit::Control, 'ipcVolume' => 'historical-ipc',
+                    'mediaMounts' => [$mount], 'sourceMountPolicy' => $policy, ...$unit,
+                ]);
+                return true;
+            } catch (\InvalidArgumentException) {
+                return false;
+            }
+        };
+        foreach ([
+            [[], ['production' => true, 'local-development' => true]],
+            [['source' => '/etc'], ['production' => false, 'local-development' => true]],
+            [['source' => '/srv/a:b'], ['production' => false, 'local-development' => false]],
+            [['target' => '/movies'], ['production' => false, 'local-development' => true]],
+            [['readOnly' => false], ['production' => false, 'local-development' => false]],
+        ] as [$changes, $expected]) {
+            foreach ($expected as $policy => $admitted) {
+                foreach ([ApplicationRecipe::class, DeploymentContainerRecipe::class] as $recipe) {
+                    self::assertSame($admitted, $admits($recipe, [...$folder, ...$changes], $policy), $recipe . ' ' . $policy . ' ' . json_encode($changes, JSON_THROW_ON_ERROR));
+                }
+            }
+        }
     }
 
     public function testOversizeCredentialsAreRefusedBeforeOperatorLaunch(): void

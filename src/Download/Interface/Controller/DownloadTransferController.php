@@ -16,6 +16,7 @@ use App\Download\Interface\Resource\DownloadResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Interface\Http\LibraryFileResponse;
 use LogicException;
 use OpenApi\Spec as OA;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
@@ -71,10 +72,10 @@ final readonly class DownloadTransferController
         $answer = is_string($chain) && is_string($token)
             ? $this->transfer->file(PublicId::fromString($download), $chain, $token)
             : TransferRefusal::Forbidden;
-        $file = $answer instanceof TransferFile && is_file($answer->path) && is_readable($answer->path) ? $answer : null;
+        $response = $answer instanceof TransferFile ? self::open($answer) : null;
 
         return match (true) {
-            $file !== null => self::serve($file),
+            $answer instanceof TransferFile && $response !== null => self::describe($response, $answer),
             $answer === TransferRefusal::SourceChanged => $this->errorResponse('The library file changed since the download was prepared.', Response::HTTP_CONFLICT, ['reason' => 'source_changed']),
             $answer === TransferRefusal::Forbidden => $this->errorResponse($this->trans('errors.forbidden.default'), Response::HTTP_FORBIDDEN),
             default => $this->errorResponse('The server no longer keeps the download\'s file.', Response::HTTP_GONE),
@@ -112,9 +113,17 @@ final readonly class DownloadTransferController
         };
     }
 
-    private static function serve(TransferFile $file): Response
+    private static function open(TransferFile $file): ?SwooleBinaryFileResponse
     {
-        $response = new SwooleBinaryFileResponse($file->path);
+        return match (true) {
+            $file->original => LibraryFileResponse::open($file->path),
+            is_file($file->path) && is_readable($file->path) => new SwooleBinaryFileResponse($file->path),
+            default => null,
+        };
+    }
+
+    private static function describe(SwooleBinaryFileResponse $response, TransferFile $file): Response
+    {
         // Set before prepare(), which reads them for If-Range; a strong validator lets a resumed
         // transfer keep the bytes it has.
         $response->setEtag($file->sha256);

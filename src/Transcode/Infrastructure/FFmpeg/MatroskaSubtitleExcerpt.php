@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg;
 
+use App\Shared\Application\Service\OpenedFile;
+
 /**
  * Copies the subtitle blocks of a Matroska film into a small Matroska file, which FFmpeg reads in the
  * film's place.
@@ -101,14 +103,15 @@ final class MatroskaSubtitleExcerpt
      */
     public static function write(string $film, array $streams, string $path, int $limit, \Closure $continue): array
     {
-        $source = @fopen($film, 'rb');
-        if ($source === false) {
+        $opened = OpenedFile::at($film);
+        if ($opened === null) {
             return [];
         }
+        $source = $opened->stream;
         // A buffered stream would read 8 KiB at every position.
         stream_set_read_buffer($source, 0);
         try {
-            return new self($source, (int) (fstat($source)['size'] ?? 0), $continue)->copy($streams, $path, $limit);
+            return new self($source, $opened->size, $continue)->copy($streams, $path, $limit);
         } catch (\UnexpectedValueException) {
             @unlink($path);
 

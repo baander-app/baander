@@ -128,7 +128,7 @@ final class VideoFileResolutionTest extends TestCase
         self::assertTrue(symlink($canonicalRoot, $aliasRoot));
         $library->setPath($aliasRoot);
         $this->manager->flush();
-        $observations = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($aliasRoot));
+        $observations = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($aliasRoot))->sources;
         $observedPaths = array_map(static fn ($file): string => $file->getAbsolutePath(), $observations);
         self::assertContains($canonicalRoot . '/' . $relativePath, $observedPaths);
         $scope = LibraryReadScope::restricted([$library->getId()]);

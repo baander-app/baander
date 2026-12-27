@@ -358,7 +358,7 @@ final class NativeExecutionDaemon
         if ($active >= $this->deploymentProfile->nativeCommandLimit() || count($this->attempts) >= $this->deploymentProfile->nativeResultLimit()) {
             throw new NativeExecutionException('Native command or result capacity is exhausted.', false);
         }
-        $process = @proc_open([...self::launcher($niceness), ...$argv], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $process = @proc_open([...self::launcher($niceness), ...LibraryInputs::hold($argv)], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes, null, ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C'], ['bypass_shell' => true]);
         if ($process === false) {
             $this->poisoned = true;
@@ -473,9 +473,9 @@ final class NativeExecutionDaemon
     /**
      * The command starts in its own session at the given niceness and with the media work
      * out-of-memory score, so host memory pressure kills it before this daemon. Each launcher
-     * step replaces itself with the next one, as does the disc runtime's confine step that a
-     * disc command adds: setsid is not a group leader, so the command keeps the launched PID
-     * and leads its own process group.
+     * step replaces itself with the next one, as do the disc runtime's confine step of a disc
+     * command and the step that opens the library files of another one: setsid is not a group
+     * leader, so the command keeps the launched PID and leads its own process group.
      *
      * @return list<string>
      */

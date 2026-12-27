@@ -6,7 +6,7 @@ installation](#turnkey-docker-compose) from pre-built images or the source-check
 web server, PostgreSQL, the connection pooler, Redis and the background worker pair,
 create the first account and scan a first library. Read
 [Understanding Bånder](understanding-baander.md) for the component roles and
-[Storage and data](storage-and-data.md) before choosing volumes or importing media.
+[Storage and data](storage-and-data.md) for where your data lives.
 
 The development stacks are not installations. A worktree preview and the Compose
 stack in the repository's `docker-compose.yml` both run with `APP_ENV=dev` and
@@ -16,8 +16,10 @@ describes them.
 
 The source-checkout procedure below ran end to end on a disposable installation, on a
 host without PHP. The [turnkey procedure](#turnkey-docker-compose) ran end to end with
-locally built images. [Verified](#verified) records what each run established and what
-each left unchecked.
+locally built images. Both runs played media that was copied into Docker's media volume;
+a later run of the one-command installer read
+[media folders in place](#media-folders-in-place-2026-12-27).
+[Verified](#verified) records what each run established and what each left unchecked.
 
 ## One-command install
 
@@ -33,18 +35,26 @@ to download the script and Compose file. It writes `docker-compose.yml` into `~/
 writes a private `.env`, starts the deployment with `docker compose up -d --wait`,
 creates the sign-in clients and a super administrator, and prints the generated
 administrator password once. It creates no library until you give it a media
-directory; add `--media` to copy that directory into the media volume, register
-the library and start its scan in the same command:
+folder. Add `--media`, and the same command creates and scans a library that reads your
+folder where it is:
 
 ```bash
 curl -fsSL https://baander.app/install.sh | bash -s -- --media /path/to/music
 ```
 
-Choose the origin or port and the library options in the same form, for example:
+Bånder copies nothing and cannot write into the folder. When it cannot read the folder,
+the installer changes nothing and prints what to do.
+[Media folders](storage-and-data.md#media-folders) says which folders it takes.
+
+Repeat `--media` for more folders. The options for the type, `music`, `movie` or
+`tv_show`, and for the library's name follow the folder they belong to. The port and the
+other settings take the same form:
 
 ```bash
 curl -fsSL https://baander.app/install.sh | bash -s -- \
-    --port 8080 --media /path/to/movies --media-type movie --library-name Movies
+    --port 8080 \
+    --media /path/to/music \
+    --media /path/to/movies --media-type movie --library-name Movies
 ```
 
 `curl -fsSL https://baander.app/install.sh | bash -s -- --help` prints every
@@ -53,8 +63,9 @@ defaults expose `http://localhost:8080`, select the 16 GB `transcode` starting
 point, name the deployment `baander`, and create the administrator
 `admin@baander.app`. Supply `--admin-password` or `BAANDER_ADMIN_PASSWORD` to
 choose the password; otherwise the installer prints a random one and does not
-store it. On a later run it leaves an existing administrator and library with the
-same email or slug unchanged. The script also runs from a checkout as
+store it. A later run in the same directory keeps the folders and settings of the
+earlier ones, except for the options you give it. It leaves an existing administrator and
+library with the same email or slug unchanged. The script also runs from a checkout as
 `bash deploy/compose/install.sh`.
 
 The installer performs the manual steps below. Follow them when you want to
@@ -96,6 +107,14 @@ cat > .env <<'EOF'
 BAANDER_VERSION=latest
 BAANDER_ORIGIN=http://localhost:8080
 EOF
+```
+
+`BAANDER_MEDIA_FOLDERS` lists the folders with your media as `name=/path`, with a colon
+between two of them. Bånder reads them where they are, at `/media/<name>` inside its
+containers:
+
+```bash
+BAANDER_MEDIA_FOLDERS='music=/path/to/music:movies=/path/to/movies'
 ```
 
 `BAANDER_VERSION` selects one published tag for the application, worker and
@@ -156,27 +175,16 @@ docker compose -p baander exec web php bin/console app:user:create admin@baander
 ```
 
 Set the same origin you chose above. The deployment creates no default account and
-self-registration starts closed. To add an existing directory, copy it into the
-`baander-media` volume with a disposable application image, then create and scan a
-library:
+self-registration starts closed. Then create and scan a library for each folder in
+`BAANDER_MEDIA_FOLDERS`, with the folder's name as its slug:
 
 ```bash
-docker run --rm --network none --user 0:0 --security-opt label=disable --entrypoint sh \
-    --mount type=volume,src=baander-media,dst=/storage/media \
-    --mount type=bind,src=/path/to/music,dst=/import,readonly \
-    ghcr.io/baander-app/baander:latest \
-    -ec 'mkdir -p /storage/media/music && cp -R /import/. /storage/media/music/ && chown -R www-data:www-data /storage/media/music'
-
-docker compose -p baander exec web php bin/console app:library:create "My Music" /storage/media/music music --slug my-music
-docker compose -p baander exec web php bin/console app:library:scan my-music
+docker compose -p baander exec web php bin/console app:library:create "My Music" /media/music music --slug music
+docker compose -p baander exec web php bin/console app:library:scan music
 ```
 
-Replace `:latest` in the application image with the `BAANDER_VERSION` you selected.
-Replacing `baander-media` with `${BAANDER_NAME}-media` follows a changed
-`BAANDER_NAME`. Original media stays untouched; the volume holds the copy that web
-and the workers read. Wait for ingestion in the catalog, then open the origin and
-sign in as the first account. [Checking the installation](#check-the-installation)
-applies to both installation paths.
+Wait for ingestion in the catalog, then open the origin and sign in as the first account.
+[Checking the installation](#check-the-installation) applies to both installation paths.
 
 ### Stop, update and reset
 
@@ -184,9 +192,11 @@ Run these commands from the Compose file's directory (`~/baander` for the
 one-command install). `docker compose down` sends the controller a stop signal; it retires
 the worker pair and stops the deployment containers while keeping the volumes, state and
 generated secrets. Change `BAANDER_VERSION` in `.env` and run `docker compose up -d --wait` again
-to replace the deployment with the selected images. Changing `BAANDER_SIZE`,
-`BAANDER_CAPABILITY` or hardware options in `.env` takes effect on the next
-controller start and replaces the deployment; the database and media volumes stay.
+to replace the deployment with the selected images. Before you go back to an older
+version, read [Media folders and older versions](../maintenance/upgrading.md#media-folders-and-older-versions).
+Changing `BAANDER_SIZE`, `BAANDER_CAPABILITY`, `BAANDER_MEDIA_FOLDERS` or hardware options
+in `.env` takes effect on the next controller start and replaces the deployment; the
+database and media volumes stay.
 `docker compose down -v` also removes the `${BAANDER_NAME}-install-state` volume
 and would lose the generated secrets; back up that volume with your database before
 deleting or moving it. The data volumes live in the deployment project `baander`
@@ -350,6 +360,9 @@ Edit `/srv/baander/preset.json`:
         "postgres": "baander-database:local",
         "gateway": "nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce",
         "redis": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+    },
+    "mediaFolders": {
+        "music": "/path/to/music"
     }
 }
 ```
@@ -370,7 +383,11 @@ to change them.
    [Gateway and client addresses](../../../deploy/preset/README.md#gateway-and-client-addresses).
 3. **Mail.** The examples set `MAILER_DSN` to `null://null`, which discards every
    message. Set an SMTP DSN before users need verification or recovery mail.
-4. **Network.** The edge network takes `10.231.0.0/28` and `fd00:baa:231::/64` by
+4. **Media folders.** `mediaFolders` names each folder with your media. Bånder reads it
+   where it is, read-only, at `/media/<name>` inside its containers. The examples have no
+   such key; add it. [Media folders](storage-and-data.md#media-folders) says which folders
+   Bånder takes.
+5. **Network.** The edge network takes `10.231.0.0/28` and `fd00:baa:231::/64` by
    default. If a range is in use, or the daemon cannot create IPv6 networks,
    change `network` as the
    [preset README](../../../deploy/preset/README.md#gateway-and-client-addresses)
@@ -450,30 +467,17 @@ creation.
 
 ### 6. Add media and scan a library
 
-Web and the workers mount the media volume, `baander-media`, read-only at
-`/storage/media`. Copy media into it with a disposable container of the
-application image, which gives the files to the image's runtime user:
+Web and the workers have each folder of [step 3](#3-write-the-private-configuration) at
+`/media/<name>`, read-only. Create a music library there with its media type and the
+folder's name as its slug, and scan it:
 
 ```bash
-docker run --rm --network none --user 0:0 --security-opt label=disable --entrypoint sh \
-    --mount type=volume,src=baander-media,dst=/storage/media \
-    --mount type=bind,src=/path/to/music,dst=/import,readonly \
-    baander-app:local \
-    -ec 'mkdir -p /storage/media/music && cp -R /import/. /storage/media/music/ && chown -R www-data:www-data /storage/media/music'
+dc exec web php bin/console app:library:create "My Music" /media/music music --slug music
+dc exec web php bin/console app:library:scan music
 ```
 
-`--security-opt label=disable` exempts this one helper from SELinux labelling, so it
-reads the bind-mounted directory without relabelling your media. Without it, on a
-host where SELinux is enforcing, `cp` stops with
-`cannot access '/import/.': Permission denied`.
-
-Keep the originals intact. Then create a music library with its media type and an
-explicit slug, and scan it:
-
-```bash
-dc exec web php bin/console app:library:create "My Music" /storage/media/music music --slug my-music
-dc exec web php bin/console app:library:scan my-music
-```
+To play from a copy in Docker's media volume instead, see
+[Keep a copy in Docker instead](storage-and-data.md#keep-a-copy-in-docker-instead).
 
 The console scan discovers files in that process, records its work in the job
 monitor and queues directories for ingestion. The workers must finish ingestion
@@ -728,6 +732,30 @@ Not verified: fetching `install.sh` or `docker-compose.yml` over the network fro
 `baander.app` or GitHub (the from-checkout and piped-download paths were covered
 by unit tests with a stub Docker CLI and curl), pulls from GHCR, browser sign-in,
 ARM64 images, hardware passthrough and upgrades.
+
+### Media folders in place, 2026-12-27
+
+The installer ran on a Linux host with a rootful Docker 29.9.2 daemon and SELinux
+enforcing, against locally built images and a disposable deployment.
+
+1. **Folders.** Folders given with `--media`, in the first run and in a later one, played
+   from where they were, and the later run kept the folders and settings of the first.
+   `--copy-media` copied as before. No container could write into a folder.
+2. **Refusals.** The installer refused system folders, a whole home and folders that the
+   containers could not read before it changed anything, and printed the command that
+   opens a folder.
+3. **A missing folder.** A start without one of the folders left it out and served the
+   others. The library kept its titles, and a scan of it failed with the reason. Bånder
+   took the folder back in by itself; that start interrupted playback for about a minute
+   and a half. A drive that was unmounted and mounted again behaved the same.
+4. **Playback.** Signed in with a browser, one film played as it was and one was converted.
+   Songs arrived byte for byte as the files are, and converted.
+5. **Upgrade.** An installation of the version before, with a copied library, took the new
+   version and two folders in place in one run. It kept its settings and its copy.
+
+Not verified: the source-checkout preset with `mediaFolders`, SMB and NFS shares, drives
+formatted with exFAT or NTFS, LXC guests, and any host other than Linux with a rootful
+Docker daemon.
 
 ## What's Next
 

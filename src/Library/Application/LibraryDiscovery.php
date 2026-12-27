@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application;
 
+use App\Library\Application\Exception\LibraryRootUnavailableException;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\DiscoveredFile;
@@ -43,8 +44,9 @@ final class LibraryDiscovery
      * @param (Closure(string, array<DiscoveredFile>): void)|null $publishDirectory
      * @param (Closure(DiscBackupObserved): void)|null            $publishDiscBackup runs for each disc backup a movie scan reconciles
      *
-     * @throws JobCancelledException        when the job running the scan was cancelled
-     * @throws LibraryScanClaimLostException when another scan took the claim over
+     * @throws JobCancelledException           when the job running the scan was cancelled
+     * @throws LibraryScanClaimLostException   when another scan took the claim over
+     * @throws LibraryRootUnavailableException when the library's folder is missing, empty or cannot be read
      */
     public function discover(
         Library $library,
@@ -63,6 +65,14 @@ final class LibraryDiscovery
             };
 
             $lease->complete();
+
+            if ($result->unjudgedFolders !== []) {
+                $this->logger->warning('Library scan found folders that are missing, empty or cannot be read; titles in them keep their state', [
+                    'library_id' => $library->getId()->toString(),
+                    'library_name' => $library->getName(),
+                    'folders' => $result->unjudgedFolders,
+                ]);
+            }
 
             $this->eventDispatcher->dispatch(new LibraryScanCompleted(
                 libraryId: $library->getId(),

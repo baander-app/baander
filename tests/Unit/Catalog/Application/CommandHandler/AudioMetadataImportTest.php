@@ -46,7 +46,7 @@ final class AudioMetadataImportTest extends TestCase
         copy(dirname(__DIR__, 4) . '/Fixtures/AudioMetadata/tagged.' . $fixture, $path);
         try {
             $before = hash_file('xxh3', $path);
-            $scanned = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($directory));
+            $scanned = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($directory))->sources;
             self::assertCount(1, $scanned);
             self::assertTrue($scanned[0]->isAudio());
             $file = $this->observedFile(new DiscoveredFile(

@@ -74,6 +74,18 @@ final class ScanLibraryCommandTest extends TestCase
         self::assertStringContainsString('The scan of "music" failed: disk gone', $this->display($tester));
     }
 
+    public function testTheScanNamesTheFoldersThatKeptTheirTitles(): void
+    {
+        $music = $this->library('music');
+        $tester = $this->tester([$music], fn () => new LibraryScanSummary('id', 'Music', 'music', 1, 1, 0, 1, ["/media/music/drive\033]0;owned\007", '/media/music/closed']));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['library' => 'music']));
+
+        self::assertStringContainsString('the titles in them stay as they were: /media/music/drive', $this->display($tester));
+        self::assertStringContainsString('/media/music/closed', $this->display($tester));
+        self::assertStringNotContainsString("\033]", $tester->getDisplay(), 'An OSC sequence reached the terminal.');
+    }
+
     public function testTheScanPrintsTheStoredNameAndAFailureLiterallyWithoutTerminalControls(): void
     {
         $markup = '<href=https://baander.app>x</>';

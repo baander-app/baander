@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Library;
 
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Repository\DiscBackupObservation;
 use App\Shared\Domain\Model\Uuid;
@@ -23,7 +24,7 @@ final class DiscBackupObservationTest extends TestCase
         $candidate = new DiscCandidate('/media/movies/Disc 2.iso', 'Disc 2.iso', DiscCandidateKind::IsoImage);
         $repository = new DiscBackupObservation($this->manager);
 
-        self::assertFalse($repository->hasPresent($library));
+        self::assertSame([], $repository->findKnownPaths($library));
         $repository->reconcile($library, [$candidate]);
         $repository->reconcile($other, [$candidate]);
         $original = $this->observations($library);
@@ -31,7 +32,7 @@ final class DiscBackupObservationTest extends TestCase
         self::assertSame('Disc 2.iso', $original[0]['relative_path']);
         self::assertSame('iso_image', $original[0]['candidate_kind']);
         self::assertTrue($original[0]['observed_present']);
-        self::assertTrue($repository->hasPresent($library));
+        self::assertSame(['Disc 2.iso' => true], $repository->findKnownPaths($library));
 
         $repository->reconcile($library, [$candidate, $candidate]);
         self::assertSame($original, $this->observations($library));
@@ -40,7 +41,7 @@ final class DiscBackupObservationTest extends TestCase
         $missing = $this->observations($library);
         self::assertSame($original[0]['id'], $missing[0]['id']);
         self::assertFalse($missing[0]['observed_present']);
-        self::assertFalse($repository->hasPresent($library));
+        self::assertSame(['Disc 2.iso' => false], $repository->findKnownPaths($library));
         self::assertTrue($this->observations($other)[0]['observed_present']);
 
         $repository->reconcile($library, [$candidate]);
@@ -155,6 +156,26 @@ final class DiscBackupObservationTest extends TestCase
         $repository->reconcile($library, [$candidate]);
         self::assertNull($this->storedMetadata($library));
         self::assertSame($original, $this->observations($library));
+    }
+
+    public function testAKeptBackupRetainsItsPresenceAndMetadataAndIsNotReportedAsObserved(): void
+    {
+        $library = $this->createLibrary();
+        $repository = new DiscBackupObservation($this->manager);
+        $kept = new DiscCandidate('/media/movies/drive/Kept.iso', 'drive/Kept.iso', DiscCandidateKind::IsoImage);
+        $gone = new DiscCandidate('/media/movies/Gone.iso', 'Gone.iso', DiscCandidateKind::IsoImage);
+        $repository->reconcile($library, [$kept, $gone], [$kept->relativePath => $this->metadata()]);
+        $before = $this->observations($library);
+
+        $observed = $repository->reconcile($library, [], keptPaths: [$kept->relativePath, 'never-seen.iso']);
+
+        self::assertSame(['Gone.iso'], array_map(static fn (DiscBackupObserved $backup): string => $backup->relativePath, $observed));
+        self::assertFalse($observed[0]->present);
+        self::assertSame([array_replace($before[0], ['observed_present' => false]), $before[1]], $this->observations($library));
+        self::assertEquals($this->metadata(), json_decode((string) $this->manager->getConnection()->fetchOne(
+            "SELECT probe_metadata FROM library_disc_backups WHERE library_id = ? AND relative_path = 'drive/Kept.iso'",
+            [$library->toString()],
+        ), true, flags: JSON_THROW_ON_ERROR));
     }
 
     /** @return array{format: 'dvd', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>}>} */

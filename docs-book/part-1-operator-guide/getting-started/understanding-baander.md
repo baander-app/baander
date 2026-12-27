@@ -31,7 +31,7 @@ consumers process the messages that follow. Catalog ingestion reads the
 discovered files and creates catalog records. A scan summary therefore describes
 discovery; it does not prove that all ingestion or enrichment has finished.
 
-The implemented catalog ingestion paths handle music and movies. A library
+The implemented catalog ingestion paths handle music, movies and TV series. A library
 created with another accepted type does not get a complete ingestion workflow
 from that type. Follow
 [Library Management](../media/library-management.md) for supported types, scan execution

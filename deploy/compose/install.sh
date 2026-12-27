@@ -13,8 +13,10 @@ Usage:
 
 The installer writes docker-compose.yml and .env to the installation directory,
 starts the deployment with `docker compose up -d --wait`, creates the first-party
-OAuth clients, creates the first super administrator, and, when --media is given,
-copies that directory into the media volume, registers the library and scans it.
+OAuth clients, creates the first super administrator, and, for each --media,
+creates a library that reads your folder where it is, and scans it. Bånder never
+changes anything in the folder. A later run in the same directory keeps the
+folders and settings of earlier runs, but for the options it is given.
 
 Options:
   --dir DIR                 Installation directory (default: ~/baander)
@@ -29,18 +31,22 @@ Options:
   --admin-name NAME         Super administrator display name (default: Admin)
   --admin-password PASSWORD Super administrator password; generated and printed
                             once when omitted
-  --media DIR               Host media directory to copy into the media volume
-  --media-type TYPE         music, podcast, audiobook, movie or tv_show
-                            (default: music)
-  --library-name NAME       Library display name (default: basename of --media)
+  --media DIR               Folder with your media; repeat it for more folders.
+                            The next three options belong to the --media before
+                            them, or to the first one
+  --media-type TYPE         music, movie or tv_show (default: music)
+  --library-name NAME       Library display name (default: the folder's name)
   --library-slug SLUG       Library slug (generated from the name when omitted)
+  --copy-media              Copy the folders of this run into Docker's media
+                            volume instead of reading them where they are
   -h, --help                Show this help
 
 The same values can be supplied through BAANDER_INSTALL_DIR, BAANDER_NAME,
 BAANDER_VERSION, BAANDER_ORIGIN, BAANDER_LISTEN_PORT, BAANDER_LISTEN_ADDRESS,
 BAANDER_SIZE, BAANDER_CAPABILITY, BAANDER_ADMIN_EMAIL, BAANDER_ADMIN_NAME,
 BAANDER_ADMIN_PASSWORD, BAANDER_MEDIA_DIR, BAANDER_MEDIA_TYPE,
-BAANDER_LIBRARY_NAME and BAANDER_LIBRARY_SLUG. The Compose passthrough
+BAANDER_LIBRARY_NAME, BAANDER_LIBRARY_SLUG and BAANDER_COPY_MEDIA=true. The four
+media values describe the first folder. The Compose passthrough
 variables BAANDER_PULL_IMAGES, BAANDER_POSTGRES_VERSION, BAANDER_GATEWAY_IMAGE,
 BAANDER_REDIS_IMAGE, BAANDER_CONFIG_FILE, BAANDER_HARDWARE_ACCELERATOR,
 BAANDER_HARDWARE_DEVICE, BAANDER_HARDWARE_GROUP, BAANDER_ANNOUNCE_AS and
@@ -82,35 +88,53 @@ set_option() {
         --admin-email) admin_email=$value ;;
         --admin-name) admin_name=$value ;;
         --admin-password) admin_password=$value ;;
-        --media) media_dir=$value ;;
-        --media-type) media_type=$value ;;
-        --library-name) library_name=$value ;;
-        --library-slug) library_slug=$value ;;
+        --media)
+            # The first one takes the place of BAANDER_MEDIA_DIR and the options given so far.
+            ((media_options == 0)) || current=${#media_dirs[@]}
+            media_options=$((media_options + 1))
+            media_dirs[current]=$value
+            media_types[current]=${media_types[current]:-}
+            library_names[current]=${library_names[current]:-}
+            library_slugs[current]=${library_slugs[current]:-}
+            ;;
+        --media-type) media_types[current]=$value ;;
+        --library-name) library_names[current]=$value ;;
+        --library-slug) library_slugs[current]=$value ;;
         *) fail "Unknown option: $option (use --help)." ;;
     esac
 }
 
 install_dir="${BAANDER_INSTALL_DIR:-$HOME/baander}"
-name="${BAANDER_NAME:-baander}"
-version="${BAANDER_VERSION:-latest}"
+name="${BAANDER_NAME:-}"
+version="${BAANDER_VERSION:-}"
 origin="${BAANDER_ORIGIN:-}"
-port="${BAANDER_LISTEN_PORT:-8080}"
-listen_address="${BAANDER_LISTEN_ADDRESS:-127.0.0.1}"
-size="${BAANDER_SIZE:-16}"
-capability="${BAANDER_CAPABILITY:-transcode}"
-admin_email="${BAANDER_ADMIN_EMAIL:-admin@baander.app}"
+port="${BAANDER_LISTEN_PORT:-}"
+listen_address="${BAANDER_LISTEN_ADDRESS:-}"
+size="${BAANDER_SIZE:-}"
+capability="${BAANDER_CAPABILITY:-}"
+admin_email="${BAANDER_ADMIN_EMAIL:-}"
 admin_name="${BAANDER_ADMIN_NAME:-Admin}"
 admin_password="${BAANDER_ADMIN_PASSWORD:-}"
-media_dir="${BAANDER_MEDIA_DIR:-${BAANDER_MEDIA:-}}"
-media_type="${BAANDER_MEDIA_TYPE:-music}"
-library_name="${BAANDER_LIBRARY_NAME:-}"
-library_slug="${BAANDER_LIBRARY_SLUG:-}"
+copy_media="${BAANDER_COPY_MEDIA:-false}"
+# One entry per folder in each list; the options after a --media go to its entry.
+media_dirs=("${BAANDER_MEDIA_DIR:-${BAANDER_MEDIA:-}}")
+media_types=("${BAANDER_MEDIA_TYPE:-}")
+library_names=("${BAANDER_LIBRARY_NAME:-}")
+library_slugs=("${BAANDER_LIBRARY_SLUG:-}")
+media_options=0
+current=0
+# Compose prefers the caller's environment to .env, where this script keeps the folders.
+unset BAANDER_MEDIA_FOLDERS BAANDER_INSTALL_DIR
 
 while (($# > 0)); do
     case "$1" in
         -h|--help)
             usage
             exit 0
+            ;;
+        --copy-media)
+            copy_media=true
+            shift
             ;;
         --*=*)
             set_option "${1%%=*}" "${1#*=}"
@@ -130,10 +154,103 @@ while (($# > 0)); do
 done
 
 for value in "$name" "$version" "$origin" "$port" "$listen_address" "$size" "$capability" \
-    "$admin_email" "$admin_name" "$admin_password" "$media_dir" "$media_type" \
-    "$library_name" "$library_slug" "$install_dir"; do
+    "$admin_email" "$admin_name" "$admin_password" "${media_dirs[@]}" "${media_types[@]}" \
+    "${library_names[@]}" "${library_slugs[@]}" "$install_dir"; do
     single_line "An option" "$value"
 done
+
+# expand_home PATH prints it with the home directory for a leading ~, which the shell leaves alone in --media=~/Music.
+expand_home() {
+    case "$1" in
+        "~") printf '%s\n' "$HOME" ;;
+        "~/"*) printf '%s\n' "$HOME/${1#"~/"}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
+# absolute_path PATH prints it without links, as far as it exists. Not every system has realpath -m.
+absolute_path() {
+    local path=$1 missing=""
+    [[ $path == /* ]] || path="$PWD/$path"
+    while [[ ! -d $path ]]; do
+        missing="/$(basename -- "$path")$missing"
+        path="$(dirname -- "$path")"
+    done
+    path="$(CDPATH='' cd -- "$path" && pwd -P)" || return 1
+    printf '%s\n' "${path%/}$missing"
+}
+
+# saved_value KEY sets value to what an earlier run, or its owner, wrote into .env, or to nothing.
+# It reads what Compose reads the same way and refuses the rest: a wrong guess would change the server.
+saved_value() {
+    local line quote="'"
+    value=""
+    [[ -f $env_file ]] || return 0
+    line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$env_file" | tail -n 1)" || return 0
+    value="${line#*=}"
+    value="${value%$'\r'}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ $value == \'*\' && ${#value} -ge 2 ]]; then
+        value="${value:1:${#value}-2}"
+        value="${value//\\$quote/$quote}"
+        return
+    fi
+    if [[ $value == \"*\" && ${#value} -ge 2 ]]; then
+        value="${value:1:${#value}-2}"
+    fi
+    if [[ $value == *[\'\"\\\$\#]* ]]; then
+        fail "Cannot read $1 in $env_file. Write its value between single quotes, for example $1='...'."
+    fi
+}
+
+install_dir="$(expand_home "$install_dir")"
+[[ ! -e $install_dir || -d $install_dir ]] || fail "The installation directory is not a directory: $install_dir"
+install_dir="$(absolute_path "$install_dir")" || fail "You may not open the installation directory."
+compose_file="$install_dir/docker-compose.yml"
+env_file="$install_dir/.env"
+
+# What this run does not say, an earlier run in the same directory did.
+earlier_run=false
+if [[ -f $env_file ]]; then
+    earlier_run=true
+    [[ -r $env_file ]] || fail "You may not read $env_file, which holds the settings of this installation. Run the installer as the user who owns it."
+fi
+saved_value BAANDER_NAME
+[[ -z $value || -z $name || $value == "$name" ]] \
+    || fail "$install_dir belongs to the installation $value. Leave out the name to change that one, or give $name a directory of its own with --dir."
+name="${name:-${value:-baander}}"
+saved_value BAANDER_VERSION
+version="${version:-${value:-latest}}"
+saved_value BAANDER_LISTEN_PORT
+saved_port=$value
+port="${port:-${value:-8080}}"
+saved_value BAANDER_ORIGIN
+# An address with the old port in it follows the port.
+[[ -z $saved_port || $value != *":$saved_port" ]] || value="${value%:*}:$port"
+origin="${origin:-$value}"
+saved_value BAANDER_LISTEN_ADDRESS
+listen_address="${listen_address:-${value:-127.0.0.1}}"
+saved_value BAANDER_SIZE
+size="${size:-${value:-16}}"
+saved_value BAANDER_CAPABILITY
+capability="${capability:-${value:-transcode}}"
+passed_through=(BAANDER_PULL_IMAGES BAANDER_POSTGRES_VERSION BAANDER_GATEWAY_IMAGE BAANDER_REDIS_IMAGE \
+    BAANDER_CONFIG_FILE BAANDER_HARDWARE_ACCELERATOR BAANDER_HARDWARE_DEVICE BAANDER_HARDWARE_GROUP \
+    DOCKER_SOCKET BAANDER_ANNOUNCE_AS)
+for variable in "${passed_through[@]}"; do
+    [[ -z ${!variable:-} ]] || continue
+    saved_value "$variable"
+    printf -v "$variable" '%s' "$value"
+done
+saved=()
+saved_value BAANDER_MEDIA_FOLDERS
+[[ -z $value ]] || IFS=: read -r -a saved <<< "$value"
+# Without an address given, a later run leaves the accounts of the server alone.
+default_admin=false
+if [[ -z $admin_email ]]; then
+    default_admin=true
+    admin_email=admin@baander.app
+fi
 
 if [[ ! $name =~ ^[a-z][a-z0-9-]{2,40}$ ]]; then
     fail "Deployment name requires 3-41 lowercase letters, digits or hyphens, starting with a letter."
@@ -168,27 +285,40 @@ fi
 if [[ -n $admin_password ]] && ((${#admin_password} < 8 || ${#admin_password} > 255)); then
     fail "Administrator password must be between 8 and 255 characters."
 fi
-if [[ -n $media_dir ]]; then
-    [[ -d $media_dir ]] || fail "Media directory does not exist: $media_dir"
-    [[ -r $media_dir ]] || fail "Media directory is not readable: $media_dir"
-    media_dir="$(cd -- "$media_dir" && pwd -P)"
-    if [[ -z $library_name ]]; then
-        library_name="$(basename -- "$media_dir")"
-        [[ -n $library_name ]] || library_name="Media"
+case "${copy_media,,}" in
+    1|true|yes|on) copy_media=true ;;
+    ''|0|false|no|off) copy_media=false ;;
+    *) fail "BAANDER_COPY_MEDIA must be true or false." ;;
+esac
+# Without a folder the other media options say nothing.
+[[ -n ${media_dirs[0]} ]] || media_dirs=()
+for i in "${!media_dirs[@]}"; do
+    dir="$(expand_home "${media_dirs[i]}")"
+    [[ -d $dir ]] || fail "There is no folder $dir. If it is on a drive or a network share, mount that first."
+    dir="$(CDPATH='' cd -- "$dir" 2>/dev/null && pwd -P)" || fail "You may not open the folder ${media_dirs[i]}. Run the installer as a user who may."
+    [[ $copy_media == false || -r $dir ]] || fail "Media directory is not readable: $dir"
+    media_dirs[i]=$dir
+    if [[ -z ${library_names[i]} ]]; then
+        library_names[i]="$(basename -- "$dir")"
     fi
-    if [[ -z $library_slug ]]; then
-        library_slug="$(printf '%s' "$library_name" | tr '[:upper:]' '[:lower:]' \
-            | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//')"
-        [[ -n $library_slug ]] || library_slug="media"
+    if [[ -z ${library_slugs[i]} ]]; then
+        library_slugs[i]="$(printf '%s' "${library_names[i]}" | LC_ALL=C tr '[:upper:]' '[:lower:]' \
+            | LC_ALL=C sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//')"
+        [[ -n ${library_slugs[i]} ]] || library_slugs[i]="media"
     fi
-    if [[ ! $library_slug =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    if [[ ! ${library_slugs[i]} =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
         fail "Library slug must contain lowercase letters, digits and single hyphens."
     fi
-    case "$media_type" in
-        music|podcast|audiobook|movie|tv_show) ;;
-        *) fail "Media type must be music, podcast, audiobook, movie or tv_show." ;;
+    media_types[i]=${media_types[i]:-music}
+    case "${media_types[i]}" in
+        music|movie|tv_show) ;;
+        *) fail "Media type must be music, movie or tv_show." ;;
     esac
-fi
+    for ((j = 0; j < i; j++)); do
+        [[ ${library_slugs[j]} != "${library_slugs[i]}" ]] \
+            || fail "${media_dirs[j]} and ${media_dirs[i]} would both become the library ${library_slugs[i]}. Give one of them another name with --library-name or --library-slug."
+    done
+done
 
 command -v docker >/dev/null 2>&1 || fail "Docker is required but was not found on PATH."
 docker info >/dev/null 2>&1 || fail "Cannot connect to the Docker daemon. Run this as a user with access to the rootful daemon."
@@ -213,14 +343,6 @@ else
     command -v curl >/dev/null 2>&1 || fail "curl is required to download the Compose file."
 fi
 
-case "$install_dir" in
-    "~") install_dir="$HOME" ;;
-    "~/"*) install_dir="${HOME}/${install_dir#"~/"}" ;;
-esac
-mkdir -p -- "$install_dir"
-install_dir="$(cd -- "$install_dir" && pwd -P)"
-compose_file="$install_dir/docker-compose.yml"
-env_file="$install_dir/.env"
 tmp_compose=""
 tmp_env=""
 cleanup() {
@@ -229,6 +351,155 @@ cleanup() {
 }
 trap cleanup EXIT
 
+application_image="ghcr.io/baander-app/baander:${version}"
+operator_image="ghcr.io/baander-app/baander-operator:${version}"
+
+# Everything below, up to the first file this script writes, only looks. A folder that Bånder
+# cannot read therefore leaves the installation and the running server as they were.
+refuse() {
+    fail "$*"$'\n'"Nothing was changed."
+}
+
+pulls_images() {
+    case "${BAANDER_PULL_IMAGES:-true}" in
+        0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Oo][Ff][Ff]) return 1 ;;
+    esac
+}
+
+pull_image() {
+    info "Downloading $1..."
+    docker pull --quiet "$1" >/dev/null || refuse "Could not download $1."
+}
+
+# library_place SLUG prints where the library with this slug has its files, or nothing.
+library_place() {
+    local web libraries
+    web="$(docker ps --quiet --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.service=web)" \
+        || refuse "Cannot list the running containers."
+    if [[ -n $web ]]; then
+        libraries="$(docker exec "$web" php bin/console --no-interaction app:library:list --json)" \
+            || refuse "Could not read the library list of the running server."
+        printf '%s\n' "$libraries" | awk -v slug="\"$1\"" '
+            $1 == "\"slug\":" { found = ($2 == slug || $2 == slug ",") }
+            found && $1 == "\"path\":" { sub(/^[^:]*: "/, ""); sub(/",?$/, ""); print; exit }'
+    elif docker volume inspect "${name}-media" >/dev/null 2>&1 \
+        && docker run --rm --network none --user 0:0 --no-healthcheck --entrypoint test \
+            --mount "type=volume,src=${name}-media,dst=/storage/media,readonly" "$application_image" -d "/storage/media/$1"; then
+        # An earlier run left a copy, or half of one, and only the server knows whether a library plays from it.
+        refuse "The media volume holds a copy of $1, and this script cannot ask Bånder about it while Bånder is stopped. Start it first with: cd '$install_dir' && docker compose up -d --wait"
+    fi
+}
+
+# check_folders IMAGE [DOCKER_OPTION...] -- ARGUMENT... runs the image's own check and sets answer.
+# An image from before that check is downloaded again once.
+check_folders() {
+    local image=$1 status=0 options=() call=("$@")
+    shift
+    while [[ $1 != -- ]]; do
+        options+=("$1")
+        shift
+    done
+    shift
+    # BusyBox knows -k alone, and reports the signal (143) where GNU reports 124; the shell notes a killed process.
+    answer="$(exec 3>&1 2>/dev/null; timeout -k 5 60 docker run --rm --interactive --name "$check" --no-healthcheck --network none \
+        --cap-drop ALL --security-opt no-new-privileges --read-only "${options[@]}" \
+        --entrypoint php "$image" -n bin/check-media-folders.php "$@" 2>&3)" || status=$?
+    if [[ $answer == *"Could not open input file"* ]]; then
+        if [[ $pulled != *" $image "* ]] && pulls_images; then
+            pull_image "$image"
+            pulled+=" $image "
+            check_folders "${call[@]}"
+            return
+        fi
+        refuse "The Bånder image $image is too old to read a folder where it is. Update with a newer --version, or copy the media with --copy-media."
+    fi
+    return "$status"
+}
+
+# explain_docker NAME=PATH [--timeout] puts Docker's answer into words, and returns 3, or 4 for a folder it must not mount.
+explain_docker() {
+    local entry=$1 message=$answer
+    shift
+    check_folders "$application_image" -- refusal "$@" "$entry" <<< "$message"
+}
+
+folders=()
+absent=()
+if [[ $copy_media == false && ${#media_dirs[@]} -gt 0 ]] || ((${#saved[@]} > 0)); then
+    info "Checking the media folders..."
+    [[ -z ${BAANDER_CONFIG_FILE:-} ]] \
+        || refuse "BAANDER_CONFIG_FILE names your own configuration. Write the folders in its mediaFolders instead, for example {\"music\": \"/srv/music\"}."
+    pulled=""
+    for image in "$operator_image" "$application_image"; do
+        docker image inspect "$image" >/dev/null 2>&1 || pull_image "$image"
+    done
+    folders=("${saved[@]}")
+    for i in "${!media_dirs[@]}"; do
+        [[ $copy_media == false ]] || break
+        entry="${library_slugs[i]}=${media_dirs[i]}"
+        for known in "${saved[@]}"; do
+            [[ ${known%%=*} == "${library_slugs[i]}" ]] || continue
+            [[ $known == "$entry" ]] \
+                || refuse "The library ${library_slugs[i]} already reads ${known#*=}, and a library cannot move to another folder. Give ${media_dirs[i]} another name with --library-slug. If you no longer want the old folder, remove $known from BAANDER_MEDIA_FOLDERS in $env_file."
+            continue 2
+        done
+        place="$(library_place "${library_slugs[i]}")"
+        if [[ -n $place && $place != "/media/${library_slugs[i]}" ]]; then
+            info "Library ${library_slugs[i]} already has its own copy of the media, in $place; ${media_dirs[i]} is not used."
+            continue
+        fi
+        folders+=("$entry")
+    done
+fi
+if ((${#folders[@]} > 0)); then
+    check="${name}-folder-check-$$"
+    removal=$'\n'"If you no longer want a saved folder, remove its entry from BAANDER_MEDIA_FOLDERS in $env_file."
+    ((${#saved[@]} > 0)) || removal=""
+    docker_root="$(docker info --format '{{.DockerRootDir}}')" || refuse "Cannot connect to the Docker daemon."
+    status=0
+    check_folders "$operator_image" -- paths "--docker=$docker_root" "--installation=$install_dir" "${folders[@]}" </dev/null || status=$?
+    case $status in
+        0) ;;
+        3) refuse "$answer$removal" ;;
+        *) refuse "Could not check the media folders: $answer" ;;
+    esac
+    for entry in "${folders[@]}"; do
+        known=()
+        for before in "${saved[@]}"; do
+            [[ $before != "$entry" ]] || known=(--saved)
+        done
+        status=0
+        check_folders "$application_image" \
+            --mount "type=bind,src=${entry#*=},dst=/media/${entry%%=*},readonly,bind-propagation=rprivate,bind-recursive=readonly" \
+            -- mounted "${known[@]}" "$entry" </dev/null || status=$?
+        case $status in
+            0|3|4) ;;
+            124|137|143)
+                timeout -k 5 10 docker rm --force "$check" >/dev/null 2>&1 || true
+                check="$check-timeout"
+                status=0
+                explain_docker "$entry" --timeout || status=$?
+                ;;
+            *)
+                status=0
+                explain_docker "$entry" || status=$?
+                ;;
+        esac
+        removal="If you no longer want this folder, remove $entry from BAANDER_MEDIA_FOLDERS in $env_file."
+        if ((${#known[@]} == 0)); then
+            ((status == 0)) || refuse "$answer"
+        elif ((status == 0)); then
+            [[ -z $answer ]] || info "Bånder reads this folder, but look at what it holds: $answer"
+        elif ((status == 3)); then
+            info "Bånder goes on without a folder for now, and its library keeps its titles: $answer"$'\n'"Bånder adds it again once it can be read. $removal"
+            absent+=("${entry%%=*}")
+        else
+            refuse "$answer"$'\n'"$removal"
+        fi
+    done
+fi
+
+mkdir -p -- "$install_dir"
 tmp_compose="$(mktemp "$install_dir/.docker-compose.XXXXXX")"
 if [[ -n $compose_source ]]; then
     cp -- "$compose_source" "$tmp_compose"
@@ -238,14 +509,15 @@ else
         || fail "Could not download the Compose file from $compose_url."
 fi
 chmod 0644 "$tmp_compose"
-mv -f -- "$tmp_compose" "$compose_file"
-tmp_compose=""
 
 tmp_env="$(mktemp "$install_dir/.env.XXXXXX")"
 chmod 0600 "$tmp_env"
 write_env() {
-    single_line "$1" "$2"
-    printf '%s=%s\n' "$1" "$2" >> "$tmp_env"
+    local value=$2
+    single_line "$1" "$value"
+    # Compose reads a single-quoted value as written, without variables or comments.
+    [[ $value =~ ^[A-Za-z0-9_./:@%+,=-]*$ && $1 != BAANDER_MEDIA_FOLDERS ]] || value="'${value//\'/\\\'}'"
+    printf '%s=%s\n' "$1" "$value" >> "$tmp_env"
 }
 write_env BAANDER_NAME "$name"
 write_env BAANDER_VERSION "$version"
@@ -254,17 +526,21 @@ write_env BAANDER_LISTEN_ADDRESS "$listen_address"
 write_env BAANDER_LISTEN_PORT "$port"
 write_env BAANDER_SIZE "$size"
 write_env BAANDER_CAPABILITY "$capability"
-for variable in BAANDER_PULL_IMAGES BAANDER_POSTGRES_VERSION BAANDER_GATEWAY_IMAGE \
-    BAANDER_REDIS_IMAGE BAANDER_CONFIG_FILE BAANDER_HARDWARE_ACCELERATOR \
-    BAANDER_HARDWARE_DEVICE BAANDER_HARDWARE_GROUP DOCKER_SOCKET; do
-    if [[ -n ${!variable:-} ]]; then
-        write_env "$variable" "${!variable}"
-    fi
+for variable in "${passed_through[@]}"; do
+    [[ -z ${!variable} ]] || write_env "$variable" "${!variable}"
 done
-if [[ -n ${BAANDER_ANNOUNCE_AS:-} ]]; then
-    # Free text: Compose reads a single-quoted value as written, without variables or comments.
-    write_env BAANDER_ANNOUNCE_AS "'${BAANDER_ANNOUNCE_AS//\'/\\\'}'"
+if ((${#folders[@]} > 0)); then
+    write_env BAANDER_MEDIA_FOLDERS "$(IFS=:; printf '%s' "${folders[*]}")"
+    write_env BAANDER_INSTALL_DIR "$install_dir"
 fi
+if [[ $earlier_run == true ]]; then
+    # What the owner added stays: every line but the settings this script writes.
+    managed="$(IFS='|'; printf '%s' "BAANDER_NAME|BAANDER_VERSION|BAANDER_ORIGIN|BAANDER_LISTEN_ADDRESS|BAANDER_LISTEN_PORT|BAANDER_SIZE|BAANDER_CAPABILITY|BAANDER_MEDIA_FOLDERS|BAANDER_INSTALL_DIR|${passed_through[*]}")"
+    grep -vE "^[[:space:]]*(export[[:space:]]+)?($managed)=" "$env_file" >> "$tmp_env" || true
+fi
+# Both files are complete now, so a failure above leaves the installation as it was.
+mv -f -- "$tmp_compose" "$compose_file"
+tmp_compose=""
 mv -f -- "$tmp_env" "$env_file"
 tmp_env=""
 
@@ -308,7 +584,9 @@ if ! users_json="$(console_json app:user:list --json --limit=100)"; then
 fi
 password_generated=false
 admin_created=false
-if [[ $users_json == *"\"email\": \"$admin_email\""* ]]; then
+if [[ $default_admin == true && $earlier_run == true && $users_json == *'"email": '* ]]; then
+    admin_email=""
+elif [[ $users_json == *"\"email\": \"$admin_email\""* ]]; then
     info "Administrator $admin_email already exists; leaving the account unchanged."
 else
     if [[ -z $admin_password ]]; then
@@ -321,42 +599,59 @@ else
     admin_created=true
 fi
 
-library_created=false
-if [[ -n $media_dir ]]; then
+created=()
+if ((${#media_dirs[@]} > 0)); then
     if ! libraries_json="$(console_json app:library:list --json)"; then
         fail "Could not read the library list."
     fi
-    if [[ $libraries_json == *"\"slug\": \"$library_slug\""* ]]; then
-        info "Library $library_slug already exists; leaving the media and library unchanged."
-    else
-        info "Copying media from $media_dir into the ${name}-media volume..."
-        docker run --rm --network none --user 0:0 --security-opt label=disable --entrypoint sh \
-            --mount "type=volume,src=${name}-media,dst=/storage/media" \
-            --mount "type=bind,src=${media_dir},dst=/import,readonly" \
-            "ghcr.io/baander-app/baander:${version}" \
-            -ec 'mkdir -p "/storage/media/$1" && cp -R /import/. "/storage/media/$1/" && chown -R www-data:www-data "/storage/media/$1"' \
-            sh "$library_slug" \
-            || fail "Could not copy media from $media_dir into the media volume."
-        info "Creating and scanning library $library_name..."
-        console_quiet app:library:create "$library_name" "/storage/media/${library_slug}" "$media_type" --slug "$library_slug" \
-            || fail "Could not create the library $library_name."
-        console_quiet app:library:scan "$library_slug" \
-            || fail "Could not scan the library $library_slug."
-        library_created=true
-    fi
+    for i in "${!media_dirs[@]}"; do
+        slug=${library_slugs[i]}
+        path="/media/$slug"
+        if [[ $libraries_json == *"\"slug\": \"$slug\""* ]]; then
+            info "Library $slug already exists; leaving the media and library unchanged."
+            continue
+        fi
+        if [[ " ${absent[*]} " == *" $slug "* ]]; then
+            info "The library $slug cannot be created yet. Run this command again when Bånder can read ${media_dirs[i]}."
+            continue
+        fi
+        if [[ $copy_media == true ]]; then
+            path="/storage/media/$slug"
+            info "Copying media from ${media_dirs[i]} into the ${name}-media volume..."
+            docker run --rm --network none --user 0:0 --security-opt label=disable --entrypoint sh \
+                --mount "type=volume,src=${name}-media,dst=/storage/media" \
+                --mount "type=bind,src=${media_dirs[i]},dst=/import,readonly" \
+                "$application_image" \
+                -ec 'mkdir -p "/storage/media/$1" && cp -R /import/. "/storage/media/$1/" && chown -R www-data:www-data "/storage/media/$1"' \
+                sh "$slug" \
+                || fail "Could not copy media from ${media_dirs[i]} into the media volume."
+        fi
+        info "Creating and scanning library ${library_names[i]}..."
+        console_quiet app:library:create "${library_names[i]}" "$path" "${media_types[i]}" --slug "$slug" \
+            || fail "Could not create the library ${library_names[i]}."
+        console_quiet app:library:scan "$slug" \
+            || fail "Could not scan the library $slug."
+        if [[ $copy_media == true ]]; then
+            created+=("${library_names[i]} (${media_dirs[i]} -> $path, ${media_types[i]})")
+        else
+            created+=("${library_names[i]} (${media_dirs[i]}, read where it is, ${media_types[i]})")
+        fi
+    done
 fi
 
 info ""
 info "Bånder is running at $origin"
 info "  Install directory: $install_dir"
-info "  Administrator:     $admin_email"
+[[ -z $admin_email ]] || info "  Administrator:     $admin_email"
 if [[ $password_generated == true ]]; then
     info "  Generated password: $admin_password"
     info "  Save this password now; the installer does not store it."
 elif [[ $admin_created == true ]]; then
     info "  Password:          the value you supplied"
 fi
-if [[ $library_created == true ]]; then
-    info "  Library:           $library_name ($media_dir -> /storage/media/$library_slug, $media_type)"
+for library in "${created[@]}"; do
+    info "  Library:           $library"
+done
+if ((${#created[@]} > 0)); then
     info "  Ingestion continues in the background; check the job monitor or library page."
 fi

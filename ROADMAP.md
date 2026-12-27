@@ -748,19 +748,24 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   `logs`, `postgres-socket` and `kernel-cache` volumes in the guest. The 8 December run
   states (`*-run3-state` at 4 and 16 GB, `1gb-run-state`) name the removed Rancher
   Desktop Docker CLI, so their `stop --cleanup` exits 127 and their volumes stay.
-- **Media where they are.** An installation plays from a copy of the collection in its
-  `<name>-media` volume, because the production worker policy admits named volumes only;
-  development already mounts a host folder read-only. The owner decided on 2026-12-27 that
-  the installer and the preset use an existing folder in place, read-only, with copying as
-  an option. Afterwards the website, the migration guides and the storage guide stop
-  saying that Bånder works on a copy.
+- **Media where they are.** Installations read media folders in place
+  ([record](docs-book/part-1-operator-guide/getting-started/installation.md#media-folders-in-place-2026-12-27)).
+  Open: the preset with `mediaFolders`; a folder of another owner, a drive mounted inside a
+  media folder and a folder mounted under another name, which need root to try; SMB and NFS
+  shares, one whose server does not answer included; exFAT and NTFS drives; LXC guests; a
+  drive that fails while the server reads from it. The admin panel does not show which
+  folders a start left out or a scan could not judge; the console and the controller's log
+  do. A web worker that is killed leaves the clients it was sending a film to waiting until
+  the heartbeat closes their connections after 300 seconds; a worker that reloads does not.
+  `baander.app` serves `install.sh`, so the website goes live with these texts once the
+  published images hold `bin/check-media-folders.php`.
 - **Turnkey Compose.** The Compose file and the one-command installer have run with
   local images only
   ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).
   Open: pull the published images (the Forgejo FFmpeg tag still lacks `libvvenc`); fetch
   `install.sh` and the Compose file over the network; build and run the ARM64 images;
-  exercise the hardware options through the turnkey environment; sign in with a browser;
-  run an upgrade, a backup and a restore.
+  exercise the hardware options through the turnkey environment; run a backup and a
+  restore.
 
 ## Native Qt client
 
@@ -879,7 +884,10 @@ plays music, radio, films and series online. Open:
   after which PostgreSQL can end the other session instead; the test role may not set
   `deadlock_timeout`, so the race needs another design. `LiveRuntimeProbeTest` and
   `RevisionProjectionTest::testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox`
-  hit the statement timeout.
+  hit the statement timeout. Two more failed once on GitHub in run 52151113292 and passed in
+  the runs before and after it, with no change to what they test: the registry's load smoke
+  (`lookup failed for load-034: HTTP 503`) and `tst_desktop_player_overlay`, whose controls
+  were still visible five seconds after they were hidden (12 local runs passed).
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are
@@ -974,8 +982,7 @@ plays music, radio, films and series online. Open:
 - **Gaps the feature pages found.** Podcast and audiobook libraries have no scanner;
   both clients label the types as not scanned yet.
 - **Website.** No picture shows the web app on a phone, and the page about the command
-  line has code blocks only. The equalizer has no operator page. With text at 200 % the
-  homepage's install command runs out of windows below 900 pixels. The menus, the search
+  line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen
   reader. SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and

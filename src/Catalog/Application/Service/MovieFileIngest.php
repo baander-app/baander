@@ -115,7 +115,7 @@ final readonly class MovieFileIngest
         } else {
             $duplicates = $this->currentDuplicatePaths(
                 $libraryId,
-                $placement->getRawParse(),
+                [...self::duplicatePaths($placement), $placement->getRelativePath()],
                 $video,
                 $root,
                 $file->relativePath,
@@ -177,7 +177,7 @@ final readonly class MovieFileIngest
         $rawParse = $placement->getRawParse();
         $duplicates = $this->currentDuplicatePaths(
             $placement->getLibraryId(),
-            $rawParse,
+            self::duplicatePaths($placement),
             $video,
             $root,
             $placement->getRelativePath(),
@@ -188,24 +188,32 @@ final readonly class MovieFileIngest
         $placement->review('duplicate_file');
     }
 
+    /** @return list<string> */
+    private static function duplicatePaths(VideoPlacement $placement): array
+    {
+        $paths = $placement->getRawParse()['duplicatePaths'] ?? null;
+
+        return array_filter(is_array($paths) ? $paths : [], is_string(...)) |> array_values(...);
+    }
+
     /**
-     * @param array<string, mixed> $rawParse
+     * The other files that hold the video, among them those in doubt, whose drive may only be
+     * disconnected: a scan that finds them unchanged later does not report them again.
+     *
+     * @param list<string> $paths
      * @return list<string>
      */
-    private function currentDuplicatePaths(Uuid $libraryId, array $rawParse, Video $video, string $root, string $mainPath): array
+    private function currentDuplicatePaths(Uuid $libraryId, array $paths, Video $video, string $root, string $mainPath): array
     {
-        $paths = array_filter(
-            is_array($rawParse['duplicatePaths'] ?? null) ? $rawParse['duplicatePaths'] : [],
-            static fn(mixed $path): bool => is_string($path) && $path !== $mainPath,
-        );
+        $paths = array_filter($paths, static fn(string $path): bool => $path !== $mainPath);
         $absolutePaths = array_map(static fn(string $path): string => $root . $path, $paths);
         $hashes = $this->files->findAvailableHashesByPaths($libraryId, array_values($absolutePaths));
-        $missing = $this->files->markMissingUnavailable($libraryId, array_values($absolutePaths))
-            |> array_flip(...);
+        $missing = $this->files->markMissingUnavailable($libraryId, array_values($absolutePaths));
 
         return array_filter(
             $paths,
-            static fn(string $path): bool => !isset($missing[$root . $path]) && ($hashes[$root . $path] ?? null) === $video->getHash(),
+            static fn(string $path): bool => (!array_key_exists($root . $path, $missing) || $missing[$root . $path] !== null)
+                && ($hashes[$root . $path] ?? null) === $video->getHash(),
         ) |> array_unique(...) |> array_values(...);
     }
 
@@ -221,7 +229,7 @@ final readonly class MovieFileIngest
         }
         $paths = $this->currentDuplicatePaths(
             $latest->getLibraryId(),
-            $latest->getRawParse(),
+            self::duplicatePaths($latest),
             $video,
             $this->libraryRoot($file),
             $file->relativePath,

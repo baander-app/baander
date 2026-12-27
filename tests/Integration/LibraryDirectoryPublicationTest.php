@@ -412,7 +412,7 @@ final class LibraryDirectoryPublicationTest extends TestCase
         $path = $this->file($type);
         if ($missing) {
             $this->scanner($type)->scan($library);
-            self::assertTrue(unlink($path));
+            $this->delete($path);
         }
         $libraries = new LibraryRepository($this->manager, new NativeClock());
         $lease = $this->lease($libraries, $library);
@@ -468,7 +468,7 @@ final class LibraryDirectoryPublicationTest extends TestCase
         $path = $this->file($type);
         if ($missing) {
             $this->scanner($type)->scan($library);
-            self::assertTrue(unlink($path));
+            $this->delete($path);
         }
         $libraries = new LibraryRepository($this->manager, new NativeClock());
         $lease = $this->lease($libraries, $library);
@@ -620,6 +620,13 @@ final class LibraryDirectoryPublicationTest extends TestCase
         new Filesystem()->mkdir(dirname($path));
         self::assertNotFalse(file_put_contents($path, 'directory publication fixture ' . basename($path)));
         return $path;
+    }
+
+    /** Deletes a file and leaves another entry, so that its folder does not look like an empty mount point. */
+    private function delete(string $path): void
+    {
+        new Filesystem()->dumpFile(dirname($path) . '/empty.txt', 'the owner removed the only file');
+        self::assertTrue(unlink($path));
     }
 
     private function audioFile(string $title = 'Directory publication', int $frequency = 440): string

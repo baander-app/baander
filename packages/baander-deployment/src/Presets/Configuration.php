@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\Deployment\Presets;
 
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\MediaFolders;
 use Baander\Core\Secrets;
 use Baander\Configuration\Images\ImageSelection;
 use Baander\Configuration\Sources\JsonDocument;
@@ -47,6 +48,7 @@ final readonly class Configuration
      * @param array<string,int> $size Process, media and PostgreSQL size settings.
      * @param array{accelerator:string,device?:string,group?:int}|null $hardwareEncoder A transcode deployment's hardware encoder.
      * @param string|null $announceAs The name a search on the local network finds the server under; null leaves searches unanswered.
+     * @param array<array-key,string> $mediaFolders Folders of the host by the slugs of their libraries; a slug of digits is an integer key.
      */
     private function __construct(
         public string $name,
@@ -63,12 +65,13 @@ final readonly class Configuration
         public array $size,
         public ?array $hardwareEncoder,
         public ?string $announceAs,
+        public array $mediaFolders,
     ) {}
 
     /** @param array<string,mixed> $data */
     public static function fromArray(array $data): self
     {
-        JsonDocument::keys($data, ['version', 'name', 'capability', 'size', 'hardware', 'origin', 'listen', 'network', 'images', 'environment', 'resources', 'volumes'], 'preset configuration');
+        JsonDocument::keys($data, ['version', 'name', 'capability', 'size', 'hardware', 'origin', 'listen', 'network', 'images', 'environment', 'resources', 'volumes', 'mediaFolders'], 'preset configuration');
         if (($data['version'] ?? null) !== 2) {
             throw new \InvalidArgumentException('Unsupported preset configuration version.');
         }
@@ -171,7 +174,8 @@ final readonly class Configuration
         if (array_unique($volumes) |> count(...) !== count($volumes)) {
             throw new \InvalidArgumentException('Persistent volume roles must have distinct names.');
         }
-        return new self($name, $capability, rtrim($origin, '/'), $address, $listen['port'], $frontProxies, $edge, $selections, $environment, $resources, $volumes, $size, $hardware, $announceAs);
+        $folders = self::mediaFolders($data['mediaFolders'] ?? []);
+        return new self($name, $capability, rtrim($origin, '/'), $address, $listen['port'], $frontProxies, $edge, $selections, $environment, $resources, $volumes, $size, $hardware, $announceAs, $folders);
     }
 
     /**
@@ -217,6 +221,12 @@ final readonly class Configuration
         $variables = array_flip(self::secretVariables());
 
         return clone($this, ['environment' => $this->environment + array_intersect_key($secrets, $variables)]);
+    }
+
+    /** @param array<array-key,mixed> $leftOut by name */
+    public function withoutMediaFolders(array $leftOut): self
+    {
+        return clone($this, ['mediaFolders' => array_diff_key($this->mediaFolders, $leftOut)]);
     }
 
     /** A problem with a secret's or password's value under the rule the containers apply to it, or null. */
@@ -367,6 +377,30 @@ final readonly class Configuration
     }
 
     /**
+     * Checks the shape alone. A saved configuration passes through here before each stop, so which
+     * places a new one may name is for the start to judge.
+     *
+     * @return array<array-key,string>
+     */
+    private static function mediaFolders(mixed $folders): array
+    {
+        if (!is_array($folders)) {
+            throw new \InvalidArgumentException('mediaFolders must name folders, for example {"music": "/srv/music"}.');
+        }
+        foreach ($folders as $name => $folder) {
+            $problem = MediaFolders::nameProblem((string) $name);
+            if ($problem !== null) {
+                throw new \InvalidArgumentException($problem);
+            }
+            if (!is_string($folder) || $folder === '') {
+                throw new \InvalidArgumentException('mediaFolders needs a path for ' . $name . ', for example "/srv/music".');
+            }
+        }
+
+        return $folders;
+    }
+
+    /**
      * The gateway renders each entry into its configuration, so each must be a plain address or range.
      *
      * @return list<string>
@@ -460,7 +494,8 @@ final readonly class Configuration
                 + ($this->edge->ipv6 === null ? [] : ['subnet6' => $this->edge->ipv6->subnet]),
             'images' => array_map(static fn(ImageSelection $image): string => $image->reference, $this->images),
             'environment' => $this->environment, 'resources' => $this->resources, 'volumes' => $this->volumes]
-            + ($this->hardwareEncoder === null ? [] : ['hardware' => $this->hardwareEncoder]);
+            + ($this->hardwareEncoder === null ? [] : ['hardware' => $this->hardwareEncoder])
+            + ($this->mediaFolders === [] ? [] : ['mediaFolders' => $this->mediaFolders]);
     }
 
     /** @param array<string,mixed> $data */

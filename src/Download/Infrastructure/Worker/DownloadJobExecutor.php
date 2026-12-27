@@ -209,7 +209,7 @@ final readonly class DownloadJobExecutor
      */
     private function checksum(string $path, DownloadRun $run): ?string
     {
-        return $this->files->checksum($path, static function (int $read, int $size) use ($run): bool {
+        return $this->files->checksum((string) realpath($path), static function (int $read, int $size) use ($run): bool {
             $run->record(PreparationStage::Checksum, $size === 0 ? 100 : intdiv(100 * $read, $size));
             while ($run->proceed()) {
                 if (!$run->held()) {

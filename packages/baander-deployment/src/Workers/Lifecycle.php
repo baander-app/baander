@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Baander\Deployment\Workers;
 
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\MediaFolders;
 use Baander\Core\WorkerReadinessFile;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
 use Baander\Filesystem\AtomicFile;
-use Baander\Filesystem\Paths;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandExecutor;
 use Baander\Process\Execution\CommandFailure;
@@ -186,23 +186,21 @@ CODE;
      */
     public static function sourceMountArguments(array $manifest): array
     {
+        // A production controller is itself a container and does not see the folders of the host.
+        $visible = ($manifest['sourceMountPolicy'] ?? null) !== 'production';
         $arguments = [];
         foreach ($manifest['mediaMounts'] as $media) {
             if ($media['role'] !== 'source' || !isset($media['source'])) {
                 continue;
             }
             $source = $media['source'];
-            if (!is_dir($source) || realpath($source) !== $source) {
+            if ($visible && (!is_dir($source) || realpath($source) !== $source)) {
                 throw new \RuntimeException('The recorded source directory changed; reconcile the saved worker deployment.');
             }
             if (str_contains($source, ',')) {
                 throw new \RuntimeException('Docker mount paths cannot contain commas.');
             }
-            array_push(
-                $arguments,
-                '--mount',
-                'type=bind,src=' . $source . ',dst=' . $source . ',readonly,bind-propagation=rprivate,bind-recursive=readonly',
-            );
+            array_push($arguments, '--mount', MediaFolders::mountArgument($source, $source));
         }
         return $arguments;
     }
@@ -219,16 +217,12 @@ CODE;
                 continue;
             }
             $source = $mount['source'];
-            if (($mount['role'] ?? null) !== 'source' || ($mount['readOnly'] ?? null) !== true
-                || !is_string($source) || strlen($source) > 4096
-                || preg_match('~\A/(?:[A-Za-z0-9_. -]+/)*[A-Za-z0-9_. -]+\z~D', $source) !== 1
-                || Paths::absolutePath($source) !== $source) {
-                throw new \RuntimeException('Retirement source declarations require canonical saved read-only directory paths.');
+            if (($mount['role'] ?? null) !== 'source' || ($mount['readOnly'] ?? null) !== true || !is_string($source)) {
+                throw new \RuntimeException('Retirement source declarations require saved read-only directory paths.');
             }
-            foreach ([$applicationRoot, '/operator', '/var/run/docker.sock', '/run/docker.sock', '/etc', '/proc', '/sys', '/dev', '/bin', '/sbin', '/usr', '/lib', '/lib64'] as $reserved) {
-                if ($source === $reserved || str_starts_with($source, $reserved . '/') || str_starts_with($reserved, $source . '/')) {
-                    throw new \RuntimeException('Retirement source placeholder overlaps helper runtime state: ' . $source);
-                }
+            $problem = MediaFolders::mountProblem($source, $applicationRoot);
+            if ($problem !== null) {
+                throw new \RuntimeException('Retirement cannot place a stand-in for a saved source: ' . $problem);
             }
             $sources[$source] = true;
         }

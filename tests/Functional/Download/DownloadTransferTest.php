@@ -29,6 +29,8 @@ use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 use Closure;
 use Doctrine\DBAL\Connection;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\OpenFile;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
@@ -220,6 +222,8 @@ final class DownloadTransferTest extends TestCase
         $url = $this->transferUrl($member, $original->toString(), $this->signIn($member));
         $served = $this->transfer($url);
         self::assertSame([200, $bytes], [$served->getStatusCode(), $this->body()]);
+        self::assertInstanceOf(SwooleBinaryFileResponse::class, $served);
+        self::assertInstanceOf(OpenFile::class, $served->getFile(), 'A library file is sent from the descriptor that was checked.');
         self::assertStringStartsWith('attachment; filename="Metropolis (1927).mp4"', (string) $served->headers->get('Content-Disposition'));
 
         file_put_contents($video->getPath(), 'appended', FILE_APPEND);

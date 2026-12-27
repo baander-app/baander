@@ -4,7 +4,7 @@ Create a `tv_show` or `movie` library, scan its directory, then open **Metadata*
 
 ## Arrange the files
 
-Register the directory that contains the series folders as the TV library root. For example, register `/storage/media/tv` for this layout:
+Register the directory that contains the series folders as the TV library root. For example, register `/media/tv` for this layout:
 
 ```text
 tv/
@@ -113,7 +113,7 @@ The console offers the same operations through [reviews](../commands/app-video-m
 
 When every file of a movie, series, season or episode is unavailable, it disappears from member reads. Director filmography and Person credit feeds apply the same rule to video works, while music credits remain. Once a rescan sees the restored file, its existing title, match, ordering, assignments and member state return. Nothing is deleted to hide an unavailable title. See the [member read query](../../../src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCatalogReadQuery.php) and [credit reads](../../../src/Catalog/Infrastructure/Doctrine/Repository/PeopleReadRepository.php).
 
-For movie and TV libraries, a scan that cannot open its root marks indexed files unavailable. A failure partway through a directory walk preserves their prior availability. Restore the mount or read permissions and rescan. Music retains its existing scan error handling. The [scanner](../../../src/Library/Infrastructure/Scanner/DirectoryScanner.php) distinguishes these cases.
+A file is unavailable once a scan confirmed that it is gone. Files whose folder is missing, empty or unreadable, as when a drive is not connected, keep their prior availability: the scan names the folder, and fails when it is the library's own. Connect the drive or restore the read permissions and rescan. See [Missing and returning files](../commands/app-library-scan.md#missing-and-returning-files).
 
 An owned episode has at least one available file. Season tabs show owned and total episode counts, with Specials last. Member resume positions work across original-file and converted delivery. Stop, seek and end observations also update the file's saved position. Playing beyond 90% marks the linked episode or movie watched and clears its resume offer; an extra clears its position without marking the title watched. Marking a season or series watched or unwatched affects its currently owned episodes and clears their file resume positions. Files added later remain unwatched. Progress reported while the member is watching that video in a party is ignored. See [progress handling](../../../src/Activity/Application/CommandHandler/RecordVideoProgressHandler.php) and [watched actions](../../../src/Activity/Application/CommandHandler/SetWatchedHandler.php).
 

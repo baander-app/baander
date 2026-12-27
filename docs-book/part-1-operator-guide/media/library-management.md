@@ -2,14 +2,14 @@
 
 To make files available for playback, register their directory as a library, scan it, then let background ingestion build the catalog. Optional enrichment adds information from external services after catalog records exist. A library registration alone does not import its files.
 
-The examples use an installation. On the installation host, run them from its checkout in the shell where the [`dc` function](../getting-started/installation.md#command-context) is defined. Paths such as `/storage/media/music` are paths inside the web and worker containers, which mount the deployment's media volume read-only at `/storage/media`; see [Storage and Data](../getting-started/storage-and-data.md) for the volumes. Console commands require trusted shell access to the installation.
+The examples use an installation. On the installation host, run them from its checkout in the shell where the [`dc` function](../getting-started/installation.md#command-context) is defined. Paths such as `/media/music` are paths inside the web and worker containers, which have each media folder read-only at `/media/<name>` and the media volume, with copied files, at `/storage/media`; see [Media folders](../getting-started/storage-and-data.md#media-folders). Console commands require trusted shell access to the installation.
 
 ## Creating Libraries
 
 Use the `app:library:create` command to register a new media library. You must provide a name, the absolute path to the media directory, and the library type.
 
 ```bash
-dc exec web php bin/console app:library:create 'My Music' /storage/media/music music
+dc exec web php bin/console app:library:create 'My Music' /media/music music
 ```
 
 | Argument | Description |
@@ -23,10 +23,10 @@ The command also accepts `podcast` and `audiobook` as type values, but their sca
 The slug is auto-generated from the name: lowercased, with each run of characters other than `a`–`z` and `0`–`9` replaced by one hyphen and hyphens trimmed from both ends, so "AC/DC" becomes `ac-dc`. Provide `--slug` to override it:
 
 ```bash
-dc exec web php bin/console app:library:create 'My Music' /storage/media/music music --slug my-music-collection
+dc exec web php bin/console app:library:create 'My Music' /media/music music --slug my-music-collection
 ```
 
-Put the source files in the media volume before creating the library, as [Install](../getting-started/installation.md#6-add-media-and-scan-a-library) shows. Web must be able to read them for scanning and original-file streaming; the worker must see the same absolute source path for conversion. Registering a library does not copy its source files.
+Give the installation the folder first, as [Media folders](../getting-started/storage-and-data.md#media-folders) shows. Web and the workers then have it at `/media/<name>`: web reads the files for scans and original playback, and the workers read them at the same path for conversion. Registering a library does not copy its source files.
 
 See the [full command reference](../commands/app-library-create.md) for all options including `--sort-order`.
 
@@ -50,7 +50,7 @@ The scan's file totals and completed library status describe discovery. They do 
 
 Incremental scans skip unchanged indexed files. A full rescan reprocesses discovery and repairs tracks Bånder already has, filling in a missing artist credit and measuring the length again (see [What a rescan repairs](../commands/app-library-scan.md#what-a-rescan-repairs)); it is not a request to erase and rebuild the catalog. A rescan keeps what a [MusicBrainz match](musicbrainz-matching.md#musicbrainz-matching) set. A retag keeps it too, except where the new tags carry a value for a field or credit the artist by MusicBrainz ID; see [Retagged files](../commands/app-library-scan.md#retagged-files). Missing sources retain file-index records marked unavailable. A scan does not promise blanket removal of catalog entries for deleted files.
 
-For movie and TV libraries, an unreadable root is treated as empty and marks indexed files unavailable; a failure partway through traversal preserves their previous availability. Music keeps its existing scan error handling. Restore the mount or read permissions and scan again; unavailable video works return with their metadata and member state. See [Missing files and member state](video-matching.md#missing-files-and-member-state).
+A scan never hides a library because its drive is not connected. A missing file loses its availability only when the closest existing folder above it, within the library, can be read and holds an entry; otherwise the title stays as it is and the scan names the folder. When the library's own folder is empty or cannot be read although the library knows files, or holds none of the songs, videos and disc backups the library knows, the scan fails and says so. Connect the drive or restore the read permissions, and scan again. If you removed or replaced the whole collection on purpose, put a file named `empty.txt` into the library's folder, or into the folder below it that you emptied. [Missing and returning files](../commands/app-library-scan.md#missing-and-returning-files) has the details. See [Missing files and member state](video-matching.md#missing-files-and-member-state).
 
 Only one scan of a library runs at a time. Starting a scan claims the library, and while the claim holds, the admin panel and the command refuse a second scan of it. `app:library:scan --all` scans every library that is not already scanning. A running scan renews its claim as it works. A claim that nobody renews for 15 minutes lapses, for example after a scan process was killed. The library then reads as `failed` and can be scanned again. To free a library sooner, release its claim with `app:library:scan my-music --release --force` once you know its scan is gone.
 
@@ -78,7 +78,7 @@ An ordinary scan looks at new and changed audio files only. When you add an `.lr
 Create and scan a TV library using the same workflow as music:
 
 ```bash
-dc exec web php bin/console app:library:create 'TV Shows' /storage/media/tv tv_show
+dc exec web php bin/console app:library:create 'TV Shows' /media/tv tv_show
 dc exec web php bin/console app:library:scan tv-shows
 ```
 
@@ -106,13 +106,13 @@ claims, correct profiles or merge confirmed duplicates.
 To inspect filesystem changes, use `app:watch-files`. It prints Linux inotify events in the foreground. It does not start scans or update the catalog; run a scan separately when you want to import changes:
 
 ```bash
-dc exec web php bin/console app:watch-files --path /storage/media/music
+dc exec web php bin/console app:watch-files --path /media/music
 ```
 
 Each watch covers the named directory, without recursive registration of its subdirectories. Watch multiple directories at once:
 
 ```bash
-dc exec web php bin/console app:watch-files --path /storage/media/music --path /storage/media/movies
+dc exec web php bin/console app:watch-files --path /media/music --path /media/movies
 ```
 
 The watcher prints these event categories:
@@ -128,7 +128,7 @@ The watcher prints these event categories:
 Adjust the read timeout with `--timeout` (in milliseconds, default `5000`):
 
 ```bash
-dc exec web php bin/console app:watch-files --path /storage/media/music --timeout 10000
+dc exec web php bin/console app:watch-files --path /media/music --timeout 10000
 ```
 
 Always supply at least one `--path`. The current command prints a current-directory message when paths are omitted, but does not register that directory and then fails because no directories are watched.

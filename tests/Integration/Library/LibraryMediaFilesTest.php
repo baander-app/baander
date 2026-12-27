@@ -115,29 +115,41 @@ final class LibraryMediaFilesTest extends TestCase
         self::assertSame([], $this->files->findAvailableHashesByPaths(Uuid::v7(), $paths));
     }
 
-    public function testMissingRootRetainsItsIndexedFilesAndQueuesThemWhenItReturns(): void
+    public function testAMissingRootFailsTheScanAndLeavesItsIndexedFilesAvailable(): void
     {
         [$library, $first, $second] = $this->scannedAlbum();
         self::assertTrue(rename($this->base . '/library', $this->base . '/unmounted'));
 
-        self::assertSame(0, $this->scanner->scan($library)->filesDiscovered);
-        self::assertSame([$first => false, $second => false], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first, $second]));
-        self::assertSame([$first, $second], $this->indexedPaths($library));
+        try {
+            $this->scanner->scan($library);
+            self::fail('A scan without its folder must fail.');
+        } catch (LibraryRootUnavailableException $failure) {
+            self::assertStringContainsString($this->base . '/library', $failure->getMessage());
+        }
+        self::assertSame([$first => true, $second => true], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first, $second]));
 
         self::assertTrue(rename($this->base . '/unmounted', $this->base . '/library'));
-        self::assertSame(2, $this->scanner->scan($library)->filesProcessed);
-        self::assertSame([$first => true, $second => true], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first, $second]));
+        self::assertSame([0, 2], [$this->scanner->scan($library)->filesProcessed, $this->scanner->scan($library)->filesSkipped]);
     }
 
-    public function testEmptySubtreeRetainsItsIndexedFilesDuringAFullRescan(): void
+    public function testAnEmptySubtreeKeepsItsFilesAvailableUntilItHoldsAnyFile(): void
     {
         [$library, $first, $second] = $this->scannedAlbum();
         self::assertTrue(rename($this->album, $this->base . '/unmounted-album'));
         self::assertTrue(mkdir($this->album));
 
-        self::assertSame(0, $this->scanner->scan($library, rescan: true)->filesDiscovered);
+        $result = $this->scanner->scan($library, rescan: true);
+        self::assertSame([0, [$this->album]], [$result->filesDiscovered, $result->unjudgedFolders]);
+        self::assertSame([$first => true, $second => true], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first, $second]));
+        self::assertSame([$first => $this->album], $this->files->markMissingUnavailable($library->getId(), [$first]));
+        self::assertSame([$first => true], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first]));
+
+        file_put_contents($this->album . '/empty.txt', '');
+        self::assertSame([], $this->scanner->scan($library)->unjudgedFolders);
+        self::assertSame([$first => false, $second => false], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first, $second]));
         self::assertSame([$first, $second], $this->indexedPaths($library));
 
+        self::assertTrue(unlink($this->album . '/empty.txt'));
         self::assertTrue(rmdir($this->album));
         self::assertTrue(rename($this->base . '/unmounted-album', $this->album));
         self::assertSame(2, $this->scanner->scan($library)->filesProcessed);
@@ -274,7 +286,7 @@ final class LibraryMediaFilesTest extends TestCase
         self::assertTrue(symlink($this->base . '/elsewhere/deleted.flac', $dangling));
         self::assertTrue(unlink($first));
 
-        self::assertSame([$dangling, $first], $this->files->markMissingUnavailable($library->getId(), [$dangling, $second, $first]));
+        self::assertSame([$dangling => null, $first => null], $this->files->markMissingUnavailable($library->getId(), [$dangling, $second, $first]));
         self::assertSame([$first, $second], $this->indexedPaths($library));
     }
 
@@ -289,7 +301,7 @@ final class LibraryMediaFilesTest extends TestCase
         [$library, $first, $second] = $this->scannedAlbum();
         self::assertTrue(rename($first, $this->base . '/elsewhere/01.flac'));
 
-        self::assertSame([$first], $this->files->markMissingUnavailable($library->getId(), [$first, $second]));
+        self::assertSame([$first => null], $this->files->markMissingUnavailable($library->getId(), [$first, $second]));
         self::assertTrue(rename($this->base . '/elsewhere/01.flac', $first));
 
         $published = [];
@@ -306,6 +318,35 @@ final class LibraryMediaFilesTest extends TestCase
         self::assertSame([$first, $second], $this->indexedPaths($library));
     }
 
+    /** The index holds the new content of a retagged file before the import that failed for good. */
+    public function testAFileWhoseImportWasGivenUpOnIsPublishedOnceMoreAlthoughItIsUnchanged(): void
+    {
+        [$library, $first, $second] = $this->scannedAlbum();
+        $this->files->recordImports($library->getId(), [$second => (string) hash_file('xxh3', $second)]);
+        $published = [];
+        $publish = static function (string $directory, array $files) use (&$published): void {
+            array_push($published, ...array_map(static fn (DiscoveredFile $file): string => $file->absolutePath, $files));
+        };
+        $hash = (string) hash_file('xxh3', $first);
+
+        $this->files->recordFailedImports($library->getId(), [
+            $first => 'the hash of older content',
+            $second => (string) hash_file('xxh3', $second),
+            $this->album . '/unknown.flac' => $hash,
+        ]);
+        $this->scanner->scan($library, publishDirectory: $publish);
+        self::assertSame([], $published, 'A scan published the newer content of one since, and the other was imported all the same.');
+
+        $this->files->recordFailedImports($library->getId(), [$first => $hash]);
+        self::assertSame([$first => true], $this->fileIndex->findAvailabilityByPaths($library->getId(), [$first]));
+        self::assertSame([$first => $hash], $this->files->findAvailableHashesByPaths($library->getId(), [$first]), 'A retry of the failed import finds the file current.');
+        $this->scanner->scan($library, publishDirectory: $publish);
+        self::assertSame([$first], $published);
+
+        $this->scanner->scan($library, publishDirectory: $publish);
+        self::assertSame([$first], $published, 'The new import decides from here.');
+    }
+
     #[DataProvider('publicationIndexStates')]
     public function testAnImmediateMissingObservationSurvivesDirectoryPublication(bool $previouslyIndexed): void
     {
@@ -318,7 +359,7 @@ final class LibraryMediaFilesTest extends TestCase
 
         $this->scanner->scan($library, publishDirectory: function () use ($library, $first): void {
             self::assertTrue(rename($first, $this->base . '/elsewhere/01.flac'));
-            self::assertSame([$first], $this->files->markMissingUnavailable($library->getId(), [$first]));
+            self::assertSame([$first => null], $this->files->markMissingUnavailable($library->getId(), [$first]));
             self::assertTrue(rename($this->base . '/elsewhere/01.flac', $first));
         });
 

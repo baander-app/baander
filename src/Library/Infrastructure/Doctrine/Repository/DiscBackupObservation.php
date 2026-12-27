@@ -22,20 +22,20 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
     {
     }
 
-    public function hasPresent(Uuid $libraryId): bool
+    public function findKnownPaths(Uuid $libraryId): array
     {
-        return $this->entityManager->getRepository(DiscBackupEntity::class)
+        $rows = $this->entityManager->getRepository(DiscBackupEntity::class)
             ->createQueryBuilder('backup')
-            ->select('backup.id')
+            ->select('backup.relativePath', 'backup.observedPresent')
             ->where('backup.library = :library')
-            ->andWhere('backup.observedPresent = true')
             ->setParameter('library', $libraryId, 'uuid')
-            ->setMaxResults(1)
             ->getQuery()
-            ->getOneOrNullResult() !== null;
+            ->getArrayResult();
+
+        return array_column($rows, 'observedPresent', 'relativePath');
     }
 
-    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): array
+    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = [], array $keptPaths = []): array
     {
         if (!$this->entityManager->getConnection()->isTransactionActive()) {
             throw new LogicException('Disc observation reconciliation requires a transaction.');
@@ -70,6 +70,7 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
             $byPath[$path] = $observation;
             $present[$path] = true;
         }
+        $byPath = array_diff_key($byPath, array_fill_keys($keptPaths, true));
         foreach ($byPath as $path => $observation) {
             if (!isset($present[$path])) {
                 $observation->observe(null);

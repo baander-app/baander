@@ -8,6 +8,8 @@ use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
 use App\Shared\Application\DTO\DeploymentUnit;
+use Baander\Configuration\ApplicationLayout;
+use Baander\Core\MediaFolders;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -149,11 +151,15 @@ final readonly class DeploymentContainerRecipe
         $validated = [];
         foreach ($mounts as $mount) {
             $bind = is_array($mount) && array_key_exists('source', $mount);
-            if ($bind && ($this->sourceMountPolicy !== 'local-development' || ($mount['role'] ?? null) !== 'source'
-                || !is_string($mount['source']))) {
-                throw new InvalidArgumentException('Only local development permits read-only source binds.');
+            if ($bind && (($mount['role'] ?? null) !== 'source' || !is_string($mount['source']))) {
+                throw new InvalidArgumentException('Only a media source may be a folder of the host.');
             }
-            if ($bind) {
+            if ($bind && $this->sourceMountPolicy === 'production') {
+                $problem = MediaFolders::mountProblem($mount['source'], ApplicationLayout::load()->root);
+                if ($problem !== null || !str_starts_with($mount['target'] ?? '', MediaFolders::DIRECTORY . '/')) {
+                    throw new InvalidArgumentException($problem ?? 'A folder of the host is mounted below ' . MediaFolders::DIRECTORY . ' only.');
+                }
+            } elseif ($bind) {
                 self::verifySourceDirectory($mount['source']);
             }
             if (!is_array($mount) || count($mount) !== 4

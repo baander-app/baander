@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
+use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\Port\LibraryPortInterface;
 use App\Library\Domain\Model\Library;
@@ -22,12 +23,15 @@ use App\Transcode\Application\Port\AudioProbePortInterface;
 use App\Transcode\Application\Port\VideoProbePortInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
@@ -45,6 +49,10 @@ final class RetaggedFileScanTest extends KernelTestCase
     private const string LUKE_COMBS_ID = '8a0c2e4f-6b8d-4f0a-a2c4-6e8a0c2e4f6b';
     private const string RECORDING_ID = '0c9e5a4b-2d7f-4e1a-8b3c-6f5d4e3c2b1a';
 
+    /** A second file of the album, whose content the probe refuses while it is damaged. */
+    private const string DAMAGED = '02 damaged.flac';
+
+    private bool $damaged = false;
     private string $libraryDirectory;
     private string $path;
     private ?string $schema = null;
@@ -58,7 +66,9 @@ final class RetaggedFileScanTest extends KernelTestCase
         self::bootKernel();
         $this->isolateSchema();
         $probe = $this->createStubForIntersectionOfInterfaces([AudioProbePortInterface::class, VideoProbePortInterface::class]);
-        $probe->method('probeAudio')->willReturn(new AudioProbeResult('flac', 0, 'flac', 2, 44100, 900000, 241.65));
+        $probe->method('probeAudio')->willReturnCallback(fn (string $path): AudioProbeResult => str_ends_with($path, self::DAMAGED) && $this->damaged
+            ? throw new RuntimeException('Invalid data found when processing input')
+            : new AudioProbeResult('flac', 0, 'flac', 2, 44100, 900000, 241.65));
         static::getContainer()->set(AudioProbePortInterface::class, $probe);
     }
 
@@ -113,6 +123,103 @@ final class RetaggedFileScanTest extends KernelTestCase
         self::assertSame('Stricken', $this->connection()->fetchOne('SELECT title FROM songs WHERE id = ?', [$songId]));
     }
 
+    /** The scan recorded the new content before the import, whose drive then was not connected for all its retries. */
+    public function testARetagWhoseImportWasGivenUpOnIsImportedAfterTheNextScan(): void
+    {
+        $library = $this->createLibrary();
+        $this->writeFile(['TITLE' => 'Track', 'ALBUM' => self::ALBUM, 'ARTIST' => 'Disturbed']);
+        $this->scanAndIngest($library);
+        $song = $this->onlySong();
+        $this->writeFile(['TITLE' => 'Stricken', 'ALBUM' => self::ALBUM, 'ARTIST' => 'Disturbed']);
+        [$discovery] = $this->scan($library);
+        self::assertSame([], $this->scan($library), 'The retagged file is known already.');
+
+        $this->giveUpOn($discovery, new RuntimeException('The folder is empty or cannot be read.'));
+        self::assertTrue($this->indexedFile()['available'], 'Its title still plays.');
+        $this->scanAndIngest($library);
+
+        self::assertSame($song, $this->onlySong());
+        self::assertSame('Stricken', $this->connection()->fetchOne('SELECT title FROM songs WHERE id = ?', [$song[0]]));
+        self::assertSame([], $this->scan($library), 'The import that ran ends the repetition.');
+    }
+
+    /** The new content is in the index already, and nothing says that its import failed. */
+    public function testARetagWhoseImportGotLostIsImportedAfterAScanADayLater(): void
+    {
+        $library = $this->createLibrary();
+        $this->writeFile(['TITLE' => 'Track', 'ALBUM' => self::ALBUM, 'ARTIST' => 'Disturbed']);
+        $this->scanAndIngest($library);
+        $song = $this->onlySong();
+        $this->writeFile(['TITLE' => 'Stricken', 'ALBUM' => self::ALBUM, 'ARTIST' => 'Disturbed']);
+        self::assertCount(1, $this->scan($library));
+
+        $this->letADayPass();
+        $this->scanAndIngest($library);
+
+        self::assertSame('Stricken', $this->connection()->fetchOne('SELECT title FROM songs WHERE id = ?', [$song[0]]));
+        $this->letADayPass();
+        self::assertSame([], $this->scan($library), 'The import that ran ends the repetition.');
+    }
+
+    public function testAnImportOfADamagedFileIsRepeatedTwiceAndItsNeighbourIsLeftAlone(): void
+    {
+        $library = $this->createLibrary();
+        $folder = dirname($this->path);
+        $retag = function (string $title) use ($folder): void {
+            foreach ([self::FILE, self::DAMAGED] as $file) {
+                $this->path = $folder . '/' . $file;
+                $this->writeFile(['TITLE' => $title . $file, 'ALBUM' => self::ALBUM, 'ARTIST' => 'Disturbed']);
+            }
+        };
+        $retag('Old ');
+        $this->scanAndIngest($library);
+
+        $retag('New ');
+        $this->damaged = true;
+        $published = [];
+        foreach (range(1, 5) as $scan) {
+            foreach ($this->scan($library) as $discovery) {
+                $published[$scan] = array_map(static fn (DiscoveredFile $file): string => basename($file->absolutePath), $discovery->files);
+                $this->failForGood($discovery);
+            }
+        }
+
+        self::assertSame([1 => [self::FILE, self::DAMAGED], 2 => [self::DAMAGED], 3 => [self::DAMAGED]], $published);
+        self::assertSame(
+            ['New ' . self::FILE, 'Old ' . self::DAMAGED],
+            $this->connection()->fetchFirstColumn('SELECT title FROM songs ORDER BY title'),
+        );
+        $this->letADayPass();
+        self::assertSame([], $this->scan($library));
+
+        $this->damaged = false;
+        $retag('Newer ');
+        $this->scanAndIngest($library);
+        self::assertSame(2, (int) $this->connection()->fetchOne("SELECT count(*) FROM songs WHERE title LIKE 'Newer %'"), 'Another content starts anew.');
+    }
+
+    /** The old path still leads to the file, but the scan lists the file under its new one only. */
+    public function testASongFollowsItsFolderThatWasRenamedAndLeftALinkBehind(): void
+    {
+        $library = $this->createLibrary();
+        $this->writeFile(['TITLE' => 'Track', 'ALBUM' => self::ALBUM, 'ARTIST' => 'Disturbed']);
+        $this->scanAndIngest($library);
+        $song = $this->onlySong();
+        $folder = dirname($this->path);
+        $oldPath = $this->path;
+        rename($folder, $folder . ' renamed');
+        symlink(basename($folder) . ' renamed', $folder);
+
+        $this->scanAndIngest($library);
+
+        self::assertSame($song, $this->onlySong());
+        self::assertSame($folder . ' renamed/' . basename($oldPath), $this->connection()->fetchOne('SELECT path FROM songs'));
+        self::assertFalse($this->indexedFile()['available'], 'Nothing is listed at the old path.');
+        $this->path = $folder . ' renamed/' . basename($oldPath);
+        self::assertTrue($this->indexedFile()['available']);
+        self::assertSame([], $this->scan($library));
+    }
+
     public function testARetaggedFileReturningToAPathWhoseSongWasMarkedUnavailableUpdatesThatSong(): void
     {
         $library = $this->createLibrary();
@@ -121,6 +228,7 @@ final class RetaggedFileScanTest extends KernelTestCase
         [$songId, $songPublicId] = $this->onlySong();
 
         unlink($this->path);
+        file_put_contents(dirname($this->path) . '/empty.txt', 'the owner removed the only song');
         self::assertSame([], $this->scan($library), 'A scan without the file queues nothing.');
         self::assertFalse($this->indexedFile()['available'], 'The scan marked the song\'s file unavailable.');
 
@@ -294,6 +402,28 @@ final class RetaggedFileScanTest extends KernelTestCase
             array_map(static fn (Envelope $envelope): object => $envelope->getMessage(), $async->getSent()),
             static fn (object $message): bool => $message instanceof FilesDiscovered && $message->libraryId->equals($library->getId()),
         ) |> array_values(...);
+    }
+
+    private function failForGood(FilesDiscovered $discovery): void
+    {
+        try {
+            static::getContainer()->get(FilesDiscoveredHandler::class)($discovery);
+            self::fail('The import must fail.');
+        } catch (RuntimeException $failure) {
+            $this->giveUpOn($discovery, $failure);
+        }
+    }
+
+    private function giveUpOn(FilesDiscovered $discovery, RuntimeException $failure): void
+    {
+        static::getContainer()->get('event_dispatcher')->dispatch(
+            new WorkerMessageFailedEvent(new Envelope($discovery, [new RedeliveryStamp(3)]), 'async', $failure),
+        );
+    }
+
+    private function letADayPass(): void
+    {
+        $this->connection()->executeStatement("UPDATE library_file_index SET import_due_at = import_due_at - interval '1 day'");
     }
 
     /** Scans, then hands the album directory's discovery to the ingest handler. */

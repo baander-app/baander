@@ -32,6 +32,20 @@ final class SourceFileDigestTest extends TestCase
         self::assertSame(hash('xxh3', ''), new SourceFileDigest()->digest($this->path, static function (): void {}));
     }
 
+    public function testASourceSwappedForALinkIsNotRead(): void
+    {
+        $other = $this->path . '-other';
+        file_put_contents($other, 'another library');
+        unlink($this->path);
+        symlink($other, $this->path);
+        try {
+            $this->expectExceptionObject(new RuntimeException('The admitted source cannot be read.'));
+            new SourceFileDigest()->digest($this->path, static function (): void {});
+        } finally {
+            unlink($other);
+        }
+    }
+
     public function testTheCheckAndTheYieldRunOnlyOnceTheirIntervalsHavePassed(): void
     {
         // Eight reads, the last one short, so the eighth read also finds the end of the file.

@@ -46,6 +46,14 @@ encode speed cannot change the answers. A different answer fails the drill with 
 diff; when the change is intended, update the baseline in the same commit. The
 baseline records what the server answers, not whether Safari plays it.
 
+The drill also requests the library's own file while a second process keeps swapping it
+with a link to a file outside the library: each answer must be the file or a refusal. It
+then grows the file to the size of a film. Six fast clients download the film while the
+drill stops the server's master process for a second, and the drill fails when the
+workers' memory grows by 32 MB or more. Two requests sent at once on one connection must
+be answered one after the other. After a worker reload in the middle of a download, curl
+must end with a cut transfer, and a range request must bring the rest.
+
 The drill then checks health alerts, with the monitor checking every 2 seconds
 (`HEALTH_MONITOR_INTERVAL_SECONDS=2`). It stops PostgreSQL, reloads the server's
 workers during the outage through the swoole bundle's API server

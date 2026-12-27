@@ -18,6 +18,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 final class NativeExecutionDaemonTest extends TestCase
@@ -174,6 +175,46 @@ final class NativeExecutionDaemonTest extends TestCase
             }
         }
         self::assertTrue($this->client->handshake()['ready']);
+    }
+
+    /** The daemon starts a queued command long after the library resolved its input. */
+    public function testALibraryFileSwappedBeforeItsCommandStartsIsNotOpened(): void
+    {
+        $library = $this->directory . '/library';
+        mkdir($library);
+        $song = realpath($library) . '/song.mp3';
+        $probe = function () use ($song): array {
+            $handle = $this->client->submit(FFprobeArguments::audio($song), 10);
+            $deadline = microtime(true) + 5;
+            while (($status = $this->client->inspect($handle))['state'] === 'running' && microtime(true) < $deadline) {
+                usleep(10_000);
+            }
+            $this->client->release($handle);
+
+            return $status;
+        };
+        try {
+            foreach (['song.mp3' => 1, 'private.flac' => 3] as $name => $seconds) {
+                new Process(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=' . $seconds, $library . '/' . $name])->mustRun();
+            }
+            $found = $probe();
+            self::assertSame([0, ''], [$found['exitCode'], $found['stderr']]);
+            self::assertStringContainsString('"format_name": "mp3"', $found['stdout']);
+
+            unlink($song);
+            symlink('private.flac', $song);
+            $linked = $probe();
+            unlink($song);
+            posix_mkfifo($song, 0600);
+            $blocked = $probe();
+
+            foreach ([$linked, $blocked] as $refused) {
+                self::assertSame(['exited', 1, ''], [$refused['state'], $refused['exitCode'], $refused['stdout']]);
+                self::assertStringContainsString('no longer the file that was resolved: ' . $song, $refused['stderr']);
+            }
+        } finally {
+            new Filesystem()->remove($library);
+        }
     }
 
     public function testTermWithActiveFfmpegLeavesNoLiveOwnedProcessGroupAndRemovesSocket(): void

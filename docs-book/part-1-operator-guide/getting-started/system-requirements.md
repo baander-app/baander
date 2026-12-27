@@ -10,8 +10,9 @@ they are a starting point, not a guarantee for yours.
 
 ## In short
 
-A 64-bit Linux computer with Docker, and room for a second copy of your collection.
-The installer sets up for 16 GB of memory unless you choose another size:
+A 64-bit Linux computer with Docker. Your collection stays in the folders it is in and
+needs no room for a copy. The installer sets up for 16 GB of memory unless you choose
+another size:
 
 | Memory | What the server is set up for |
 | --- | --- |
@@ -21,8 +22,9 @@ The installer sets up for 16 GB of memory unless you choose another size:
 
 These numbers are limits, not promises: how many conversions keep up with playback
 depends on the processor or graphics card. No size is qualified yet. Bånder has been
-installed on Linux hosts only; Docker on macOS or Windows and the container apps of a
-network storage device have not been tried.
+installed on Linux hosts only; Docker on macOS or Windows, the container apps of a
+network storage device and LXC guests have not been tried. Neither have media folders on a
+network share (SMB or NFS) or on a drive formatted with exFAT or NTFS.
 
 ## Host software
 
@@ -31,9 +33,11 @@ network storage device have not been tried.
   preset and creating worker units both refuse a rootless daemon, which cannot
   apply the negative out-of-memory scores described under [Kill order](#kill-order).
 - Docker with Compose and Buildx. The turnkey Compose installation in
-  [Install](installation.md#turnkey-docker-compose) needs nothing else.
-- Disk space for a [second copy of your collection](storage-and-data.md#the-media-volume-holds-a-copy)
-  in Docker's volumes, and for the images, the database and converted media beside it.
+  [Install](installation.md#turnkey-docker-compose) needs nothing else. Reading
+  [media folders](storage-and-data.md#media-folders) where they are takes Docker 25 and
+  Linux 5.12 or newer.
+- Disk space where Docker keeps its data, for the images, the database, artwork and
+  converted media.
 - Git and `bash` for an installation from a source checkout. The host needs no PHP in
   either installation: the image build, the deployment preset and the worker controller
   run in the operator image.
@@ -476,8 +480,8 @@ encodes still receive all the CPU they can use.
 
 ## Storage
 
-The media volume is mounted read-only for playback and workers. Stream copies,
-encoded renditions and transcode state are written to separate derived volumes,
-which grow with the cached presentations an instance keeps. See
+Media folders and the media volume are mounted read-only for playback and workers.
+Stream copies, encoded renditions and transcode state are written to separate derived
+volumes, which grow with the cached presentations an instance keeps. See
 [Storage and Data](storage-and-data.md) for each volume, its writers and what to
 back up.

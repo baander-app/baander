@@ -141,7 +141,7 @@ final class TvLibraryScanTest extends TestCase
 
         self::assertSame(1, $second->filesProcessed);
         self::assertSame([dirname($nfo) => ['Show/tvshow.nfo']], $published);
-        self::assertTrue(unlink($special));
+        (new Filesystem())->remove(dirname($special));
         $published = [];
         $third = $this->discovery->discover($this->library, false, $this->lease(), $publish);
 

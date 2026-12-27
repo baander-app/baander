@@ -41,6 +41,7 @@ or malformed settings but does not prove that every integration works. See
 | A mounted view stays stale | [Live views stop updating](#live-views-stop-updating) | Committed producer result, publication backlog, delivery health, authorization and HTTP refresh |
 | Stream fails or a quality tier is absent | [Transcoding failures](#transcoding-failures) | Selected media job, FFmpeg and source permissions |
 | Login or token renewal fails | [OAuth token issues](#oauth-token-issues) | Configuration, key readability, clock and DPoP error |
+| The installer or a start refuses a media folder, or a library stopped playing and its scan fails | [A media folder is refused or missing](#a-media-folder-is-refused-or-missing) | The message, which names the folder and what to do |
 | Upload or source access says permission denied | [Permission errors](#permission-errors) | Exact mount, process identity and path permissions |
 | Registry registration or recovery fails | [Registry operations](../administration/registry.md) | Registry and relay service evidence |
 
@@ -201,15 +202,55 @@ unsupported codec, FFmpeg, worker execution or resource exhaustion.
    job-monitor record or failure-transport entry, so
    [failed-message handling](job-monitoring.md#failed-messages) has nothing to retry for it.
 
+### A media folder is refused or missing
+
+Bånder looks at each [media folder](../getting-started/storage-and-data.md#media-folders)
+before a start. The message names the folder and what to do, often as a command to copy.
+The installer prints it. For a server that already runs, or that waits for a folder, read
+the controller's log in the installation's directory:
+
+```bash
+docker compose logs --tail=50 controller
+```
+
+A deployment preset prints it at `deploy.sh start`, and `deploy.sh status` repeats it under
+`mediaFoldersLeftOut`.
+
+| The message says | What to do |
+|---|---|
+| The folder is closed to the user with the number 1000 | Run the command it prints, such as `sudo setfacl -R -m u:1000:rX,d:u:1000:rX '/srv/music'`. It adds the right to read and takes none away |
+| SELinux keeps Bånder out | Run the command it prints, such as `sudo chcon -R -t container_file_t '/srv/music'`. A file you copy into the folder later gets the label too; a file you move there keeps its old one, so run the command again |
+| The folder is empty | Mount its drive or share. If the folder is empty on purpose, put a file into it: `touch '/srv/music/empty.txt'` |
+| The folder does not answer, or cannot be read | Check the drive, or the computer that shares the folder, then mount it again |
+| The folder is a whole home, belongs to the operating system, or holds private keys or a socket | Name the folder with your media itself, such as `/home/anna/Music` |
+| Two folders overlap | Name only the outer one, or put the two beside each other |
+| Docker or Linux is too old | Update to Docker 25 and Linux 5.12 or newer |
+
+While the server runs without a folder, its library keeps its titles, but they do not play
+and a scan fails: `The folder /media/music is empty or cannot be read.` The one-command
+installation looks for the folder every 30 seconds and takes it in by itself. With a
+deployment preset, run `deploy.sh start` again.
+
+When a drive went away while the server ran and is back now, the scan can still fail,
+because running containers do not see a drive that is mounted later. Start the server
+again, as [When a folder is missing](../getting-started/storage-and-data.md#when-a-folder-is-missing)
+shows, then scan.
+
+A scan can also fail with `None of the files that earlier scans found is in the folder`.
+The mount point then holds a leftover file but not your collection: mount the drive. If you
+removed or replaced the whole collection on purpose, put a file named `empty.txt` into the
+folder and scan again; see
+[Missing and returning files](../commands/app-library-scan.md#missing-and-returning-files).
+
 ### Permission errors
 
 A path can be readable on the host and inaccessible to the user running the
 application or worker. Check the exact failing path and its parent directories.
-Replace `/storage/media/music` below with the configured container-side library path:
+Replace `/media/music` below with the configured container-side library path:
 
 ```bash
 dc exec -T web id
-dc exec -T web ls -ld /storage/media /storage/media/music
+dc exec -T web ls -ld /media /media/music
 ```
 
 Compare the effective process UID and GID with the mounted host path's owner, group,
@@ -219,9 +260,10 @@ does not pass them, so the supplied image's user keeps UID and GID 1000 whatever
 host shell exports. The worker has a separate mount
 specification and must be checked separately.
 
-For source media, grant the required read and directory traversal access. Writable
-application data needs access at its own destination. Change only the intended
-path's permissions after confirming ownership; a recursive ownership change over
+For source media, grant the required read and directory traversal access;
+[A media folder is refused or missing](#a-media-folder-is-refused-or-missing) has the
+commands. Writable application data needs access at its own destination. Change only
+the intended path's permissions after confirming ownership; a recursive ownership change over
 all media or configuration can damage shared access. See
 [Storage and Data](../getting-started/storage-and-data.md) for source and generated-data boundaries and
 [File permissions](../maintenance/security.md#file-permissions) for secret-file protection.
@@ -325,12 +367,13 @@ valid request.
 
 Discovery and ingestion are separate. A scan can find files and queue ingestion
 without immediately creating catalog entries. Current catalog ingestion supports
-music and movie libraries; selecting another media type does not establish an
+music, movie and TV libraries; selecting another media type does not establish an
 implemented ingestion path. See [Library Management](../media/library-management.md).
 
 1. Confirm the library's configured path and media type. Inspect that path inside
    `web`, and confirm the admitted worker has the matching mount and read access.
-   A host directory alone does not make files visible inside either container.
+   Both containers see a host directory only when it is one of the installation's
+   [media folders](../getting-started/storage-and-data.md#media-folders), at `/media/<name>`.
 2. Inspect the scan result and logs. Distinguish a scan that has only been
    submitted from one that has finished discovering files. If paths or filters
    explain zero discovered files, correct those before submitting another scan.

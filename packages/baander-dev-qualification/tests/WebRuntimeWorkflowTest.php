@@ -217,6 +217,8 @@ final class WebRuntimeWorkflowTest extends TestCase
         $preparations = array_filter($commands, static fn(array $command): bool => in_array('tests/Fixtures/web-runtime.php', $command, true) && in_array('prepare', $command, true)) |> array_values(...);
         self::assertCount(1, $preparations);
         self::assertSame(['php', 'tests/Fixtures/web-runtime.php', 'prepare', 'web-runtime-admin@baander.app'], array_slice($preparations[0], -4));
+        self::assertCount(1, array_filter($commands, static fn(array $command): bool => array_last($command) === 'original'));
+        self::assertCount(1, array_filter($commands, static fn(array $command): bool => array_last($command) === 'transfers'));
         $alerts = array_filter($commands, static fn(array $command): bool => in_array('alert', $command, true)) |> array_values(...);
         self::assertCount(2, $alerts);
         self::assertSame('wait', array_last($alerts[0]));

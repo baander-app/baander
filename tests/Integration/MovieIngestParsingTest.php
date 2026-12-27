@@ -19,6 +19,7 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\MovieIdentityRace;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -146,6 +147,39 @@ final class MovieIngestParsingTest extends TestCase
         self::assertSame('My Heat', $this->onlyMovie()->getTitle());
         self::assertSame(1996, $this->onlyMovie()->getYear());
         self::assertSame(['title'], $this->onlyMovie()->getLockedFields());
+    }
+
+    /** The next scan finds a copy on a returning drive unchanged, and does not report it again. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testACopyOnADisconnectedDriveStaysRecorded(bool $copyCameFirst): void
+    {
+        $file = $this->file('Heat (1995)/Heat.mp4');
+        $copy = $this->file('drive/Heat (1995)/Heat.mp4', $file->hash);
+        $this->import([$copyCameFirst ? $copy : $file]);
+        if (!$copyCameFirst) {
+            $this->import([$copy]);
+        }
+        $disconnected = rtrim($this->root, '/') . '-disconnected';
+        rename($this->root . 'drive', $disconnected);
+        mkdir($this->root . 'drive');
+
+        try {
+            $this->import([$file]);
+
+            self::assertSame([$file->relativePath, 'duplicate_file', [$copy->relativePath]], $this->placement());
+        } finally {
+            new Filesystem()->remove($disconnected);
+        }
+    }
+
+    /** @return array{string, string|null, list<string>} path, review reason and duplicates */
+    private function placement(): array
+    {
+        $row = $this->connection->fetchAssociative('SELECT relative_path, review_reason, raw_parse FROM video_placements');
+        self::assertIsArray($row);
+
+        return [$row['relative_path'], $row['review_reason'], json_decode($row['raw_parse'], true, flags: JSON_THROW_ON_ERROR)['duplicatePaths'] ?? []];
     }
 
     public function testDuplicatePathsKeepTheFirstAvailablePlacementAndArePrunedWhenRemoved(): void

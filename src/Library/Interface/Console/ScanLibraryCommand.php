@@ -234,6 +234,14 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
             $summary->directoriesQueued,
             $run->jobId,
         ));
+        if ($summary->unjudgedFolders !== []) {
+            $folders = implode(', ', $summary->unjudgedFolders);
+            $io->warning(sprintf(
+                'These folders are empty or cannot be read, so the titles in them stay as they were: %s. '
+                . 'If a drive is not connected, connect it. If you emptied a folder on purpose, delete it or put a file named empty.txt into it, and scan again.',
+                TerminalText::clean($folders),
+            ));
+        }
 
         return true;
     }

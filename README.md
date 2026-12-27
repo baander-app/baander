@@ -38,8 +38,8 @@ or return to something from your recent listening. Album covers can come from
 artwork embedded in your files. Ctrl+K, or Cmd+K on a Mac, opens a search for
 artists, albums and songs from any page.
 
-Keep collections in separate libraries, each connected to a media directory.
-Rescan a library when its files change. The
+Keep collections in separate libraries, each connected to a media folder. An
+installation reads the folder where it is and cannot change your files. Rescan a library when its files change. The
 [library guide](docs-book/part-1-operator-guide/media/library-management.md) covers
 supported formats, scanning and cover extraction.
 
@@ -170,8 +170,8 @@ media encoding. PostgreSQL stores application data, while Redis supports queues
 and caching. Health endpoints, job monitoring and console commands help you see
 what is running and investigate failures.
 
-Web and workers share media paths through named volumes. Source media and generated
-output have different access requirements. A controller on the trusted Docker
+Web and workers read your media folders where they are, read-only, and share generated
+output through named volumes. A controller on the trusted Docker
 host manages a pair of control and execution containers. Their work is bounded by
 configured media slots; the containers have no CPU or memory limits. Size the host
 for the whole deployment, including its workers and media jobs.

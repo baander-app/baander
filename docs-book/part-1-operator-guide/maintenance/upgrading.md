@@ -266,6 +266,21 @@ when a database rollback is required. Any replacement of an existing database
 requires its owner's explicit approval for that target; preserve the backup and
 follow the [manual reset precautions](#manual-reset-of-an-existing-database).
 
+### Media folders and older versions
+
+Older versions do not know [media folders](../getting-started/storage-and-data.md#media-folders).
+They refuse a deployment that has them, even to stop it. Before you go back to such a
+version:
+
+1. Remove every folder while the current version still runs: all entries of
+   `BAANDER_MEDIA_FOLDERS` in `.env`, or the key `mediaFolders` in the configuration.
+2. Start once with the current version: `docker compose up -d --wait` in the
+   installation's directory, or `deploy/preset/deploy.sh start` as in an update.
+3. Change to the older version and start again.
+
+The libraries of these folders do not play there. Do not scan them with the older version:
+it would mark all of their titles unavailable.
+
 ## Tracking Changes
 
 Bånder does not have a formal release notes page yet. To see what changed between versions:

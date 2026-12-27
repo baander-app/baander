@@ -34,7 +34,7 @@ final class ListedSubtitleExtraction
             if ($listed === []) {
                 return false;
             }
-            $command = FFmpegArguments::subtitleAssetsExtraction(VideoSourceInput::file($excerpt), $listed, $start, $ffmpegPath);
+            $command = FFmpegArguments::subtitleAssetsExtraction(VideoSourceInput::file((string) realpath($excerpt)), $listed, $start, $ffmpegPath);
             $succeeded = ProcessExecutor::exec($command, $timeoutSeconds, $continue)['code'] === 0;
             foreach ($listed as $output) {
                 if (!$succeeded || !self::holdsCue($output['path'], $output['format'])) {

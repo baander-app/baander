@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 final class ListedSubtitleExtractionTest extends TestCase
 {
-    private const string QUALIFICATION = __DIR__ . '/../../../../Fixtures/Transcode/Subtitles/media/qualification.mkv';
+    private const string QUALIFICATION = 'tests/Fixtures/Transcode/Subtitles/media/qualification.mkv';
 
     private string $directory;
 
@@ -44,7 +44,7 @@ final class ListedSubtitleExtractionTest extends TestCase
     #[DataProvider('streams')]
     public function testATextStreamIsTheSameAsFromTheWholeFilm(int $stream, string $format, float $filmStart, float $origin): void
     {
-        $film = $filmStart === 0.0 ? self::QUALIFICATION : $this->film($filmStart);
+        $film = $filmStart === 0.0 ? self::qualification() : $this->film($filmStart);
         $whole = $this->directory . '/whole';
         $listed = $this->directory . '/listed';
         $output = ['streamIndex' => $stream, 'format' => $format];
@@ -65,9 +65,9 @@ final class ListedSubtitleExtractionTest extends TestCase
             self::succeed(['/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-copyts', '-i', $path, '-map', $stream, '-c', 'copy', '-f', 'framemd5', '-']),
         );
 
-        self::assertTrue(self::extract(self::QUALIFICATION, [['streamIndex' => 6, 'format' => 'copy', 'path' => $images]]));
+        self::assertTrue(self::extract(self::qualification(), [['streamIndex' => 6, 'format' => 'copy', 'path' => $images]]));
 
-        self::assertSame($packets(self::QUALIFICATION, '0:6'), $packets($images, '0:0'));
+        self::assertSame($packets(self::qualification(), '0:6'), $packets($images, '0:0'));
         self::assertNotSame('', $packets($images, '0:0'));
     }
 
@@ -84,7 +84,7 @@ final class ListedSubtitleExtractionTest extends TestCase
     {
         $film = $this->directory . '/film.mkv';
         // The index no longer names the track of stream 3.
-        file_put_contents($film, str_replace("\xF7\x81\x04", "\xF7\x81\x6F", (string) file_get_contents(self::QUALIFICATION), $changed));
+        file_put_contents($film, str_replace("\xF7\x81\x04", "\xF7\x81\x6F", (string) file_get_contents(self::qualification()), $changed));
         self::assertGreaterThan(0, $changed);
         $listed = $this->directory . '/listed';
         $unlisted = $this->directory . '/unlisted';
@@ -103,7 +103,7 @@ final class ListedSubtitleExtractionTest extends TestCase
     {
         $output = $this->directory . '/listed';
 
-        self::assertFalse(self::extract(self::QUALIFICATION, [['streamIndex' => 2, 'format' => 'vtt', 'path' => $output]], continue: false));
+        self::assertFalse(self::extract(self::qualification(), [['streamIndex' => 2, 'format' => 'vtt', 'path' => $output]], continue: false));
         self::assertSame([], glob($this->directory . '/*'));
     }
 
@@ -117,7 +117,7 @@ final class ListedSubtitleExtractionTest extends TestCase
     private function film(float $start): string
     {
         $path = $this->directory . '/film.mkv';
-        self::succeed(['/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-i', self::QUALIFICATION, '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'disabled', '-output_ts_offset', (string) $start, $path]);
+        self::succeed(['/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-i', self::qualification(), '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'disabled', '-output_ts_offset', (string) $start, $path]);
 
         return $path;
     }
@@ -129,5 +129,11 @@ final class ListedSubtitleExtractionTest extends TestCase
         self::assertSame(0, $result['code'], $result['error']);
 
         return $result['output'];
+    }
+
+    /** The film's real path, as a library resolves it. */
+    private static function qualification(): string
+    {
+        return dirname(__DIR__, 5) . '/' . self::QUALIFICATION;
     }
 }

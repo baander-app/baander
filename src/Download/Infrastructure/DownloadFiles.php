@@ -6,6 +6,7 @@ namespace App\Download\Infrastructure;
 
 use App\Download\Application\Port\DownloadFilesInterface;
 use App\Download\Infrastructure\Worker\DownloadJobExecutor;
+use App\Shared\Application\Service\OpenedFile;
 use App\Shared\Domain\Model\PublicId;
 use Closure;
 use FilesystemIterator;
@@ -93,17 +94,14 @@ final readonly class DownloadFiles implements DownloadFilesInterface
 
     public function checksum(string $path, Closure $proceed): ?string
     {
-        clearstatcache(true, $path);
-        $size = @filesize($path);
-        $file = $size === false ? false : @fopen($path, 'rb');
-        if ($file === false) {
-            throw new RuntimeException(sprintf('The file "%s" cannot be read.', $path));
-        }
+        $opened = OpenedFile::at($path)
+            ?? throw new RuntimeException(sprintf('The file "%s" cannot be read.', $path));
+        $file = $opened->stream;
         try {
             $hash = hash_init('sha256');
             $read = 0;
             while (!feof($file)) {
-                if (!$proceed($read, (int) $size)) {
+                if (!$proceed($read, $opened->size)) {
                     return null;
                 }
                 $piece = fread($file, self::CHECKSUM_PIECE_BYTES);

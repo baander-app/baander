@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
+use App\Library\Application\Exception\LibraryRootUnavailableException;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\TvScanner;
@@ -58,7 +59,7 @@ final class VideoLibraryScanAvailabilityTest extends TestCase
         parent::tearDown();
     }
 
-    public function testAbsentMovieAndTelevisionRootsHideTheirVideosUntilTheNextScanRestoresTheirPlacements(): void
+    public function testDeletedMoviesAndEpisodesAreHiddenUntilAScanFindsThemAgainAndAbsentRootsHideNothing(): void
     {
         $this->fixture->video('Show/Season 01/Show.S01E01.mp4');
         new Process([
@@ -80,17 +81,32 @@ final class VideoLibraryScanAvailabilityTest extends TestCase
         $present = array_fill_keys(array_column($placements, 'video_id'), true);
         self::assertSame($present, $availability->forVideos($videoIds, $scope));
 
-        self::assertTrue(rename($this->fixture->root, $this->fixture->root . '-absent'));
-        self::assertTrue(rename($this->movieRoot, $this->movieRoot . '-absent'));
-        $this->scan($this->fixture->library, expectedFiles: 0);
-        $this->scan($this->movieLibrary, expectedFiles: 0);
+        $filesystem = new Filesystem();
+        $libraries = [[$this->fixture->root, $this->fixture->library], [$this->movieRoot, $this->movieLibrary]];
+        foreach ($libraries as [$root, $library]) {
+            $filesystem->rename($root, $root . '-absent');
+            try {
+                $this->scan($library, expectedFiles: 0);
+                self::fail('A scan without its folder must fail.');
+            } catch (LibraryRootUnavailableException $failure) {
+                self::assertStringContainsString($root, $failure->getMessage());
+            }
+        }
+        self::assertSame($present, $availability->forVideos($videoIds, $scope));
+        foreach ($libraries as [$root, $library]) {
+            // Any file shows that the folder itself is there, and that its titles were deleted.
+            $filesystem->dumpFile($root . '/empty.txt', '');
+            $this->scan($library, expectedFiles: 0);
+        }
 
         self::assertSame(array_fill_keys(array_column($placements, 'video_id'), false), $availability->forVideos($videoIds, $scope));
         self::assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM library_file_index WHERE available'));
         self::assertSame($placements, $connection->fetchAllAssociative('SELECT id, video_id, series_id, movie_id, relative_path FROM video_placements ORDER BY id'));
 
-        self::assertTrue(rename($this->fixture->root . '-absent', $this->fixture->root));
-        self::assertTrue(rename($this->movieRoot . '-absent', $this->movieRoot));
+        foreach ([$this->fixture->root, $this->movieRoot] as $root) {
+            $filesystem->remove($root);
+            $filesystem->rename($root . '-absent', $root);
+        }
         $this->scan($this->fixture->library);
         $this->scan($this->movieLibrary);
 
@@ -120,6 +136,7 @@ final class VideoLibraryScanAvailabilityTest extends TestCase
         self::assertTrue($present[0]['observed_present']);
 
         self::assertTrue(rename($absolutePath, $absolutePath . '.offline'));
+        self::assertNotFalse(file_put_contents($this->movieRoot . '/empty.txt', ''), 'The owner removed the only title.');
         $this->scan($this->movieLibrary, expectedFiles: 0);
         self::assertSame([array_replace($present[0], ['observed_present' => false])], $observations());
 

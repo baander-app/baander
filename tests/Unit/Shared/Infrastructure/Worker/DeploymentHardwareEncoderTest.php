@@ -208,7 +208,7 @@ final class DeploymentHardwareEncoderTest extends TestCase
             'oomScoreAdj' => $unit === DeploymentUnit::Control ? -500 : 300, 'restart' => 'no', 'retryCount' => 0,
             'privileged' => false, 'pidMode' => '', 'cgroupnsMode' => 'private',
             'mounts' => [['Type' => 'volume', 'Name' => 'worker-ipc', 'Destination' => '/run/baander-worker', 'Driver' => 'local', 'RW' => true, 'Source' => '/var/lib/docker/volumes/worker-ipc/_data']],
-            'binds' => null, 'tmpfs' => null, 'devices' => [], 'deviceRequests' => null, 'groupAdd' => null, 'capAdd' => null,
+            'mountRequests' => null, 'binds' => null, 'tmpfs' => null, 'devices' => [], 'deviceRequests' => null, 'groupAdd' => null, 'capAdd' => null,
             'capDrop' => ['ALL'], 'securityOpt' => ['no-new-privileges']], $overrides);
     }
 

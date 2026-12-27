@@ -40,8 +40,9 @@ through `Baander\Deployment\Observability\LogCollection`.
   `pdo_pgsql` for the worker controller. Tooling and application dependencies are
   installed separately below. The controller runs on the trusted host; the
   application containers receive no Docker socket.
-- Media files that you can copy into a shared named Docker volume. Worker admission
-  does not accept host-directory bind mounts for media.
+- Media files that you can copy into a shared named Docker volume, which this page uses.
+  Worker admission also accepts a folder of the host as a read-only bind mount below
+  `/media/`; see [IPC and media volumes](../../part-1-operator-guide/workers/worker-deployment.md#ipc-and-media-volumes).
 
 FFmpeg, Node and Corepack are supplied by the app image. The web frontend selects
 its Yarn version from the repository's `packageManager` field.

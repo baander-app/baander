@@ -12,6 +12,7 @@ use App\Shared\Infrastructure\Worker\DeploymentContainerRecipe;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use App\Shared\Infrastructure\Worker\DockerDeploymentCreate;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
+use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
 use App\Tests\Support\FinalSchemaBootstrap;
 use App\Tests\Support\LockOrder\RecordedConnection;
@@ -243,6 +244,36 @@ final class DockerDeploymentCreateTest extends TestCase
         self::assertSame(0, $this->startCount());
     }
 
+    public function testAFolderThatLeavesAnInnerFileSystemWritableNeverRegistersForWorkButCanBeRetired(): void
+    {
+        $recipe = static fn (DeploymentUnit $unit): DeploymentContainerRecipe => new DeploymentContainerRecipe('baander.app:create', str_repeat('a', 32), 'baander.app-daemon', 'sha256:' . str_repeat('f', 64),
+            ['/usr/local/bin/php', '/app/bin/worker.php'], 'none', $unit, 'worker-ipc', '/app', new DeploymentProfile(),
+            mediaMounts: [['source' => '/tmp', 'target' => '/media/music', 'readOnly' => true, 'role' => 'source']]);
+        $control = $recipe(DeploymentUnit::Control);
+        $inventory = new DoctrineDeploymentInventory($this->first);
+        self::assertTrue($inventory->reserveBoot($control->namespace, $control->bootId, str_repeat('f', 16), str_repeat('d', 16), $control->daemonId, $control->fingerprint(), $recipe(DeploymentUnit::Execution)->fingerprint()));
+        $executor = $this->executor($control, isolation: [
+            'mounts' => [
+                ['Type' => 'bind', 'Source' => '/tmp', 'Destination' => '/media/music', 'Mode' => '', 'RW' => false, 'Propagation' => 'rprivate'],
+                ['Type' => 'volume', 'Name' => 'worker-ipc', 'Driver' => 'local', 'Source' => '/var/lib/docker/volumes/worker-ipc/_data', 'Destination' => '/run/baander-worker', 'RW' => true],
+            ],
+            'mountRequests' => [['Type' => 'bind', 'Source' => '/tmp', 'Target' => '/media/music', 'ReadOnly' => true, 'BindOptions' => ['Propagation' => 'rprivate']]],
+        ]);
+        foreach (['create', 'reconcile'] as $step) {
+            try {
+                (new DockerDeploymentCreate($inventory, $executor))->{$step}($control);
+                self::fail('Admitted by ' . $step . ' although an inner file system stays writable.');
+            } catch (\RuntimeException $error) {
+                self::assertStringContainsString('file systems mounted inside', $error->getMessage());
+                self::assertNull((new DoctrineDeploymentInventory($this->second))->findUnit($control->namespace, $control->bootId, $control->unit));
+            }
+        }
+        self::assertTrue((new DoctrineDeploymentRetirement($this->first))->requestRetirement($control->namespace, $control->bootId));
+        self::assertEquals($this->binding(), (new DockerDeploymentCreate($inventory, $executor))->reconcile($control, forRetirement: true));
+        self::assertSame(1, $this->createCount());
+        self::assertSame(0, $this->startCount());
+    }
+
     public function testWrongDaemonNeverCreates(): void
     {
         $recipe = $this->recipe();
@@ -458,7 +489,7 @@ final class DockerDeploymentCreateTest extends TestCase
             return json_encode(array_replace([
                 'id' => $state['id'] ?? $this->containerId($recipe->unit), 'namespace' => $recipe->namespace, 'bootId' => $recipe->bootId, 'role' => $recipe->unit->value,
                 'memory' => 0, 'memorySwap' => 0, 'nanoCpus' => 0, 'cpuQuota' => 0, 'cpuShares' => 0, 'pidsLimit' => null, 'cpuSet' => '', 'oomScoreAdj' => $recipe->oomScoreAdj, 'restart' => 'no', 'retryCount' => 0,
-                'privileged' => false, 'pidMode' => '', 'cgroupnsMode' => 'private', 'mounts' => [['Type' => 'volume', 'Name' => 'worker-ipc', 'Driver' => 'local', 'Source' => '/var/lib/docker/volumes/worker-ipc/_data', 'Destination' => '/run/baander-worker', 'RW' => true]], 'binds' => null, 'tmpfs' => null,
+                'privileged' => false, 'pidMode' => '', 'cgroupnsMode' => 'private', 'mounts' => [['Type' => 'volume', 'Name' => 'worker-ipc', 'Driver' => 'local', 'Source' => '/var/lib/docker/volumes/worker-ipc/_data', 'Destination' => '/run/baander-worker', 'RW' => true]], 'mountRequests' => null, 'binds' => null, 'tmpfs' => null,
                 'devices' => null, 'deviceRequests' => null, 'groupAdd' => null, 'capAdd' => null, 'capDrop' => ['ALL'], 'securityOpt' => ['no-new-privileges:true'],
             ], $isolation), JSON_THROW_ON_ERROR);
         };

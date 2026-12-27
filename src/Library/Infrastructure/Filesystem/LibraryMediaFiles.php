@@ -21,10 +21,9 @@ use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryClaimKind;
+use App\Shared\Application\Service\OpenedFile;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Infrastructure\Filesystem\StoragePathBoundary;
 use Doctrine\ORM\EntityManagerInterface;
-use InvalidArgumentException;
 use LogicException;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -76,15 +75,14 @@ final readonly class LibraryMediaFiles implements LibraryMediaFilesInterface
 
     public function markMissingUnavailable(Uuid $libraryId, array $paths): array
     {
-        $root = $this->libraries->findByUuid($libraryId)?->getPath()->toString();
-        $missing = array_filter(
-            $paths,
-            static fn(string $path): bool => !self::presentInside($root, $path),
-        ) |> array_values(...);
+        // An unknown library has no root that could confine its files.
+        $root = $this->libraries->findByUuid($libraryId)?->getPath()->toString() ?? '/';
+        $missing = AbsenceJudge::judge($root, $paths);
+        $confirmed = array_filter($missing, is_null(...)) |> array_keys(...);
 
         // Unavailable paths are republished if a later scan finds them unchanged.
-        if ($missing !== []) {
-            $this->fileIndex->markUnavailableByPaths($libraryId, $missing);
+        if ($confirmed !== []) {
+            $this->fileIndex->markUnavailableByPaths($libraryId, $confirmed);
         }
 
         return $missing;
@@ -95,45 +93,40 @@ final readonly class LibraryMediaFiles implements LibraryMediaFilesInterface
         $this->fileIndex->markUnavailableByPaths($libraryId, $paths);
     }
 
+    public function recordImports(Uuid $libraryId, array $hashes): void
+    {
+        $this->fileIndex->recordImports($libraryId, $hashes);
+    }
+
+    public function recordFailedImports(Uuid $libraryId, array $hashes): void
+    {
+        $this->fileIndex->recordFailedImports($libraryId, $hashes);
+    }
+
+    public function answersToOldName(Uuid $libraryId, string $oldPath, string $newPath): bool
+    {
+        $root = $this->libraries->findByUuid($libraryId)?->getPath()->toString();
+        clearstatcache(true);
+        $old = @stat($oldPath);
+        $new = @stat($newPath);
+
+        return $root !== null && $old !== false && $new !== false
+            && [$old['dev'], $old['ino']] === [$new['dev'], $new['ino']]
+            && AbsenceJudge::judge($root, [$oldPath, $newPath]) === [$oldPath => null];
+    }
+
+    public function realPath(Uuid $libraryId, string $path): ?string
+    {
+        $root = $this->libraries->findByUuid($libraryId)?->getPath()->toString();
+
+        return $root === null ? null : OpenedFile::inside($root, $path)?->place;
+    }
+
     public function readSidecar(Uuid $libraryId, string $path, int $maxBytes): ?string
     {
         $root = $this->libraries->findByUuid($libraryId)?->getPath()->toString();
-        if ($root === null) {
-            return null;
-        }
-        try {
-            $resolved = StoragePathBoundary::resolve($root, $path);
-        } catch (InvalidArgumentException) {
-            return null;
-        }
-        if (!is_file($resolved) || !is_readable($resolved) || filesize($resolved) > $maxBytes) {
-            return null;
-        }
-        $contents = file_get_contents($resolved, length: $maxBytes + 1);
 
-        return $contents === false || strlen($contents) > $maxBytes ? null : $contents;
-    }
-
-    /**
-     * Whether a file exists at the path and, for a known library, resolves inside its root. PHP
-     * caches file status, and a file deleted since an earlier check must count as missing.
-     */
-    private static function presentInside(?string $root, string $path): bool
-    {
-        clearstatcache(true, $path);
-        if (!file_exists($path)) {
-            return false;
-        }
-        if ($root === null) {
-            return true;
-        }
-        try {
-            StoragePathBoundary::resolve($root, $path);
-        } catch (InvalidArgumentException) {
-            return false;
-        }
-
-        return true;
+        return $root === null ? null : OpenedFile::inside($root, $path)?->contents($maxBytes);
     }
 
     public function claim(Uuid $libraryId): LibraryMediaFileClaim

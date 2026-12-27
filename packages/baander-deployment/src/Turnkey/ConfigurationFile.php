@@ -36,6 +36,10 @@ final readonly class ConfigurationFile
     public const string HARDWARE_ACCELERATOR = 'BAANDER_HARDWARE_ACCELERATOR';
     public const string HARDWARE_DEVICE = 'BAANDER_HARDWARE_DEVICE';
     public const string HARDWARE_GROUP = 'BAANDER_HARDWARE_GROUP';
+    /** Folders of the host as `music=/srv/music:films=/mnt/nas/films`. */
+    public const string MEDIA_FOLDERS = 'BAANDER_MEDIA_FOLDERS';
+    /** Where the installer keeps the Compose file and `.env`, as the host names it. */
+    public const string INSTALL_DIRECTORY = 'BAANDER_INSTALL_DIR';
 
     public const array REQUIRED_IMAGES = [
         'application' => self::APPLICATION_IMAGE,
@@ -134,11 +138,33 @@ final readonly class ConfigurationFile
                 }
             }
         }
+        $folders = self::mediaFolders(self::value($this->environment, self::MEDIA_FOLDERS) ?? '');
+        if ($folders !== []) {
+            $preset['mediaFolders'] = $folders;
+        }
 
         // The complete generated document must pass every rule before it is written.
         Configuration::fromArray($preset);
 
         return $preset;
+    }
+
+    /** @return array<array-key,string> */
+    private static function mediaFolders(string $entries): array
+    {
+        $folders = [];
+        foreach (preg_split('/:/', $entries, flags: PREG_SPLIT_NO_EMPTY) ?: [] as $entry) {
+            [$name, $folder] = array_pad(explode('=', $entry, 2), 2, '');
+            if ($name === '' || $folder === '') {
+                throw new \InvalidArgumentException(self::MEDIA_FOLDERS . ' must list folders as name=/path with a colon between them, for example music=/srv/music:films=/mnt/films.');
+            }
+            if (isset($folders[$name])) {
+                throw new \InvalidArgumentException(self::MEDIA_FOLDERS . ' has two folders with the name ' . $name . '.');
+            }
+            $folders[$name] = $folder;
+        }
+
+        return $folders;
     }
 
     /** @param array<string,string> $environment */

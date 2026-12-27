@@ -382,6 +382,26 @@ final class CatalogDeleteHandlersTest extends TestCase
                 throw new \LogicException('A delete does not refuse files.');
             }
 
+            public function recordImports(Uuid $libraryId, array $hashes): void
+            {
+                throw new \LogicException('A delete imports nothing.');
+            }
+
+            public function recordFailedImports(Uuid $libraryId, array $hashes): void
+            {
+                throw new \LogicException('A delete gives up on no import.');
+            }
+
+            public function answersToOldName(Uuid $libraryId, string $oldPath, string $newPath): bool
+            {
+                throw new \LogicException('A delete does not follow renamed files.');
+            }
+
+            public function realPath(Uuid $libraryId, string $path): ?string
+            {
+                throw new \LogicException('A delete opens no file.');
+            }
+
             public function readSidecar(Uuid $libraryId, string $path, int $maxBytes): ?string
             {
                 throw new \LogicException('A delete reads no sidecar.');

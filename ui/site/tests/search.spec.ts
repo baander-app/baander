@@ -39,6 +39,7 @@ const questions: [question: string, page: string, within: 1 | 3][] = [
   ['I forgot my password', `${accountRecovery}#resetting-a-password`, 1],
   ['add music', `${libraryManagement}#creating-libraries`, 1],
   ['music not showing up', '/docs/operator-guide/operations/troubleshooting/#media-not-appearing-after-scan', 1],
+  ['folder missing', '/docs/operator-guide/operations/troubleshooting/#a-media-folder-is-refused-or-missing', 1],
   ['tmdb key', '/docs/operator-guide/media/external-apis/#getting-api-keys', 1],
   ['remote access', `${connecting}#which-address-to-use`, 1],
   ['subtitles', '/docs/operator-guide/media/transcoding/#subtitles', 1],

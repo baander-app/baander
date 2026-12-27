@@ -1,0 +1,13 @@
+{
+    "mediaFolders": {
+        "music": "/srv/music",
+        "films": "/mnt/nas/films"
+    },
+    "leftOut": {
+        "films": "/mnt/nas/films is empty."
+    },
+    "mounted": [
+        "/media/music",
+        "/storage/media"
+    ]
+}

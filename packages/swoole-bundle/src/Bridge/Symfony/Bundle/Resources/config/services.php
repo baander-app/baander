@@ -28,6 +28,7 @@ use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\DefaultResponseProce
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\EndResponseProcessor;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\InFlightStreams;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\NoOpStreamedResponseProcessor;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\OpenFileTransfer;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\RequestFactory;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\ResponseHeadersAndStatusProcessor;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\ResponseProcessor;
@@ -173,7 +174,12 @@ return static function (ContainerConfigurator $containerConfigurator): void {
 
     $services->set(DefaultRequestFactory::class);
 
-    $services->set(ResponseProcessor::class, EndResponseProcessor::class);
+    $services->set(OpenFileTransfer::class)
+        ->factory([OpenFileTransfer::class, 'forServer'])
+        ->args([service(CoWrapper::class), service(InFlightStreams::class), service(HttpServer::class)]);
+
+    $services->set(ResponseProcessor::class, EndResponseProcessor::class)
+        ->args([service(OpenFileTransfer::class)]);
 
     $services->set(NoOpStreamedResponseProcessor::class)
         ->decorate(ResponseProcessor::class, priority: -100)

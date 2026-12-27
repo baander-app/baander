@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\Deployment\Workers;
 
 use Baander\Configuration\ApplicationLayout;
+use Baander\Core\MediaFolders;
 use Baander\Deployment\Profiles\ImageProfile;
 
 final readonly class Configuration
@@ -34,11 +35,29 @@ final readonly class Configuration
         if (!in_array($sourceMountPolicy, ['production', 'local-development'], true)) {
             throw new \InvalidArgumentException('Unknown worker source mount policy.');
         }
-        if ($sourceMountPolicy === 'production' && array_any($mediaMounts, static fn(array $mount): bool => isset($mount['source']))) {
-            throw new \InvalidArgumentException('Production worker mounts require named volumes.');
+        if ($sourceMountPolicy === 'production') {
+            // The operator container mounts each folder at its own path, before any admission runs.
+            foreach ($mediaMounts as $mount) {
+                if (array_key_exists('source', $mount)) {
+                    self::assertMediaFolder($mount, $layout->root);
+                }
+            }
         }
         if ($cleanupSeconds <= 0 || !is_finite($cleanupSeconds)) {
             throw new \InvalidArgumentException('Worker cleanup budget must be finite and positive.');
+        }
+    }
+
+    /** @param array<string,mixed> $mount */
+    private static function assertMediaFolder(array $mount, string $applicationRoot): void
+    {
+        $folder = $mount['source'];
+        if (!is_string($folder) || ($mount['role'] ?? null) !== 'source' || ($mount['readOnly'] ?? null) !== true) {
+            throw new \InvalidArgumentException('A folder of the host can only be a read-only media source.');
+        }
+        $problem = MediaFolders::mountProblem($folder, $applicationRoot);
+        if ($problem !== null) {
+            throw new \InvalidArgumentException($problem);
         }
     }
 

@@ -9,6 +9,8 @@ use App\Metadata\Application\Exception\UnreadableMediaFileException;
 use App\Metadata\Application\Port\MediaFileMetadataInterface;
 use App\Metadata\Domain\Model\MetadataMatch;
 use App\Metadata\Infrastructure\Matching\MatchingStrategy;
+use App\Shared\Application\Service\OpenedFile;
+use App\Shared\Infrastructure\Filesystem\OpenedFileStream;
 use Baander\MediaMetadata\Model\ExtractedMetadata;
 use Baander\MediaMetadata\FormatDetector;
 
@@ -51,9 +53,10 @@ final readonly class MediaFileMetadata implements MediaFileMetadataInterface
      */
     private function read(string $path): array
     {
-        $file = $this->libraryFile($path);
-        $format = $this->formatDetector->detect($file);
-        $metadata = $format === null ? null : $this->reader->readAs($file, $format);
+        $file = OpenedFile::at($this->libraryFile($path)) ?? throw UnreadableMediaFileException::missing();
+        $url = OpenedFileStream::url($file);
+        $format = $this->formatDetector->detect($url);
+        $metadata = $format === null ? null : $this->reader->readAs($url, $format);
         if ($format === null || $metadata === null) {
             throw UnreadableMediaFileException::unsupportedFormat();
         }

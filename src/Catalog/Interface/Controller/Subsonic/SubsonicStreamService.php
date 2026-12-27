@@ -9,6 +9,7 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Interface\Http\LibraryFileResponse;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
@@ -52,12 +53,12 @@ final readonly class SubsonicStreamService
         }
 
         if ($download) {
-            return $this->fileResponse($path, $metadata->mimeType);
+            return self::original($path, $metadata->mimeType);
         }
 
         $format = strtolower($requestedFormat ?? '');
         if ($format === 'raw' || self::satisfies($metadata->mimeType, $metadata->codec, $metadata->bitrate, $format, $maxBitRateKbps)) {
-            return $this->fileResponse($path, $metadata->mimeType);
+            return self::original($path, $metadata->mimeType);
         }
         $renditionFormat = AudioRenditionFormat::tryFrom($format) ?? AudioRenditionFormat::Mp3;
 
@@ -79,7 +80,7 @@ final readonly class SubsonicStreamService
         }
 
         return $rendition->isComplete()
-            ? $this->fileResponse((string) $rendition->path, $rendition->mimeType())
+            ? self::attachment(new SwooleBinaryFileResponse((string) $rendition->path), $rendition->mimeType())
             : $this->progressiveResponse($rendition);
     }
 
@@ -96,9 +97,14 @@ final readonly class SubsonicStreamService
         return $isFormat && ($maxBitRateKbps === null || $bitrate !== null && $bitrate <= $maxBitRateKbps * 1000);
     }
 
-    private function fileResponse(string $path, string $mimeType): Response
+    /** @throws SubsonicError when the file is gone */
+    private static function original(string $path, string $mimeType): Response
     {
-        $response = new SwooleBinaryFileResponse($path);
+        return self::attachment(LibraryFileResponse::open($path) ?? throw SubsonicError::notFound(), $mimeType);
+    }
+
+    private static function attachment(SwooleBinaryFileResponse $response, string $mimeType): Response
+    {
         $response->headers->set('Content-Type', $mimeType);
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('Content-Disposition', ResponseHeaderBag::DISPOSITION_ATTACHMENT);

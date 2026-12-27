@@ -8,6 +8,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
 use Baander\Core\ContainerLogs;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\MediaFolders;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -256,7 +257,7 @@ final readonly class DeploymentContainerRecipe
             $arguments[] = '--mount';
             if (isset($mount['source'])) {
                 self::verifySourceDirectory($mount['source']);
-                $arguments[] = 'type=bind,src=' . $mount['source'] . ',dst=' . $mount['target'] . ',readonly,bind-propagation=rprivate,bind-recursive=readonly';
+                $arguments[] = MediaFolders::mountArgument($mount['source'], $mount['target']);
             } else {
                 $arguments[] = 'type=volume,src=' . $mount['volume'] . ',dst=' . $mount['target']
                     . ($mount['readOnly'] ? ',readonly' : '') . ',volume-nocopy';
@@ -277,12 +278,11 @@ final readonly class DeploymentContainerRecipe
         $validated = [];
         foreach ($mounts as $mount) {
             $bind = is_array($mount) && array_key_exists('source', $mount);
-            if ($bind && ($this->sourceMountPolicy !== 'local-development' || ($mount['role'] ?? null) !== 'source'
-                || !is_string($mount['source']))) {
-                throw new InvalidArgumentException('Only local development permits read-only source binds.');
+            if ($bind && (($mount['role'] ?? null) !== 'source' || !is_string($mount['source']))) {
+                throw new InvalidArgumentException('Only a media source may be a folder of the host.');
             }
             if ($bind) {
-                self::verifySourcePath($mount['source']);
+                $this->verifySourcePath($mount['source']);
             }
             if (!is_array($mount) || count($mount) !== 4
                 || (!$bind && (!is_string($mount['volume'] ?? null)
@@ -309,6 +309,9 @@ final readonly class DeploymentContainerRecipe
                 && !str_starts_with($target, $this->appHome . '/storage/')) {
                 throw new InvalidArgumentException('Media mounts cannot replace application code.');
             }
+            if ($bind && $this->sourceMountPolicy === 'production' && !str_starts_with($target, MediaFolders::DIRECTORY . '/')) {
+                throw new InvalidArgumentException('A folder of the host is mounted below ' . MediaFolders::DIRECTORY . ' only.');
+            }
             foreach ($validated as $existing) {
                 if ($target === $existing['target'] || str_starts_with($target, $existing['target'] . '/')
                     || str_starts_with($existing['target'], $target . '/')
@@ -325,15 +328,21 @@ final readonly class DeploymentContainerRecipe
     /** The trusted operator sees admitted host directories at their daemon-visible paths. */
     public static function verifySourceDirectory(string $source): void
     {
-        self::verifySourcePath($source);
         clearstatcache(true, $source);
         if (!is_dir($source) || realpath($source) !== $source) {
             throw new InvalidArgumentException('Source binds require an existing canonical absolute directory without symlink aliases.');
         }
     }
 
-    private static function verifySourcePath(string $source): void
+    private function verifySourcePath(string $source): void
     {
+        if ($this->sourceMountPolicy === 'production') {
+            $problem = MediaFolders::mountProblem($source, $this->appHome);
+            if ($problem !== null) {
+                throw new InvalidArgumentException($problem);
+            }
+            return;
+        }
         if (strlen($source) > 4096 || preg_match('~\A/(?:[A-Za-z0-9_. -]+/)*[A-Za-z0-9_. -]+\z~D', $source) !== 1
             || preg_match('~(?:^|/)\.\.?(?:/|$)~', $source) !== 0) {
             throw new InvalidArgumentException('Source binds require a canonical absolute directory path.');

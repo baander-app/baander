@@ -153,7 +153,8 @@ read a configuration file of your own instead of the one it generates:
 From then on the controller uses that file as it is. `BAANDER_ORIGIN`,
 `BAANDER_LISTEN_ADDRESS`, `BAANDER_SIZE` and the other values that the file holds have no
 effect in `.env` any more; change them in the file and copy it back. The file also names
-the images, so when you change `BAANDER_VERSION`, change their tags too.
+the images, so when you change `BAANDER_VERSION`, change their tags too. Media folders
+belong in its `mediaFolders`: the installer refuses `--media` while you use your own file.
 
 ### A proxy and direct connections side by side
 

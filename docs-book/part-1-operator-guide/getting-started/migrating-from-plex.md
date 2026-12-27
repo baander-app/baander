@@ -1,6 +1,6 @@
 # Migrating from Plex
 
-Bånder plays the music and movie files of a Plex library as they are, from a copy in its own media volume. Plex keeps its own database and metadata catalog; Bånder scans the copy and builds its catalog from tags, filenames and optional NFO sidecars. Plex goes on using the originals during a trial, so keep it running until the Bånder catalog is verified.
+Bånder plays the music and movie files of a Plex library as they are, from the folders they are in. Plex keeps its own database and metadata catalog; Bånder scans the same files and builds its catalog from tags, filenames and optional NFO sidecars. Plex goes on using them during a trial, so keep it running until the Bånder catalog is verified.
 
 ## What carries over
 
@@ -19,8 +19,8 @@ Bånder plays the music and movie files of a Plex library as they are, from a co
 
 1. Back up the Plex database and note the media paths Plex reads.
 2. Install Bånder on another port, as described in [Try it beside your server](migrating-to-baander.md). Set a distinct `BAANDER_ORIGIN`; do not reuse Plex's origin.
-3. Copy the media into the `baander-media` volume, as [Install](installation.md#6-add-media-and-scan-a-library) shows. This takes the size of the collection once more. Add one Bånder library per media root and scan it.
+3. Give the installer each media path with `--media`, as [Try it beside your server](migrating-to-baander.md#order-of-work) shows. It creates one library per folder and scans it. Bånder reads the folders where they are and cannot write into them.
 4. Create the administrator and member accounts, then grant each member the libraries they should see.
 5. Open a known song and a movie, check artwork and metadata, and play both. Configure `transcode.enabled` before testing converted audio.
 6. Recreate playlists and favorites you want to keep. Connect music clients with the [Subsonic-compatible API](../media/subsonic-api.md) if needed.
-7. Keep Plex stopped or archived after verification; deleting its database affects neither the original files nor the copy that Bånder plays.
+7. Keep Plex stopped or archived after verification; deleting its database does not affect the media files. Keep those, because Bånder plays from them.

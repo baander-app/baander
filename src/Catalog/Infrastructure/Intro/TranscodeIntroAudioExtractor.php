@@ -24,6 +24,10 @@ final readonly class TranscodeIntroAudioExtractor implements IntroAudioExtractor
         float $sourceTimestampOrigin = 0.0,
         ?callable $continue = null,
     ): AudioFingerprint {
+        // The analysis names the file as the scan found it, which can be a link inside its library. Nothing
+        // of the file reaches a member, only positions in it.
+        clearstatcache(true, $path);
+        $path = realpath($path) ?: $path;
         try {
             $result = $this->fingerprints->extract($path, $streamIndex, $startMs, $durationMs, $sourceTimestampOrigin, $continue);
         } catch (AudioFingerprintExtractionException $error) {

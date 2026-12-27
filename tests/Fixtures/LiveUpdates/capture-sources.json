@@ -2044,7 +2044,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "library_id", "path", "hash", "size", "extension", "modified_at", "available"],
-      "excluded_columns": ["discovered_at"],
+      "excluded_columns": ["discovered_at", "import_due_at", "failed_imports"],
       "families": ["catalog", "libraries", "activity", "admin-media", "playlists", "recommendations"],
       "scope_routes": ["library"],
       "readers": ["src/Library/Infrastructure/LibraryFileAvailability.php"],

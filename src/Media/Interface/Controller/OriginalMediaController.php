@@ -20,6 +20,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Interface\Http\LibraryFileResponse;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Port\StreamAuthPortInterface;
@@ -115,7 +116,7 @@ final readonly class OriginalMediaController
         // A disc title opens only through FFmpeg's disc input; its ISO image is a regular file all the same.
         return $source === null || $source->discTitle !== null
             ? $this->notFound('Playback media is unavailable.')
-            : $this->file($source->filePath, $source->mimeType);
+            : $this->original($source->filePath, $source->mimeType);
     }
 
     #[OA\Operation\Get(
@@ -253,7 +254,7 @@ final readonly class OriginalMediaController
             $cached = $this->renditions->findComplete($id->toString(), $path, $target, (int) $bitrate);
             return $cached === null ? $this->errorResponse('Negotiate delivery again.', 409, ['reason' => 'artifact_unavailable']) : $this->file((string) $cached->path, $target->mimeType());
         }
-        return $this->file($path, $metadata->mimeType);
+        return $this->original($path, $metadata->mimeType);
     }
 
     private function owner(Request $request): ?Uuid
@@ -299,12 +300,23 @@ final readonly class OriginalMediaController
         return $this->signatures->validateUrl($request->getPathInfo() . '?' . http_build_query($query), $signature, (int) $expiry);
     }
 
+    private function original(string $path, string $mime): Response
+    {
+        $response = LibraryFileResponse::open($path);
+
+        return $response === null ? $this->notFound('Playback media is unavailable.') : self::attachment($response, $mime);
+    }
+
+    /** A rendition the server encoded. */
     private function file(string $path, string $mime): Response
     {
-        if (!is_file($path) || !is_readable($path)) {
-            return $this->notFound('Playback media is unavailable.');
-        }
-        $response = new SwooleBinaryFileResponse($path);
+        return is_file($path) && is_readable($path)
+            ? self::attachment(new SwooleBinaryFileResponse($path), $mime)
+            : $this->notFound('Playback media is unavailable.');
+    }
+
+    private static function attachment(SwooleBinaryFileResponse $response, string $mime): Response
+    {
         $response->headers->set('Content-Type', $mime);
         $response->headers->set('Cache-Control', 'private, no-store');
         // Both act only on navigation; media elements, MSE and fetch read the body as before. The

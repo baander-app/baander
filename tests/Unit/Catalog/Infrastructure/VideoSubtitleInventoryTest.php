@@ -137,6 +137,12 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertArrayNotHasKey('relativePath', $tracks[2]);
         $sidecarPath = $row['path'];
         $modifiedAt = filemtime($sidecarPath);
+        rename($sidecarPath, $sidecarPath . '.other');
+        symlink($sidecarPath . '.other', $sidecarPath);
+        $swapped = $inventory->resolve($id, $scope, $key);
+        self::assertNull($swapped, 'A sidecar swapped for a link after it was resolved is not read.');
+        unlink($sidecarPath);
+        rename($sidecarPath . '.other', $sidecarPath);
         file_put_contents($sidecarPath, 'second');
         touch($sidecarPath, $modifiedAt);
         $replacedRevision = $inventory->resolve($id, $scope, $key)->revision;

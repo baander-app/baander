@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\Transcode;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Application\Service\OpenedFile;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Application\DTO\AudioRenditionClaim;
@@ -225,10 +226,7 @@ final class AudioRenditionExecutor
     private function verifyCopySource(AudioRenditionClaim $claim, callable $stopRequested): bool
     {
         $input = $claim->runtime->input;
-        $source = @fopen($input->sourcePath, 'rb');
-        if ($source === false) {
-            throw new RuntimeException('The admitted audio source cannot be read.');
-        }
+        $source = OpenedFile::at($input->sourcePath)->stream ?? throw new RuntimeException('The admitted audio source cannot be read.');
         $hash = hash_init('xxh3');
         $renewAt = 0.0;
         try {

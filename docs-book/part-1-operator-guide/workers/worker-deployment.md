@@ -20,9 +20,10 @@ container receives no Docker authority.
 Provision the migrated database, Redis and a private Docker network first; use a
 locally available immutable image ID. The version 9 recipe admits a fixed pair
 of control and execution containers without CPU, memory or PID limits and without
-CPU sets. It requires explicitly authorized shared media volumes and a private
+CPU sets. It requires explicitly authorized shared media storage and a private
 named IPC volume. The only device it admits is the profile's hardware encoder, in
-execution; the production source policy also refuses bind mounts. The Docker daemon
+execution; the production source policy admits a bind mount only for a read-only
+[media folder](#ipc-and-media-volumes) of the host. The Docker daemon
 must run rootful: creation refuses a rootless daemon, which cannot start the control
 unit at its negative out-of-memory score.
 
@@ -234,31 +235,45 @@ describes how to clear that boot. The IPC volume is private to the pair and moun
 container uses it, so it needs no preparation. Runtime creates the boot directory
 with mode `0700` and the native socket with mode `0600`.
 
-`sourceMountPolicy` is required. Use `production` for the named-volume recipe
-shown here. `local-development` also admits canonical, read-only host bind sources
-for the development dispatcher. Bind sources must be visible to the Docker daemon
-and readable under the host's SELinux policy; admission does not relabel paths.
+`sourceMountPolicy` is required. Use `production`. Its source media are named volumes, as
+in the example, or folders of the host. A folder has `source`, its path on the host, in
+place of `volume`, and a target below `/media/`:
+
+```json
+{"source": "/srv/music", "target": "/media/music", "readOnly": true, "role": "source"}
+```
+
+A folder at `/media/music` and the example's volume at `/media` overlap, so give the volume
+another target when you use both. `local-development` admits folders at any media target,
+for the development dispatcher.
+
+The controller mounts a folder read-only together with every drive mounted inside it, and
+admits a worker only when Docker reports it that way. It refuses paths that would cover its
+own runtime, such as `/usr`; the wider rule of the deployment preset, which refuses a whole
+home, does not apply here. A folder must be visible to the Docker daemon and readable for
+the user with the number 1000 and under the host's SELinux policy; admission changes
+neither rights nor labels.
 The controller also checks that each one is a directory, so add it to the
 [shell function](#operating-the-workers) that runs the controller, as a read-only
 `--mount` at its own path.
 Derived storage remains named-volume storage under either policy.
 
-Source volumes are read-only in worker; derived volumes are writable. The
+Source volumes and folders are read-only in worker; derived volumes are writable. The
 declarations must cover `/var/www/html/storage`,
 `/var/www/html/var/transcode_state` and the configured `CONVERT_STORAGE_PATH`.
-At least one source volume is required. Set `MEDIA_STORAGE_PATH` explicitly to the
-source root inside that volume, for example `/media/library`; never point it at
+At least one source volume or folder is required. Set `MEDIA_STORAGE_PATH` explicitly to a
+source root inside one of them, for example `/media/library`; never point it at
 derived output. Its canonical absolute path must be covered by a read-only source
-declaration. Use the same `MEDIA_STORAGE_PATH` in web. Mount the same volumes at the same paths
-in web, giving web writable access where authorized library deletion requires it.
-Copy existing media into these volumes explicitly; the development Compose bind
-mounts do not provide this shared topology. Do not reset or replace existing media.
+declaration. Use the same `MEDIA_STORAGE_PATH` in web. Mount the same volumes and folders at
+the same paths in web, giving web writable access where authorized library deletion
+requires it. The development Compose bind mounts do not provide this shared topology. Do
+not reset or replace existing media.
 
 Mount targets cannot overlap or replace code, secrets, operating-system paths or
-worker-private paths. Production bind mounts, devices other than the hardware
+worker-private paths. Writable bind mounts, devices other than the hardware
 encoder's, extra mounts and source volumes aliased as writable derived storage are
 refused. Creation/start/recovery checks
-verify declared names, concrete local-volume mountpoints and access modes. A
+verify declared names, concrete local-volume mountpoints, folders and access modes. A
 changed recipe requires a fresh admitted deployment.
 
 ## Credentials format

@@ -145,7 +145,7 @@ The MusicBrainz adapter sends a fixed application user agent. See
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MEDIA_STORAGE_PATH` | `/storage/media` | Root directory for original media files. |
+| `MEDIA_STORAGE_PATH` | `/storage/media` | Root directory of the media volume. An installation's [media folders](../getting-started/storage-and-data.md#media-folders) are at `/media/<name>` beside it. |
 | `CONVERT_STORAGE_PATH` | `/storage/conversions` | Root directory for transcoded/converted output. |
 | `FFMPEG_PATH` | `/usr/bin/ffmpeg` | Path to the FFmpeg binary; the application image installs the project's own FFmpeg build there. |
 | `FFPROBE_PATH` | `/usr/bin/ffprobe` | Path to the FFprobe binary. |

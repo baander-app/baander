@@ -19,6 +19,7 @@ use SwooleBundle\SwooleBundle\Bridge\Symfony\ErrorHandler\SymfonyExceptionHandle
 use SwooleBundle\SwooleBundle\Bridge\Symfony\ErrorHandler\ThrowableHandlerFactory;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\AccessLogOnKernelTerminate;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\CloudFrontRequestFactory;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\InFlightStreams;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\RequestFactory;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\ResponseProcessor;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\TrustAllProxiesRequestHandler;
@@ -36,6 +37,7 @@ use SwooleBundle\SwooleBundle\Server\RequestHandler\ExceptionHandler\ExceptionHa
 use SwooleBundle\SwooleBundle\Server\RequestHandler\ExceptionHandler\JsonExceptionHandler;
 use SwooleBundle\SwooleBundle\Server\RequestHandler\ExceptionHandler\ProductionExceptionHandler;
 use SwooleBundle\SwooleBundle\Server\RequestHandler\RequestHandler;
+use SwooleBundle\SwooleBundle\Server\RequestHandler\RequestsInTurn;
 use SwooleBundle\SwooleBundle\Server\Runtime\Bootable;
 use SwooleBundle\SwooleBundle\Server\Runtime\HMR\HotModuleReloader;
 use SwooleBundle\SwooleBundle\Server\Runtime\HMR\HotModuleReloadTimer;
@@ -516,6 +518,12 @@ final class SwooleExtension extends Extension
                 new Reference(ContextReleasingHttpKernelRequestHandler::class . '.inner'),
             );
             $coroutineKernelHandler->setDecoratedService(RequestHandler::class, null, -1000);
+
+            // Outermost: a request that waits for its turn holds no service.
+            $container->register(RequestsInTurn::class)
+                ->addArgument(new Reference(RequestsInTurn::class . '.inner'))
+                ->addArgument(new Reference(InFlightStreams::class))
+                ->setDecoratedService(RequestHandler::class, null, -1100);
         }
 
         if ($hmr['enabled'] === 'auto') {

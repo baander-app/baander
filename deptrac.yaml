@@ -1957,6 +1957,7 @@ deptrac:
       - 'Catalog Song Availability Contract'
       - 'Library File Availability Contract'
       - 'Library Media Files Contract'
+      - 'Library Files Discovered Contract'
       - 'Library Disc Backup Contract'
       - 'Auth Identity Contract'
       - 'Catalog Song Lookup Contract'

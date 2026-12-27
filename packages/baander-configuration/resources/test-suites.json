@@ -379,7 +379,7 @@
         {
             "id": "web-runtime",
             "kind": "suite",
-            "summary": "The production Swoole web server with Mailpit: localized mail, growing renditions and byte ranges",
+            "summary": "The production Swoole web server with Mailpit: localized mail, growing renditions, byte ranges and swapped originals",
             "driver": "web-runtime",
             "images": ["application", "postgres", "fixtureRedis", "mailpit"],
             "budget": "webRuntime",

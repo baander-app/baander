@@ -69,9 +69,9 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'a Bånder server, an administrator account and films in the media volume of the server.',
+        'needs' => 'a Bånder server, an administrator account and a folder with films.',
         'steps' => [
-            ['title' => 'Add your films', 'text' => 'Copy them into the media volume as the installation guide shows. Under <strong>Admin</strong>, <strong>Library</strong>, choose <strong>Add Library</strong>, set the <strong>Type</strong> to Movie, and scan the new library.'],
+            ['title' => 'Add your films', 'text' => 'Run the installer with <code>--media</code>, the folder and <code>--media-type movie</code>, also when the server runs already. It creates the library and scans it, and your files stay where they are.'],
             ['title' => 'Switch to the movies', 'text' => 'Choose <strong>Movies</strong> among the icons at the top of the sidebar, then <strong>All Movies</strong>.'],
             ['title' => 'Play one', 'text' => 'Open a film and choose <strong>Play</strong>.'],
             ['title' => 'Change what you see and hear', 'text' => 'In the player, open <strong>Settings</strong> for the quality, the audio track and the subtitles.'],

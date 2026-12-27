@@ -175,7 +175,7 @@ final class VideoLibraryAcceptanceTest extends TestCase
         self::assertSame([...array_fill(0, 8, true), false, false], array_column($episodes, 'watched'));
     }
 
-    public function testScanRestoresTheMatchedSeriesWithAssignmentsAndMemberStateAfterTheRootReturns(): void
+    public function testScanRestoresTheMatchedSeriesWithAssignmentsAndMemberStateAfterTheFilesReturn(): void
     {
         $this->addEpisodes('Returning', 2, 2);
         $this->fixture->ingest($this->fixture->video('Returning/Season 01/finale.mp4'));
@@ -203,10 +203,12 @@ final class VideoLibraryAcceptanceTest extends TestCase
 
         $root = $this->fixture->root;
         new Filesystem()->rename($root, $root . '-absent');
+        new Filesystem()->dumpFile($root . '/empty.txt', '');
         $this->scan(0);
         self::assertSame(0, $this->reads()->series(SearchOptions::create(''), $this->scope())->getTotal());
         self::assertNull($this->reads()->seriesDetail($series->getPublicId(), $this->scope(), $member));
 
+        new Filesystem()->remove($root);
         new Filesystem()->rename($root . '-absent', $root);
         $this->scan(2);
         self::assertSame(1, $this->reads()->series(SearchOptions::create(''), $this->scope())->getTotal());

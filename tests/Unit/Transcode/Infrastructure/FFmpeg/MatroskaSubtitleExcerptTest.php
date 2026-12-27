@@ -132,6 +132,15 @@ final class MatroskaSubtitleExcerptTest extends TestCase
         self::assertFileDoesNotExist($this->directory . '/excerpt');
     }
 
+    public function testAFilmSwappedForALinkIsNotRead(): void
+    {
+        file_put_contents($this->directory . '/other', self::film());
+        symlink('other', $this->directory . '/film');
+
+        self::assertSame([], MatroskaSubtitleExcerpt::write($this->directory . '/film', [1], $this->directory . '/excerpt', self::EVERYTHING, static fn (): bool => true));
+        self::assertFileDoesNotExist($this->directory . '/excerpt');
+    }
+
     public function testBlocksPastTheLimitAreNotCopied(): void
     {
         file_put_contents($this->directory . '/film', self::film());

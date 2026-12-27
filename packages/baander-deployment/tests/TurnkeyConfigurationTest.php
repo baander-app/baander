@@ -154,9 +154,30 @@ final class TurnkeyConfigurationTest extends TestCase
         self::assertSame('Living room', $load([ConfigurationFile::ANNOUNCE_AS => 'Living room']));
     }
 
+    public function testTheMediaFoldersArePassedToThePresetOnlyWhenThereAreSome(): void
+    {
+        $path = $this->directory . '/preset.json';
+        $load = static fn(array $environment): array => new ConfigurationFile($path, self::environment($environment))->load()->mediaFolders;
+
+        self::assertSame([], $load([]));
+        $without = (string) file_get_contents($path);
+        self::assertStringNotContainsString('mediaFolders', $without);
+        self::assertSame([], $load([ConfigurationFile::MEDIA_FOLDERS => '']));
+        self::assertSame($without, (string) file_get_contents($path));
+
+        self::assertSame(
+            ['music' => "/srv/Rock 'n' Roll = \$HOME #1", '2024' => '/mnt/nas/Müsik & Film'],
+            $load([ConfigurationFile::MEDIA_FOLDERS => "music=/srv/Rock 'n' Roll = \$HOME #1:2024=/mnt/nas/Müsik & Film:"]),
+        );
+    }
+
     /** @return iterable<string, array{array<string,string>, string}> */
     public static function invalidEnvironment(): iterable
     {
+        yield 'a folder without a name' => [self::environment([ConfigurationFile::MEDIA_FOLDERS => '/srv/music']), 'BAANDER_MEDIA_FOLDERS must list folders as name=/path with a colon between them'];
+        yield 'a folder without a path' => [self::environment([ConfigurationFile::MEDIA_FOLDERS => 'music=']), 'BAANDER_MEDIA_FOLDERS must list folders as name=/path'];
+        yield 'two folders with one name' => [self::environment([ConfigurationFile::MEDIA_FOLDERS => 'music=/srv/music:music=/mnt/music']), 'BAANDER_MEDIA_FOLDERS has two folders with the name music.'];
+        yield 'a folder name that is no slug' => [self::environment([ConfigurationFile::MEDIA_FOLDERS => 'My Music=/srv/music']), 'The name "My Music" cannot be used for a media folder.'];
         yield 'announced default origin' => [self::environment([ConfigurationFile::ANNOUNCE_AS => 'Living room']), 'listen.announceAs needs an origin other devices can use'];
         yield 'missing application image' => [array_diff_key(self::environment(), [ConfigurationFile::APPLICATION_IMAGE => true]), 'BAANDER_APPLICATION_IMAGE is required'];
         yield 'missing worker image' => [array_diff_key(self::environment(), [ConfigurationFile::WORKER_IMAGE => true]), 'BAANDER_WORKER_IMAGE is required'];
@@ -258,6 +279,8 @@ final class TurnkeyConfigurationTest extends TestCase
         self::assertSame('${BAANDER_HARDWARE_ACCELERATOR:-}', $environment[ConfigurationFile::HARDWARE_ACCELERATOR]);
         self::assertSame('${BAANDER_HARDWARE_DEVICE:-}', $environment[ConfigurationFile::HARDWARE_DEVICE]);
         self::assertSame('${BAANDER_HARDWARE_GROUP:-}', $environment[ConfigurationFile::HARDWARE_GROUP]);
+        self::assertSame('${BAANDER_MEDIA_FOLDERS:-}', $environment[ConfigurationFile::MEDIA_FOLDERS]);
+        self::assertSame('${BAANDER_INSTALL_DIR:-}', $environment[ConfigurationFile::INSTALL_DIRECTORY]);
         self::assertSame('${BAANDER_GATEWAY_IMAGE:-}', $environment[ConfigurationFile::GATEWAY_IMAGE]);
         self::assertSame('${BAANDER_REDIS_IMAGE:-}', $environment[ConfigurationFile::REDIS_IMAGE]);
         self::assertContains('${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock', $controller['volumes']);

@@ -6,6 +6,7 @@ namespace App\Library\Infrastructure\Doctrine\Repository;
 
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
+use Closure;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -20,6 +21,9 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
     /** Paths per statement, well below PostgreSQL's 65535 bind parameters. */
     private const int PATHS_PER_STATEMENT = 1000;
 
+    /** A file that fails this often is damaged rather than unlucky; only a full rescan tries it again. */
+    private const int FAILED_IMPORT_LIMIT = 3;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -31,6 +35,14 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
             'SELECT path, hash FROM library_file_index WHERE library_id = :libraryId AND available = true',
             ['libraryId' => $libraryId->toString()],
         )->fetchAllKeyValue();
+    }
+
+    public function findAvailableSizesByLibrary(Uuid $libraryId): array
+    {
+        return array_map(intval(...), $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT size FROM library_file_index WHERE library_id = :library_id AND available = true',
+            ['library_id' => $libraryId->toString()],
+        ));
     }
 
     public function findIndexedPathsByLibrary(Uuid $libraryId): array
@@ -96,13 +108,44 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
         $this->mutateExistingPaths($libraryId, $paths, 'UPDATE library_file_index SET available = false WHERE library_id = :library_id AND path IN (:paths) AND available = true');
     }
 
+    public function findPathsDueForImport(Uuid $libraryId): array
+    {
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT path FROM library_file_index WHERE library_id = :library_id AND import_due_at <= now()',
+            ['library_id' => $libraryId->toString()],
+        );
+    }
+
+    public function recordImports(Uuid $libraryId, array $hashes): void
+    {
+        $this->mutateFilesWithContent(
+            $libraryId,
+            $hashes,
+            'UPDATE library_file_index SET import_due_at = NULL, failed_imports = 0 WHERE library_id = :library_id AND path IN (:paths)',
+        );
+    }
+
+    public function recordFailedImports(Uuid $libraryId, array $hashes): void
+    {
+        $this->mutateFilesWithContent(
+            $libraryId,
+            $hashes,
+            sprintf(
+                'UPDATE library_file_index SET failed_imports = failed_imports + 1, import_due_at = CASE WHEN failed_imports + 1 < %d THEN now() END
+                 WHERE library_id = :library_id AND path IN (:paths) AND import_due_at IS NOT NULL',
+                self::FAILED_IMPORT_LIMIT,
+            ),
+        );
+    }
+
     public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt): void
     {
         $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at, available)
-             VALUES (:id, :library_id, :path, :hash, :size, :extension, :modified_at, now(), true)
+            "INSERT INTO library_file_index AS known (id, library_id, path, hash, size, extension, modified_at, discovered_at, available, import_due_at)
+             VALUES (:id, :library_id, :path, :hash, :size, :extension, :modified_at, now(), true, now() + interval '1 day')
              ON CONFLICT (library_id, path) DO UPDATE
-             SET hash = EXCLUDED.hash, size = EXCLUDED.size, modified_at = EXCLUDED.modified_at, discovered_at = EXCLUDED.discovered_at, available = true',
+             SET hash = EXCLUDED.hash, size = EXCLUDED.size, modified_at = EXCLUDED.modified_at, discovered_at = EXCLUDED.discovered_at, available = true,
+                 import_due_at = EXCLUDED.import_due_at, failed_imports = CASE WHEN known.hash = EXCLUDED.hash THEN known.failed_imports ELSE 0 END",
             [
                 'id' => (new Uuid())->toString(),
                 'library_id' => $libraryId->toString(),
@@ -128,20 +171,32 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
         $this->mutateExistingPaths($libraryId, $paths, 'DELETE FROM library_file_index WHERE library_id = :library_id AND path IN (:paths)');
     }
 
-    /** @param list<string> $paths */
-    private function mutateExistingPaths(Uuid $libraryId, array $paths, string $sql): void
+    /** @param array<string, string> $hashes the content each path must still hold */
+    private function mutateFilesWithContent(Uuid $libraryId, array $hashes, string $sql): void
+    {
+        $this->mutateExistingPaths($libraryId, array_keys($hashes), $sql, static fn (string $path, string $hash): bool => $hashes[$path] === $hash);
+    }
+
+    /**
+     * @param list<string>                         $paths
+     * @param (Closure(string, string): bool)|null $applies whether a locked row, given by its path and hash, is changed
+     */
+    private function mutateExistingPaths(Uuid $libraryId, array $paths, string $sql, ?Closure $applies = null): void
     {
         $connection = $this->entityManager->getConnection();
-        $connection->transactional(function () use ($connection, $libraryId, $paths, $sql): void {
+        $connection->transactional(function () use ($connection, $libraryId, $paths, $sql, $applies): void {
             $locked = [];
             foreach (array_chunk($this->orderedPaths($paths), self::PATHS_PER_STATEMENT) as $chunk) {
-                array_push($locked, ...$connection->fetchFirstColumn(
-                    'SELECT path FROM library_file_index WHERE library_id = :library_id AND path IN (:paths) ORDER BY path COLLATE "C" FOR NO KEY UPDATE',
+                $locked += $connection->executeQuery(
+                    'SELECT path, hash FROM library_file_index WHERE library_id = :library_id AND path IN (:paths) ORDER BY path COLLATE "C" FOR NO KEY UPDATE',
                     ['library_id' => $libraryId->toString(), 'paths' => $chunk],
                     ['paths' => ArrayParameterType::STRING],
-                ));
+                )->fetchAllKeyValue();
             }
-            foreach (array_chunk($locked, self::PATHS_PER_STATEMENT) as $chunk) {
+            $changed = array_keys($applies === null
+                ? $locked
+                : array_filter($locked, static fn (string $hash, string $path): bool => $applies($path, $hash), ARRAY_FILTER_USE_BOTH));
+            foreach (array_chunk($changed, self::PATHS_PER_STATEMENT) as $chunk) {
                 $connection->executeStatement($sql,
                     ['library_id' => $libraryId->toString(), 'paths' => $chunk],
                     ['paths' => ArrayParameterType::STRING],

@@ -63,7 +63,7 @@ final readonly class VideoFileIngest
                 continue;
             }
             try {
-                $prepared[] = $this->prepare($file);
+                $prepared[] = $this->prepare($libraryId, $file);
             } catch (UnsupportedMediaContainerException $error) {
                 $refused[] = $file->absolutePath;
                 $failures[] = $this->failure($file, $error);
@@ -117,19 +117,25 @@ final readonly class VideoFileIngest
         return ['writtenPaths' => $writtenPaths, 'failures' => $failures];
     }
 
+    /** Whether a video with the content of the file was imported before, so that a title plays from it. */
+    public function isImported(DiscoveredFile $file): bool
+    {
+        return $this->videos->findByHash($file->hash) !== null;
+    }
+
     /** @return PreparedVideo */
-    private function prepare(DiscoveredFile $file): array
+    private function prepare(Uuid $libraryId, DiscoveredFile $file): array
     {
         $video = $this->videos->findByHash($file->hash);
         if ($video !== null) {
             $probe = $this->needsProbe($video, $file)
-                ? $this->probe->probeVideo($file->absolutePath)->jsonSerialize()
+                ? $this->probe->probeVideo(FilePlace::of($this->mediaFiles, $libraryId, $file->absolutePath))->jsonSerialize()
                 : null;
 
             return ['file' => $file, 'video' => $video, 'isNew' => false, 'probe' => $probe];
         }
 
-        $probe = $this->probe->probeVideo($file->absolutePath);
+        $probe = $this->probe->probeVideo(FilePlace::of($this->mediaFiles, $libraryId, $file->absolutePath));
         $video = Video::create(
             path: $file->absolutePath,
             hash: $file->hash,

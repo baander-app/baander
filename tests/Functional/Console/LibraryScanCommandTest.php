@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Console;
 
 use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
+use App\Library\Application\DTO\DirectoryScan;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Application\Port\LibraryPortInterface;
@@ -103,6 +104,41 @@ final class LibraryScanCommandTest extends KernelTestCase
         self::assertCount(1, $discovered);
     }
 
+    /** The library's drive is not connected, so its folder is an empty mount point. */
+    public function testAScanOfAnEmptiedFolderFailsWithTheReasonAndKeepsEveryTitleAvailable(): void
+    {
+        $kernel = self::bootKernel();
+        $container = static::getContainer();
+        $this->isolateSchema();
+        $libraries = $container->get(LibraryPortInterface::class);
+        $connection = $container->get(Connection::class);
+        $slug = 'cli-drive-' . (random_bytes(4) |> bin2hex(...));
+        $libraries->save(Library::create(
+            'CLI drive',
+            new LibrarySlug($slug),
+            new LibraryPath($this->libraryDirectory),
+            LibraryType::Music,
+            FilesystemType::Local,
+        ));
+        $application = new Application($kernel);
+        self::assertSame(Command::SUCCESS, new CommandTester($application->find('app:library:scan'))->execute(['library' => $slug]));
+        new Filesystem()->remove($this->libraryDirectory . '/Album');
+
+        $tester = new CommandTester($application->find('app:library:scan'));
+        $exitCode = $tester->execute(['library' => $slug]);
+
+        self::assertSame(Command::FAILURE, $exitCode, $tester->getDisplay());
+        $reason = sprintf('The folder %s is empty or cannot be read. If its drive is not connected, connect it.', $this->libraryDirectory);
+        self::assertStringContainsString($reason, (string) preg_replace('/\s+/', ' ', str_replace('!', '', $tester->getDisplay())));
+        self::assertSame('failed', $libraries->findBySlug(new LibrarySlug($slug))?->getDiscoveryStatus());
+        self::assertTrue($connection->fetchOne('SELECT bool_and(available) FROM library_file_index'));
+        self::assertStringStartsWith(
+            $reason,
+            (string) $connection->fetchOne("SELECT exception->>'message' FROM job_monitors WHERE name = 'ScanLibraryCommand' AND status = 'failed'"),
+            'The job monitor records the same reason.',
+        );
+    }
+
     public function testAScanCancelledFromTheJobMonitorStopsReleasesItsClaimAndExitsOne(): void
     {
         $kernel = self::bootKernel();
@@ -132,18 +168,23 @@ final class LibraryScanCommandTest extends KernelTestCase
             {
             }
 
-            public function scan(LibraryPath $path, ?\Closure $checkpoint = null, bool $unreadableRootIsEmpty = false): array
+            public function scan(LibraryPath $path, ?\Closure $checkpoint = null): DirectoryScan
             {
                 ($this->beforeScan)();
 
-                return new DirectoryScanner(new NullLogger())->scan($path, $checkpoint, $unreadableRootIsEmpty);
+                return new DirectoryScanner(new NullLogger())->scan($path, $checkpoint);
             }
 
-            public function scanSources(LibraryPath $path, ?\Closure $checkpoint = null, bool $unreadableRootIsEmpty = false): array
+            public function scanSources(LibraryPath $path, ?\Closure $checkpoint = null): DirectoryScan
             {
                 ($this->beforeScan)();
 
-                return new DirectoryScanner(new NullLogger())->scanSources($path, $checkpoint, $unreadableRootIsEmpty);
+                return new DirectoryScanner(new NullLogger())->scanSources($path, $checkpoint);
+            }
+
+            public function missing(LibraryPath $path, array $paths): array
+            {
+                return new DirectoryScanner(new NullLogger())->missing($path, $paths);
             }
         });
 

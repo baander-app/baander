@@ -296,7 +296,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .process-list p { max-width: var(--measure); color: var(--color-muted-foreground); font-size: 15px; line-height: 1.6; }
 /* The command is one line on a wide page and breaks at its spaces on a phone, so it is read whole. */
 .command { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 16px 16px 16px 24px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-lg); background: var(--color-card); }
-.command pre { min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; white-space: pre-wrap; }
+.command pre { min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .command button { flex: none; min-width: 104px; min-height: 44px; padding: 0 16px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-md); background: var(--color-background); color: var(--color-foreground); font-size: 14px; font-weight: 600; cursor: pointer; }
 .command button:hover { background: var(--color-highlight); }
 .command button:active { background: var(--color-secondary); }
@@ -305,8 +305,8 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .needs dt { margin-bottom: 8px; font-size: 18px; font-weight: 600; line-height: 1.35; }
 .needs dd { margin: 0; color: var(--color-muted-foreground); font-size: 15px; line-height: 1.6; }
 .needs code { font-size: 13px; }
-/* An option in a command stays on one line; the command breaks between them. */
-.homepage code > span { white-space: nowrap; }
+/* An option in a command stays on one line where that fits; the command breaks between them. */
+.homepage code > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .home-section:has(+ .invitation) { border-bottom: 0; }
 /* The end of the homepage and of every feature page. */
 .invitation { display: flex; align-items: center; justify-content: space-between; gap: 24px 48px; padding: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); }

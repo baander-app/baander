@@ -14,6 +14,7 @@ use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
+use App\Shared\Interface\Http\LibraryFileResponse;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
@@ -84,7 +85,7 @@ final readonly class ReceiverMediaController
         }
         $delivery = is_array($grant['delivery'] ?? null) ? $grant['delivery'] : ['kind' => 'original'];
         if (($delivery['kind'] ?? null) === 'original') {
-            return $this->fileResponse($path, $metadata->mimeType);
+            return $this->original($path, $metadata->mimeType);
         }
         $format = AudioRenditionFormat::tryFrom((string) ($delivery['format'] ?? ''));
         if ($format === null || ($delivery['kind'] ?? null) !== 'rendition') {
@@ -111,7 +112,7 @@ final readonly class ReceiverMediaController
             return $this->errorResponse('Audio transcoding failed.', Response::HTTP_CONFLICT);
         }
         if ($rendition->isComplete() && is_file((string) $rendition->path)) {
-            return $this->fileResponse((string) $rendition->path, $rendition->mimeType());
+            return self::attachment(new SwooleBinaryFileResponse((string) $rendition->path), $rendition->mimeType());
         }
         if ($request->isMethod('HEAD')) {
             return new Response('', Response::HTTP_OK, [
@@ -172,11 +173,9 @@ final readonly class ReceiverMediaController
         } catch (\InvalidArgumentException|ConflictException|PlaybackMediaUnavailable) {
             return $this->notFound('Playback media is unavailable.');
         }
-        if ($source === null || $source->discTitle !== null || !is_file($source->filePath) || !is_readable($source->filePath)) {
-            return $this->notFound('Playback media is unavailable.');
-        }
-
-        return $this->fileResponse($source->filePath, $source->mimeType);
+        return $source === null || $source->discTitle !== null
+            ? $this->notFound('Playback media is unavailable.')
+            : $this->original($source->filePath, $source->mimeType);
     }
 
     /** @return array<string,mixed>|null */
@@ -188,9 +187,15 @@ final readonly class ReceiverMediaController
         return $grant !== null && ($grant['media_kind'] ?? null) === $kind ? $grant : null;
     }
 
-    private function fileResponse(string $path, string $mimeType): Response
+    private function original(string $path, string $mimeType): Response
     {
-        $response = new SwooleBinaryFileResponse($path);
+        $response = LibraryFileResponse::open($path);
+
+        return $response === null ? $this->notFound('Playback media is unavailable.') : self::attachment($response, $mimeType);
+    }
+
+    private static function attachment(SwooleBinaryFileResponse $response, string $mimeType): Response
+    {
         $response->headers->set('Content-Type', $mimeType);
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('Content-Disposition', ResponseHeaderBag::DISPOSITION_ATTACHMENT);

@@ -13,6 +13,8 @@ use App\Library\Domain\Model\Library;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
+use App\Library\Application\DTO\DirectoryScan;
+use App\Library\Application\DTO\FolderState;
 use App\Library\Application\DTO\MediaFile;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Shared\Application\JobCancelledException;
@@ -87,7 +89,7 @@ final class MusicScannerTest extends TestCase
         $library = $this->createLibrary();
 
         $this->directoryScanner->method('scan')
-            ->willReturn([]);
+            ->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, []));
 
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
             ->willReturn([]);
@@ -112,7 +114,7 @@ final class MusicScannerTest extends TestCase
         ];
 
         $this->directoryScanner->method('scan')
-            ->willReturn($files);
+            ->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, $files));
 
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
             ->willReturn([]);
@@ -133,7 +135,7 @@ final class MusicScannerTest extends TestCase
         $hash = hash_file('xxh3', $file->getAbsolutePath());
 
         $this->directoryScanner->method('scan')
-            ->willReturn([$file]);
+            ->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, [$file]));
 
         // File already indexed with same hash
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
@@ -155,7 +157,7 @@ final class MusicScannerTest extends TestCase
         $file = $this->createAudioFile('Album1', 'track01.mp3');
 
         $this->directoryScanner->method('scan')
-            ->willReturn([$file]);
+            ->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, [$file]));
 
         // File indexed with different hash
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
@@ -171,18 +173,16 @@ final class MusicScannerTest extends TestCase
 
     public function testRescanForcesReprocessing(): void
     {
-        $this->fileIndexRepository = $this->createMock(LibraryFileIndexRepositoryInterface::class);
-
         $library = $this->createLibrary();
 
         $file = $this->createAudioFile('Album1', 'track01.mp3');
 
         $this->directoryScanner->method('scan')
-            ->willReturn([$file]);
+            ->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, [$file]));
 
-        // Rescan: index map should not be loaded
-        $this->fileIndexRepository->expects($this->never())
-            ->method('findAvailableIndexPathMapByLibrary');
+        // The file is unchanged, so only a rescan reads it again.
+        $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
+            ->willReturn([$file->getAbsolutePath() => (string) hash_file('xxh3', $file->getAbsolutePath())]);
 
         $scanner = $this->createScanner();
         $result = $scanner->scan($library, rescan: true);
@@ -208,7 +208,7 @@ final class MusicScannerTest extends TestCase
         );
 
         $this->directoryScanner->method('scan')
-            ->willReturn([$coverFile, $audioFile]);
+            ->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, [$coverFile, $audioFile]));
 
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
             ->willReturn([]);
@@ -225,12 +225,12 @@ final class MusicScannerTest extends TestCase
     {
         mkdir($this->tmpDir . '/Album3');
         $library = $this->createLibrary();
-        $this->directoryScanner->method('scan')->willReturn([
+        $this->directoryScanner->method('scan')->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, [
             $this->createAudioFile('Album1', 'track01.mp3'),
             $this->createAudioFile('Album1', 'track02.mp3'),
             $this->createAudioFile('Album2', 'track01.mp3'),
             $this->createAudioFile('Album3', 'track01.mp3'),
-        ]);
+        ]));
         $indexed = [];
         $removed = [];
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')
@@ -271,7 +271,7 @@ final class MusicScannerTest extends TestCase
     public function testADirectoryCaptureFailurePropagatesForRollback(): void
     {
         $library = $this->createLibrary();
-        $this->directoryScanner->method('scan')->willReturn([$this->createAudioFile('Album1', 'track01.mp3')]);
+        $this->directoryScanner->method('scan')->willReturn(new DirectoryScan($this->tmpDir, FolderState::Listed, [$this->createAudioFile('Album1', 'track01.mp3')]));
         $this->fileIndexRepository = $this->createMock(LibraryFileIndexRepositoryInterface::class);
         $this->fileIndexRepository->method('findAvailableIndexPathMapByLibrary')->willReturn([]);
         $this->fileIndexRepository->expects($this->once())->method('upsert');

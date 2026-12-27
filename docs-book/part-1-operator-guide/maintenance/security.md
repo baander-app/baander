@@ -242,7 +242,7 @@ A request that reaches Bånder as HTTPS, directly or through a proxy listed in `
 
 - OAuth keys (`config/secrets/oauth/`) should be readable only by the app process
 - `.env` files should not be world-readable
-- Media storage (`/storage/media`) should be writable only by the app process
+- Web and the workers mount [media folders](../getting-started/storage-and-data.md#media-folders) and the media volume read-only. A folder needs to be readable by the user with the number 1000 and never writable. Name folders that hold only media, because the containers can read everything in them that this user may read. Other people and programs may write into a folder, for example over a share. Bånder opens a file once and checks what it opened, so a file swapped for a link to a place outside the library is refused
 
 ### Password security
 

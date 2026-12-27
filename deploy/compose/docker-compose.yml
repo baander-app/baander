@@ -34,6 +34,8 @@ services:
             BAANDER_HARDWARE_ACCELERATOR: ${BAANDER_HARDWARE_ACCELERATOR:-}
             BAANDER_HARDWARE_DEVICE: ${BAANDER_HARDWARE_DEVICE:-}
             BAANDER_HARDWARE_GROUP: ${BAANDER_HARDWARE_GROUP:-}
+            BAANDER_MEDIA_FOLDERS: ${BAANDER_MEDIA_FOLDERS:-}
+            BAANDER_INSTALL_DIR: ${BAANDER_INSTALL_DIR:-}
         volumes:
             - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
             - state:/state

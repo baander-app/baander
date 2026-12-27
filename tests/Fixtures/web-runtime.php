@@ -9,6 +9,11 @@ declare(strict_types=1);
  *   prepare <listener-email>  a generated source track and library access for that listener
  *   mail     password-reset email for a user whose saved language is Danish
  *   stream   progressive streaming while a rendition is written; byte ranges once complete
+ *   original the library's own file with its length and ranges, also while somebody who can write into
+ *            the media folder keeps swapping it with a link to a file outside the library
+ *   transfers  a library file of a film's size: what the workers hold for fast clients while the server's
+ *            master process stands still, two requests sent at once on one connection, and how a client
+ *            goes on after the workers were reloaded
  *   safari   Safari's opening requests against an in-progress rendition; prints the
  *            normalised answers for comparison with tests/Fixtures/WebRuntime/safari-in-progress.txt
  *   alert    the health alerts after a PostgreSQL outage: alert <stopped> <reloaded> <started>
@@ -31,6 +36,7 @@ use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Dotenv\Dotenv;
+use Symfony\Component\Process\Process;
 
 $projectDir = dirname(__DIR__, 2);
 require $projectDir . '/vendor/autoload.php';
@@ -39,6 +45,7 @@ require $projectDir . '/vendor/autoload.php';
 const SERVER = 'http://127.0.0.1:9501';
 const MAILPIT = 'http://mailpit:8025/api/v1';
 const STATE_FILE = '/tmp/baander-web-runtime.json';
+const SERVER_CONTROL = 'http://127.0.0.1:9200/api/server';
 const SOURCE_PATH = 'web-runtime/track.flac';
 const MAIL_USER = 'web-runtime-dansk@baander.app';
 const STREAM_USER = 'web-runtime-admin@baander.app';
@@ -53,6 +60,23 @@ function check(bool $condition, string $message): void
     if (!$condition) {
         throw new RuntimeException($message);
     }
+}
+
+/** @return list<int> the processes that a process started */
+function childrenOf(int $process): array
+{
+    preg_match_all('/\d+/', (string) file_get_contents("/proc/{$process}/task/{$process}/children"), $found);
+
+    return array_map(intval(...), $found[0]);
+}
+
+/** @param list<int> $processes */
+function privateMemory(array $processes): int
+{
+    return array_sum(array_map(
+        static fn (int $process): int => preg_match('/^RssAnon:\s+(\d+) kB$/m', (string) file_get_contents("/proc/{$process}/status"), $found) === 1 ? 1024 * (int) $found[1] : 0,
+        $processes,
+    ));
 }
 
 /** @return array<string, mixed> */
@@ -177,6 +201,144 @@ if ($mode === 'prepare') {
     );
     check($range->body === substr($held->written, 100, 100), 'The range body differs from bytes 100-199 of the completed rendition.');
     echo "The server followed accepted growing output, then answered bytes=100-199 with 206.\n";
+} elseif ($mode === 'original') {
+    $client = $streamClient();
+    $id = $track();
+    $bytes = (string) file_get_contents($sourceFile);
+    $whole = $client->open('id=' . $id)->complete();
+    check($whole->status() === 200 && $whole->body === $bytes, sprintf('The original answered %d with %d of %d bytes.', $whole->status(), strlen($whole->body), strlen($bytes)));
+    check($whole->header('Content-Length') === (string) strlen($bytes), 'The original answered Content-Length: ' . var_export($whole->header('Content-Length'), true));
+    check($whole->header('Transfer-Encoding') === null, 'The original was sent in chunks.');
+    $range = $client->open('id=' . $id, ['Range: bytes=100-199'])->complete();
+    check($range->status() === 206 && $range->body === substr($bytes, 100, 100), 'The original answered Range: bytes=100-199 with ' . $range->status());
+    check($range->header('Content-Range') === sprintf('bytes 100-199/%d', strlen($bytes)), 'The original answered Content-Range: ' . var_export($range->header('Content-Range'), true));
+
+    $outside = dirname($sourceFile, 2) . '/outside-the-library';
+    $staged = dirname($sourceFile) . '/.staged';
+    file_put_contents($outside, str_repeat('not in the library ', 100));
+    $swapper = pcntl_fork();
+    if ($swapper === 0) {
+        for (;;) {
+            symlink('../outside-the-library', $staged);
+            rename($staged, $sourceFile);
+            file_put_contents($staged, $bytes);
+            rename($staged, $sourceFile);
+        }
+    }
+    $answers = ['the file' => 0, 'missing' => 0];
+    try {
+        for ($request = 0; $request < 400; ++$request) {
+            $answer = $client->open('id=' . $id)->complete();
+            $kind = match (true) {
+                $answer->status() === 200 && $answer->body === $bytes => 'the file',
+                in_array($answer->status(), [404, 409], true) => 'missing',
+                default => null,
+            };
+            check($kind !== null, sprintf('A swapped original answered %d with %d bytes that begin "%s".', $answer->status(), strlen($answer->body), substr($answer->body, 0, 20)));
+            ++$answers[$kind];
+        }
+    } finally {
+        posix_kill($swapper, SIGKILL);
+        pcntl_waitpid($swapper, $childStatus);
+        array_map(static fn (string $path): bool => @unlink($path), [$staged, $sourceFile, $outside]);
+        file_put_contents($sourceFile, $bytes);
+    }
+    check($answers['the file'] > 0 && $answers['missing'] > 0, 'The swap never met a request: ' . json_encode($answers, JSON_THROW_ON_ERROR));
+    printf("The original keeps its length and ranges; while it was swapped, %d requests got the file, %d were refused and none got anything else.\n", $answers['the file'], $answers['missing']);
+} elseif ($mode === 'transfers') {
+    $client = $streamClient();
+    $endpoint = SERVER . '/api/stream/track';
+    $url = $endpoint . '?id=' . $track();
+    /** @param list<string> $options */
+    $download = static function (array $options) use ($client, $endpoint, $url): Process {
+        [$authorization, $proof] = $client->proofHeaders('GET', $endpoint);
+        $curl = new Process(['curl', '-sS', '--max-time', '60', '-o', '/dev/null', '-w', '%{http_code} %{size_download}', '-H', $authorization, '-H', $proof, ...$options, $url], timeout: 70);
+        $curl->start();
+
+        return $curl;
+    };
+    $song = (string) file_get_contents($sourceFile);
+    $size = 1 << 30;
+    $end = "the film's end";
+    $film = fopen($sourceFile, 'r+b');
+    try {
+        ftruncate($film, $size - strlen($end));
+        fseek($film, 0, SEEK_END);
+        fwrite($film, $end);
+
+        exec('pgrep -o -f "^php bin/console app:serve"', $found);
+        $master = (int) ($found[0] ?? 0);
+        [$manager] = childrenOf($master);
+        $workers = childrenOf($manager);
+        check($workers !== [], 'The delivery server has no workers.');
+
+        $clients = array_map($download, array_fill(0, 6, []));
+        usleep(300_000);
+        $before = privateMemory($workers);
+        // A thread of the master that waits for a sleeping disk leaves the workers alone like this.
+        posix_kill($master, SIGSTOP);
+        try {
+            usleep(1_000_000);
+            $held = privateMemory($workers) - $before;
+        } finally {
+            posix_kill($master, SIGCONT);
+        }
+        $heldMegabytes = intdiv(max(0, $held), 1_000_000);
+        check($heldMegabytes < 32, sprintf('The workers read %d MB ahead for six clients while the master stood still.', $heldMegabytes));
+        foreach ($clients as $curl) {
+            $curl->wait();
+            check($curl->getOutput() === '200 ' . $size, 'A fast client got ' . $curl->getOutput() . ' ' . $curl->getErrorOutput());
+        }
+        printf("Six fast clients got a film whole, and the workers held %d MB for them while the master stood still.\n", $heldMegabytes);
+
+        $socket = stream_socket_client('tcp://127.0.0.1:9501', $errno, $error, 5);
+        check($socket !== false, 'The server took no connection: ' . $error);
+        stream_set_timeout($socket, 10);
+        $part = 32 << 20;
+        $path = substr($url, strlen(SERVER));
+        $requests = implode("\r\n", [
+            'GET ' . $path . ' HTTP/1.1', 'Host: 127.0.0.1:9501', ...$client->proofHeaders('GET', $endpoint), 'Range: bytes=0-' . ($part - 1), '',
+            'GET /live HTTP/1.1', 'Host: 127.0.0.1:9501', 'Connection: close', '', '',
+        ]);
+        fwrite($socket, $requests);
+        // By then the server waits for this client, and the short answer is due.
+        usleep(500_000);
+        $answers = (string) stream_get_contents($socket);
+        fclose($socket);
+        [$head, $body] = [...explode("\r\n\r\n", $answers, 2), ''];
+        $expected = str_pad($song, $part, "\0");
+        $second = substr($body, $part, 13);
+        check(str_starts_with($head, 'HTTP/1.1 206 '), 'The first of two requests answered ' . $head);
+        check(str_starts_with($body, $expected), 'Another answer lies inside the film.');
+        check($second === 'HTTP/1.1 200 ', 'The film is followed by "' . $second . '".');
+        echo "Two requests sent at once on one connection were answered one after the other.\n";
+
+        $viewer = $download(['--limit-rate', '20M']);
+        usleep(500_000);
+        $reloadedAt = microtime(true);
+        $reload = new HttpExchange(SERVER_CONTROL, [], 'PATCH')->complete();
+        check($reload->status() < 300, 'The reload answered ' . $reload->status());
+        $viewer->wait();
+        $waited = microtime(true) - $reloadedAt;
+        [$status, $got] = array_map(intval(...), explode(' ', $viewer->getOutput()));
+        check(
+            $status === 200 && $got > 0 && $got < $size && in_array($viewer->getExitCode(), [CURLE_PARTIAL_FILE, CURLE_RECV_ERROR], true),
+            sprintf('The reload left a client with curl %d after %d bytes and %.1f seconds.', $viewer->getExitCode(), $got, $waited),
+        );
+        $rest = $download(['-r', $got . '-']);
+        $rest->wait();
+        check($rest->getOutput() === '206 ' . ($size - $got), 'After the reload, the rest answered ' . $rest->getOutput());
+        $tail = $client->open('id=' . $track(), ['Range: bytes=-' . strlen($end)])->complete();
+        check($tail->body === $end, 'The film ends with "' . $tail->body . '".');
+        for ($attempt = 0; $attempt < 100 && array_intersect($workers, childrenOf($manager)) !== []; ++$attempt) {
+            usleep(200_000);
+        }
+        check(array_intersect($workers, childrenOf($manager)) === [], 'The reloaded workers still run.');
+        printf("A reload in the middle of a film closed its connection after %.1f seconds, and a range brought the rest.\n", $waited);
+    } finally {
+        fclose($film);
+        file_put_contents($sourceFile, $song);
+    }
 } elseif ($mode === 'safari') {
     $client = $streamClient();
     $id = $track();

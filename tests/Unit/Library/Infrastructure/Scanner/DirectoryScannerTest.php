@@ -7,10 +7,15 @@ namespace App\Tests\Unit\Library\Infrastructure\Scanner;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Infrastructure\Scanner\DirectoryScanner;
 use App\Library\Infrastructure\Scanner\DiscFolderMembers;
-use App\Library\Application\DTO\MediaFile;
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\DTO\FolderState;
+use App\Library\Application\DTO\MediaFile;
+use App\Tests\Fixtures\FunctionHook;
+use Closure;
+use FilesystemIterator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Stringable;
@@ -36,42 +41,140 @@ final class DirectoryScannerTest extends TestCase
 
     protected function tearDown(): void
     {
+        foreach (is_dir($this->root) ? new FilesystemIterator($this->root) : [] as $folder) {
+            if ($folder->isDir() && !$folder->isLink()) {
+                chmod($folder->getPathname(), 0700);
+            }
+        }
         new Filesystem()->remove($this->directory);
     }
 
-    /** @return iterable<string, array{bool, bool, bool}> */
-    public static function inaccessibleDirectories(): iterable
+    /** The header is checked by its name before it is read; a FIFO in its place would hold the scan. */
+    #[RunInSeparateProcess]
+    public function testADiscHeaderSwappedForAFifoDoesNotHoldTheScan(): void
     {
-        yield 'unreadable video root' => [true, true, true];
-        yield 'unreadable music root' => [false, true, false];
-        yield 'unreadable directory below a video root' => [true, false, false];
+        $header = $this->root . '/Heat/VIDEO_TS/VIDEO_TS.IFO';
+        new Filesystem()->dumpFile($header, 'DVDVIDEO-VMG');
+        $release = null;
+        FunctionHook::beforeFirstCall(
+            ['App\\Library\\Infrastructure\\Scanner\\is_readable', 'App\\Shared\\Application\\Service\\fopen'],
+            static function () use ($header, &$release): void {
+                unlink($header);
+                posix_mkfifo($header, 0600);
+                // Ends an open that waits, so that the scan fails this test instead of holding it.
+                $release = proc_open(['sh', '-c', 'sleep 4; : > "$1"', 'sh', $header], [], $pipes);
+            },
+        );
+        $startedAt = hrtime(true);
+
+        self::assertSame([], new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root . '/Heat'))->sources);
+        self::assertIsResource($release);
+        self::assertLessThan(2_000_000_000, hrtime(true) - $startedAt);
+        proc_terminate($release, SIGKILL);
     }
 
-    #[DataProvider('inaccessibleDirectories')]
-    public function testOnlyAnUnreadableVideoRootScansAsEmpty(bool $video, bool $root, bool $empty): void
+    /** @return iterable<string, array{Closure(string): mixed, FolderState}> */
+    public static function rootFolders(): iterable
     {
-        $scanner = new DirectoryScanner($this->logger);
-        $path = new LibraryPath($this->root);
-        chmod($this->directory, 0711);
-        chmod($this->root . '/album', 0000);
-        chmod($this->root, $root ? 0000 : 0755);
-        $uid = posix_geteuid();
-        if (!$empty) {
-            $this->expectException(\UnexpectedValueException::class);
+        $filesystem = new Filesystem();
+        yield 'missing' => [$filesystem->remove(...), FolderState::Unreadable];
+        yield 'not a folder' => [static function (string $root) use ($filesystem): void {
+            $filesystem->remove($root);
+            $filesystem->dumpFile($root, 'a file');
+        }, FolderState::Unreadable];
+        yield 'closed' => [static fn (string $root): bool => chmod($root, 0000), FolderState::Unreadable];
+        yield 'entries without a readable status' => [static fn (string $root): bool => chmod($root, 0444), FolderState::Unreadable];
+        yield 'empty' => [static function (string $root) use ($filesystem): void {
+            $filesystem->remove($root . '/album');
+        }, FolderState::Empty];
+    }
+
+    /** @param Closure(string): mixed $change */
+    #[DataProvider('rootFolders')]
+    public function testTheStateOfTheLibrarysFolderIsReportedInsteadOfThrown(Closure $change, FolderState $state): void
+    {
+        $this->skipAsRoot();
+        $change($this->root);
+
+        foreach (['scan', 'scanSources'] as $walk) {
+            $scan = new DirectoryScanner($this->logger)->$walk(new LibraryPath($this->root));
+
+            self::assertSame($state, $scan->rootState, $walk);
+            self::assertSame([], $scan->sources, $walk);
         }
-        try {
-            if ($uid === 0) {
-                self::assertTrue(posix_seteuid(65534));
-            }
-            $files = $scanner->scan($path, unreadableRootIsEmpty: $video);
-        } finally {
-            if ($uid === 0) {
-                posix_seteuid($uid);
-            }
+        if (is_dir($this->root)) {
             chmod($this->root, 0700);
-            chmod($this->root . '/album', 0700);
         }
-        self::assertSame([], $files);
+    }
+
+    public function testAFolderThatCannotBeReadIsSkippedAndReportedWhileTheOthersAreScanned(): void
+    {
+        $this->skipAsRoot();
+        foreach (['closed' => 0000, 'hidden' => 0444, 'lost+found' => 0000] as $folder => $mode) {
+            mkdir($this->root . '/' . $folder);
+            file_put_contents($this->root . '/' . $folder . '/track.flac', 'unreachable');
+            chmod($this->root . '/' . $folder, $mode);
+        }
+
+        foreach (['scan', 'scanSources'] as $walk) {
+            $scan = new DirectoryScanner($this->logger)->$walk(new LibraryPath($this->root));
+
+            self::assertSame(FolderState::Listed, $scan->rootState);
+            self::assertSame([$this->root . '/album/track.flac'], array_map(static fn (MediaFile $file): string => $file->getAbsolutePath(), $scan->sources));
+            self::assertEqualsCanonicalizing([$this->root . '/closed', $this->root . '/hidden'], $scan->unreadableFolders);
+        }
+    }
+
+    public function testDiscFoldersTheScanJudgedAreReportedWithWhatTheyHold(): void
+    {
+        $accepted = $this->root . '/accepted/VIDEO_TS';
+        $refused = $this->root . '/refused/VIDEO_TS';
+        $this->completeDisc($accepted);
+        $this->completeDisc($refused);
+        self::assertTrue(symlink($this->directory . '/elsewhere/private.mkv', $refused . '/VTS_01_2.VOB'));
+
+        $scan = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+
+        self::assertEqualsCanonicalizing([$accepted, $refused], $scan->discFolders);
+        self::assertTrue($scan->belongsToDisc($refused));
+        self::assertTrue($scan->belongsToDisc($accepted . '/VTS_01_1.VOB'));
+        self::assertFalse($scan->belongsToDisc($this->root . '/accepted'));
+        self::assertSame([], $scan->unreadableFolders);
+    }
+
+    /** @return iterable<string, array{string, string, int}> the disc folder, the entry in it and its new mode */
+    public static function unreadableDiscMembers(): iterable
+    {
+        yield 'DVD manager' => ['VIDEO_TS', 'VIDEO_TS.IFO', 0000];
+        yield 'DVD title' => ['VIDEO_TS', 'VTS_01_0.IFO', 0000];
+        yield 'Blu-ray index' => ['BDMV', 'index.bdmv', 0000];
+        yield 'Blu-ray folder' => ['BDMV', 'BACKUP', 0000];
+    }
+
+    /** A drive that fails must not read as a backup that is no longer one. */
+    #[DataProvider('unreadableDiscMembers')]
+    public function testADiscFolderWhoseContentCannotBeReadIsReportedUnreadableAndNotJudged(string $directory, string $member, int $mode): void
+    {
+        $this->skipAsRoot();
+        $disc = $this->root . '/movie/' . $directory;
+        $this->completeDisc($disc);
+        mkdir($disc . '/BACKUP');
+        chmod($disc . '/' . $member, $mode);
+
+        $scan = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+
+        self::assertContains($disc, $scan->unreadableFolders);
+        self::assertSame([], $scan->discFolders);
+        self::assertContainsOnlyInstancesOf(MediaFile::class, $scan->sources);
+        self::assertSame(FolderState::Unreadable, new DirectoryScanner($this->logger)->scanSources(new LibraryPath($disc))->rootState);
+        chmod($disc . '/' . $member, 0700);
+    }
+
+    private function skipAsRoot(): void
+    {
+        if (posix_getuid() === 0) {
+            self::markTestSkipped('No folder is closed to root.');
+        }
     }
 
     public function testALinkWhoseTargetLeavesTheLibraryIsSkippedAndReported(): void
@@ -129,7 +232,7 @@ final class DirectoryScannerTest extends TestCase
         file_put_contents($dvd . '/poster.jpg', 'sidecar');
         $scanner = new DirectoryScanner($this->logger);
 
-        $sources = $scanner->scanSources(new LibraryPath($this->root));
+        $sources = $scanner->scanSources(new LibraryPath($this->root))->sources;
         $discs = array_values(array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate));
 
         self::assertCount(2, $sources);
@@ -152,7 +255,7 @@ final class DirectoryScannerTest extends TestCase
         file_put_contents($disc . '/CLIPINF/00001.clpi', 'HDMV0200');
         file_put_contents($disc . '/STREAM/00001.m2ts', 'content');
         file_put_contents($this->root . '/unknown.ISO', 'not an ISO filesystem');
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
         $kinds = array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate)
             |> array_values(...)
             |> (static fn(array $discs): array => array_map(static fn(DiscCandidate $disc): DiscCandidateKind => $disc->kind, $discs));
@@ -173,7 +276,7 @@ final class DirectoryScannerTest extends TestCase
         symlink($this->directory . '/elsewhere/private.mkv', $this->root . '/escape.iso');
         symlink($this->directory . '/missing.iso', $this->root . '/dangling.iso');
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
 
         self::assertCount(2, $sources);
         self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
@@ -190,7 +293,7 @@ final class DirectoryScannerTest extends TestCase
         file_put_contents($disc . '/VTS_01_1.VOB', 'content');
         symlink($disc, $this->directory . '/disc-alias');
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->directory . '/disc-alias'));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->directory . '/disc-alias'))->sources;
 
         self::assertCount(1, $sources);
         self::assertInstanceOf(DiscCandidate::class, $sources[0]);
@@ -206,7 +309,7 @@ final class DirectoryScannerTest extends TestCase
         file_put_contents($disc . '/VTS_01_0.IFO', 'DVDVIDEO-VTS');
         file_put_contents($disc . '/VTS_01_1.VOB', 'content');
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
         $discs = array_values(array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate));
 
         self::assertCount(1, $discs);
@@ -221,7 +324,7 @@ final class DirectoryScannerTest extends TestCase
         file_put_contents($disc . '/VTS_01_0.IFO', 'DVDVIDEO-VTS');
         symlink($this->root . '/album/track.flac', $disc . '/VTS_01_1.VOB');
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
 
         self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
         self::assertSame([['warning', $disc]], $this->logger->records);
@@ -251,7 +354,7 @@ final class DirectoryScannerTest extends TestCase
             file_put_contents($disc . '/' . $member, $contents);
         }
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
 
         self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
         self::assertSame([['warning', $disc]], $this->logger->records);
@@ -281,7 +384,7 @@ final class DirectoryScannerTest extends TestCase
         }
         self::assertTrue(symlink($this->directory . '/' . $target, $link));
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
 
         self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
         self::assertSame([['warning', $disc]], $this->logger->records);
@@ -295,7 +398,7 @@ final class DirectoryScannerTest extends TestCase
         $this->completeDisc($atTheLimit);
         $this->completeDisc($pastTheLimit);
 
-        $sources = new DirectoryScanner($this->logger, discEntryLimit: 3)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger, discEntryLimit: 3)->scanSources(new LibraryPath($this->root))->sources;
         $discs = array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate)
             |> array_values(...)
             |> (static fn(array $discs): array => array_map(static fn(DiscCandidate $disc): string => $disc->absolutePath, $discs));
@@ -324,7 +427,7 @@ final class DirectoryScannerTest extends TestCase
             self::assertTrue(symlink($this->directory . '/elsewhere/private.mkv', $disc . '/' . $escapingMember));
         }
 
-        $sources = new DirectoryScanner($this->logger, discEntryLimit: $entryLimit)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger, discEntryLimit: $entryLimit)->scanSources(new LibraryPath($this->root))->sources;
 
         self::assertSame(
             [$this->root . '/album/track.flac'],
@@ -339,7 +442,7 @@ final class DirectoryScannerTest extends TestCase
         $this->completeDisc($disc);
         file_put_contents($disc . '/padding.mkv', 'inside the backup');
 
-        $sources = new DirectoryScanner($this->logger, discEntryLimit: 2)->scanSources(new LibraryPath($disc));
+        $sources = new DirectoryScanner($this->logger, discEntryLimit: 2)->scanSources(new LibraryPath($disc))->sources;
 
         self::assertSame([], $sources);
         self::assertSame([['warning', $disc]], $this->logger->records);
@@ -357,7 +460,7 @@ final class DirectoryScannerTest extends TestCase
         self::assertTrue(symlink('.', $bluray . '/BACKUP'));
         self::assertTrue(symlink('../BDMV/index.bdmv', $this->root . '/bluray/CERTIFICATE/id.bdmv'));
 
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root))->sources;
         $kinds = array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate)
             |> array_values(...)
             |> (static fn(array $discs): array => array_map(static fn(DiscCandidate $disc): DiscCandidateKind => $disc->kind, $discs));
@@ -395,7 +498,7 @@ final class DirectoryScannerTest extends TestCase
     {
         $paths = array_map(
             static fn(MediaFile $file): string => $file->getAbsolutePath(),
-            new DirectoryScanner($this->logger)->scan(new LibraryPath($root)),
+            new DirectoryScanner($this->logger)->scan(new LibraryPath($root))->sources,
         );
         sort($paths);
 

@@ -117,8 +117,7 @@ final class TvScannerTest extends TestCase
         $missing = $this->root . '/Show/Season 01/Show - S01E02.mkv';
         $library = $this->library();
         $index = $this->createMock(LibraryFileIndexRepositoryInterface::class);
-        $index->method('findIndexedPathsByLibrary')->willReturn([$episode, $missing]);
-        $index->method('findAvailableIndexPathMapByLibrary')->willReturn([$episode => hash_file('xxh3', $episode)]);
+        $index->method('findAvailableIndexPathMapByLibrary')->willReturn([$episode => hash_file('xxh3', $episode), $missing => 'known']);
         $index->expects(self::never())->method('upsert');
         $index->expects(self::once())->method('markUnavailableByPaths')->with($library->getId(), [$missing]);
 

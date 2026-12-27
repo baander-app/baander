@@ -20,7 +20,7 @@ identities and endpoints, not just the recipe names.
 |---|---|
 | Main PostgreSQL database | Accounts, OAuth state, libraries, catalog, settings, outbox, scheduler state, failed messages, job history and execution/deployment journals |
 | Redis state and its persistence configuration | Pending deliveries and consumer state coexist with sessions, caches and security state; losing the stream can lose work already handed off by the outbox |
-| Source media and application storage | Original media and uploaded assets may have no other recoverable copy |
+| Source media and application storage | Original media and uploaded assets may have no other recoverable copy. [Media folders](../getting-started/storage-and-data.md#media-folders) that Bånder reads where they are lie outside Docker's volumes, so a backup of the volumes does not hold them |
 | Conversion storage and shared media state | Useful retained output and learning state; regeneration still needs sources and compatible runtime records |
 | Configuration and secrets | The private preset configuration and state directory, OAuth keys, signing secrets, provider credentials, database/Redis credentials and TLS material |
 | Code and deployment inventory | Exact revisions/images, migration history, worker manifests, boot identities, host credentials and storage mapping |
@@ -76,12 +76,13 @@ on the installation host in its checkout. These steps interrupt new work.
    keeps every named volume: `baander-media`, `baander-storage`,
    `baander-conversions` and `baander-transcode-state` hold the files, and
    `baander-redis` holds Redis data, which the preset runs with the append-only file
-   on. If you have not established a recoverable Redis capture, stop here: do not
+   on. Media folders are in none of them; back those up where they are. If you have not established a recoverable Redis capture, stop here: do not
    recreate Redis or describe the set as preserving pending work. Never copy a live
    PostgreSQL data directory as a substitute for a database-aware backup.
 4. **Retain the matching configuration.** Copy the private configuration, the
    preset state directory, the access token key in the `baander-secrets` volume and
-   the deployment inventory into protected recovery storage. The state directory
+   the deployment inventory into protected recovery storage. The configuration names
+   the media folders. The state directory
    holds the retired worker pair's record; keep it so restoration does not
    introduce ambiguous old ownership. Keep this set outside the volumes it is
    intended to recover.
@@ -110,7 +111,8 @@ volumes.
    database with `pg_restore --exit-on-error`, using the target's explicit connection
    settings. Provision required roles/extensions first and stop on any restore
    error. Consult the [pg_restore reference](https://www.postgresql.org/docs/18/app-pgrestore.html)
-   for target selection. Restore files at the paths the recovered catalog expects.
+   for target selection. Restore files at the paths the recovered catalog expects, and
+   give each media folder the name it had, so that its library finds it at `/media/<name>`.
    Restore Redis only according to the captured deployment's verified procedure.
 3. **Resolve execution ownership.** Keep background execution stopped until old
    hosts and both old units are accounted for. Restored leases, runtime rows or

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentUnit;
+use Baander\Core\MediaFolders;
 use Baander\Core\PhpRole;
 use Closure;
 use InvalidArgumentException;
@@ -16,7 +17,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final readonly class DockerWorkerContainment
 {
     private const string INSPECT_FORMAT = <<<'FORMAT'
-    {"id":{{json .Id}},"namespace":{{json (index .Config.Labels "app.baander.worker.namespace")}},"bootId":{{json (index .Config.Labels "app.baander.worker.boot-id")}},"role":{{json (index .Config.Labels "app.baander.worker.role")}},"privileged":{{json .HostConfig.Privileged}},"pidMode":{{json .HostConfig.PidMode}},"cgroupnsMode":{{json .HostConfig.CgroupnsMode}},"mounts":{{json .Mounts}},"binds":{{json (index .HostConfig "Binds")}},"tmpfs":{{json (index .HostConfig "Tmpfs")}},"devices":{{json (index .HostConfig "Devices")}},"deviceRequests":{{json (index .HostConfig "DeviceRequests")}},"groupAdd":{{json (index .HostConfig "GroupAdd")}},"capAdd":{{json (index .HostConfig "CapAdd")}},"capDrop":{{json .HostConfig.CapDrop}},"securityOpt":{{json .HostConfig.SecurityOpt}},"memory":{{json .HostConfig.Memory}},"memorySwap":{{json .HostConfig.MemorySwap}},"nanoCpus":{{json .HostConfig.NanoCpus}},"cpuQuota":{{json .HostConfig.CpuQuota}},"cpuShares":{{json .HostConfig.CpuShares}},"pidsLimit":{{json .HostConfig.PidsLimit}},"cpuSet":{{json .HostConfig.CpusetCpus}},"oomScoreAdj":{{json .HostConfig.OomScoreAdj}},"restart":{{json .HostConfig.RestartPolicy.Name}},"retryCount":{{json .HostConfig.RestartPolicy.MaximumRetryCount}}}
+    {"id":{{json .Id}},"namespace":{{json (index .Config.Labels "app.baander.worker.namespace")}},"bootId":{{json (index .Config.Labels "app.baander.worker.boot-id")}},"role":{{json (index .Config.Labels "app.baander.worker.role")}},"privileged":{{json .HostConfig.Privileged}},"pidMode":{{json .HostConfig.PidMode}},"cgroupnsMode":{{json .HostConfig.CgroupnsMode}},"mounts":{{json .Mounts}},"mountRequests":{{json (index .HostConfig "Mounts")}},"binds":{{json (index .HostConfig "Binds")}},"tmpfs":{{json (index .HostConfig "Tmpfs")}},"devices":{{json (index .HostConfig "Devices")}},"deviceRequests":{{json (index .HostConfig "DeviceRequests")}},"groupAdd":{{json (index .HostConfig "GroupAdd")}},"capAdd":{{json (index .HostConfig "CapAdd")}},"capDrop":{{json .HostConfig.CapDrop}},"securityOpt":{{json .HostConfig.SecurityOpt}},"memory":{{json .HostConfig.Memory}},"memorySwap":{{json .HostConfig.MemorySwap}},"nanoCpus":{{json .HostConfig.NanoCpus}},"cpuQuota":{{json .HostConfig.CpuQuota}},"cpuShares":{{json .HostConfig.CpuShares}},"pidsLimit":{{json .HostConfig.PidsLimit}},"cpuSet":{{json .HostConfig.CpusetCpus}},"oomScoreAdj":{{json .HostConfig.OomScoreAdj}},"restart":{{json .HostConfig.RestartPolicy.Name}},"retryCount":{{json .HostConfig.RestartPolicy.MaximumRetryCount}}}
     FORMAT;
 
     /**
@@ -130,7 +131,7 @@ final readonly class DockerWorkerContainment
         } catch (\JsonException $error) {
             throw new RuntimeException('Container inspection is not valid containment evidence.', 0, $error);
         }
-        if (!is_array($inspection) || count($inspection) !== 26
+        if (!is_array($inspection) || count($inspection) !== 27
             || ($inspection['id'] ?? null) !== $containerId
             || ($inspection['namespace'] ?? null) !== $namespace
             || ($inspection['bootId'] ?? null) !== $bootId
@@ -148,10 +149,14 @@ final readonly class DockerWorkerContainment
         if ($this->recipe !== null && ($this->recipe->unit !== $unit || !$this->recipe->matchesResources($inspection))) {
             throw new RuntimeException('Container resource limits or out-of-memory score differ from the admitted unit.');
         }
-        if (!array_key_exists('mounts', $inspection)) {
+        if (!array_key_exists('mounts', $inspection) || !array_key_exists('mountRequests', $inspection)) {
             throw new RuntimeException('Container inspection does not identify its mounts.');
         }
         $this->verifyMounts($inspection['mounts'], $retirement);
+        if (!$retirement) {
+            // A container refused for this must still be removable.
+            $this->verifyRecursiveReadOnly($inspection['mountRequests']);
+        }
         foreach (['binds', 'tmpfs', 'capAdd'] as $field) {
             if (!array_key_exists($field, $inspection) || !in_array($inspection[$field], [null, []], true)) {
                 throw new RuntimeException('Container resources do not match containment requirements.');
@@ -229,6 +234,15 @@ final readonly class DockerWorkerContainment
             }
             if (!in_array($options, [null, []], true)) {
                 throw new RuntimeException('Media storage requires the admitted local volume without driver options.');
+            }
+        }
+    }
+
+    private function verifyRecursiveReadOnly(mixed $requests): void
+    {
+        foreach ($this->recipe->mediaMounts ?? [] as $mount) {
+            if (isset($mount['source']) && !MediaFolders::mountedReadOnly($mount['source'], $mount['target'], $requests)) {
+                throw new RuntimeException('Source bind is not read-only for the file systems mounted inside it.');
             }
         }
     }

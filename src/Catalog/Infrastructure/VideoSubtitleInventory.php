@@ -11,6 +11,7 @@ use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Catalog\Domain\Service\VideoName\SidecarName;
 use App\Library\Application\Port\LibraryMediaFileResolverInterface;
 use App\Library\Application\Port\VideoSidecarIndexInterface;
+use App\Shared\Application\Service\OpenedFile;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\SubtitleLanguage;
@@ -249,17 +250,8 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
 
     private static function sidecarDigest(string $path): ?string
     {
-        // Cap the actual read as well as the metadata check: the file can grow after stat.
-        clearstatcache(true, $path);
-        $size = @filesize($path);
-        if ($size === false || $size > self::MAX_SIDECAR_BYTES) {
-            return null;
-        }
-        $contents = @file_get_contents($path, length: self::MAX_SIDECAR_BYTES + 1);
-        if ($contents === false || strlen($contents) > self::MAX_SIDECAR_BYTES) {
-            return null;
-        }
+        $contents = OpenedFile::at($path)?->contents(self::MAX_SIDECAR_BYTES);
 
-        return hash('xxh3', $contents);
+        return $contents === null ? null : hash('xxh3', $contents);
     }
 }

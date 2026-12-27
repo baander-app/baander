@@ -100,7 +100,7 @@ FORMAT;
         $binding = new DeploymentContainer($recipe->namespace, $recipe->bootId, $recipe->daemonId, $state['id'], $recipe->unit);
         $containment = new DockerWorkerContainment(fn (array $arguments): string => $this->execute($recipe, $arguments), $recipe);
         if ($forRetirement) {
-            $containment->verifyIsolation($binding->containerId, $binding->namespace, $binding->bootId, $binding->unit);
+            $containment->verifyIsolation($binding->containerId, $binding->namespace, $binding->bootId, $binding->unit, retirement: true);
         } else {
             $containment->verifyAdmission($binding->containerId, $binding->namespace, $binding->bootId, $binding->unit);
         }

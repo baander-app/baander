@@ -276,7 +276,7 @@ final readonly class TvLibraryIngest
 
     private function recordDuplicate(VideoPlacement $placement, DiscoveredFile $file): void
     {
-        $duplicates = $this->availableDuplicates($placement, $file);
+        $duplicates = $this->currentDuplicates($placement, $file, $placement->getRelativePath());
         $duplicates[] = $file->relativePath;
         $raw = $placement->getRawParse();
         $raw['duplicatePaths'] = array_values(array_unique($duplicates));
@@ -289,7 +289,7 @@ final readonly class TvLibraryIngest
     private function updateObservation(VideoPlacement $placement, DiscoveredFile $file, EpisodeName $name): void
     {
         $raw = $name->jsonSerialize();
-        $duplicates = $this->availableDuplicates($placement, $file);
+        $duplicates = $this->currentDuplicates($placement, $file, $file->relativePath);
         if ($duplicates !== []) {
             $raw['duplicatePaths'] = $duplicates;
         } elseif ($placement->getReviewReason() === 'duplicate_file') {
@@ -299,14 +299,21 @@ final readonly class TvLibraryIngest
         $this->catalog->savePlacement($placement);
     }
 
-    /** @return list<string> */
-    private function availableDuplicates(VideoPlacement $placement, DiscoveredFile $file): array
+    /**
+     * The other files that hold the video, among them those in doubt, whose drive may only be
+     * disconnected: a scan that finds them unchanged later does not report them again.
+     *
+     * @return list<string>
+     */
+    private function currentDuplicates(VideoPlacement $placement, DiscoveredFile $file, string $mainPath): array
     {
-        return array_values(array_filter(
-            $this->duplicatePaths($placement),
-            fn (string $path): bool => $path !== $file->relativePath
-                && $this->hasHashAt($placement->getLibraryId(), $path, $file, $file->hash),
-        ));
+        $paths = array_unique([...$this->duplicatePaths($placement), $placement->getRelativePath()]);
+
+        return array_filter(
+            $paths,
+            fn (string $path): bool => $path !== $mainPath
+                && $this->hasHashAt($placement->getLibraryId(), $path, $file, $file->hash, orInDoubt: true),
+        ) |> array_values(...);
     }
 
     /** @return list<string> */
@@ -328,7 +335,7 @@ final readonly class TvLibraryIngest
             return null;
         }
         foreach ($this->duplicatePaths($latest) as $path) {
-            if ($this->hasHashAt($series->getLibraryId(), $path, $file, $oldHash)) {
+            if ($this->hasHashAt($series->getLibraryId(), $path, $file, $oldHash, orInDoubt: true)) {
                 return null;
             }
         }
@@ -336,7 +343,7 @@ final readonly class TvLibraryIngest
         return $latest;
     }
 
-    private function hasHashAt(Uuid $library, string $relativePath, DiscoveredFile $reference, string $hash): bool
+    private function hasHashAt(Uuid $library, string $relativePath, DiscoveredFile $reference, string $hash, bool $orInDoubt = false): bool
     {
         $suffix = '/' . $reference->relativePath;
         if (!str_ends_with($reference->absolutePath, $suffix)) {
@@ -344,7 +351,11 @@ final readonly class TvLibraryIngest
         }
         $absolutePath = substr($reference->absolutePath, 0, -strlen($suffix)) . '/' . $relativePath;
 
-        return ($this->mediaFiles->findAvailableHashesByPaths($library, [$absolutePath])[$absolutePath] ?? null) === $hash
-            && $this->mediaFiles->markMissingUnavailable($library, [$absolutePath]) === [];
+        if (($this->mediaFiles->findAvailableHashesByPaths($library, [$absolutePath])[$absolutePath] ?? null) !== $hash) {
+            return false;
+        }
+        $missing = $this->mediaFiles->markMissingUnavailable($library, [$absolutePath]);
+
+        return $missing === [] || ($orInDoubt && ($missing[$absolutePath] ?? null) !== null);
     }
 }

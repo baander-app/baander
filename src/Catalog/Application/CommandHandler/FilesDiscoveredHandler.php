@@ -15,7 +15,9 @@ use App\Catalog\Application\Port\GenrePortInterface;
 use App\Catalog\Application\Port\IdentifiedArtist;
 use App\Catalog\Application\Port\MetadataContentReaderPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
+use App\Catalog\Application\Service\FilePlace;
 use App\Catalog\Application\Service\MovieFileIngest;
+use App\Catalog\Application\Service\TitledFiles;
 use App\Catalog\Application\Service\TvLibraryIngest;
 use App\Catalog\Application\Service\VideoFileIngest;
 use App\Catalog\Domain\Model\Album;
@@ -63,6 +65,8 @@ final class FilesDiscoveredHandler
     /** The largest `.lrc` sidecar an import reads as a song's lyrics. */
     private const int LYRICS_SIDECAR_BYTES = 1_048_576;
 
+    private readonly TitledFiles $titledFiles;
+
     public function __construct(
         private readonly AlbumPortInterface $albumService,
         private readonly GenrePortInterface $genreService,
@@ -82,6 +86,7 @@ final class FilesDiscoveredHandler
         private readonly TvLibraryIngest $tvLibraryIngest,
         private readonly VideoMatchRequestInterface $videoMatches,
     ) {
+        $this->titledFiles = new TitledFiles($songService, $videoFileIngest);
     }
 
     #[AsMessageHandler(sign: true)]
@@ -97,16 +102,17 @@ final class FilesDiscoveredHandler
         }
 
         // Files deleted since the scan found them become no song, video or album.
-        $files = $this->presentFiles($message);
-        if ($files === []) {
-            return;
+        [$files, $failures] = $this->presentFiles($message);
+        if ($files !== []) {
+            match ($message->libraryType) {
+                'music' => $this->processMusicFiles($message, $files),
+                'movie', 'tv_show' => $this->processVideoFiles($message, $files),
+                default => throw new RuntimeException(sprintf('Unknown library type: %s', $message->libraryType)),
+            };
         }
-
-        match ($message->libraryType) {
-            'music' => $this->processMusicFiles($message, $files),
-            'movie', 'tv_show' => $this->processVideoFiles($message, $files),
-            default => throw new RuntimeException(sprintf('Unknown library type: %s', $message->libraryType)),
-        };
+        if ($failures !== []) {
+            throw new RuntimeException($this->buildFailureMessage($failures));
+        }
     }
 
     /**
@@ -248,10 +254,16 @@ final class FilesDiscoveredHandler
         // A message may carry only part of an album, such as one disc, so each credit is decided
         // from the songs committed so far.
         foreach ($albumIds as $key => $albumId) {
-            $this->creditAlbum($albumId, $albumArtists[$key] ?? []);
+            $this->creditAlbum($libraryId, $albumId, $albumArtists[$key] ?? []);
         }
         array_values($albumIds) |> $this->requestAlbumMatches(...);
 
+        if ($heldRemainder !== null || $failures !== []) {
+            $this->recordImports($libraryId, array_filter(
+                $audioFiles,
+                static fn(DiscoveredFile $file): bool => isset($committedPaths[$file->absolutePath]),
+            ));
+        }
         if ($heldRemainder !== null) {
             $this->requeueWhileHeld($heldRemainder);
 
@@ -270,6 +282,7 @@ final class FilesDiscoveredHandler
                 $this->dispatchCoverExtraction($touched);
             }
         }
+        $this->recordImports($libraryId, $files);
     }
 
     /**
@@ -320,19 +333,21 @@ final class FilesDiscoveredHandler
 
     /**
      * Reads a known song's file outside any transaction, so the song can be repaired from it: its tags,
-     * its audio and the lyrics beside it. A file in another directory than the song's file is left alone. A probe that fails
-     * is logged and leaves the song's length and technical fields as they are.
+     * its audio and the lyrics beside it. A file in another directory than the song's file is left alone, unless
+     * it is that file and only the name of its directory changed. A probe that fails is logged and leaves the
+     * song's length and technical fields as they are.
      *
      * @return PreparedSong|null
      */
     private function readKnownSong(Uuid $libraryId, Song $stored, DiscoveredFile $file): ?array
     {
         $renamed = $stored->getPath() !== $file->absolutePath;
-        if ($renamed && dirname($stored->getPath()) !== dirname($file->absolutePath)) {
+        if ($renamed && dirname($stored->getPath()) !== dirname($file->absolutePath)
+            && !$this->mediaFiles->answersToOldName($libraryId, $stored->getPath(), $file->absolutePath)) {
             return null;
         }
 
-        $metadata = $this->metadataReader->readMetadata($file->absolutePath);
+        $metadata = $this->metadataReader->readMetadata($this->place($libraryId, $file->absolutePath));
         $song = [
             'file' => $file,
             'song' => $stored,
@@ -347,7 +362,7 @@ final class FilesDiscoveredHandler
             ),
             'genres' => [],
             'known' => true,
-            'probe' => $this->probeKnownFile($file),
+            'probe' => $this->probeKnownFile($libraryId, $file),
             'lyrics' => $this->findLyricsFile($libraryId, $file->absolutePath),
         ];
         if ($renamed) {
@@ -357,10 +372,10 @@ final class FilesDiscoveredHandler
         return $song;
     }
 
-    private function probeKnownFile(DiscoveredFile $file): ?AudioProbeResult
+    private function probeKnownFile(Uuid $libraryId, DiscoveredFile $file): ?AudioProbeResult
     {
         try {
-            return $this->audioProbe->probeAudio($file->absolutePath);
+            return $this->audioProbe->probeAudio($this->place($libraryId, $file->absolutePath));
         } catch (UnsupportedMediaContainerException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -384,7 +399,7 @@ final class FilesDiscoveredHandler
      */
     private function readRetaggedSong(Uuid $libraryId, Song $stored, DiscoveredFile $file): ?array
     {
-        $tags = $this->readTags($file);
+        $tags = $this->readTags($libraryId, $file);
         if ($tags === null) {
             return null;
         }
@@ -399,7 +414,7 @@ final class FilesDiscoveredHandler
             'retag' => [
                 'fields' => $tags['fields'],
                 'tagged' => $tags['tagged'],
-                'probe' => $this->audioProbe->probeAudio($file->absolutePath),
+                'probe' => $this->audioProbe->probeAudio($this->place($libraryId, $file->absolutePath)),
             ],
             'lyrics' => $this->findLyricsFile($libraryId, $file->absolutePath),
         ];
@@ -408,13 +423,14 @@ final class FilesDiscoveredHandler
     /** @return PreparedSong|null a new song, with the album-artist credit its tags give */
     private function readNewSong(Album $album, DiscoveredFile $file): ?array
     {
-        $tags = $this->readTags($file);
+        $libraryId = $album->getLibraryId();
+        $tags = $this->readTags($libraryId, $file);
         if ($tags === null) {
             return null;
         }
 
         $fields = $tags['fields'];
-        $probe = $this->audioProbe->probeAudio($file->absolutePath);
+        $probe = $this->audioProbe->probeAudio($this->place($libraryId, $file->absolutePath));
         $song = Song::create(
             album: $album->getId(),
             title: $fields['title'],
@@ -434,7 +450,7 @@ final class FilesDiscoveredHandler
             containerFormat: $probe->containerFormat,
             streamIndex: $probe->streamIndex,
         );
-        $song->takeLyricsFile($this->findLyricsFile($album->getLibraryId(), $file->absolutePath));
+        $song->takeLyricsFile($this->findLyricsFile($libraryId, $file->absolutePath));
 
         return [
             'file' => $file,
@@ -454,9 +470,9 @@ final class FilesDiscoveredHandler
      *
      * @return FileTags|null
      */
-    private function readTags(DiscoveredFile $file): ?array
+    private function readTags(Uuid $libraryId, DiscoveredFile $file): ?array
     {
-        $metadata = $this->metadataReader->readMetadata($file->absolutePath);
+        $metadata = $this->metadataReader->readMetadata($this->place($libraryId, $file->absolutePath));
         if ($metadata === null) {
             $this->logger->warning('No metadata for file', ['path' => $file->absolutePath]);
 
@@ -612,7 +628,7 @@ final class FilesDiscoveredHandler
      *
      * @param array<string, TaggedCredit|null> $albumArtists the album-artist credit of each of the album's message files whose tags were read, by path
      */
-    private function creditAlbum(Uuid $albumId, array $albumArtists): void
+    private function creditAlbum(Uuid $libraryId, Uuid $albumId, array $albumArtists): void
     {
         if ($this->albumService->getArtistNamesForAlbum($albumId) !== []) {
             return;
@@ -620,7 +636,7 @@ final class FilesDiscoveredHandler
 
         ksort($albumArtists, SORT_STRING);
         $albumArtist = array_find($albumArtists, static fn(?array $credit): bool => $credit !== null)
-            ?? $this->storedAlbumArtist($albumId, $albumArtists);
+            ?? $this->storedAlbumArtist($libraryId, $albumId, $albumArtists);
         $this->albumService->creditArtistIfUncredited(
             $albumId,
             $albumArtist['identity'] ?? null,
@@ -636,7 +652,7 @@ final class FilesDiscoveredHandler
      *
      * @return TaggedCredit|null
      */
-    private function storedAlbumArtist(Uuid $albumId, array $read): ?array
+    private function storedAlbumArtist(Uuid $libraryId, Uuid $albumId, array $read): ?array
     {
         $paths = array_map(
             static fn(Song $song): string => $song->getPath(),
@@ -647,7 +663,7 @@ final class FilesDiscoveredHandler
             if (array_key_exists($path, $read)) {
                 continue;
             }
-            $metadata = $this->metadataReader->readMetadata($path);
+            $metadata = $this->metadataReader->readMetadata($this->place($libraryId, $path));
             $credit = $metadata === null ? null : $this->taggedCredit(
                 $metadata->getAlbumArtists(),
                 $metadata->getMbAlbumArtistIds(),
@@ -756,7 +772,7 @@ final class FilesDiscoveredHandler
     /**
      * The known song as the database holds it now, or null when it changed since its file was read.
      * A renamed file moves its song only when the song is still in the same album at the old path,
-     * the old path is missing and the new path lies inside the library root.
+     * nothing bears the old name any more and the new path lies inside the library root.
      *
      * @param PreparedSong $song
      *
@@ -879,7 +895,8 @@ final class FilesDiscoveredHandler
             $verdicts[$check->path] = $check->verdict;
         }
 
-        return ($verdicts[$previousPath] ?? null) === LibraryMediaFileVerdict::Missing
+        return (($verdicts[$previousPath] ?? null) === LibraryMediaFileVerdict::Missing
+                || $this->mediaFiles->answersToOldName($libraryId, $previousPath, $file->absolutePath))
             && in_array(
                 $verdicts[$file->absolutePath] ?? null,
                 [
@@ -1153,6 +1170,18 @@ final class FilesDiscoveredHandler
         }
     }
 
+    /**
+     * Until this is recorded, a scan takes the import for lost and publishes the files again.
+     *
+     * @param array<DiscoveredFile> $files
+     */
+    private function recordImports(Uuid $libraryId, array $files): void
+    {
+        if ($files !== []) {
+            $this->mediaFiles->recordImports($libraryId, array_column($files, 'hash', 'absolutePath'));
+        }
+    }
+
     /** @return array{path: string, error: string} */
     private function fileFailed(DiscoveredFile $file, \Throwable $e): array
     {
@@ -1213,6 +1242,10 @@ final class FilesDiscoveredHandler
             static fn (DiscoveredFile $file): bool => !$file->isVideo(),
         ) |> array_values(...));
 
+        $this->recordImports($library, $failures === [] ? $files : array_filter(
+            $files,
+            static fn (DiscoveredFile $file): bool => isset($committedPaths[$file->absolutePath]),
+        ));
         if ($failures !== []) {
             throw new RuntimeException($this->buildFailureMessage($failures));
         }
@@ -1248,7 +1281,7 @@ final class FilesDiscoveredHandler
             $anchor = $candidates[0];
             $metadata = null;
             foreach ($candidates as $candidate) {
-                $metadata = $this->metadataReader->readMetadata($candidate->absolutePath);
+                $metadata = $this->metadataReader->readMetadata($this->place($libraryId, $candidate->absolutePath));
                 if ($metadata !== null) {
                     $anchor = $candidate;
                     break;
@@ -1324,36 +1357,57 @@ final class FilesDiscoveredHandler
     }
 
     /**
-     * The message's files that still exist. The others retain their file index rows as
-     * unavailable, so the next incremental scan imports a file that comes back at its path.
+     * The message's files that exist now, and a failure for each file in doubt that a title plays
+     * from. The confirmed missing files retain their file index rows as unavailable, so the next
+     * incremental scan imports a file that comes back at its path. So do files in doubt that no
+     * title was imported from; a title in doubt keeps its availability, because its drive may only
+     * be disconnected, and the failed import runs again.
      *
-     * @return list<DiscoveredFile>
+     * @return array{list<DiscoveredFile>, list<array{path: string, error: string}>}
      */
     private function presentFiles(FilesDiscovered $message): array
     {
         $files = $this->currentFiles($message->libraryId, array_values($message->files));
         if ($files === []) {
-            return [];
+            return [[], []];
         }
         $missing = $this->mediaFiles->markMissingUnavailable(
             $message->libraryId,
             array_map(static fn(DiscoveredFile $file): string => $file->absolutePath, $files),
         );
         if ($missing === []) {
-            return $files;
+            return [$files, []];
         }
 
-        $this->logger->info('Skipping {count} file(s) deleted, or moved outside the library, since the scan found them; a scan imports any that come back.', [
-            'count' => count($missing),
-            'paths' => $missing,
-        ]);
-
-        $missingByPath = array_flip($missing);
-
-        return array_filter(
+        $titled = $this->titledFiles->among($message, array_filter(
             $files,
-            static fn(DiscoveredFile $file): bool => !isset($missingByPath[$file->absolutePath]),
-        ) |> array_values(...);
+            static fn(DiscoveredFile $file): bool => isset($missing[$file->absolutePath]),
+        ) |> array_values(...));
+        $skipped = array_diff_key($missing, $titled);
+        $untitled = array_filter($skipped, is_string(...)) |> array_keys(...);
+        if ($untitled !== []) {
+            $this->mediaFiles->markUnavailable($message->libraryId, $untitled);
+        }
+        if ($skipped !== []) {
+            $this->logger->info('Skipping {count} file(s) deleted, or moved outside the library, since the scan found them; a scan imports any that come back.', [
+                'count' => count($skipped),
+                'paths' => array_keys($skipped),
+            ]);
+        }
+
+        return [
+            array_filter(
+                $files,
+                static fn(DiscoveredFile $file): bool => !array_key_exists($file->absolutePath, $missing),
+            ) |> array_values(...),
+            array_map(
+                fn(DiscoveredFile $file): array => $this->fileFailed($file, new RuntimeException(sprintf(
+                    'The folder %s is empty or cannot be read.',
+                    $missing[$file->absolutePath],
+                ))),
+                array_values($titled),
+            ),
+        ];
     }
 
     /** @param list<DiscoveredFile> $files
@@ -1387,6 +1441,11 @@ final class FilesDiscoveredHandler
             }
         }
         return null;
+    }
+
+    private function place(Uuid $libraryId, string $path): string
+    {
+        return FilePlace::of($this->mediaFiles, $libraryId, $path);
     }
 
     /**

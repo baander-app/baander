@@ -13,6 +13,7 @@ use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use App\Shared\Infrastructure\Worker\WorkerReadinessRecord;
 use Baander\Configuration\ApplicationLayout;
+use Baander\Core\MediaFolders;
 use Baander\Core\WorkerReadinessFile;
 use Baander\Containers\Docker\Target;
 use Baander\Deployment\Profiles\ImageProfile;
@@ -228,10 +229,84 @@ final class WorkerLifecycleTest extends TestCase
         }
     }
 
-    public function testProductionMountPolicyRefusesHostSources(): void
+    /** @return iterable<string,array{array<string,mixed>,string}> */
+    public static function unsafeProductionFolders(): iterable
     {
-        $this->expectExceptionMessage('named volumes');
-        $this->configuration(['mediaMounts' => [['source' => '/media/baander', 'target' => '/media', 'role' => 'source', 'readOnly' => true]]]);
+        yield 'writable' => [['readOnly' => false], 'read-only media source'];
+        yield 'derived storage' => [['role' => 'derived'], 'read-only media source'];
+        yield 'no path' => [['source' => null], 'read-only media source'];
+        yield 'over the application' => [['source' => '/srv'], 'own containers use /srv/baander'];
+        yield 'over the credentials' => [['source' => '/operator'], 'own containers use /operator'];
+        yield 'over the Docker socket' => [['source' => '/run'], 'own containers use /run/docker.sock'];
+        yield 'a second option' => [['source' => '/mnt/music,readonly=false'], 'contains a comma'];
+        yield 'not canonical' => [['source' => '/mnt/../etc'], 'realpath'];
+    }
+
+    /** @param array<string,mixed> $changes */
+    #[DataProvider('unsafeProductionFolders')]
+    public function testProductionRefusesAFolderThatIsWritableOrCoversTheOperator(array $changes, string $reason): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($reason);
+        $this->configuration(['mediaMounts' => [array_replace(['source' => '/mnt/music', 'target' => '/media/music', 'role' => 'source', 'readOnly' => true], $changes)]]);
+    }
+
+    public function testAProductionControllerMountsAFolderThatItCannotSee(): void
+    {
+        $folder = '/mnt/baander-test-' . bin2hex(random_bytes(8)) . '/Müsik & Film';
+        $runner = new WorkerCommandExecutor(static fn(array $arguments): string => match (true) {
+            in_array('info', $arguments, true) => '{"ID":"daemon"}',
+            in_array('volume', $arguments, true) && in_array('create', $arguments, true) => $arguments[array_key_last($arguments)],
+            in_array('worker-controller', $arguments, true) => json_encode(['success' => true, 'action' => $arguments[array_key_last($arguments)], 'result' => ['state' => 'ready']], JSON_THROW_ON_ERROR),
+            default => '',
+        });
+        $record = null;
+        $lifecycle = new Lifecycle($this->store, $runner, getenv());
+        $lifecycle->prepare($record, $this->configuration(['mediaMounts' => [
+            ['volume' => 'preset-media', 'target' => '/storage/media', 'role' => 'source', 'readOnly' => true],
+            ['source' => $folder, 'target' => '/media/music', 'role' => 'source', 'readOnly' => true],
+        ]]));
+        $lifecycle->invoke($record, 'readiness');
+        $lifecycle->invoke($record, 'recover');
+
+        $mount = 'type=bind,src=' . $folder . ',dst=' . $folder . ',readonly,bind-propagation=rprivate,bind-recursive=readonly';
+        $placeholder = $folder . ':ro,noexec,nosuid,nodev,size=1m,mode=0555';
+        [$validation, $readiness, $recovery] = array_filter($runner->calls, static fn(array $call): bool => in_array('--cgroupns', $call['arguments'], true))
+            |> array_values(...)
+            |> (static fn(array $calls): array => array_column($calls, 'arguments'));
+        foreach ([$validation, $readiness] as $arguments) {
+            self::assertContains($mount, $arguments);
+            self::assertNotContains($placeholder, $arguments);
+        }
+        self::assertNotContains($mount, $recovery);
+        self::assertContains($placeholder, $recovery);
+        $volumes = array_filter($runner->calls, static fn(array $call): bool => in_array('volume', $call['arguments'], true) && in_array('create', $call['arguments'], true));
+        self::assertSame(['preset-media', $record['ipc_volume']], array_map(static fn(array $call): string => $call['arguments'][array_key_last($call['arguments'])], $volumes) |> array_values(...));
+    }
+
+    public function testOnlyAProductionManifestSkipsTheLookAtTheHost(): void
+    {
+        $mounts = [['source' => $this->directory . '/missing', 'target' => '/media/music', 'role' => 'source', 'readOnly' => true]];
+        self::assertCount(2, Lifecycle::sourceMountArguments(['sourceMountPolicy' => 'production', 'mediaMounts' => $mounts]));
+        foreach ([['sourceMountPolicy' => 'local-development'], []] as $policy) {
+            try {
+                Lifecycle::sourceMountArguments([...$policy, 'mediaMounts' => $mounts]);
+                self::fail('A missing development source was mounted.');
+            } catch (\RuntimeException $error) {
+                self::assertStringContainsString('recorded source directory changed', $error->getMessage());
+            }
+        }
+    }
+
+    public function testASavedFolderRefusedTodayIsRetired(): void
+    {
+        foreach (['/home/anna', '/tmp/music', '/var/lib/music'] as $folder) {
+            self::assertNotNull(MediaFolders::problem($folder, '/srv/baander'));
+            self::assertSame(
+                ['--tmpfs', $folder . ':ro,noexec,nosuid,nodev,size=1m,mode=0555'],
+                Lifecycle::retirementMountArguments(['mediaMounts' => [['source' => $folder, 'target' => '/media/music', 'role' => 'source', 'readOnly' => true]]], '/srv/baander'),
+            );
+        }
     }
 
     public function testOperatorReceiptCombinesShutdownPeakWithFinalDockerState(): void

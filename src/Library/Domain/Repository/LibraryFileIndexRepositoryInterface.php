@@ -27,6 +27,9 @@ interface LibraryFileIndexRepositoryInterface
      */
     public function findAvailableIndexPathMapByLibrary(Uuid $libraryId): array;
 
+    /** @return list<int> the sizes in bytes of the available indexed files, each once */
+    public function findAvailableSizesByLibrary(Uuid $libraryId): array;
+
     /** @return list<string> All known paths, including unavailable sources. */
     public function findIndexedPathsByLibrary(Uuid $libraryId): array;
 
@@ -46,8 +49,28 @@ interface LibraryFileIndexRepositoryInterface
      */
     public function markUnavailableByPaths(Uuid $libraryId, array $paths): void;
 
+    /** @return list<string> the paths a scan publishes now although their content is unchanged, because their import never succeeded */
+    public function findPathsDueForImport(Uuid $libraryId): array;
+
     /**
-     * Upsert a file index entry and mark its source available.
+     * Records that these files need no further import. A path that holds other content by now is left
+     * alone, because a scan published that content since.
+     *
+     * @param array<string, string> $hashes the hash of each file by its path
+     */
+    public function recordImports(Uuid $libraryId, array $hashes): void;
+
+    /**
+     * Records that the import of these files failed for good, except those that were imported all the
+     * same. The next scan publishes them again, until several imports of the same content failed.
+     *
+     * @param array<string, string> $hashes the hash of each file by its path
+     */
+    public function recordFailedImports(Uuid $libraryId, array $hashes): void;
+
+    /**
+     * Upsert a file index entry and mark its source available. The caller publishes the file: unless
+     * its import is recorded within a day, a scan publishes it again.
      */
     public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt): void;
 

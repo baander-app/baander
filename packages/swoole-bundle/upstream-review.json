@@ -1474,7 +1474,7 @@
             "recommended_disposition": "preserve-and-adapt",
             "rationale": "Review wiring per selected cohort; keep local service owners and explicit before-shutdown/stream/auth registrations.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "de3f5142541192d97eeb67a0d93e35c0df07f6f1b001cb8c5e2deec7e989496d",
+            "current_local_sha256": "101c7278431e1f8d3102725c2fc94df7d70512da07e2499c13c28811b6efa11f",
             "current_source_presence": "present",
             "final_disposition": "adopted-selectively",
             "final_reason": "Adds managed HMR start/exit/timer wiring only; preserves local stream/drain/WebSocket/session configuration and does not activate optional upstream features.",
@@ -1667,7 +1667,7 @@
             "recommended_disposition": "preserve-and-adapt",
             "rationale": "Integrate selected cohort definitions explicitly, retain local lifecycle/auth/stream bindings and diagnostics.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "dda0a65611d707688975161d64d9bbf475441830248ee6d2745bdf1c85775f89",
+            "current_local_sha256": "5bcc0d01a7d63f0ee3b6499b882792e83803d52008079cb8cd27e1c3c050652f",
             "current_source_presence": "present",
             "final_disposition": "adopted-selectively",
             "final_reason": "Wires selected container/pool drain, framework isolation, Mailer/Mime, native contextual error registry and router/controller fixes. Removes obsolete NonSharedSvcPoolConfigurator wiring while retaining one shared pool per definition. Preserves local stream/WebSocket/BeforeShutdown contracts; unconfigured optional integrations remain deferred in corresponding records.",
@@ -3275,7 +3275,7 @@
             "recommended_disposition": "preserve",
             "rationale": "Retain local binary transfer and resource ownership; upstream body is not equivalent.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "c203e7ba14635ab75ae7120f9a8e8a470ca4b12597c172e3976037a673cb649d",
+            "current_local_sha256": "34d31bbed396d1336d3ad296556cea0ce1fa7e57f22e97beffa7bf58cd9c8aec",
             "current_source_presence": "present",
             "final_disposition": "retained-local-behavior",
             "final_reason": "Retain local binary transfer and resource ownership; upstream body is not equivalent. Local contract retained; upstream behavior is not claimed byte-equivalent.",
@@ -3295,7 +3295,7 @@
             "recommended_disposition": "preserve",
             "rationale": "Required error-not-clean-truncation behavior; not supplied upstream.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "6a280823f628751976b6a841ac922334f32608adc1e7b854db3e4730d640ef92",
+            "current_local_sha256": "7391e3d8065bc3b120c32aa12837edb0b07900c305434abb4768800340ef2d69",
             "current_source_presence": "present",
             "final_disposition": "retained-local-behavior",
             "final_reason": "Required error-not-clean-truncation behavior; not supplied upstream. Local contract retained; upstream behavior is not claimed byte-equivalent.",
@@ -3649,7 +3649,7 @@
             "recommended_disposition": "preserve",
             "rationale": "Preserve raw-path protection and transfer resource ownership.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "90d48d647af7dfa074b672368e1edae74a383e73a8b55d36b5202ccccad1bb8b",
+            "current_local_sha256": "8abddf3da0536a5cbeb83cf239d5f2a87ed3c10285fa31f379534045fca463fb",
             "current_source_presence": "present",
             "final_disposition": "retained-local-behavior",
             "final_reason": "Preserve raw-path protection and transfer resource ownership. Local contract retained; upstream behavior is not claimed byte-equivalent.",
@@ -4249,6 +4249,44 @@
             "runtime_qualification": {
                 "status": "pending-authoritative-gates",
                 "scope": "Source recorded; full gates pending."
+            }
+        },
+        {
+            "path": "src/Bridge/Symfony/HttpFoundation/OpenFile.php",
+            "status": "introduced-during-reconciliation",
+            "local_sha256": null,
+            "upstream_sha256": null,
+            "subsystem": "streaming",
+            "behavior_delta": "Names a file that a response sends from an open stream, with its size and times taken from the stream, so that nothing opens the file by its name again.",
+            "recommended_disposition": "introduced-local-implementation",
+            "rationale": "Names a file that a response sends from an open stream, with its size and times taken from the stream, so that nothing opens the file by its name again.",
+            "current_local_sha256": "49da9e8399512a3f0b1290d749ef8300ee93ae02b5da6fc58c129c003f695951",
+            "current_source_presence": "present",
+            "final_disposition": "introduced-local-implementation",
+            "final_reason": "Names a file that a response sends from an open stream, with its size and times taken from the stream, so that nothing opens the file by its name again.",
+            "source_review_status": "recorded",
+            "runtime_qualification": {
+                "status": "pending-authoritative-gates",
+                "scope": "Focused transfer tests against a process-mode server pass; full application qualification remains pending."
+            }
+        },
+        {
+            "path": "src/Bridge/Symfony/HttpFoundation/OpenFileTransfer.php",
+            "status": "introduced-during-reconciliation",
+            "local_sha256": null,
+            "upstream_sha256": null,
+            "subsystem": "streaming",
+            "behavior_delta": "Sends the open file of a response from the worker with its Content-Length, bounded queueing and connection reset on failure, because sendfile() opens a path later in another process and Response::write() sends a chunked body.",
+            "recommended_disposition": "introduced-local-implementation",
+            "rationale": "Sends the open file of a response from the worker with its Content-Length, bounded queueing and connection reset on failure, because sendfile() opens a path later in another process and Response::write() sends a chunked body.",
+            "current_local_sha256": "dcccf76bcec45a01dd561f07100f54404f0a2c80203d9ceac8a588f81965fc03",
+            "current_source_presence": "present",
+            "final_disposition": "introduced-local-implementation",
+            "final_reason": "Sends the open file of a response from the worker with its Content-Length, bounded queueing and connection reset on failure, because sendfile() opens a path later in another process and Response::write() sends a chunked body.",
+            "source_review_status": "recorded",
+            "runtime_qualification": {
+                "status": "pending-authoritative-gates",
+                "scope": "Focused transfer tests against a process-mode server pass; full application qualification remains pending."
             }
         },
         {
@@ -7257,6 +7295,25 @@
             }
         },
         {
+            "path": "src/Server/RequestHandler/RequestsInTurn.php",
+            "status": "introduced-during-reconciliation",
+            "local_sha256": null,
+            "upstream_sha256": null,
+            "subsystem": "server",
+            "behavior_delta": "Handles the requests of one connection one after another, because Swoole runs pipelined requests at once and an answer would land inside a body that a coroutine is still sending.",
+            "recommended_disposition": "introduced-local-implementation",
+            "rationale": "Handles the requests of one connection one after another, because Swoole runs pipelined requests at once and an answer would land inside a body that a coroutine is still sending.",
+            "current_local_sha256": "77b87c1a328fccc4b89cc28ee746cca8ca13ba3d0799f8839ca75ca1885327b6",
+            "current_source_presence": "present",
+            "final_disposition": "introduced-local-implementation",
+            "final_reason": "Handles the requests of one connection one after another, because Swoole runs pipelined requests at once and an answer would land inside a body that a coroutine is still sending.",
+            "source_review_status": "recorded",
+            "runtime_qualification": {
+                "status": "pending-authoritative-gates",
+                "scope": "Focused transfer tests against a process-mode server pass; full application qualification remains pending."
+            }
+        },
+        {
             "path": "src/Server/Runtime/Bootable.php",
             "status": "identical",
             "local_sha256": "603ecde920cc50e077eab4d83edabccccc16c9cbcbc25914d6f4a0f701e497e4",
@@ -8023,7 +8080,7 @@
     "reconciliation": {
         "baseline_fields_immutable": true,
         "baseline_entry_count": 403,
-        "current_record_entry_count": 407,
+        "current_record_entry_count": 410,
         "hash_scope": "Current packages/swoole-bundle/src file bytes at reconciliation; concurrent edits require hash refresh.",
         "source_disposition_scope": "All baseline and introduced package source paths have an explicit implementation, local alternative, retained contract, platform decision or optional-feature/defect deferral. Runtime acceptance is tracked separately.",
         "runtime_qualification_status": "pending-authoritative-gates",
@@ -8034,7 +8091,7 @@
             "deferred-optional-feature": 28,
             "deferred-unconfigured-defect": 3,
             "deferred-unconfigured-feature": 103,
-            "introduced-local-implementation": 4,
+            "introduced-local-implementation": 7,
             "not-applicable": 1,
             "not-applicable-current-platform": 1,
             "retained-equivalent": 143,

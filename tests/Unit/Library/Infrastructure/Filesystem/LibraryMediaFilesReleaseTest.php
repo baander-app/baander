@@ -63,7 +63,7 @@ final class LibraryMediaFilesReleaseTest extends TestCase
         try {
             $index = $this->createMock(LibraryFileIndexRepositoryInterface::class);
             $index->expects($this->once())->method('markUnavailableByPaths')->with($libraryId, [$gone]);
-            self::assertSame([$gone], $this->files(index: $index)->markMissingUnavailable($libraryId, [$present, $gone]));
+            self::assertSame([$gone => null], $this->files(index: $index)->markMissingUnavailable($libraryId, [$present, $gone]));
 
             $untouched = $this->createMock(LibraryFileIndexRepositoryInterface::class);
             $untouched->expects($this->never())->method('markUnavailableByPaths');

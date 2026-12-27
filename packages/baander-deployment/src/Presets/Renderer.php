@@ -8,6 +8,7 @@ use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Target;
 use Baander\Core\ContainerLogs;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\MediaFolders;
 use Baander\Deployment\Database\Pooler;
 use Baander\Deployment\Observability\LogCollection;
 use Baander\Deployment\Profiles\ImageProfile;
@@ -87,7 +88,9 @@ final class Renderer
         $labels = ['org.baander.preset' => $configuration->name, 'org.baander.preset.owner' => $owner, 'org.baander.deployment.capability' => $configuration->capability, 'org.baander.deployment.fingerprint' => $profile->fingerprint()];
         $common = ['restart' => 'unless-stopped', 'labels' => $labels, 'networks' => ['private'], 'security_opt' => ['no-new-privileges:true']];
         $webMounts = self::mediaMounts($configuration, $layout);
-        $webMounts = array_map(static fn(array $mount): array => ['type' => 'volume', 'source' => array_search($mount['volume'], $configuration->volumes, true), 'target' => $mount['target'], 'read_only' => $mount['readOnly']], $webMounts);
+        $webMounts = array_map(static fn(array $mount): array => isset($mount['source'])
+            ? ['type' => 'bind', 'source' => $mount['source'], 'target' => $mount['target'], 'read_only' => true, 'bind' => ['propagation' => 'rprivate', 'create_host_path' => false, 'recursive' => 'readonly']]
+            : ['type' => 'volume', 'source' => array_search($mount['volume'], $configuration->volumes, true), 'target' => $mount['target'], 'read_only' => $mount['readOnly']], $webMounts);
         $webMounts[] = ['type' => 'volume', 'source' => 'secrets', 'target' => $layout->path('config/secrets'), 'read_only' => true];
         $webMounts[] = ['type' => 'volume', 'source' => 'logs', 'target' => LogCollection::ROOT];
         $webMounts[] = ['type' => 'volume', 'source' => 'kernel_cache', 'target' => $layout->path('var/cache')];
@@ -212,14 +215,14 @@ final class Renderer
         return $files;
     }
 
-    /** @return list<array{volume:string,target:string,role:string,readOnly:bool}> */
+    /** @return list<array{volume?:string,source?:string,target:string,role:string,readOnly:bool}> the volumes, then the folders of the host */
     public static function mediaMounts(Configuration $configuration, ApplicationLayout $layout): array
     {
         $mounts = [];
         foreach (['media' => '/storage/media', 'storage' => $layout->path('storage'), 'conversions' => '/storage/conversions', 'transcode_state' => $layout->path('var/transcode_state')] as $role => $target) {
             $mounts[] = ['volume' => $configuration->volumes[$role], 'target' => $target, 'role' => $role === 'media' ? 'source' : 'derived', 'readOnly' => $role === 'media'];
         }
-        return $mounts;
+        return [...$mounts, ...MediaFolders::mounts($configuration->mediaFolders)];
     }
 
     /**

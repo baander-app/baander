@@ -9,13 +9,13 @@ Run from the installed-instance host shell with the `dc` function from
 inside the application container.
 
 ```bash
-dc exec web php bin/console app:library:create 'My Music' /storage/media/music music
+dc exec web php bin/console app:library:create 'My Music' /media/music music
 ```
 
 With a custom slug:
 
 ```bash
-dc exec web php bin/console app:library:create 'My Music' /storage/media/music music --slug my-music-collection
+dc exec web php bin/console app:library:create 'My Music' /media/music music --slug my-music-collection
 ```
 
 ## Arguments
@@ -38,11 +38,11 @@ dc exec web php bin/console app:library:create 'My Music' /storage/media/music m
 ## Details
 
 Registration accepts all five type names, but the discovery and ingestion path
-currently handles only `music` and `movie`. Registering another type does not make
+currently handles only `music`, `movie` and `tv_show`. Registering another type does not make
 it ingestible; its scan fails as unsupported. See
 [Library management](../media/library-management.md) for the supported import path.
 
-The library path must be accessible from inside the app container; with Docker, mount the directory as a volume. Check the path first with [app:library:validate-path](app-library-validate-path.md).
+The library path must be accessible from inside the app container. An installation has its [media folders](../getting-started/storage-and-data.md#media-folders) at `/media/<name>`; to use another directory of the host, add it as a media folder first. Check the path first with [app:library:validate-path](app-library-validate-path.md).
 
 The slug appears in URLs and API endpoints. Without `--slug`, the command generates one from the name: lowercased, with each run of other characters replaced by a hyphen. If another library already has the slug, the command creates nothing and fails; give `--slug` in that case.
 

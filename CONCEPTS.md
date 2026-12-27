@@ -366,6 +366,14 @@ Reading a provider's answer only up to a byte limit, 16 MiB unless the adapter n
 
 A watched directory whose discovered media populates the catalog and whose membership determines a user's access to its media.
 
+### Media folder
+
+A folder of the host that an installation reads where it is. Web and the workers mount it
+read-only at `/media/<name>`, together with every file system mounted inside it; the name
+is also the slug of its library. A start leaves out a media folder that is missing, empty
+or closed to the server and takes it back at a later start, while its library keeps its
+titles. The media volume, at `/storage/media`, holds collections that were copied instead.
+
 ### Media container table
 
 The Shared kernel's list of the containers a library may hold, each with its file extensions, the FFmpeg demuxer that must recognize its content, and the media type of its original. Discovery, the import check, every FFmpeg and ffprobe input clause and an original's response type read it; a file whose probed format is not a container of its kind is not imported.
@@ -380,10 +388,11 @@ has finished; the outbox relay owns that handoff and its bounded retries.
 ### Available source
 
 A library file whose latest successful discovery recorded it as present. A completed
-scan or queued import that finds the file missing marks its retained index record
-unavailable. A later scan restores availability and queues the returning file even
-when its content is unchanged. This observation does not diagnose a failed mount
-or guarantee that the file is still reachable at playback time. A catalog track
+scan or queued import that confirms the file is gone marks its retained index record
+unavailable. A file whose folder is missing, empty or unreadable keeps its state, because
+its drive may only be disconnected. A later scan restores availability and queues the returning file even
+when its content is unchanged. This observation does not
+guarantee that the file is still reachable at playback time. A catalog track
 without an index observation is unavailable until a scan confirms its source.
 
 ### Library confinement

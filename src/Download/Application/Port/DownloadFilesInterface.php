@@ -55,6 +55,7 @@ interface DownloadFilesInterface
      * The file's SHA-256 in lowercase hex, read in pieces. Before each piece it asks whether to go
      * on, with the bytes read so far and the file's size.
      *
+     * @param string                  $path    the file's real path; a link on it makes the file unreadable
      * @param Closure(int, int): bool $proceed
      *
      * @return ?string null when asked to stop

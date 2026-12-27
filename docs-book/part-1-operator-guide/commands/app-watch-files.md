@@ -8,19 +8,19 @@ command reports events; it does not scan libraries or dispatch ingestion. See
 
 Run from the installed-instance host shell with the `dc` function from
 [Install](../getting-started/installation.md#command-context). Paths name locations
-inside the application container. The examples use the installation's media
-root; substitute your configured paths and ensure each directory exists first.
+inside the application container. The examples use an installation's
+[media folders](../getting-started/storage-and-data.md#media-folders); substitute your configured paths and ensure each directory exists first.
 
 Watch a single directory:
 
 ```bash
-dc exec web php bin/console app:watch-files --path /storage/media/music
+dc exec web php bin/console app:watch-files --path /media/music
 ```
 
 Watch multiple directories:
 
 ```bash
-dc exec web php bin/console app:watch-files --path /storage/media/music --path /storage/media/movies
+dc exec web php bin/console app:watch-files --path /media/music --path /media/movies
 ```
 
 ## Options

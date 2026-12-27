@@ -60,7 +60,7 @@ final readonly class DownloadTransfer
         if (!$found->getSelection()->original) {
             [$name, $ascii] = DownloadFileName::of($title, DownloadFileName::CONVERTED_EXTENSION, $download);
 
-            return new TransferFile($this->files->preparedFile($download), self::CONVERTED_TYPE, $sha256, $readyAt, $name, $ascii);
+            return new TransferFile($this->files->preparedFile($download), false, self::CONVERTED_TYPE, $sha256, $readyAt, $name, $ascii);
         }
         $source = $this->offer->source($member, $video[1]);
         if ($source === null) {
@@ -71,7 +71,7 @@ final readonly class DownloadTransfer
         }
         [$name, $ascii] = DownloadFileName::of($title, pathinfo($title->filename ?? $source->metadata->filename, PATHINFO_EXTENSION), $download);
 
-        return new TransferFile($source->metadata->filePath, $source->metadata->mimeType, $sha256, $readyAt, $name, $ascii);
+        return new TransferFile($source->metadata->filePath, true, $source->metadata->mimeType, $sha256, $readyAt, $name, $ascii);
     }
 
     /**

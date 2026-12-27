@@ -75,24 +75,55 @@ interface LibraryMediaFilesInterface
 
     /**
      * The paths at which no file exists now, a symlink points to nothing, or the file resolves
-     * outside the library root, in request order, after marking their retained file-index rows
-     * unavailable. An import skips these paths; a file that returns unchanged is published again
-     * by the next incremental scan.
+     * outside the library root. An import skips all of them. Where the storage confirms the
+     * absence, the retained file-index row is marked unavailable, so a file that returns unchanged
+     * is published again by the next incremental scan. The other rows stay as they are, because
+     * the drive may only be disconnected.
      *
      * @param list<string> $paths absolute paths, as the scanner stored them
      *
-     * @return list<string>
+     * @return array<string, string|null> each missing path in request order, with the folder that is
+     *                                    missing, empty or unreadable and so leaves the file in doubt,
+     *                                    or null when the absence is confirmed
      */
     public function markMissingUnavailable(Uuid $libraryId, array $paths): array;
 
     /**
-     * Marks the retained file-index rows of files an import refused unavailable, although the
-     * files exist, so playback refuses what was imported from them before. The next incremental
-     * scan publishes them again.
+     * Marks the retained file-index rows of files unavailable without looking at the files: those
+     * an import refused although they exist, so playback refuses what was imported from them
+     * before, and missing ones no title was imported from. The next incremental scan publishes
+     * them again.
      *
      * @param list<string> $paths absolute paths, as the scanner stored them
      */
     public function markUnavailable(Uuid $libraryId, array $paths): void;
+
+    /**
+     * Records that these files need no further import, whether a title came of each or not. A scan
+     * publishes a file again when this is not recorded within a day, so an import that got lost is
+     * repeated.
+     *
+     * @param array<string, string> $hashes the hash that was imported, by path
+     */
+    public function recordImports(Uuid $libraryId, array $hashes): void;
+
+    /**
+     * Records that the import of these files failed for good. The next scan publishes those not
+     * recorded as imported again although their content is unchanged, until several imports of the
+     * same content failed.
+     *
+     * @param array<string, string> $hashes the hash that was to be imported, by path
+     */
+    public function recordFailedImports(Uuid $libraryId, array $hashes): void;
+
+    /**
+     * Whether a file got another name and its old one still leads to it: on a drive that ignores letter
+     * case, or through a link that stands where its folder was. A scan finds nothing at the old path.
+     */
+    public function answersToOldName(Uuid $libraryId, string $oldPath, string $newPath): bool;
+
+    /** The real path of a file, or null unless it lies inside the library's root. */
+    public function realPath(Uuid $libraryId, string $path): ?string;
 
     /**
      * The contents of a file beside a library's media, such as a lyrics sidecar, or null unless

@@ -19,6 +19,10 @@ final readonly class TranscodeOutroVisualEvidence implements OutroVisualEvidence
 
     public function frames(string $path, int $startMs, int $durationMs, float $sourceTimestampOrigin = 0.0, ?callable $continue = null): array
     {
+        // The analysis names the file as the scan found it, which can be a link inside its library. Nothing
+        // of the file reaches a member, only positions in it.
+        clearstatcache(true, $path);
+        $path = realpath($path) ?: $path;
         try {
             $frames = $this->frames->extract($path, $startMs, $durationMs, $sourceTimestampOrigin, $continue);
         } catch (CreditFrameExtractionException $error) {

@@ -474,6 +474,8 @@ final class RuntimeWorkflow
         );
         $this->fixture(['php', 'tests/Fixtures/web-runtime.php', 'mail']);
         $this->fixture(['php', 'tests/Fixtures/web-runtime.php', 'stream']);
+        $this->fixture(['php', 'tests/Fixtures/web-runtime.php', 'original']);
+        $this->fixture(['php', 'tests/Fixtures/web-runtime.php', 'transfers']);
         $answers = $this->app(['php', 'tests/Fixtures/web-runtime.php', 'safari'])->stdout;
         $baseline = $this->root . '/tests/Fixtures/WebRuntime/safari-in-progress.txt';
         $actual = rtrim($answers, "\n") . "\n";

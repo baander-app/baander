@@ -9,6 +9,7 @@ use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Infrastructure\Worker\DeploymentContainerRecipe;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorManifest;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
+use Baander\Core\MediaFolders;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -178,14 +179,56 @@ final class DeploymentOperatorManifestTest extends TestCase
             $manifest->recipe(DeploymentUnit::Control, new DeploymentRuntimeEnvironment(['CONVERT_STORAGE_PATH' => '/storage/conversions']))->createArguments('/tmp/baander-test.env'));
     }
 
-    public function testDevelopmentBindRequiresExplicitPolicyAndCanonicalReadOnlyDirectory(): void
+    #[DataProvider('sourceMountPolicies')]
+    public function testBothPoliciesAdmitAReadOnlyFolderBesideTheMediaVolume(string $policy): void
     {
-        $mounts = self::mounts();
-        $mounts[0] = ['source' => '/tmp', 'target' => '/media/library', 'readOnly' => true, 'role' => 'source'];
-        $manifest = DeploymentOperatorManifest::fromJson($this->json(['version' => 9, 'sourceMountPolicy' => 'local-development', 'mediaMounts' => $mounts]), '/var/www/html');
-        self::assertContains('type=bind,src=/tmp,dst=/media/library,readonly,bind-propagation=rprivate,bind-recursive=readonly', $manifest->recipe(DeploymentUnit::Control, new DeploymentRuntimeEnvironment())->createArguments());
+        $mounts = [...self::mounts(), ['source' => '/tmp', 'target' => '/media/music', 'readOnly' => true, 'role' => 'source']];
+        $manifest = DeploymentOperatorManifest::fromJson($this->json(['version' => 9, 'sourceMountPolicy' => $policy, 'mediaMounts' => $mounts]), '/var/www/html');
+        foreach (DeploymentUnit::cases() as $unit) {
+            $arguments = $manifest->recipe($unit, new DeploymentRuntimeEnvironment())->createArguments();
+            self::assertContains('type=bind,src=/tmp,dst=/media/music,readonly,bind-propagation=rprivate,bind-recursive=readonly', $arguments);
+            self::assertContains('type=volume,src=baander-source,dst=/media/library,readonly,volume-nocopy', $arguments);
+        }
+        $mounts[array_key_last($mounts)]['readOnly'] = false;
         $this->expectException(InvalidArgumentException::class);
-        DeploymentOperatorManifest::fromJson($this->json(['version' => 9, 'sourceMountPolicy' => 'production', 'mediaMounts' => $mounts]), '/var/www/html');
+        DeploymentOperatorManifest::fromJson($this->json(['version' => 9, 'sourceMountPolicy' => $policy, 'mediaMounts' => $mounts]), '/var/www/html');
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function sourceMountPolicies(): iterable
+    {
+        yield 'production' => ['production'];
+        yield 'local development' => ['local-development'];
+    }
+
+    public function testAFolderNameOutsideAsciiSurvivesTheManifestInProductionOnly(): void
+    {
+        $mounts = [...self::mounts(), ['source' => '/srv/Müsik & Film', 'target' => '/media/music', 'readOnly' => true, 'role' => 'source']];
+        $manifest = DeploymentOperatorManifest::fromJson($this->json(['mediaMounts' => $mounts]), '/var/www/html');
+        self::assertContains('/srv/Müsik & Film', array_column($manifest->recipe(DeploymentUnit::Control, new DeploymentRuntimeEnvironment())->mediaMounts, 'source'));
+        $this->expectException(InvalidArgumentException::class);
+        DeploymentOperatorManifest::fromJson($this->json(['sourceMountPolicy' => 'local-development', 'mediaMounts' => $mounts]), '/var/www/html');
+    }
+
+    public function testAProductionFolderMayNotCoverTheOperatorsRuntime(): void
+    {
+        $mounts = [...self::mounts(), ['source' => '/opt', 'target' => '/media/music', 'readOnly' => true, 'role' => 'source']];
+        DeploymentOperatorManifest::fromJson($this->json(['mediaMounts' => $mounts]), '/var/www/html');
+        $mounts = array_map(static fn (array $mount): array => array_replace($mount, ['target' => str_replace('/var/www/html', '/opt/baander', $mount['target'])]), $mounts);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('own containers use /opt/baander');
+        DeploymentOperatorManifest::fromJson($this->json(['mediaMounts' => $mounts]), '/opt/baander');
+    }
+
+    /** A list of refused places that grows must never keep a deployment from being stopped. */
+    public function testASavedManifestWithAFolderRefusedTodayKeepsItsIdentity(): void
+    {
+        self::assertNotNull(MediaFolders::problem('/home/anna', '/var/www/html'));
+        $mounts = [...self::mounts(), ['source' => '/home/anna', 'target' => '/media/music', 'readOnly' => true, 'role' => 'source']];
+        $environment = new DeploymentRuntimeEnvironment();
+        $fingerprint = DeploymentOperatorManifest::fromJson($this->json(['mediaMounts' => $mounts]), '/var/www/html')->fingerprint($environment);
+        self::assertSame($fingerprint, DeploymentOperatorManifest::fromJson($this->json(['mediaMounts' => array_reverse($mounts)]), '/var/www/html')->fingerprint($environment));
+        self::assertNotSame($fingerprint, DeploymentOperatorManifest::fromJson($this->json(), '/var/www/html')->fingerprint($environment));
     }
 
     /** @return list<array{volume:string,target:string,readOnly:bool,role:string}> */

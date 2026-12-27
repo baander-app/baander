@@ -16,12 +16,15 @@ final class FFmpegInputClauseSourceTest extends TestCase
 {
     private const string BUILDER = 'src/Transcode/Infrastructure/FFmpeg/FFmpegArguments.php';
 
+    /** They look for the inputs of a finished command, to open its library files before it runs. */
+    private const array READERS = ['src/Shared/Infrastructure/Worker/LibraryInputs.php', 'bin/open-media-input.php'];
+
     public function testNoApplicationSourceWritesAnInputOptionOutsideTheBuilder(): void
     {
         $root = dirname(__DIR__, 5);
         $literals = [];
         foreach ($this->sources($root) as $relative => $path) {
-            if ($relative === self::BUILDER) {
+            if ($relative === self::BUILDER || in_array($relative, self::READERS, true)) {
                 continue;
             }
             foreach (self::inputLiterals((string) file_get_contents($path)) as $line) {

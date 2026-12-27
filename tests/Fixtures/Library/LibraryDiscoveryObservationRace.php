@@ -13,6 +13,8 @@ use App\Library\Domain\Model\Library;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
+use App\Library\Application\DTO\DirectoryScan;
+use App\Library\Application\DTO\FolderState;
 use App\Library\Application\DTO\MediaFile;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -29,14 +31,23 @@ final class LibraryDiscoveryObservationRace
         $directory = new class ($paths) implements DirectoryScannerPortInterface {
             /** @param list<string> $paths */
             public function __construct(private array $paths) {}
-            public function scan(LibraryPath $path, ?\Closure $checkpoint = null, bool $unreadableRootIsEmpty = false): array
+            public function scan(LibraryPath $path, ?\Closure $checkpoint = null): DirectoryScan
             {
-                return array_map(static fn(string $file): MediaFile => new MediaFile($file, basename($file), pathinfo($file, PATHINFO_EXTENSION), (int) filesize($file), (int) filemtime($file)), $this->paths);
+                return new DirectoryScan(
+                    $path->toString(),
+                    FolderState::Listed,
+                    array_map(static fn(string $file): MediaFile => new MediaFile($file, basename($file), pathinfo($file, PATHINFO_EXTENSION), (int) filesize($file), (int) filemtime($file)), $this->paths),
+                );
             }
 
-            public function scanSources(LibraryPath $path, ?\Closure $checkpoint = null, bool $unreadableRootIsEmpty = false): array
+            public function scanSources(LibraryPath $path, ?\Closure $checkpoint = null): DirectoryScan
             {
-                return $this->scan($path, $checkpoint, $unreadableRootIsEmpty);
+                return $this->scan($path, $checkpoint);
+            }
+
+            public function missing(LibraryPath $path, array $paths): array
+            {
+                return array_fill_keys($paths, null);
             }
         };
         $cancellation = new class implements JobCancellationCheckpointInterface {
@@ -51,12 +62,12 @@ final class LibraryDiscoveryObservationRace
         $discBackups = new class implements DiscBackupObservationPortInterface {
             public int $reconciliations = 0;
 
-            public function hasPresent(Uuid $libraryId): bool
+            public function findKnownPaths(Uuid $libraryId): array
             {
-                return false;
+                return [];
             }
 
-            public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): array
+            public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = [], array $keptPaths = []): array
             {
                 ++$this->reconciliations;
 

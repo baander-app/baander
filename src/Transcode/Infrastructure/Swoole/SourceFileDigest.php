@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Swoole;
 
+use App\Shared\Application\Service\OpenedFile;
 use App\Shared\Infrastructure\Swoole\Async;
 use Closure;
 use RuntimeException;
@@ -48,10 +49,7 @@ final readonly class SourceFileDigest
      */
     public function digest(string $path, callable $check): string
     {
-        $stream = @fopen($path, 'rb');
-        if ($stream === false) {
-            throw new RuntimeException('The admitted source cannot be read.');
-        }
+        $stream = OpenedFile::at($path)->stream ?? throw new RuntimeException('The admitted source cannot be read.');
         stream_set_chunk_size($stream, $this->readBytes);
         $hash = hash_init('xxh3');
         $checkAt = ($this->clock)();

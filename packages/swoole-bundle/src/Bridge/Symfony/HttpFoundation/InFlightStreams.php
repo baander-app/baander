@@ -71,6 +71,12 @@ final class InFlightStreams
         return count($this->streams);
     }
 
+    /** Whether a response is still being sent on the connection. */
+    public function isSending(int $connection): bool
+    {
+        return array_any($this->streams, static fn(array $stream): bool => $stream['response']->fd === $connection);
+    }
+
     /**
      * Closes the response's connection with a reset, without ending the response. end() fails
      * afterwards and writes nothing.

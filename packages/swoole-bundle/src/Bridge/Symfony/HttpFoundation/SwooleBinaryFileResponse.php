@@ -7,11 +7,20 @@ namespace SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 
-/** Exposes Symfony's prepared file boundaries to Swoole's sendfile transport. */
+/**
+ * Exposes Symfony's prepared file boundaries to Swoole's sendfile transport, or to OpenFileTransfer
+ * when the file is an OpenFile.
+ */
 final class SwooleBinaryFileResponse extends BinaryFileResponse
 {
+    private bool $keepsConnection = true;
+
     public function prepare(Request $request): static
     {
+        $connection = strtolower($request->headers->get('Connection', ''));
+        $this->keepsConnection = $request->getProtocolVersion() === 'HTTP/1.0'
+            ? str_contains($connection, 'keep-alive')
+            : !str_contains($connection, 'close');
         $preparedRequest = clone $request;
         $preparedRequest->headers->remove('Range');
         $unsatisfiable = false;
@@ -84,6 +93,25 @@ final class SwooleBinaryFileResponse extends BinaryFileResponse
         $first = ltrim($first, '0');
         $second = ltrim($second, '0');
         return strlen($first) <=> strlen($second) ?: strcmp($first, $second);
+    }
+
+    /** Whether the client of the prepared request sends its next one on the same connection. */
+    public function keepsConnection(): bool
+    {
+        return $this->keepsConnection;
+    }
+
+    public function sendContent(): static
+    {
+        if (!$this->file instanceof OpenFile) {
+            return parent::sendContent();
+        }
+        $output = fopen('php://output', 'wb');
+        if ($output !== false && $this->getLength() > 0) {
+            stream_copy_to_stream($this->file->stream, $output, $this->getLength(), $this->offset);
+        }
+
+        return $this;
     }
 
     public function getOffset(): int

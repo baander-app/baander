@@ -26,6 +26,8 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Application\DTO\MediaFile;
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\DTO\DirectoryScan;
+use App\Library\Application\DTO\FolderState;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Library\InMemoryLibraryRepository;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
@@ -157,10 +159,10 @@ final class LibraryProvisionerTest extends TestCase
     {
         $path = $this->directory . '/Fixture Movie/clip.mp4';
         $scanner = $this->createStub(DirectoryScannerPortInterface::class);
-        $scanner->method('scanSources')->willReturn([
+        $scanner->method('scanSources')->willReturn(new DirectoryScan($this->directory, FolderState::Listed, [
             new MediaFile($path, 'Fixture Movie/clip.mp4', 'mp4', (int) filesize($path), (int) filemtime($path)),
             new DiscCandidate($this->directory . '/Fixture Movie/disc.iso', 'Fixture Movie/disc.iso', DiscCandidateKind::IsoImage),
-        ]);
+        ]));
 
         return $scanner;
     }

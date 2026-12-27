@@ -16,6 +16,7 @@ use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\VideoFileIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
+use App\Catalog\Domain\Model\Video;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
@@ -26,8 +27,10 @@ use App\Tests\Fixtures\Catalog\DiscoveredFileObservations;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter;
 use Baander\MediaMetadata\Model\ExtractedMetadata;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use RuntimeException;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -90,7 +93,7 @@ final class FilesDiscoveredMissingFilesTest extends TestCase
             $this->file('/music/Album/02 Two.mp3', 'hash-two'),
         );
         $mediaFiles = $this->observedMediaFiles($this->createStub(LibraryMediaFilesInterface::class));
-        $mediaFiles->method('markMissingUnavailable')->willReturn(['/music/Album/01 One.mp3', '/music/Album/02 Two.mp3']);
+        $mediaFiles->method('markMissingUnavailable')->willReturn(['/music/Album/01 One.mp3' => null, '/music/Album/02 Two.mp3' => null]);
         $albums = $this->createMock(AlbumPortInterface::class);
         $albums->expects($this->never())->method('findByTitleAndLibrary');
         $albums->expects($this->never())->method('persist');
@@ -110,7 +113,7 @@ final class FilesDiscoveredMissingFilesTest extends TestCase
         );
         $mediaFiles = $this->observedMediaFiles($this->createStub(LibraryMediaFilesInterface::class));
         $mediaFiles->method('markMissingUnavailable')->willReturnCallback(
-            static fn (Uuid $libraryId, array $paths): array => array_values(array_intersect($paths, ['/music/Album/01 Gone.mp3'])),
+            static fn (Uuid $libraryId, array $paths): array => array_fill_keys(array_intersect($paths, ['/music/Album/01 Gone.mp3']), null),
         );
         $read = [];
         $metadata = $this->createStub(MetadataContentReaderPortInterface::class);
@@ -137,7 +140,7 @@ final class FilesDiscoveredMissingFilesTest extends TestCase
             $this->observedFile(new DiscoveredFile('/movies/Gone Movie/movie.mkv', 'Gone Movie/movie.mkv', 'mkv', 1_000_000, 1_700_000_000, 'hash-movie')),
         ]);
         $mediaFiles = $this->observedMediaFiles($this->createStub(LibraryMediaFilesInterface::class));
-        $mediaFiles->method('markMissingUnavailable')->willReturn(['/movies/Gone Movie/movie.mkv']);
+        $mediaFiles->method('markMissingUnavailable')->willReturn(['/movies/Gone Movie/movie.mkv' => null]);
         $movies = $this->createMock(MovieRepositoryInterface::class);
         $movies->expects($this->never())->method('persist');
         $videos = $this->createMock(VideoRepositoryInterface::class);
@@ -165,10 +168,71 @@ final class FilesDiscoveredMissingFilesTest extends TestCase
             $mediaFiles = $this->observedMediaFiles($this->createMock(LibraryMediaFilesInterface::class));
             $mediaFiles->expects($this->once())->method('markMissingUnavailable')
                 ->with($message->libraryId, $paths)
-                ->willReturn([$paths[0]]);
+                ->willReturn([$paths[0] => null]);
 
             $this->handler($mediaFiles)($message);
         }
+    }
+
+    /**
+     * The drive of these files is not connected. The song that plays from one of them keeps its
+     * availability, and the failed import runs again. No title plays from the other one, so its
+     * index row is freed for the next scan.
+     */
+    public function testAnImportKeepsATitleWhoseFolderIsInDoubtAndImportsTheFilesThatAreThere(): void
+    {
+        $message = $this->music(
+            $this->file('/music/Album/01 Known.mp3', 'hash-known'),
+            $this->file('/music/Album/02 New.mp3', 'hash-new'),
+            $this->file('/music/Album/03 Here.mp3', 'hash-here'),
+        );
+        $mediaFiles = $this->observedMediaFiles($this->createMock(LibraryMediaFilesInterface::class));
+        $mediaFiles->method('markMissingUnavailable')->willReturn([
+            '/music/Album/01 Known.mp3' => '/music/Album',
+            '/music/Album/02 New.mp3' => '/music/Album',
+        ]);
+        $mediaFiles->expects($this->once())->method('markUnavailable')->with($message->libraryId, ['/music/Album/02 New.mp3']);
+        $persisted = [];
+        $songs = $this->createStub(SongPortInterface::class);
+        $songs->method('findByPathsInLibrary')->willReturnCallback(static fn (Uuid $libraryId, array $paths): array => array_intersect_key(
+            ['/music/Album/01 Known.mp3' => Song::create(Uuid::v7(), 'Known', '/music/Album/01 Known.mp3', 1_000_000, 'audio/mpeg', hash: 'hash-known')],
+            array_fill_keys($paths, true),
+        ));
+        $songs->method('persist')->willReturnCallback(static function (Song $song) use (&$persisted): void {
+            $persisted[] = $song->getPath();
+        });
+
+        try {
+            $this->handler($mediaFiles, songs: $songs)($message);
+            self::fail('The import must fail for the known title.');
+        } catch (RuntimeException $failure) {
+            self::assertSame(
+                'Failed to process 1 file(s): /music/Album/01 Known.mp3: The folder /music/Album is empty or cannot be read.',
+                $failure->getMessage(),
+            );
+        }
+        self::assertSame(['/music/Album/03 Here.mp3'], $persisted);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAMovieImportWhoseFolderIsInDoubtFailsOnlyForAKnownVideo(bool $known): void
+    {
+        $path = '/movies/Heat/Heat.mkv';
+        $message = new FilesDiscovered(Uuid::v7(), 'movie', '/movies/Heat', [
+            $this->observedFile(new DiscoveredFile($path, 'Heat/Heat.mkv', 'mkv', 1_000_000, 1_700_000_000, 'hash-heat')),
+        ]);
+        $mediaFiles = $this->observedMediaFiles($this->createMock(LibraryMediaFilesInterface::class));
+        $mediaFiles->method('markMissingUnavailable')->willReturn([$path => '/movies/Heat']);
+        $mediaFiles->expects($known ? $this->never() : $this->once())->method('markUnavailable')->with($message->libraryId, [$path]);
+        $videos = $this->createMock(VideoRepositoryInterface::class);
+        $videos->method('findByHash')->willReturn($known ? Video::create(path: $path, hash: 'hash-heat', duration: 10, height: 64, width: 64, videoBitrate: 1, framerate: 5) : null);
+        $videos->expects($this->never())->method('save');
+
+        if ($known) {
+            $this->expectExceptionMessage('Failed to process 1 file(s): ' . $path . ': The folder /movies/Heat is empty or cannot be read.');
+        }
+        $this->handler($mediaFiles, videos: $videos)($message);
     }
 
     /**

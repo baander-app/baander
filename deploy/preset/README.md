@@ -142,6 +142,35 @@ secret and password the repository
 commits, including the test values in `.env.test` that the containers accept, and any
 value that still begins with `replace-with-`.
 
+## Media folders
+
+`mediaFolders` names the folders of the host that hold your media. Web and the workers read
+each one where it is, read-only, at `/media/<name>`:
+
+```json
+"mediaFolders": { "music": "/srv/music", "films": "/mnt/films" }
+```
+
+A name takes lowercase letters and digits, with single hyphens between them. It is also the
+slug to give the folder's library, for example with
+`app:library:create "Films" /media/films movie --slug films`. The example presets leave the
+key out, and a configuration without it works as before.
+[Media folders](../../docs-book/part-1-operator-guide/getting-started/storage-and-data.md#media-folders)
+says which folders Bånder takes and what has not been tried, such as network shares.
+
+`render` and `start` look at every folder in a container of the application image, as the
+server will see it. `start` does so before it stops a running deployment:
+
+- **A new folder** that cannot be read, is empty or may not be mounted stops the command,
+  and the running deployment goes on. The message says what to do.
+- **A folder the deployment had before** is left out when it cannot be read or is empty. The
+  rest starts, and the folder's library keeps its titles. `start` names the folder and what
+  to do, and `status` lists it under `mediaFoldersLeftOut`. Run `start` again once it is
+  back.
+
+`start` stops web again if Docker reports that the container could write into a folder or
+into a drive mounted inside it.
+
 ## Access token signing
 
 Web signs access tokens in the mode that `OAUTH_ACCESS_TOKEN_SIGNING` in the
@@ -320,8 +349,10 @@ before installing the selected release; no live toggle exists.
 Stop retires workers and removes service containers and the private and edge networks. It
 retains every named data volume. Application code caches remain inside each
 container, while media, storage, conversions, transcode state and the access token key
-persist separately. The media volume is mounted read-only for playback and workers;
-populate it through a separately authorized import into that named volume.
+persist separately. The media volume, `<name>-media` at `/storage/media`, is mounted
+read-only too. It serves libraries that play from
+[a copy](../../docs-book/part-1-operator-guide/getting-started/storage-and-data.md#keep-a-copy-in-docker-instead)
+instead of a media folder.
 
 If startup fails, the saved phase and worker record remain in the state directory.
 Correct the cause and run `start` again; it first completes retirement and stops the

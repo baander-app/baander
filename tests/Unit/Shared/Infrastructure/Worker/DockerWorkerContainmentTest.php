@@ -451,7 +451,7 @@ final class DockerWorkerContainmentTest extends TestCase
     {
         return ['id' => self::ID, 'namespace' => 'worker.baander.app', 'bootId' => self::BOOT, 'role' => 'control',
             'memory' => 0, 'memorySwap' => 0, 'nanoCpus' => 0, 'cpuQuota' => 0, 'cpuShares' => 0, 'pidsLimit' => null, 'cpuSet' => '', 'oomScoreAdj' => -500, 'restart' => 'no', 'retryCount' => 0,
-            'privileged' => false, 'pidMode' => '', 'cgroupnsMode' => 'private', 'mounts' => [], 'binds' => [], 'tmpfs' => [],
+            'privileged' => false, 'pidMode' => '', 'cgroupnsMode' => 'private', 'mounts' => [], 'mountRequests' => null, 'binds' => [], 'tmpfs' => [],
             'devices' => [], 'deviceRequests' => [], 'groupAdd' => null, 'capAdd' => [], 'capDrop' => ['ALL'], 'securityOpt' => ['no-new-privileges']];
     }
 

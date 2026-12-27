@@ -8,7 +8,7 @@ include __DIR__ . '/header.php';
   <section class="hero" aria-labelledby="intro-title">
     <div class="hero-copy">
       <h1 id="intro-title" data-pagefind-meta="title:Homepage">Your collection.<br>Ready to play.</h1>
-      <p class="hero-description">Bånder is a media server you run yourself. Give it a copy of your music and films, and play them in your browser.</p>
+      <p class="hero-description">Bånder is a media server you run yourself. Point it at the folders with your music and films, and play them in your browser.</p>
       <div class="actions">
         <a class="button" href="<?= $escape($site['menu']['install']) ?>">Install Bånder <?= $arrow() ?></a>
         <a class="text-action" href="/features/">See all features <?= $arrow() ?></a>
@@ -117,7 +117,7 @@ include __DIR__ . '/header.php';
   <section class="home-section" id="what-you-need" aria-labelledby="needs-title">
     <div class="section-intro wide-feature-intro">
       <h2 id="needs-title">One command.<br>Your own server.</h2>
-      <p>It starts the web server, a database, Redis and the workers that scan and convert your files, all in Docker. Then it prints the address, <code>http://localhost:8080</code> on that computer, and the name and password of your administrator account. Add <code><span>-s</span> <span>--</span> <span>--media /path/to/music</span></code> after <code>bash</code>, and it copies and scans a first folder too.</p>
+      <p>It starts the web server, a database, Redis and the workers that scan and convert your files, all in Docker. Then it prints the address, <code>http://localhost:8080</code> on that computer, and the name and password of your administrator account. Add <code><span>-s</span> <span>--</span> <span>--media /path/to/music</span></code> after <code>bash</code>, and it scans a first folder too, right where it is.</p>
     </div>
     <div class="command" data-copy>
       <pre><code>curl -fsSL https://baander.app/install.sh | bash</code></pre>
@@ -134,8 +134,8 @@ include __DIR__ . '/header.php';
         <dd>The installer sets up for 16 GB. For 4 GB, end the command with <code><span>bash -s</span> <span>--</span> <span>--size 4</span> <span>--capability remux</span></code>: video is then not converted, and the goal is one stream. We have not finished testing any size.</dd>
       </div>
       <div>
-        <dt>Disk space</dt>
-        <dd>Bånder plays from a copy of your files in a Docker volume of its own. Plan for the size of your collection once more.</dd>
+        <dt>Your music and films</dt>
+        <dd>They stay in the folders they are in, and Bånder only reads them. Folders on a network share have not been tried yet. Docker needs room for Bånder itself, its database and converted films.</dd>
       </div>
       <div>
         <dt>An address for your other devices</dt>
@@ -153,7 +153,7 @@ include __DIR__ . '/header.php';
     <div class="section-intro wide-feature-intro">
       <h2 id="moving-title">Try it beside the server you have.</h2>
       <div>
-        <p>Bånder works on a copy, so your files stay as they are and your old server can keep running while you compare the two. Accounts, play history, favorites and playlists do not come along.</p>
+        <p>Bånder only reads your folders, so your files stay as they are and your old server can keep running on them while you compare the two. Accounts, play history, favorites and playlists do not come along.</p>
         <div class="section-links">
           <a class="text-action" href="/docs/operator-guide/getting-started/migrating-to-baander/">How the two run side by side <?= $arrow() ?></a>
         </div>

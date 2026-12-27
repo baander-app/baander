@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\FFmpeg;
 
 use App\Shared\Infrastructure\Swoole\Async;
+use App\Shared\Infrastructure\Worker\LibraryInputs;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionProtocol;
@@ -142,7 +143,12 @@ final class ProcessExecutor
             2 => ['pipe', 'w'],
         ];
 
-        $process = proc_open($command, $descriptors, $pipes, env_vars: $environment);
+        $process = proc_open(
+            is_array($command) && $command !== [] ? LibraryInputs::hold($command) : $command,
+            $descriptors,
+            $pipes,
+            env_vars: $environment,
+        );
 
         if ($process === false) {
             throw new RuntimeException('Failed to start media process.');

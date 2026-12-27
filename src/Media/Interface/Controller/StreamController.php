@@ -14,6 +14,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\Controller\TranslatorTrait;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Interface\Http\LibraryFileResponse;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
@@ -203,7 +204,11 @@ final class StreamController
                 return $this->errorResponse($this->trans('errors.invalid_transcode_bitrate', domain: 'media'));
             }
 
-            return $this->fileResponse($fullPath, $metadata->mimeType);
+            $original = LibraryFileResponse::open($fullPath);
+
+            return $original === null
+                ? $this->notFound($this->trans('errors.file_not_found', domain: 'media'))
+                : self::attachment($original, $metadata->mimeType);
         }
 
         $renditionFormat = AudioRenditionFormat::tryFrom(strtolower($format));
@@ -253,7 +258,7 @@ final class StreamController
         }
 
         return $rendition->isComplete()
-            ? $this->fileResponse((string) $rendition->path, $rendition->mimeType())
+            ? self::attachment(new SwooleBinaryFileResponse((string) $rendition->path), $rendition->mimeType())
             : $this->progressiveResponse($rendition);
     }
 
@@ -273,9 +278,8 @@ final class StreamController
         return true;
     }
 
-    private function fileResponse(string $path, string $mimeType): Response
+    private static function attachment(SwooleBinaryFileResponse $response, string $mimeType): Response
     {
-        $response = new SwooleBinaryFileResponse($path);
         $response->headers->set('Content-Type', $mimeType);
         // Every request must recheck library access, including byte-range retries.
         $response->headers->set('Cache-Control', 'private, no-store');

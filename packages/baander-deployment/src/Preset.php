@@ -7,6 +7,7 @@ namespace Baander\Deployment;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Configuration\Images\ImageSelection;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\MediaFolders;
 use Baander\Configuration\Sources\JsonDocument;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
@@ -26,6 +27,10 @@ use Baander\Deployment\Presets\EdgeNetwork;
 use Baander\Deployment\Presets\EdgeSubnet;
 use Baander\Deployment\Presets\GeneratedSecrets;
 use Baander\Deployment\Presets\Generator;
+use Baander\Deployment\Presets\MediaFolderCheck;
+use Baander\Deployment\Presets\MediaFolderFindings;
+use Baander\Deployment\Presets\MediaFolderNotice;
+use Baander\Deployment\Presets\MediaFoldersRefused;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Deployment\Workers\KillOrder;
 use Baander\Deployment\Profiles\ImageProfile;
@@ -50,6 +55,9 @@ final readonly class Preset
 
     /** The actions on a saved or first deployment that read the private configuration. */
     private const array ACTIONS = ['render', 'start', 'stop', 'status', 'pull'];
+
+    /** Looks at the folders a deployment runs without; a controller asks, never an operator. */
+    public const string LOOK = 'look-at-media-folders';
 
     /** The images built from the application's source. */
     private const array APPLICATION_ROLES = ['application', 'worker', 'operator'];
@@ -95,6 +103,12 @@ final readonly class Preset
         }
         $result = self::execute($action, $options['--state'], $options['--config'] ?? null, $source, $environment, $workersRemoved);
         fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        if ($action === 'start' && isset($result['mediaFoldersLeftOut'])) {
+            fwrite(STDERR, MediaFolderNotice::leftOut($result['mediaFoldersLeftOut'], MediaFolderNotice::removalFromConfiguration(...)) . "\nRun this command again once they can be read.\n");
+        }
+        if (isset($result['mediaFolderWarnings'])) {
+            fwrite(STDERR, MediaFolderNotice::warnings($result['mediaFolderWarnings']) . "\n");
+        }
         return 0;
     }
 
@@ -104,16 +118,17 @@ final readonly class Preset
      *
      * @param array<string,string> $environment
      * @param bool $workersRemoved for a start or stop: the operator states that the worker containers were removed outside Baander
+     * @param bool $forReturnedFolders for a start: leave a running deployment alone unless it gets back a media folder it runs without
      * @return array<string,mixed>
      */
-    public static function execute(string $action, string $stateDirectory, ?string $configFile, string $source, array $environment, bool $workersRemoved = false): array
+    public static function execute(string $action, string $stateDirectory, ?string $configFile, string $source, array $environment, bool $workersRemoved = false, bool $forReturnedFolders = false): array
     {
-        if (!in_array($action, self::ACTIONS, true)
+        if (!in_array($action, [...self::ACTIONS, self::LOOK], true)
             || (in_array($action, ['render', 'start', 'pull'], true) && ($configFile === null || $configFile === ''))) {
             throw new \InvalidArgumentException(self::USAGE);
         }
         $store = new StateStore($stateDirectory);
-        $lock = $store->lock();
+        $lock = $action === self::LOOK ? null : $store->lock();
         try {
             $tooling = ToolingConfiguration::forRepository($source, $environment);
             $executor = new EngineExecutor(new ExecutionContext($environment));
@@ -126,22 +141,23 @@ final readonly class Preset
                 $presetConfiguration = in_array($action, ['render', 'start', 'pull'], true)
                     ? PresetConfiguration::fromArray(JsonDocument::read($configFile))
                     : null;
-                if ($action !== 'status') {
+                if (!in_array($action, ['status', self::LOOK], true)) {
                     // Helpers of an action that was killed. Their receipts would refuse this one.
                     ResourceLedger::recoverInterrupted(ResourceLedger::receipts($store->directory), $environment, $tooling->budgets->seconds('cleanup'));
                 }
                 return match ($action) {
                     'render' => $preset->render($presetConfiguration),
-                    'start' => $preset->start($presetConfiguration, $workersRemoved),
+                    'start' => $preset->start($presetConfiguration, $workersRemoved, $forReturnedFolders),
                     'stop' => $preset->stop($workersRemoved),
                     'status' => $preset->status(),
                     'pull' => $preset->pull($presetConfiguration),
+                    self::LOOK => $preset->lookAtMediaFolders(),
                 };
             } finally {
                 $executor->close();
             }
         } finally {
-            $lock->release();
+            $lock?->release();
         }
     }
 
@@ -186,9 +202,10 @@ final readonly class Preset
 
     /**
      * @param array{images: array<string,ResolvedImage>, layout: ApplicationLayout, revision: string}|null $release the configuration's images when the caller has resolved them
+     * @param MediaFolderFindings|null $findings those of the configuration's media folders when the caller has looked at them
      * @return array<string,mixed>
      */
-    public function render(PresetConfiguration $configuration, ?array $release = null): array
+    public function render(PresetConfiguration $configuration, ?array $release = null, ?MediaFolderFindings $findings = null): array
     {
         $configuration->assertSuppliedSecretsDeployable();
         $previous = $this->store->load();
@@ -203,6 +220,7 @@ final readonly class Preset
         $this->docker->requireCompose();
         $owner = $previous['owner'] ?? random_bytes(16) |> bin2hex(...);
         ['images' => $images, 'layout' => $layout, 'revision' => $revision] = $release ?? $this->release($configuration);
+        $leftOut = ($findings ?? $this->assertMediaFolders($configuration, $images['application']->id, $layout, $previous))->unreadable;
         $profile = null;
         foreach (self::APPLICATION_ROLES as $role) {
             $measurement = $this->measurement($configuration->name, $owner, 'profile-' . $role, $images[$role]->id);
@@ -225,13 +243,14 @@ final readonly class Preset
         $postgres = PostgresConfiguration::render($configuration->size['sharedBuffersMiB'], $configuration->size['workMemMiB'], Pooler::pools($profile->deployment));
         new PostgresSettings($postgres);
         LogCollection::credentials($this->store->directory . '/log-credentials');
-        $compose = Renderer::render($configuration, $images, $layout, $profile, $postgres, $owner, ['target' => $this->docker->target->toArray(), 'credentials' => $this->hostPath($this->store->directory . '/log-credentials'), 'boot' => random_bytes(16) |> bin2hex(...)]);
+        $compose = Renderer::render($configuration->withoutMediaFolders($leftOut), $images, $layout, $profile, $postgres, $owner, ['target' => $this->docker->target->toArray(), 'credentials' => $this->hostPath($this->store->directory . '/log-credentials'), 'boot' => random_bytes(16) |> bin2hex(...)]);
         $content = json_encode($compose, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
         $state = ['version' => 1, 'phase' => 'prepared', 'owner' => $owner, 'configuration' => $configuration->toArray(),
             'target' => $this->docker->target->toArray(), 'images' => $images, 'layout' => $layout->toArray(),
             'profile' => $profile->toArray(), 'profileFingerprint' => $profile->fingerprint(), 'sourceRevision' => $revision,
             'configurationVolumes' => array_unique([ ...($previous['configurationVolumes'] ?? []), ...array_column(Renderer::configurationFiles($configuration, $postgres), 'volume')]) |> array_values(...),
-            'composeHash' => hash('sha256', $content), 'composeFile' => $this->store->directory . '/compose-' . hash('sha256', $content) . '.json', 'postgresConfiguration' => $postgres];
+            'composeHash' => hash('sha256', $content), 'composeFile' => $this->store->directory . '/compose-' . hash('sha256', $content) . '.json', 'postgresConfiguration' => $postgres]
+            + ($leftOut === [] ? [] : ['mediaFoldersLeftOut' => $leftOut]);
         AtomicFile::write($state['composeFile'], $content);
         $this->store->save($state);
         $this->docker->compose($configuration->name, $this->composeFile(), ['config', '--quiet']);
@@ -305,23 +324,29 @@ final readonly class Preset
 
     /**
      * @param bool $workersRemoved the operator states that the containers of the saved workers were removed outside Baander
+     * @param bool $forReturnedFolders leave the saved deployment alone unless it gets back a media folder it runs without
      * @return array<string,mixed>
      */
-    public function start(PresetConfiguration $configuration, bool $workersRemoved = false): array
+    public function start(PresetConfiguration $configuration, bool $workersRemoved = false, bool $forReturnedFolders = false): array
     {
         $configuration->assertSuppliedSecretsDeployable();
         $previous = $this->store->load();
         if ($previous !== null) {
             self::assertSameDeployment($previous, $configuration);
         }
-        // Before the stop, so that a refused secret or image leaves a running deployment running.
+        // Before the stop, so that a refused secret, image or media folder leaves a running deployment running.
         $configuration = $this->resolveSecrets($configuration);
         $release = $this->release($configuration);
+        $findings = $this->assertMediaFolders($configuration, $release['images']['application']->id, $release['layout'], $previous);
+        if ($forReturnedFolders && $previous !== null && array_diff_key($previous['mediaFoldersLeftOut'] ?? [], $findings->unreadable) === []) {
+            return $this->report($previous);
+        }
         if ($previous !== null) {
             // The prune that removed the workers can have removed the saved operator image too.
             $this->stop($workersRemoved, $workersRemoved ? $release['images']['operator']->id : null);
         }
-        $this->render($configuration, $release);
+        $this->render($configuration, $release, $findings);
+        $configuration = $configuration->withoutMediaFolders($findings->unreadable);
         $state = $this->requiredState();
         $profile = ImageProfile::fromArray($state['profile']);
         $layout = ApplicationLayout::fromArray($state['layout']);
@@ -367,7 +392,87 @@ final readonly class Preset
         $lifecycle->ready($record);
         $state['phase'] = 'running';
         $this->store->save($state);
-        return $this->report($state);
+        return $this->report($state) + ($findings->warnings === [] ? [] : ['mediaFolderWarnings' => $findings->warnings]);
+    }
+
+    /**
+     * Refuses a start for a folder that is new and cannot be read, or that may not be mounted at
+     * all. A saved folder that cannot be read now is a finding, for the start to leave out.
+     *
+     * @param array<string,mixed>|null $previous
+     */
+    private function assertMediaFolders(PresetConfiguration $configuration, string $image, ApplicationLayout $layout, ?array $previous): MediaFolderFindings
+    {
+        if ($configuration->mediaFolders === []) {
+            return new MediaFolderFindings();
+        }
+        $findings = $this->mediaFolderFindings($configuration->mediaFolders, $previous['configuration']['mediaFolders'] ?? [], $image, $layout);
+        if ($findings->refused !== []) {
+            throw new MediaFoldersRefused($findings->refused);
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @param array<array-key,string> $folders by name
+     * @param array<array-key,string> $saved by name
+     */
+    private function mediaFolderFindings(array $folders, array $saved, string $image, ApplicationLayout $layout): MediaFolderFindings
+    {
+        $owners = array_filter([
+            'Docker' => $this->docker->validateIdentity()['DockerRootDir'] ?? '',
+            'this deployment' => $this->hostPath($this->store->directory),
+            'this installation of Bånder' => $this->environment['BAANDER_INSTALL_DIR'] ?? '',
+        ]);
+
+        return new MediaFolderCheck($this->docker, $image, $layout)->findings($folders, $saved, $owners);
+    }
+
+    /**
+     * Looks again at the folders that the deployment was started without. It changes nothing and
+     * reads the saved state alone, so it needs no state lock, which health checks take meanwhile.
+     *
+     * @return array{returned:list<string>,mediaFoldersLeftOut:array<array-key,string>} the names of those that can be read, and why the others cannot
+     */
+    public function lookAtMediaFolders(): array
+    {
+        $state = $this->requiredState();
+        $leftOut = $state['mediaFoldersLeftOut'] ?? [];
+        if ($leftOut === []) {
+            return ['returned' => [], 'mediaFoldersLeftOut' => []];
+        }
+        $folders = array_intersect_key($state['configuration']['mediaFolders'], $leftOut);
+        $findings = $this->mediaFolderFindings($folders, $folders, $state['images']['application']['id'], ApplicationLayout::fromArray($state['layout']));
+        $problems = $findings->refused + $findings->unreadable;
+        $returned = array_diff_key($folders, $problems) |> array_keys(...);
+
+        return ['returned' => array_map(strval(...), $returned), 'mediaFoldersLeftOut' => $problems];
+    }
+
+    private function stopWeb(PresetConfiguration $configuration): void
+    {
+        $seconds = max(40, Renderer::webStopGraceSeconds($configuration) + 5);
+        $this->docker->compose($configuration->name, $this->composeFile(), ['stop', '--timeout', (string) $seconds, 'gateway', 'web'], timeout: 180 + $seconds);
+    }
+
+    /** Stops a web server whose media folders Docker mounted with less protection than Compose asked for. */
+    private function assertWebCannotWrite(PresetConfiguration $configuration): void
+    {
+        if ($configuration->mediaFolders === []) {
+            return;
+        }
+        $container = trim($this->docker->compose($configuration->name, $this->composeFile(), ['ps', '--quiet', 'web'])->stdout);
+        $web = json_decode($this->docker->run(['container', 'inspect', $container])->stdout, true, flags: JSON_THROW_ON_ERROR)[0] ?? [];
+        $mounted = array_column($web['Mounts'] ?? [], null, 'Destination');
+        foreach (MediaFolders::mounts($configuration->mediaFolders) as ['source' => $folder, 'target' => $target]) {
+            $mount = $mounted[$target] ?? [];
+            if (($mount['Source'] ?? null) !== $folder || ($mount['RW'] ?? null) !== false || ($mount['Propagation'] ?? null) !== 'rprivate'
+                || !MediaFolders::mountedReadOnly($folder, $target, $web['HostConfig']['Mounts'] ?? null)) {
+                $this->stopWeb($configuration);
+                throw new \RuntimeException('Docker did not keep ' . $folder . ' and the drives inside it safe from changes, so the web server was stopped. Update Docker, or remove the folder from the configuration.');
+            }
+        }
     }
 
     /**
@@ -538,6 +643,8 @@ final readonly class Preset
      * Starts the services on the edge network; Compose creates that network with them. A daemon that
      * cannot create IPv6 networks fails a dual-stack one here, so the failure names the setting that
      * renders it IPv4-only.
+     *
+     * Web must have its media folders as Compose was asked to mount them.
      */
     private function startEdgeServices(PresetConfiguration $configuration): void
     {
@@ -554,6 +661,7 @@ final readonly class Preset
                 previous: $failure,
             );
         }
+        $this->assertWebCannotWrite($configuration);
     }
 
     /**
@@ -838,6 +946,7 @@ PHP;
         $configuration = PresetConfiguration::fromArray($state['configuration']);
         return ['name' => $configuration->name, 'phase' => $state['phase'], 'capability' => $configuration->capability,
             'profileFingerprint' => $state['profileFingerprint'], 'origin' => $configuration->origin,
-            'composeFile' => $this->composeFile(), 'redisMaxmemoryMiB' => $configuration->resources['redisMaxmemoryMiB'], 'dataVolumes' => $configuration->volumes, 'configurationVolumes' => $state['configurationVolumes']];
+            'composeFile' => $this->composeFile(), 'redisMaxmemoryMiB' => $configuration->resources['redisMaxmemoryMiB'], 'dataVolumes' => $configuration->volumes, 'configurationVolumes' => $state['configurationVolumes']]
+            + (isset($state['mediaFoldersLeftOut']) ? ['mediaFoldersLeftOut' => $state['mediaFoldersLeftOut']] : []);
     }
 }

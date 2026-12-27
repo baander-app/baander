@@ -124,11 +124,15 @@ final class ScannedTrackPlaybackTest extends TestCase
         $this->client->request('GET', $songUri, [], [], $headers);
         self::assertTrue(json_decode($this->client->getInternalResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['data']['available']);
 
-        // A temporarily absent root retains its index and original catalog identity.
+        // A temporarily absent root fails the scan and hides nothing. A deleted file is hidden, and
+        // the song keeps its index row and its catalog identity.
         $hidden = $this->libraryDirectory . '-unmounted';
         self::assertTrue(rename($this->libraryDirectory, $hidden));
         try {
             clearstatcache(true);
+            self::assertSame(Command::FAILURE, $scan->execute(['library' => $slug->toString()]));
+            self::assertSame([$source => true], $index->findAvailabilityByPaths($library->getId(), [$source]));
+            new Filesystem()->dumpFile($this->libraryDirectory . '/empty.txt', '');
             self::assertSame(Command::SUCCESS, $scan->execute(['library' => $slug->toString()]));
             self::assertSame([$source], $index->findIndexedPathsByLibrary($library->getId()));
             $this->client->request('GET', $songUri, [], [], $headers);
@@ -137,6 +141,7 @@ final class ScannedTrackPlaybackTest extends TestCase
             self::assertSame($publicId, $missing['publicId']);
             self::assertCount(1, $songs->findByAlbum($song->getAlbumId()));
         } finally {
+            new Filesystem()->remove($this->libraryDirectory);
             self::assertTrue(rename($hidden, $this->libraryDirectory));
             clearstatcache(true);
         }

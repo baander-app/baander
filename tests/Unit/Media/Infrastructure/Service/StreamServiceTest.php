@@ -71,7 +71,7 @@ final class StreamServiceTest extends TestCase
 
     public function testResolvesTheAbsoluteSourceProducedByDirectoryDiscovery(): void
     {
-        $files = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($this->root));
+        $files = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($this->root))->sources;
         self::assertCount(1, $files);
         self::assertSame($this->source, $files[0]->getAbsolutePath());
         self::assertSame('album/track.flac', $files[0]->getRelativePath());

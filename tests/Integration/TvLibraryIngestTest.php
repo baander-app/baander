@@ -237,6 +237,31 @@ final class TvLibraryIngestTest extends TestCase
         self::assertSame([$duplicatePath], $raw['duplicatePaths']);
     }
 
+    /** The next scan finds a copy on a returning drive unchanged, and does not report it again. */
+    public function testACopyOnADisconnectedDriveStaysRecorded(): void
+    {
+        $file = $this->fixture->video('Show/Season 01/Show.S01E05.mp4');
+        $drive = $this->fixture->root . '/drive';
+        $copyPath = 'drive/Show/Season 01/Show.S01E05.mp4';
+        self::assertTrue(mkdir($drive . '/Show/Season 01', 0700, true));
+        self::assertTrue(copy($file->absolutePath, $this->fixture->root . '/' . $copyPath));
+        $copy = $this->fixture->observe($copyPath);
+        $this->fixture->ingest($file);
+        $this->fixture->ingest($copy);
+        self::assertTrue(rename($drive . '/Show', $this->fixture->root . '/Elsewhere'));
+
+        $this->fixture->ingest($file);
+
+        $stored = $this->placement($file->relativePath);
+        self::assertSame('duplicate_file', $stored['review_reason']);
+        self::assertSame([$copyPath], json_decode($stored['raw_parse'], true, flags: JSON_THROW_ON_ERROR)['duplicatePaths']);
+
+        self::assertTrue(rmdir($drive));
+        $this->fixture->ingest($file);
+
+        self::assertNull($this->placement($file->relativePath)['review_reason']);
+    }
+
     private function rowCount(string $table): int
     {
         return (int) $this->fixture->connection->fetchOne('SELECT count(*) FROM ' . $table);
