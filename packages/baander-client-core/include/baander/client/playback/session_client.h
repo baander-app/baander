@@ -40,8 +40,8 @@ struct PlaybackSessionTimings
     milliseconds publish{50};
     /** How often the position is stored for the recovery after a crash. */
     milliseconds checkpoint{10'000};
-    /** How long whenTold() waits: the second that the server's relay can take, and a few round trips of a slow connection. */
-    milliseconds told{5'000};
+    /** How long stepAside() takes at most: the second of the server's relay, and a few round trips of a slow connection. */
+    milliseconds leaving{5'000};
 };
 
 /** A device the account can play on. */
@@ -103,11 +103,14 @@ public:
     void localQueueChanged();
     void localPositionChanged();
     /**
-     * Calls back once the session knows what plays here, and after a few seconds in any case. An app closes its
-     * connection after that: the server hands the playback of a paused device that has gone to another one only when
-     * the device had acknowledged the pause.
+     * For an app that nobody uses now and that closes its connection next. The session hears what stands here, and then
+     * that this device goes, so that another one can start at once. The player keeps what it has, and the entry for the
+     * recovery stays. Nothing says that the device goes while something plays here or a transfer is open. `done` follows
+     * after a few seconds in any case.
      */
-    void whenTold(std::function<void()> done);
+    void stepAside(std::function<void()> done);
+    /** The app is used again. The device registers anew if it had gone. */
+    void comeBack();
 
     /** Moves playback to a destination. What is loaded here goes on until that one is ready. */
     void transferTo(const std::string &incarnationId);
@@ -188,6 +191,8 @@ private:
     using Action = PlaybackIntent::Action;
 
     enum class Recovery { None, Waiting, Running, Recovered, Refused, Expired, Retryable };
+    /** Between stepAside() and comeBack(): the session has yet to hear what stands here, or the report is on its way, or answered. */
+    enum class Leaving { No, Telling, Reporting, Gone };
 
     struct Operation
     {
@@ -265,7 +270,13 @@ private:
     void publish();
     /** Tells the next thing that the session has yet to hear. False when nothing is left or on its way. */
     bool publishNext();
-    void endTelling();
+    /** Nothing sounds here, and no transfer needs this device. */
+    bool mayLeave() const;
+    /** Reports that this device goes, unless it must not. */
+    void reportLeaving();
+    void endLeaving();
+    /** Where the session's playback stands here, if this device has it. */
+    std::optional<double> positionHere() const;
     /** Makes this device the session's runner for what is loaded here. */
     void publishStart(bool silent, std::function<void()> then = {});
     /** The same beside a device that has the session and is not playing, which lets go of what it holds. */
@@ -329,9 +340,11 @@ private:
     std::optional<Running> running_;
     Timer retryTimer_;
     Timer publishTimer_;
-    /** Who waits in whenTold(), and for how long yet. */
-    std::vector<std::function<void()>> told_;
-    Timer toldTimer_;
+    Leaving leaving_ = Leaving::No;
+    std::vector<std::function<void()>> waitForLeaving_;
+    Timer leavingTimer_;
+    /** Ends with comeBack(). */
+    Scope leavingReport_;
     /** The last publication the server refused, without its position. */
     Json refusedPublication_;
     MonotonicTime refusedAt_{};

@@ -401,6 +401,21 @@ void PlaybackEndpointClient::close(std::optional<double> position, std::function
     api_->send(std::move(request), scope_.callback([done = std::move(done)](const ApiAnswer &answer) { done(answer.ok()); }));
 }
 
+void PlaybackEndpointClient::withdraw(std::optional<double> position, std::function<void(bool)> done)
+{
+    close(position, std::move(done));
+    stopRegistering();
+    handleSocketClosed();
+    device_.pageId = loop_.uuid();
+}
+
+void PlaybackEndpointClient::registerAgain()
+{
+    handleSocketClosed();
+    registering_ = true;
+    registerDevice();
+}
+
 std::string PlaybackEndpointClient::sendControlStop()
 {
     if (!registered_) return {};

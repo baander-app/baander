@@ -438,6 +438,9 @@ reports the result with `baander_client_loudness_measured()`.
 - `baander_client_destroy()` cancels what is open and then releases the app's context, once.
   Inside a callback the release waits until the core's own functions have returned. It sends
   nothing, so an app with a player calls `live.pause` first and waits for its event.
+- After `live.pause` has reported that a device of one person goes, the device registers with another page
+  identity. The server applies a report that arrives late to later registrations of the same page only, so it
+  cannot end the one of an app that is back.
 - No C++ exception leaves the library. A fault of the core is an event with the code
   `internal_error`.
 

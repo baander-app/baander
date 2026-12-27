@@ -363,6 +363,28 @@ TEST_CASE("a telephone shows that music and films wait for the network, and goes
     CHECK(phone.reaches("playback", "reconnecting", false));
 }
 
+TEST_CASE("an app that Android ended after it was put away has its song back, paused where it was")
+{
+    Phone phone;
+    phone.signIn();
+    phone.playSongs({"song-1", "song-2"});
+    phone.player.playTo(42);
+    REQUIRE(phone.clock.advanceUntil([&] { return phone.server.clientIsActive() && phone.server.commands.empty(); }));
+    phone.call("playback.pause");
+    REQUIRE(phone.clock.advanceUntil([&] { return phone.server.observed == "paused" && phone.server.commands.empty(); }));
+    phone.call("live.pause");
+    phone.clock.advance(5s);
+    REQUIRE(phone.server.active.empty());
+    phone.close();
+
+    phone.open();
+    CHECK(phone.clock.advanceUntil([&] { return phone.server.clientIsActive() && phone.server.commands.empty(); }));
+    CHECK(phone.get("playback")["title"] == Json("The song-1"));
+    CHECK(phone.get("playback")["playing"] == Json(false));
+    CHECK(phone.get("playback.position")["position"] == Json(42.0));
+    CHECK(phone.server.observed == "paused");
+}
+
 TEST_CASE("headphones that are unplugged while music waits for the network leave the loudspeaker silent")
 {
     Phone phone;

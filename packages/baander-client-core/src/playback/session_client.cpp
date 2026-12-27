@@ -167,8 +167,9 @@ public:
 
     void silenceLostPlayback() override
     {
-        // Something started here since the session last named this device is not the session's.
-        if (!partyLeads() && client_.sessionPlaysHere_) client_.player_.silenceLostPlayback();
+        // Something started here since the session last named this device is not the session's. A session that names no
+        // device was let go while this one was away, so nothing else plays, and what the person starts again here goes on.
+        if (!partyLeads() && client_.sessionPlaysHere_ && client_.activeIsOther()) client_.player_.silenceLostPlayback();
     }
 
 private:
@@ -205,7 +206,12 @@ PlaybackSessionClient::PlaybackSessionClient(Loop &loop, Log &log, PlaybackAutho
     , endpoint_(loop)
     , retryTimer_(loop, [this] { act([this] { pollRunning(); }); })
     , publishTimer_(loop, [this] { act([this] { publish(); }); })
-    , toldTimer_(loop, [this] { act([this] { endTelling(); }); })
+    , leavingTimer_(loop, [this] {
+        act([this] {
+            if (leaving_ == Leaving::Telling) reportLeaving();
+            endLeaving();
+        });
+    })
     , clockTimer_(loop, [this] { positionChanged(); })
     , recoveryTimer_(loop, [this] { act([this] { startRecovery(); }); })
 {
@@ -281,9 +287,7 @@ void PlaybackSessionClient::leave(std::function<void()> done)
         return;
     }
     act([&] {
-        std::optional<double> position;
-        if (activeIsOurs() && sessionHolds(content())) position = player_.observe().position;
-        endpoint_.close(position, scope_.callback([this, account = account_, incarnation = ownIncarnation(), done](bool ok) {
+        endpoint_.close(positionHere(), scope_.callback([this, account = account_, incarnation = ownIncarnation(), done](bool ok) {
             if (ok) store_.remove(account, incarnation);
             if (done) done();
         }));
@@ -320,6 +324,9 @@ void PlaybackSessionClient::reset()
     sharedQueue_ = {};
     releasing_ = false;
     savedRevision_ = -1;
+    leaving_ = Leaving::No;
+    leavingReport_.restart();
+    endLeaving();
     update();
 }
 
@@ -948,34 +955,78 @@ Json PlaybackSessionClient::loadBody(const PlaybackContent &content) const
     return body;
 }
 
-void PlaybackSessionClient::whenTold(std::function<void()> done)
+void PlaybackSessionClient::stepAside(std::function<void()> done)
 {
     act([&] {
-        told_.push_back(std::move(done));
-        toldTimer_.start(timings_.told);
+        waitForLeaving_.push_back(std::move(done));
+        if (leaving_ == Leaving::Gone) return endLeaving();
+        leavingTimer_.start(timings_.leaving);
+        if (leaving_ == Leaving::No) leaving_ = Leaving::Telling;
         publish();
     });
 }
 
-void PlaybackSessionClient::publish()
+void PlaybackSessionClient::comeBack()
 {
-    if (!publishNext()) endTelling();
+    act([this] {
+        const bool hasLeft = leaving_ == Leaving::Reporting || leaving_ == Leaving::Gone;
+        leaving_ = Leaving::No;
+        leavingReport_.restart();
+        endLeaving();
+        if (hasLeft) endpoint_.registerAgain();
+    });
 }
 
-void PlaybackSessionClient::endTelling()
+bool PlaybackSessionClient::mayLeave() const
 {
-    toldTimer_.stop();
-    for (std::function<void()> &done : std::exchange(told_, {})) notify(std::move(done));
+    const auto isTransfer = [](const Operation &operation) { return operation.kind == Operation::Kind::Transfer; };
+    const bool moves = !transfer().empty() || (running_ && isTransfer(running_->operation)) || std::ranges::any_of(operations_, isTransfer);
+    const PlaybackContent here = player_.content();
+    const std::string observed = player_.observe().state;
+    // A station and a file of this device are not the session's, and the player reports a stop for them.
+    const bool isSilent = observed == "paused" || (observed == "stopped" && (here.loaded || !here.busy));
+    return endpoint_.endpoint().isValid() && !moves && isSilent;
+}
+
+void PlaybackSessionClient::reportLeaving()
+{
+    if (!mayLeave()) return endLeaving();
+    leaving_ = Leaving::Reporting;
+    endpoint_.withdraw(positionHere(), leavingReport_.callback([this](bool) {
+        act([this] {
+            leaving_ = Leaving::Gone;
+            endLeaving();
+        });
+    }));
+    handleSocketClosed();
+}
+
+void PlaybackSessionClient::endLeaving()
+{
+    if (leaving_ == Leaving::Telling) leaving_ = Leaving::No;
+    leavingTimer_.stop();
+    for (std::function<void()> &done : std::exchange(waitForLeaving_, {})) notify(std::move(done));
+}
+
+std::optional<double> PlaybackSessionClient::positionHere() const
+{
+    if (!activeIsOurs() || !sessionHolds(content())) return {};
+    return player_.observe().position;
+}
+
+void PlaybackSessionClient::publish()
+{
+    if (!publishNext() && leaving_ == Leaving::Telling) reportLeaving();
 }
 
 bool PlaybackSessionClient::publishNext()
 {
+    // The report that this device goes needs no connection, and the next one tells the rest.
+    if (!isConnected()) return false;
     if (running_ || !operations_.empty() || !session()["commands"].empty()) return true;
     if (authority_.owner() != PlaybackOwner::Local || !transfer().empty()) return false;
     const PlaybackContent here = player_.content();
     const std::string observed = player_.observe().state;
-    // The next connection tells it.
-    if (!isConnected()) return activeIsOurs() && observed != "playing" && session()["desiredState"].string() == "playing";
     // A song that plays takes its queue along.
     const bool takesQueue = here.loaded && isSong(here.media) && observed != "paused" && observed != "stopped";
     if (!takesQueue && publishQueue()) return true;

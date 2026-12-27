@@ -24,7 +24,7 @@ public:
     PersonalClient(const ClientServices &services, Registry &names);
 
 private:
-    /** Ends the live connection once the account's other devices know what stands here. */
+    /** Ends the live connection once the account's other devices know what stands here and that this one goes. */
     void pause(std::function<void()> done);
     void resume();
 

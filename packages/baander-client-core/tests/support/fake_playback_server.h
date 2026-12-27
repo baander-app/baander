@@ -106,6 +106,8 @@ public:
     milliseconds controlDelay{0};
     /** How long a change takes to reach the clients' sockets. The server's relay looks for changes once in a second. */
     milliseconds relayDelay{0};
+    /** How long the report of a device that goes takes to reach the server. */
+    milliseconds reportDelay{0};
     /** Another device takes its time to stop, so no start follows a `prepare`. */
     bool holdsStart = false;
 
@@ -285,6 +287,14 @@ public:
         for (Endpoint &endpoint : endpoints) endpoint.available = endpoint.available && endpoint.simulated;
     }
 
+    /** The server lets go of a runner that has gone and had confirmed its pause, as soon as it tells another device of the session. */
+    void releaseGoneRunner()
+    {
+        REQUIRE_FALSE(byIncarnation(active)->available);
+        release(position);
+        push();
+    }
+
     void broadcast(const Json &message)
     {
         for (const auto &socket : sockets_) sendTo(socket, message);
@@ -312,7 +322,8 @@ public:
     std::unique_ptr<HttpCall> start(HttpRequest request, HttpHandlers handlers) override
     {
         auto call = std::make_unique<Call>();
-        loop_.post([this, life = std::weak_ptr(call->life), request = std::move(request), handlers = std::move(handlers)] {
+        const bool isLate = reportDelay > milliseconds(0) && request.url.path() == "/api/session/close";
+        auto arrive = [this, life = std::weak_ptr(call->life), request = std::move(request), handlers = std::move(handlers)] {
             const Reply reply = answer(request);
             auto deliver = [life, reply, handlers] {
                 if (!life.expired() && reply.status != 0) handlers.head({.status = reply.status, .headers = {}});
@@ -321,7 +332,9 @@ public:
             };
             if (reply.delay > milliseconds(0)) loop_.startTimer(loop_.now() + reply.delay, std::move(deliver));
             else deliver();
-        });
+        };
+        if (isLate) loop_.startTimer(loop_.now() + reportDelay, std::move(arrive));
+        else loop_.post(std::move(arrive));
         return call;
     }
 
@@ -602,6 +615,7 @@ private:
                 if (earlier->pageId == endpoint.pageId) active = endpoint.incarnationId;
                 else release(earlier->position);
             }
+            succeeded_[earlier->incarnationId] = earlier->pageId;
             endpoints.erase(earlier);
         }
         Json binding = Json::object({
@@ -682,10 +696,20 @@ private:
 
     Reply close(const Json &body)
     {
-        Endpoint *endpoint = byIncarnation(body["incarnationId"].string());
-        if (endpoint == nullptr) return refusal(409, "Endpoint authority is invalid.");
+        const std::string incarnation = body["incarnationId"].string();
+        Endpoint *endpoint = byIncarnation(incarnation);
+        if (endpoint == nullptr && !succeeded_.contains(incarnation)) return refusal(409, "Endpoint authority is invalid.");
+        if (endpoint == nullptr && active != incarnation && body["checkpoint"]["revision"].integer() == revision) {
+            // The report of an earlier registration speaks for the present one of the same page, while nothing has happened since.
+            endpoint = byIncarnation(active);
+            if (endpoint == nullptr || endpoint->pageId != succeeded_[incarnation]) endpoint = nullptr;
+        }
+        if (endpoint == nullptr) return data(snapshot());
         endpoint->available = false;
-        if (active == endpoint->incarnationId) release(body["checkpoint"]["position"].number());
+        if (active == endpoint->incarnationId) {
+            release(body["checkpoint"]["position"].number());
+            push();
+        }
         return data(snapshot());
     }
 
@@ -759,6 +783,8 @@ private:
     std::map<std::string, Json> controlResults_;
     std::map<std::string, Json> transferResults_;
     std::string transferRequest_;
+    /** The pages of the registrations that another one of the same installation took the place of. */
+    std::map<std::string, std::string> succeeded_;
     Json title_;
     int ids_ = 0;
 };

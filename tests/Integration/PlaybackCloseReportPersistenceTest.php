@@ -307,6 +307,38 @@ final class PlaybackCloseReportPersistenceTest extends TestCase
         }
     }
 
+    /** A phone that is put away with paused playback ends its registration, and comes back as another page of the same endpoint. */
+    public function testAPhoneThatWasPutAwayLeavesItsPlaybackToAnotherDeviceAtOnceAndIsNotEndedByALateReport(): void
+    {
+        $service = $this->coordinator();
+        foreach (['the report arrives at once', 'the report arrives when the phone is back'] as $case) {
+            $owner = $this->createUser();
+            $television = $this->endpoint($service, $owner, ['kind' => 'tv', 'name' => 'Living room TV']);
+            $registration = $this->tabOnAPage($owner, ['kind' => 'mobile', 'name' => 'Pocket phone']);
+            $phone = $service->execute($owner, PlaybackOperation::Endpoint, $registration)['endpoint'];
+            $paused = $this->paused($service, $owner, $phone);
+            $report = $this->checkpoint($paused, 43.0);
+            if ($case === 'the report arrives at once') {
+                $this->close($service, $owner, $phone, $report);
+            }
+            $returned = $this->reload($service, $owner, $registration);
+            $this->close($service, $owner, $phone, $report);
+
+            $session = $service->execute($owner, PlaybackOperation::Snapshot, []);
+            self::assertNull($returned['activeIncarnationId'], $case);
+            self::assertNull($session['activeIncarnationId'], $case);
+            self::assertSame(['paused', 43.0], [$session['observedState'], $session['position']], $case);
+            self::assertSame($paused['revision'] + 1, $session['revision'], $case);
+            self::assertTrue($this->incarnation($returned['endpoint']['incarnationId'])['available'], $case);
+
+            // The television starts without a word to the phone.
+            $transfer = $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $session['revision'], 'targetIncarnationId' => $television['incarnationId']]);
+            self::assertNull($transfer['transfer']['sourceIncarnationId'], $case);
+            self::assertSame('starting', $this->answer($service, $owner, $television, 'prepared')['transfer']['state'], $case);
+            self::assertSame([['start', $television['incarnationId']]], $this->unanswered($owner), $case);
+        }
+    }
+
     public function testATargetThatReportsItsCloseAfterTheSourcePageWasSucceededLeavesTheSuccessorPausedAndOwedNothing(): void
     {
         $owner = $this->createUser();

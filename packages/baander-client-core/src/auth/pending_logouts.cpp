@@ -145,7 +145,7 @@ void PendingLogouts::sendNext()
 
 void PendingLogouts::answered(const ApiAnswer &answer)
 {
-    if (answer.ok() || refused_ || current_.lastAttempt) {
+    if ((answer.ok() && answer.isFromBaander()) || refused_ || current_.lastAttempt) {
         remove(current_.logout);
     } else {
         kept_ = true;

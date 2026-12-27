@@ -333,7 +333,7 @@ TEST_CASE("the session goes on until another sign-in succeeds")
     REQUIRE(f.logoutHttp.count() == 1);
     CHECK(f.logoutHttp.last().target() == "https://music.baander.app/api/auth/logout");
     CHECK(f.logoutHttp.last().header("Authorization") == "DPoP access-anna");
-    f.logoutHttp.last().answer(200);
+    f.logoutHttp.last().answer(200, data(Json::object({{"message", "Token revoked."}})));
     CHECK_FALSE(f.files.keys.contains(annasKey));
 }
 
@@ -508,7 +508,7 @@ TEST_CASE("a logout ends the session here and tells the server afterwards")
     f.open();
     CHECK_FALSE(f.account->isAuthenticated());
     REQUIRE(f.logoutHttp.count() == 2);
-    f.logoutHttp.last().answer(200);
+    f.logoutHttp.last().answer(200, data(Json::object({{"message", "Token revoked."}})));
     CHECK(f.storage.list("logouts/").empty());
     CHECK(f.files.keys.empty());
 }

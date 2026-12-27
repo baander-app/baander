@@ -39,6 +39,7 @@ struct Fixture
     std::unique_ptr<PendingLogouts> logouts = std::make_unique<PendingLogouts>(clock.loop, http, storage, keys, log);
 };
 
+const Json kEnded = Json::object({{"data", Json::object({{"message", "Token revoked."}})}});
 const Json kRenewed = Json::object(
     {{"data", Json::object({{"accessToken", "access-new"}, {"refreshToken", "refresh-new"}, {"expiresIn", 900}})}});
 
@@ -54,7 +55,7 @@ TEST_CASE("a logout is stored until its server confirms it")
     CHECK(f.http.last().target() == "https://music.baander.app/api/auth/logout");
     CHECK(f.http.last().header("Authorization") == "DPoP access-a");
     CHECK(f.http.last().request.inactivityTimeout == 10s);
-    f.http.last().answer(200);
+    f.http.last().answer(200, kEnded);
     CHECK(f.isGone("a"));
     CHECK(f.log.lines.empty());
     f.clock.advance(1h);
@@ -70,7 +71,7 @@ TEST_CASE("a logout an earlier client stored is sent")
     REQUIRE(f.http.count() == 1);
     CHECK(f.http.last().target() == "https://music.baander.app/api/auth/logout");
     CHECK(f.http.last().header("Authorization") == "DPoP access-anna");
-    f.http.last().answer(200);
+    f.http.last().answer(200, kEnded);
     CHECK(f.isGone("0d2f3c1a-8b7e-4c55-a0d4-3e9b7c6d5f41"));
 }
 
@@ -85,7 +86,19 @@ TEST_CASE("renewed tokens are stored before the logout uses them")
     CHECK(f.http.last().header("Authorization") == "DPoP access-new");
     CHECK((*Json::parse(f.storage.entries.at("logouts/a.json")))["tokens"]["refreshToken"].string() == "refresh-new");
     CHECK(f.files.keys.contains("a"));
-    f.http.last().answer(200);
+    f.http.last().answer(200, kEnded);
+    CHECK(f.isGone("a"));
+}
+
+TEST_CASE("a page that something else at the server's address has for everything ends no logout")
+{
+    Fixture f;
+    f.logouts->add(f.logout("a"));
+    f.http.last().answer(200, Json("Welcome"));
+    CHECK(f.isStored("a"));
+    f.clock.advance(5s);
+    REQUIRE(f.http.count() == 2);
+    f.http.last().answer(200, kEnded);
     CHECK(f.isGone("a"));
 }
 
@@ -149,7 +162,7 @@ TEST_CASE("a new logout does not wait for the delay of the others")
     // One that comes while a request is on its way gets the pass after it.
     f.logouts->add(f.logout("c"));
     CHECK(f.http.count() == 2);
-    for (int i = 0; i < 3; ++i) f.http.last().answer(200);
+    for (int i = 0; i < 3; ++i) f.http.last().answer(200, kEnded);
     CHECK(f.storage.entries.empty());
     CHECK(f.files.keys.empty());
 }

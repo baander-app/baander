@@ -34,6 +34,7 @@ struct PlaybackDevice
     /**
      * A random ID that the app makes at its start and gives to every endpoint. The server takes a
      * registration with the same one as the same player, whose playback goes on after a reconnect.
+     * An endpoint that has withdrawn makes another one.
      */
     std::string pageId;
 };
@@ -103,6 +104,13 @@ public:
      * endpoint may be detached before the answer.
      */
     void close(std::optional<double> position, std::function<void(bool ok)> done);
+    /**
+     * The same for an app that may come back, whose player keeps what it has. This registration is over at once, and the
+     * next one is another page's: the server applies a report that reaches it late to later registrations of its page.
+     */
+    void withdraw(std::optional<double> position, std::function<void(bool ok)> done);
+    /** Registers anew after withdraw(), now or once the socket is open. Until then nothing does. */
+    void registerAgain();
     /** Asks the session to stop. Returns the ID of the request, or nothing when it could not be sent. */
     std::string sendControlStop();
 

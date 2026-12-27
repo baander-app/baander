@@ -562,7 +562,7 @@ TEST_CASE("a phone that is left right after a pause goes once its account knows 
         app.clock.advance(1s);
         leave();
         CHECK(app.clock.advanceUntil([&] { return answers == 1; }));
-        // Only what the phone has acknowledged lets the server hand the playback of a phone that has gone to another device.
+        CHECK(app.server.log.back() == "paused:Living room");
         CHECK(app.server.observed == "paused");
         CHECK(app.server.commands.empty());
         CHECK_FALSE(isConnected());
@@ -586,6 +586,8 @@ TEST_CASE("a phone that is left right after a pause goes once its account knows 
         app.clock.advance(5s);
         CHECK(answers == 1);
         CHECK_FALSE(isConnected());
+        // It is told all the same that the phone goes, for when it hears again.
+        CHECK(app.server.bodies("/api/session/close").size() == 1);
     }
     SUBCASE("or stays when its person comes back before that")
     {
@@ -607,6 +609,192 @@ TEST_CASE("a phone that is left right after a pause goes once its account knows 
         CHECK(answers == 1);
         CHECK_FALSE(isConnected());
     }
+}
+
+TEST_CASE("a phone that is put away leaves its playback to another device")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Desktop");
+    REQUIRE(app.reaches("playback.devices", "connected", true));
+    const std::string phone = app.server.client()->incarnationId;
+    const auto reports = [&app] { return app.server.bodies("/api/session/close"); };
+    const auto isPresent = [&app] { return app.server.client() != nullptr; };
+    const auto leave = [&app] {
+        app.call("live.pause");
+        app.clock.advance(5s);
+        CHECK_FALSE(app.get("live")["connected"].boolean());
+    };
+    const auto play = [&app] {
+        app.call("queue.start", app.album({"song-1", "song-2"}));
+        REQUIRE(app.plays("The song-1"));
+        app.player.playTo(42);
+        REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    };
+
+    SUBCASE("which starts at once where it was")
+    {
+        play();
+        app.call("playback.pause");
+        REQUIRE(app.clock.advanceUntil([&] { return app.server.observed == "paused" && app.server.commands.empty(); }));
+        leave();
+        CHECK(app.server.active.empty());
+        CHECK_FALSE(isPresent());
+        const std::size_t before = app.server.log.size();
+        app.server.beginTransfer(app.server.device("Desktop").incarnationId);
+        app.clock.settle();
+        CHECK(app.server.active == app.server.device("Desktop").incarnationId);
+        CHECK(app.server.position == 42);
+        // Nobody asks the phone to stop.
+        CHECK(std::vector(app.server.log.begin() + static_cast<std::ptrdiff_t>(before), app.server.log.end())
+              == std::vector<std::string>{"prepare:Desktop", "prepared:Desktop", "start:Desktop", "started:Desktop"});
+    }
+    SUBCASE("without having played")
+    {
+        leave();
+        REQUIRE(reports().size() == 1);
+        CHECK(reports().front()["incarnationId"] == Json(phone));
+        CHECK_FALSE(isPresent());
+    }
+    SUBCASE("and what another one plays goes on")
+    {
+        app.server.playOn("Desktop", {"song-9"}, 0, 30);
+        REQUIRE(app.reaches("playback", "remote", true));
+        leave();
+        CHECK(reports().size() == 1);
+        CHECK_FALSE(isPresent());
+        CHECK(app.server.active == app.server.device("Desktop").incarnationId);
+        CHECK(app.server.observed == "playing");
+    }
+    SUBCASE("but not while it plays")
+    {
+        play();
+        leave();
+        CHECK(reports().empty());
+        CHECK(app.server.observed == "playing");
+    }
+    SUBCASE("but not while a radio plays")
+    {
+        REQUIRE(app.call("radio.play", Json::object({{"station", Json::object({{"publicId", "station-1"}, {"name", "Radio Kysten"},
+            {"streams", Json::array({Json::object({{"url", "https://radio.baander.app/kysten"}})})}})}})).empty());
+        REQUIRE(app.reaches("playback", "kind", "station"));
+        leave();
+        CHECK(reports().empty());
+    }
+    SUBCASE("but not while playback moves to it")
+    {
+        app.server.playOn("Desktop", {"song-9"}, 0, 30);
+        app.server.holdsStart = true;
+        app.server.beginTransfer(phone);
+        app.clock.settle();
+        REQUIRE_FALSE(app.server.transfer.empty());
+        leave();
+        CHECK(reports().empty());
+    }
+}
+
+TEST_CASE("a phone that comes back while it says that it goes registers as another page")
+{
+    App app(true, "jam", "mobile");
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    app.player.playTo(42);
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    app.call("playback.pause");
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.observed == "paused" && app.server.commands.empty(); }));
+    app.clock.advance(1s);
+    app.server.reportDelay = 7s;
+    app.call("live.pause");
+    REQUIRE(app.server.client() != nullptr);
+    // The phone is back before the report arrives, on its open connection or on another one.
+    SUBCASE("at once") { app.clock.advance(1s); }
+    SUBCASE("after its connection was closed")
+    {
+        app.clock.advance(5s);
+        CHECK_FALSE(app.get("live")["connected"].boolean());
+    }
+    app.call("live.resume");
+    app.clock.advance(1s);
+    REQUIRE(app.get("playback.devices")["connected"].boolean());
+    const auto registrations = app.server.said("session.endpoint");
+    REQUIRE(registrations.size() == 2);
+    CHECK(registrations[0]["endpointId"] == registrations[1]["endpointId"]);
+    CHECK(registrations[0]["pageId"] != registrations[1]["pageId"]);
+    app.clock.advance(10s);
+    REQUIRE(app.server.bodies("/api/session/close").size() == 1);
+    // The late report ends the earlier registration only.
+    REQUIRE(app.server.client() != nullptr);
+    CHECK(app.get("playback")["title"] == Json("The song-1"));
+    app.call("playback.play");
+    CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.observed == "playing"; }));
+    CHECK(app.server.position == 42);
+    CHECK(app.player.opens.size() == 1);
+}
+
+TEST_CASE("a phone goes on with its music after the server has let go of it")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Desktop");
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    app.player.playTo(42);
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    app.call("playback.pause");
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.observed == "paused" && app.server.commands.empty(); }));
+    SUBCASE("because it said that it goes")
+    {
+        app.call("live.pause");
+        app.clock.advance(1min);
+        REQUIRE(app.server.active.empty());
+    }
+    SUBCASE("because nobody heard of it for a while")
+    {
+        app.server.intercept = [](const FakePlaybackServer::Request &request) -> std::optional<FakePlaybackServer::Reply> {
+            if (request.path != "/api/session/close") return std::nullopt;
+            return FakePlaybackServer::Reply{.status = 0, .error = HttpError::Unreachable};
+        };
+        app.call("live.pause");
+        app.clock.advance(1min);
+        app.server.lapseClients();
+        app.server.releaseGoneRunner();
+    }
+
+    // A play button on the lock screen opens the connection and does not wait for it.
+    for (const char *name : {"live.resume", "playback.play"}) app.calls.push_back(app.names.call(name, {}, [](const NamedOutcome &) {}));
+    REQUIRE(app.reaches("playback.devices", "connected", true));
+    app.clock.advance(10s);
+    CHECK(app.get("playback")["playing"] == Json(true));
+    CHECK(app.get("playback")["title"] == Json("The song-1"));
+    CHECK(app.server.clientIsActive());
+    CHECK(app.server.observed == "playing");
+    CHECK(app.server.position == 42);
+    CHECK(app.player.opens.size() == 1);
+}
+
+TEST_CASE("a film that was put away with its phone goes on where it stood")
+{
+    App app(true, "jam", "mobile");
+    CHECK(app.call("video.open", app.film()).empty());
+    REQUIRE(app.plays("Heat"));
+    app.player.playTo(600);
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    app.call("playback.pause");
+    app.clock.advance(1s);
+    app.call("live.pause");
+    app.clock.advance(1min);
+    CHECK(app.server.active.empty());
+    CHECK(app.server.position == 600);
+
+    app.call("live.resume");
+    REQUIRE(app.reaches("playback.devices", "connected", true));
+    app.clock.advance(5s);
+    CHECK(app.get("playback")["title"] == Json("Heat"));
+    CHECK(app.get("video")["state"] == Json("paused"));
+    app.call("playback.play");
+    CHECK(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.observed == "playing"; }));
+    CHECK(app.server.media["publicId"] == Json("video-1"));
+    CHECK(app.server.position == 600);
+    CHECK(app.get("video")["state"] == Json("playing"));
+    CHECK(app.player.opens.size() == 1);
 }
 
 TEST_CASE("this device named for a title takes over from another one and keeps the name of the queue")

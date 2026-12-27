@@ -48,7 +48,7 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
 void PersonalClient::pause(std::function<void()> done)
 {
     paused_ = true;
-    player_.session().whenTold(scope_.callback([this, done = std::move(done)] {
+    player_.session().stepAside(scope_.callback([this, done = std::move(done)] {
         // The app may have come back meanwhile.
         if (paused_) live_.pause();
         done();
@@ -58,6 +58,7 @@ void PersonalClient::pause(std::function<void()> done)
 void PersonalClient::resume()
 {
     paused_ = false;
+    player_.session().comeBack();
     live_.resume();
 }
 

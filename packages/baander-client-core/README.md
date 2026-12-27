@@ -358,7 +358,7 @@ again after a failure.
 | `session.inspectAccess` | `clientId`, `requestUri` | `message` |
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
-| `live.pause`, `live.resume` | `live.pause`: `standby`, whether the whole device is switched off | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too. With `standby` nobody uses the shared device afterwards, except its only member when they have no PIN. It works also after a `live.pause` without it |
+| `live.pause`, `live.resume` | `live.pause`: `standby`, whether the whole device is switched off | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here and that this device goes, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too. With `standby` nobody uses the shared device afterwards, except its only member when they have no PIN. It works also after a `live.pause` without it |
 | `live.picture` | `shown`, whether a film can be seen on this device | nothing. An app says no when it is hidden and goes on with its music. A phone then refuses films from other devices as busy and takes music, and a shared device refuses everything that is sent. It is yes from the start, and holds through `live.pause` and `live.resume` |
 | `device.changed` | `video`, what the player plays of videos with the screen and the sound output that the device has now, as in the description of the device | nothing. The next video is asked for with it, and one that plays stays as it is |
 | `network.changed` | `metered`, whether the use of the connection costs something | nothing. An app calls it once it has a connection, when the device moves to another one, and when the present one begins or ceases to be metered. The live connection, the music or film that waits and the reports that could not be sent then use the new connection at once. Before the first call the connection counts as not metered |
@@ -560,10 +560,13 @@ its stream comes from the station.
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
 the files, their transfers and the folder. The C interface does not have them.
 
-`live.pause` keeps the connection for up to five seconds while the server has yet to hear what stands here,
-and answers when it closes. An app that is left right after a pause has to run until then. The server lets
-another device take over from a phone that has gone only when that phone had confirmed its pause. With nothing
-to tell it answers at once, and `live.resume` before the end keeps the connection.
+`live.pause` first waits until the server knows what stands here, for example a pause of a second ago. Then it
+reports that this device goes, closes the connection and answers. All of it takes five seconds at most, and the
+app has to run until then. After the report the device is no longer in the lists of the others, and one of them can
+start at once where it was. No report goes out while something plays here or while playback moves to or from this
+device. The player keeps what it has, so after `live.resume` the device registers again and `playback.play` goes on
+at its position. When the system has ended the app meanwhile, the next start brings the song back, paused. It does
+not when the app has come back in between and has played nothing before its end.
 
 `music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One
