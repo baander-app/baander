@@ -215,9 +215,11 @@ target_include_directories(tst_equalizer_integration PRIVATE "${PROJECT_SOURCE_D
 set_target_properties(tst_equalizer_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_equalizer_integration COMMAND tst_equalizer_integration)
 
-qt_add_executable(tst_app_integration qml/tst_app_integration.cpp)
+qt_add_executable(tst_app_integration qml/tst_app_integration.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.h)
 target_link_libraries(tst_app_integration
-    PRIVATE themeplugin typographyplugin componentsplugin screensplugin appsupport core playback Qt6::Quick Qt6::Test Qt6::WebSockets)
+    PRIVATE themeplugin typographyplugin componentsplugin screensplugin appsupport desktop core playback Qt6::Quick Qt6::Test Qt6::WebSockets)
 target_include_directories(tst_app_integration PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/app" "${CMAKE_CURRENT_SOURCE_DIR}/core" "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 set_target_properties(tst_app_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_app_integration COMMAND tst_app_integration)

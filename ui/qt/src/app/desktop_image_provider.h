@@ -3,15 +3,15 @@
 #include <QCache>
 #include <QImage>
 #include <QObject>
-#include <QPointer>
 #include <QQuickImageProvider>
 #include <QString>
 #include <QThreadPool>
 
 #include <atomic>
+#include <functional>
 
-namespace baander::desktop {
-class DesktopAuthController;
+namespace baander::core {
+class ApiClient;
 }
 
 namespace baander::app {
@@ -37,16 +37,17 @@ private:
 };
 
 /**
- * Serves `image://desktop/{base64url}` through the signed-in desktop session's ApiClient, so protected
- * cover art and stills carry the same DPoP token and refresh handling as JSON requests. A picture with a
- * requested size is asked for in the nearest size the server keeps and covers that size. The engine asks
- * from a thread of its own; the session, the cache and the answers belong to the application's thread, and
- * threads of the provider decode.
+ * Serves `image://desktop/{base64url}` through the ApiClient of the account in view, the desktop session's or
+ * that of the active TV member, so protected cover art and stills carry the same DPoP token and refresh
+ * handling as JSON requests. A picture with a requested size is asked for in the nearest size the server keeps
+ * and covers that size. The engine asks from a thread of its own; the session, the cache and the answers belong
+ * to the application's thread, and threads of the provider decode.
  */
 class DesktopImageProvider : public QQuickAsyncImageProvider
 {
 public:
-    explicit DesktopImageProvider(baander::desktop::DesktopAuthController *auth);
+    /** `client` is asked on the application's thread for each picture, and gives null while nobody is signed in. */
+    explicit DesktopImageProvider(std::function<baander::core::ApiClient *()> client);
 
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
 
@@ -64,7 +65,7 @@ private:
     void fetch(DesktopImageResponse *response, const Wanted &wanted, int pixels);
     void receive(DesktopImageResponse *response, const Wanted &wanted, int pixels, const QByteArray &body);
 
-    QPointer<baander::desktop::DesktopAuthController> auth_;
+    std::function<baander::core::ApiClient *()> client_;
     QCache<QString, QImage> cache_;
     /** Runs what other threads ask for on the thread the provider was made on, and nothing once it is gone. */
     QObject applicationThread_;

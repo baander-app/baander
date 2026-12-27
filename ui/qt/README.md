@@ -253,7 +253,8 @@ The desktop mode's first-party session lives in `src/desktop` and is driven thro
 passes its `ApiClient` to `AppController::setDesktopSession()`, so music and video delivery, lyrics and player
 preferences use the desktop session whenever no TV box member API is active. `DesktopClient::imageSource()` turns the address
 of a picture that needs the account into `image://desktop/<base64url>`; `DesktopImageProvider` fetches those covers, posters, stills
-and portraits through the same DPoP client and caches decoded images. `DesktopAuthController` exposes the
+and portraits with the credentials of the account in view, `AppController::mediaApi()`, and caches decoded images. In the TV
+mode that is the active member, and `ArtworkImage` shows them the same way. `DesktopAuthController` exposes the
 signed-in profile as `authenticated`, `initializing`, `loading`, `user`/`profile` (`publicId`, `name`, `email`,
 `roles`, `guest`, `hasPassword`, `emailVerified`/`emailVerifiedAt`, `totpEnabled`, `pendingEmail`,
 `guestExpiresAt`, `isAdmin`, `isSuperAdmin`), `errorMessage`/`errorCode`/`errorReason`/`retryAfterSeconds`,

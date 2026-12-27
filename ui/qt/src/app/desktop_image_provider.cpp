@@ -1,7 +1,6 @@
 #include "app/desktop_image_provider.h"
 
 #include "core/api_client.h"
-#include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_image_source.h"
 
 #include "baander/client/library/images.h"
@@ -10,11 +9,13 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QImageReader>
+#include <QPointer>
 #include <QSize>
 #include <QThread>
 #include <QtMath>
 
 #include <algorithm>
+#include <utility>
 
 namespace baander::app {
 
@@ -68,8 +69,8 @@ QQuickTextureFactory *DesktopImageResponse::textureFactory() const
     return QQuickTextureFactory::textureFactoryForImage(image_);
 }
 
-DesktopImageProvider::DesktopImageProvider(baander::desktop::DesktopAuthController *auth)
-    : auth_(auth)
+DesktopImageProvider::DesktopImageProvider(std::function<baander::core::ApiClient *()> client)
+    : client_(std::move(client))
     // A page of covers on a 4K screen at 200 % takes about 36 MB.
     , cache_(64 * 1024)
 {
@@ -95,8 +96,8 @@ void DesktopImageProvider::load(DesktopImageResponse *response, const Wanted &wa
 
 void DesktopImageProvider::fetch(DesktopImageResponse *response, const Wanted &wanted, int pixels)
 {
-    auto *api = auth_ ? auth_->apiClient() : nullptr;
-    if (api == nullptr) return response->complete({}, QStringLiteral("No desktop API client is available."));
+    baander::core::ApiClient *api = client_();
+    if (api == nullptr) return response->complete({}, QStringLiteral("Nobody is signed in."));
 
     baander::core::ApiRequest request;
     request.path = addressFor(wanted.source, pixels);

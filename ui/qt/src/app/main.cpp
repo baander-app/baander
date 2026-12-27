@@ -271,7 +271,7 @@ int main(int argc, char *argv[])
     desktopPlayerOverlay.setKeyboardMode(baander::playback::KeyboardMode::OnDemand);
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("desktop"),
-                            new baander::app::DesktopImageProvider(&authController));
+                            new baander::app::DesktopImageProvider([&controller] { return controller.mediaApi(); }));
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
     engine.rootContext()->setContextProperty(QStringLiteral("applicationMenu"), system.menu());

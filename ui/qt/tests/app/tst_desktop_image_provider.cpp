@@ -83,7 +83,7 @@ private slots:
         tokens.accessToken = u"access"_s;
         tokens.expiresAt = QDateTime::currentDateTimeUtc().addSecs(3600);
         auth_->apiClient()->setTokens(tokens);
-        provider_ = std::make_unique<app::DesktopImageProvider>(auth_.get());
+        provider_ = std::make_unique<app::DesktopImageProvider>([this] { return auth_->apiClient(); });
     }
 
     void cleanup()

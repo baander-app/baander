@@ -1,5 +1,10 @@
 #include "app_test_fixture.h"
 
+#include "app/desktop_image_provider.h"
+#include "desktop/desktop_image_source.h"
+
+#include <QBuffer>
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -40,6 +45,26 @@ private:
     bool promptVisible_ = false;
 };
 
+/** As DesktopClient names a picture for an Image. */
+class PictureNames : public QObject
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE QString imageSource(const QString &address) const { return baander::desktop::desktopImageSource(address); }
+};
+
+LocalHttpServer::Response coverResponse()
+{
+    QImage image(300, 300, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return {200, {}, bytes};
+}
+
 /**
  * The scene owns its objects, so an assertion that returns early still deletes them before the
  * engine. ~QQmlEngine deletes the QML singletons, and a binding that outlives them crashes.
@@ -69,6 +94,8 @@ bool loadApp(QQmlEngine &engine, AppController &controller, OverlayStub &overlay
 {
     engine.rootContext()->setContextProperty(QStringLiteral("testController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("testOverlay"), &overlay);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktopClient"), new PictureNames);
+    engine.addImageProvider(QStringLiteral("desktop"), new DesktopImageProvider([&controller] { return controller.mediaApi(); }));
     loaded.component = new QQmlComponent(&engine);
     loaded.component->setData(QByteArrayLiteral(R"(
         import QtQuick
@@ -165,8 +192,11 @@ private slots:
         QVERIFY(directory.isValid());
         seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
         FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
-        server.extraHandler = [](const LocalHttpServer::Request &request) {
-            return mediaFixtureHandler(request);
+        QByteArray coverReader;
+        server.extraHandler = [&coverReader](const LocalHttpServer::Request &request) {
+            if (request.path != u"/api/albums/album-1/cover"_s) return mediaFixtureHandler(request);
+            coverReader = request.headers.value("authorization");
+            return coverResponse();
         };
         AppController controller(fixtureOptions(directory.path(), server));
         controller.musicEngine().setLoudnessMeasurer(nullptr);
@@ -216,6 +246,10 @@ private slots:
             QQmlProperty::read(libraryRoot, QStringLiteral("currentScreen"))
                 .value<QObject *>()->objectName(),
             u"nowPlayingScreen"_s, 5000);
+        QObject *cover = loaded.child(u"nowPlayingArtwork"_s);
+        QVERIFY(cover != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(isVisible(read(cover, "image").value<QObject *>()), 5000);
+        QCOMPARE(coverReader, "DPoP access-a");
 
         // Back leaves playback running and restores the detail screen.
         QTest::keyClick(loaded.window, Qt::Key_Escape);
