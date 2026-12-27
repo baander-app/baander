@@ -167,9 +167,8 @@ public:
 
     void silenceLostPlayback() override
     {
-        // Something started here since the session last named this device is not the session's. A session that names no
-        // device was let go while this one was away, so nothing else plays, and what the person starts again here goes on.
-        if (!partyLeads() && client_.sessionPlaysHere_ && client_.activeIsOther()) client_.player_.silenceLostPlayback();
+        // Something started here since the session last named this device is not the session's.
+        if (client_.playsOnBySession()) client_.player_.silenceLostPlayback();
     }
 
 private:
@@ -310,6 +309,7 @@ void PlaybackSessionClient::reset()
     endpointAttached_ = false;
     operations_.clear();
     running_.reset();
+    requests_.restart();
     retryTimer_.stop();
     publishTimer_.stop();
     recoveryTimer_.stop();
@@ -321,6 +321,7 @@ void PlaybackSessionClient::reset()
     pendingVolume_.reset();
     message_.clear();
     sessionPlaysHere_ = false;
+    startedAgain_ = false;
     sharedQueue_ = {};
     releasing_ = false;
     savedRevision_ = -1;
@@ -352,6 +353,7 @@ void PlaybackSessionClient::handleRegistered()
 {
     refusedPublication_ = {};
     saveRecord();
+    if (!endpoint_.isNamed() && playsOnBySession()) player_.silenceLostPlayback();
     const Json &media = session()["media"];
     // A song comes back as it was, paused. A video would open the player unasked.
     if (recovery_ == Recovery::Recovered && isResumable() && isSong(media)
@@ -388,6 +390,12 @@ bool PlaybackSessionClient::activeIsOurs() const
 bool PlaybackSessionClient::activeIsOther() const
 {
     return !activeIncarnation().empty() && !activeIsOurs();
+}
+
+bool PlaybackSessionClient::playsOnBySession() const
+{
+    const std::string observed = player_.observe().state;
+    return sessionPlaysHere_ && !startedAgain_ && authority_.owner() != PlaybackOwner::Party && observed != "paused" && observed != "stopped";
 }
 
 bool PlaybackSessionClient::sessionHolds(const PlaybackContent &content) const
@@ -549,6 +557,8 @@ void PlaybackSessionClient::updateOwner()
     const PlaybackContent here = content();
     if (!here.busy) sessionPlaysHere_ = false;
     else if (activeIsOurs() && sessionHolds(here)) sessionPlaysHere_ = true;
+    // Without a connection the session is the one of before.
+    if (isConnected() && activeIsOurs()) startedAgain_ = false;
 
     const Json &open = transfer();
     if (activeIsOther() && open.empty() && here.busy && sessionPlaysHere_) {
@@ -556,7 +566,7 @@ void PlaybackSessionClient::updateOwner()
         const std::string state = player_.observe().state;
         // The other device took over while this phone had no connection. What the person has started again on the phone
         // goes on, and publish() takes it into the session.
-        const bool goesOn = mayTakeOver() && state != "paused" && state != "stopped";
+        const bool goesOn = mayTakeOver() && startedAgain_ && state != "paused" && state != "stopped";
         if (!goesOn) {
             // The rest follows once the listeners have let go. The player reports its stop before it is complete.
             releasing_ = true;
@@ -918,6 +928,9 @@ void PlaybackSessionClient::playHereAnyway()
 void PlaybackSessionClient::localPlaybackChanged()
 {
     act([this] {
+        const std::string observed = player_.observe().state;
+        const bool isSilent = observed == "paused" || observed == "stopped";
+        if (std::exchange(wasSilent_, isSilent) && !isSilent && (!isConnected() || !activeIsOurs())) startedAgain_ = true;
         update();
         publishTimer_.start(timings_.publish);
     });
@@ -998,7 +1011,17 @@ void PlaybackSessionClient::reportLeaving()
             endLeaving();
         });
     }));
+    // Built anew for the session of then, a pause would reach another device that has started meanwhile.
+    dropPublication();
     handleSocketClosed();
+}
+
+void PlaybackSessionClient::dropPublication()
+{
+    if (!running_ || !running_->operation.publication) return;
+    running_.reset();
+    requests_.restart();
+    retryTimer_.stop();
 }
 
 void PlaybackSessionClient::endLeaving()
@@ -1078,7 +1101,8 @@ bool PlaybackSessionClient::enqueuePublication(const Json &body)
     enqueue({
         .publication = true,
         .silent = true,
-        .body = [body] { return body; },
+        // Built again after a conflict, it would reach whichever device has the session then.
+        .body = [this, body] { return activeIsOurs() ? body : Json(); },
         .done = [this, body](bool ok) {
             if (!ok) rememberRefusal(body);
         },
@@ -1119,16 +1143,22 @@ void PlaybackSessionClient::publishStart(bool silent, std::function<void()> then
     enqueue({
         .publication = true,
         .silent = silent,
-        .body = [body] { return body; },
+        // Another device may have the session by the time each of the two is sent, and then it keeps it.
+        .body = [this, body] { return activeIsOther() ? Json() : body; },
         .done = [this, silent, body, then = std::move(then)](bool loaded) {
             if (!loaded) return rememberRefusal(body);
+            if (activeIsOther()) {
+                if (then) fail(kOtherPlays);
+                return;
+            }
             enqueue({
                 .kind = Operation::Kind::Transfer,
                 .publication = true,
                 .silent = silent,
-                .body = [this] { return Json::object({{"targetIncarnationId", ownIncarnation()}}); },
+                .body = [this] { return activeIsOther() ? Json() : Json::object({{"targetIncarnationId", ownIncarnation()}}); },
                 .done = [this, body, then](bool committed) {
                     if (!committed) rememberRefusal(body);
+                    else if (then && activeIsOther()) fail(kOtherPlays);
                     else if (then) then();
                 },
             });
@@ -1250,7 +1280,7 @@ void PlaybackSessionClient::post()
     if (kind == Operation::Kind::Override) {
         request.headers = {{"X-Baander-Playback-Endpoint", endpoint_.endpoint().capability}};
     }
-    api_->send(std::move(request), attachment_.callback([this](const ApiAnswer &answer) { handleAnswer(answer); }));
+    api_->send(std::move(request), requests_.callback([this](const ApiAnswer &answer) { handleAnswer(answer); }));
 }
 
 void PlaybackSessionClient::handleAnswer(const ApiAnswer &answer)
@@ -1266,7 +1296,7 @@ void PlaybackSessionClient::handleAnswer(const ApiAnswer &answer)
     }
     const Json data = answer.json()["data"];
     // The snapshot is told on its own, before the commands in it reach the player.
-    auto goOn = attachment_.callback([this, &data] { act([this, &data] { conclude(data); }); });
+    auto goOn = requests_.callback([this, &data] { act([this, &data] { conclude(data); }); });
     endpoint_.acceptSnapshot(data);
     goOn();
 }
@@ -1301,8 +1331,8 @@ void PlaybackSessionClient::conclude(const Json &answer)
 
 void PlaybackSessionClient::rebuildAfterConflict(const std::string &message)
 {
-    api_->send(getRequest("/api/session/snapshot"), attachment_.callback([this, message](const ApiAnswer &answer) {
-        auto goOn = attachment_.callback([this, &message, ok = answer.ok()] {
+    api_->send(getRequest("/api/session/snapshot"), requests_.callback([this, message](const ApiAnswer &answer) {
+        auto goOn = requests_.callback([this, &message, ok = answer.ok()] {
             act([&] {
                 const bool moved = running_->body["expectedRevision"].integer() != endpoint_.revision();
                 if (!ok || !moved || running_->rebuilds >= kMaxRebuilds) return finish(false, message);
@@ -1398,9 +1428,10 @@ void PlaybackSessionClient::saveRecord()
 {
     const PlaybackEndpoint &endpoint = endpoint_.endpoint();
     if (endpoint.recoveryCredential.empty()) return;
-    const bool ours = activeIsOurs();
-    const double position = ours && sessionHolds(content()) ? std::max(0.0, player_.observe().position)
-                                                            : session()["position"].number();
+    // Nobody has the playback of a device that was put away paused, and it is still the one that stands here.
+    const bool standsHere = sessionHolds(content()) && (activeIsOurs() || activeIncarnation().empty());
+    const bool ours = activeIsOurs() || standsHere;
+    const double position = standsHere ? std::max(0.0, player_.observe().position) : session()["position"].number();
     savedRevision_ = endpoint_.revision();
     savedAt_ = loop_.now();
     store_.save(account_, Json::object({

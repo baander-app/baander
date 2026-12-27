@@ -778,6 +778,71 @@ TEST_CASE("a television that is switched off starts with the choice of a member,
     CHECK(app.call("members.choose", App::member("a")) == (app.get("members")["members"].items().front()["hasPin"].boolean() ? "pin_needed" : "done"));
 }
 
+TEST_CASE("a send leads nobody round the choice of a member once nobody uses the television")
+{
+    App app;
+    app.setPin("a", "1234");
+    REQUIRE(app.call("members.unlock", App::entered("a", "1234")) == "done");
+    REQUIRE(app.call("video.open", App::film()) == "done");
+    REQUIRE(app.plays("Heat"));
+    const Json nothing = Json::object({{"question", Json()}, {"failure", Json()}, {"playerOnly", false}, {"pin", Json()}});
+    const auto fails = [&app] {
+        app.send("b", Json::object({{"kind", "podcast"}, {"publicId", "podcast-1"}}));
+        REQUIRE(app.call("members.acceptSend") == "done");
+        REQUIRE(app.get("members.send")["failure"]["interrupted"]["member"] == Json("a"));
+    };
+    const auto standBy = [&app] {
+        REQUIRE(app.call("live.pause", Json::object({{"standby", true}})) == "done");
+        REQUIRE(app.call("live.resume") == "done");
+    };
+    SUBCASE("because it is switched off while the send offers what it interrupted")
+    {
+        fails();
+        standBy();
+    }
+    SUBCASE("because it is switched off while the accepted send hands it over")
+    {
+        app.send("b");
+        // The member before is released with an answer of the server, which does not come any more.
+        app.servers.of("a").reportDelay = 1h;
+        REQUIRE(app.call("members.acceptSend") == "done");
+        REQUIRE(app.activeMember() == "a");
+        app.servers.of("a").reportDelay = 0s;
+        standBy();
+    }
+    SUBCASE("because the member who sent leaves")
+    {
+        fails();
+        REQUIRE(app.call("members.leave") == "done");
+    }
+    app.clock.advance(1min);
+    CHECK(app.activeMember().empty());
+    CHECK(app.get("members.send") == nothing);
+    CHECK(app.call("members.resumeInterrupted") == "not_possible");
+    CHECK(app.activeMember().empty());
+    CHECK(app.player.items.empty());
+    CHECK(app.call("members.choose", App::member("a")) == "pin_needed");
+}
+
+TEST_CASE("a television that is switched on again waits for no answer before it asks who uses it")
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    // The end of this member's registration is answered late.
+    app.servers.of("c").reportDelay = 10s;
+    int answers = 0;
+    app.calls.push_back(app.names.call("live.pause", {.parameters = Json::object({{"standby", true}})}, [&answers](const NamedOutcome &) { ++answers; }));
+    REQUIRE(app.call("live.resume") == "done");
+    CHECK(app.activeMember().empty());
+    CHECK(app.call("library.albums") == "no_active_member");
+    CHECK(answers == 0);
+
+    REQUIRE(app.call("members.choose", App::member("b")) == "done");
+    app.clock.advance(1min);
+    CHECK(answers == 1);
+    CHECK(app.activeMember() == "b");
+}
+
 TEST_CASE("the next film is asked for with what another screen or receiver takes")
 {
     App app;

@@ -692,6 +692,32 @@ TEST_CASE("a phone that is put away leaves its playback to another device")
     }
 }
 
+TEST_CASE("a phone that has gone asks for nothing more")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Desktop");
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    // Its pause does not reach the server before it goes.
+    app.server.intercept = [](const FakePlaybackServer::Request &request) -> std::optional<FakePlaybackServer::Reply> {
+        if (request.path != "/api/session/control") return std::nullopt;
+        return FakePlaybackServer::Reply{.status = 0, .error = HttpError::Unreachable};
+    };
+    app.call("playback.pause");
+    app.clock.advance(1s);
+    app.call("live.pause");
+    app.clock.advance(6s);
+    REQUIRE(app.server.active.empty());
+    REQUIRE_FALSE(app.server.actions().empty());
+    const std::size_t asked = app.server.bodies("/api/session/control").size();
+    app.server.intercept = nullptr;
+    app.server.playOn("Desktop", {"song-9"}, 0, 30);
+    app.clock.advance(1min);
+    CHECK(app.server.device("Desktop").observed == "playing");
+    CHECK(app.server.bodies("/api/session/control").size() == asked);
+}
+
 TEST_CASE("a phone that comes back while it says that it goes registers as another page")
 {
     App app(true, "jam", "mobile");

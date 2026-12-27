@@ -238,6 +238,11 @@ private:
     bool otherPlays() const;
     /** This is a phone or tablet, and the device that has the session is there and is not playing. */
     bool mayTakeOver() const;
+    /**
+     * What sounds here goes on from the time when the session named this device, without anybody having started it again.
+     * When the session names it no longer, somebody has ended its hold elsewhere.
+     */
+    bool playsOnBySession() const;
     /** Whether the session names the same media, queue and queue position. */
     bool sessionHolds(const PlaybackContent &content) const;
 
@@ -309,6 +314,8 @@ private:
     /** Builds the request again when the session has moved on, which is what most conflicts mean. */
     void rebuildAfterConflict(const std::string &message);
     void finish(bool ok, const std::string &message = {});
+    /** Asks no more for what only tells the session of playback here. */
+    void dropPublication();
 
     void startRecovery();
     void finishRecovery(Recovery outcome);
@@ -338,6 +345,8 @@ private:
 
     std::deque<Operation> operations_;
     std::optional<Running> running_;
+    /** The life of the running operation's requests. */
+    Scope requests_;
     Timer retryTimer_;
     Timer publishTimer_;
     Leaving leaving_ = Leaving::No;
@@ -356,6 +365,10 @@ private:
     bool choosesHere_ = false;
     /** What the player plays is, or was, the session's own playback. */
     bool sessionPlaysHere_ = false;
+    /** The player was silent at its last change. */
+    bool wasSilent_ = true;
+    /** Somebody has started it here again since the session last named this device. */
+    bool startedAgain_ = false;
     /** The session's queue while it is the one of this device, so that a change here is one of the session's; null otherwise. */
     Json sharedQueue_;
     /** The listeners have been asked to let go of what plays here. */

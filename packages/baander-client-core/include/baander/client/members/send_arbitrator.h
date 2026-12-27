@@ -115,7 +115,7 @@ public:
     bool accept();
     bool decline();
 
-    /** Stays until it is dismissed, another send plays or the interrupted member goes on. */
+    /** Stays until it is dismissed, another send plays, the interrupted member goes on or nobody uses the device any more. */
     const std::optional<SendFailure> &failure() const { return failure_; }
     void dismissFailure();
     /** Dismisses the failure and gives the device back to the interrupted member. False without one. */
@@ -172,6 +172,11 @@ private:
     /** The sender's session no longer waits for an answer. */
     void lapse();
     void fail(std::string_view reason);
+    /**
+     * Nobody uses the device any more, so whoever comes next has to be chosen: neither an accepted send nor what it
+     * interrupted gives the device to a member.
+     */
+    void forget();
     std::optional<InterruptedPlayback> playbackOf(const std::string &memberId) const;
     std::optional<PlayingMedia> playingOf(const std::string &memberId) const;
     /** The send of the member who came in by it has not reached the player yet. */

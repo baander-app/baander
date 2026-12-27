@@ -375,6 +375,15 @@ TEST_CASE("an app that Android ended after it was put away has its song back, pa
     phone.call("live.pause");
     phone.clock.advance(5s);
     REQUIRE(phone.server.active.empty());
+    SUBCASE("at once") {}
+    SUBCASE("and looked at once more")
+    {
+        phone.call("live.resume");
+        REQUIRE(phone.reaches("playback.devices", "connected", true));
+        phone.clock.advance(10s);
+        phone.call("live.pause");
+        phone.clock.advance(5s);
+    }
     phone.close();
 
     phone.open();

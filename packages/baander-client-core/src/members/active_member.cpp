@@ -42,6 +42,12 @@ void ActiveMember::leave(MemberDone done)
     follow({}, std::move(done));
 }
 
+void ActiveMember::vacate()
+{
+    isGivenUp_ = switching_;
+    change(id_, {}, changed);
+}
+
 void ActiveMember::follow(const std::string &memberId, MemberDone done)
 {
     if (id_ == memberId || sessions_ == nullptr || !sessions_->find(id_)) {
@@ -57,7 +63,9 @@ void ActiveMember::follow(const std::string &memberId, MemberDone done)
 void ActiveMember::released(const std::string &memberId, const std::optional<Failure> &failure, const MemberDone &done)
 {
     switching_ = false;
-    const std::optional<Failure> refused = failure || memberId.empty() ? failure : refusal(memberId);
+    std::optional<Failure> refused = failure;
+    if (std::exchange(isGivenUp_, false)) refused = leaving();
+    else if (!failure && !memberId.empty()) refused = refusal(memberId);
     // A listener may destroy this.
     if (refused) stayed();
     else change(id_, memberId, changed);

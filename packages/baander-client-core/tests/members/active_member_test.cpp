@@ -127,6 +127,22 @@ TEST_CASE_FIXTURE(Fixture, "the member may leave the device to nobody")
     CHECK(player.state.state == "stopped");
 }
 
+TEST_CASE_FIXTURE(Fixture, "a device that is given up during a switch belongs to nobody afterwards")
+{
+    switchTo("a");
+    clock.settle();
+    switchTo("b");
+    active->vacate();
+    CHECK(active->id().empty());
+    clock.settle();
+    CHECK(active->id().empty());
+    CHECK(answers == std::vector<std::string>{"a", "b: member_leaving"});
+
+    switchTo("b");
+    clock.settle();
+    CHECK(active->id() == "b");
+}
+
 TEST_CASE_FIXTURE(Fixture, "a release that ends late reaches nobody who is gone")
 {
     switchTo("a");

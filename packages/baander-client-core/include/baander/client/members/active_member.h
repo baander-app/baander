@@ -31,8 +31,11 @@ public:
     void switchTo(const std::string &memberId, MemberDone done);
     /** Releases the member, and nobody uses the device then. */
     void leave(MemberDone done);
-    /** Nobody uses the device any more, at once: there is nothing to release, because the sessions have ended. */
-    void vacate() { change(id_, {}, changed); }
+    /**
+     * Nobody uses the device any more, at once: there is nothing to release, because the sessions are ending. A switch
+     * that is under way comes to nothing.
+     */
+    void vacate();
     /** The member before is being released. */
     bool isSwitching() const { return switching_; }
 
@@ -50,6 +53,8 @@ private:
     MemberLiveSessions *sessions_;
     std::string id_;
     bool switching_ = false;
+    /** The device was given up since the switch began. */
+    bool isGivenUp_ = false;
     Scope scope_;
 };
 

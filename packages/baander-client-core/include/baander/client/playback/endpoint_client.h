@@ -123,6 +123,8 @@ public:
     bool isRegistered() const { return registered_; }
     /** The sentence for a server that does not know this kind of device, until the next connection; otherwise empty. */
     const std::string &kindRefusal() const { return kindRefusal_; }
+    /** The session names this endpoint as the one that plays, or in its transfer. */
+    bool isNamed() const;
     /** Whether this endpoint registered the incarnation, now or before a reconnect. */
     bool ownsIncarnation(std::string_view incarnationId) const { return incarnations_.contains(incarnationId); }
 
@@ -151,7 +153,6 @@ private:
     void retryRegistration();
     void receive(const Json &message);
     void bind(const Json &endpoint);
-    bool isNamed() const;
     void letGoUnlessNamed();
     void dispatchCommands();
     void accept(const PlaybackCommand &command);

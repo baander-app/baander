@@ -784,6 +784,68 @@ TEST_CASE("playback of a phone beside a device that is not playing")
     }
 }
 
+namespace {
+
+/** The other device's play reaches the server just before this device's request to `path`, which is refused for its revision. */
+void beginTogether(const std::string &kind, const std::string &path)
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    world.server.addDevice("TV", "tv");
+    Program program(world, {}, kind);
+    REQUIRE(program.join());
+    world.server.intercept = [&, begun = false](const FakePlaybackServer::Request &request) mutable -> std::optional<FakePlaybackServer::Reply> {
+        if (request.path == path && !std::exchange(begun, true)) world.server.playOn("Kitchen", {"z"}, 0, 5);
+        return std::nullopt;
+    };
+    bool moves = false;
+    program.player.listenerPlays({"c"}, 0);
+    SUBCASE("for what it plays") {}
+    SUBCASE("to move on from there")
+    {
+        program.session->transferTo(program.incarnationOf("TV"));
+        moves = true;
+    }
+    world.clock.advance(5s);
+    CHECK(world.server.active == world.server.device("Kitchen").incarnationId);
+    CHECK(world.server.device("Kitchen").observed == "playing");
+    CHECK(world.server.media == FakePlaybackServer::song("z"));
+    CHECK(world.server.bodies("/api/session/control").size() == 1);
+    CHECK(world.server.bodies("/api/session/transfer").size() == (path == "/api/session/transfer" ? 1 : 0));
+    CHECK(program.player.state.state == "playing");
+    CHECK(program.player.held.media == FakePlaybackServer::song("c"));
+    CHECK(program.failures == (moves ? Strings{"Another device is playing too. Stop playback on one of them first."} : Strings{}));
+}
+
+} // namespace
+
+TEST_CASE("playback that begins here leaves a device alone that begins in the same moment")
+{
+    SUBCASE("before the session of a computer has the title") { beginTogether("browser", "/api/session/control"); }
+    SUBCASE("before a computer has the session") { beginTogether("browser", "/api/session/transfer"); }
+    SUBCASE("before the session of a phone has the title") { beginTogether("mobile", "/api/session/control"); }
+    SUBCASE("before a phone has the session") { beginTogether("mobile", "/api/session/transfer"); }
+}
+
+TEST_CASE("a pause here does not reach a device that has taken the session in the same moment")
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    Program program(world);
+    REQUIRE(program.join());
+    program.player.listenerPlays({"a"}, 0, 5);
+    REQUIRE(program.untilPublished());
+    world.server.intercept = [&, begun = false](const FakePlaybackServer::Request &request) mutable -> std::optional<FakePlaybackServer::Reply> {
+        if (request.path == "/api/session/control" && !std::exchange(begun, true)) world.server.playOn("Kitchen", {"z"}, 0, 5);
+        return std::nullopt;
+    };
+    program.player.listenerSets("paused");
+    world.clock.advance(5s);
+    CHECK(world.server.bodies("/api/session/control").back()["action"] == Json("pause"));
+    CHECK(world.server.device("Kitchen").observed == "playing");
+    CHECK(world.server.active == world.server.device("Kitchen").incarnationId);
+}
+
 TEST_CASE("a title named for this device while another one plays")
 {
     World world;
@@ -1236,6 +1298,99 @@ TEST_CASE("a reconnect keeps playback here")
     CHECK(world.server.clientIsActive());
     CHECK(program.player.state.state == "playing");
     CHECK(program.player.calls.empty());
+}
+
+namespace {
+
+/** A device plays, loses its connection and comes back after somebody chose "Play here anyway" on another one. */
+void comeBackAfterOverride(const std::string &kind)
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    Program program(world, {}, kind);
+    REQUIRE(program.join());
+    program.player.listenerPlays({"a", "b"}, 0, 5);
+    REQUIRE(program.untilPublished());
+    world.server.intercept = [](const FakePlaybackServer::Request &request) -> std::optional<FakePlaybackServer::Reply> {
+        if (request.path != "/api/ws/tickets") return std::nullopt;
+        return FakePlaybackServer::Reply{.status = 0, .error = HttpError::Unreachable};
+    };
+    world.server.dropSockets();
+    world.clock.settle();
+    world.server.lapseClients();
+    world.server.releaseGoneRunner();
+    const auto comeBack = [&] {
+        world.server.intercept = nullptr;
+        REQUIRE(program.until([&] { return program.session->isConnected(); }));
+        world.clock.advance(5s);
+    };
+    const std::string kitchen = world.server.device("Kitchen").incarnationId;
+
+    SUBCASE("falls silent when it never stopped")
+    {
+        // It went on with the next song.
+        program.player.listenerPlays({"a", "b"}, 1);
+        std::string active;
+        SUBCASE("although no device has the session yet") {}
+        SUBCASE("beside a device that is paused")
+        {
+            world.server.playOn("Kitchen", {"z"}, 0, 20, "paused");
+            active = kitchen;
+        }
+        SUBCASE("while playback moves to another device")
+        {
+            world.server.device("Kitchen").silent = true;
+            world.server.beginTransfer(kitchen);
+        }
+        SUBCASE("while nobody knows whether another device plays")
+        {
+            world.server.device("Kitchen").silent = true;
+            world.server.beginTransfer(kitchen);
+            world.server.makeUncertain();
+        }
+        const Json media = world.server.media;
+        const std::size_t asked = world.server.requests.size();
+        comeBack();
+        CHECK(program.player.state.state == "stopped");
+        CHECK(world.server.media == media);
+        CHECK(world.server.active == active);
+        CHECK(std::ranges::none_of(world.server.requests.begin() + static_cast<std::ptrdiff_t>(asked), world.server.requests.end(),
+                                   [](const FakePlaybackServer::Request &request) {
+            return request.path == "/api/session/control" || request.path == "/api/session/transfer";
+        }));
+    }
+    SUBCASE("goes on when somebody has started it again")
+    {
+        program.player.listenerSets("paused");
+        program.player.listenerSets("playing");
+        comeBack();
+        CHECK(program.player.state.state == "playing");
+        CHECK(world.server.clientIsActive());
+        CHECK(world.server.desired == "playing");
+    }
+    SUBCASE("goes on while playback moves to another device, until that one plays")
+    {
+        program.player.listenerSets("paused");
+        program.player.listenerSets("playing");
+        world.server.device("Kitchen").silent = true;
+        world.server.beginTransfer(kitchen, {}, Json::object({{"media", FakePlaybackServer::song("z")}, {"desiredState", "playing"}}));
+        comeBack();
+        CHECK(program.player.state.state == "playing");
+        world.server.answerFor("Kitchen");
+        world.clock.settle();
+        world.server.answerFor("Kitchen");
+        world.clock.advance(5s);
+        CHECK(world.server.active == kitchen);
+        CHECK(program.player.state.state == "stopped");
+    }
+}
+
+} // namespace
+
+TEST_CASE("a device that is back after somebody ended its hold elsewhere")
+{
+    SUBCASE("a computer") { comeBackAfterOverride("browser"); }
+    SUBCASE("a phone") { comeBackAfterOverride("mobile"); }
 }
 
 TEST_CASE("leaving reports where playback here was")

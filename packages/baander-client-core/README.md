@@ -309,7 +309,7 @@ again after a failure.
 | Member | Value |
 |---|---|
 | `question` | A send to somebody who does not use the device waits for a yes or a no: `member`, `name`, the sentences `title` and `message`, and `secondsLeft` |
-| `failure` | A send that was accepted and does not play: `name`, `message`, and `interrupted`, what it ended, with `member`, `name`, `position` and `resumeText` for a button. That is null when nothing played |
+| `failure` | A send that was accepted and does not play: `name`, `message`, and `interrupted`, what it ended, with `member`, `name`, `position` and `resumeText` for a button. That is null when nothing played. It goes when nobody uses the device any more |
 | `playerOnly` | The member came in by a send and has a PIN that nobody has entered: show the player and none of their pages |
 | `pin` | That PIN is asked for now: `member` and `name`. `members.unlock` answers it |
 
@@ -358,7 +358,7 @@ again after a failure.
 | `session.inspectAccess` | `clientId`, `requestUri` | `message` |
 | `session.decideAccess` | `clientId`, `requestUri`, `approve` | `message` |
 | `session.checkRegistration`, `session.resetDevice`, `session.resetAccess`, `session.retry`, `session.dismiss` | | nothing: `session` shows what follows |
-| `live.pause`, `live.resume` | `live.pause`: `standby`, whether the whole device is switched off | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here and that this device goes, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too. With `standby` nobody uses the shared device afterwards, except its only member when they have no PIN. It works also after a `live.pause` without it |
+| `live.pause`, `live.resume` | `live.pause`: `standby`, whether the whole device is switched off | nothing. An app calls them when the system puts it to sleep and wakes it. For one person `live.pause` answers once the server knows what stands here and that this device goes, see below. In a household it answers once senders have their answer and the server has heard that playback ended; an app that exits waits for that too. With `standby` nobody uses the shared device any more from the call on, except its only member when they have no PIN. It works also after a `live.pause` without it |
 | `live.picture` | `shown`, whether a film can be seen on this device | nothing. An app says no when it is hidden and goes on with its music. A phone then refuses films from other devices as busy and takes music, and a shared device refuses everything that is sent. It is yes from the start, and holds through `live.pause` and `live.resume` |
 | `device.changed` | `video`, what the player plays of videos with the screen and the sound output that the device has now, as in the description of the device | nothing. The next video is asked for with it, and one that plays stays as it is |
 | `network.changed` | `metered`, whether the use of the connection costs something | nothing. An app calls it once it has a connection, when the device moves to another one, and when the present one begins or ceases to be metered. The live connection, the music or film that waits and the reports that could not be sent then use the new connection at once. Before the first call the connection counts as not metered |
@@ -565,8 +565,7 @@ reports that this device goes, closes the connection and answers. All of it take
 app has to run until then. After the report the device is no longer in the lists of the others, and one of them can
 start at once where it was. No report goes out while something plays here or while playback moves to or from this
 device. The player keeps what it has, so after `live.resume` the device registers again and `playback.play` goes on
-at its position. When the system has ended the app meanwhile, the next start brings the song back, paused. It does
-not when the app has come back in between and has played nothing before its end.
+at its position. When the system has ended the app meanwhile, the next start brings the song back, paused.
 
 `music.tracks` reads the songs of an album or an artist that has none in its `item`, and leaves out the
 ones that cannot be played. It fails with `song_unavailable`, `album_empty` or `nothing_playable`. One

@@ -287,17 +287,16 @@ void HouseholdClient::endTurn()
 void HouseholdClient::pause(bool standby, std::function<void()> done)
 {
     paused_ = true;
-    auto ended = scope_.callback([this, standby, done = std::move(done)] {
-        const auto answer = done;
-        if (standby && asksWhoIsNext()) active_.vacate();
-        answer();
-    });
-    auto end = scope_.callback([this, ended = std::move(ended)]() mutable {
-        if (playback_) playback_->household.suspend(std::move(ended));
-        else ended();
-    });
+    auto step = scope_.callback([](const auto &work) { work(); });
     if (turn_) turn_->session()->setListening(false);
-    end();
+    const bool plays = playback_ != nullptr;
+    if (plays) step([this, &done] { playback_->household.suspend(std::move(done)); });
+    // The reports about the member are on their way by now. Whoever switches the device on again before the last answer
+    // must not find the member's pages.
+    step([this, standby] {
+        if (standby && asksWhoIsNext()) active_.vacate();
+    });
+    if (!plays) step(done);
 }
 
 bool HouseholdClient::asksWhoIsNext() const

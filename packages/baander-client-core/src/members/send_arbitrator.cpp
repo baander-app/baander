@@ -60,7 +60,9 @@ SendArbitrator::SendArbitrator(Loop &loop, MemberStore &members, ActiveMember &a
     });
     scope_.connect(active_.changed, [this] {
         if (unverified_ != active_.id()) unverified_.clear();
-        checkPin();
+        auto next = scope_.callback([this] { checkPin(); });
+        if (active_.id().empty()) forget();
+        next();
     });
     scope_.connect(active_.stayed, [this] { checkPin(); });
     scope_.connect(pins_.changed, [this](const std::string &) { checkPin(); });
@@ -266,6 +268,16 @@ std::optional<PlayingMedia> SendArbitrator::playingOf(const std::string &memberI
     const PlaybackObservation seen = session->player()->observe();
     if (!media.isObject() || (seen.state != "playing" && seen.state != "paused")) return std::nullopt;
     return PlayingMedia{.media = media, .position = seen.position};
+}
+
+void SendArbitrator::forget()
+{
+    // Its `prepare` is refused without it, once the switch to the sender has come to nothing.
+    if (send_ && send_->accepted) {
+        deadline_.stop();
+        send_.reset();
+    }
+    dismissFailure();
 }
 
 void SendArbitrator::dismissFailure()
