@@ -218,9 +218,8 @@ function screenReader(bus) {
         await wait(200);
       }
     },
-    /** Presses what is described, or a node that was read before. */
     press: async (wanted) => {
-      const { path } = wanted.path ? wanted : await find(wanted);
+      const { path } = await find(wanted);
       const [actions] = await call(path, 'org.a11y.atspi.Action', 'GetActions');
       const index = actions.findIndex(([name]) => name === 'Press');
       if (index < 0) throw new Error(`${described(wanted)} cannot be pressed.`);
@@ -454,6 +453,7 @@ export function unfinished(tree) {
     [{ role: 'dialog' }, 'a dialog lies over the page'],
     [{ role: 'alert message', name: /\S/ }, 'the page shows a notice'],
     [{ role: 'notification' }, 'a notice lies over the page'],
+    [{ name: 'Dismiss resume notice' }, 'the film was begun before, and the player says so'],
     [{ role: 'animation', name: 'Loading' }, 'something is still loading'],
     [{ name: /unread notification/ }, 'the account has unread notifications'],
     [{ name: /^Open the party/ }, 'the account is in a party'],
@@ -566,10 +566,6 @@ async function photographDesktop(options, account, take) {
       await input.move(576, 320);
       await wait(400);
     };
-    // A film that was begun before says where it goes on.
-    await showControls();
-    const [dismiss] = await screen.all({ role: 'push button', name: 'Dismiss resume notice' });
-    if (dismiss) await screen.press(dismiss);
     await take(() => takePicture(session, {
       name: 'desktop-app-film', scene: 'desktop', film: true, themes: ['dark', 'light'], text: { full: 12, tablet: 12, phone: 12 },
       // Both themes show the same moment, and the controls hide shortly after the pointer rests.

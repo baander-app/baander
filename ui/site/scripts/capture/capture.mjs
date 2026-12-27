@@ -1,17 +1,18 @@
 // Retakes the website's pictures of the application from this checkout's preview:
 //
-//   node ui/site/scripts/capture/capture.mjs --base-url <preview url> [--out <directory>] [--scene <name>]
+//   node ui/site/scripts/capture/capture.mjs --base-url <preview url> [--out <directory>]
+//     [--scene <name>] [--revision <commit>]
 //
-// The preview must hold the sample library of sample-library.mjs and nothing else; the disc menus
-// scene, which runs only when named, needs a preview of one movie library of disc backups instead,
-// with the preconditions of its own in checks.mjs. The script
-// first requires that the sample library is the preview's only library, creates the three sample
-// accounts when they are missing, then checks the preview and refuses to take a picture while
-// anything differs: the accounts, the libraries, the catalog's artists and albums, the two
-// settings that would look names up at a provider, and unfinished scans or background jobs. Once
-// the preview passes, it grants the two listeners the sample library, on every run. It never
-// resets or deletes anything, and it opens no screen that asks a metadata or lyrics provider
-// about a name.
+// The preview must hold the libraries of sample-library.mjs and sample-films.mjs and nothing else;
+// the disc menus scene, which runs only when named, needs a preview of one movie library of disc
+// backups instead, with the preconditions of its own in checks.mjs. The script first requires that
+// these are the preview's only libraries, creates the sample accounts that are missing, then checks
+// the preview and refuses to take a picture while anything differs: the accounts, the libraries,
+// the catalog's artists, albums and films, every setting that would look a name up at a provider,
+// and unfinished scans or background jobs. Once the preview passes, it grants the listeners the
+// libraries and gives the films their running times. It never resets or deletes anything, and it
+// opens no screen that asks a metadata or lyrics provider about a name. A record names the newest
+// commit of the application, which the checkout must hold as --revision, or HEAD, has it.
 //
 // A scene signs in through the login page and does what its feature page tells a visitor to do.
 // A step of it may work in the window of another sample account, and a scene about several

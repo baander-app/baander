@@ -80,14 +80,14 @@
       "phone": 12
     },
     "files": {
-      "desktop-app.webp": "4e1c2542abf80824f053bc7204126bb5a758d5a3faee8f685d81d35fb0ead8ca",
-      "desktop-app-half.webp": "f0ae9ae20394dd345e77213a7a7069f11d1bf1ed5fc94b42a016109e70c34219",
-      "desktop-app-light.webp": "194d2557cb70e5c6ce07e542980ef5e6ec8be7ea80ce23da425bb4501e72803c",
-      "desktop-app-light-half.webp": "67499da77a4af5ed7c268044a33ea18bc9ba95c2dc7a497e358f7fcbe6a77756",
-      "desktop-app-tablet.webp": "a02f20014cdede1070d36714411685a1b94701d511db5a0ccf79bd9fa8d3082f",
-      "desktop-app-tablet-light.webp": "c7dde90fcf704b8cb15c6e72fc2666dba350dec21bdb15c56c7ef613074da2ce",
-      "desktop-app-phone.webp": "d2d0c7bda7ef2f9d1901577d9759ba9d09ca6a76b4d20c62c09805b64466ddf5",
-      "desktop-app-phone-light.webp": "2e9aa24f2c3a2db07b64db3d91875b40644be75f44d54acaa64710d430d71c16"
+      "desktop-app.webp": "274a4258d41ed02adec88c6134da4fcdb374d7fa90be80a7288312b180e2c84c",
+      "desktop-app-half.webp": "a05bf417da118623b27e53eac171c46bf8d6c206afb794cfb5708f155732a0ab",
+      "desktop-app-light.webp": "60bba8276a21ce277cbd7049ad0483205be02f7dd5583992e7fd53253baa81d6",
+      "desktop-app-light-half.webp": "7ff90f721711a062e1d9810c82b14f430219d46c84f145d9358e5bc4d616a46c",
+      "desktop-app-tablet.webp": "961e6797b3693b5280a43c04ff4d98952ee7213a8a5997be802aa0b4a07e1114",
+      "desktop-app-tablet-light.webp": "6e000d5da203a5540e96e6f2f18a0b29b6bba337f86571736708fb513b1311b9",
+      "desktop-app-phone.webp": "25f8a07ec563440eeda84f91926500bffd802505d884cc5cdda63065bbe0f2b5",
+      "desktop-app-phone-light.webp": "98a69dfc3e7a4f0b07c4c3f9ff38de3be26501822da5e7ef657536c978e92a7d"
     }
   },
   "desktop-app-film": {
@@ -100,10 +100,14 @@
       "phone": 12
     },
     "files": {
-      "desktop-app-film.webp": "c947ecb502d0b184bb09b27e69abfa99b7fa7ab80403bfbda8d1488c171959cb",
-      "desktop-app-film-half.webp": "63590d9a1cebd43494fd2c2bf1308078820883a87bfa9bfcde852c02ec85ebb9",
-      "desktop-app-film-tablet.webp": "bc1c3afb9a6078a995c67d1b5c9defcf3d24b4a9957522c50035c85a88352e2a",
-      "desktop-app-film-phone.webp": "be505a3167e5b571761ea60cefb87880165a17b60bde6e4964ac875c579882fa"
+      "desktop-app-film.webp": "6e4190d216f8be90394e49cf9654d0c923988e7726eabf238906115dc06a04b2",
+      "desktop-app-film-half.webp": "21fc6db65486970ddbeded4ac27f46a49cda6edbb88a2bb799bc42017099fd36",
+      "desktop-app-film-light.webp": "57a53ec8d9b3f681efb17ed91a01272e82894f7469a833eff8895347842d5d1d",
+      "desktop-app-film-light-half.webp": "ed598f999cf704475ec54336f4e784259dfe70d7133890a1080fcd18b0c0006b",
+      "desktop-app-film-tablet.webp": "71bbc51aa640b87257972365009e3f785ea5701c2574bfd85e372a5e56e756d0",
+      "desktop-app-film-tablet-light.webp": "a19b14e567c06b080c39fd5194d52c48376e79d7c97f4514ddd9429dd82b7b30",
+      "desktop-app-film-phone.webp": "e27634f4b268c06806f8f8eb101333ffc047f450410e0c31a6df0b4d1b76ea6e",
+      "desktop-app-film-phone-light.webp": "536da6e950388277fb1a862007e39e5b004374514f5b95607590ed33a405f3ee"
     }
   },
   "destinations-menu": {

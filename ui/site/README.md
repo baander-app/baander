@@ -222,42 +222,54 @@ Give a table or grid column fixed widths, as `design-system.css` does.
 
 ## Pictures
 
-`ui/site/scripts/capture/capture.mjs` takes every picture of the application on
-the site except those of the desktop and TV app, which `qt-client.mjs` takes. It
-signs in to a preview that holds fictional sample libraries, does what each feature
-page's guide tells a visitor to do, and takes each picture twice from one state, in
-the dark and in the light theme. The files go to `ui/site/assets/screenshots/`:
+`ui/site/scripts/capture/capture.mjs` takes the pictures of the web application. It signs in to a
+preview that holds fictional sample libraries, does what each feature page's guide tells a visitor
+to do, and takes each picture twice from one state, in the dark and in the light theme.
+`pictures.mjs` beside it writes the files to `ui/site/assets/screenshots/`:
 
-- `<name>.webp` is the whole picture at the size it was captured, and
-  `<name>-half.webp` the same at half the width.
-- `<name>-phone.webp` and `<name>-tablet.webp` are crops of the same view for narrow
-  pages, where the text of a whole window would be too small to read.
-- Each of them has a light file, `<name>-light.webp` and so on. A picture that has one
-  appearance, such as the TV mode, has no light file and is shown in both.
+| File | Shown |
+|---|---|
+| `<name>.webp`, `<name>-light.webp` | the whole picture, as captured |
+| `<name>-half.webp`, `<name>-light-half.webp` | the same at half the width |
+| `<name>-tablet.webp`, `<name>-tablet-light.webp` | a crop for pages from 641 to 993 px |
+| `<name>-phone.webp`, `<name>-phone-light.webp` | a crop for pages up to 640 px, and beside text up to 993 px |
 
-`ui/site/features/captures.json` records each picture: the scene that took it, the
-newest commit of the application's source, the date, the size of its smallest text
-and the SHA-256 of every file. The build refuses a picture without a record and a
-file that is not the recorded one, so a picture cannot be edited by hand or retaken in
-one theme only. It publishes each file under a name with the start of its hash, so
-browsers keep it for a year and fetch a changed picture at once. A page names one
-file per appearance and width, and a browser downloads one of them.
+`ui/site/features/captures.json` records each picture: the scene that took it, the newest commit of
+the application's source, the date, the size of the smallest text in each view and the SHA-256 of
+every file. The build refuses a picture without a record, a file that is not the recorded one, a
+missing file and a file over 500,000 bytes, so a picture cannot be edited by hand or retaken in one
+theme only. It publishes each file under a name that carries the start of its hash, and the site
+sends pictures with a year of cache. A picture that was captured in one appearance only, such as
+the TV mode, has no light files and is shown in both.
 
-The script needs ffmpeg with its `libwebp` encoder, Playwright's Chromium and
-Firefox, and a worktree preview. It checks ffmpeg before it opens a browser. To
-retake the pictures from an empty preview:
+A template names a picture and includes `screenshot.php`:
 
-1. Generate the sample libraries: music by invented artists, and invented films and
-   series with drawn posters, each in a folder with the NFO file and the artwork that
-   the local metadata provider reads.
+    $screenshot = ['name' => 'library', 'alt' => '…', 'loading' => 'lazy', 'place' => 'side'];
+
+`loading` belongs to every picture below the first view. `place` is `side` for a picture beside
+text, and is left out for one that takes the page's full width. The browser downloads one theme and
+one size; `appearance.js` turns the light sources on or off for a visitor who chose an appearance.
+
+The script refuses a picture whose text would be smaller than 9 px on the narrowest page that shows
+it. A step without crops of its own gets the upper left part of its picture; a step with a better
+composition returns a rectangle from `phone` and `tablet`, or names a `phoneWindow`, a window as
+narrow as a phone in which the application lays the same view out anew. A step marked `film: true` holds a frame
+of a film or a wall of posters and is written as lossy WebP at quality 90. Every other file is
+lossless, and the whole picture is compared pixel for pixel with what the browser drew.
+
+The script needs ffmpeg with its `libwebp` encoder, Playwright's Chromium and Firefox, and a
+worktree preview. To retake the pictures from an empty preview:
+
+1. Generate the sample libraries: 12 artists with 15 albums, 14 films and 3 series, none of them
+   real. The films are silent stills of a film's length.
 
    ```bash
    node ui/site/scripts/capture/sample-library.mjs var/site-capture/library
    node ui/site/scripts/capture/sample-films.mjs var/site-capture
    ```
 
-2. Make them the preview's only libraries. Write `dev.local.json` in the worktree's
-   root with the absolute paths of those directories:
+2. Make them the preview's only libraries. Write `dev.local.json` in the worktree's root with the
+   absolute paths of the three directories:
 
    ```json
    {
@@ -269,9 +281,8 @@ retake the pictures from an empty preview:
    }
    ```
 
-3. Start the preview, switch off the lookups at outside services, and scan the
-   libraries. A preview keeps what was set in it before, and with a lookup on, the
-   scan would send the sample names to a provider:
+3. Start the preview, switch off every lookup at an outside service, and scan. A preview keeps what
+   was set in it before, and with a provider on the scan would send the sample names out:
 
    ```bash
    make preview-up
@@ -280,40 +291,42 @@ retake the pictures from an empty preview:
    for provider in musicbrainz discogs lastfm spotify tastedive coverartarchive tvdb tmdb; do
        make exec cmd="php bin/console app:metadata:provider:set $provider false"
    done
-   for library in music movies series; do
-       make exec cmd="php bin/console app:library:scan $library"
-   done
+   for library in music movies series; do make exec cmd="php bin/console app:library:scan $library"; done
    ```
 
-   Then add the one real film. [Big Buck Bunny](https://www.bigbuckbunny.org/) is
-   licensed under CC BY 3.0, and a page that shows it names
-   "Blender Foundation | www.blender.org". The Movies page features the film that came
-   last, so add it after the first scan and scan `movies` again:
+4. Add Big Buck Bunny, the one real film, from a copy on this computer, and scan the movies again.
+   The Movies page features the film that came last. Its pictures need the credit "Blender
+   Foundation | www.blender.org, CC BY 3.0":
 
    ```bash
-   node ui/site/scripts/capture/sample-films.mjs var/site-capture --big-buck-bunny /path/to/bbb_sunflower_1080p_30fps_normal.mp4
+   node ui/site/scripts/capture/sample-films.mjs var/site-capture --big-buck-bunny <file>
+   make exec cmd="php bin/console app:library:scan movies"
    ```
 
-4. Delete the two development accounts a preview starts with. The script creates
-   sample accounts of its own and refuses a preview that holds any other:
+5. Run the script once. It creates its six sample accounts and then stops, because the two
+   development accounts are still there. Delete those; the last administrator cannot be deleted
+   before the sample administrator exists:
 
    ```bash
    make exec cmd="php bin/console app:user:delete admin@baander.test --force"
    make exec cmd="php bin/console app:user:delete user@baander.test --force"
    ```
 
-5. Take the pictures:
+6. Take the pictures, all or one scene at a time. Scenes of different accounts may run at the same
+   time with an `--out` directory each; two scenes of one account may not, because an account plays
+   in one place at a time:
 
    ```bash
    (cd ui/site && corepack yarn playwright install chromium firefox)
-   node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)"
+   node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)" [--scene <name>]
    ```
 
-   `--scene <name>` runs one scene. `--out <directory>` writes a trial run and its
-   record into that directory and leaves the site's files alone.
+   `--out <directory>` writes a trial run and its record into that directory. `--revision <commit>`
+   names the commit whose `src` and `ui/web` the checkout holds when they are not committed on its
+   branch; the script checks that they are the same.
 
-6. Look at every pair in `var/site-capture/contact-sheet.html`, then run
-   `make website-build` and the browser suite.
+7. Look at every picture in `var/site-capture/contact-sheet.html`, then run `make website-build` and
+   the browser suite.
 
 Before the first picture the script checks the preview and stops when anything
 differs:
@@ -334,11 +347,23 @@ before it creates it, so a second run photographs the same state.
 A window picture shows a 1136 × 710 window at device scale 2. The site's full
 column is 1136 px wide, so text in the picture is never scaled up. A crop shows
 one part of the window, and a page shows it at no more than half its pixel width.
-The files are lossless WebP, compared pixel for pixel with what the browser drew;
-lossy WebP blurs small interface text. A picture that is mostly a frame of a film is
-marked `film` in its scene and is lossy, because it would be several times larger
-without loss. No file is larger than 500,000 bytes. The script also refuses a picture
-whose smallest text would be too small to read at the width a page shows it.
+Lossy WebP blurs small interface text, so only frames of films are lossy.
+
+`ui/site/scripts/capture/qt-client.mjs` takes the pictures of the desktop and TV app
+against the same preview. It starts a built client in a private KWin session with a
+temporary home folder, so it touches neither your session nor your settings, and it
+needs bubblewrap, `kwin_wayland` and PipeWire:
+
+```bash
+node ui/site/scripts/capture/qt-client.mjs --base-url "$(make preview-url)" \
+    --client <path to baander> --libraries <directory>:<directory> --scene desktop
+```
+
+`--libraries` names the directories of the client's own libraries. Run the scenes
+`desktop` and `tv` one after the other: each client asks for a sign-in code when it
+starts, and the script approves the newest one, which it reads from the preview's
+database. `--account <address>` signs in another sample listener. The film picture
+needs one who has not begun Big Buck Bunny, because the player says where it resumed.
 
 The disc menus scene photographs a disc backup instead of the sample library, so it
 runs only when named, against a preview of its own:
@@ -368,7 +393,7 @@ runs only when named, against a preview of its own:
    make exec cmd="php bin/console app:movie:artwork:set <public id> poster /tmp/disc-poster.jpg"
    ```
 
-4. Delete the two development accounts as in step 4 above, then run
+4. Delete the two development accounts as in step 5 above, then run
    `node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)" --scene disc-menus`.
 
 Before the first picture it requires the movie library as the only library; the
