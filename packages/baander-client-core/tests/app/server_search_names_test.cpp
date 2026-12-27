@@ -11,6 +11,11 @@ using namespace std::chrono_literals;
 
 namespace {
 
+Json alive()
+{
+    return *Json::parse(R"({"status":"alive","draining":false,"checks":[{"component":"process","status":"healthy"}]})");
+}
+
 struct Fixture : PersonalClientFixture
 {
     Fixture() : PersonalClientFixture("") {}
@@ -22,15 +27,25 @@ struct Fixture : PersonalClientFixture
         clock.settle();
     }
 
-    std::shared_ptr<Heard> check(std::string_view address) { return call("server.check", Json::object({{"address", address}})); }
+    std::shared_ptr<Heard> check(std::string_view address, Json resolved = {})
+    {
+        return call("server.check", Json::object({{"address", address}, {"resolved", std::move(resolved)}}));
+    }
+
+    /** What the check of an address with a server says. */
+    Json checked(std::string_view address, Json resolved = {})
+    {
+        const auto check = this->check(address, std::move(resolved));
+        asked("/live").answer(200, alive());
+        return check->value();
+    }
 };
 
 constexpr const char *kAnswer = R"({"name":"Living room","url":"http://192.168.1.10:8080","version":"1.0","api_version":"2.0.0","timestamp":"now"})";
-
-Json alive()
-{
-    return *Json::parse(R"({"status":"alive","draining":false,"checks":[{"component":"process","status":"healthy"}]})");
-}
+constexpr const char *kOnlyHere =
+    "This address works only in your home network. For use on the way, enter the server's public address or use a VPN.";
+constexpr const char *kNotEncrypted =
+    "The connection to this address is not encrypted, so others can read your password on its way. Use an address that begins with https if the server has one.";
 
 } // namespace
 
@@ -63,25 +78,41 @@ TEST_CASE("an address is checked without anything of an account")
     CHECK_FALSE(asked.request.followRedirects);
     asked.answer(200, alive());
     CHECK(check->value() == Json::object({
-        {"address", "http://192.168.1.10:8080"}, {"name", "Living room"}, {"localNetwork", true}, {"encrypted", false}}));
+        {"address", "http://192.168.1.10:8080"}, {"name", "Living room"}, {"localNetwork", true}, {"encrypted", false}, {"notice", kOnlyHere}}));
     CHECK(f.http.count() == 1);
     CHECK(f.call("session")->value()["server"] == Json(""));
 }
 
-TEST_CASE("the check tells an address of the local network from a public one")
+TEST_CASE("the check says what a person should know of the address before they sign in")
 {
     Fixture f;
-    const auto checked = [&f](std::string_view address) {
-        const auto check = f.check(address);
-        f.asked("/live").answer(200, alive());
-        CHECK(check->value()["name"] == Json(""));
-        return std::pair(check->value()["localNetwork"].boolean(), check->value()["encrypted"].boolean());
+    const auto says = [&f](std::string_view address, bool localNetwork, bool encrypted, std::string_view notice) {
+        CAPTURE(address);
+        const Json checked = f.checked(address);
+        CHECK(checked["name"] == Json(""));
+        CHECK(checked["localNetwork"] == Json(localNetwork));
+        CHECK(checked["encrypted"] == Json(encrypted));
+        CHECK(checked["notice"] == Json(notice));
     };
-    CHECK(checked("https://music.baander.app") == std::pair(false, true));
-    CHECK(checked("http://203.0.113.5") == std::pair(false, false));
-    CHECK(checked("https://nas.local") == std::pair(true, true));
-    CHECK(checked("http://127.0.0.1:8080") == std::pair(true, false));
-    CHECK(checked("http://localhost:8080") == std::pair(true, false));
+    says("https://music.baander.app", false, true, "");
+    says("http://203.0.113.5", false, false, kNotEncrypted);
+    says("https://nas.local", true, true, kOnlyHere);
+    says("http://127.0.0.1:8080", true, false, kOnlyHere);
+    says("http://localhost:8080", true, false, kOnlyHere);
+}
+
+TEST_CASE("a public name is local when it leads to an address of the local network")
+{
+    Fixture f;
+    const auto isLocal = [&f](std::string_view address, Json::Array resolved) {
+        const Json checked = f.checked(address, Json(std::move(resolved)));
+        CHECK(checked["notice"] == Json(checked["localNetwork"].boolean() ? kOnlyHere : ""));
+        return checked["localNetwork"].boolean();
+    };
+    CHECK(isLocal("https://music.baander.app", {"192.168.1.10"}));
+    CHECK(isLocal("https://music.baander.app", {"2001:db8::1", "fd12:3456::7"}));
+    CHECK_FALSE(isLocal("https://music.baander.app", {"203.0.113.5", "2001:db8::1"}));
+    CHECK_FALSE(isLocal("https://music.baander.app", {}));
 }
 
 TEST_CASE("an address without a Bånder server fails before a sign-in")

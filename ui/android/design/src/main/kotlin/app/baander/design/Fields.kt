@@ -13,11 +13,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +28,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -81,6 +91,7 @@ fun PasswordField(
 ) {
     val interactions = rememberInteractions()
     var shown by rememberSaveable { mutableStateOf(false) }
+    SecretWindow(shown)
     val frame = TextFieldDecorator { input ->
         FieldFrame(interactions, label, error, icon = null, endsInButton = true) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { input() }
@@ -89,13 +100,65 @@ fun PasswordField(
     }
     BasicSecureTextField(
         state,
-        modifier = modifier.fieldSemantics(label, showLabel = true, error),
+        modifier = modifier.semantics { contentType = ContentType.Password }.fieldSemantics(label, showLabel = true, error),
         textStyle = inputStyle(),
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Password,
+            // Enter on a real keyboard submits only with an action of its own.
+            imeAction = if (onSubmit == null) ImeAction.Default else ImeAction.Done,
+        ),
         onKeyboardAction = onSubmit?.let { submit -> KeyboardActionHandler { submit() } },
         interactionSource = interactions,
         cursorBrush = cursor(),
         decorator = frame,
         textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.System,
+    )
+}
+
+/** The digits of a code. */
+private const val CodeLength = 6
+
+/** Android's name for the code of an authenticator app, which is none that arrives in a message. */
+internal val AuthenticatorCode = ContentType("2faAppOTPCode")
+
+/** Keeps the digits of what is typed or pasted. */
+private val CodeDigits = InputTransformation {
+    val typed = asCharSequence().toString()
+    val digits = typed.filter { it in '0'..'9' }.take(CodeLength)
+    if (digits != typed) replace(0, length, digits)
+}
+
+private val CodeInTwoParts = OutputTransformation { if (length > CodeLength / 2) insert(CodeLength / 2, " ") }
+
+/** The six digits of an authenticator app. [label] is its name for a screen reader. No picture of the screen shows them. */
+@Composable
+fun CodeField(
+    state: TextFieldState,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    onSubmit: (() -> Unit)? = null,
+) {
+    val interactions = rememberInteractions()
+    SecretWindow(true)
+    BasicTextField(
+        state,
+        modifier = modifier.semantics { contentType = AuthenticatorCode }.fieldSemantics(label, showLabel = false, error),
+        inputTransformation = CodeDigits,
+        textStyle = codeStyle(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        onKeyboardAction = onSubmit?.let { submit -> KeyboardActionHandler { submit() } },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        interactionSource = interactions,
+        cursorBrush = cursor(),
+        outputTransformation = CodeInTwoParts,
+        decorator = { input ->
+            FieldFrame(interactions, null, error, icon = null, minHeight = 64.dp) {
+                // As wide as the field, so that its text is in the middle of it.
+                Box(Modifier.weight(1f), propagateMinConstraints = true) { input() }
+            }
+        },
     )
 }
 
@@ -118,16 +181,16 @@ private fun FieldFrame(
     error: String?,
     icon: Lucide?,
     endsInButton: Boolean = false,
+    minHeight: Dp = if (BaanderTheme.form == Form.Tv) 42.dp else TouchSize,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
-    val height = if (BaanderTheme.form == Form.Tv) 42.dp else TouchSize
     Column {
         if (label != null) Text(label, TextRole.BodySm, Modifier.padding(bottom = 6.dp), weight = 500)
         Row(
             Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = height)
+                .defaultMinSize(minHeight = minHeight)
                 .states(interactions, Look.of(colors, rest = colors.background).copy(hover = colors.background, pressed = colors.background))
                 .edge(colors.inputBoundary, RoundedCornerShape(Radius.Md))
                 .padding(start = 14.dp, end = if (endsInButton) 0.dp else 14.dp),
@@ -137,6 +200,9 @@ private fun FieldFrame(
             if (icon != null) Icon(icon, color = colors.mutedForeground)
             content()
         }
-        if (error != null) Text(error, TextRole.BodySm, Modifier.padding(top = 12.dp), color = colors.destructive)
+        if (error != null) {
+            val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            Text(error, TextRole.BodySm, spoken.padding(top = 12.dp), color = colors.destructive)
+        }
     }
 }

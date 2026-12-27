@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -24,6 +25,28 @@ android {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
+
+    testOptions.unitTests.isIncludeAndroidResources = true
+}
+
+// Robolectric would download the Android that it runs by itself, without the checksums of this build.
+val robolectricAndroid = configurations.create("robolectricAndroid") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.withType<Test>().configureEach {
+    val android: FileCollection = robolectricAndroid
+    inputs.files(android).withPropertyName("robolectricAndroid").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${android.singleFile.parent}")
+        },
+    )
+}
+
+tasks.named("check") {
+    dependsOn("verifyRoborazziDebug")
 }
 
 dependencies {
@@ -33,12 +56,23 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.foundation)
+    implementation(libs.navigation3.runtime)
+    implementation(libs.navigation3.ui)
     implementation(libs.okhttp)
 
     // The diagnostics page plays while it measures.
     debugImplementation(libs.media3.exoplayer)
+    // The tests that run on this computer show the pages in an activity of this library.
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui.test.manifest)
 
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.test.junit)
+    robolectricAndroid(libs.robolectric.android)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)

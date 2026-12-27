@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- "background" and "foreground" of the default mood in ui/design-tokens. -->
-    <color name="background">#000000</color>
-    <color name="foreground">#f0f0f2</color>
+    <!-- "background" and "foreground" of the mood "balanced" in ui/design-tokens. The window has them until the first
+         page is drawn, which then takes the mood of the account. -->
+    <color name="background">#f5f5f5</color>
+    <color name="foreground">#2d2d2d</color>
 
     <!-- The ground of the launcher icon and of the TV banner. -->
     <color name="icon_background">#0a0a0b</color>

@@ -2,6 +2,7 @@ package app.baander.design
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -127,7 +129,10 @@ fun SettingRow(
     }
 }
 
-/** A setting that is on or off. The whole row switches it. */
+/**
+ * A setting that is on or off. The whole row switches it, unless there is more to it: then the text opens that with
+ * [onOpen], and only the switch switches.
+ */
 @Composable
 fun SwitchRow(
     title: String,
@@ -135,8 +140,18 @@ fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    onOpen: (() -> Unit)? = null,
 ) {
     val interactions = rememberInteractions()
+    if (onOpen != null) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val open = Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onOpen)
+            SettingFrame(title, subtitle, icon = null, interactions, Modifier.weight(1f), open) {}
+            // As far from the edge as in a row that is one control.
+            Switch(checked, onCheckedChange, title, Modifier.padding(horizontal = 8.dp))
+        }
+        return
+    }
     val press = Modifier.toggleable(checked, interactions, indication = null, role = Role.Switch, onValueChange = onCheckedChange)
     SettingFrame(title, subtitle, icon = null, interactions, modifier, press) { SwitchMark(checked) }
 }
@@ -208,12 +223,19 @@ private fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
     )
 }
 
-/** One of several options, of which one is chosen. */
+/** One of several options, of which one is chosen. An option that is a color shows it as its [swatch]. */
 @Composable
-fun RadioRow(label: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+fun RadioRow(
+    label: String,
+    isChosen: Boolean,
+    onChoose: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    swatch: Color? = null,
+) {
     val interactions = rememberInteractions()
     val press = Modifier.selectable(isChosen, interactions, indication = null, role = Role.RadioButton, onClick = onChoose)
-    OptionFrame(label, subtitle, isChosen, interactions, modifier.then(press))
+    OptionFrame(label, subtitle, isChosen, interactions, modifier.then(press), swatch)
 }
 
 /** One of several options, of which any number is chosen. */
@@ -231,7 +253,14 @@ fun CheckRow(
 }
 
 @Composable
-private fun OptionFrame(label: String, subtitle: String?, isChosen: Boolean, interactions: MutableInteractionSource, modifier: Modifier) {
+private fun OptionFrame(
+    label: String,
+    subtitle: String?,
+    isChosen: Boolean,
+    interactions: MutableInteractionSource,
+    modifier: Modifier,
+    swatch: Color? = null,
+) {
     val colors = BaanderTheme.colors
     val quiet = if (interactions.isFilled(isChosen)) colors.stateMutedForeground else colors.mutedForeground
     Row(
@@ -243,6 +272,7 @@ private fun OptionFrame(label: String, subtitle: String?, isChosen: Boolean, int
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (swatch != null) Box(Modifier.size(20.dp).background(swatch, CircleShape).border(1.dp, colors.inputBoundary, CircleShape))
         Column(Modifier.weight(1f)) {
             Text(label, TextRole.Body)
             if (subtitle != null) Text(subtitle, TextRole.BodySm, color = quiet)

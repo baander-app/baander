@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="design_back">Back</string>
     <!-- What a screen reader offers for pressing and holding an item. -->
     <string name="design_open_menu">Open menu</string>
     <string name="design_pause">Pause</string>

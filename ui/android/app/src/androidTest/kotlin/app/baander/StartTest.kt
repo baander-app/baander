@@ -1,6 +1,5 @@
 package app.baander
 
-import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -8,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.baander.platform.LocalNetwork
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,16 +19,20 @@ class StartTest {
 
     @Test
     fun theAppStartsFromTheLauncherOfAPhoneAndOfATv() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = ApplicationProvider.getApplicationContext<BaanderApplication>()
         val packages = context.packageManager
-        val start = if (packages.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
-            packages.getLeanbackLaunchIntentForPackage(context.packageName)
-        } else {
-            packages.getLaunchIntentForPackage(context.packageName)
+        val isTv = packages.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        val start = if (isTv) packages.getLeanbackLaunchIntentForPackage(context.packageName) else packages.getLaunchIntentForPackage(context.packageName)
+        if (!isTv) context.forgetServer()
+        val title = when {
+            isTv -> "Bånder"
+            LocalNetwork(context).isClosed -> "Find your server"
+            else -> "Your servers"
         }
 
         ActivityScenario.launch<MainActivity>(checkNotNull(start) { "The launcher of this device does not show the app." }).use {
-            compose.onNodeWithText("Bånder").assertIsDisplayed()
+            compose.await(title)
+            compose.onNodeWithText(title).assertIsDisplayed()
         }
     }
 }

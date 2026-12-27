@@ -39,6 +39,8 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     TypeOnATablet(Form.Tablet, { TypeSample() }),
     Buttons(Form.Phone, { WithoutAndWithFocus { ButtonSample() } }),
     Fields(Form.Phone, { WithoutAndWithFocus { FieldSample() } }),
+    Headers(Form.Phone, { WithoutAndWithFocus { HeaderSample() } }),
+    HeadersOnATablet(Form.Tablet, { WithoutAndWithFocus { HeaderSample() } }),
     Navigation(Form.Phone, { WithoutAndWithFocus { NavigationSample() } }),
     Choices(Form.Phone, { WithoutAndWithFocus { ChoiceSample() } }),
     Rows(Form.Phone, { WithoutAndWithFocus { RowSample() } }),
@@ -143,9 +145,16 @@ private fun ButtonSample() = Stack {
 private fun FieldSample() = Stack {
     Field(rememberTextFieldState(), "Search", showLabel = false, placeholder = "Search your library", icon = Lucide.Search)
     Field(rememberTextFieldState("harb"), "Search", showLabel = false, icon = Lucide.Search)
-    Field(rememberTextFieldState("martin@baander.app"), "Email")
+    Field(rememberTextFieldState("mira@baander.app"), "Email")
     PasswordField(rememberTextFieldState("correct horse"), "Password")
-    Field(rememberTextFieldState("482 1"), "Code", error = "That code was not accepted. Wait for the next code and try again.")
+    CodeField(rememberTextFieldState("4821"), "Code", error = "That code was not accepted. Wait for the next code and try again.")
+}
+
+@Composable
+private fun HeaderSample() = Stack {
+    PageHead("Music") { PersonButton("Mira", "Settings", {}) }
+    BackBar("Settings", {})
+    BackBar("The Lamp Keeper and the Harbour Watch", {}) { IconButton(Lucide.Monitor, "Play on another device", {}) }
 }
 
 @Composable
@@ -168,7 +177,8 @@ private fun ChoiceSample() = Stack {
         Switch(true, {}, "On")
     }
     Column {
-        SwitchRow("Limit on mobile data", true, {}, subtitle = "720p for video, 160 kbps for music")
+        SwitchRow("Limit on mobile data", true, {}, subtitle = "720p for video, 160 kbps for music", onOpen = {})
+        SwitchRow("Loudness normalization", true, {}, subtitle = "Songs play equally loud")
         SettingRow("Equalizer", {}, subtitle = "On, profile Living room")
         SettingRow("Study", {}, subtitle = "http://192.168.1.20:8080", icon = Lucide.Server)
         SettingRow("Sign out", {}, opens = false)
@@ -176,6 +186,7 @@ private fun ChoiceSample() = Stack {
     Column {
         RadioRow("English subtitles", true, {})
         RadioRow("Danish subtitles", false, {})
+        RadioRow("Violet", true, {}, swatch = Accent.Violet.color)
         CheckRow("Living room TV", true, {}, subtitle = "Android TV")
         CheckRow("Study", false, {}, subtitle = "Desktop app")
     }

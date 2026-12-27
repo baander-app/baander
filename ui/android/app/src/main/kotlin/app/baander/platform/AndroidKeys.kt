@@ -46,8 +46,9 @@ class AndroidKeys : SigningKeyStore {
         return generate(name)
     }
 
-    override fun load(name: String): SigningKey? = attempt {
-        val privateKey = keys.getKey(name, null) ?: return@attempt null
+    /** The page of the next sign-in shows why a key does not load, so one that is gone has a sentence too. */
+    override fun load(name: String): SigningKey = attempt {
+        val privateKey = keys.getKey(name, null) ?: throw ServiceException("This device no longer has the key of your sign-in. Sign in again.")
         AndroidKey(privateKey as PrivateKey, keys.getCertificate(name).publicKey as ECPublicKey)
     }
 

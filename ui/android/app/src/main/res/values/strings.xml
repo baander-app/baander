@@ -1,4 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bånder</string>
+
+    <!-- On more than one page. -->
+    <string name="another_server">Another server</string>
+    <string name="not_now">Not now</string>
+    <string name="off">Off</string>
+    <string name="sign_out">Sign out</string>
+    <string name="try_again">Try again</string>
+
+    <!-- The kinds of media. -->
+    <string name="kind_movies">Movies</string>
+    <string name="kind_music">Music</string>
+    <string name="kind_tv">TV</string>
+
+    <!-- From the first start to the sign-in. -->
+    <string name="start_find_title">Find your server</string>
+    <string name="start_find_text">Bånder looks for your server in your home network. Android asks you to allow this next. The app contacts nothing but your server.</string>
+    <string name="start_continue">Continue</string>
+    <string name="start_type_address">Type an address instead</string>
+    <string name="start_servers_title">Your servers</string>
+    <string name="start_servers_looking">Looking for servers in this network…</string>
+    <string name="start_servers_found">Found in this network</string>
+    <string name="start_servers_blocked">Bånder may not look for servers in your home network. Type your server’s address, or allow “Nearby devices” for Bånder in Android’s settings.</string>
+    <string name="start_address">Or type an address</string>
+    <!-- When no servers are looked for. -->
+    <string name="start_address_only">Server address</string>
+    <string name="start_connect">Connect</string>
+    <string name="start_connecting">Connecting…</string>
+    <string name="start_blocked_title">Bånder may not use your home network</string>
+    <!-- "Nearby devices" is what Android calls the permission. -->
+    <string name="start_blocked_text">Your server is at a home address, and Android blocks the app from reaching it. Allow “Nearby devices” in Android’s settings.</string>
+    <string name="start_open_settings">Open settings</string>
+    <string name="start_no_keys_title">Nobody can sign in on this device</string>
+    <!-- Follows a sentence that says why. -->
+    <string name="start_no_keys_text">You can use Bånder in this device’s browser instead.</string>
+    <string name="start_sign_in">Sign in</string>
+    <string name="start_signing_in">Signing in…</string>
+    <string name="start_email">Email</string>
+    <string name="start_password">Password</string>
+    <string name="start_passkey_only">An account that signs in with a passkey only can use the web app, and not yet this app.</string>
+    <string name="start_code_title">Enter the code</string>
+    <string name="start_code_text">Open your authenticator app and type the six digits.</string>
+    <!-- The name of the field for a screen reader. -->
+    <string name="start_code">Code</string>
+
+    <!-- An account whose email address is not verified. -->
+    <string name="verify_title">Verify your email address</string>
+    <string name="verify_text">To start using Bånder, open the link we sent to %1$s in a browser where you are signed in to this account.</string>
+    <string name="verify_check">Check again</string>
+    <string name="verify_send_again">Send the email again</string>
+    <string name="verify_not_yet">Your address is not verified yet. Open the link in the email, then check again.</string>
+
+    <!-- An account that can see no library. -->
+    <string name="no_library_title">Nothing to play yet</string>
+    <string name="no_library_text">Your account can see no music, films or series on this server. Ask the person who runs it to give you a library.</string>
+    <string name="no_library_check">Check again</string>
+
+    <string name="settings">Settings</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_app">App</string>
+
+    <!-- 720p for video, 160 kbps for music -->
+    <string name="limit_summary">%1$s for video, %2$s for music</string>
+    <string name="limit_title">Limit on mobile data</string>
+    <string name="limit_text">On a connection that costs by use, Bånder streams no more than this. A title that your server cannot make smaller plays as it is, and the app tells you so.</string>
+    <string name="limit_video">Video</string>
+    <string name="limit_music">Music</string>
+
+    <string name="equalizer_title">Equalizer</string>
+    <!-- On, Rock -->
+    <string name="equalizer_on">On, %1$s</string>
+    <string name="equalizer_text">These settings belong to your account and are the same on all your devices. You set the bands one by one in the web app.</string>
+    <string name="equalizer_curve">Sound</string>
+    <string name="equalizer_own">Your own settings</string>
+    <string name="equalizer_replace_title">Replace your own settings?</string>
+    <string name="equalizer_replace_text">You have set the bands yourself. %1$s replaces them on all your devices.</string>
+    <string name="equalizer_replace">Replace</string>
+    <string name="preset_flat">Flat</string>
+    <string name="preset_rock">Rock</string>
+    <string name="preset_pop">Pop</string>
+    <string name="preset_jazz">Jazz</string>
+    <string name="preset_classical">Classical</string>
+    <string name="preset_bass">Bass</string>
+    <string name="preset_treble">Treble</string>
+    <string name="preset_vocal">Vocal</string>
+    <string name="preset_loudness">Loudness</string>
+
+    <string name="normalization_title">Loudness normalization</string>
+    <string name="normalization_summary">Songs play equally loud</string>
+
+    <!-- Sound settings that this device cannot carry out. -->
+    <string name="no_effect_title">No effect on this device</string>
+    <string name="no_effect_text">Your account has these sound settings for other Bånder apps. They change nothing here.</string>
+    <string name="sound_compressor">Compressor</string>
+    <string name="sound_crossfade">Crossfade</string>
+    <string name="sound_crossfeed">Crossfeed</string>
+    <string name="sound_loudness">Loudness contour</string>
+    <string name="sound_stereo">Stereo width</string>
+
+    <string name="conflict_title">Which sound settings do you want?</string>
+    <string name="conflict_text">Another device has changed the sound settings of your account in the meantime.</string>
+    <string name="conflict_adopt">Use theirs</string>
+    <string name="conflict_keep">Use mine</string>
+
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_follows">Follows the system</string>
+    <string name="appearance_follow">Follow the system</string>
+    <string name="appearance_follow_text">Dark or light, as this device is</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="appearance_accent">Accent color</string>
+    <string name="mood_dark">Dark</string>
+    <string name="mood_warm">Warm</string>
+    <string name="mood_cool">Cool</string>
+    <string name="mood_balanced">Balanced</string>
+    <string name="accent_white">White</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_emerald">Emerald</string>
+    <string name="accent_cyan">Cyan</string>
+    <string name="accent_pink">Pink</string>
+
+    <string name="devices_title">Devices</string>
+    <plurals name="devices_summary">
+        <item quantity="one">Signed in on %1$d TV or app</item>
+        <item quantity="other">Signed in on %1$d TVs and apps</item>
+    </plurals>
+    <string name="devices_text">TVs and other apps that are signed in to your account. Devices where you typed your password are not in this list.</string>
+    <string name="devices_none">No TV or other app is signed in</string>
+    <!-- Last used 24 Dec 2026 -->
+    <string name="devices_last_used">Last used %1$s</string>
+    <string name="devices_unused">Not used yet</string>
+    <string name="devices_sign_out_title">Sign out %1$s?</string>
+    <string name="devices_sign_out_text">It plays nothing of yours until somebody signs in to your account on it again.</string>
+
+    <string name="server_title">Server</string>
 </resources>

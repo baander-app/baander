@@ -36,8 +36,9 @@ class SignInTest {
         clients.keys.forEach(AndroidKeys()::remove)
 
         val later = clients.start()
-        later.perform("server.set", Address(server.address))
-        assertFalse(later.session().signedIn)
+        val session = later.session()
+        assertFalse(session.signedIn)
+        assertEquals("This device no longer has the key of your sign-in. Sign in again.", session.failure?.message)
         later.signIn(server)
         assertEquals("Anna Sørensen", later.session().account?.name)
     }

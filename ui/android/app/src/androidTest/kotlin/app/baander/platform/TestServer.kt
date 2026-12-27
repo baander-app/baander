@@ -83,7 +83,8 @@ class TestServer(private val certificate: HeldCertificate? = null, private val e
     }
 }
 
-fun json(text: String): MockResponse = MockResponse.Builder().addHeader("Content-Type", "application/json").body(text).build()
+fun json(text: String, status: Int = 200): MockResponse =
+    MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(text).build()
 
 /** What the server says of the subscription, or of changes, to these families. */
 fun liveMessage(type: String, vararg families: String) =

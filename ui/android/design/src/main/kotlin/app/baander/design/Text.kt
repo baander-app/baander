@@ -65,6 +65,11 @@ internal fun inputStyle(): TextStyle {
     return role.style(ScriptRules.None).copy(letterSpacing = 0.em, lineHeight = size * 2f, color = BaanderTheme.colors.foreground)
 }
 
+/** Digits that a person compares with those on another screen, far apart and in the middle. */
+@Composable
+internal fun codeStyle(): TextStyle = TextRole.Title.style(ScriptRules.None)
+    .copy(fontFamily = GeistMono, letterSpacing = 0.2.em, textAlign = TextAlign.Center, color = BaanderTheme.colors.foreground)
+
 private val TextRole.currentSize: TextUnit
     @Composable @ReadOnlyComposable get() = if (BaanderTheme.form == Form.Phone) phoneSize else size
 

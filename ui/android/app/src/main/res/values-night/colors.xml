@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The same of the mood "dark". -->
+    <color name="background">#000000</color>
+    <color name="foreground">#f0f0f2</color>
+</resources>

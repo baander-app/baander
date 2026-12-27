@@ -21,6 +21,15 @@ std::expected<Url, std::string> serverAddress(std::string_view text);
  */
 bool isLocalHost(std::string_view host);
 
+/** The same for an IP address as a system writes it, an IPv6 one without brackets. */
+bool isLocalAddress(std::string_view address);
+
+/**
+ * What a person should know of a server's address before they sign in, empty for nothing: that it works only in this
+ * network, or that nothing encrypts the way to it. In their own network the second is what people expect.
+ */
+std::string addressNotice(const Url &address, bool localNetwork);
+
 /** What to tell a person who has saved this address, or none. */
 std::string savedSentence(const Url &address);
 

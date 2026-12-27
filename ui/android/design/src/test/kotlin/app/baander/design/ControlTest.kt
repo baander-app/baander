@@ -1,5 +1,7 @@
 package app.baander.design
 
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -35,6 +38,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,6 +52,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -202,10 +207,11 @@ class ControlTest {
             Field(TextFieldState(), "Search", showLabel = false, placeholder = "Search your library")
             PasswordField(password, "Password")
         }
+        compose.onNodeWithText("Password").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.Password))
         compose.onNodeWithText("Email")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "This is not an email address."))
-            .performTextInput("martin@baander.app")
-        assertEquals("martin@baander.app", email.text.toString())
+            .performTextInput("mira@baander.app")
+        assertEquals("mira@baander.app", email.text.toString())
         compose.onNodeWithContentDescription("Search").assertExists()
 
         val secret = compose.onNodeWithText("Password").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -230,5 +236,89 @@ class ControlTest {
 
         compose.onNodeWithText("Radio").performKeyInput { pressKey(Key.DirectionUp) }
         compose.onNodeWithText("TV").assertIsFocused()
+    }
+
+    @Test
+    fun aCodeHasSixDigitsAlsoWhenItIsPasted() {
+        val code = TextFieldState()
+        show { CodeField(code, "Code", error = "That code was not accepted.") }
+        val field = compose.onNodeWithContentDescription("Code")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, AuthenticatorCode))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "That code was not accepted."))
+        field.performTextInput("Code: 482 1")
+        assertEquals("4821", code.text.toString())
+        field.performTextInput("9375")
+        assertEquals("482193", code.text.toString())
+        compose.onNodeWithText("That code was not accepted.").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+    }
+
+    @Test
+    fun enterOnAKeyboardSubmitsAPasswordAndACode() {
+        val submitted = mutableListOf<String>()
+        show {
+            PasswordField(TextFieldState("correct horse"), "Password", onSubmit = { submitted += "password" })
+            CodeField(TextFieldState("482193"), "Code", onSubmit = { submitted += "code" })
+        }
+        compose.onNodeWithText("Password").performClick().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithContentDescription("Code").performClick().performKeyInput { pressKey(Key.Enter) }
+        assertEquals(listOf("password", "code"), submitted)
+    }
+
+    @Test
+    fun aSwitchRowWithMoreToItOpensThatFromItsText() {
+        var isLimited by mutableStateOf(true)
+        var opened = 0
+        show { SwitchRow("Limit on mobile data", isLimited, { isLimited = it }, subtitle = "720p for video", onOpen = { opened++ }) }
+        compose.onNodeWithText("Limit on mobile data").assertRole(Role.Button).performClick()
+        assertEquals("opened", 1, opened)
+        val switch = compose.onNodeWithContentDescription("Limit on mobile data").assertRole(Role.Switch).assertTouchHeightIsEqualTo(48.dp)
+        switch.assertIsOn().performClick().assertIsOff()
+        assertEquals("opened by the switch", 1, opened)
+    }
+
+    @Test
+    fun theButtonOfAPersonShowsTheirFirstLetterAndSaysWhatItOpens() {
+        show {
+            PersonButton("signe", "Settings", {})
+            BackBar("Devices", {})
+        }
+        compose.onNodeWithContentDescription("Settings").assertRole(Role.Button).assertTouchHeightIsEqualTo(48.dp)
+        compose.onNodeWithContentDescription("Back").assertRole(Role.Button).assertTouchHeightIsEqualTo(48.dp)
+        val initials = listOf("signe", " Østen", "\uD83C\uDFA7 Anna", "李雷", "").map(::initialOf)
+        assertEquals(listOf("S", "Ø", "\uD83C\uDFA7", "李", ""), initials)
+    }
+}
+
+/** What stays out of screenshots and of the list of recent apps. */
+@RunWith(RobolectricTestRunner::class)
+class SecretWindowTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val isSecret get() = compose.runOnIdle { compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 }
+
+    @Test
+    fun aPasswordIsSecretWhileItIsShownAndACodeAlways() {
+        var hasPassword by mutableStateOf(true)
+        var hasCode by mutableStateOf(false)
+        compose.setContent {
+            BaanderTheme(Mood.Dark, form = Form.Phone) {
+                Column {
+                    if (hasPassword) PasswordField(TextFieldState("correct horse"), "Password")
+                    if (hasCode) CodeField(TextFieldState(), "Code")
+                }
+            }
+        }
+        assertFalse("hidden password", isSecret)
+        compose.onNodeWithContentDescription("Show password").performClick()
+        assertTrue("shown password", isSecret)
+
+        // The page with the code comes before the one with the password has gone.
+        hasCode = true
+        assertTrue(isSecret)
+        hasPassword = false
+        assertTrue("code", isSecret)
+        hasCode = false
+        assertFalse("neither", isSecret)
     }
 }

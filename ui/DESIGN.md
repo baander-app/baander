@@ -636,6 +636,14 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
   tablet and in the middle of a TV. Back gives the answer that changes nothing, and that
   answer has the focus first.
 - A notice lies above the player and says its news once.
+- A page that asks for one thing, such as the sign-in or a permission, has a title, a sentence
+  and its buttons. What stands in the way of a person has such a page too: what happened, and
+  what to do. On a phone the buttons lie along the lower edge and above the keyboard. In a
+  wider window everything stands in the middle, in one column of a phone's width.
+- A field for a password can show it. The code of an authenticator app stands in one wide
+  field of `title` size in Geist Mono, three digits and three.
+- While a password or a code can be read on the screen, no screenshot and no list of recent
+  apps shows the window.
 - Placeholders hold still while content loads, because a pulse takes longer than the
   120ms that a motion may.
 - The Android app bundles Geist and Geist Mono. Text in other scripts uses the system's
@@ -657,6 +665,9 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
 - The strip also shows what plays on another device of the person, with that device's name
   in place of the artist.
 - A swipe from either edge goes back.
+- The settings lie behind the round button at the top right, which shows the first letter of
+  the person's name. They are one list in two groups. A setting with choices of its own opens
+  them from its text, and its switch still switches it.
 
 ### Tablet
 

@@ -31,15 +31,24 @@ Json serversOf(const ServerAnnouncements &nearby)
     return Json::object({{"servers", std::move(servers)}});
 }
 
-Json checkedAddress(const Url &address, const ServerAnnouncements &nearby)
+/** `resolved` has the addresses that the app has found for the name, because only it can ask for them. */
+bool isInLocalNetwork(const Url &address, const Json &resolved)
+{
+    return isLocalHost(address.host()) || address.host() == "localhost"
+        || std::ranges::any_of(resolved.items(), [](const Json &found) { return isLocalAddress(found.string()); });
+}
+
+Json checkedAddress(const Url &address, const Json &resolved, const ServerAnnouncements &nearby)
 {
     const std::vector<AnnouncedServer> servers = nearby.servers();
     const auto announced = std::ranges::find(servers, address.origin(), &AnnouncedServer::url);
+    const bool localNetwork = isInLocalNetwork(address, resolved);
     return Json::object({
         {"address", address.origin()},
         {"name", announced == servers.end() ? std::string() : announced->name},
-        {"localNetwork", isLocalHost(address.host()) || address.host() == "localhost"},
+        {"localNetwork", localNetwork},
         {"encrypted", address.scheme() == "https"},
+        {"notice", addressNotice(address, localNetwork)},
     });
 }
 
@@ -62,9 +71,9 @@ void addServerSearchNames(Registry &names, Loop &loop, Http &http)
         // It knows no account, so there is nothing that it could show the server.
         auto api = std::make_shared<ApiClient>(loop, http);
         api->setServer(*address);
-        api->checkServer([nearby, address = *address, report = std::move(report)](const std::optional<Failure> &problem) {
+        api->checkServer([nearby, address = *address, resolved = call.parameters["resolved"], report = std::move(report)](const std::optional<Failure> &problem) {
             if (problem) report(std::unexpected(*problem));
-            else report(NamedReply{.value = checkedAddress(address, *nearby)});
+            else report(NamedReply{.value = checkedAddress(address, resolved, *nearby)});
         });
         return Connection([api]() mutable { api.reset(); });
     });

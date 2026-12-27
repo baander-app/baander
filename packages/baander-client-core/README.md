@@ -283,9 +283,11 @@ with `https`, and one with `http` only on a private or loopback address or a `.l
 
 `server.check` belongs before the first sign-in at an address: it asks whether a Bånder server is there and shows
 it nothing of an account. It follows no redirect, because a sign-in would not. `localNetwork` is true for a private
-or loopback address and for a `.local` name, which work only in this network. The core sees the address alone, so
-another name that leads to a private address counts as public. A server tells its name only to a search of the local
-network, so `name` is empty unless `servers.nearby` has this address.
+or loopback address and for a `.local` name, which work only in this network. Another name can lead to a private
+address too, which the core cannot see: the app resolves it and gives the IP addresses that it found as `resolved`.
+`notice` is a sentence to show before a sign-in there: that the address works only in this network, or that the
+connection to a public one is not encrypted. It is empty when there is nothing to say. A server tells its name only
+to a search of the local network, so `name` is empty unless `servers.nearby` has this address.
 
 `members.pair` has these members. A watch joins the sign-in that is under way, or begins one. A code
 that expires is replaced. The end of the last watch ends the sign-in, and a watch with other
@@ -325,7 +327,7 @@ again after a failure.
 | Name | Parameters | Value |
 |---|---|---|
 | `server.set` | `address`, or an empty one for no server | `message` |
-| `server.check` | `address` | `address` as `server.set` would save it, `name`, `localNetwork` and `encrypted`, which the text above the operations explains. It fails with `server_address` for a text that is no address and with `no_baander_server` when something else answers there |
+| `server.check` | `address`, and `resolved`, a list of the IP addresses of its name | `address` as `server.set` would save it, `name`, `localNetwork`, `encrypted` and `notice`, which the text above the operations explains. It fails with `server_address` for a text that is no address and with `no_baander_server` when something else answers there |
 | `servers.receive` | an answer to the search as the bytes of the call, and its `sender` | nothing: `servers.nearby` shows what follows |
 | `members.choose` | `member` | nothing. It fails with `pin_needed` for a member with a PIN |
 | `members.unlock` | `member`, `pin` | nothing. The member uses the device as after `members.choose`. A wrong PIN fails with `pin_wrong`; the fifth one in a row and all others for a minute fail with `pin_locked` |

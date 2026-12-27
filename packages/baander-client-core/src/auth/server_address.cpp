@@ -107,6 +107,21 @@ bool isLocalHost(std::string_view host)
     return mapped && isLocalIpv4(static_cast<std::uint32_t>(groups[6]) << 16 | groups[7]);
 }
 
+bool isLocalAddress(std::string_view address)
+{
+    return isLocalHost(address.contains(':') ? '[' + std::string(address) + ']' : std::string(address));
+}
+
+std::string addressNotice(const Url &address, bool localNetwork)
+{
+    if (localNetwork) {
+        return "This address works only in your home network. For use on the way, enter the server's public address or use a VPN.";
+    }
+    if (address.scheme() == "https") return {};
+    return "The connection to this address is not encrypted, so others can read your password on its way. "
+           "Use an address that begins with https if the server has one.";
+}
+
 std::string savedSentence(const Url &address)
 {
     return address.origin().empty() ? "Server address cleared." : "Server address saved.";

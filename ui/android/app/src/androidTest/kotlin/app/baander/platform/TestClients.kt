@@ -61,9 +61,12 @@ data class Address(val address: String)
 data class Login(val email: String = "anna@baander.app", val password: String = "secret123")
 
 @Serializable
-data class Session(val signedIn: Boolean, val restoring: Boolean, val account: Account? = null) {
+data class Session(val signedIn: Boolean, val restoring: Boolean, val account: Account? = null, val failure: Failure? = null) {
     @Serializable
     data class Account(val name: String)
+
+    @Serializable
+    data class Failure(val message: String)
 }
 
 @Serializable

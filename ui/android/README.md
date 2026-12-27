@@ -1,7 +1,7 @@
 # Bånder Android client
 
-One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: the app
-starts, shows its name and has no features yet.
+One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
+or tablet it finds a server, signs in and has its settings, and it plays nothing yet. On a TV it only shows its name.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -11,7 +11,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; screens |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library` and `settings` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -73,6 +73,28 @@ client together with the thread it works on.
 - **Keys.** Android's key storage makes the keys and signs with them. No key exists anywhere else, and a sign-in on a
   device where that storage fails says so.
 
+## Pages of a phone or tablet
+
+`App` shows one of three things, by the state `session` of the client core: the way to a sign-in while nobody is signed
+in, the page about an unconfirmed email address, or the pages of the account. Each of the two ways has its own stack of
+pages in Navigation 3, which `PageStack` draws with the motion of the design. "Another server" lays the way to a server
+over the account's pages, and Back leads back to them.
+
+- **Client.** `BaanderApplication.core` is the one client core of the app. It belongs to the application, so turning the
+  device neither signs in again nor interrupts a sign-in.
+- **State.** The models of the pages are Android view models. They call the core by the names of
+  [its README](../../packages/baander-client-core/README.md#names), through the interface `ClientCore`, and show its
+  sentences as they come. A test answers in place of the core with `FakeCore`.
+- **Passwords and codes.** They are only in the memory of `StartModel`. When Android ends the app while a person
+  fetches a code, the email address and the server are there again and the password is not. While a password is shown,
+  and on the page of the code, the window is secure: no screenshot and no list of recent apps shows it.
+- **Home network.** `ServerSearch` asks the local network for servers while the list is on the screen. Before the app
+  checks an address it resolves the name itself. An address at home then asks for the permission "Nearby devices", and
+  the page about it opens when a person has refused that.
+
+A name that begins with `playback` is unknown to the core until the app gives it a player. The settings leave out the
+limit on mobile data and the list of settings without effect until then.
+
 ## Measure a device
 
 A debug build has a second icon, "Bånder diagnostics". Its page signs in to a server and shows how long the live
@@ -127,15 +149,16 @@ What the project has already comes from there and has no second copy here:
 
 ### Screenshots
 
-The tests of `design` run on the host. Robolectric draws the controls with Android's own graphics code, and Roborazzi
-compares them with the pictures in `design/src/test/screenshots`: each group of controls in dark and light, at 100 and
-200 percent text, without and with focus. `check` fails when a picture differs, and `design/build/outputs/roborazzi`
-then holds the old and the new one side by side.
+The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
+Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
+controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes,
+on a phone in dark and light and on a tablet in dark. `check` fails when a picture differs, and
+`build/outputs/roborazzi` of the module then holds the old and the new one side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
 
 ```sh
-./gradlew :design:recordRoborazziDebug
+./gradlew :design:recordRoborazziDebug :app:recordRoborazziDebug
 ```
 
 ## No Material

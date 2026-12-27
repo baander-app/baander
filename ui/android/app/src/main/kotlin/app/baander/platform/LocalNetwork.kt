@@ -19,6 +19,11 @@ class LocalNetwork(private val context: Context) {
     fun holds(address: InetAddress): Boolean =
         address.isSiteLocalAddress || address.isLinkLocalAddress || address.isUniqueLocal || isDirectlyReached(address)
 
+    /** Whether Android keeps the app away from this host, whose name leads to these [addresses]. */
+    fun isClosedTo(host: String, addresses: List<InetAddress>): Boolean =
+        // A name of the home network leads to nothing while that is closed.
+        isClosed && (addresses.any(::holds) || (addresses.isEmpty() && host.endsWith(".local")))
+
     private fun isDirectlyReached(address: InetAddress): Boolean {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val routes = connectivity.getLinkProperties(connectivity.activeNetwork)?.routes.orEmpty()

@@ -1,6 +1,7 @@
 package app.baander.platform
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.baander.client.ServiceException
 import java.math.BigInteger
 import java.security.KeyStore
 import java.security.Signature
@@ -8,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +33,7 @@ class AndroidKeysTest {
     @Test
     fun aKeySignsInTheFormOfTheCoreAlsoWhenItIsReadAgain() {
         AndroidKeys().create(NAME)
-        val key = checkNotNull(AndroidKeys().load(NAME))
+        val key = AndroidKeys().load(NAME)
         // Short numbers and high ones come up among this many.
         repeat(200) { round ->
             val text = "Bånder $round".encodeToByteArray()
@@ -56,13 +58,13 @@ class AndroidKeysTest {
     }
 
     @Test
-    fun aKeyThatDoesNotExistIsMissingAndCountsAsRemoved() {
+    fun aKeyThatIsGoneSaysWhatToDoAndCountsAsRemoved() {
         val keys = AndroidKeys()
-        assertNull(keys.load(NAME))
         keys.create(NAME)
         keys.remove(NAME)
         keys.remove(NAME)
-        assertNull(keys.load(NAME))
+        val problem = assertThrows(ServiceException::class.java) { keys.load(NAME) }
+        assertEquals("This device no longer has the key of your sign-in. Sign in again.", problem.message)
     }
 
     private fun derOf(raw: ByteArray): ByteArray {
