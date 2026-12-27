@@ -4,9 +4,11 @@ import app.baander.core.ClientCore
 import app.baander.core.Item
 import app.baander.core.News
 import app.baander.core.Reading
+import app.baander.core.Shown
 import app.baander.core.call
 import app.baander.core.parametersOf
 import app.baander.core.perform
+import app.baander.core.shown
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -44,10 +46,11 @@ class MusicActions(private val core: ClientCore, private val news: News, private
         news.tell(core.call<Item>("queue.add", "tracks" to music.json["tracks"], "next" to next).text("message"))
     }
 
-    private suspend fun tracksOf(choice: Choice, vararg how: Pair<String, Any?>): Item =
+    /** What the core's `queue.start` takes to play the choice. */
+    suspend fun tracksOf(choice: Choice, vararg how: Pair<String, Any?>): Item =
         core.call("music.tracks", JsonObject(choice.parameters + parametersOf(*how)), Item.serializer())
 
-    private suspend fun songsOf(playlist: String): Choice {
+    suspend fun songsOf(playlist: String): Choice {
         val read = core.call<Reading>("library.playlist", "publicId" to playlist, "viewer" to viewer).value ?: Item()
         return Choice(read.items("songs"), playlist, read.title)
     }
@@ -79,6 +82,8 @@ class MusicActions(private val core: ClientCore, private val news: News, private
 
     suspend fun isFavorite(kind: String, id: String): Boolean =
         core.call<Reading>("favorites.state", "kind" to kind, "publicId" to id).value?.isTrue("favorite") == true
+
+    fun favoriteOf(kind: String, id: String): Shown = core.shown("favorites.state", "kind" to kind, "publicId" to id)
 
     /** The songs of an item that a person puts into a playlist. */
     suspend fun songIdsOf(kind: String, item: Item): List<String> {

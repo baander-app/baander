@@ -1,5 +1,7 @@
 package app.baander.design
 
+import android.app.Dialog as AndroidDialog
+import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -87,9 +90,16 @@ fun Question(
 private fun Overlay(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val isTv = BaanderTheme.form == Form.Tv
     val properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, scrimAlpha = 0f)
+    val page = LocalView.current
     Dialog(onDismiss, properties) {
         val window = (LocalView.current.parent as DialogWindowProvider).window
-        SideEffect { window.setWindowAnimations(0) }
+        SideEffect {
+            window.setWindowAnimations(0)
+            // The volume keys do the same as on the page below, which can have a use for them.
+            (window.callback as? AndroidDialog)?.setOnKeyListener { _, key, event ->
+                (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) && page.rootView.dispatchKeyEvent(event)
+            }
+        }
         val shown = remember { Animatable(0f) }
         LaunchedEffect(shown) { shown.animateTo(1f, easeOut()) }
         Box(
@@ -140,18 +150,23 @@ fun Notice(
 ) {
     val colors = BaanderTheme.colors
     val shape = RoundedCornerShape(Radius.Lg)
-    Row(
+    // Large text leaves no room for both beside each other.
+    val isBeside = LocalDensity.current.fontScale <= 1.3f
+    Column(
         modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
             .background(colors.card, shape)
             .edge(colors.border, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Arrangement.spacedBy(8.dp),
+        Alignment.End,
     ) {
-        Icon(icon, color = if (isError) colors.destructive else colors.accentText)
-        Text(text, TextRole.BodySm, Modifier.weight(1f), colors.cardForeground)
-        if (action != null) SmallButton(action, onAction)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, color = if (isError) colors.destructive else colors.accentText)
+            Text(text, TextRole.BodySm, Modifier.weight(1f), colors.cardForeground)
+            if (action != null && isBeside) SmallButton(action, onAction)
+        }
+        if (action != null && !isBeside) SmallButton(action, onAction)
     }
 }

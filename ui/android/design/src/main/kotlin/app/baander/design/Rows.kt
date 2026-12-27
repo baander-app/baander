@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -236,9 +237,12 @@ fun RadioRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     swatch: Color? = null,
+    enabled: Boolean = true,
 ) {
     val interactions = rememberInteractions()
-    val press = Modifier.selectable(isChosen, interactions, indication = null, role = Role.RadioButton, onClick = onChoose)
+    val press = Modifier
+        .alpha(if (enabled) 1f else DisabledAlpha)
+        .selectable(isChosen, interactions, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onChoose)
     OptionFrame(label, subtitle, isChosen, interactions, modifier.then(press), swatch)
 }
 

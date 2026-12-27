@@ -1,5 +1,6 @@
 package app.baander.design
 
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowDialog
 import android.view.KeyEvent as NativeKeyEvent
 
 private fun ComposeContentTestRule.showCardWithMenu(done: MutableList<String>) = setContent {
@@ -67,6 +69,24 @@ class OverlayByTouchTest {
         compose.onNodeWithText("Play next").performClick()
         compose.onNodeWithText("Play next").assertDoesNotExist()
         assertEquals(listOf("play next"), done)
+    }
+
+    @Test
+    fun aSheetLeavesTheVolumeKeysToThePageBelowIt() {
+        val window = compose.activity.window
+        val keys = mutableListOf<Int>()
+        window.callback = object : Window.Callback by window.callback {
+            override fun dispatchKeyEvent(event: NativeKeyEvent): Boolean = keys.add(event.keyCode)
+        }
+        compose.setContent { BaanderTheme(Mood.Dark, form = Form.Phone) { Sheet("Play on", {}) { Text("Study", TextRole.Body) } } }
+        compose.onNodeWithText("Study").assertExists()
+        compose.runOnUiThread {
+            val sheet = checkNotNull(ShadowDialog.getLatestDialog().window).decorView
+            for (key in listOf(NativeKeyEvent.KEYCODE_VOLUME_UP, NativeKeyEvent.KEYCODE_VOLUME_DOWN, NativeKeyEvent.KEYCODE_A)) {
+                sheet.dispatchKeyEvent(NativeKeyEvent(NativeKeyEvent.ACTION_DOWN, key))
+            }
+        }
+        assertEquals(listOf(NativeKeyEvent.KEYCODE_VOLUME_UP, NativeKeyEvent.KEYCODE_VOLUME_DOWN), keys)
     }
 
     @Test

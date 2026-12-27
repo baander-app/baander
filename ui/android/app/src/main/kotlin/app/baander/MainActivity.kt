@@ -3,6 +3,7 @@ package app.baander
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -54,6 +55,21 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(isDark) { showSystemBars(isDark) }
             App(start, appearance, personal)
         }
+    }
+
+    /** While another device plays, the keys change the volume there, and otherwise Android changes that of this one. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
+        return personal.playing?.changeVolume(step) == true || super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        volumeStep(keyCode) != null && personal.playing?.isElsewhere == true || super.onKeyUp(keyCode, event)
+
+    private fun volumeStep(keyCode: Int): Double? = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> 0.05
+        KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05
+        else -> null
     }
 
     /** The clock and the back handle lie on the page, so they take the color that shows there. */

@@ -119,7 +119,7 @@ private fun PlaylistSongs(model: PlaylistModel, playlist: Item, ways: Ways, stat
                     { ways.music.play(choice, index) },
                     reorderable(reordering, index),
                     subtitle = song.text("artistName"),
-                    isPlaying = ways.personal.nowPlaying.isSong(song.id),
+                    isPlaying = ways.personal.playing.isSong(song.id),
                     end = {
                         IconButton(Lucide.X, stringResource(R.string.remove_named, song.title), { ways.music.removeFromPlaylist(playlist, song) })
                         DragHandle(reordering, index, stringResource(R.string.move_named, song.title))

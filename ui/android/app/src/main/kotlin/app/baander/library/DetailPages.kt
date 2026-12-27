@@ -142,7 +142,7 @@ fun AlbumPage(model: AlbumModel, ways: Ways, onBack: () -> Unit) = DetailPage(mo
                     subtitle = song.text("artistName").takeIf { it.isNotEmpty() && it != album.text("artistName") },
                     number = song.text("track").ifEmpty { "${index + 1}" },
                     time = song.text("lengthText"),
-                    isPlaying = ways.personal.nowPlaying.isSong(song.id),
+                    isPlaying = ways.personal.playing.isSong(song.id),
                     menu = { songMenu(ways, song) },
                 )
             }

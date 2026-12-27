@@ -13,8 +13,8 @@ const output = resolve(repository, 'ui/android/design/src/main/kotlin/app/baande
 
 const ICONS = [
   'captions', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'eye', 'file-text', 'grip-vertical',
-  'list-music', 'lock', 'monitor', 'pause', 'play', 'plus', 'refresh-cw', 'repeat', 'rotate-ccw', 'rotate-cw', 'search', 'server',
-  'settings', 'shuffle', 'skip-back', 'skip-forward', 'smartphone', 'star', 'triangle-alert', 'wifi-off', 'x',
+  'list-music', 'lock', 'monitor', 'pause', 'play', 'plus', 'refresh-cw', 'repeat', 'repeat-1', 'rotate-ccw', 'rotate-cw', 'search',
+  'server', 'settings', 'shuffle', 'skip-back', 'skip-forward', 'smartphone', 'star', 'triangle-alert', 'wifi-off', 'x',
 ];
 
 /** The nodes of an icon; a renamed icon only points to its new name. */

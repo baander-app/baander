@@ -67,6 +67,7 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Skip previous | `SkipBack` |
 | Shuffle | `Shuffle` |
 | Repeat | `Repeat` |
+| Repeat one song | `Repeat1` |
 | Back 10 seconds | `RotateCcw` |
 | Forward 10 seconds | `RotateCw` |
 | Stop (radio) | `Square` |

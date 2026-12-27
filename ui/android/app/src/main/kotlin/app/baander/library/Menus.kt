@@ -9,8 +9,11 @@ import app.baander.Personal
 import app.baander.R
 import app.baander.client.ClientFailure
 import app.baander.core.Item
+import app.baander.core.parametersOf
 import app.baander.design.Lucide
 import app.baander.design.MenuItem
+import app.baander.playing.Start
+import kotlinx.serialization.json.JsonObject
 
 /** Where a page leads, and what it can do for the account it belongs to. */
 class Ways(val personal: Personal, val open: (Page) -> Unit) {
@@ -32,6 +35,7 @@ fun artistOf(ways: Ways, album: Item): Page.Artist? = produceState<Page.Artist?>
 fun songMenu(ways: Ways, song: Item, playlist: Item? = null): List<MenuItem> = listOfNotNull(
     *queueing(ways, Choice("song", song)),
     addToPlaylist(ways, "song", song),
+    playOn(ways, song.title) { ways.music.tracksOf(Choice("song", song)).json },
     favorite(ways, "song", song.id),
     song.text("albumId").takeIf { it.isNotEmpty() }?.let { album -> MenuItem(stringResource(R.string.menu_album)) { ways.open(Page.Album(album)) } },
     playlist?.let {
@@ -43,35 +47,40 @@ fun songMenu(ways: Ways, song: Item, playlist: Item? = null): List<MenuItem> = l
 fun albumMenu(ways: Ways, album: Item): List<MenuItem> = listOfNotNull(
     *queueing(ways, Choice("album", album)),
     addToPlaylist(ways, "album", album),
+    playOn(ways, album.title) { ways.music.tracksOf(Choice("album", album)).json },
     favorite(ways, "album", album.id),
     artistOf(ways, album)?.let { artist -> MenuItem(stringResource(R.string.menu_artist)) { ways.open(artist) } },
 )
 
 @Composable
-fun artistMenu(ways: Ways, artist: Item): List<MenuItem> = listOf(
+fun artistMenu(ways: Ways, artist: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.play(Choice("artist", artist)) },
     MenuItem(stringResource(R.string.shuffle), Lucide.Shuffle) { ways.music.play(Choice("artist", artist), shuffle = true) },
+    playOn(ways, artist.title) { ways.music.tracksOf(Choice("artist", artist)).json },
     favorite(ways, "artist", artist.id),
 )
 
 @Composable
-fun playlistMenu(ways: Ways, playlist: Item): List<MenuItem> = listOf(
+fun playlistMenu(ways: Ways, playlist: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.playPlaylist(playlist.id, shuffle = false) },
     MenuItem(stringResource(R.string.menu_play_next)) { ways.music.queuePlaylist(playlist.id, next = true) },
     MenuItem(stringResource(R.string.menu_add_to_queue), Lucide.Plus) { ways.music.queuePlaylist(playlist.id, next = false) },
+    playOn(ways, playlist.title) { ways.music.tracksOf(ways.music.songsOf(playlist.id)).json },
 )
 
 @Composable
-fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOf(
+fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (movie.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playMovie(movie) },
+    playOn(ways, movie.title) { videoOf("movie", movie.id, movie.text("playsVideoId"), movie.title, movie) },
     favorite(ways, "movie", movie.id),
     watched(ways, "movie", movie.id, movie.isTrue("watched")),
     MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Movie(movie.id)) },
 )
 
 @Composable
-fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOf(
+fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (episode.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playEpisode(episode) },
+    playOn(ways, episode.text("displayName")) { videoOf("episode", episode.id, episode.text("playsVideoId"), episode.text("fileName"), episode) },
     watched(ways, "episode", episode.id, episode.isTrue("watched")),
 )
 
@@ -79,6 +88,7 @@ fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOf(
 @Composable
 fun begunMenu(ways: Ways, begun: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (begun.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.goOn(begun) },
+    playOn(ways, begun.title) { videoOf(begun.text("titleKind"), begun.text("titleId"), begun.text("videoId"), begun.text("fileName"), begun) },
     watched(ways, begun.text("titleKind"), begun.text("titleId"), isWatched = false),
     MenuItem(stringResource(R.string.menu_details)) { ways.open(Page.Movie(begun.text("titleId"))) }.takeIf { begun.text("titleKind") == "movie" },
 )
@@ -96,6 +106,18 @@ fun stationMenu(ways: Ways, station: Item, isStarred: Boolean): List<MenuItem> =
         ways.music.star(station.id, !isStarred)
     },
 )
+
+/** Starts it on another device, where there is one. */
+@Composable
+private fun playOn(ways: Ways, title: String, parameters: suspend () -> JsonObject): MenuItem? {
+    val playing = ways.personal.playing
+    if (playing.devices.others.isEmpty()) return null
+    return MenuItem(stringResource(R.string.menu_play_on)) { playing.start = Start(title, parameters) }
+}
+
+/** What the core's `video.open` takes, to go on where [from] was left. */
+private fun videoOf(kind: String, id: String, video: String, title: String, from: Item) =
+    parametersOf("videoId" to video, "titleKind" to kind, "titleId" to id, "title" to title, "position" to from.number("positionSeconds"))
 
 @Composable
 private fun queueing(ways: Ways, choice: Choice): Array<MenuItem> = arrayOf(

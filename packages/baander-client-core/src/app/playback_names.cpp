@@ -43,6 +43,7 @@ Json devicesOf(const PlaybackSessionClient &session)
         {"resumable", session.isResumable()},
         {"busy", session.isBusy()},
         {"message", session.message()},
+        {"failures", session.failures()},
         {"recovery", session.recoveryMessage()},
         {"recoveryRetryable", session.isRecoveryRetryable()},
     });

@@ -35,7 +35,7 @@ private val TvControlHeight = 44.dp
 private val ControlHeight: Dp
     @Composable get() = if (BaanderTheme.form == Form.Tv) TvControlHeight else TouchSize
 
-private const val DisabledAlpha = 0.45f
+internal const val DisabledAlpha = 0.45f
 
 enum class ButtonKind {
     /** The one action that the page is for. */

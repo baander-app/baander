@@ -62,6 +62,7 @@
     <string name="menu_artist">Go to artist</string>
     <string name="menu_details">Details</string>
     <string name="menu_play_next">Play next</string>
+    <string name="menu_play_on">Play on…</string>
     <string name="menu_remove_favorite">Remove from favorites</string>
     <string name="menu_remove_song">Remove from this playlist</string>
     <string name="menu_star">Add to starred</string>
@@ -115,6 +116,60 @@
     <string name="search_nothing">Nothing in your library matches “%1$s”.</string>
     <!-- The name of a queue that somebody has started from the results of a search. -->
     <string name="search_queue">Search: %1$s</string>
+
+    <!-- What plays: the strip above the kinds and its page. -->
+    <string name="playing_title">Now playing</string>
+    <!-- What a press on the strip does, for a screen reader. -->
+    <string name="playing_open">Open what is playing</string>
+    <!-- From Glass Harbour, the album or the list that the songs are from. -->
+    <string name="playing_from">From %1$s</string>
+    <!-- On Living room TV -->
+    <string name="on_device">On %1$s</string>
+    <string name="playing_live">Live</string>
+    <string name="playing_waiting">Loading…</string>
+    <string name="playing_reconnecting">Waiting for the network…</string>
+    <string name="part_artwork">Artwork</string>
+    <string name="part_queue">Queue</string>
+    <string name="part_lyrics">Lyrics</string>
+    <string name="queue_station">A station has no queue.</string>
+    <string name="queue_remove">Remove from queue</string>
+    <string name="lyrics_none">No lyrics for this song.</string>
+    <string name="lyrics_instrumental">This song is instrumental.</string>
+    <string name="lyrics_station">No lyrics for this station.</string>
+    <!-- Buttons that show only an icon, for a screen reader. -->
+    <string name="close">Close</string>
+    <string name="favorite">Favorite</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_one">Repeat one song</string>
+    <string name="devices_play_on">Play on another device</string>
+
+    <!-- The person's devices that can play. -->
+    <string name="play_on">Play on</string>
+    <string name="play_here">Play here</string>
+    <string name="play_here_anyway">Play here anyway</string>
+    <string name="play_here_anyway_text">“Play here anyway” takes the playback over. If the other device still plays, it goes on until it is connected again.</string>
+    <string name="play_last_here">Go on with the last playback here</string>
+    <string name="this_phone">This phone</string>
+    <string name="this_tablet">This tablet</string>
+    <string name="device_here">Playing here</string>
+    <string name="device_active">Playing there</string>
+    <string name="device_asked">Waiting for an answer…</string>
+    <string name="device_unable">Cannot play this</string>
+    <string name="device_app">Web or desktop app</string>
+    <string name="device_mobile">Phone or tablet</string>
+    <string name="device_tv">TV</string>
+    <string name="devices_no_other">No other device of yours is connected. Open Bånder on one, and it appears here.</string>
+    <string name="devices_disconnected">There is no connection to the server. What plays on another device may go on there.</string>
+    <string name="device_uncertain">The other device has not confirmed that it has stopped. Nothing plays here until that is certain.</string>
+    <string name="device_check">Check again</string>
+    <string name="device_lost">The device that played last cannot be reached and has not confirmed that it has stopped.</string>
+    <string name="device_lost_named">%1$s cannot be reached and has not confirmed that it has stopped.</string>
+    <!-- Waiting for Living room TV…: a TV can ask its people before it plays. -->
+    <string name="asking">Waiting for %1$s…</string>
+    <!-- Volume of Living room TV: 45 % -->
+    <string name="volume_of">Volume of %1$s: %2$d %%</string>
 
     <!-- From the first start to the sign-in. -->
     <string name="start_find_title">Find your server</string>

@@ -614,6 +614,31 @@ TEST_CASE("the devices say when the server is too old for this one")
     CHECK(app.get("playback.devices")["message"] == older);
 }
 
+TEST_CASE("an app hears of each title that a lost device keeps from playing, also for the same reason")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Kitchen");
+    app.server.playOn("Kitchen", {"song-9"}, 0, 30);
+    REQUIRE(app.reaches("playback", "remote", true));
+    app.server.setAvailable("Kitchen", false);
+    REQUIRE(app.reaches("playback.devices", "overridable", true));
+    const auto devices = app.watch("playback.devices");
+    CHECK(devices->value["failures"] == Json(0));
+
+    app.call("queue.start", app.album({"song-1"}));
+    const Json reason = devices->value["message"];
+    CHECK(reason.string().starts_with("Previous playback is unconfirmed."));
+    CHECK(devices->value["failures"] == Json(1));
+    app.call("queue.start", app.album({"song-2"}));
+    CHECK(devices->value["message"] == reason);
+    CHECK(devices->value["failures"] == Json(2));
+
+    CHECK(app.call("playback.playHereAnyway").empty());
+    CHECK(app.plays("The song-2"));
+    CHECK(devices->value["message"] == Json(""));
+    CHECK(devices->value["failures"] == Json(2));
+}
+
 TEST_CASE("a radio station asks first while a party plays here")
 {
     App app;

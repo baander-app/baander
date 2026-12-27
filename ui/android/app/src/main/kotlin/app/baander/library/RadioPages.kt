@@ -57,7 +57,7 @@ fun StationRow(station: Item, ways: Ways, isStarred: Boolean) {
         { ways.music.playStation(station) },
         subtitle = if (hasRoom) place else listOf(place, format).filter { it.isNotEmpty() }.joinToString(" · "),
         time = format.takeIf { hasRoom && it.isNotEmpty() },
-        isPlaying = ways.personal.nowPlaying.isStation(station.id),
+        isPlaying = ways.personal.playing.isStation(station.id),
         menu = { stationMenu(ways, station, isStarred) },
     ) { InitialMark(station.title) }
 }

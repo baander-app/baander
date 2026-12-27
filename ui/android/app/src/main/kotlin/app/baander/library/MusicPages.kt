@@ -164,7 +164,7 @@ fun SongRow(song: Item, ways: Ways, playlist: Item? = null, onPlay: () -> Unit) 
     onPlay,
     subtitle = song.text("artistName").ifEmpty { song.text("albumName") },
     time = song.text("lengthText"),
-    isPlaying = ways.personal.nowPlaying.isSong(song.id),
+    isPlaying = ways.personal.playing.isSong(song.id),
     menu = { songMenu(ways, song, playlist) },
 ) { Cover(song.artworkUrl, song.title) }
 

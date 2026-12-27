@@ -676,6 +676,7 @@ void PlaybackSessionClient::updateVideoTitle()
 void PlaybackSessionClient::fail(const std::string &message)
 {
     message_ = message;
+    ++failures_;
     changed_ = true;
     notify([this, message] { failed(message); });
 }

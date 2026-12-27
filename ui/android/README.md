@@ -1,8 +1,8 @@
 # Bånder Android client
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
-or tablet it finds a server, signs in, shows the library, searches it, plays music and radio and has its settings. It has
-no page for what plays yet, so a film is only heard. On a TV it only shows its name.
+or tablet it finds a server, signs in, shows the library, searches it, plays music and radio, controls the person's
+other devices and has its settings. A film that plays on the phone has no page yet. On a TV the app only shows its name.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -12,7 +12,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library`, `search` and `settings` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library`, `search`, `playing` and `settings` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -198,6 +198,24 @@ over it.
   person once what became of it.
 
 No Kotlin names a route of the server. `scripts/check-domain-routes.mjs` refuses one, and `check` runs it with Node.js.
+
+## What plays
+
+`Playing` holds the states `playback`, `playback.position`, `queue` and `playback.devices` of the client core. They are
+the same whether this device or another one of the person plays, so one strip and one page show both.
+
+- **Strip.** `PlayerStrip` lies in the dock of `Shell` while the core has something to play. A film on this device opens
+  the page of the film, everything else `PlayingPage`. While the keyboard is open the strip makes room for the page.
+- **Page.** `PlayingPage` lies over the whole window and not in the stack of pages. A finger that lets go beyond the middle
+  or flings it down closes it. `adb shell input swipe` cannot fling: it waits for the app before it lifts the finger, so
+  the speed is 0.
+- **Devices.** `DevicesButton` opens the list and works on any page. "Play on…" in the menu of an item starts it there
+  with `playback.startOn`, and this device never loads it. Until the other device plays or refuses, a notice names it,
+  because a TV can ask its people for half a minute.
+- **Refusals.** The core's sentence appears as a notice, with "Play here anyway" when a lost device still holds the
+  playback. `failures` counts them, since the second one has the same words as the first.
+- **Volume.** `MainActivity` gives the volume keys to another device while that one plays. Otherwise Android changes the
+  volume of this one. A sheet is a window of its own and passes these keys to the page below it.
 
 ## Measure a device
 

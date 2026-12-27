@@ -25,7 +25,7 @@ class LibraryScreenshotTest(private val page: Sample, private val isDark: Boolea
         Albums("Ferry Hours", { pressTab("Albums") }),
         Artists("Juno Vale", { pressTab("Artists") }),
         Songs("After the Frost", { pressTab("Songs") }, {
-            core.show("playback", """{"kind":"song","id":"tide-1","message":""}""")
+            core.show("playback", """{"kind":"song","id":"tide-1","title":"Antenna Hill","subtitle":"Northbound Static","artworkUrl":"/covers/tide","canSkip":true}""")
         }),
         Playlists("Sunday, slowly", { pressTab("Playlists") }),
         Genres("Folk", { pressTab("Genres") }),

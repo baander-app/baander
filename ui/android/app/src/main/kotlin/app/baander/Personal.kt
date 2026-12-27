@@ -10,11 +10,11 @@ import app.baander.library.Covers
 import app.baander.library.LibraryModel
 import app.baander.library.MovieModel
 import app.baander.library.MusicActions
-import app.baander.library.NowPlaying
 import app.baander.library.PlaylistModel
 import app.baander.library.PlaylistPicker
 import app.baander.library.SeriesModel
 import app.baander.library.Viewing
+import app.baander.playing.Playing
 import app.baander.search.SearchModel
 import app.baander.settings.SettingsModel
 import app.baander.start.VerifyEmailModel
@@ -27,7 +27,7 @@ import kotlinx.coroutines.cancel
 class Personal(private val core: ClientCore, private val account: String, val scope: CoroutineScope) {
     val news = News(scope)
     val covers = Covers(core, scope)
-    val nowPlaying = NowPlaying(core, news)
+    val playing = Playing(core, news)
     val music = MusicActions(core, news, account)
     val viewing = Viewing(core, news)
     val picker = PlaylistPicker(core, music, account)
@@ -67,6 +67,9 @@ class PersonalModels(private val core: ClientCore) : ViewModel() {
         owner = account
         return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { current = it }
     }
+
+    /** What plays for the account that is signed in. */
+    val playing get() = current?.playing
 
     /** Lets go of everything, the pictures in memory too, once nobody is signed in. */
     fun forget() {

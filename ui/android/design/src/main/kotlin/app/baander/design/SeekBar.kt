@@ -176,7 +176,7 @@ private suspend fun AwaitPointerEventScope.follow(seeking: Seeking) {
 }
 
 /** "4:03", and "1:04:03" from an hour on. */
-internal fun clock(time: Duration): String = time.toComponents { hours, minutes, seconds, _ ->
+fun clock(time: Duration): String = time.toComponents { hours, minutes, seconds, _ ->
     val end = seconds.toString().padStart(2, '0')
     if (hours == 0L) "$minutes:$end" else "$hours:${minutes.toString().padStart(2, '0')}:$end"
 }

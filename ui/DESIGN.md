@@ -663,7 +663,14 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
 - While music or a station is loaded, a slim player strip lies above the words on every
   page, with artwork, title, play and next. A tap or an upward swipe opens the page with
   the artwork, the queue and the lyrics, and a downward swipe closes it. Without anything
-  loaded there is no strip.
+  loaded there is no strip. While a person types, the strip makes room.
+- That page has, from top to bottom: a bar with the way back, the list or the device that
+  plays, and the device button; the artwork, the queue or the lyrics; the title and the
+  position in the well; five transport buttons; and three words that choose the part above.
+  A station shows "Live" in place of the position and has only play and pause, and so does a
+  film on another device, which also has no words.
+- While another device plays, the page has "Play here". The device button is then switched on,
+  and warns when that device is lost.
 - Back leads from an item to the page that opened it, at the position it had. From a section
   it leads to the first section of the kind, then to the first kind, and then out of the app.
 - A press on the word of the open kind leads back to its section, and a second one to the

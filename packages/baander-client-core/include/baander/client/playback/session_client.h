@@ -155,6 +155,8 @@ public:
     bool isBusy() const;
     /** Why the server refuses this kind of device, or why the last request failed, which the next one clears. */
     const std::string &message() const { return endpoint_.kindRefusal().empty() ? message_ : endpoint_.kindRefusal(); }
+    /** How many requests have failed so far. The next one can fail for the same reason, and so leave message() as it is. */
+    int failures() const { return failures_; }
     std::string recoveryMessage() const;
     /** The recovery of earlier local playback got no answer and can be tried again. */
     bool isRecoveryRetryable() const { return recovery_ == Recovery::Retryable; }
@@ -335,6 +337,7 @@ private:
     int mirroredIndex_ = -1;
     bool mirroredPlaying_ = false;
     std::string message_;
+    int failures_ = 0;
     std::optional<PlaybackIntent> remembered_;
     WallTime rememberedAt_{};
 

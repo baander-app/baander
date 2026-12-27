@@ -1,9 +1,11 @@
 package app.baander.core
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.baander.R
 import app.baander.client.ClientFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,14 +14,14 @@ import kotlinx.coroutines.launch
 /** What became of something that a person has done, told once on whatever page they are by then. */
 @Stable
 class News(private val scope: CoroutineScope) {
-    /** [undo] takes back what the text is about. */
-    class Message(val text: String, val isError: Boolean, val undo: (() -> Unit)?)
+    /** [onAction] is what a person can do about it, by a button with the text [action]. */
+    class Message(val text: String, val isError: Boolean, @param:StringRes val action: Int, val onAction: (() -> Unit)?)
 
     var current by mutableStateOf<Message?>(null)
         private set
 
-    fun tell(text: String, isError: Boolean = false, undo: (() -> Unit)? = null) {
-        if (text.isNotEmpty()) current = Message(text, isError, undo)
+    fun tell(text: String, isError: Boolean = false, @StringRes action: Int = R.string.undo, onAction: (() -> Unit)? = null) {
+        if (text.isNotEmpty()) current = Message(text, isError, action, onAction)
     }
 
     /** The person has read it. */

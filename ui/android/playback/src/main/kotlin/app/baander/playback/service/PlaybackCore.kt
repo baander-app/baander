@@ -39,6 +39,9 @@ data class Playback(
     val playing: Boolean = false,
     val waiting: Boolean = false,
     val reconnecting: Boolean = false,
+    /** Why it stopped, which songs were skipped, or that this one plays above the quality limit. */
+    val message: String = "",
+    val volume: Double = 1.0,
     val duration: Double = 0.0,
     val canSkip: Boolean = false,
     val canSeek: Boolean = false,

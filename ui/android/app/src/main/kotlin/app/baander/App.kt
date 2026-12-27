@@ -77,7 +77,8 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                 else -> {
                     val personal = remember(account.id) { personalModels.of(account.id) }
                     if (account.awaitsVerification) return@Box VerifyEmailPage(personal.verifyEmail, account)
-                    Shell(pages, personal, account.id) { page, place ->
+                    // The page of a film will open here.
+                    Shell(pages, personal, account.id, onOpenFilm = {}) { page, place ->
                         // A page that is on its way out can still be pressed.
                         val turn = { change: () -> Unit ->
                             if (pages.last() == page) {
