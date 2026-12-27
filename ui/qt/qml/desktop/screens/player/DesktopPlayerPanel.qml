@@ -28,11 +28,11 @@ FocusScope {
     Accessible.name: root.title
 
     width: 416
-    height: Math.min(root.maximumHeight, body.y + scroller.y + body.height + root.padding)
+    height: Math.min(root.maximumHeight, Math.ceil(body.y + scroller.y + body.height + root.padding))
 
     Rectangle {
         anchors.fill: parent
-        radius: DesktopTheme.radius.md
+        radius: DesktopTheme.radius.lg
         color: DesktopTheme.color.popover
         border.width: 1
         border.color: DesktopTheme.color.border
@@ -74,7 +74,7 @@ FocusScope {
     DesktopScrollArea {
         id: scroller
         x: root.padding
-        y: closeControl.y + closeControl.height + DesktopTheme.space.sm
+        y: closeControl.y + closeControl.height + DesktopTheme.space.md
         width: root.width - 2 * root.padding
         height: root.height - y - root.padding
 

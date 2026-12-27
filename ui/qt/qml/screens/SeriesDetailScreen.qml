@@ -294,7 +294,7 @@ FocusScope {
         title: root.titleText
         subtitle: root.headerResumeNotice
         primaryActionText: root.headerResumable ? "Resume" : "Play"
-        secondaryActionText: "Start Over"
+        secondaryActionText: "Start over"
         showSecondaryAction: root.headerResumable && root.headerEpisode !== null
         onBackRequested: root.backRequested()
         onPrimaryActionTriggered: root.activatePrimary()

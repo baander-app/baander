@@ -1252,21 +1252,23 @@ skip-intro and up-next behavior visible across route navigation. Inside the app'
 with `MpvVideoSurface` below its chrome. In full screen on Linux with LayerShellQt the picture is mpv's own window, and
 the overlay, in a layer surface above it, has the controls, status and disc-menu layer.
 The chrome follows the web movie player layout. A card-colored header bar holds the close button, the title and,
-for a resumed title, a notice with Start Over. A card-colored footer console holds the current chapter, the
-information line, the time readout, the timeline, the transport, volume and full-screen controls, and the Chapters
-and Settings buttons. The Skip Intro and Up Next notices appear above it.
+for a resumed title, a notice with Start over. A card-colored footer console holds the current chapter, the time
+readout, the timeline and three groups of controls: the transport, the volume, and the destination, the party, Chapters,
+Settings and full screen. Skip intro and Up next stand above it, so the console keeps its place when they come, and
+they stay when the controls hide. The controls fade in and out in 100 ms, and at once with reduced motion.
 
 The timeline draws the buffered range and a mark where each chapter begins. Under the pointer it shows the time, the
-chapter and, once the server has made the title's contact sheet, the frame at that time. The Settings panel holds
-quality, audio and subtitle selection, audio and subtitle timing from -10 to 10 seconds in steps of 100 ms, and the
-size and background of text subtitles. Timing lasts for the title, and mpv applies it without a new delivery unless
-the server burned the subtitle into the picture. Size and background last until the client closes; ASS and image
-subtitles keep their own look.
+chapter and, once the server has made the title's contact sheet, the frame at that time. The Settings panel holds the
+quality, below it how the server sends the film and the information line, then audio and subtitle selection, audio and
+subtitle timing from -10 to 10 seconds in steps of 100 ms, and the size and background of text subtitles. The keys of
+the player are listed at its end. Timing lasts for the title, and mpv applies it without a new delivery unless the
+server burned the subtitle into the picture. Size and background last until the client closes; ASS and image subtitles
+keep their own look.
 
 While the player waits for a picture, `DesktopPlaybackWaiting` shows a spinner after half a second and a line that names
 the wait after three; the controls stay usable. Space or K plays and pauses, Left and Right skip ten seconds, Up and
 Down change the volume, M mutes and F or F11 toggles full screen. Escape ends the first of these that applies: an open
-menu or list, an open panel, the Up Next countdown, the focus on a control, full screen, the player. Over a disc it
+menu or list, an open panel, the Up next countdown, the focus on a control, full screen, the player. Over a disc it
 closes the pop-up menu, returns from a title to the disc's menu, leaves full screen and then closes the player. A film
 opens in the app's window on every platform, and going to full screen and back keeps its position, tracks, volume,
 speed, timing and pause state.
@@ -1284,8 +1286,8 @@ states replace the chrome.
 
 A key that is held down repeats for skips and the volume, and switches anything else once. An error gives the focus to
 Retry, below its message, which Up and Down scroll when it is long. A failed disc menu gives the focus to "Play the
-film". Both are announced, and so are the resume notice, Skip Intro, a wait once it has a line, and the notices about
-the sound output, subtitles, quality, credit and the party. Up Next is announced once, with its title. A drag on the
+film". Both are announced, and so are the resume notice, Skip intro, a wait once it has a line, and the notices about
+the sound output, subtitles, quality, credit and the party. Up next is announced once, with its title. A drag on the
 timeline that ends without a release, because the player closed or moved to the other window, does not seek.
 
 In full screen on Linux with LayerShellQt two windows can have the keyboard: the layer surface with the controls, whose

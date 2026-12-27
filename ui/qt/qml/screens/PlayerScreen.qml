@@ -3,7 +3,7 @@ import Baander.Theme
 import Baander.Components
 
 /**
- * The video player chrome and remote-driven overlay. Track lists, Skip Intro and the Up Next
+ * The video player chrome and remote-driven overlay. Track lists, Skip intro and the Up next
  * countdown come from a VideoPlayerSession; the playback engine supplies title, position,
  * duration, pause state, the information line and mpv's forwarded key messages.
  *
@@ -853,7 +853,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.safeArea.vertical + 220
         visible: root.screenSkipIntroVisible
-        text: "Skip Intro"
+        text: "Skip intro"
         variant: "primary"
         onActivated: root.activateSkipIntro()
     }

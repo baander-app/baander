@@ -133,7 +133,7 @@ FocusScope {
         title: root.titleText
         subtitle: root.metadataText
         primaryActionText: root.resumable ? "Resume" : "Play"
-        secondaryActionText: "Start Over"
+        secondaryActionText: "Start over"
         showSecondaryAction: root.resumable
         onBackRequested: root.backRequested()
         onPrimaryActionTriggered: root.activatePrimary()

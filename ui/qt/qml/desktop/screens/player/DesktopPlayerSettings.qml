@@ -15,6 +15,7 @@ Column {
     readonly property alias subtitleBackgroundCombo: subtitleBackgroundChoice
     readonly property alias audioTiming: audioTimingRow
     readonly property alias subtitleTiming: subtitleTimingRow
+    readonly property alias deliveryText: deliveryLabel
     readonly property var choices: [qualityChoice, audioChoice, subtitleChoice,
                                     subtitleSizeChoice, subtitleBackgroundChoice]
     readonly property bool hasSubtitles: root.player.subtitleOptions.length > 1
@@ -132,21 +133,42 @@ Column {
         }
     }
 
-    Choice {
-        id: qualityChoice
-        objectName: "desktopPlayerQuality"
-        visible: !root.player.discTitlePlaying && !root.player.localFilePlaying
-        enabled: root.player.qualityOptions.length > 1
-        label: "Quality"
-        options: root.player.qualityOptions
-        current: root.player.selectedQualityKey
-        onDismissed: root.closeRequested()
-        onChosen: function(value) { root.player.chooseQualityKey(value); }
-    }
+    Column {
+        width: parent.width
+        spacing: DesktopTheme.space.sm
 
-    Hint {
-        visible: qualityChoice.visible && !qualityChoice.enabled
-        text: "No manual quality is available for this source. Sources with unknown dimensions use Auto."
+        Choice {
+            id: qualityChoice
+            objectName: "desktopPlayerQuality"
+            visible: !root.player.discTitlePlaying && !root.player.localFilePlaying
+            enabled: root.player.qualityOptions.length > 1
+            label: "Quality"
+            options: root.player.qualityOptions
+            current: root.player.selectedQualityKey
+            onDismissed: root.closeRequested()
+            onChosen: function(value) { root.player.chooseQualityKey(value); }
+        }
+
+        Hint {
+            visible: qualityChoice.visible && !qualityChoice.enabled
+            text: "No manual quality is available for this source. Sources with unknown dimensions use Auto."
+        }
+
+        DesktopText {
+            visible: !qualityChoice.visible && deliveryLabel.visible
+            text: "Playback"
+            typeRole: DesktopTheme.text.label
+            color: DesktopTheme.color.mutedForeground
+        }
+
+        // How the server sends the film, and what the player makes of it. It changes with each dropped frame, and every change
+        // has the window drawn again, also below a closed panel.
+        Hint {
+            id: deliveryLabel
+            objectName: "desktopPlayerDelivery"
+            visible: text.length > 0
+            text: root.visible ? [root.player.streamModeLabel, root.player.informationLine].filter(part => part.length > 0).join("\n") : ""
+        }
     }
 
     Choice {
@@ -219,10 +241,22 @@ Column {
     }
 
     Hint {
-        text: "Space or K: play or pause. Left and Right: skip 10 seconds. Up and Down, with or without Ctrl: volume. M: mute. F or F11: full screen. Menu or Shift+F10: menu. Escape: close the panel, cancel Up next, leave full screen or close the player."
+        text: "Steps of 0.1 second, up to 10 seconds each way."
     }
 
-    Hint {
-        text: "Earlier moves the sound or text earlier. Later delays it. Adjust in 0.1 second steps, up to 10 seconds each way."
+    DesktopShortcutGroup {
+        objectName: "desktopPlayerShortcuts"
+        width: parent.width
+        content: ({ title: "Keyboard", entries: [
+            { label: "Play or pause", keys: ["Space", "K"] },
+            { label: "Skip 10 seconds", keys: ["Left", "Right"] },
+            { label: "Volume", keys: ["Up", "Down"] },
+            { label: "Volume, also in a panel", keys: ["Ctrl+Up", "Ctrl+Down"] },
+            { label: "Mute", keys: ["M"] },
+            { label: "Full screen", keys: ["F", "F11"] },
+            { label: "Menu", keys: ["Menu", "Shift+F10"] },
+            { label: "Go back one step", keys: ["Esc"] },
+            { label: "Close the player", keys: ["Ctrl+W"] }
+        ] })
     }
 }

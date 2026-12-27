@@ -68,6 +68,7 @@ qt_add_qml_module(desktop_components
         DesktopRadio.qml
         DesktopScrollArea.qml
         DesktopSelection.qml
+        DesktopShortcutGroup.qml
         DesktopSkeleton.qml
         DesktopSlider.qml
         DesktopSongDrag.qml

@@ -312,7 +312,7 @@ FocusScope {
                         DesktopText {
                             width: parent.width
                             visible: root.introSegments.length > 0
-                            text: "Skip Intro is available during playback."
+                            text: "Skip intro is available during playback."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                         }

@@ -69,7 +69,7 @@ Row {
         id: inviteButton
         client: root.client
         controller: root.controller
-        size: "iconSm"
+        size: "icon"
         offered: root.active && root.offered && root.playback !== null && root.playback.sessionId === ""
             && root.session !== null && String(root.session.videoId || "").length > 0 && root.session.playsLocalFile !== true
         readPlayback: root.videoForParty
@@ -80,6 +80,7 @@ Row {
     PartyChip {
         id: chip
         party: root.current
+        height: Math.max(implicitHeight, inviteButton.implicitHeight)
         variant: "ghost"
         twoState: true
         checked: root.panelOpen

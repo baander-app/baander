@@ -10,7 +10,7 @@ import Baander.Typography
  * Desktop video playback surface. Bound to the shared AppController's VideoPlaybackEngine,
  * VideoPlayerSession and DiscMenuClient, it renders the player chrome and all controls:
  * play/pause, the timeline, volume, fullscreen, chapters, track and subtitle settings, the resume
- * notice, Skip Intro, Up Next countdown, disc menus, waiting and error/retry.
+ * notice, Skip intro, Up next countdown, disc menus, waiting and error/retry.
  *
  * Inside the app's window the picture is drawn here, below the controls. In full screen it may lie in
  * a window of mpv's own instead: a compositor gives a client no way to lay these controls over such a
@@ -173,22 +173,14 @@ FocusScope {
     }
     readonly property string qualityMessage: root.session && root.session.qualityMessage !== undefined
         ? String(root.session.qualityMessage) : ""
-    readonly property string deliveryKind: root.session && root.session.deliveryKind !== undefined
-        ? String(root.session.deliveryKind)
-        : (root.engine && root.engine.deliveryKind !== undefined ? String(root.engine.deliveryKind) : "")
     readonly property string streamModeLabel: root.session && root.session.deliveryLabel
         ? String(root.session.deliveryLabel) : ""
-    readonly property string streamModeVariant: {
-        switch (root.deliveryKind) {
-        case "original":
-        case "copy": return "success"
-        case "encoded": return "warning"
-        case "cached": return "info"
-        default: return "default"
-        }
-    }
     readonly property var qualityOptions: root.buildQualityOptions()
     readonly property var repeatingKeys: ["left", "right", "up", "down", "volumeUp", "volumeDown"]
+    /** From the right edge to what stands above the console, beside an open panel. */
+    readonly property real noticeMargin: DesktopTheme.space.md + (sidePanelItem.visible ? sidePanelItem.width + DesktopTheme.space.md : 0)
+    /** The lower edge of what stands above the console, or above the edge of the window once that has faded. */
+    readonly property real noticeFloor: (chromeLayerItem.visible ? consoleBar.y : root.height) - DesktopTheme.space.md
     /** Enough for each message of the client. The server's own can be of any length. */
     readonly property int noticeLines: 3
     readonly property string positionText: root.formatTime(root.shownPosition)
@@ -200,7 +192,7 @@ FocusScope {
     /** The control that holds the focus, or null while the keys are the film's. */
     readonly property Item focusedControl: {
         const item = root.Window.activeFocusItem;
-        return DesktopKeys.holds(chromeLayerItem, item) || DesktopKeys.holds(countdownCardItem, item) ? item : null;
+        return [chromeLayerItem, skipIntroControl, countdownCardItem].some(part => DesktopKeys.holds(part, item)) ? item : null;
     }
     /** A key has reached one of the controls, so they stay. */
     readonly property bool controlReached: root.focusedControl !== null && DesktopKeys.keyboard
@@ -218,6 +210,7 @@ FocusScope {
     readonly property alias startOverButton: startOverControl
     readonly property alias dismissResumeButton: dismissResumeControl
     readonly property alias volumeSlider: volumeSliderItem
+    readonly property alias seekBackButton: seekBackControl
     readonly property alias playPauseButton: playPauseControl
     readonly property alias backButton: backControl
     readonly property alias muteButton: muteControl
@@ -234,14 +227,13 @@ FocusScope {
     readonly property alias discMenuButton: discMenuControl
     readonly property alias partyControls: partyControls
     readonly property alias discPopupButton: discPopupControl
-    readonly property alias streamModeBadge: streamModeBadgeItem
     readonly property alias skipIntroButton: skipIntroControl
     readonly property alias countdownCard: countdownCardItem
     readonly property alias countdownCancelButton: countdownCancelControl
     readonly property alias countdownTitleText: countdownTitleLabel
     readonly property alias countdownSecondsText: countdownSecondsLabel
     readonly property alias creditWarningText: creditWarningLabel
-    readonly property alias infoText: infoLine
+    readonly property alias deliveryText: settingsItem.deliveryText
     readonly property alias chromeLayer: chromeLayerItem
     readonly property alias waitingScreen: waitingItem
     readonly property alias errorPanel: errorPanelItem
@@ -288,6 +280,7 @@ FocusScope {
     onHasErrorChanged: {
         if (root.hasError) root.panel = "";
         playerMenu.close();
+        destinationControl.menu.close();
         Qt.callLater(root.takeKeys);
     }
     onFocusedControlChanged: Qt.callLater(root.leaveClickedControl)
@@ -388,6 +381,22 @@ FocusScope {
         }
     }
 
+    /** A message in the console. The space of the three goes with them. */
+    component Notice: DesktopText {
+        width: parent.width
+        visible: text.length > 0
+        typeRole: DesktopTheme.text.bodySm
+        color: DesktopTheme.color.warning
+        fit: "wrap"
+        maxLines: root.noticeLines
+    }
+
+    component ConsoleButton: DesktopIconButton {
+        anchors.verticalCenter: parent.verticalCenter
+        variant: "ghost"
+        size: "icon"
+    }
+
     /** Keeps the mouse on a bar or card from the picture behind it. */
     component PictureCover: MouseArea {
         anchors.fill: parent
@@ -423,7 +432,7 @@ FocusScope {
                 && !DesktopKeys.holds(sidePanelItem, root.focusedControl)) root.focusInitial();
     }
 
-    // A button such as Skip Intro goes once it is pressed. In a panel the focus stays for the next Tab.
+    // A button such as Skip intro goes once it is pressed. In a panel the focus stays for the next Tab.
     Connections {
         target: root.focusedControl
         function onVisibleChanged() {
@@ -439,7 +448,7 @@ FocusScope {
     function chromeCanAutoHide() {
         return root.active && root.chromeVisible && root.playing && !root.paused
             && !root.hasError && !root.loading && !root.discMenuVisible && root.panel.length === 0
-            && !timelineItem.slider.pressed && !destinationControl.menu.opened
+            && !timelineItem.slider.pressed && !volumeSliderItem.pressed && !destinationControl.menu.opened
             && !playerMenu.opened && !root.controlReached;
     }
 
@@ -916,11 +925,33 @@ FocusScope {
         bottomInset: root.controlsShown ? consoleBar.height : 0
     }
 
+    // Before the controls, so that the first Tab reaches it. It stays while it is offered, as Up next does.
+    DesktopButton {
+        id: skipIntroControl
+        objectName: "desktopPlayerSkipIntro"
+        visible: root.skipIntroVisible && !root.hasError && !root.discMenuVisible
+        anchors.right: parent.right
+        anchors.rightMargin: Math.min(root.width - width - DesktopTheme.space.md,
+            root.noticeMargin + (countdownCardItem.visible ? countdownCardItem.width + DesktopTheme.space.md : 0))
+        y: root.noticeFloor - height
+        z: 15
+        text: "Skip intro"
+        variant: "primary"
+        onClicked: root.activateSkipIntro()
+
+        PictureCover { z: -1 }
+    }
+
     Item {
         id: chromeLayerItem
         anchors.fill: parent
         z: 3
-        visible: root.controlsShown
+        // They are there for a key at once, and only their picture takes a moment. Going, they still take a click, and
+        // look as before.
+        visible: root.controlsShown || opacity > 0
+        enabled: !root.hasError && !root.discMenuVisible
+        opacity: root.controlsShown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: DesktopTheme.reducedMotion ? 0 : 100; easing.type: Easing.OutQuad } }
 
         Rectangle {
             id: headerBar
@@ -942,9 +973,10 @@ FocusScope {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                spacing: 10
+                // The sign of a button without a fill stands in line with the texts, not the room around it.
+                anchors.leftMargin: DesktopTheme.space.md - backControl.horizontalPadding
+                anchors.rightMargin: DesktopTheme.space.md - (resumeRow.visible ? dismissResumeControl.horizontalPadding : 0)
+                spacing: DesktopTheme.space.sm
 
                 DesktopIconButton {
                     id: backControl
@@ -980,6 +1012,8 @@ FocusScope {
                     DesktopText {
                         id: resumeLabel
                         anchors.verticalCenter: parent.verticalCenter
+                        // A part of a pixel would blur the signs to the right of it.
+                        width: Math.ceil(implicitWidth)
                         text: "Resumed at " + root.formatTime(root.resumedAt)
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.foreground
@@ -989,7 +1023,8 @@ FocusScope {
                         id: startOverControl
                         objectName: "desktopPlayerStartOver"
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Start Over"
+                        text: "Start over"
+                        width: Math.ceil(implicitWidth)
                         variant: "ghost"
                         size: "sm"
                         onClicked: root.startOver()
@@ -1014,7 +1049,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: consoleColumn.implicitHeight + 28
+            height: Math.ceil(consoleColumn.implicitHeight) + 2 * consoleColumn.y
             color: DesktopTheme.color.card
 
             PictureCover {}
@@ -1029,76 +1064,32 @@ FocusScope {
 
             Column {
                 id: consoleColumn
-                x: 20
-                y: 14
-                width: parent.width - 40
-                spacing: 10
+                x: DesktopTheme.space.md
+                y: DesktopTheme.space.md
+                width: parent.width - 2 * x
+                spacing: DesktopTheme.space.sm
 
-                Item {
-                    width: parent.width
-                    height: visible ? skipRow.implicitHeight : 0
-                    visible: root.skipIntroVisible || root.creditWarning.length > 0
-
-                    RowLayout {
-                        id: skipRow
-                        width: parent.width
-                        spacing: 12
-
-                        DesktopButton {
-                            id: skipIntroControl
-                            objectName: "desktopPlayerSkipIntro"
-                            Layout.alignment: Qt.AlignVCenter
-                            visible: root.skipIntroVisible
-                            text: "Skip Intro"
-                            variant: "primary"
-                            size: "sm"
-                            onClicked: root.activateSkipIntro()
-                        }
-
-                        DesktopText {
-                            id: creditWarningLabel
-                            objectName: "desktopPlayerCreditWarning"
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            Layout.alignment: Qt.AlignVCenter
-                            visible: text.length > 0
-                            text: root.creditWarning
-                            typeRole: DesktopTheme.text.bodySm
-                            color: DesktopTheme.color.warning
-                            fit: "wrap"
-                            maxLines: root.noticeLines
-                        }
-                    }
+                Notice {
+                    id: creditWarningLabel
+                    objectName: "desktopPlayerCreditWarning"
+                    text: root.creditWarning
                 }
 
-                DesktopText {
+                Notice {
                     id: qualityNoticeLabel
                     objectName: "desktopPlayerQualityNotice"
-                    width: parent.width
-                    visible: text.length > 0
                     text: root.qualityMessage
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.warning
-                    fit: "wrap"
-                    maxLines: root.noticeLines
                 }
 
-                DesktopText {
+                Notice {
                     id: playbackNoticeLabel
                     objectName: "desktopPlayerNotice"
-                    width: parent.width
-                    visible: text.length > 0
                     text: root.playbackNotice
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.warning
-                    fit: "wrap"
-                    maxLines: root.noticeLines
                 }
 
                 RowLayout {
-                    id: readoutRow
                     width: parent.width
-                    spacing: 8
+                    spacing: DesktopTheme.space.md
 
                     DesktopText {
                         id: chapterLabel
@@ -1113,44 +1104,18 @@ FocusScope {
                         horizontalAlignment: Text.AlignLeft
                     }
 
-                    DesktopText {
-                        id: infoLine
-                        objectName: "desktopPlayerInformation"
-                        // The row gives an item its own width, also where that pushes the times out of the window.
-                        Layout.maximumWidth: Math.max(0, Math.min(readoutRow.width * 0.4, readoutRow.width - timesRow.width
-                            - (streamModeBadgeItem.visible ? streamModeBadgeItem.width + readoutRow.spacing : 0) - 2 * readoutRow.spacing))
-                        Layout.alignment: Qt.AlignVCenter
-                        visible: text.length > 0
-                        text: root.informationLine
-                        typeRole: DesktopTheme.text.caption
-                        color: DesktopTheme.color.mutedForeground
-                        elide: Text.ElideRight
-                    }
-
-                    DesktopBadge {
-                        id: streamModeBadgeItem
-                        objectName: "desktopPlayerStreamMode"
-                        Layout.alignment: Qt.AlignVCenter
-                        visible: root.streamModeLabel.length > 0
-                        text: root.streamModeLabel
-                        variant: root.streamModeVariant
-                    }
-
                     Row {
-                        id: timesRow
                         Layout.alignment: Qt.AlignVCenter
-                        spacing: 4
+                        spacing: DesktopTheme.space.xs
 
                         DesktopText {
                             id: positionLabel
-                            anchors.verticalCenter: parent.verticalCenter
                             text: root.positionText
                             typeRole: DesktopTheme.text.timecode
                             color: DesktopTheme.color.foreground
                         }
 
                         DesktopText {
-                            anchors.verticalCenter: parent.verticalCenter
                             visible: root.duration > 0
                             text: "/"
                             typeRole: DesktopTheme.text.timecode
@@ -1159,7 +1124,6 @@ FocusScope {
 
                         DesktopText {
                             id: durationLabel
-                            anchors.verticalCenter: parent.verticalCenter
                             visible: root.duration > 0
                             text: root.durationText
                             typeRole: DesktopTheme.text.timecode
@@ -1168,11 +1132,20 @@ FocusScope {
 
                         DesktopText {
                             id: remainingLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            // The two times before it say the same.
-                            visible: root.duration > 0 && root.width >= DesktopTheme.scaled(780)
-                            text: " · −" + root.formatTime(Math.max(0, root.duration - root.shownPosition)) + " remaining"
+                            visible: root.duration > 0
+                            leftPadding: DesktopTheme.space.sm
+                            text: "−" + root.formatTime(Math.max(0, root.duration - root.shownPosition))
+                            Accessible.name: text.slice(1) + " remaining"
                             typeRole: DesktopTheme.text.timecode
+                            color: DesktopTheme.color.mutedForeground
+                        }
+
+                        DesktopText {
+                            anchors.baseline: positionLabel.baseline
+                            visible: root.duration > 0
+                            text: "remaining"
+                            Accessible.ignored: true
+                            typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                         }
                     }
@@ -1181,7 +1154,9 @@ FocusScope {
                 DesktopVideoTimeline {
                     id: timelineItem
                     objectName: "desktopPlayerProgress"
-                    width: parent.width
+                    // The track, not the room for its handle, stands in line with the texts above it.
+                    x: -slider.control.leftPadding
+                    width: parent.width + slider.control.leftPadding + slider.control.rightPadding
                     z: 1
                     position: root.shownPosition
                     duration: root.duration
@@ -1193,85 +1168,58 @@ FocusScope {
                     onSeekRequested: function(position) { root.seekTo(position); }
                 }
 
-                Item {
-                    width: parent.width
-                    height: DesktopTheme.scaled(40)
+                /** What moves the film, what changes its sound, and everything else. */
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: DesktopTheme.space.lg
 
                     Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
+                        spacing: DesktopTheme.space.sm
 
-                        DesktopIconButton {
+                        ConsoleButton {
                             id: seekBackControl
                             objectName: "desktopPlayerSeekBack"
-                            anchors.verticalCenter: parent.verticalCenter
                             iconName: "rotate-ccw"
                             tooltip: "Back 10 seconds"
-                            variant: "ghost"
-                            size: "iconSm"
+                            shortcut: "Left"
                             enabled: root.engine !== null && !root.hasError
                             onClicked: root.seekBy(-root.seekStepSeconds)
                         }
 
-                        DesktopIconButton {
+                        ConsoleButton {
                             id: playPauseControl
                             objectName: "desktopPlayerPlayPause"
-                            anchors.verticalCenter: parent.verticalCenter
                             iconName: root.playing ? "pause" : "play"
                             tooltip: root.playing ? "Pause" : "Play"
+                            shortcut: "Space"
                             variant: "secondary"
-                            size: "md"
+                            size: "iconLg"
                             enabled: root.engine !== null && !root.hasError
                             onClicked: root.togglePlayPause()
                         }
 
-                        DesktopIconButton {
+                        ConsoleButton {
                             id: seekForwardControl
                             objectName: "desktopPlayerSeekForward"
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: "chevron-right"
+                            iconName: "rotate-cw"
                             tooltip: "Forward 10 seconds"
-                            variant: "ghost"
-                            size: "iconSm"
+                            shortcut: "Right"
                             enabled: root.engine !== null && !root.hasError
                             onClicked: root.seekBy(root.seekStepSeconds)
                         }
+                    }
 
-                        DesktopIconButton {
-                            id: discPopupControl
-                            objectName: "desktopPlayerDiscPopup"
-                            visible: root.discTitlePlaying && root.discMenu.popupSupported === true
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: "layers"
-                            tooltip: "Pop-up menu"
-                            variant: "ghost"
-                            size: "iconSm"
-                            onClicked: root.toggleDiscPopup()
-                        }
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: DesktopTheme.space.xs
 
-                        DesktopIconButton {
-                            id: discMenuControl
-                            objectName: "desktopPlayerDiscMenu"
-                            visible: root.discTitlePlaying
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: "disc3"
-                            tooltip: "Disc menu"
-                            variant: "ghost"
-                            size: "iconSm"
-                            onClicked: root.returnToDiscMenu()
-                        }
-
-                        Item { width: 4; height: 1 }
-
-                        DesktopIconButton {
+                        ConsoleButton {
                             id: muteControl
                             objectName: "desktopPlayerMute"
-                            anchors.verticalCenter: parent.verticalCenter
                             iconName: root.muted ? "mute" : "volume"
                             tooltip: root.muted ? "Unmute" : "Mute"
-                            variant: "ghost"
-                            size: "iconSm"
+                            shortcut: "M"
                             onClicked: root.toggleMute()
                         }
 
@@ -1294,17 +1242,23 @@ FocusScope {
                             id: volumeLabel
                             objectName: "desktopPlayerVolumeText"
                             anchors.verticalCenter: parent.verticalCenter
+                            leftPadding: DesktopTheme.space.xs
                             width: DesktopTheme.scaled(80)
                             text: root.volumeText
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                         }
+                    }
+
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: DesktopTheme.space.xs
 
                         DesktopPlaybackDestinationMenu {
                             id: destinationControl
                             objectName: "desktopPlayerDestination"
                             anchors.verticalCenter: parent.verticalCenter
-                            size: "iconSm"
+                            size: "icon"
                             variant: "ghost"
                             session: root.controller && root.controller.playbackSession ? root.controller.playbackSession : null
                         }
@@ -1329,41 +1283,51 @@ FocusScope {
                             onCurrentChanged: if (current === null && root.panel === "party") root.closePanel()
                         }
 
-                        DesktopIconButton {
-                            id: fullscreenControl
-                            objectName: "desktopPlayerFullscreen"
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: "fullscreen"
-                            tooltip: root.fullscreen ? "Exit full screen" : "Full screen"
-                            variant: "ghost"
-                            size: "iconSm"
-                            onClicked: root.fullscreenRequested()
+                        ConsoleButton {
+                            id: discPopupControl
+                            objectName: "desktopPlayerDiscPopup"
+                            visible: root.discTitlePlaying && root.discMenu.popupSupported === true
+                            iconName: "layers"
+                            tooltip: "Pop-up menu"
+                            onClicked: root.toggleDiscPopup()
                         }
 
-                        DesktopIconButton {
+                        ConsoleButton {
+                            id: discMenuControl
+                            objectName: "desktopPlayerDiscMenu"
+                            visible: root.discTitlePlaying
+                            iconName: "disc3"
+                            tooltip: "Disc menu"
+                            onClicked: root.returnToDiscMenu()
+                        }
+
+                        ConsoleButton {
                             id: chaptersControl
                             objectName: "desktopPlayerChapters"
-                            anchors.verticalCenter: parent.verticalCenter
                             iconName: "list"
                             tooltip: "Chapters"
-                            variant: "ghost"
                             twoState: true
                             checked: root.panel === "chapters"
-                            size: "iconSm"
                             onClicked: root.togglePanel("chapters")
                         }
 
-                        DesktopIconButton {
+                        ConsoleButton {
                             id: settingsControl
                             objectName: "desktopPlayerSettings"
-                            anchors.verticalCenter: parent.verticalCenter
                             iconName: "sliders-horizontal"
                             tooltip: "Settings"
-                            variant: "ghost"
                             twoState: true
                             checked: root.panel === "settings"
-                            size: "iconSm"
                             onClicked: root.togglePanel("settings")
+                        }
+
+                        ConsoleButton {
+                            id: fullscreenControl
+                            objectName: "desktopPlayerFullscreen"
+                            iconName: root.fullscreen ? "exit-fullscreen" : "fullscreen"
+                            tooltip: root.fullscreen ? "Exit full screen" : "Full screen"
+                            shortcut: "F"
+                            onClicked: root.fullscreenRequested()
                         }
                     }
                 }
@@ -1376,8 +1340,8 @@ FocusScope {
             anchors.right: parent.right
             anchors.rightMargin: DesktopTheme.space.md
             anchors.bottom: consoleBar.top
-            anchors.bottomMargin: DesktopTheme.space.sm
-            maximumHeight: consoleBar.y - headerBar.height - 2 * DesktopTheme.space.sm
+            anchors.bottomMargin: DesktopTheme.space.md
+            maximumHeight: consoleBar.y - headerBar.height - 2 * DesktopTheme.space.md
             visible: root.panel.length > 0
             title: root.panel === "chapters" ? "Chapters" : root.panel === "party" ? "Party" : "Settings"
             onCloseRequested: root.closePanel()
@@ -1458,6 +1422,8 @@ FocusScope {
         id: tooltipLayer
         anchors.fill: parent
         z: 40
+        // A name goes with the button that it belongs to.
+        opacity: root.hasError || root.discMenuVisible ? 1 : chromeLayerItem.opacity
     }
 
     // The player covers those of the shell.
@@ -1480,8 +1446,8 @@ FocusScope {
         objectName: "desktopPlayerErrorPanel"
         visible: root.hasError
         anchors.centerIn: parent
-        width: Math.min(560, Math.max(0, root.width - 48))
-        height: errorColumn.implicitHeight + 40
+        width: Math.min(560, Math.max(0, root.width - 2 * DesktopTheme.space.lg))
+        height: errorColumn.implicitHeight + 2 * errorColumn.y
         radius: DesktopTheme.radius.lg
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
@@ -1492,10 +1458,10 @@ FocusScope {
 
         Column {
             id: errorColumn
-            x: 20
-            y: 20
-            width: parent.width - 40
-            spacing: 12
+            x: DesktopTheme.space.lg
+            y: DesktopTheme.space.lg
+            width: parent.width - 2 * x
+            spacing: DesktopTheme.space.sm
 
             DesktopText {
                 id: errorTitle
@@ -1532,7 +1498,8 @@ FocusScope {
             Row {
                 id: errorButtons
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 8
+                topPadding: DesktopTheme.space.md
+                spacing: DesktopTheme.space.sm
 
                 DesktopButton {
                     id: retryControl
@@ -1558,13 +1525,11 @@ FocusScope {
         objectName: "desktopPlayerCountdown"
         visible: root.countdownVisible && !root.hasError && !root.discMenuVisible
         anchors.right: parent.right
-        anchors.rightMargin: sidePanelItem.visible ? sidePanelItem.width + 2 * DesktopTheme.space.md : 20
+        anchors.rightMargin: root.noticeMargin
         // Above the controls, however many messages they hold. Without the room for it the card covers them.
-        y: root.controlsShown
-            ? Math.max(headerBar.height + DesktopTheme.space.sm, consoleBar.y - DesktopTheme.space.sm - height)
-            : root.height - 20 - height
-        width: Math.min(320, Math.max(0, root.width - 40))
-        height: countdownColumn.implicitHeight + 28
+        y: chromeLayerItem.visible ? Math.max(headerBar.height + DesktopTheme.space.sm, root.noticeFloor - height) : root.noticeFloor - height
+        width: Math.min(320, Math.max(0, root.width - 2 * DesktopTheme.space.md))
+        height: Math.ceil(countdownColumn.implicitHeight) + 2 * countdownColumn.y
         radius: DesktopTheme.radius.lg
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
@@ -1575,17 +1540,18 @@ FocusScope {
 
         Column {
             id: countdownColumn
-            x: 14
-            y: 14
-            width: parent.width - 28
-            spacing: 8
+            x: DesktopTheme.space.md
+            y: DesktopTheme.space.md
+            width: parent.width - 2 * x
+            spacing: DesktopTheme.space.sm
 
             DesktopText {
                 id: countdownTitleLabel
                 objectName: "desktopPlayerCountdownTitle"
                 width: parent.width
                 text: root.countdownHeadline
-                typeRole: DesktopTheme.text.bodySm
+                typeRole: DesktopTheme.text.body
+                fontWeight: DesktopTheme.font.weightMedium
                 color: DesktopTheme.color.popoverForeground
                 fit: "wrap"
                 maxLines: 3
@@ -1618,12 +1584,12 @@ FocusScope {
         model: [
             { id: "play", label: root.playing ? "Pause" : "Play", icon: root.playing ? "pause" : "play",
               shortcut: "Space", enabled: root.engine !== null },
-            { id: "fullscreen", label: fullscreenControl.tooltip, icon: "fullscreen", shortcut: "F" },
+            { id: "fullscreen", label: fullscreenControl.tooltip, icon: fullscreenControl.iconName, shortcut: "F" },
             { separator: true },
-            { id: "settings", label: "Audio and subtitles", icon: "sliders-horizontal" }
-        ].concat(root.chapters.length > 0 ? [{ id: "chapters", label: "Chapters", icon: "list" }] : [], [
+            { id: "settings", label: "Audio and subtitles" }
+        ].concat(root.chapters.length > 0 ? [{ id: "chapters", label: "Chapters" }] : [], [
             { separator: true },
-            { id: "close", label: "Close", icon: "close" }
+            { id: "close", label: "Close", shortcut: "Ctrl+W" }
         ])
         onTriggered: function(id) { root.runMenuEntry(id); }
         onClosed: root.scheduleChromeHide()
@@ -1638,7 +1604,7 @@ FocusScope {
     Spoken { text: root.errorMessage; urgent: true }
     Spoken { text: countdownCardItem.visible ? root.countdownHeadline + ". It starts by itself. Escape cancels it." : ""; urgent: true }
     Spoken { text: root.resumedAt > 0 ? resumeLabel.text : "" }
-    Spoken { text: root.skipIntroVisible ? "Skip Intro is available." : "" }
+    Spoken { text: root.skipIntroVisible ? "Skip intro is available." : "" }
     Spoken { text: root.playbackNotice }
     Spoken { text: root.qualityMessage }
     Spoken { text: root.creditWarning }

@@ -19,7 +19,10 @@ TestCase {
     readonly property string longName: "The Extraordinarily Long and Winding Chronicle of a Household That Named Every Film After Its Entire Plot, Part Two"
 
     function init() { reader.spoken(); }
-    function cleanup() { DesktopTheme.textScale = 1; }
+    function cleanup() {
+        DesktopTheme.textScale = 1;
+        DesktopTheme.reducedMotion = false;
+    }
 
     Component {
         id: overlayControllerComponent
@@ -231,7 +234,6 @@ TestCase {
         compare(overlay.durationTextLabel.text, "2:00");
         compare(overlay.progressFraction, 0.25);
         compare(overlay.creditWarningText.text, "Alice cannot see this title in her library and will get no credit.");
-        compare(overlay.infoText.text, "1920×1080 · HEVC");
         compare(overlay.audioOptions.length, 2);
         compare(overlay.subtitleOptions.length, 4);
         compare(overlay.selectedAudioKey, "a1");
@@ -276,9 +278,6 @@ TestCase {
         compare(overlay.qualityOptions[0].value, "auto");
         compare(overlay.qualityOptions[1].value, "1080p");
         compare(overlay.qualityOptions[1].label, "1080p");
-        verify(overlay.streamModeBadge.visible);
-        compare(overlay.streamModeBadge.text, "Direct play");
-        compare(overlay.streamModeBadge.variant, "success");
         overlay.chooseQualityKey("720p");
         compare(controller.videoSession.qualityKeyCalls[0], "720p");
         compare(overlay.selectedQualityKey, "720p");
@@ -288,18 +287,6 @@ TestCase {
         verify(overlay.qualityNoticeText.text.indexOf("Auto") >= 0);
         controller.videoSession.qualityMessage = "";
         controller.videoSession.selectedQualityKey = "auto";
-        controller.videoSession.deliveryKind = "encoded";
-        controller.videoSession.deliveryLabel = "Transcoding";
-        wait(0);
-        compare(overlay.streamModeBadge.text, "Transcoding");
-        compare(overlay.streamModeBadge.variant, "warning");
-        controller.videoSession.deliveryKind = "";
-        controller.videoSession.deliveryLabel = "";
-        wait(0);
-        verify(!overlay.streamModeBadge.visible);
-        controller.videoSession.deliveryKind = "original";
-        controller.videoSession.deliveryLabel = "Direct play";
-        wait(0);
 
         verify(overlay.skipIntroButton.visible);
         overlay.skipIntroButton.activate();
@@ -621,7 +608,7 @@ TestCase {
         overlay.chromeAutoHideMs = 60;
         verify(overlay.chromeLayer.visible);
         tryVerify(function() { return !overlay.chromeVisible; }, 2000);
-        verify(!overlay.chromeLayer.visible);
+        tryCompare(overlay.chromeLayer, "visible", false);
 
         mouseMove(overlay, 120, 120);
         wait(0);
@@ -644,6 +631,48 @@ TestCase {
         wait(0);
         verify(overlay.chromeVisible);
         tryVerify(function() { return !overlay.chromeVisible; }, 2000);
+    }
+
+    function test_the_controls_fade_and_stay_themselves_until_they_are_gone() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 10000 });
+        const layer = overlay.chromeLayer;
+        overlay.chromeVisible = false;
+        tryVerify(() => layer.opacity > 0 && layer.opacity < 1, 1000);
+        // A button that is switched off has another look, and a click on its way would be lost.
+        compare(overlay.playPauseButton.opacity, 1);
+        overlay.playPauseButton.activate();
+        compare(overlay.controller.videoEngine.toggleCalls, 1);
+        overlay.togglePlayPause();
+        overlay.chromeVisible = false;
+        tryCompare(layer, "visible", false);
+        overlay.chromeVisible = true;
+        verify(layer.visible);
+        tryCompare(layer, "opacity", 1);
+
+        DesktopTheme.reducedMotion = true;
+        overlay.chromeVisible = false;
+        wait(0);
+        compare(layer.opacity, 0);
+        verify(!layer.visible);
+    }
+
+    function test_the_first_tab_finds_controls_that_have_gone() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        tryCompare(overlay.chromeLayer, "visible", false);
+        keyClick(Qt.Key_Tab);
+        compare(overlay.backButton.activeFocus, true);
+    }
+
+    function test_a_drag_of_the_volume_keeps_the_controls() {
+        const overlay = makeQuietPlayer({ chromeAutoHideMs: 60 });
+        mouseMove(overlay, 100, 100);
+        const slider = overlay.volumeSlider;
+        mousePress(slider, slider.width / 2, slider.height / 2);
+        wait(200);
+        compare(overlay.chromeVisible, true);
+        mouseRelease(slider, slider.width / 2, slider.height / 2);
+        mouseMove(overlay, 200, 200);
+        tryCompare(overlay, "chromeVisible", false);
     }
 
     function test_the_pointer_goes_with_the_controls_in_full_screen() {
@@ -1029,16 +1058,16 @@ TestCase {
         wait(200);
         compare(overlay.chromeVisible, true);
         keyClick(Qt.Key_Tab, Qt.ShiftModifier);
-        compare(overlay.settingsButton.activeFocus, true);
+        compare(overlay.fullscreenButton.activeFocus, true);
         compare(neighbour.activeFocus, false);
 
         // The keys go back to the film first, so that the controls can hide without leaving it.
         keyClick(Qt.Key_Escape);
-        compare(overlay.settingsButton.activeFocus, false);
+        compare(overlay.fullscreenButton.activeFocus, false);
         compare(overlay.controller.leaveCalls, 0);
         tryCompare(overlay, "chromeVisible", false);
         keyClick(Qt.Key_Tab, Qt.ShiftModifier);
-        compare(overlay.settingsButton.activeFocus, true);
+        compare(overlay.fullscreenButton.activeFocus, true);
         keyClick(Qt.Key_Escape);
         keyClick(Qt.Key_Escape);
         compare(overlay.controller.leaveCalls, 1);
@@ -1177,7 +1206,7 @@ TestCase {
     }
 
     function test_the_times_stay_in_a_small_window_data() {
-        return [{ tag: "normal text", scale: 1, remaining: true }, { tag: "larger text", scale: 1.3, remaining: false }];
+        return [{ tag: "normal text", scale: 1 }, { tag: "larger text", scale: 1.3 }];
     }
 
     function test_the_times_stay_in_a_small_window(data) {
@@ -1185,16 +1214,13 @@ TestCase {
         const engine = overlay.controller.videoEngine;
         engine.duration = 11000;
         engine.position = 5025;
-        engine.informationLine = "SDR · The screen shows no high dynamic range · decoder vaapi · 12 dropped frames";
-        overlay.controller.videoSession.deliveryLabel = "Cached transcode";
         overlay.controller.videoSession.chapters = [{ start: 0, end: 11000, title: longName }];
         wait(50);
         verify(isInside(overlay.positionTextLabel, overlay));
         verify(isInside(overlay.durationTextLabel, overlay));
-        verify(isInside(overlay.streamModeBadge, overlay));
-        compare(overlay.remainingText.visible, data.remaining);
-        verify(!data.remaining || isInside(overlay.remainingText, overlay));
-        for (const button of [overlay.playPauseButton, overlay.settingsButton]) verify(isInside(button, overlay));
+        compare(overlay.remainingText.text, "−1:39:35");
+        verify(isInside(overlay.remainingText, overlay));
+        for (const button of [overlay.playPauseButton, overlay.fullscreenButton]) verify(isInside(button, overlay));
 
         // A length that nobody knows is none.
         engine.duration = 0;
@@ -1226,6 +1252,94 @@ TestCase {
         controller.videoEngine.position = 0;
         openPanel(overlay, overlay.chaptersButton);
         tryVerify(() => isInside(overlay.chaptersPanel.chapterButtons.itemAt(0), overlay.sidePanel));
+    }
+
+    function test_skip_intro_comes_and_goes_without_moving_the_controls() {
+        const overlay = makeQuietPlayer();
+        const session = overlay.controller.videoSession;
+        const before = overlay.controlsBar.y;
+        session.skipIntroVisible = true;
+        wait(50);
+        compare(overlay.controlsBar.y, before);
+        const button = overlay.skipIntroButton;
+        compare(button.x + button.width, overlay.width - 16);
+        verify(button.y + button.height < before);
+        overlay.openPanel("chapters");
+        verify(button.x + button.width < overlay.sidePanel.x);
+        session.countdownVisible = true;
+        verify(button.x + button.width < overlay.countdownCard.x);
+        // It stays while it is offered, also without the controls, and stands at the edge then.
+        overlay.closePanel();
+        session.countdownVisible = false;
+        overlay.chromeVisible = false;
+        tryCompare(overlay.chromeLayer, "visible", false);
+        compare(button.y + button.height, overlay.height - 16);
+        mouseClick(button);
+        compare(session.skipIntroCalls, 1);
+    }
+
+    function test_all_controls_fit_in_a_small_window_data() {
+        return [{ tag: "normal text", scale: 1 }, { tag: "larger text", scale: 1.3 }];
+    }
+
+    function test_all_controls_fit_in_a_small_window(data) {
+        const overlay = makeSmallPlayer(data.scale);
+        overlay.controller.discMenu.titlePlaying = true;
+        wait(50);
+        verify(overlay.discPopupButton.visible);
+        const row = [overlay.seekBackButton, overlay.playPauseButton, overlay.volumeTextLabel, overlay.discPopupButton,
+                     overlay.discMenuButton, overlay.chaptersButton, overlay.fullscreenButton];
+        let last = 0;
+        for (const control of row) {
+            const left = control.mapToItem(overlay, 0, 0).x;
+            verify(left >= last);
+            last = left + control.width;
+        }
+        verify(last <= overlay.width - 16);
+    }
+
+    function test_the_settings_say_how_the_film_comes_and_only_while_they_are_open() {
+        const overlay = makeQuietPlayer();
+        const controller = overlay.controller;
+        compare(overlay.deliveryText.text, "");
+        overlay.openPanel("settings");
+        compare(overlay.deliveryText.text, "Direct play\n1920×1080 · HEVC");
+        controller.videoSession.deliveryLabel = "Transcoding";
+        compare(overlay.deliveryText.text, "Transcoding\n1920×1080 · HEVC");
+        controller.videoSession.deliveryLabel = "";
+        controller.videoEngine.informationLine = "";
+        verify(!overlay.deliveryText.visible);
+    }
+
+    function test_the_texts_and_the_track_stand_in_one_line() {
+        const overlay = makeQuietPlayer();
+        wait(50);
+        const left = item => Math.round(item.mapToItem(overlay, 0, 0).x);
+        const track = overlay.seekSlider.control.background;
+        compare(left(track), left(overlay.chapterText));
+        compare(left(track) + track.width, overlay.width - left(track));
+        const sign = overlay.backButton.icon;
+        compare(left(sign), left(track));
+    }
+
+    function test_a_tooltip_names_the_key_and_the_reader_hears_it_once() {
+        const overlay = makeQuietPlayer({ fullscreen: true });
+        compare(overlay.fullscreenButton.iconName, "exit-fullscreen");
+        const read = reader.read(overlay.fullscreenButton);
+        compare(read.name, "Exit full screen");
+        compare(read.description, "F");
+        compare(reader.read(overlay.seekBackButton).description, "Left");
+        compare(reader.read(overlay.remainingText).name, "1:30 remaining");
+        mouseMove(overlay.fullscreenButton);
+        tryVerify(() => shownTexts(overlay).indexOf("Exit full screen (F)") >= 0);
+    }
+
+    function shownTexts(item, into) {
+        const texts = into || [];
+        if (!item.visible) return texts;
+        if (item.text !== undefined && item.truncated !== undefined) texts.push(String(item.text));
+        for (const child of item.children) shownTexts(child, texts);
+        return texts;
     }
 
     function test_a_held_key_switches_once_and_skips_again() {
@@ -1287,7 +1401,7 @@ TestCase {
     function test_what_appears_beside_the_film_is_spoken_data() {
         return [
             { tag: "resumed", change: controller => controller.videoSession.resumedAt = 754, text: "Resumed at 12:34" },
-            { tag: "intro", change: controller => controller.videoSession.skipIntroVisible = true, text: "Skip Intro is available." },
+            { tag: "intro", change: controller => controller.videoSession.skipIntroVisible = true, text: "Skip intro is available." },
             { tag: "notice", change: controller => controller.videoSession.notice = "The subtitle could not be loaded.", text: "The subtitle could not be loaded." },
             { tag: "quality", change: controller => controller.videoSession.qualityMessage = "It plays in Auto quality.", text: "It plays in Auto quality." },
             { tag: "credit", change: controller => controller.playbackCreditWarning = "Alice gets no credit.", text: "Alice gets no credit." },
@@ -1372,6 +1486,7 @@ TestCase {
             { tag: "side panel", panel: "settings", item: over("desktopPlayerPanel") },
             { tag: "chapters", panel: "chapters", item: overlay => overlay.chaptersPanel.chapterButtons.itemAt(1) },
             { tag: "up next", prepare: controller => controller.videoSession.countdownVisible = true, item: over("desktopPlayerCountdownTitle") },
+            { tag: "skip intro", prepare: controller => controller.videoSession.skipIntroVisible = true, item: over("desktopPlayerSkipIntro") },
             { tag: "error card", prepare: controller => controller.videoError = "It failed.", item: over("desktopPlayerErrorMessage") },
             { tag: "beside the error card", prepare: controller => controller.videoError = "It failed.", item: over("desktopPlayerVideoSurface") },
             { tag: "disc menu", prepare: controller => {
@@ -1427,6 +1542,7 @@ TestCase {
         mouseClick(overlay, 700, 400, Qt.RightButton);
         const menu = openedMenu(overlay);
         compare(menuLabels(menu), ["Pause", "Full screen", "Audio and subtitles", "Chapters", "Close"]);
+        verify(menu.model.filter(entry => entry.icon).length <= 3);
         wait(150);
         compare(overlay.chromeVisible, true);
         keyClick(Qt.Key_Escape);

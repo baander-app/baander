@@ -124,6 +124,8 @@ export const ICONS = {
   terminal: 'terminal',
   undo: 'undo-2',
   'rotate-ccw': 'rotate-ccw',
+  'rotate-cw': 'rotate-cw',
+  'exit-fullscreen': 'minimize',
   save: 'save',
   logout: 'log-out',
 }

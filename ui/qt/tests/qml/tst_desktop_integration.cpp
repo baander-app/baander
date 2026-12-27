@@ -686,7 +686,7 @@ private slots:
         QTest::keyClick(client.desktop, Qt::Key_Tab);
         QCOMPARE(focused(), client.controls->findChild<QQuickItem *>(u"desktopPlayerBackButton"_s));
         QTest::keyClick(client.desktop, Qt::Key_Tab, Qt::ShiftModifier);
-        QCOMPARE(focused(), client.controls->findChild<QQuickItem *>(u"desktopPlayerSettings"_s));
+        QCOMPARE(focused(), client.controls->findChild<QQuickItem *>(u"desktopPlayerFullscreen"_s));
     }
 
     void theShortcutsOfACoveredShellRest()

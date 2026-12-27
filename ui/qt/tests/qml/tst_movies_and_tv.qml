@@ -262,7 +262,7 @@ TestCase {
         verify(screen.resumable);
         compare(screen.resumeSeconds, 2525);
         compare(screen.header.primaryActionText, "Resume");
-        compare(screen.header.secondaryActionText, "Start Over");
+        compare(screen.header.secondaryActionText, "Start over");
         verify(screen.header.secondaryButton.visible);
         verify(screen.resumePositionLabel.visible);
         verify(screen.resumePositionLabel.text.indexOf("42:05") >= 0);
