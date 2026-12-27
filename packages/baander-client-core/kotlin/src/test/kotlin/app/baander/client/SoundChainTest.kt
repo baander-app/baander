@@ -2,6 +2,7 @@ package app.baander.client
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,8 +22,24 @@ internal class SoundChainTest {
     private fun ByteBuffer.values(): List<Int> = (0 until position() / 2).map { getShort(it * 2).toInt() }
 
     @Test
-    fun `the stages cross to native code and back`() {
-        assertEquals(stages, SoundStage.listOf(SoundStage.numbersOf(stages)))
+    fun `the stages have the numbers of the C interface`() {
+        val named = listOf(
+            SoundStage.Gain(factor = 0.5),
+            SoundStage.Biquad(b0 = 1.0, b1 = 2.0, b2 = 3.0, a1 = 4.0, a2 = 5.0),
+            SoundStage.Compressor(threshold = -20.0, ratio = 4.0, knee = 6.0, attack = 10.0, release = 200.0),
+            SoundStage.ChannelMatrix(direct = 0.9, cross = 0.1),
+            SoundStage.Limiter(limit = 0.8),
+        )
+        // The kind, then the values in the order of `baander_client.h`.
+        val numbers = doubleArrayOf(
+            1.0, 0.5, 0.0, 0.0, 0.0, 0.0,
+            2.0, 1.0, 2.0, 3.0, 4.0, 5.0,
+            3.0, -20.0, 4.0, 6.0, 10.0, 200.0,
+            4.0, 0.9, 0.1, 0.0, 0.0, 0.0,
+            5.0, 0.8, 0.0, 0.0, 0.0, 0.0,
+        )
+        assertArrayEquals(numbers, SoundStage.numbersOf(named), 0.0)
+        assertEquals(named, SoundStage.listOf(numbers))
     }
 
     @Test

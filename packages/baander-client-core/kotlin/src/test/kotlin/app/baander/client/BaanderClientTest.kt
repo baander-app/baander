@@ -96,8 +96,10 @@ internal class BaanderClientTest {
         direct.position(2).limit(6)
         answer.body(direct)
         answer.body(ByteBuffer.wrap("..ture..".encodeToByteArray(), 2, 4).asReadOnlyBuffer())
+        answer.body(ByteBuffer.wrap("..s of".encodeToByteArray(), 2, 4))
+        answer.body(ByteBuffer.wrap(" gold".encodeToByteArray()))
         answer.done()
-        assertEquals("pic\u0000ture", picture.await().data.decodeToString())
+        assertEquals("pic\u0000tures of gold", picture.await().data.decodeToString())
         assertEquals("image/webp", picture.await().type)
     }
 
@@ -318,6 +320,21 @@ internal class BaanderClientTest {
         assertFalse(network.openSockets.isEmpty())
         client.deviceAwoke()
         until("the end of the connection") { network.openSockets.isEmpty() }
+    }
+
+    @Test
+    fun `a wake-up is asked for once, and again when its time changes or the device wakes`() = clientTest {
+        val core = Core(services, null, thread)
+        core.on {}
+        val due = services.clock.monotonicMillis() + 60_000
+        core.wakeAt(due)
+        val before = thread.wakeUpsAskedFor
+        core.wakeAt(due)
+        assertEquals(before, thread.wakeUpsAskedFor)
+        core.wakeAt(due - 1)
+        core.askForWakeUp()
+        assertEquals(before + 2, thread.wakeUpsAskedFor)
+        core.end()
     }
 
     @Test

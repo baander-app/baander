@@ -26,6 +26,15 @@ interface StreamPortInterface
      */
     public function getLibraryIdForTrack(PublicId $trackId): ?Uuid;
 
+    /**
+     * The same for many tracks. One that does not exist is left out.
+     *
+     * @param list<PublicId> $trackIds
+     *
+     * @return array<string, Uuid> by the public ID of the track
+     */
+    public function getLibraryIdsForTracks(array $trackIds): array;
+
     /** The track's own ID, if the track exists. */
     public function getTrackId(PublicId $trackId): ?Uuid;
 }

@@ -191,6 +191,13 @@ final class FakePlaybackMediaAccess implements PlaybackMediaAccessInterface
         }
     }
 
+    public function assertTracksAccess(Uuid $owner, array $tracks): void
+    {
+        if (!$this->allow) {
+            throw new PlaybackMediaUnavailable();
+        }
+    }
+
     public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void
     {
         if (!$this->allow) {

@@ -310,10 +310,12 @@ internal class PlaybackTest {
         delay(50)
         assertEquals(1, meter.count("song-1"))
 
+        val playing = checkNotNull(player.item)
         asked.answer.measured(null)
         asked.client.perform("queue.playAt", mapOf("index" to 0))
         until("another question") { meter.count("song-1") == 2 }
-        assertTrue(levels(asked.item).all { it == 1.0 })
+        assertEquals(1.0, playing.level, 0.0)
+        assertEquals(emptyList<Double>(), levels(playing.id).filter { it != 1.0 })
     }
 
     @Test

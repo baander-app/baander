@@ -220,11 +220,13 @@ final class PlaybackTransferPersistenceTest extends TestCase
             $denied = new PublicId();
             $selected = $deniedKind === 'selected' ? $denied : $oldTrack;
             $access = $this->createMock(PlaybackMediaAccessInterface::class);
-            $access->expects(self::atLeastOnce())->method('assertTrackAccess')->willReturnCallback(static function (Uuid $actor, PublicId $track) use ($denied): void {
-                if ($track->toString() === $denied->toString()) {
+            $refuse = static function (PublicId ...$tracks) use ($denied): void {
+                if (array_any($tracks, static fn (PublicId $track): bool => $track->toString() === $denied->toString())) {
                     throw new \RuntimeException('Track access denied.');
                 }
-            });
+            };
+            $access->expects(self::atLeastOnce())->method('assertTrackAccess')->willReturnCallback(static fn (Uuid $actor, PublicId $track) => $refuse($track));
+            $access->method('assertTracksAccess')->willReturnCallback(static fn (Uuid $actor, array $tracks) => $refuse(...$tracks));
             $transaction = $this->createStub(TransactionPortInterface::class);
             $transaction->method('run')->willReturnCallback(
                 static fn (callable $operation): mixed => $connection->transactional(static fn (): mixed => $operation()),

@@ -119,6 +119,11 @@ final class LiveDeliveryAccessAdapterTest extends TestCase
                 throw new \LogicException('Live delivery checks video access only.');
             }
 
+            public function assertTracksAccess(Uuid $owner, array $tracks): void
+            {
+                throw new \LogicException('Live delivery checks video access only.');
+            }
+
             public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void
             {
                 if (!in_array($owner->toString() . ' ' . $video->toString(), $this->visible, true)) {

@@ -38,6 +38,18 @@ final readonly class PlaybackMediaAccess implements PlaybackMediaAccessInterface
         }
     }
 
+    public function assertTracksAccess(Uuid $owner, array $tracks): void
+    {
+        $scope = $this->scopes->forUser($owner)->getLibraries();
+        $libraries = $this->streams->getLibraryIdsForTracks($tracks);
+        foreach ($tracks as $track) {
+            $library = $libraries[$track->toString()] ?? null;
+            if ($library === null || !$scope->allows($library)) {
+                throw new PlaybackMediaUnavailable();
+            }
+        }
+    }
+
     public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void
     {
         $this->videoScope($owner, $video, $party);

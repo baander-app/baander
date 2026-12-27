@@ -32,6 +32,8 @@ final class SongLibraryLookupRepositoryTest extends TestCase
 
         $this->assertInstanceOf(Uuid::class, $libraryId);
         $this->assertSame($expectedLibraryId, $libraryId->toString());
+        $this->assertEquals([$publicId->toString() => $libraryId], $repository->getLibraryIdsByPublicIds([$publicId, new PublicId(), $publicId]));
+        $this->assertSame([], $repository->getLibraryIdsByPublicIds([]));
     }
 
     public function testReturnsNullForMissingSong(): void

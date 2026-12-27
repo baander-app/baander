@@ -24,6 +24,7 @@ public:
 
     /** In place. */
     void run(std::span<double> samples);
+    bool isEmpty() const { return stages_.empty(); }
 
     /** Takes over how loud the sound has been lately, so that a compressor does not begin with its attack again. */
     void follow(const Stages &earlier);

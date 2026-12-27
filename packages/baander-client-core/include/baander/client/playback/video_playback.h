@@ -405,7 +405,6 @@ private:
     void selectTracks();
     /** Has the player play a stream of the file, and notes one that it does not find there. */
     bool selectTrack(TrackKind kind, int stream);
-    /** Shows none of the subtitles in the file. */
     void hideFileSubtitles() { player_.selectTrack(item_, {.kind = TrackKind::Subtitle}); }
     /** `bound` refuses another revision than the one that was listed. */
     void loadSubtitle(const std::string &key, bool bound);
@@ -482,7 +481,6 @@ private:
     /** The viewer has seen something of this video. */
     bool seen_ = false;
     bool tracksPending_ = false;
-    /** The player has read the tracks of the item. */
     bool tracksRead_ = false;
     std::optional<WallTime> expires_;
 

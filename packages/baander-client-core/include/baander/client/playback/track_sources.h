@@ -145,7 +145,6 @@ private:
     void arrived(BufferId id, const ApiAnswer &answer);
     void fail(Encode &encode, Failure failure);
     void drop(std::vector<Encode>::iterator encode);
-    /** Drops all but those in `read`. */
     void dropEncodes(const std::set<BufferId> &read = {});
 
     Loop &loop_;

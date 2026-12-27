@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Session\Interface\Resource;
 
+use App\Session\Application\DTO\PlaybackDestinationKind;
 use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
@@ -14,7 +15,7 @@ use OpenApi\Spec as OA;
         'name' => new OA\Schema(type: 'string'),
         'kind' => new OA\Schema(
             type: 'string',
-            enum: ['browser', 'tv', 'mobile', 'dlna', 'cast'],
+            enum: PlaybackDestinationKind::VALUES,
         ),
         'capabilities' => new OA\Schema(
             type: 'array',

@@ -39,8 +39,12 @@ internal class TestThread : CoreThread {
     var idleMillis = 0L
         private set
 
+    var wakeUpsAskedFor = 0
+        private set
+
     override fun wakeUpAfter(millis: Long, task: () -> Unit) {
         cancelWakeUp()
+        wakeUpsAskedFor++
         idleMillis = millis
         wakeUp = executor.schedule({ guarded(task) }, millis, TimeUnit.MILLISECONDS)
     }

@@ -33,6 +33,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
     private val keys = mutableMapOf<Long, SigningKey>()
     private val fillings = mutableMapOf<RequestId, Filling>()
     private var wakeUpAt = NEVER
+    private var isAwaited = false
 
     /** Carries this out on the client's thread, at once when that is the present one: the core takes calls inside its callbacks. */
     fun on(task: () -> Unit) {
@@ -110,15 +111,19 @@ internal class Core(val services: ClientServices, val household: Household?, pri
         receiver.receive(result)
     }
 
+    /** The core repeats it with every task, and nothing changes in between most of the time. */
     fun wakeAt(millis: Long) {
+        if (isAwaited && millis == wakeUpAt) return
         wakeUpAt = millis
         askForWakeUp()
     }
 
     /** The core may not run inside its own request for a wake-up, which also comes before there is a client. */
     fun askForWakeUp() {
-        if (wakeUpAt == NEVER) return thread.cancelWakeUp()
+        isAwaited = wakeUpAt != NEVER
+        if (!isAwaited) return thread.cancelWakeUp()
         thread.wakeUpAfter((wakeUpAt - services.clock.monotonicMillis()).coerceAtLeast(0)) {
+            isAwaited = false
             if (client != 0L) Native.run(client)
         }
     }
@@ -170,7 +175,7 @@ internal class Core(val services: ClientServices, val household: Household?, pri
             filling?.waits == true -> filling.waiting += { received(id, bytes) }
             filling?.goesIntoBuffer == true -> fill(filling.buffer, bytes)
             bytes.isDirect -> Native.httpBodyDirect(client, id, bytes, bytes.position(), bytes.remaining())
-            else -> Native.httpBody(client, id, ByteArray(bytes.remaining()).also(bytes::get))
+            else -> Native.httpBody(client, id, bytes.toArray())
         }
     }
 
@@ -225,6 +230,9 @@ internal class Core(val services: ClientServices, val household: Household?, pri
         private const val BUFFER_FAILED = 12
     }
 }
+
+/** Its own array when these bytes are all of it. */
+private fun ByteBuffer.toArray(): ByteArray = if (hasArray() && remaining() == array().size) array() else ByteArray(remaining()).also(::get)
 
 /** An app's own exception has words for a person, and any other at least its kind. */
 internal fun reasonOf(thrown: Throwable): String = if (thrown is ServiceException) thrown.message else thrown.toString()

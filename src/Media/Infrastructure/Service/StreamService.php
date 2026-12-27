@@ -67,6 +67,11 @@ final class StreamService implements StreamPortInterface
         return $this->songRepository->getLibraryIdByPublicId($trackId);
     }
 
+    public function getLibraryIdsForTracks(array $trackIds): array
+    {
+        return $this->songRepository->getLibraryIdsByPublicIds($trackIds);
+    }
+
     public function getTrackId(PublicId $trackId): ?Uuid
     {
         return $this->songRepository->findByPublicId($trackId)?->getId();

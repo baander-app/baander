@@ -18,6 +18,15 @@ interface PlaybackMediaAccessInterface
     /** @throws PlaybackMediaUnavailable when current scoped visibility is denied and no named party grants the track. */
     public function assertTrackAccess(Uuid $owner, PublicId $track, ?PublicId $party = null): void;
 
+    /**
+     * The same for every track of a queue, by the owner's libraries alone and in as few statements as they fit.
+     *
+     * @param list<PublicId> $tracks
+     *
+     * @throws PlaybackMediaUnavailable when one of them is missing or denied
+     */
+    public function assertTracksAccess(Uuid $owner, array $tracks): void;
+
     /** @throws PlaybackMediaUnavailable when current scoped visibility is denied and no named party grants the video. */
     public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void;
 

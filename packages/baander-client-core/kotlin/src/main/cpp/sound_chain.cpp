@@ -195,6 +195,10 @@ void SoundChain::fade(std::span<double> samples)
 
 void SoundChain::process(std::span<const std::int16_t> input, std::int16_t *output)
 {
+    if (!change_ && running_.isEmpty()) {
+        std::ranges::copy(input, output);
+        return;
+    }
     std::array<double, kTurn * kMostChannels> work;
     while (!input.empty()) {
         const std::span<const std::int16_t> turn = input.first(std::min(input.size(), kTurn * channels_));

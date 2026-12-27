@@ -3,20 +3,14 @@
  * and the measures of the TV canvas and of the well. CSS pixels become dp, and text sizes become sp, so that they
  * follow the person's text size.
  */
+import { MONO_TEXT_ROLES, pixels, qmlKey, round, textRoleNames } from './qml.mjs';
 import { mix } from './web.mjs';
-
-const REM = 16;
-
-/** Roles that set code, durations and technical metadata in Geist Mono. */
-const MONO_TEXT_ROLES = new Set(['timecode', 'monoSm']);
 
 /** An Android TV is this many dp wide whatever its resolution, so the canvas gives up its scale there. */
 const TV_WIDTH = 960;
 
-const pixels = value => value.endsWith('rem') ? parseFloat(value) * REM : parseFloat(value);
-const round = value => Number(value.toFixed(2));
 const pascal = name => name[0].toUpperCase() + name.slice(1);
-const key = name => pascal(name.replace(/^(\d)xl$/, 'xl$1'));
+const key = name => pascal(qmlKey(name));
 const color = value => value === 'transparent' ? 'Color.Transparent' : `Color(0xFF${value.slice(1).toUpperCase()})`;
 
 function constants(name, comment, entries) {
@@ -30,8 +24,7 @@ function constants(name, comment, entries) {
 }
 
 function textRoles(text) {
-  const roles = Object.keys(text).filter(name => name.endsWith('Weight')).map(name => name.slice(0, -'Weight'.length));
-  return roles.map(role => {
+  return textRoleNames(text).map(role => {
     const size = text[`${role}Size`];
     const lineHeight = Number(text[`${role}LineHeight`].value);
     const desktop = pixels(size.value);

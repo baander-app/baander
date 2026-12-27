@@ -135,6 +135,36 @@ final class PlaybackMediaAccessTest extends TestCase
         $access->assertTrackAccess($owner, $track, $party);
     }
 
+    /** @param list<string> $stored */
+    #[DataProvider('queues')]
+    public function testAQueueIsPlayableWhenEveryTrackIsInTheOwnersLibraries(array $stored, bool $allowed): void
+    {
+        $owner = new Uuid();
+        $own = new Uuid();
+        $tracks = [new PublicId(), new PublicId()];
+        $libraries = [];
+        foreach ($stored as $index => $where) {
+            $libraries[$tracks[$index]->toString()] = $where === 'own' ? $own : new Uuid();
+        }
+        $scopes = $this->createMock(MediaReadScopeProviderInterface::class);
+        $scopes->expects(self::once())->method('forUser')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::restricted([$own])));
+        $streams = $this->createMock(StreamPortInterface::class);
+        $streams->expects(self::once())->method('getLibraryIdsForTracks')->with($tracks)->willReturn($libraries);
+        if (!$allowed) {
+            $this->expectException(ConflictException::class);
+        }
+
+        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $this->noParty())->assertTracksAccess($owner, $tracks);
+    }
+
+    /** @return iterable<string, array{list<string>, bool}> */
+    public static function queues(): iterable
+    {
+        yield 'all in the owner\'s library' => [['own', 'own'], true];
+        yield 'one in another library' => [['own', 'other'], false];
+        yield 'one missing' => [['own'], false];
+    }
+
     /** A request that names no party never consults a party's grant. */
     private function noParty(): PartyPlaybackGrantPortInterface
     {

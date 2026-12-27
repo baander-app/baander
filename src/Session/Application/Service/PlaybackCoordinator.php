@@ -1009,9 +1009,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         if ($session->getQueue() === $previousQueue) {
             return;
         }
-        foreach ($session->getQueue() as $queuedId) {
-            $this->assertPlayable($owner, new PlaybackMedia('song', PublicId::fromString($queuedId)));
-        }
+        $this->mediaAccess->assertTracksAccess($owner, array_map(PublicId::fromString(...), $session->getQueue()));
     }
 
     /**

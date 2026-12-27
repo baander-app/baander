@@ -43,6 +43,7 @@ final class SongRepository implements SongRepositoryInterface
 
     /** Keeps a path lookup's bound parameters far below PostgreSQL's limit per statement. */
     private const int PATHS_PER_STATEMENT = 1000;
+    private const int IDS_PER_STATEMENT = 1000;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -217,6 +218,30 @@ final class SongRepository implements SongRepositoryInterface
         } catch (NoResultException|NonUniqueResultException) {
             return null;
         }
+    }
+
+    public function getLibraryIdsByPublicIds(array $publicIds): array
+    {
+        $values = array_map(static fn (PublicId $id): string => $id->toString(), $publicIds) |> array_unique(...) |> array_values(...);
+        $libraries = [];
+        foreach (array_chunk($values, self::IDS_PER_STATEMENT) as $chunk) {
+            /** @var list<array{publicId: PublicId, library: string}> $rows */
+            $rows = $this->entityManager->createQuery(
+                <<<'DQL'
+                    SELECT s.publicId AS publicId, IDENTITY(a.library) AS library
+                    FROM App\Catalog\Infrastructure\Doctrine\Entity\SongEntity s
+                    JOIN s.album a
+                    WHERE s.publicId IN (:publicIds)
+                    DQL,
+            )
+                ->setParameter('publicIds', $chunk, ArrayParameterType::STRING)
+                ->getResult();
+            foreach ($rows as $row) {
+                $libraries[$row['publicId']->toString()] = new Uuid($row['library']);
+            }
+        }
+
+        return $libraries;
     }
 
     public function findByPathsInLibrary(Uuid $libraryId, array $paths): array

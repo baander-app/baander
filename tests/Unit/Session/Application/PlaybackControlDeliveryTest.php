@@ -38,6 +38,7 @@ final class PlaybackControlDeliveryTest extends TestCase
         $session->control('load', new PlaybackMedia('song', PublicId::fromString($queue[0])), null, null, null, PlaybackState::Paused);
         $access = $this->createMock(PlaybackMediaAccessInterface::class);
         $access->expects(self::once())->method('assertTrackAccess')->with($owner, self::callback(static fn(PublicId $id): bool => $id->toString() === $queue[0]));
+        $access->expects(self::never())->method('assertTracksAccess');
         $store = $this->store($session);
         $request = ['requestId' => new Uuid()->toString(), 'expectedRevision' => $session->revision(), 'action' => $action];
         if ($action === 'load') {
@@ -57,7 +58,7 @@ final class PlaybackControlDeliveryTest extends TestCase
         $session = ListeningSession::create($owner, [$first->toString()], 0, 0);
         $access = $this->createMock(PlaybackMediaAccessInterface::class);
         $checked = [];
-        $access->expects(self::exactly(2))->method('assertTrackAccess')->willReturnCallback(static function (Uuid $owner, PublicId $id) use (&$checked): void { $checked[] = $id->toString(); });
+        $access->expects(self::once())->method('assertTracksAccess')->willReturnCallback(static function (Uuid $owner, array $ids) use (&$checked): void { $checked = array_map(strval(...), $ids); });
 
         $this->coordinator($this->store($session), $access)->execute($owner, PlaybackOperation::Control, [
             'requestId' => new Uuid()->toString(), 'expectedRevision' => 0, 'action' => 'queue',

@@ -111,6 +111,13 @@ interface SongRepositoryInterface extends Searchable
     public function getLibraryIdByPublicId(PublicId $publicId): ?Uuid;
 
     /**
+     * @param list<PublicId> $publicIds
+     *
+     * @return array<string, Uuid> the library of each song that exists, by the song's public ID
+     */
+    public function getLibraryIdsByPublicIds(array $publicIds): array;
+
+    /**
      * The songs of the library stored at these paths, whatever the availability of their files.
      * Where several songs share a path, the oldest is returned.
      *

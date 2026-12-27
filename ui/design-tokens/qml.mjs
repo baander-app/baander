@@ -6,9 +6,9 @@
 
 const REM = 16;
 
-const pixels = value => value.endsWith('rem') ? parseFloat(value) * REM : parseFloat(value);
-const qmlKey = key => key.replace(/^(\d)xl$/, 'xl$1');
-const round = value => Number(value.toFixed(2));
+export const pixels = value => value.endsWith('rem') ? parseFloat(value) * REM : parseFloat(value);
+export const qmlKey = key => key.replace(/^(\d)xl$/, 'xl$1');
+export const round = value => Number(value.toFixed(2));
 
 /** The web stacks name fontsource's family, "Geist Variable"; an installed font is "Geist". */
 const nativeFamily = stack => stack.split(',')[0].trim().replace(/^"|"$/g, '').replace(/ Variable$/, '');
@@ -26,7 +26,10 @@ function component(name, properties) {
 }
 
 /** Roles that set code, durations and technical metadata in Geist Mono. */
-const MONO_TEXT_ROLES = new Set(['timecode', 'monoSm']);
+export const MONO_TEXT_ROLES = new Set(['timecode', 'monoSm']);
+
+/** Text roles are the keys with a weight. */
+export const textRoleNames = text => Object.keys(text).filter(key => key.endsWith('Weight')).map(key => key.slice(0, -'Weight'.length));
 
 /** Font weights from the typography rules; both Geist and Noto are variable across 400 to 700. */
 const FONT_WEIGHTS = [
@@ -37,12 +40,10 @@ const FONT_WEIGHTS = [
 ];
 
 /**
- * Text roles are the keys with a weight; the dense size is a size override, and the TV floor lifts it to the caption
- * size. `factor` is the QML expression of a scale that the client sets while it runs.
+ * The dense size is a size override, and the TV floor lifts it to the caption size. `factor` is the QML expression of a scale that the client sets while it runs.
  */
 function textRoles(text, scale, factor = '') {
-  const roles = Object.keys(text).filter(key => key.endsWith('Weight')).map(key => key.slice(0, -'Weight'.length));
-  return roles.map(role => {
+  return textRoleNames(text).map(role => {
     const size = pixels(text[`${role}Size`].value) * scale;
     const tracking = round(parseFloat(text[`${role}Tracking`].value) * size);
     const values = {
