@@ -34,7 +34,7 @@ struct ResourceRequest
     Parts parts = Parts::None;
     /** Rows in one part. */
     int size = 100;
-    /** Reads every part before it shows the first. */
+    /** Reads every part before it shows the first, and several pages at a time. */
     bool whole = false;
     /** The member of the answer's data that holds the rows; empty when the data is the list. */
     std::string rowsIn{};
@@ -143,12 +143,25 @@ private:
         Json place{};
         Json value{};
         Json::Array rows{};
+        /** The pages of a whole list from `place` on that were asked for, and how many of them are there. */
+        std::vector<Json::Array> rest{};
+        std::size_t restCame = 0;
+        /** What the answer to the latest of these requests says of the list, and which one that is. */
+        Json restMeta{};
+        std::size_t restLatest = 0;
     };
 
     void readShown();
     void readAgain(int parts);
     void readPart();
     void answered(const ApiAnswer &answer);
+    void readRest(const Json &meta);
+    void readNextOfRest();
+    void restAnswered(std::size_t index, const ApiAnswer &answer);
+    void ask(const Json &place, std::function<void(const ApiAnswer &)> done);
+    void stopAsking();
+    /** Takes the rows out of the data of an answer. */
+    Json::Array takeRows(Json &data) const;
     void show(const Json &meta, Json next);
     void fail(const ApiAnswer &answer);
     void drop();
@@ -181,8 +194,8 @@ private:
     Json::Array serverRows_;
     Json nextPlace_;
     std::optional<Run> run_;
-    /** The part that is on its way, or 0. */
-    ApiClient::RequestId asked_ = 0;
+    /** The parts that are on their way, and those of the same run that have come. */
+    std::vector<ApiClient::RequestId> asked_;
     /** When the first of the shown rows runs out, and whether that is still waited for. */
     std::optional<WallTime> firstExpiry_;
     bool expiryAhead_ = false;

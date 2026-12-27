@@ -4,6 +4,7 @@
 #include "support/print.h"
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 
 using namespace baander::client;
@@ -246,11 +247,12 @@ TEST_CASE_FIXTURE(Fixture, "a whole list is shown once all of it is there")
     whole.whole = true;
     resource->open(whole);
     answer(page("ab", 3, 5));
-    answer(page("cd", 3, 5));
+    CHECK(asked() == "3 /api/albums/?limit=2&page=3&sort=title");
+    // The pages come in any order.
+    answer(page("e", 3, 5));
     CHECK(state().loading);
     CHECK(shown().empty());
-    answer(page("e", 3, 5));
-    CHECK(asked() == "3 /api/albums/?limit=2&page=3&sort=title");
+    http.at(first + 1).answer(200, page("cd", 3, 5));
     CHECK(shown() == "abcde");
     CHECK(state().complete);
 
@@ -262,6 +264,98 @@ TEST_CASE_FIXTURE(Fixture, "a whole list is shown once all of it is there")
     answer(part("cd", "2"));
     CHECK(shown() == "abcd");
     CHECK(state().complete);
+}
+
+TEST_CASE_FIXTURE(Fixture, "the pages of a whole list are read four at a time")
+{
+    ResourceRequest whole = kPages;
+    whole.whole = true;
+    const auto open = [&] {
+        const std::size_t before = http.count();
+        resource->open(whole);
+        clock.settle();
+        http.last().answer(200, page("ab", 7, 14));
+        clock.settle();
+        CHECK(http.count() == before + 5);
+        return before;
+    };
+    const auto give = [&](std::size_t request, std::string_view ids, int pages = 7) {
+        http.at(request).answer(200, page(ids, pages, pages * 2));
+        clock.settle();
+    };
+
+    SUBCASE("and stand in their order")
+    {
+        const std::size_t before = open();
+        give(before + 3, "gh");
+        CHECK(http.count() == before + 6);
+        CHECK(http.last().target().ends_with("page=6&sort=title"));
+        give(before + 1, "cd");
+        give(before + 5, "kl");
+        give(before + 2, "ef");
+        give(before + 6, "mn");
+        CHECK(state().loading);
+        CHECK(http.count() == before + 7);
+        give(before + 4, "ij");
+        CHECK(shown() == "abcdefghijklmn");
+        CHECK(state().complete);
+        CHECK(state().total == 14);
+    }
+    SUBCASE("with one more page than at the start")
+    {
+        const std::size_t before = open();
+        for (const std::size_t i : {1, 2, 3}) give(before + i, "xy");
+        CHECK(http.count() == before + 7);
+        // An older answer comes last and does not know of it.
+        give(before + 6, "xy", 8);
+        give(before + 5, "xy");
+        CHECK(http.last().target().ends_with("page=8&sort=title"));
+        give(before + 7, "z", 8);
+        CHECK(state().loading);
+        give(before + 4, "xy");
+        CHECK(shown() == "abxyxyxyxyxyxyz");
+        CHECK(state().total == 16);
+    }
+    SUBCASE("which can become fewer")
+    {
+        const std::size_t before = open();
+        give(before + 4, "ij", 5);
+        give(before + 1, "cd");
+        give(before + 2, "ef");
+        give(before + 3, "gh");
+        CHECK(http.count() == before + 5);
+        CHECK(shown() == "abcdefghij");
+        CHECK(state().total == 10);
+    }
+    SUBCASE("also when the server names an absurd number of them")
+    {
+        resource->open(whole);
+        clock.settle();
+        const std::size_t before = http.count();
+        http.last().answer(200, page("ab", std::numeric_limits<int>::max(), 14));
+        clock.settle();
+        CHECK(http.count() == before + 4);
+        for (std::size_t i = 0; i < 4; ++i) give(before + i, "cd", 2);
+        CHECK(http.count() == before + 4);
+        CHECK_FALSE(state().loading);
+    }
+    SUBCASE("until one of them fails")
+    {
+        const std::size_t before = open();
+        http.at(before + 2).answer(422, Json::object({{"error", Json::object({{"message", "No."}})}}));
+        clock.settle();
+        REQUIRE(state().failure);
+        CHECK(state().failure->message == "No.");
+        for (const std::size_t other : {1, 3, 4}) CHECK_FALSE(http.at(before + other).isOpen());
+        CHECK(http.count() == before + 5);
+    }
+    SUBCASE("and not when something else is opened")
+    {
+        const std::size_t before = open();
+        resource->open(kSong);
+        clock.settle();
+        for (std::size_t i = 1; i <= 4; ++i) CHECK_FALSE(http.at(before + i).isOpen());
+    }
 }
 
 TEST_CASE_FIXTURE(Fixture, "a view that cannot be loaded says why and tries again")

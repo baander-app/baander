@@ -15,6 +15,9 @@ namespace {
 /** For one part. A screen that waits for an answer reads nothing else. */
 constexpr seconds kPatience{30};
 
+/** The pages of a whole list that are read at the same time. A browser allows itself six requests to one server. */
+constexpr std::size_t kPagesAtOnce = 4;
+
 /** The cursor of the next part. The server names it in `meta`, in the data or beside it, in one of two spellings. */
 Json cursorAfter(const Json &body)
 {
@@ -110,7 +113,7 @@ Resource::Resource(Loop &loop, ApiClient &api, LiveUpdates &live)
 
 Resource::~Resource()
 {
-    api_.cancel(asked_);
+    stopAsking();
 }
 
 void Resource::open(ResourceRequest request, int page)
@@ -221,31 +224,83 @@ void Resource::readAgain(int parts)
 
 void Resource::readPart()
 {
+    stopAsking();
+    ask(run_->place, [this](const ApiAnswer &answer) { answered(answer); });
+}
+
+void Resource::ask(const Json &place, std::function<void(const ApiAnswer &)> done)
+{
     Json parameters = request_.parameters;
     if (request_.parts != Parts::None) parameters.set("limit", request_.size);
     switch (request_.parts) {
     case Parts::None: break;
-    case Parts::Page: parameters.set("page", run_->place); break;
-    case Parts::Offset: parameters.set("offset", run_->place); break;
-    case Parts::Cursor: parameters.setPresent("cursor", run_->place); break;
+    case Parts::Page: parameters.set("page", place); break;
+    case Parts::Offset: parameters.set("offset", place); break;
+    case Parts::Cursor: parameters.setPresent("cursor", place); break;
     }
     ApiRequest request = getRequest(withQuery(request_.path, parameters));
     request.inactivityTimeout = kPatience;
-    api_.cancel(asked_);
-    asked_ = api_.send(std::move(request), [this](const ApiAnswer &answer) { answered(answer); });
+    asked_.push_back(api_.send(std::move(request), std::move(done)));
 }
 
-void Resource::answered(const ApiAnswer &answer)
+void Resource::stopAsking()
 {
-    asked_ = 0;
-    if (!answer.ok()) return fail(answer);
-    const Json &body = answer.json();
-    Json data = body.contains("data") ? body["data"] : body;
-    const Json &meta = body["meta"];
+    for (const ApiClient::RequestId id : std::exchange(asked_, {})) api_.cancel(id);
+}
+
+Json::Array Resource::takeRows(Json &data) const
+{
     Json &list = request_.rowsIn.empty() ? data : data.member(request_.rowsIn);
     Json::Array rows;
     if (list.isArray()) rows.swap(list.mutableItems());
     if (request_.describeRow) std::ranges::for_each(rows, request_.describeRow);
+    return rows;
+}
+
+void Resource::readRest(const Json &meta)
+{
+    run_->restMeta = meta;
+    for (std::size_t i = 0; i < kPagesAtOnce; ++i) readNextOfRest();
+}
+
+void Resource::readNextOfRest()
+{
+    const std::size_t index = run_->rest.size();
+    const std::int64_t page = run_->place.integer() + static_cast<std::int64_t>(index);
+    if (page > run_->restMeta["last_page"].integer()) return;
+    run_->rest.emplace_back();
+    ask(page, [this, index](const ApiAnswer &answer) { restAnswered(index, answer); });
+}
+
+void Resource::restAnswered(std::size_t index, const ApiAnswer &answer)
+{
+    if (!answer.ok()) return fail(answer);
+    const Json &body = answer.json();
+    Json data = body.contains("data") ? body["data"] : body;
+    run_->rest[index] = takeRows(data);
+    // The list can grow or shrink meanwhile, and the answers come in any order.
+    if (index >= run_->restLatest) {
+        run_->restLatest = index;
+        run_->restMeta = body["meta"];
+    }
+    readNextOfRest();
+    if (++run_->restCame < run_->rest.size()) return;
+    for (Json::Array &rows : run_->rest) {
+        run_->rows.insert(run_->rows.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+    }
+    run_->parts += static_cast<int>(run_->rest.size());
+    const Json meta = std::move(run_->restMeta);
+    show(meta, {});
+}
+
+void Resource::answered(const ApiAnswer &answer)
+{
+    asked_.clear();
+    if (!answer.ok()) return fail(answer);
+    const Json &body = answer.json();
+    Json data = body.contains("data") ? body["data"] : body;
+    const Json &meta = body["meta"];
+    Json::Array rows = takeRows(data);
     Json next = placeAfter(request_.parts, run_->place, rows.size(), body);
     if (run_->parts++ == 0) {
         if (data.isArray()) data = meta;
@@ -256,6 +311,7 @@ void Resource::answered(const ApiAnswer &answer)
     run_->rows.insert(run_->rows.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
     if (!next.isNull() && run_->parts < run_->wanted) {
         run_->place = std::move(next);
+        if (request_.whole && request_.parts == Parts::Page) return readRest(meta);
         return readPart();
     }
     show(meta, std::move(next));
@@ -323,6 +379,7 @@ void Resource::fail(const ApiAnswer &answer)
         set(state_.loadingMore, false);
         set(state_.refreshing, false);
     }
+    stopAsking();
     run_.reset();
     schedule_.ended(settled, wait);
     tell();
@@ -361,7 +418,7 @@ void Resource::awaitExpiry()
 
 void Resource::drop()
 {
-    api_.cancel(std::exchange(asked_, 0));
+    stopAsking();
     run_.reset();
     set(state_.loadingMore, false);
     set(state_.refreshing, false);
