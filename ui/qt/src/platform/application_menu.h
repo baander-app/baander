@@ -27,7 +27,7 @@ class ApplicationMenu : public QObject
     /** For the title bar: maps of `id`, `label`, `shortcut` and `enabled`, or of `separator`. */
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     /** The desktop shell is in view and signed in. */
-    Q_PROPERTY(bool settingsReachable READ isSettingsReachable WRITE setSettingsReachable NOTIFY changed)
+    Q_PROPERTY(bool shellReachable READ isShellReachable WRITE setShellReachable NOTIFY changed)
     /** The window is in view and nothing else would stay behind it. */
     Q_PROPERTY(bool windowHideable READ isWindowHideable WRITE setWindowHideable NOTIFY changed)
 
@@ -37,8 +37,8 @@ public:
     QVariantList entries() const;
     Q_INVOKABLE void trigger(const QString &id);
 
-    bool isSettingsReachable() const;
-    void setSettingsReachable(bool reachable);
+    bool isShellReachable() const { return shellReachable_; }
+    void setShellReachable(bool reachable);
     bool isWindowHideable() const { return windowHideable_; }
     void setWindowHideable(bool hideable);
 
@@ -55,6 +55,7 @@ signals:
     void hideRequested();
     void settingsRequested();
     void fullScreenRequested();
+    void tvModeRequested();
     void minimizeRequested();
     /** Maximizes the window, or gives it its size back. */
     void zoomRequested();
@@ -68,6 +69,7 @@ private:
 
     MediaPlayer *player_;
     QHash<QString, QAction *> actions_;
+    bool shellReachable_ = false;
     bool windowHideable_ = false;
 };
 

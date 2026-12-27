@@ -42,6 +42,7 @@ FocusScope {
 
     signal equalizerRequested()
     signal adminRequested()
+    signal tvModeRequested()
 
     objectName: "settingsPage"
     anchors.fill: parent
@@ -380,6 +381,7 @@ FocusScope {
                     objectName: "settingsDesktopAppSection"
                     width: parent.width
                     settings: root.localSettings
+                    onTvModeRequested: root.tvModeRequested()
                 }
             }
 

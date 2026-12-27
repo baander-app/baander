@@ -151,7 +151,7 @@ TestCase {
         }
     }
 
-    Component { id: authComponent; QtObject { property bool authenticated: true } }
+    Component { id: authComponent; QtObject { property bool authenticated: true; property bool guest: false } }
     Component { id: hostComponent; Item { width: 1440; height: 900 } }
     Component { id: shellComponent; DesktopShell {} }
     Component { id: clientComponent; ScriptedClient {} }
@@ -1121,50 +1121,276 @@ TestCase {
         compare(chords.map(entry => entry.label), ["Music", "Movies", "TV shows", "Podcasts"]);
     }
 
-    function test_a_low_window_folds_the_footer_of_the_icon_rail() {
+    /** Settings, Admin and the bell, as far as they are shown. */
+    function footerEntries(sidebar) {
+        const names = ["desktopFooter-settings", "desktopFooter-admin", "desktopNotificationsButton"];
+        return names.map(name => findChild(sidebar, name)).filter(entry => entry !== null && entry.visible);
+    }
+
+    function test_a_low_rail_drops_the_logo_and_keeps_every_entry() {
         const f = createShell({ width: 900 });
         const sidebar = f.shell.sidebar;
+        f.shell.isAdmin = true;
         tryCompare(sidebar, "collapsed", true);
-        verify(!sidebar.footerFolded);
+        verify(!sidebar.low);
+        verify(sidebar.logo.visible);
         f.host.height = DesktopTheme.layout.windowMinHeight - 32;
-        tryCompare(sidebar, "footerFolded", true);
-        compare(sidebar.footerRepeater.count, 1);
+        tryCompare(sidebar, "low", true);
+        verify(!sidebar.logo.visible);
+        compare(sidebar.footerRepeater.count, 2);
         tryVerify(() => sidebar.navScroll.height >= 2 * 36);
-        const buttons = ["desktopSidebarCollapse", "desktopNotificationsButton", "desktopSearchCollapsed"].map(name => findChild(sidebar, name));
+        const buttons = ["desktopSidebarCollapse", "desktopSearchCollapsed"].map(name => findChild(sidebar, name)).concat(footerEntries(sidebar));
+        compare(buttons.length, 5);
         const tops = buttons.map(button => button.mapToItem(sidebar, 0, 0).y);
-        verify(tops[0] >= 0 && tops[0] + 28 <= tops[1] && tops[1] + 28 <= tops[2], tops.join(" "));
-        const more = findChild(sidebar, "desktopFooter-more");
-        more.forceActiveFocus();
-        keyClick(Qt.Key_Return);
-        tryVerify(() => sidebar.footerMenu.opened);
-        compare(sidebar.footerMenu.model.map(entry => entry.label).slice(0, 4), ["Party rooms", "Downloads", "Settings", "Equalizer"]);
-        sidebar.footerMenu.triggerIndex(2);
-        compare(f.shell.router.path, "/settings");
-        tryVerify(() => more.checked);
-        f.host.height = 900;
-        tryCompare(sidebar, "footerFolded", false);
-        verify(findChild(sidebar, "desktopFooter-settings").checked);
+        for (let i = 0; i < buttons.length; ++i) {
+            const next = i + 1 < buttons.length ? tops[i + 1] : sidebar.height;
+            verify(tops[i] >= 0 && tops[i] + buttons[i].height <= next, tops.join(" "));
+        }
+
+        // With larger text and one more media type, an entry still has room.
+        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/libraries": ok({ data: [{ publicId: "p1", name: "Podcasts", type: "podcast" }] }) });
+        sidebar.model.restart();
+        tryCompare(sidebar.mediaRepeater, "count", 4);
+        DesktopTheme.textScale = 1.3;
+        tryCompare(sidebar, "lowest", true);
+        verify(!sidebar.searchArea.visible);
+        tryVerify(() => sidebar.navScroll.height >= 32 + 6, 1000, "the navigation has " + sidebar.navScroll.height);
+        DesktopTheme.textScale = 1;
+
+        // Open, it has the footer in one row.
+        f.shell.toggleSidebar();
+        tryCompare(sidebar, "collapsed", false);
+        verify(sidebar.logo.visible);
+        compare(sidebar.footerRow.height, 34);
+        const middles = footerEntries(sidebar).map(entry => entry.mapToItem(sidebar, 0, entry.height / 2).y);
+        compare(middles, [middles[0], middles[0], middles[0]]);
     }
 
     function test_the_collapsed_sidebar_keeps_its_destinations() {
         const f = createShell({});
         const sidebar = f.shell.sidebar;
+        f.shell.isAdmin = true;
         const settings = findChild(sidebar, "desktopFooter-settings");
         verify(!settings.iconOnly && !settings.checked);
         sidebar.toggleCollapsed();
         tryCompare(sidebar, "width", DesktopTheme.layout.sidebarCollapsedWidth);
-        for (const key of ["partyRooms", "downloads", "settings", "equalizer"]) {
-            const entry = findChild(sidebar, "desktopFooter-" + key);
-            verify(entry !== null, key);
-            verify(entry.visible && entry.iconOnly && entry.iconName.length > 0 && entry.text.length > 0, key);
+        const entries = footerEntries(sidebar);
+        compare(entries.length, 3);
+        for (const entry of entries) {
+            verify(entry.iconName.length > 0 && !entry.label.visible, entry.objectName);
             tryVerify(() => {
                 const place = entry.mapToItem(sidebar, 0, 0);
                 return place.x >= 0 && place.x + entry.width <= sidebar.width && place.y + entry.height <= sidebar.height;
-            }, 1000, key);
+            }, 1000, entry.objectName);
         }
         settings.activate();
         compare(f.shell.router.path, "/settings");
         verify(settings.checked);
+    }
+
+    /** The labels that the window shows. */
+    function shownLabels(shell) {
+        return Array.from(findChild(shell, "desktopTooltipHost").children).filter(child => child.label !== undefined && child.visible)
+            .map(child => child.label.text);
+    }
+
+    function test_the_rail_names_the_entry_that_has_the_keyboard_focus() {
+        const f = createShell({ routes: { "GET /api/notifications/unread-count": ok({ count: 1 }) } });
+        const shell = f.shell;
+        const sidebar = shell.sidebar;
+        mouseMove(shell, 700, 400);
+        tryCompare(sidebar, "unreadCount", 1);
+        sidebar.sectionsRepeater.itemAt(0).itemsRepeater.itemAt(0).forceActiveFocus();
+        keyClick(Qt.Key_F20);
+        compare(shownLabels(shell), [], "the open sidebar has the words");
+        sidebar.notificationsButton.forceActiveFocus();
+        compare(shownLabels(shell), ["1 unread notification"]);
+
+        sidebar.toggleCollapsed();
+        sidebar.mediaRepeater.itemAt(1).forceActiveFocus();
+        compare(shownLabels(shell), ["Movies"]);
+        const items = sidebar.sectionsRepeater.itemAt(0).itemsRepeater;
+        items.itemAt(0).forceActiveFocus();
+        compare(shownLabels(shell), ["Home"]);
+        keyClick(Qt.Key_Down);
+        compare(shownLabels(shell), ["Browse"]);
+        const label = findChild(shell, "desktopTooltipHost").children[0];
+        verify(label.mapToItem(sidebar, 0, 0).x >= items.itemAt(1).x + items.itemAt(1).width, "it covers no other entry");
+        f.host.height = 480;
+        const list = sidebar.navScroll.flickableItem;
+        tryVerify(() => list.contentHeight > list.height + 40);
+        const distance = () => label.mapToItem(sidebar, 0, label.height / 2).y - items.itemAt(1).mapToItem(sidebar, 0, items.itemAt(1).height / 2).y;
+        list.contentY = 10;
+        verify(Math.abs(distance()) <= 1, "the label goes with its entry: " + distance());
+        list.contentY = list.contentHeight - list.height;
+        verify(!label.visible, "and leaves with it");
+        list.contentY = 0;
+        verify(label.visible);
+        sidebar.footerRepeater.itemAt(0).forceActiveFocus();
+        compare(shownLabels(shell), ["Settings"]);
+        keyClick(Qt.Key_Down);
+        compare(shownLabels(shell), ["1 unread notification"]);
+        shell.nowPlayingBar.nextButton.forceActiveFocus();
+        compare(shownLabels(shell), []);
+        // A click leaves the focus, and no label.
+        const home = items.itemAt(0);
+        mouseMove(home, 20, 10);
+        mouseClick(home, 20, 10);
+        verify(home.activeFocus);
+        mouseMove(shell, 700, 400);
+        compare(shownLabels(shell), []);
+    }
+
+    function yoursOf(sidebar) {
+        const section = sidebar.sections.find(entry => String(entry.id).endsWith("-yours"));
+        return section ? section.items.map(item => item.label + " " + item.config.route) : null;
+    }
+
+    readonly property var rooms: ["Party rooms /party/rooms", "Downloads /downloads"]
+    readonly property var invitations: ["Party invitations /party/invitations", "Downloads /downloads"]
+
+    function test_party_rooms_and_downloads_end_the_sidebar_of_each_media_type() {
+        const f = createShell({ routes: { "GET /api/libraries": ok({ data: [
+            { publicId: "orbit", name: "Orbit", type: "tv_show" }, { publicId: "casts", name: "Casts", type: "podcast" }] }) } });
+        const sidebar = f.shell.sidebar;
+        tryCompare(sidebar.mediaRepeater, "count", 4);
+        for (const media of ["music", "movies", "tv", "podcasts"]) {
+            f.shell.router.switchMedia(media);
+            compare(yoursOf(sidebar), testCase.rooms, media);
+            verify(sidebar.sections[sidebar.sections.length - 1].id.endsWith("-yours"), media);
+        }
+        f.shell.router.switchMedia("tv");
+        tryVerify(() => sidebar.sections.some(section => section.label === "TV libraries"));
+        compare(sidebar.sections.slice(-2).map(section => section.label), ["TV libraries", "Yours"]);
+        findChild(sidebar, "desktopNavItem-/downloads").activate();
+        compare(f.shell.router.path, "/downloads");
+        verify(findChild(sidebar, "desktopNavItem-/downloads").current);
+    }
+
+    function test_a_guest_finds_the_invitations_whatever_the_read_says() {
+        const f = createShell({});
+        const sidebar = f.shell.sidebar;
+        compare(yoursOf(sidebar), testCase.rooms);
+        f.auth.guest = true;
+        compare(yoursOf(sidebar), testCase.invitations);
+        findChild(sidebar, "desktopNavItem-/party/invitations").activate();
+        compare(f.shell.router.path, "/party/invitations");
+
+        f.api.holding = ["/api/user/sidebar-config/movies"];
+        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/user/sidebar-config/movies": failure(500, "The server failed.") });
+        f.shell.router.switchMedia("movies");
+        tryVerify(() => f.api.held.length === 1);
+        compare(yoursOf(sidebar), testCase.invitations);
+        f.api.held[0]();
+        tryVerify(() => sidebar.configError.length > 0);
+        compare(yoursOf(sidebar), testCase.invitations);
+        // The next account of this window is no guest.
+        f.auth.guest = false;
+        compare(yoursOf(sidebar), testCase.rooms);
+    }
+
+    function test_an_emptied_section_stays_away() {
+        const saved = [{ id: "music-library", label: "Library", type: "navigation", items: [
+            { id: "music-albums", type: "page_link", label: "Albums", icon: "albums", config: { route: "/music/albums" } }] },
+            { id: "music-yours", label: "Yours", type: "navigation", items: [] }];
+        const f = createShell({ routes: { "GET /api/user/sidebar-config/music": ok({ data: { sections: saved } }) } });
+        const sections = f.shell.sidebar.sectionsRepeater;
+        tryCompare(sections, "count", 2);
+        verify(sections.itemAt(0).visible && !sections.itemAt(1).visible);
+        compare(findChild(f.shell.sidebar, "desktopNavItem-/party/rooms"), null);
+    }
+
+    function test_the_bell_says_how_many_are_unread_data() {
+        return [{ tag: "none", count: 0, name: "Notifications", shown: "" }, { tag: "one", count: 1, name: "1 unread notification", shown: "1" },
+                { tag: "twelve", count: 12, name: "12 unread notifications", shown: "12" },
+                { tag: "a hundred and twenty", count: 120, name: "120 unread notifications", shown: "99+" }];
+    }
+
+    function test_the_bell_says_how_many_are_unread(row) {
+        const f = createShell({ routes: { "GET /api/notifications/unread-count": ok({ count: row.count }) } });
+        const sidebar = f.shell.sidebar;
+        const bell = sidebar.notificationsButton;
+        const badge = sidebar.unreadBadge;
+        const dot = sidebar.unreadDot;
+        f.shell.isAdmin = true;
+        const place = bell.icon.mapToItem(sidebar, 0, 0).x;
+        tryCompare(sidebar, "unreadCount", row.count);
+        const heard = reader.read(bell);
+        compare([heard.role, heard.name], ["Button", row.name]);
+        compare(reader.children(bell), []);
+        mouseMove(bell, bell.width - 8, 8);
+        tryVerify(() => shownLabels(f.shell).length > 0);
+        compare(shownLabels(f.shell), [row.name]);
+
+        const parts = item => item.mapToItem(bell, 0, 0, item.width, item.height);
+        const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        verify(!dot.visible);
+        compare(badge.visible, row.count > 0);
+        if (badge.visible) {
+            compare(findChild(badge, "desktopNotificationsCount").text, row.shown);
+            verify(apart(parts(badge), parts(bell.icon)));
+            verify(parts(badge).left >= 0, "it lies in the button");
+        }
+        compare(bell.icon.mapToItem(sidebar, 0, 0).x, place);
+        const admin = findChild(sidebar, "desktopFooter-admin");
+        verify(admin.mapToItem(bell, admin.width, 0).x <= 0);
+
+        sidebar.toggleCollapsed();
+        verify(!badge.visible);
+        compare(dot.visible, row.count > 0);
+        if (dot.visible) verify(apart(parts(dot), parts(bell.icon)));
+    }
+
+    function test_large_text_leaves_the_bell_a_dot() {
+        const f = createShell({ routes: { "GET /api/notifications/unread-count": ok({ count: 120 }) } });
+        const sidebar = f.shell.sidebar;
+        f.shell.isAdmin = true;
+        tryCompare(sidebar, "unreadCount", 120);
+        verify(sidebar.unreadBadge.visible);
+        DesktopTheme.textScale = 1.3;
+        verify(!sidebar.unreadBadge.visible && sidebar.unreadDot.visible);
+        const admin = findChild(sidebar, "desktopFooter-admin");
+        verify(admin.mapToItem(sidebar.notificationsButton, admin.width, 0).x <= 0);
+    }
+
+    function test_the_notifications_open_above_the_bell_data() {
+        return [{ tag: "open", width: 1440, height: 868 }, { tag: "rail", width: 1440, height: 868, rail: true },
+                { tag: "smallest window", width: 800, height: 448 }, { tag: "smallest window, open", width: 800, height: 448, open: true },
+                { tag: "administration", width: 1440, height: 868, path: "/admin" }];
+    }
+
+    function test_the_notifications_open_above_the_bell(row) {
+        const f = createShell({ width: row.width, routes: { "GET /api/notifications/": ok({ data: [] }) } });
+        const shell = f.shell;
+        const bell = shell.sidebar.notificationsButton;
+        f.host.height = row.height;
+        if (row.rail || row.open) shell.toggleSidebar();
+        if (row.path) shell.navigate(row.path);
+        wait(0);
+        bell.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        const panel = shell.notificationsPanel.panel;
+        tryVerify(() => shell.notificationsPanel.activeFocus);
+        const below = bell.mapToItem(shell, 0, 0, bell.width, bell.height);
+        const checkPlace = () => {
+            const area = panel.mapToItem(shell, 0, 0, panel.width, panel.height);
+            verify(area.left >= 0 && area.top >= 0 && area.right <= shell.width, "It leaves the window: " + area);
+            verify(area.bottom <= below.top && below.top - area.bottom <= 8, area + " is not above " + below);
+            const middle = below.left + below.width / 2;
+            verify(area.left < middle && area.right > middle);
+        };
+        tryVerify(() => shell.notificationsPanel.emptyLabel.visible);
+        tryVerify(() => panel.height < 120, 1000, "one line has a panel of " + panel.height);
+        checkPlace();
+
+        const rows = [1, 2, 3, 4, 5, 6].map(n => ({ publicId: "n" + n, eventType: "security.sign_in", title: "New sign-in " + n,
+                                                    body: "From Kitchen", isRead: false, createdAt: "2026-12-20T10:00:00Z" }));
+        f.api.routes = Object.assign({}, f.api.routes, { "GET /api/notifications/": ok({ data: rows }) });
+        shell.notificationsPanel.center.refresh();
+        tryVerify(() => panel.height >= 280);
+        checkPlace();
+        keyClick(Qt.Key_Escape);
+        verify(bell.activeFocus);
     }
 
     function test_the_sidebar_shows_why_its_configuration_did_not_load() {

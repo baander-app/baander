@@ -293,8 +293,7 @@ TestCase {
         editor.resetToDefaults()
         settle(f)
         compare(callsFor(f.api, "DELETE", "/api/user/sidebar-config/music").length, 1)
-        compare(editor.sections.length, 4)
-        compare(editor.sections[0].label, "Quick Jump")
+        compare(editor.sections.map(section => section.label), ["Quick Jump", "Library", "Collections", "Discover", "Yours"])
         compare(editor.dirty, false)
     }
 
@@ -362,17 +361,24 @@ TestCase {
         const editor = f.page.sidebarSection
         compare(editor.unavailable, true)
         compare(editor.errorMessage, "Sidebar access unavailable")
-        compare(editor.sections.length, 4)
-        compare(editor.sections[0].label, "Quick Jump")
-        compare(editor.sections[1].label, "Library")
-        compare(editor.sections[2].label, "Collections")
-        compare(editor.sections[3].label, "Discover")
+        compare(editor.sections.map(section => section.label), ["Quick Jump", "Library", "Collections", "Discover", "Yours"])
         verify(editor.saveButton.enabled === false)
         editor.switchMedia("movies")
         tryCompare(editor, "loading", false)
         compare(editor.unavailable, true)
-        compare(editor.sections.length, 4)
+        compare(editor.sections.length, 5)
         compare(editor.sections[0].label, "Quick Jump")
+    }
+
+    function test_a_guest_customizes_the_stored_sidebar() {
+        const f = createPage(baseRoutes({ "GET /api/user/sidebar-config/music": ok({ data: { mediaType: "music", sections: [] } }) }))
+        f.auth.guest = true
+        const editor = f.page.sidebarSection
+        compare(editor.sections[4].items.map(item => item.label), ["Party rooms", "Downloads"])
+        const icons = editor.newIconCombo.options
+        for (const section of editor.sections) {
+            for (const item of section.items) verify(icons.includes(item.icon), "The editor cannot offer " + item.icon)
+        }
     }
 
     function test_desktop_sidebar_loads_and_applies_saved_config_per_media_mode() {
@@ -414,7 +420,7 @@ TestCase {
         compare(callsFor(f.api, "GET", "/api/user/sidebar-config/movies").length, 1)
         compare(sidebar.configUnavailable, true)
         compare(sidebar.configError, "Sidebar access unavailable")
-        compare(sidebar.sections.length, 4)
+        compare(sidebar.sections.length, 5)
         compare(sidebar.sections[0].label, "Quick Jump")
         compare(sidebar.sections[1].items[0].label, "All Movies")
 
@@ -429,7 +435,7 @@ TestCase {
         f.router.switchMedia("podcasts")
         settle(f)
         compare(sidebar.configError, "")
-        compare(sidebar.sections.length, 1)
+        compare(sidebar.sections.map(section => section.label), ["Quick Jump", "Yours"])
         compare(sidebar.sections[0].items[0].label, "Home")
 
         // Switching back reuses the loaded custom music schema without another request.

@@ -55,7 +55,7 @@ private slots:
             ids.append(entry.value(u"separator"_s).toBool() ? u"-"_s : entry.value(u"id"_s).toString());
         }
         QCOMPARE(ids, (QStringList{u"toggle"_s, u"previous"_s, u"next"_s, u"seekBackward"_s, u"seekForward"_s, u"-"_s,
-                                   u"settings"_s, u"fullScreen"_s, u"-"_s, u"documentation"_s, u"support"_s, u"-"_s,
+                                   u"settings"_s, u"fullScreen"_s, u"tvMode"_s, u"-"_s, u"documentation"_s, u"support"_s, u"-"_s,
                                    u"quit"_s}));
     }
 
@@ -73,6 +73,7 @@ private slots:
         QCOMPARE(titles, (QStringList{u"Edit"_s, u"View"_s, u"Playback"_s, u"Window"_s, u"Help"_s}));
         QCOMPARE(labels(*bar->actions().constFirst()->menu()),
                  (QStringList{u"Undo"_s, u"Redo"_s, u"-"_s, u"Cut"_s, u"Copy"_s, u"Paste"_s, u"Select All"_s}));
+        QCOMPARE(labels(*bar->actions().at(1)->menu()), (QStringList{u"Toggle Full Screen"_s, u"Switch to TV Mode"_s}));
         QCOMPARE(labels(*bar->actions().at(3)->menu()), (QStringList{u"Minimize"_s, u"Zoom"_s, u"-"_s, u"Bring All to Front"_s}));
         for (const QVariant &entry : menu.entries()) {
             if (!entry.toMap().contains(u"separator"_s)) QVERIFY(entries.contains(entry.toMap().value(u"label"_s).toString()));
@@ -160,16 +161,39 @@ private slots:
         QCOMPARE(shows.size(), 1);
     }
 
-    void settingsOpenOnlyWhereTheyCanBeReached()
+    void theShellCarriesOutItsCommandsOnlyWhileItCanBeReached()
     {
         FakeMediaPlayer player;
         ApplicationMenu menu(&player);
-        QSignalSpy requests(&menu, &ApplicationMenu::settingsRequested);
-        menu.trigger(u"settings"_s);
-        QCOMPARE(requests.size(), 0);
-        menu.setSettingsReachable(true);
-        menu.trigger(u"settings"_s);
-        QCOMPARE(requests.size(), 1);
+        QSignalSpy settings(&menu, &ApplicationMenu::settingsRequested);
+        QSignalSpy tvMode(&menu, &ApplicationMenu::tvModeRequested);
+        const auto trigger = [&menu] {
+            for (const QString &id : {u"settings"_s, u"tvMode"_s}) menu.trigger(id);
+        };
+        trigger();
+        QCOMPARE(settings.size(), 0);
+        QCOMPARE(tvMode.size(), 0);
+        QSignalSpy changes(&menu, &ApplicationMenu::changed);
+        menu.setShellReachable(true);
+        QCOMPARE(changes.size(), 1);
+        QVERIFY(enabled(menu).contains(u"tvMode"_s));
+        trigger();
+        QCOMPARE(settings.size(), 1);
+        QCOMPARE(tvMode.size(), 1);
+        menu.setShellReachable(false);
+        QVERIFY(!enabled(menu).contains(u"tvMode"_s));
+    }
+
+    void tvModeShowsItsKey()
+    {
+        FakeMediaPlayer player;
+        const ApplicationMenu menu(&player);
+        for (const QVariant &value : menu.entries()) {
+            const QVariantMap entry = value.toMap();
+            if (entry.value(u"id"_s) != u"tvMode"_s) continue;
+            QCOMPARE(entry.value(u"label"_s).toString(), u"Switch to TV Mode"_s);
+            QCOMPARE(entry.value(u"shortcut"_s).toString(), QKeySequence(u"Ctrl+Shift+M"_s).toString(QKeySequence::NativeText));
+        }
     }
 
     void helpOpensTheWebPages()

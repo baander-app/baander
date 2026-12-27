@@ -61,6 +61,10 @@ ApplicationMenu::ApplicationMenu(MediaPlayer *player, QObject *parent)
     QAction *fullScreen = add(QStringLiteral("fullScreen"), QStringLiteral("Toggle Full Screen"));
     fullScreen->setShortcut(QKeySequence::FullScreen);
     connect(fullScreen, &QAction::triggered, this, &ApplicationMenu::fullScreenRequested);
+    QAction *tvMode = add(QStringLiteral("tvMode"), QStringLiteral("Switch to TV Mode"));
+    tvMode->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));
+    tvMode->setEnabled(false);
+    connect(tvMode, &QAction::triggered, this, &ApplicationMenu::tvModeRequested);
 
     const auto addKey = [this](const QString &id, const QString &text, QKeySequence::StandardKey key) {
         QAction *action = add(id, text);
@@ -122,7 +126,7 @@ QVariantList ApplicationMenu::entries() const
     QVariantList result;
     for (const QString &id : {QStringLiteral("toggle"), QStringLiteral("previous"), QStringLiteral("next"),
                               QStringLiteral("seekBackward"), QStringLiteral("seekForward"), QString(),
-                              QStringLiteral("settings"), QStringLiteral("fullScreen"), QString(),
+                              QStringLiteral("settings"), QStringLiteral("fullScreen"), QStringLiteral("tvMode"), QString(),
                               QStringLiteral("documentation"), QStringLiteral("support"), QString(),
                               QStringLiteral("quit")}) {
         if (id.isEmpty()) {
@@ -145,15 +149,11 @@ void ApplicationMenu::trigger(const QString &id)
     if (QAction *action = actions_.value(id)) action->trigger();
 }
 
-bool ApplicationMenu::isSettingsReachable() const
+void ApplicationMenu::setShellReachable(bool reachable)
 {
-    return actions_[QStringLiteral("settings")]->isEnabled();
-}
-
-void ApplicationMenu::setSettingsReachable(bool reachable)
-{
-    if (isSettingsReachable() == reachable) return;
-    actions_[QStringLiteral("settings")]->setEnabled(reachable);
+    if (shellReachable_ == reachable) return;
+    shellReachable_ = reachable;
+    for (const QString &id : {QStringLiteral("settings"), QStringLiteral("tvMode")}) actions_[id]->setEnabled(reachable);
     emit changed();
 }
 
@@ -185,7 +185,7 @@ std::unique_ptr<QMenuBar> ApplicationMenu::createMenuBar() const
     auto bar = std::make_unique<QMenuBar>();
     fill(bar->addMenu(QStringLiteral("Edit")), {QStringLiteral("undo"), QStringLiteral("redo"), {}, QStringLiteral("cut"),
                                                 QStringLiteral("copy"), QStringLiteral("paste"), QStringLiteral("selectAll")});
-    fill(bar->addMenu(QStringLiteral("View")), {QStringLiteral("fullScreen")});
+    fill(bar->addMenu(QStringLiteral("View")), {QStringLiteral("fullScreen"), QStringLiteral("tvMode")});
     // Qt moves the preferences and Quit to the application menu by their roles.
     fill(bar->addMenu(QStringLiteral("Playback")), {QStringLiteral("toggle"), {}, QStringLiteral("previous"), QStringLiteral("next"),
                                         {}, QStringLiteral("seekBackward"), QStringLiteral("seekForward"),

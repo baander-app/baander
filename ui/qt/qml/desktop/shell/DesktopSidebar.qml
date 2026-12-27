@@ -3,9 +3,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Web-like left navigation sidebar: logo, notifications bell, global search, media-type
- * switcher, navigation from the default or saved web sidebar schemas per media type, the items
- * played last, pinned footer links, and a collapsed state that shows every entry as an icon.
+ * Web-like left navigation sidebar: logo, global search, media-type switcher, navigation from the
+ * default or saved sidebar per media type, the items played last, and a footer with the pinned links
+ * and the notifications bell. Collapsed, it is a rail that shows every entry as an icon.
  */
 Rectangle {
     id: root
@@ -19,6 +19,7 @@ Rectangle {
     property bool collapsed: false
     property bool isAdmin: false
     property bool isSuperAdmin: false
+    property bool isGuest: false
     property bool ready: false
     property string lastPath: ""
     /** Why the sections of this media type are the default ones, or empty. */
@@ -56,28 +57,20 @@ Rectangle {
     }
     readonly property string activeNavRoute: root.resolveActiveNavRoute()
     readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.badgeCount : 0
-    readonly property var footerItems: {
-        if (root.adminMode) {
-            return [{ key: "backToApp", label: "Back to app", icon: "chevron-left", alwaysIcon: true, action: "backToApp" }];
-        }
-        const items = [
-            { key: "partyRooms", label: "Party rooms", icon: "party", route: "/party/rooms" },
-            { key: "downloads", label: "Downloads", icon: "download", route: "/downloads" },
-            { key: "settings", label: "Settings", icon: "settings", route: "/settings" },
-            { key: "equalizer", label: "Equalizer", icon: "equalizer", route: "/equalizer" }
-        ];
-        if (root.isAdmin) items.push({ key: "admin", label: "Admin", icon: "admin", route: "/admin" });
-        items.push({ key: "tvMode", label: "TV mode", icon: "tv", action: "switchMode" });
-        return items;
-    }
+    readonly property string bellLabel: root.unreadCount === 0 ? "Notifications"
+        : root.unreadCount === 1 ? "1 unread notification" : root.unreadCount + " unread notifications"
+    readonly property var footerLinks: root.adminMode
+        ? [{ key: "backToApp", label: "Back to app", icon: "chevron-left", route: root.router.routeForMedia(root.router.mediaMode) }]
+        : sidebarModel.pinnedLinks(root.isAdmin)
 
-    /**
-     * The icon rail of a low window has one button for all of the footer and no logo, once the navigation would have
-     * less room than six entries need.
-     */
-    readonly property bool footerFolded: root.collapsed && root.footerItems.length > 1
-        && root.height - (116 + searchArea.height + mediaSelectorBox.height) - (root.footerItems.length * 29 + 15) < 6 * 36
-    readonly property alias footerMenu: footerMenu
+    /** What the header, the search button and the navigation of the rail share. */
+    readonly property real railRoom: root.height - footerArea.height - (root.adminMode ? 0 : mediaSelectorBox.height)
+    /** The rail of a low window has no logo, once the navigation would have less room than six entries need. */
+    readonly property bool low: root.collapsed && root.railRoom - 82 - (root.adminMode ? 0 : 38) < 6 * 36
+    /** In the lowest windows it has no search button either, which the open sidebar and a key have too. */
+    readonly property bool lowest: root.low && !root.adminMode && root.railRoom - 48 - 38 < 2 * 36
+    /** The upper edge of the bell, over which its panel opens. */
+    readonly property real bellTop: footerArea.y + footerRow.y + notificationsButton.y
 
     property alias searchInput: searchInput
     property alias searchArea: searchArea
@@ -87,15 +80,14 @@ Rectangle {
     property alias footerRepeater: footerRepeater
     property alias collapseButton: collapseButton
     property alias notificationsButton: notificationsButton
-    property alias notificationsBell: notificationsButton
     property alias unreadBadge: unreadBadge
+    property alias unreadDot: unreadDot
     property alias logo: logoItem
     property alias mediaSelector: mediaSelectorBox
     property alias footer: footerArea
-    readonly property alias footerFlow: footerFlow
+    readonly property alias footerRow: footerRow
     readonly property alias navScroll: navScroll
 
-    signal switchToTvRequested()
     signal notificationsRequested()
     signal panelActionRequested(string tab)
 
@@ -112,9 +104,44 @@ Rectangle {
         color: DesktopTheme.color.border
     }
 
+    /** A place to go, with the fill while the window shows it. The rail has its icon alone. */
+    component Entry: DesktopButton {
+        id: entryItem
+        property bool current: false
+        property bool rail: false
+        /** What scrolls it, if anything does. */
+        property Flickable list: null
+
+        size: "sm"
+        variant: "ghost"
+        alignment: Text.AlignLeft
+        iconOnly: entryItem.rail
+        checked: entryItem.current
+        typeRoleOverride: DesktopTheme.text.body
+        fontWeightOverride: entryItem.current ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
+        foregroundOverride: entryItem.current ? null
+            : (entryItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
+        horizontalPaddingOverride: entryItem.rail ? -1 : 10
+
+        Accessible.role: Accessible.Link
+        // Qt has no state for the current page.
+        Accessible.description: entryItem.current ? "Current page" : ""
+        Accessible.selectable: true
+        Accessible.selected: entryItem.current
+
+        DesktopTooltip {
+            target: entryItem
+            beside: true
+            list: entryItem.list
+            shown: entryItem.rail && (entryItem.hovered || DesktopKeys.showsFocus(entryItem))
+            text: entryItem.text
+        }
+    }
+
     DesktopSidebarModel {
         id: sidebarModel
         client: root.client
+        isGuest: root.isGuest
         mediaMode: root.router && root.router.mediaMode ? root.router.mediaMode : "music"
     }
 
@@ -150,17 +177,6 @@ Rectangle {
 
     function navigate(route) {
         if (root.router && typeof root.router.navigate === "function") root.router.navigate(route);
-    }
-
-    function openFooterEntry(entry) {
-        if (entry.action === "switchMode") root.switchToTvRequested();
-        else if (entry.action === "backToApp") root.navigate(root.router
-            ? root.router.routeForMedia(root.router.mediaMode) : "/music");
-        else root.navigate(entry.route);
-    }
-
-    function isFooterEntryActive(entry) {
-        return entry.route !== undefined && root.router !== null && root.routeMatches(entry.route, root.router.path);
     }
 
     function activateMedia(media) {
@@ -221,14 +237,14 @@ Rectangle {
             Item {
                 id: headerRow
                 width: parent.width
-                /** The buttons of the rail move up into the place of the logo. */
-                readonly property int raised: root.footerFolded ? 34 : 0
-                height: root.collapsed ? 116 - raised : 48
+                /** The button of the rail moves up into the place of the logo. */
+                readonly property int raised: root.low ? 34 : 0
+                height: root.collapsed ? 82 - raised : 48
 
                 Item {
                     id: logoItem
                     objectName: "desktopLogo"
-                    visible: !root.footerFolded
+                    visible: !root.low
                     x: root.collapsed ? Math.round((headerRow.width - width) / 2) : 12
                     y: root.collapsed ? 12 : 10
                     width: root.collapsed ? 28 : logoRow.implicitWidth
@@ -269,57 +285,6 @@ Rectangle {
                 }
 
                 DesktopIconButton {
-                    id: notificationsButton
-                    objectName: "desktopNotificationsButton"
-                    x: root.collapsed ? Math.round((headerRow.width - width) / 2) : headerRow.width - width - 8 - 28 - 4
-                    y: root.collapsed ? 82 - headerRow.raised : 10
-                    width: 28
-                    height: 28
-                    size: "iconSm"
-                    iconOnly: true
-                    iconName: "bell"
-                    tooltip: root.unreadCount > 0
-                        ? root.unreadCount + " unread notifications"
-                        : "Notifications"
-                    accessibleName: root.unreadCount > 0
-                        ? root.unreadCount + " unread notifications"
-                        : "Notifications"
-                    variant: "ghost"
-                    onClicked: root.notificationsRequested()
-
-                    Rectangle {
-                        id: unreadBadge
-                        objectName: "desktopNotificationsBadge"
-                        visible: root.unreadCount > 0
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.rightMargin: -2
-                        anchors.topMargin: -2
-                        width: Math.max(14, badgeText.implicitWidth + 6)
-                        height: Math.max(14, badgeText.implicitHeight)
-                        radius: height / 2
-                        color: DesktopTheme.color.destructive
-
-                        DesktopText {
-                            id: badgeText
-                            anchors.centerIn: parent
-                            text: root.unreadCount > 99 ? "99+" : String(root.unreadCount)
-                            typeRole: DesktopTheme.text.caption
-                            fontWeight: 600
-                            color: DesktopTheme.color.destructiveForeground
-                        }
-                    }
-
-                    DesktopTooltip {
-                        target: notificationsButton
-                        shown: notificationsButton.hovered
-                        text: root.unreadCount > 0
-                            ? root.unreadCount + " unread notifications"
-                            : "Notifications"
-                    }
-                }
-
-                DesktopIconButton {
                     id: collapseButton
                     objectName: "desktopSidebarCollapse"
                     x: root.collapsed ? Math.round((headerRow.width - width) / 2) : headerRow.width - width - 8
@@ -327,6 +292,7 @@ Rectangle {
                     size: "iconSm"
                     iconName: root.collapsed ? "expand" : "collapse"
                     tooltip: root.collapsed ? "Expand navigation" : "Collapse navigation"
+                    inRail: root.collapsed
                     variant: "ghost"
                     onClicked: root.toggleCollapsed()
                 }
@@ -334,7 +300,7 @@ Rectangle {
 
             Item {
                 id: searchArea
-                visible: !root.adminMode
+                visible: !root.adminMode && !root.lowest
                 width: parent.width
                 height: root.collapsed ? 38 : 18 + DesktopTheme.scaled(32)
 
@@ -362,6 +328,7 @@ Rectangle {
                     size: "iconSm"
                     iconName: "search"
                     tooltip: "Search"
+                    inRail: true
                     variant: "ghost"
                     onClicked: root.focusSearch()
                 }
@@ -409,6 +376,7 @@ Rectangle {
                         iconName: sidebarModel.iconForMedia(media)
                         tooltip: mediaLabel
                         accessibleName: mediaLabel
+                        inRail: root.collapsed
                         variant: "ghost"
                         twoState: true
                         checked: root.router ? root.router.mediaMode === media : false
@@ -449,6 +417,7 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     iconName: "warning"
                     tooltip: root.configError
+                    inRail: true
                     size: "iconSm"
                     variant: "ghost"
                     onClicked: sidebarModel.reload()
@@ -527,45 +496,32 @@ Rectangle {
                         id: itemsRepeater
                         model: sectionItems
 
-                        delegate: DesktopButton {
-                            id: navItem
+                        delegate: Entry {
                             readonly property var entry: modelData
                             readonly property string entryRoute: sidebarModel.routeForItem(entry)
                             readonly property string entryLabel: String(entry.label || "")
                             readonly property string entryIcon: sidebarModel.displayIcon(entry.icon)
                             readonly property string entryId: entry.id !== undefined ? String(entry.id) : entryRoute
-                            readonly property bool active: root.activeNavRoute === entryRoute && entryRoute.length > 0
+                            readonly property bool opensPanel: entry.type === "panel_action"
                             objectName: "desktopNavItem-" + (entryRoute.length > 0 ? entryRoute : entryId)
                             x: root.collapsed ? 4 : 8
-                            width: parent.width - (root.collapsed ? 8 : 16)
+                            width: parent.width - 2 * x
                             height: root.collapsed ? 32 : DesktopTheme.scaled(34)
-                            size: "sm"
-                            typeRoleOverride: DesktopTheme.text.body
-                            fontWeightOverride: active ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
-                            foregroundOverride: active ? null
-                                : (navItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
-                            variant: "ghost"
-                            twoState: true
-                            checked: active
+                            rail: root.collapsed
+                            list: navScroll.flickableItem
+                            current: root.isRouteActive(entryRoute)
                             iconName: entryIcon
                             text: entryLabel
-                            iconOnly: root.collapsed
-                            alignment: Text.AlignLeft
-                            horizontalPaddingOverride: root.collapsed ? -1 : 10
-                            enabled: entry.type !== "panel_action" || (entry.config && entry.config.tab !== undefined)
+                            enabled: !opensPanel || (entry.config && entry.config.tab !== undefined)
+                            Accessible.role: opensPanel ? Accessible.Button : Accessible.Link
+                            Accessible.selectable: !opensPanel
                             onClicked: {
-                                if (entry.type === "panel_action") {
+                                if (opensPanel) {
                                     const tab = entry.config && entry.config.tab !== undefined ? String(entry.config.tab) : ""
                                     if (tab.length > 0) root.panelActionRequested(tab)
                                     return
                                 }
                                 if (entryRoute.length > 0) root.navigate(entryRoute)
-                            }
-
-                            DesktopTooltip {
-                                target: navItem
-                                shown: root.collapsed && navItem.hovered
-                                text: entryLabel
                             }
                         }
                     }
@@ -591,7 +547,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: footerFlow.implicitHeight + 16
+        height: footerRow.height + 16
         color: "transparent"
 
         Rectangle {
@@ -602,64 +558,111 @@ Rectangle {
             color: DesktopTheme.color.border
         }
 
-        Flow {
-            id: footerFlow
-            objectName: "desktopFooterFlow"
+        Item {
+            id: footerRow
             x: root.collapsed ? 4 : 8
             y: 8
             width: parent.width - 2 * x
-            spacing: 1
+            height: root.collapsed ? footerGrid.height + 1 + notificationsButton.height : DesktopTheme.scaled(34)
 
             ArrowGroup {}
 
-            Repeater {
-                id: footerRepeater
-                model: root.footerFolded ? [{ key: "more", label: "More", icon: "more", action: "more" }] : root.footerItems
+            Grid {
+                id: footerGrid
+                columns: root.collapsed ? 1 : Math.max(1, root.footerLinks.length)
+                spacing: root.collapsed ? 1 : 2
 
-                delegate: DesktopButton {
-                    id: footerButton
-                    readonly property var entry: modelData
-                    readonly property bool folds: entry.action === "more"
-                    readonly property bool active: folds ? root.footerItems.some(root.isFooterEntryActive) || footerMenu.visible
-                        : root.isFooterEntryActive(entry)
-                    objectName: "desktopFooter-" + entry.key
-                    width: root.collapsed ? footerFlow.width : implicitWidth
-                    height: root.collapsed ? 28 : DesktopTheme.scaled(24)
-                    size: "sm"
-                    variant: "ghost"
-                    twoState: entry.route !== undefined || folds
-                    checked: active
-                    typeRoleOverride: DesktopTheme.text.caption
-                    fontWeightOverride: active ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
-                    foregroundOverride: active ? null
-                        : (footerButton.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
-                    iconName: root.collapsed || entry.alwaysIcon === true ? entry.icon : ""
-                    text: String(entry.label)
-                    iconOnly: root.collapsed
-                    alignment: Text.AlignLeft
-                    horizontalPaddingOverride: root.collapsed ? -1 : 3
-                    Accessible.expandable: folds
-                    Accessible.expanded: folds && footerMenu.visible
-                    onClicked: {
-                        if (folds) footerMenu.showAt(root.width, footerArea.y);
-                        else root.openFooterEntry(entry);
-                    }
+                Repeater {
+                    id: footerRepeater
+                    model: root.footerLinks
 
-                    DesktopTooltip {
-                        target: footerButton
-                        shown: root.collapsed && footerButton.hovered
-                        text: footerButton.text
+                    delegate: Entry {
+                        readonly property var entry: modelData
+                        objectName: "desktopFooter-" + entry.key
+                        horizontalPaddingOverride: root.collapsed ? -1 : 8
+                        // As wide as the current entry is, so that nothing beside it moves.
+                        width: root.collapsed ? footerRow.width : Math.ceil(currentLabel.implicitWidth) + 2 * horizontalPadding
+                        height: root.collapsed ? 28 : footerRow.height
+                        rail: root.collapsed
+                        current: root.router !== null && root.routeMatches(entry.route, root.router.path)
+                        iconName: root.collapsed ? entry.icon : ""
+                        text: entry.label
+                        onClicked: root.navigate(entry.route)
+
+                        DesktopText {
+                            id: currentLabel
+                            visible: false
+                            text: parent.text
+                            typeRole: parent.typeRole
+                            fontWeight: DesktopTheme.font.weightSemiBold
+                        }
                     }
                 }
             }
-        }
-    }
 
-    DesktopMenu {
-        id: footerMenu
-        objectName: "desktopFooterMenu"
-        accessibleName: "More"
-        model: root.footerItems.map(entry => ({ id: entry.key, label: entry.label }))
-        onTriggered: id => root.openFooterEntry(root.footerItems.find(entry => entry.key === id))
+            DesktopButton {
+                id: notificationsButton
+                objectName: "desktopNotificationsButton"
+                /** The number has room beside the bell, which stays in its place when it comes. */
+                readonly property bool counts: !root.collapsed && root.unreadCount > 0
+                    && footerGrid.width + 28 + unreadBadge.width + 8 <= footerRow.width
+                x: footerRow.width - width
+                y: root.collapsed ? footerGrid.height + 1 : (footerRow.height - height) / 2
+                width: root.collapsed ? footerRow.width : 28 + (counts ? unreadBadge.width + 6 : 0)
+                height: 28
+                size: "iconSm"
+                iconName: "bell"
+                alignment: root.collapsed ? Text.AlignHCenter : Text.AlignLeft
+                horizontalPaddingOverride: root.collapsed ? -1 : width - 22
+                variant: "ghost"
+                foregroundOverride: hovered || root.unreadCount > 0 ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground
+                Accessible.name: root.bellLabel
+                onClicked: root.notificationsRequested()
+
+                Rectangle {
+                    id: unreadBadge
+                    objectName: "desktopNotificationsBadge"
+                    visible: notificationsButton.counts
+                    x: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(height, badgeText.implicitWidth + 6)
+                    height: Math.max(16, badgeText.implicitHeight)
+                    radius: height / 2
+                    color: DesktopTheme.color.destructive
+
+                    DesktopText {
+                        id: badgeText
+                        objectName: "desktopNotificationsCount"
+                        anchors.centerIn: parent
+                        text: root.unreadCount > 99 ? "99+" : String(root.unreadCount)
+                        Accessible.ignored: true
+                        typeRole: DesktopTheme.text.caption
+                        fontWeight: 600
+                        color: DesktopTheme.color.destructiveForeground
+                    }
+                }
+
+                Rectangle {
+                    id: unreadDot
+                    objectName: "desktopNotificationsDot"
+                    visible: root.unreadCount > 0 && !notificationsButton.counts
+                    x: root.collapsed ? parent.width / 2 + 8 : parent.width - 6
+                    y: 4
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: DesktopTheme.color.destructive
+                }
+
+                DesktopTooltip {
+                    target: notificationsButton
+                    beside: root.collapsed
+                    // The panel opens over the place of the label.
+                    shown: !(root.notificationCenter && root.notificationCenter.panelOpen)
+                        && (notificationsButton.hovered || DesktopKeys.showsFocus(notificationsButton))
+                    text: root.bellLabel
+                }
+            }
+        }
     }
 }

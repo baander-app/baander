@@ -13,7 +13,7 @@ QtObject {
         "home", "browse", "albums", "artists", "songs", "genres", "playlists", "favorites",
         "radio", "recommended", "movies", "tv", "podcasts", "concerts", "ebooks", "clock",
         "tag", "star", "play", "list-music", "mic-2", "book", "book-open", "layers",
-        "sparkles", "trending-up", "users", "settings", "equalizer"
+        "sparkles", "trending-up", "users", "download", "settings", "equalizer"
     ]
     readonly property var typeOptions: [
         { label: "Page Link", value: "page_link" },

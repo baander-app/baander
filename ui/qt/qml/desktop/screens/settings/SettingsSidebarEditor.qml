@@ -272,7 +272,7 @@ Column {
 
             DesktopText {
                 width: parent.width
-                text: "Customize Sidebar"
+                text: "Customize sidebar"
                 heading: true
                 typeRole: DesktopTheme.text.body
                 fontWeight: 500
@@ -281,7 +281,7 @@ Column {
 
             DesktopText {
                 width: parent.width
-                text: "Edit the navigation sections and items for each media type. Defaults come from the web sidebar schemas."
+                text: "Choose what the sidebar lists for each media type, and in which order. A change also applies to the web app."
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
                 wrapMode: Text.WordWrap

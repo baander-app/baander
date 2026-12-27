@@ -20,6 +20,9 @@ TestCase {
             property bool isDesktop: mode === "desktop"
             property int switchTvCalls: 0
             property int switchDesktopCalls: 0
+            property bool explained: false
+            function tvModeExplained() { return explained; }
+            function setTvModeExplained() { explained = true; }
             function switchToTv() { switchTvCalls += 1; mode = "tv"; }
             function switchToDesktop() { switchDesktopCalls += 1; mode = "desktop"; }
         }
@@ -148,7 +151,7 @@ TestCase {
         compare(shell.router.path, "/music");
         compare(shell.sidebar.width, 224);
         compare(shell.sidebar.activeNavRoute, "/music");
-        compare(shell.sidebar.sectionsRepeater.count, 4);
+        compare(shell.sidebar.sectionsRepeater.count, 5);
         compare(shell.sidebar.mediaRepeater.count, 3);
         compare(shell.contextPanel.visible, true);
         compare(shell.contextPanel.width, 360);
@@ -267,7 +270,7 @@ TestCase {
         verify(shell.routeView.currentScreen.routeName === "music.radio");
 
         const podcastSchemas = shell.sidebar.model.sectionsFor("podcasts");
-        compare(podcastSchemas.length, 1);
+        compare(podcastSchemas.map(section => section.label), ["Quick Jump", "Yours"]);
         compare(podcastSchemas[0].items.length, 1);
         compare(shell.sidebar.model.routeForItem(podcastSchemas[0].items[0]), "/podcasts");
         const musicItems = [];
@@ -402,46 +405,144 @@ TestCase {
         compare(flick.contentY, 0);
     }
 
-    function test_pinned_footer_and_mode_switch() {
-        const f = createShell();
-        const shell = f.shell;
+    function footerLabels(shell) {
         const footer = shell.sidebar.footerRepeater;
-        compare(footer.count, 5);
-        compare(footer.itemAt(0).entry.key, "partyRooms");
-        compare(footer.itemAt(1).entry.key, "downloads");
-        compare(footer.itemAt(2).entry.key, "settings");
-        compare(footer.itemAt(3).entry.key, "equalizer");
-        compare(footer.itemAt(4).entry.key, "tvMode");
+        return Array.from({ length: footer.count }, (_, i) => footer.itemAt(i).text);
+    }
 
-        footer.itemAt(1).activate();
-        wait(0);
-        compare(shell.router.path, "/downloads");
-        tryCompare(shell.routeView.currentScreen, "routeName", "downloads");
+    /** Where the entries of the footer and the bell are, from left to right. */
+    function footerPlaces(shell) {
+        const sidebar = shell.sidebar;
+        const footer = sidebar.footerRepeater;
+        return Array.from({ length: footer.count }, (_, i) => footer.itemAt(i)).concat(sidebar.notificationsButton)
+            .map(item => item.mapToItem(sidebar, 0, 0).x);
+    }
 
-        footer.itemAt(2).activate();
+    function test_the_footer_is_one_row_that_no_media_type_changes() {
+        const shell = createShell().shell;
+        const sidebar = shell.sidebar;
+        compare(footerLabels(shell), ["Settings"]);
+        shell.isAdmin = true;
+        compare(footerLabels(shell), ["Settings", "Admin"]);
         wait(0);
+        const places = footerPlaces(shell);
+        compare(places.slice().sort((a, b) => a - b), places);
+        compare(sidebar.footerRow.height, 34);
+        const bell = sidebar.notificationsButton;
+        compare(bell.x + bell.width, sidebar.footerRow.width);
+        for (const media of ["movies", "tv", "music"]) {
+            shell.router.switchMedia(media);
+            wait(0);
+            compare(footerLabels(shell), ["Settings", "Admin"]);
+            compare(footerPlaces(shell), places);
+        }
+
+        const footer = sidebar.footerRepeater;
+        const gap = footer.itemAt(1).mapToItem(footer.itemAt(0), 0, 0).x - footer.itemAt(0).width;
+        verify(gap > 0 && gap <= 2, "The gap is " + gap);
+        for (let i = 0; i < footer.count; ++i) compare(footer.itemAt(i).iconName, "");
+
+        footer.itemAt(0).activate();
         compare(shell.router.path, "/settings");
         tryCompare(shell.routeView.currentScreen, "routeName", "settings");
-
-        footer.itemAt(4).activate();
+        // The fill comes, and nothing beside it moves.
+        verify(footer.itemAt(0).checked && !footer.itemAt(1).checked);
         wait(0);
-        compare(f.uiMode.switchTvCalls, 1);
-        compare(f.uiMode.mode, "tv");
-        f.uiMode.switchToDesktop();
-
-        shell.isAdmin = true;
-        wait(0);
-        compare(footer.count, 6);
-        compare(footer.itemAt(4).entry.key, "admin");
-        compare(footer.itemAt(5).entry.key, "tvMode");
-        verify(shell.sidebar.footerFlow.implicitHeight <= 2 * 24 + 1 + 0.5,
-               "footer links must fit two rows: " + shell.sidebar.footerFlow.implicitHeight);
-        footer.itemAt(4).activate();
-        wait(0);
+        compare(footerPlaces(shell), places);
+        footer.itemAt(1).activate();
         compare(shell.router.path, "/admin");
         tryCompare(shell.routeView.currentScreen, "routeName", "admin.overview");
-        shell.switchToDesktop();
+    }
+
+    function test_the_sidebar_tells_a_reader_where_it_leads_and_which_page_is_open() {
+        const shell = createShell([{ id: "own", label: "Own", type: "navigation", items: [
+            { id: "home", type: "page_link", label: "Home", icon: "home", config: { route: "/music" } },
+            { id: "queue", type: "panel_action", label: "Queue", icon: "list-music", config: { tab: "queue" } }] }]).shell;
+        const items = shell.sidebar.sectionsRepeater.itemAt(0).itemsRepeater;
+        const settings = shell.sidebar.footerRepeater.itemAt(0);
+        const hears = (item, role, name, current) => {
+            const heard = reader.read(item);
+            compare([heard.role, heard.name, heard.description], [role, name, current ? "Current page" : ""]);
+            compare(heard.states.includes("selected"), current);
+            verify(!heard.states.includes("checkable"), name + " is no switch");
+        };
+        hears(items.itemAt(0), "Link", "Home", true);
+        hears(items.itemAt(1), "Button", "Queue", false);
+        hears(settings, "Link", "Settings", false);
+        verify(reader.act(settings, "Press"));
+        compare(shell.router.path, "/settings");
+        hears(items.itemAt(0), "Link", "Home", false);
+        hears(settings, "Link", "Settings", true);
+    }
+
+    function test_the_footer_is_one_tab_stop_with_the_arrow_keys() {
+        const shell = createShell().shell;
+        shell.isAdmin = true;
+        wait(0);
+        const window = testCase.Window.window;
+        const footer = shell.sidebar.footerRepeater;
+        const bell = shell.sidebar.notificationsButton;
+        const holds = item => DesktopKeys.holds(shell.sidebar.footerRow, item);
+        shell.sidebar.sectionsRepeater.itemAt(4).itemsRepeater.itemAt(1).forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(footer.itemAt(0).activeFocus);
+        keyClick(Qt.Key_Right);
+        verify(footer.itemAt(1).activeFocus);
+        keyClick(Qt.Key_Right);
+        verify(bell.activeFocus);
+        keyClick(Qt.Key_Tab);
+        verify(!holds(window.activeFocusItem));
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(bell.activeFocus);
+        keyClick(Qt.Key_Home);
+        verify(footer.itemAt(0).activeFocus);
+
+        // In the rail they lie under each other.
+        shell.toggleSidebar();
+        wait(0);
+        keyClick(Qt.Key_Down);
+        verify(footer.itemAt(1).activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(bell.activeFocus);
+    }
+
+    function test_the_first_switch_to_tv_mode_asks_and_says_how_to_come_back() {
+        const f = createShell();
+        const question = f.shell.tvModeDialog;
+        keyClick(Qt.Key_M, Qt.ControlModifier | Qt.ShiftModifier);
+        tryCompare(question, "opened", true);
+        verify(question.message.includes("sign-in page") && question.message.includes("\"Box settings\"") && question.message.includes("\"Switch to desktop mode\""));
+        question.cancelButton.activate();
+        tryCompare(question, "visible", false);
+        compare(f.uiMode.switchTvCalls, 0);
+
+        // Settings leads to the same question.
+        f.shell.navigate("/settings");
+        tryVerify(() => findChild(f.shell.routeView, "settingsTvModeButton") !== null);
+        findChild(f.shell.routeView, "settingsTvModeButton").activate();
+        tryCompare(question, "opened", true);
+        question.confirmButton.activate();
+        compare(f.uiMode.switchTvCalls, 1);
+        compare(f.uiMode.mode, "tv");
+        tryCompare(question, "visible", false);
+
+        f.uiMode.switchToDesktop();
+        findChild(f.shell.routeView, "settingsTvModeButton").activate();
+        compare(f.uiMode.switchTvCalls, 2);
+        verify(!question.visible);
+        f.shell.switchToDesktop();
         compare(f.uiMode.switchDesktopCalls, 2);
+    }
+
+    function test_the_equalizer_opens_from_the_output_menu_of_the_player_bar() {
+        const shell = createShell().shell;
+        const output = shell.nowPlayingBar.destinationMenu;
+        output.activate();
+        tryCompare(output.menu, "opened", true);
+        findChild(output.entries, "playbackDestinationEqualizer").activate();
+        compare(shell.router.path, "/equalizer");
+        tryCompare(shell.routeView.currentScreen, "routeName", "equalizer");
+        tryCompare(output.menu, "visible", false);
     }
 
     function test_admin_sidebar_menu_and_back_to_app() {
@@ -450,9 +551,9 @@ TestCase {
         compare(shell.sidebar.adminMode, false);
         shell.isAdmin = true;
         shell.auth = { authenticated: true, isSuperAdmin: true };
+        shell.router.switchMedia("movies");
         wait(0);
-        compare(shell.sidebar.footerRepeater.count, 6);
-        const adminFooter = shell.sidebar.footerRepeater.itemAt(4);
+        const adminFooter = shell.sidebar.footerRepeater.itemAt(1);
         compare(adminFooter.entry.key, "admin");
         adminFooter.activate();
         wait(0);
@@ -469,31 +570,31 @@ TestCase {
         compare(sections.itemsRepeater.itemAt(0).entryLabel, "Overview");
         compare(sections.itemsRepeater.itemAt(0).entryRoute, "/admin");
         compare(sections.itemsRepeater.itemAt(1).entryRoute, "/admin/library");
-        verify(sections.itemsRepeater.itemAt(0).active);
-        compare(shell.sidebar.footerRepeater.count, 1);
-        compare(shell.sidebar.footerRepeater.itemAt(0).entry.key, "backToApp");
+        verify(sections.itemsRepeater.itemAt(0).current);
+        compare(footerLabels(shell), ["Back to app"]);
+        verify(shell.sidebar.notificationsButton.visible);
 
         sections.itemsRepeater.itemAt(1).activate();
         wait(0);
         compare(shell.router.path, "/admin/library");
         tryCompare(shell.routeView.currentScreen, "routeName", "admin.library");
-        verify(!sections.itemsRepeater.itemAt(0).active);
-        verify(sections.itemsRepeater.itemAt(1).active);
+        verify(!sections.itemsRepeater.itemAt(0).current);
+        verify(sections.itemsRepeater.itemAt(1).current);
 
         shell.sidebar.footerRepeater.itemAt(0).activate();
         wait(0);
-        compare(shell.router.path, "/music");
-        tryCompare(shell.routeView.currentScreen, "routeName", "music.home");
+        compare(shell.router.path, "/movies");
+        tryCompare(shell.routeView.currentScreen, "routeName", "movies.home");
         compare(shell.sidebar.adminMode, false);
         compare(shell.sidebar.brandText.text, "Bånder");
         verify(shell.sidebar.searchArea.visible);
         verify(shell.sidebar.mediaSelector.visible);
-        compare(shell.sidebar.sectionsRepeater.count, 4);
-        compare(shell.sidebar.footerRepeater.count, 6);
+        compare(shell.sidebar.sectionsRepeater.count, 5);
+        compare(footerLabels(shell), ["Settings", "Admin"]);
 
         shell.auth = { authenticated: true, isSuperAdmin: false };
         wait(0);
-        shell.sidebar.footerRepeater.itemAt(4).activate();
+        shell.sidebar.footerRepeater.itemAt(1).activate();
         wait(0);
         compare(shell.router.path, "/admin");
         compare(shell.sidebar.sectionsRepeater.itemAt(0).itemsRepeater.count, 6);

@@ -67,6 +67,32 @@ TestCase {
         verify(screen.addMemberButton.visible === false);
     }
 
+    function test_the_code_page_leads_back_to_the_desktop_mode() {
+        const fakes = createTemporaryObject(uiModeComponent, testCase.Window.window.contentItem);
+        const screen = create({ serverBaseUrl: "https://baander.app", signInState: "waiting", userCode: "BCDF-GHJK",
+            verificationUri: "https://baander.app/device", qrMatrix: [[true, false], [false, true]], uiMode: fakes });
+        const button = screen.switchToDesktopButton;
+        screen.focusInitial();
+        pressKey(Qt.Key_Right);
+        verify(!button.visible && !button.activeFocus, "a page of the TV mode itself does not lead out of it");
+        screen.offersDesktopMode = true;
+        pressKey(Qt.Key_Return);
+        compare(fakes.switchDesktopCalls, 0, "OK leaves the TV mode only on the button");
+
+        verify(button.visible);
+        const place = button.mapToItem(screen, 0, 0);
+        verify(place.y > 0 && place.y + button.height <= screen.height - Theme.safeArea.vertical, "the button is on the page: " + place.y);
+        pressKey(Qt.Key_Right);
+        verify(button.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(fakes.switchDesktopCalls, 1);
+
+        // The page opens again.
+        screen.focusInitial();
+        pressKey(Qt.Key_Return);
+        compare(fakes.switchDesktopCalls, 1);
+    }
+
     function test_unreachable_shows_error_and_retry() {
         const screen = create({
             serverBaseUrl: "https://baander.app",

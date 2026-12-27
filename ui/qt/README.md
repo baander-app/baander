@@ -843,10 +843,13 @@ one ends the process at once. `QCoreApplication::quit()` on its own asks no wind
 macOS uses it for "Quit" in the Dock and at the end of a session: `SystemQuit` holds that request back, triggers the
 same "Quit" and lets the request pass once playback has ended.
 
-The desktop shell's pinned sidebar footer has a "TV mode" action, and the TV box settings screen has a
-"Switch to desktop mode" button and `switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen also offers
-"Switch to desktop mode" when the server is unreachable, sign-in failed or a different account approved the request;
-the 10-foot Left/Right keys move between its visible actions.
+"Switch to TV Mode" is in the menu of the title bar, in macOS's View menu, in Settings and on `Ctrl+Shift+M`. All of
+them call `DesktopShell.switchToTv()`, which asks the first time and says how to come back; `UiModeStore` remembers
+on the device that somebody went on. The TV box settings screen has a "Switch to desktop mode" button and
+`switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen offers "Switch to desktop mode" too. On a TV box
+(`UiModeStore::isTvBox()`) it does so only when the server is unreachable, sign-in failed or a different account
+approved the request. The 10-foot Left/Right keys move between its visible actions. While it waits for a phone,
+nothing has the focus, so OK on the remote does not leave the TV mode.
 
 ### System integration
 
@@ -905,15 +908,18 @@ twelve-pixel corner grips around the window that call the compositor's system re
 components fall back to the containing window when no `targetWindow` is set. `DesktopShell` lays out the sidebar,
 the routed content area, the collapsible context panel and the bottom now-playing bar; F11 and the now-playing
 button toggle full screen through the window's `FullScreen` visibility. The sidebar has the Bånder cassette logo, a search field with its leading search icon, the
-media-type switcher, the default web navigation sections per media type, and a compact caption-link footer with Party
-rooms, Downloads, Settings, Equalizer, Admin when allowed, and the TV mode action. The switcher shows the types of
+media-type switcher, the navigation sections per media type, and a footer of one row with Settings, Admin when
+allowed, and the bell. The core gives the links of the footer (`sidebar.pinned`) and what the navigation shows of the
+saved sections (`sidebar.shown`); `ui/DESIGN.md` says what has its place where. The switcher shows the types of
 `library.mediaTypes`: music, movies and TV, and podcasts when the member has a library of them. The server has no
-libraries of concerts or ebooks yet, so the switcher leaves those out. `Ctrl+1` and the numbers after it follow the same list. The sidebar collapses to a 56 px icon rail,
-which keeps every entry: the footer links become icons with tooltips. Under `/admin` the sidebar switches to the Admin menu
-(Overview, Library, Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins)
-with a Back to app link back to the active media root; the search field, media switcher and app footer links are
-hidden there. Television also lists the member's TV libraries, each a link to its shows, beside the stored
-sections. Below the sections `DesktopRecentItems` lists the five items of the media type that were played
+libraries of concerts or ebooks yet, so the switcher leaves those out. `Ctrl+1` and the numbers after it follow the
+same list. The sidebar collapses to a 56 px icon rail, which keeps every entry: the links become icons whose names
+show on hover and on keyboard focus. Under `/admin` the sidebar switches to the Admin menu (Overview, Library,
+Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins) with a Back to app link
+back to the active media root and the bell; the search field, media switcher and app footer links are hidden there.
+Television also lists the member's TV libraries, each a link to its shows, before the section "Yours" with the party
+rooms and the downloads. Below the sections `DesktopRecentItems` lists the five items of the media type that were
+played
 last and follows the live `activity` family; the server keeps recents for music and movies only. When the saved
 sidebar configuration cannot be read, a notice above the default sections says why. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`.
@@ -944,9 +950,8 @@ and in a narrow window the panel closes for it.
 Dragging the panel's left edge, or Left and Right with the focus on it, sets its width between 240 and 600 px, which
 `DesktopSettings` keeps. A window is narrow below 1100 px (`layout.narrowWidth`), or proportionally more with larger
 text. In it the panel closes, and opening it lays it over the page without changing the saved layout; the sidebar
-becomes the icon rail, and opening it there lasts until the window is wide again. In a low window the rail folds: one
-"More" button opens the entries of the footer as a menu, and the logo goes, so that the navigation keeps its room
-(`DesktopSidebar.footerFolded`). Escape closes the panel while it has focus or covers the page. Below 960 px, again
+becomes the icon rail, and opening it there lasts until the window is wide again. In a low window the rail
+drops its logo, and in the lowest ones its search button too, so that the navigation keeps its room. Escape closes the panel while it has focus or covers the page. Below 960 px, again
 more with larger text, the now-playing bar leaves out the queue and lyrics buttons, and the button for the panel
 stands for them.
 The now-playing bar binds artwork, title, artist, transport, shuffle, repeat, progress, volume, mute, queue, lyrics,

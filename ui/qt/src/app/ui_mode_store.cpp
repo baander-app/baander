@@ -16,6 +16,7 @@ UiModeStore::UiModeStore(const QString &settingsPath, const QString &cliOverride
           ? std::make_unique<QSettings>(QSettings::IniFormat, QSettings::UserScope,
                                         QStringLiteral("baander"), QStringLiteral("desktop"))
           : std::make_unique<QSettings>(settingsPath, QSettings::IniFormat))
+    , tvBox_(defaultModeForEnvironment(environment) == QLatin1String(kTv))
 {
     const QString cli = normalizeMode(cliOverride);
     const QString persisted = settings_->contains(QLatin1String(kModeKey))
@@ -111,6 +112,16 @@ bool UiModeStore::switchToTv()
 void UiModeStore::toggleMode()
 {
     setMode(isDesktop() ? QStringLiteral("tv") : QStringLiteral("desktop"));
+}
+
+bool UiModeStore::tvModeExplained() const
+{
+    return settings_->value(QLatin1String(kTvModeExplainedKey), false).toBool();
+}
+
+void UiModeStore::setTvModeExplained()
+{
+    settings_->setValue(QLatin1String(kTvModeExplainedKey), true);
 }
 
 } // namespace baander::app

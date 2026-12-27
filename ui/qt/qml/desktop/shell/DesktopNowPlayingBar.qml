@@ -51,6 +51,7 @@ Rectangle {
     signal fullscreenRequested()
     signal contextToggleRequested()
     signal partyRequested(string partyId)
+    signal equalizerRequested()
 
     implicitHeight: DesktopTheme.scaled(DesktopTheme.layout.nowPlayingBarHeight)
     height: implicitHeight
@@ -418,6 +419,8 @@ Rectangle {
                     // It opens a menu, and its tooltip says where playback is.
                     twoState: false
                     session: playback.session
+                    offersEqualizer: true
+                    onEqualizerRequested: root.equalizerRequested()
                 }
 
                 DesktopIconButton {

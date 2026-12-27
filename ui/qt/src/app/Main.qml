@@ -180,6 +180,10 @@ QtObject {
             app.desktopRoot.navigate("/settings");
         }
         function onFullScreenRequested() { app.toggleFullScreen(); }
+        function onTvModeRequested() {
+            app.showWindow();
+            app.desktopRoot.switchToTv();
+        }
         function onMinimizeRequested() { app.shellWindow.showMinimized(); }
         function onZoomRequested() {
             if (app.shellWindow.visibility === Window.Windowed) app.shellWindow.showMaximized();
@@ -233,9 +237,9 @@ QtObject {
         }
     }
 
-    property QtObject settingsReachableBinding: Binding {
+    property QtObject shellReachableBinding: Binding {
         target: app.menu
-        property: "settingsReachable"
+        property: "shellReachable"
         value: app.desktopMode && !app.playerOpen && app.desktopRoot !== null && app.desktopRoot.admitted
     }
 

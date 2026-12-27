@@ -22,9 +22,12 @@ class UiModeStore : public QObject
     Q_PROPERTY(bool desktop READ isDesktop NOTIFY modeChanged)
     Q_PROPERTY(bool tv READ isTv NOTIFY modeChanged)
     Q_PROPERTY(QString settingsPath READ settingsPath CONSTANT)
+    /** The session starts in the TV mode by itself and may have no keyboard to come back to it. */
+    Q_PROPERTY(bool tvBox READ isTvBox CONSTANT)
 
 public:
     static constexpr const char *kModeKey = "uiMode";
+    static constexpr const char *kTvModeExplainedKey = "tvModeExplained";
     static constexpr const char *kDesktop = "desktop";
     static constexpr const char *kTv = "tv";
 
@@ -36,6 +39,7 @@ public:
     bool isDesktop() const { return mode_ == QLatin1String(kDesktop); }
     bool isTv() const { return mode_ == QLatin1String(kTv); }
     QString settingsPath() const;
+    bool isTvBox() const { return tvBox_; }
 
     /** Normalizes tv/desktop; returns an empty string for anything else. */
     static QString normalizeMode(const QString &value);
@@ -49,6 +53,9 @@ public:
     Q_INVOKABLE bool switchToDesktop();
     Q_INVOKABLE bool switchToTv();
     Q_INVOKABLE void toggleMode();
+    /** A dialog has said on this device how to come back from the TV mode. */
+    Q_INVOKABLE bool tvModeExplained() const;
+    Q_INVOKABLE void setTvModeExplained();
 
 signals:
     void modeChanged();
@@ -56,6 +63,7 @@ signals:
 private:
     std::unique_ptr<QSettings> settings_;
     QString mode_;
+    bool tvBox_ = false;
 };
 
 } // namespace baander::app

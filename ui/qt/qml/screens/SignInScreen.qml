@@ -14,6 +14,8 @@ FocusScope {
     property string noticeMessage: ""
     property string mismatchDisplayName: ""
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
+    /** Also while it waits for a phone; otherwise only once the sign-in is stuck. */
+    property bool offersDesktopMode: false
 
     readonly property bool requesting: signInState === "requesting" || signInState === "idle"
     readonly property bool waiting: signInState === "waiting"
@@ -69,18 +71,21 @@ FocusScope {
     Keys.onPressed: function(event) {
         if (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right) return;
         const buttons = root.visibleActionButtons();
-        if (buttons.length < 2) return;
-        let index = 0;
-        for (let i = 0; i < buttons.length; ++i) if (buttons[i].activeFocus) index = i;
-        index = (index + (event.key === Qt.Key_Right ? 1 : buttons.length - 1)) % buttons.length;
-        buttons[index].forceActiveFocus();
+        if (buttons.length === 0) return;
+        const index = buttons.findIndex(button => button.activeFocus);
+        const next = index < 0 ? 0 : index + (event.key === Qt.Key_Right ? 1 : buttons.length - 1);
+        buttons[next % buttons.length].forceActiveFocus();
         event.accepted = true;
     }
 
     function focusInitial() {
         if (mismatch) addMemberButton.forceActiveFocus();
         else if (unreachable || failed) retryButton.forceActiveFocus();
-        else root.forceActiveFocus();
+        else {
+            // The scope would give the focus to the button that had it last, and OK would leave the TV mode.
+            for (const button of [retryButton, switchToDesktopButton, addMemberButton]) button.focus = false;
+            root.forceActiveFocus();
+        }
     }
 
     Rectangle {
@@ -213,7 +218,6 @@ FocusScope {
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Theme.space.sm
-                    visible: root.unreachable || root.failed || root.mismatch
 
                     FocusButton {
                         id: retryButton
@@ -226,7 +230,7 @@ FocusScope {
                     FocusButton {
                         id: switchToDesktopButton
                         objectName: "signInSwitchToDesktopButton"
-                        visible: root.unreachable || root.failed || root.mismatch
+                        visible: root.offersDesktopMode || root.unreachable || root.failed || root.mismatch
                         text: "Switch to desktop mode"
                         variant: "secondary"
                         onActivated: root.switchToDesktop()

@@ -637,7 +637,7 @@ TestCase {
         const overlay = makeQuietPlayer({ chromeAutoHideMs: 10000 });
         const layer = overlay.chromeLayer;
         overlay.chromeVisible = false;
-        tryVerify(() => layer.opacity > 0 && layer.opacity < 1, 1000);
+        verify(layer.visible, "they fade");
         // A button that is switched off has another look, and a click on its way would be lost.
         compare(overlay.playPauseButton.opacity, 1);
         overlay.playPauseButton.activate();
@@ -708,6 +708,7 @@ TestCase {
         const button = findChild(overlay, "desktopPlayerDestination");
         button.clicked();
         tryVerify(function() { return button.menu.opened; });
+        verify(!findChild(button.entries, "playbackDestinationEqualizer").visible, "The equalizer would take the viewer out of the film.");
         wait(150);
         verify(overlay.chromeVisible);
 

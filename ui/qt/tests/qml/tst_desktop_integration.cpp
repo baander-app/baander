@@ -780,7 +780,7 @@ private slots:
         QCOMPARE(desktopWindow->windowStates() & Qt::WindowMinimized, Qt::WindowNoState);
 
         QObject *shell = root->findChild<QObject *>(u"desktopRoot"_s)->property("shell").value<QObject *>();
-        QVERIFY(menu.isSettingsReachable());
+        QVERIFY(menu.isShellReachable());
         menu.trigger(u"window"_s);
         menu.trigger(u"settings"_s);
         QTRY_VERIFY(desktopWindow->isVisible());
@@ -793,7 +793,7 @@ private slots:
         // A film would play on out of view.
         controller.setPlayerOpen(true);
         QVERIFY(!menu.isWindowHideable());
-        QVERIFY(!menu.isSettingsReachable());
+        QVERIFY(!menu.isShellReachable());
         auto *playerWindow = qobject_cast<QQuickWindow *>(root->property("desktopPlayerWindow").value<QObject *>());
         menu.trigger(u"fullScreen"_s);
         QTRY_VERIFY(playerWindow->isVisible());
@@ -806,9 +806,22 @@ private slots:
         controller.setPlayerOpen(false);
         QTRY_VERIFY(menu.isWindowHideable());
 
-        uiMode.switchToTv();
+        // The first time it asks, in the window that the menu brings back.
+        auto *question = shell->property("tvModeDialog").value<QObject *>();
+        menu.trigger(u"window"_s);
         QTRY_VERIFY(!desktopWindow->isVisible());
-        QVERIFY(!menu.isSettingsReachable());
+        menu.trigger(u"tvMode"_s);
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(desktopWindow->isVisible());
+        QVERIFY(uiMode.isDesktop());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QTRY_VERIFY(!desktopWindow->isVisible());
+        QVERIFY(uiMode.isTv());
+        QVERIFY(!menu.isShellReachable());
+        uiMode.switchToDesktop();
+        QTRY_VERIFY(menu.isShellReachable());
+        menu.trigger(u"tvMode"_s);
+        QVERIFY(uiMode.isTv());
         uiMode.switchToDesktop();
 
         menu.trigger(u"quit"_s);

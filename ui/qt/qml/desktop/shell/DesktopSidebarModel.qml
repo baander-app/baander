@@ -3,9 +3,9 @@ import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * What the sidebar lists for each media type: the sections the account has saved, or the default ones. A media
- * type is read when it is first shown, and stays until `reload`. A read that failed is made again on the next visit.
- * Television also has the member's libraries.
+ * What the sidebar lists for each media type: the sections the account has saved, or the default ones, as the client
+ * core shows them to this account. A media type is read when it is first shown, and stays until `reload`. A read that
+ * failed is made again on the next visit.
  */
 Item {
     id: root
@@ -13,6 +13,7 @@ Item {
     property var client: null
     /** The media type that is shown. */
     property string mediaMode: "music"
+    property bool isGuest: false
     /** The sections by media type, as far as they were read. */
     property var loaded: ({})
     /** The media type that was read last. */
@@ -31,18 +32,26 @@ Item {
         podcasts: "podcasts", concerts: "concerts", ebooks: "ebooks"
     })
 
-    /** Nobody can customize this section, so it stands beside those that the server stores. */
-    readonly property var tvLibraries: ({
-        id: "tv-member-libraries", label: "TV libraries", type: "navigation",
-        items: librariesRead.rows.map(library => ({
-            id: library.publicId, type: "page_link", label: library.name, icon: "tv",
-            config: { route: "/tv/shows?library=" + encodeURIComponent(library.publicId), library: library.publicId }
-        }))
-    })
+    /** What `name` of the client core answers without asking the server, or null without a client. */
+    function ask(name, parameters) {
+        let answer = null
+        if (actions.client) actions.call(name, parameters, reply => { answer = reply.value })
+        return answer
+    }
 
     function sectionsFor(media) {
-        const sections = root.loaded[media] || root.defaults[media] || []
-        return media === "tv" && root.tvLibraries.items.length > 0 ? [...sections, root.tvLibraries] : sections
+        const answer = root.ask("sidebar.shown", {
+            sections: root.loaded[media] || root.defaults[media] || [],
+            guest: root.isGuest,
+            tvLibraries: media === "tv" ? librariesRead.rows : []
+        })
+        return answer ? answer.sections : []
+    }
+
+    /** The links at the bottom of the sidebar. */
+    function pinnedLinks(admin) {
+        const answer = root.ask("sidebar.pinned", { admin: admin })
+        return answer ? answer.links : []
     }
 
     function load(media) {
@@ -95,7 +104,8 @@ Item {
         onClientChanged: {
             const defaults = {}
             for (const media of names.mediaTypes) {
-                actions.call("sidebar.defaults", { mediaType: media }, reply => { defaults[media] = reply.ok ? reply.value.sections : [] })
+                const answer = root.ask("sidebar.defaults", { mediaType: media })
+                defaults[media] = answer ? answer.sections : []
             }
             root.defaults = defaults
         }

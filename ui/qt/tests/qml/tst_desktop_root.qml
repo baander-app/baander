@@ -23,6 +23,9 @@ TestCase {
             property int refreshProfileCalls: 0
             property int switchDesktopCalls: 0
             property int switchTvCalls: 0
+            property bool explained: false
+            function tvModeExplained() { return explained; }
+            function setTvModeExplained() { explained = true; }
             function refreshProfile() { refreshProfileCalls += 1; }
             function switchToTv() { switchTvCalls += 1; mode = "tv"; }
             function switchToDesktop() { switchDesktopCalls += 1; mode = "desktop"; }
@@ -143,8 +146,9 @@ TestCase {
     function test_auth_gate_placeholder_shell_and_auth_component() {
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
+        const client = createTemporaryObject(clientComponent, testCase, { server: createTemporaryObject(fakeApiComponent, testCase) });
         const root = createTemporaryObject(rootComponent, testCase.Window.window.contentItem, {
-            auth: auth, controller: controller
+            auth: auth, controller: controller, client: client
         });
         verify(root !== null);
         wait(0);
@@ -168,7 +172,7 @@ TestCase {
         wait(0);
         verify(root.isAdmin);
         compare(root.shell.isAdmin, true);
-        verify(root.shell.sidebar.footerRepeater.count >= 5);
+        compare(root.shell.sidebar.footerRepeater.count, 2);
 
         auth.authenticated = false;
         root.authComponent = fakeAuthScreenComponent;
@@ -354,6 +358,27 @@ TestCase {
         compare(notification.isRead, true);
     }
 
+    function test_the_key_for_the_tv_mode_works_before_the_sign_in() {
+        const host = testCase.Window.window.contentItem;
+        const uiMode = createTemporaryObject(fakeAuthComponent, host);
+        const root = createTemporaryObject(rootComponent, host, {
+            auth: createTemporaryObject(fakeAuthComponent, host), controller: createTemporaryObject(fakeControllerComponent, host),
+            uiMode: uiMode, authComponent: fakeAuthScreenComponent
+        });
+        verify(!root.shell.visible);
+        root.authLoader.item.input.forceActiveFocus();
+        keyClick(Qt.Key_M, Qt.ControlModifier | Qt.ShiftModifier);
+        tryCompare(root.shell.tvModeDialog, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(root.shell.tvModeDialog, "visible", false);
+        compare(uiMode.switchTvCalls, 0);
+        keyClick(Qt.Key_M, Qt.ControlModifier | Qt.ShiftModifier);
+        tryCompare(root.shell.tvModeDialog, "opened", true);
+        keyClick(Qt.Key_Return);
+        compare(uiMode.switchTvCalls, 1);
+        verify(uiMode.explained);
+    }
+
     function test_mode_hooks_forward_to_the_mode_controller() {
         const auth = createTemporaryObject(fakeAuthComponent, testCase.Window.window.contentItem);
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
@@ -364,6 +389,9 @@ TestCase {
         });
         wait(0);
         root.switchToTv();
+        compare(uiMode.switchTvCalls, 0);
+        tryCompare(root.shell.tvModeDialog, "opened", true);
+        root.shell.tvModeDialog.accept();
         compare(uiMode.switchTvCalls, 1);
         compare(uiMode.mode, "tv");
         root.switchToDesktop();

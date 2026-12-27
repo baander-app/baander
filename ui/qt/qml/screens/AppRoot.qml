@@ -241,6 +241,7 @@ FocusScope {
     SignInScreen {
         id: rootSignIn
         objectName: "rootSignInScreen"
+        offersDesktopMode: root.uiMode ? root.uiMode.tvBox === false : false
         anchors.fill: parent
         visible: root.route === "signIn"
         enabled: visible

@@ -8,6 +8,8 @@ Column {
 
     property var settings: null
 
+    signal tvModeRequested()
+
     spacing: 10
 
     /** A switch for one setting. `save` gets the new value and returns false when it cannot be stored. */
@@ -93,5 +95,33 @@ Column {
         description: "New notifications also appear while you use another window."
         on: root.settings !== null && root.settings.desktopNotifications === true
         save: value => root.settings.setDesktopNotifications(value)
+    }
+
+    DesktopCard {
+        width: parent.width
+        title: "TV mode"
+
+        Row {
+            width: parent.width
+            spacing: 12
+
+            DesktopText {
+                width: Math.max(0, parent.width - tvModeButton.width - 12)
+                text: "The view for a television, with large text, for a remote control or the arrow keys."
+                typeRole: DesktopTheme.text.caption
+                color: DesktopTheme.color.mutedForeground
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+
+            DesktopButton {
+                id: tvModeButton
+                objectName: "settingsTvModeButton"
+                text: "Switch to TV mode"
+                size: "sm"
+                variant: "secondary"
+                onClicked: root.tvModeRequested()
+            }
+        }
     }
 }

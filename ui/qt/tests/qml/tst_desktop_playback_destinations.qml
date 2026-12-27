@@ -173,18 +173,41 @@ TestCase {
 
     function test_the_arrow_keys_choose_a_destination() {
         openMenu();
-        tryVerify(() => menu.contentItem.activeFocus);
-        keyClick(Qt.Key_Down);
-        verify(entry("playbackDestination-Kitchen").activeFocus);
-        keyClick(Qt.Key_Down);
-        verify(entry("playbackDestination-Kitchen").activeFocus);
+        tryVerify(() => entry("playbackDestination-Kitchen").activeFocus);
         session.resumable = true;
         keyClick(Qt.Key_Down);
         verify(entry("playbackDestinationResume").activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(entry("playbackDestinationEqualizer").activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(entry("playbackDestinationEqualizer").activeFocus);
+        keyClick(Qt.Key_Up);
         keyClick(Qt.Key_Up);
         keyClick(Qt.Key_Return);
         compare(session.calls, ["transferTo kitchen"]);
         tryCompare(menu, "visible", false);
+    }
+
+    SignalSpy { id: equalizerRequests; signalName: "equalizerRequested" }
+
+    function test_the_last_entry_of_the_bar_leads_to_the_equalizer() {
+        equalizerRequests.target = bar;
+        equalizerRequests.clear();
+        openMenu();
+        const equalizer = entry("playbackDestinationEqualizer");
+        verify(entry("playbackDestinationSeparator").visible);
+        verify(equalizer.y >= bar.destinationMenu.entries.height - equalizer.height);
+        tryVerify(() => entry("playbackDestination-Kitchen").activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(equalizer.activeFocus);
+        keyClick(Qt.Key_Return);
+        compare(equalizerRequests.count, 1);
+        tryCompare(menu, "visible", false);
+        compare(session.calls, []);
+        // Without a connection the sound still has its tool.
+        session.connected = false;
+        openMenu();
+        verify(equalizer.enabled);
     }
 
     function test_the_menu_opens_inside_the_window() {

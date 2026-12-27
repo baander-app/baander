@@ -3,13 +3,14 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Floating notifications panel opened by the desktop sidebar bell; `openRequested` names the page to open. */
+/** The notifications panel, which opens above the bell of the sidebar; `openRequested` names the page to open. */
 FocusScope {
     id: root
 
     property var center: null
-    property real panelX: 236
-    property real panelY: 64
+    property real panelX: 8
+    /** Where the lower edge of the panel lies. */
+    property real panelBottom: root.height - 8
     property real panelWidth: 340
     property real panelMaxHeight: 440
 
@@ -106,9 +107,9 @@ FocusScope {
         id: panel
         objectName: "desktopNotificationsPanel"
         x: root.panelX
-        y: root.panelY
-        width: Math.max(180, Math.min(root.panelWidth, root.width - root.panelX - 16))
-        height: Math.max(160, Math.min(root.panelMaxHeight, root.height - root.panelY - 16))
+        y: root.panelBottom - height
+        width: Math.min(root.panelWidth, root.width - 2 * root.panelX)
+        height: Math.min(panelContent.implicitHeight + 24, root.panelMaxHeight, root.panelBottom - 8)
         radius: DesktopTheme.radius.xl
         color: DesktopTheme.color.popover
         border.color: DesktopTheme.color.border
@@ -119,6 +120,7 @@ FocusScope {
         }
 
         ColumnLayout {
+            id: panelContent
             anchors.fill: parent
             anchors.margins: 12
             spacing: 8
@@ -188,9 +190,11 @@ FocusScope {
             DesktopScrollArea {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 80
+                Layout.minimumHeight: 0
+                Layout.preferredHeight: listColumn.implicitHeight
 
                 Column {
+                    id: listColumn
                     width: parent.width
                     spacing: 6
 

@@ -6,10 +6,12 @@ import Baander.DesktopTheme
  * The playback destination button and its menu. `session` is the controller's `playbackSession`:
  * the menu lists where the account can play, takes playback back, and settles playback whose end
  * another device has not confirmed. The menu opens above the button, or below it without room.
+ * With `offersEqualizer` its last entry leads to the equalizer.
  */
 DesktopIconButton {
     id: root
     property var session: null
+    property bool offersEqualizer: false
 
     readonly property bool connected: root.session !== null && root.session.connected === true
     readonly property bool uncertain: root.session !== null && root.session.transferState === "uncertain"
@@ -28,6 +30,8 @@ DesktopIconButton {
 
     // The menu closes once the server has let the other device go; a refusal is shown in it.
     property bool overriding: false
+
+    signal equalizerRequested()
 
     iconName: root.moving ? "" : (root.uncertain || root.unconfirmed || root.refusal.length > 0 ? "warning" : "monitor")
     accessibleName: "Playback destination"
@@ -242,6 +246,31 @@ DesktopIconButton {
                     objectName: "playbackDestinationMessage"
                     failed: true
                     text: root.refusal
+                }
+
+                Item {
+                    objectName: "playbackDestinationSeparator"
+                    visible: root.offersEqualizer
+                    width: entries.width
+                    height: 9
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 6
+                        width: parent.width - 12
+                        height: 1
+                        color: DesktopTheme.color.border
+                    }
+                }
+
+                Entry {
+                    objectName: "playbackDestinationEqualizer"
+                    visible: root.offersEqualizer
+                    text: "Equalizer"
+                    onClicked: {
+                        menu.close();
+                        root.equalizerRequested();
+                    }
                 }
             }
         }

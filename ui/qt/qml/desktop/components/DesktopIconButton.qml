@@ -8,13 +8,16 @@ DesktopButton {
     /** The key that does the same, which the tooltip names. */
     property string shortcut: ""
     property string accessibleName: ""
+    /** In a rail of icons the tooltip shows at the keyboard focus too, and beside the button. */
+    property bool inRail: false
     iconOnly: true
     text: accessibleName.length > 0 ? accessibleName : tooltip
     Accessible.description: root.tooltip !== root.text ? root.tooltip : root.shortcut
 
-    /** Clicked since the pointer came: the label would lie on what the click has opened. */
+    /** Pressed since the pointer or the focus came: the label would lie on what that has opened. */
     property bool answered: false
     onClicked: root.answered = true
+    onActiveFocusChanged: if (root.activeFocus && !hover.hovered) root.answered = false
 
     HoverHandler {
         id: hover
@@ -23,7 +26,8 @@ DesktopButton {
 
     DesktopTooltip {
         target: root
-        shown: hover.hovered && !root.answered && root.tooltip.length > 0
+        beside: root.inRail
+        shown: !root.answered && root.tooltip.length > 0 && (hover.hovered || root.inRail && DesktopKeys.showsFocus(root))
         text: root.shortcut.length > 0 ? root.tooltip + " (" + root.shortcut + ")" : root.tooltip
     }
 }

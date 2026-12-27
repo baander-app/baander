@@ -59,6 +59,8 @@ FocusScope {
     readonly property bool canUndoClearQueue: root.playback.canUndoClearQueue
     readonly property string queueClearedNotice: "Queue cleared"
     readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
+    readonly property bool isGuest: root.auth !== null && root.auth.guest === true
+    readonly property alias tvModeDialog: tvModeDialog
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -199,23 +201,20 @@ FocusScope {
         areaReveal.focusByTab(DesktopKeys.holds(area, next) ? next : area, Qt.TabFocusReason);
     }
 
+    /** The first time on this device it asks, because what leads there does not lead back. */
     function switchToTv() {
-        if (root.uiMode && typeof root.uiMode.switchToTv === "function") root.uiMode.switchToTv();
+        if (root.uiMode && !root.uiMode.tvModeExplained()) tvModeDialog.open();
+        else root.enterTvMode();
+    }
+
+    function enterTvMode() {
+        if (root.uiMode) root.uiMode.switchToTv();
         else root.switchToTvRequested();
     }
 
     function switchToDesktop() {
         if (root.uiMode && typeof root.uiMode.switchToDesktop === "function") root.uiMode.switchToDesktop();
         else root.switchToDesktopRequested();
-    }
-
-    function toggleMode() {
-        if (root.uiMode && typeof root.uiMode.isDesktop === "boolean") {
-            if (root.uiMode.isDesktop) root.switchToTv();
-            else root.switchToDesktop();
-        } else {
-            root.switchToTv();
-        }
     }
 
     function notify(text, kind, actionText, action) {
@@ -472,7 +471,7 @@ FocusScope {
     Shortcut {
         sequence: "Ctrl+Shift+M"
         enabled: root.parent !== null && root.parent.enabled
-        onActivated: root.toggleMode()
+        onActivated: root.switchToTv()
     }
     Shortcut {
         sequence: "F11"
@@ -519,12 +518,12 @@ FocusScope {
             notificationCenter: notificationCenter
             isAdmin: root.isAdmin
             isSuperAdmin: root.isSuperAdmin
+            isGuest: root.isGuest
             onCollapsedChanged: {
                 if (!root.narrow) root.sidebarRail = sidebar.collapsed;
                 // The rail has no search field, which would go on taking the keys unseen.
                 if (sidebar.collapsed && DesktopKeys.holds(sidebar.searchInput, root.Window.activeFocusItem)) root.focusInitial();
             }
-            onSwitchToTvRequested: root.switchToTv()
             onNotificationsRequested: notificationCenter.togglePanel()
             onPanelActionRequested: function(tab) { root.showContextTab(tab) }
         }
@@ -595,6 +594,7 @@ FocusScope {
         partyPresence: partyPresence
         openTab: root.contextPanelOpen ? contextPanel.activeTab : ""
         onPartyRequested: partyId => partyPresence.openParty(partyId)
+        onEqualizerRequested: root.navigate("/equalizer")
         onQueueRequested: root.showContextTab("queue")
         onLyricsRequested: root.showContextTab("lyrics")
         onContextToggleRequested: root.toggleContextPanel()
@@ -650,8 +650,21 @@ FocusScope {
     DesktopNotificationsPanel {
         id: notificationsPanel
         center: notificationCenter
-        panelX: sidebar.width + 12
+        panelBottom: sidebar.bellTop - 8
         onCloseRequested: notificationCenter.closePanel()
+    }
+
+    DesktopDialog {
+        id: tvModeDialog
+        objectName: "desktopTvModeDialog"
+        title: "Switch to TV mode?"
+        message: "TV mode is the view for a television, with large text, for a remote control or the arrow keys. It has a sign-in of its own, and Bånder opens in it again the next time you start the app.\n\n"
+            + "To come back, choose \"Switch to desktop mode\" on its sign-in page, or under \"Box settings\" in the menu on the left."
+        confirmText: "Switch"
+        onAccepted: {
+            root.uiMode.setTvModeExplained();
+            root.enterTvMode();
+        }
     }
 
     DesktopSpotlight {
@@ -659,6 +672,12 @@ FocusScope {
         objectName: "desktopSpotlight"
         client: root.client
         controller: root.controller
+    }
+
+    Connections {
+        target: routeView.currentScreen
+        ignoreUnknownSignals: true
+        function onTvModeRequested() { root.switchToTv(); }
     }
 
     Connections {

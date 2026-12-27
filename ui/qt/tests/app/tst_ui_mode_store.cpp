@@ -39,6 +39,7 @@ private slots:
         QProcessEnvironment kiosk;
         kiosk.insert(u"BAANDER_TV_KIOSK"_s, u"1"_s);
         QCOMPARE(UiModeStore(path, QString(), kiosk).mode(), u"tv"_s);
+        QVERIFY(UiModeStore(path, u"desktop"_s, kiosk).isTvBox());
 
         QProcessEnvironment session;
         session.insert(u"XDG_SESSION_DESKTOP"_s, u"baander-tv"_s);
@@ -47,6 +48,7 @@ private slots:
         QProcessEnvironment otherSession;
         otherSession.insert(u"XDG_SESSION_DESKTOP"_s, u"KDE"_s);
         QCOMPARE(UiModeStore(path, QString(), otherSession).mode(), u"desktop"_s);
+        QVERIFY(!UiModeStore(path, u"tv"_s, otherSession).isTvBox());
     }
 
     void persistedValueBeatsTheEnvironmentDefault()
@@ -148,6 +150,21 @@ private slots:
         QVERIFY(store.setMode(u"tv"_s));
         QCOMPARE(QSettings(path, QSettings::IniFormat).value(u"uiMode"_s).toString(), u"tv"_s);
         QCOMPARE(UiModeStore(path, QString(), desktop).mode(), u"tv"_s);
+    }
+
+    void theWayBackFromTheTvModeIsExplainedOncePerDevice()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = QDir(directory.path()).filePath(u"desktop.ini"_s);
+        QProcessEnvironment desktop;
+        UiModeStore store(path, QString(), desktop);
+        QVERIFY(!store.tvModeExplained());
+        QVERIFY2(store.switchToTv() && store.switchToDesktop() && !store.tvModeExplained(), "A switch alone explains nothing.");
+        store.setTvModeExplained();
+        QVERIFY(store.tvModeExplained());
+        QVERIFY(store.isDesktop());
+        QVERIFY(UiModeStore(path, QString(), desktop).tvModeExplained());
     }
 
     void defaultConstructorUsesSharedBaanderDesktopSettings()
