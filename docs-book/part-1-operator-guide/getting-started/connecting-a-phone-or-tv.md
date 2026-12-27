@@ -267,10 +267,10 @@ that another key has signed.
 
 ### Hear about new versions
 
-The app talks to your server and to nobody else, so it does not tell you about new
-versions. [Obtainium](https://github.com/ImranR98/Obtainium) does: it is a free app, not
-from this project, that looks at the releases on GitHub and installs new ones when you
-agree. The names below are those of Obtainium 1.7.6.
+The app talks only to your server and, when you play radio, to the station. So it does not
+tell you about new versions. [Obtainium](https://github.com/ImranR98/Obtainium) does: it is
+a free app, not from this project, that looks at the releases on GitHub and installs new
+ones when you agree. The names below are those of Obtainium 1.7.6.
 
 1. Install Obtainium. It also runs on TVs.
 2. Choose "Add app" and enter `https://github.com/baander-app/baander` as the app source

@@ -50,7 +50,10 @@ private data class Nearby(val servers: List<NearbyServer>)
 
 /** What `server.check` says of an address. */
 @Serializable
-data class CheckedServer(val address: String, val name: String, val localNetwork: Boolean, val notice: String)
+data class CheckedServer(val address: String, val name: String, val localNetwork: Boolean, val notice: String, val noticeAbout: String = "") {
+    /** That somebody can use the server only at home is worth a word once, and that nothing encrypts the password each time. */
+    val isAboutNetwork get() = noticeAbout == "network"
+}
 
 /**
  * Finds a server and makes it that of this device, which [onConnected] hears before anybody can press something else.

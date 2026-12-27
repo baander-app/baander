@@ -112,14 +112,17 @@ bool isLocalAddress(std::string_view address)
     return isLocalHost(address.contains(':') ? '[' + std::string(address) + ']' : std::string(address));
 }
 
-std::string addressNotice(const Url &address, bool localNetwork)
+AddressNotice addressNotice(const Url &address, bool leadsHere)
 {
-    if (localNetwork) {
-        return "This address works only in your home network. For use on the way, enter the server's public address or use a VPN.";
+    if (isLocalHost(address.host()) || address.host() == "localhost") {
+        return {"network", "This address works only in your home network. For use on the way, enter the server's public address or use a VPN."};
     }
-    if (address.scheme() == "https") return {};
-    return "The connection to this address is not encrypted, so others can read your password on its way. "
-           "Use an address that begins with https if the server has one.";
+    if (address.scheme() != "https") {
+        return {"encryption", "The connection to this address is not encrypted, so others can read your password on its way. "
+                              "Use an address that begins with https if the server has one."};
+    }
+    if (!leadsHere) return {};
+    return {"network", "This address leads to your home network now. It works on the way only if it also leads to your server from outside."};
 }
 
 std::string savedSentence(const Url &address)

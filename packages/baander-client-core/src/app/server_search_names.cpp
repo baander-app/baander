@@ -43,12 +43,14 @@ Json checkedAddress(const Url &address, const Json &resolved, const ServerAnnoun
     const std::vector<AnnouncedServer> servers = nearby.servers();
     const auto announced = std::ranges::find(servers, address.origin(), &AnnouncedServer::url);
     const bool localNetwork = isInLocalNetwork(address, resolved);
+    const AddressNotice notice = addressNotice(address, localNetwork);
     return Json::object({
         {"address", address.origin()},
         {"name", announced == servers.end() ? std::string() : announced->name},
         {"localNetwork", localNetwork},
         {"encrypted", address.scheme() == "https"},
-        {"notice", addressNotice(address, localNetwork)},
+        {"notice", notice.text},
+        {"noticeAbout", notice.about},
     });
 }
 

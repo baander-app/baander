@@ -44,6 +44,8 @@ struct Fixture : PersonalClientFixture
 constexpr const char *kAnswer = R"({"name":"Living room","url":"http://192.168.1.10:8080","version":"1.0","api_version":"2.0.0","timestamp":"now"})";
 constexpr const char *kOnlyHere =
     "This address works only in your home network. For use on the way, enter the server's public address or use a VPN.";
+constexpr const char *kLeadsHere =
+    "This address leads to your home network now. It works on the way only if it also leads to your server from outside.";
 constexpr const char *kNotEncrypted =
     "The connection to this address is not encrypted, so others can read your password on its way. Use an address that begins with https if the server has one.";
 
@@ -78,7 +80,7 @@ TEST_CASE("an address is checked without anything of an account")
     CHECK_FALSE(asked.request.followRedirects);
     asked.answer(200, alive());
     CHECK(check->value() == Json::object({
-        {"address", "http://192.168.1.10:8080"}, {"name", "Living room"}, {"localNetwork", true}, {"encrypted", false}, {"notice", kOnlyHere}}));
+        {"address", "http://192.168.1.10:8080"}, {"name", "Living room"}, {"localNetwork", true}, {"encrypted", false}, {"notice", kOnlyHere}, {"noticeAbout", "network"}}));
     CHECK(f.http.count() == 1);
     CHECK(f.call("session")->value()["server"] == Json(""));
 }
@@ -86,19 +88,20 @@ TEST_CASE("an address is checked without anything of an account")
 TEST_CASE("the check says what a person should know of the address before they sign in")
 {
     Fixture f;
-    const auto says = [&f](std::string_view address, bool localNetwork, bool encrypted, std::string_view notice) {
+    const auto says = [&f](std::string_view address, bool localNetwork, bool encrypted, std::string_view notice, std::string_view about) {
         CAPTURE(address);
         const Json checked = f.checked(address);
         CHECK(checked["name"] == Json(""));
         CHECK(checked["localNetwork"] == Json(localNetwork));
         CHECK(checked["encrypted"] == Json(encrypted));
         CHECK(checked["notice"] == Json(notice));
+        CHECK(checked["noticeAbout"] == Json(about));
     };
-    says("https://music.baander.app", false, true, "");
-    says("http://203.0.113.5", false, false, kNotEncrypted);
-    says("https://nas.local", true, true, kOnlyHere);
-    says("http://127.0.0.1:8080", true, false, kOnlyHere);
-    says("http://localhost:8080", true, false, kOnlyHere);
+    says("https://music.baander.app", false, true, "", "");
+    says("http://203.0.113.5", false, false, kNotEncrypted, "encryption");
+    says("https://nas.local", true, true, kOnlyHere, "network");
+    says("http://127.0.0.1:8080", true, false, kOnlyHere, "network");
+    says("http://localhost:8080", true, false, kOnlyHere, "network");
 }
 
 TEST_CASE("a public name is local when it leads to an address of the local network")
@@ -106,13 +109,22 @@ TEST_CASE("a public name is local when it leads to an address of the local netwo
     Fixture f;
     const auto isLocal = [&f](std::string_view address, Json::Array resolved) {
         const Json checked = f.checked(address, Json(std::move(resolved)));
-        CHECK(checked["notice"] == Json(checked["localNetwork"].boolean() ? kOnlyHere : ""));
+        CHECK(checked["notice"] == Json(checked["localNetwork"].boolean() ? kLeadsHere : ""));
         return checked["localNetwork"].boolean();
     };
     CHECK(isLocal("https://music.baander.app", {"192.168.1.10"}));
     CHECK(isLocal("https://music.baander.app", {"2001:db8::1", "fd12:3456::7"}));
     CHECK_FALSE(isLocal("https://music.baander.app", {"203.0.113.5", "2001:db8::1"}));
     CHECK_FALSE(isLocal("https://music.baander.app", {}));
+}
+
+TEST_CASE("a name that leads to the local network keeps the warning that nothing encrypts the connection")
+{
+    Fixture f;
+    const Json checked = f.checked("http://music.baander.app", Json(Json::Array{"192.168.1.10"}));
+    CHECK(checked["localNetwork"] == Json(true));
+    CHECK(checked["notice"] == Json(kNotEncrypted));
+    CHECK(checked["noticeAbout"] == Json("encryption"));
 }
 
 TEST_CASE("an address without a Bånder server fails before a sign-in")

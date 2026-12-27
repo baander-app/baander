@@ -698,8 +698,8 @@ Qt client's, except where a row names the core alone.
 
 ### Android app
 
-The app is in development and has no sign-in page yet. Its platform services are written, and only
-the diagnostics page of a debug build uses them so far.
+The app signs in one person on a phone or tablet and the members of a household on a TV. It is in
+development and has no release yet.
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
@@ -707,7 +707,7 @@ the diagnostics page of a debug build uses them so far.
 | Proof signature | ES256 with the public key in the header. The app turns Android's DER signature into the 64 bytes of r and s. | One request | Follows [DPoP proofs](#dpop-proofs) | [`P256.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/P256.kt), [`dpop_proof.cpp`](../../../packages/baander-client-core/src/auth/dpop_proof.cpp) |
 | Stored tokens | The access and refresh tokens are plain JSON in files of the app's private folder. Backups and the transfer to a new device leave the folder out. | The session, protected by Android's separation of the apps | Safe as it is: no primitive of the client's own | [`FileStorage.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/FileStorage.kt), [`data_extraction_rules.xml`](../../../ui/android/app/src/main/res/xml/data_extraction_rules.xml) |
 | Member PIN on a shared device | Argon2id with the parameters of the [native client](#native-client), from the reference implementation of its authors | The choice between the members signed in on one device, not a session | Exempt | [`Argon2.kt`](../../../packages/baander-client-core/kotlin/src/main/kotlin/app/baander/client/Argon2.kt), [`argon2id.cpp`](../../../packages/baander-client-core/kotlin/src/main/cpp/argon2id.cpp) |
-| Transport | OkHttp on Android's TLS carries the API and the live connection, and will carry the media. It checks the server's certificate and name against the system's roots and the authorities that the owner of the device has installed. The app keeps OkHttp's default suites and sets no key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`HttpClient.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/HttpClient.kt), [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml) |
+| Transport | OkHttp on Android's TLS carries the API, the live connection and the media. It checks the server's certificate and name against the system's roots and the authorities that the owner of the device has installed. The app keeps OkHttp's default suites and sets no key-exchange group. | Passwords, tokens and signed media addresses in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`HttpClient.kt`](../../../ui/android/app/src/main/kotlin/app/baander/platform/HttpClient.kt), [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml) |
 | Server address | As in the Qt client. Android would refuse `http`, and the app allows it for every address. | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`network_security_config.xml`](../../../ui/android/app/src/main/res/xml/network_security_config.xml), [`server_address.cpp`](../../../packages/baander-client-core/src/auth/server_address.cpp) |
 
 ## Developer tooling

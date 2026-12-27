@@ -285,9 +285,11 @@ with `https`, and one with `http` only on a private or loopback address or a `.l
 it nothing of an account. It follows no redirect, because a sign-in would not. `localNetwork` is true for a private
 or loopback address and for a `.local` name, which work only in this network. Another name can lead to a private
 address too, which the core cannot see: the app resolves it and gives the IP addresses that it found as `resolved`.
-`notice` is a sentence to show before a sign-in there: that the address works only in this network, or that the
-connection to a public one is not encrypted. It is empty when there is nothing to say. A server tells its name only
-to a search of the local network, so `name` is empty unless `servers.nearby` has this address.
+`notice` is a sentence to show before a sign-in there, and `noticeAbout` says what it is about: `network` when the
+address works only in this network, or may do so because its name leads there now, and `encryption` when nothing
+encrypts the connection to a name or a public address. Both are empty when there is nothing to say. A server tells its
+name only to a search of the local network, so `name` is empty unless `servers.nearby` has this address. Anybody in
+the network can send such a name, so a page that asks for a password shows the address too.
 
 `members.pair` has these members. A watch joins the sign-in that is under way, or begins one. A code
 that expires is replaced. The end of the last watch ends the sign-in, and a watch with other

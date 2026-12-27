@@ -130,7 +130,7 @@ const val HOME_NOTICE = "This address works only in your home network. For use o
 
 /** What the client core says of a private address. */
 fun homeServer(name: String = "") =
-    """{"address":"$HOME_SERVER","name":"$name","localNetwork":true,"encrypted":false,"notice":"$HOME_NOTICE"}"""
+    """{"address":"$HOME_SERVER","name":"$name","localNetwork":true,"encrypted":false,"notice":"$HOME_NOTICE","noticeAbout":"network"}"""
 
 /** The sound settings of an account that has changed none. */
 const val FLAT_SOUND = """{"enabled":true,"eqMode":"graphic","preset":"FLAT","bands":[{"gain":0,"q":0.7},{"gain":0,"q":0.7}],"normalizationEnabled":false}"""

@@ -205,7 +205,7 @@
 
     <!-- From the first start to the sign-in. -->
     <string name="start_find_title">Find your server</string>
-    <string name="start_find_text">Bånder looks for your server in your home network. Android asks you to allow this next. The app contacts nothing but your server.</string>
+    <string name="start_find_text">Bånder looks for your server in your home network. Android asks you to allow this next. The app contacts only your server and, when you play radio, the station.</string>
     <string name="start_continue">Continue</string>
     <string name="start_type_address">Type an address instead</string>
     <string name="start_servers_title">Your servers</string>

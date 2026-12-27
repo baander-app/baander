@@ -127,7 +127,7 @@ class StartModel(
         try {
             val server = finder.check(checkNotNull(session).server)
             serverName = server.name
-            notice = noticeOf(server).takeUnless { server.localNetwork }
+            notice = noticeOf(server).takeUnless { server.isAboutNetwork }
         } catch (_: ClientFailure) {
             // The sign-in will say it.
         }
@@ -146,7 +146,7 @@ class StartModel(
         session = now
     }
 
-    private fun noticeOf(server: CheckedServer) = AddressNotice(server.notice, server.localNetwork).takeIf { it.text.isNotEmpty() }
+    private fun noticeOf(server: CheckedServer) = AddressNotice(server.notice, server.isAboutNetwork).takeIf { it.text.isNotEmpty() }
 
     val canSignIn get() = !isSigningIn && email.text.isNotBlank() && password.text.isNotEmpty()
     val canSendCode get() = !isSigningIn && code.text.length == CODE_LENGTH

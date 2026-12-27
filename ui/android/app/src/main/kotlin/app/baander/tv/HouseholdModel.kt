@@ -167,7 +167,7 @@ class HouseholdModel(
     }
 
     private suspend fun connected(server: CheckedServer) {
-        serverNotice = if (server.localNetwork) "" else server.notice
+        serverNotice = if (server.isAboutNetwork) "" else server.notice
         val now = core.watch<Household>("members").first()
         serverPages.clear()
         household = now

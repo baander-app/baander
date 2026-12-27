@@ -24,11 +24,20 @@ bool isLocalHost(std::string_view host);
 /** The same for an IP address as a system writes it, an IPv6 one without brackets. */
 bool isLocalAddress(std::string_view address);
 
+/** What a person should know of a server's address before they sign in, with what it is `about`. Both are empty for nothing. */
+struct AddressNotice
+{
+    /** `network` or `encryption`. */
+    std::string about;
+    std::string text;
+};
+
 /**
- * What a person should know of a server's address before they sign in, empty for nothing: that it works only in this
- * network, or that nothing encrypts the way to it. In their own network the second is what people expect.
+ * An address that is local by its own text works only in this network, where people expect no encryption. A name that
+ * `leadsHere` is not proof of that: it can lead to the server from outside as well, and whoever answers for names in a
+ * strange network can lead every name there.
  */
-std::string addressNotice(const Url &address, bool localNetwork);
+AddressNotice addressNotice(const Url &address, bool leadsHere);
 
 /** What to tell a person who has saved this address, or none. */
 std::string savedSentence(const Url &address);

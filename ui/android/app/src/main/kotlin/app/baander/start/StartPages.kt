@@ -156,7 +156,8 @@ private fun SignInPage(model: StartModel) = PageFrame(
         PageAction(stringResource(R.string.another_server), model::chooseServer, isPrimary = false)
     },
 ) {
-    PageTitle(stringResource(R.string.start_sign_in), model.serverName.ifEmpty { model.session?.server.orEmpty() })
+    // Anybody in the network can give a server a name. The address is what gets the password.
+    PageTitle(stringResource(R.string.start_sign_in), listOf(model.serverName, model.session?.server.orEmpty()).filter { it.isNotEmpty() }.joinToString("\n"))
     model.notice?.let { Notice(it.text, icon = if (it.isLocal) Lucide.WifiOff else Lucide.TriangleAlert) }
     Field(
         model.email,

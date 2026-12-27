@@ -103,7 +103,7 @@ class StartFlowTest {
         await("Password")
         assertEquals("""{"address":"$HOME_SERVER","resolved":["192.168.1.20"]}""", core.last("server.check"))
         assertEquals("""{"address":"$HOME_SERVER"}""", core.last("server.set"))
-        compose.onNodeWithText("Living room server").assertIsDisplayed()
+        compose.onNodeWithText("Living room server\n$HOME_SERVER").assertIsDisplayed()
     }
 
     @Test
@@ -222,7 +222,7 @@ class StartFlowTest {
     @Test
     fun aPublicAddressWithoutEncryptionIsMentionedBeforeEachSignIn() {
         app.allowNetwork()
-        core.answer("server.check") { """{"address":"http://203.0.113.5","name":"","localNetwork":false,"encrypted":false,"notice":"The connection is not encrypted."}""" }
+        core.answer("server.check") { """{"address":"http://203.0.113.5","name":"","localNetwork":false,"encrypted":false,"notice":"The connection is not encrypted.","noticeAbout":"encryption"}""" }
         core.show("session", session("http://203.0.113.5"))
         open()
         await("The connection is not encrypted.")
@@ -230,6 +230,25 @@ class StartFlowTest {
         press("Another server")
         connectTo("http://203.0.113.5")
         await("The connection is not encrypted.")
+    }
+
+    @Test
+    fun anotherNameThatLeadsHomeWithoutEncryptionIsMentionedEachTimeToo() {
+        app.allowNetwork()
+        val named = "http://music.baander.app"
+        core.answer("server.check") { """{"address":"$named","name":"","localNetwork":true,"encrypted":false,"notice":"The connection is not encrypted.","noticeAbout":"encryption"}""" }
+        core.show("session", session(named))
+        open()
+        await("The connection is not encrypted.")
+    }
+
+    /** Anybody in the network can answer the search with a name that looks like another server. */
+    @Test
+    fun thePageThatAsksForThePasswordShowsTheAddressBesideTheAnnouncedName() {
+        core.answer("server.check") { """{"address":"https://elsewhere.baander.app","name":"$PUBLIC_SERVER","localNetwork":false,"encrypted":true,"notice":""}""" }
+        core.show("session", session("https://elsewhere.baander.app"))
+        open()
+        await("$PUBLIC_SERVER\nhttps://elsewhere.baander.app")
     }
 
     @Test
