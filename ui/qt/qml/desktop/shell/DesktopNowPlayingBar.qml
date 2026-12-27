@@ -82,6 +82,34 @@ Rectangle {
         function onRefused(reason, message) { DesktopToasts.error(message) }
     }
 
+    /**
+     * The position as the bar shows it. It follows once a pixel is reached, and stands still below a film, because each
+     * change has the whole window drawn again and the player tells its position ten times a second. The keys step from it,
+     * so it is exact while they can.
+     */
+    property real shownPosition: 0
+
+    function followPosition() {
+        if (!root.enabled) return
+        const pixel = playback.duration / Math.max(1, progressSlider.width * Screen.devicePixelRatio)
+        const isExact = progressSlider.control.activeFocus || playback.position === 0
+        if (isExact || Math.abs(playback.position - root.shownPosition) >= pixel) root.shownPosition = playback.position
+    }
+
+    onEnabledChanged: root.followPosition()
+    Component.onCompleted: root.followPosition()
+
+    Connections {
+        target: playback
+        function onPositionChanged() { root.followPosition() }
+        function onDurationChanged() { root.followPosition() }
+    }
+
+    Connections {
+        target: progressSlider.control
+        function onActiveFocusChanged() { root.followPosition() }
+    }
+
     function togglePlayPause() { playback.togglePlayPause() }
     function playPrevious() { playback.playPrevious() }
     function playNext() { playback.playNext() }
@@ -284,7 +312,7 @@ Rectangle {
                                 Layout.preferredHeight: 18
                                 from: 0
                                 to: playback.duration > 0 ? playback.duration : 1
-                                value: Math.max(0, Math.min(root.playbackState.duration > 0 ? root.playbackState.duration : 1, playback.position))
+                                value: Math.max(0, Math.min(root.playbackState.duration > 0 ? root.playbackState.duration : 1, root.shownPosition))
                                 stepSize: 0.1
                                 enabled: playback.hasTrack && playback.duration > 0
                                 onCommitted: function(value) { playback.seekTo(value) }

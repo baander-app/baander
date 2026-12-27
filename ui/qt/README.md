@@ -70,7 +70,8 @@ keeps the same state on a plain window.
 - **`RenderContext`**: mpv uses `vo=libmpv` with `hwdec=auto-safe` and `gpu-hwdec-interop=auto`, and `MpvVideoSurface`
   (a `QQuickFramebufferObject` in the `Baander.Screens` QML module) draws the frames behind the TV and desktop player
   overlays, always in SDR. On macOS, Windows and Linux without LayerShellQt or Vulkan it is the only output. `main.cpp` sets
-  `QQuickWindow::setGraphicsApi(OpenGL)` before the first window on every platform.
+  `QQuickWindow::setGraphicsApi(OpenGL)` before the first window on every platform. `video-timing-offset` is 0 here:
+  with mpv's default of 0.05 s, mpv waits for the time of each frame on the thread that draws the window.
 
 `Main.qml` sets `usesRenderContext`: true for the desktop shell unless its player fills the screen, false for the TV
 shell. mpv reopens only its video output when the property `vo` changes, so the file, the tracks, the timing and the
@@ -662,8 +663,12 @@ instead of literal values.
 
 The client bundles ten OFL variable fonts under `ui/qt/fonts/` as WOFF2 resources under `:/baander/fonts/`: Geist,
 Geist Mono, Noto Sans, Noto Sans Mono, Noto Sans Thai, Noto Sans Myanmar, Noto Sans SC, Noto Sans TC, Noto Sans JP
-and Noto Sans KR. `ui/qt/src/typography/fonts.cpp` registers them with `QFontDatabase` from the application resource
-before QML loads in `main.cpp`, so the client needs no host font installation. The fonts come from the Google Fonts
+and Noto Sans KR. The client needs no host font installation. `BundledFonts` in `ui/qt/src/typography/fonts.cpp`
+registers them with `QFontDatabase`: Geist at once, the small scripts before QML loads, and the four East Asian fonts
+when a text or an input has a character that only they have, or from the start on when an earlier start has shown one.
+FreeType unpacks each font on a thread of its own, because Qt would unpack a WOFF2 file on the main thread for every
+weight and size, which takes up to 150 ms each time. `Typography.eastAsianSigns` lists the characters beside the letters
+that only the East Asian fonts have; it has to follow when a font is replaced. The fonts come from the Google Fonts
 repository and were compressed with fonttools and brotli: Geist is 69,760 bytes, Geist Mono 71,124, Noto Sans
 889,484, Noto Sans Mono 734,432, Noto Sans Thai 107,932, Noto Sans Myanmar 358,928, Noto Sans SC 7,782,072, Noto Sans
 TC 5,424,160, Noto Sans JP 4,350,080 and Noto Sans KR 3,908,716. The OFL texts are in
@@ -810,10 +815,11 @@ explicit `--mode tv` or `--mode desktop` overrides both for that start without b
 context property `uiModeController` exposes `mode`, `desktop`, `tv`, `setMode()`, `switchToDesktop()`,
 `switchToTv()` and `toggleMode()`; `setMode()` and the switch methods persist the chosen value.
 
-`Main.qml` owns three `Window` objects: `tvWindow` hosts the existing `AppRoot` and is attached to the
-`PlaybackOverlay`, `desktopWindow` hosts `DesktopRoot` as a resizable window with its own frameless title
-bar and system resize grips on Linux and Windows (macOS keeps the native frame and traffic lights), and
-`desktopPlayerWindow` is a transparent top-layer window that holds the player's controls above mpv's own window.
+`Main.qml` owns three `Window` objects. The content of a mode is made when that mode is used first, and kept from then
+on. `tvWindow` hosts `AppRoot` and is attached to the `PlaybackOverlay`, `desktopWindow` hosts `DesktopRoot` as a
+resizable window with its own frameless title bar and system resize grips on Linux and Windows (macOS keeps the native
+frame and traffic lights), and `desktopPlayerWindow` is a transparent top-layer window that holds the player's controls
+above mpv's own window.
 A film opens in `desktopWindow`: the one `DesktopVideoPlayerOverlay` lies in `desktopPlayerPlace`, below the title bar
 and above `DesktopRoot`, which is disabled with its shortcuts until the player closes. The full-screen button, F and
 the menu's "Full Screen" emit `fullscreenRequested`, and `Main.qml` flips `playerFullscreen`. With LayerShellQt, mpv

@@ -18,6 +18,7 @@ const QString kTextSize = QStringLiteral("textSize");
 const QString kAccountMood = QStringLiteral("accountMood");
 const QString kAccentColor = QStringLiteral("accentColor");
 const QString kFollowsSystemTheme = QStringLiteral("followsSystemTheme");
+const QString kShowsEastAsian = QStringLiteral("showsEastAsian");
 const QString kWindowSize = QStringLiteral("window/size");
 const QString kWindowPosition = QStringLiteral("window/position");
 const QString kWindowMaximized = QStringLiteral("window/maximized");
@@ -142,6 +143,16 @@ std::optional<bool> DesktopSettings::followsSystemTheme() const
 bool DesktopSettings::setFollowsSystemTheme(bool follows)
 {
     return save(kFollowsSystemTheme, follows);
+}
+
+bool DesktopSettings::showsEastAsian() const
+{
+    return settings_->value(kShowsEastAsian, false).toBool();
+}
+
+bool DesktopSettings::setShowsEastAsian()
+{
+    return showsEastAsian() || save(kShowsEastAsian, true);
 }
 
 WindowPlace DesktopSettings::windowPlace() const

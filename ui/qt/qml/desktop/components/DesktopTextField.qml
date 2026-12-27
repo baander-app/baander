@@ -77,6 +77,8 @@ FocusScope {
             selectionColor: DesktopTheme.color.primary
             selectedTextColor: DesktopTheme.color.primaryForeground
             font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
+            onTextChanged: Typography.noteInput(input.text)
+            onPreeditTextChanged: Typography.noteInput(input.preeditText)
             leftPadding: root.leadingIconName.length > 0 ? 32 : 10
             rightPadding: 10
             topPadding: 0

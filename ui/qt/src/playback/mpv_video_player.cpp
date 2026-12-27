@@ -164,7 +164,8 @@ void MpvVideoPlayer::writeOutput(const QMap<QString, QString> &options)
     };
     const bool closes = output == QStringLiteral("null");
     if (closes) openOutput();
-    for (const QString &name : {QStringLiteral("hwdec"), QStringLiteral("gpu-hwdec-interop"), QStringLiteral("target-colorspace-hint")}) {
+    for (const QString &name : {QStringLiteral("hwdec"), QStringLiteral("gpu-hwdec-interop"), QStringLiteral("target-colorspace-hint"),
+                                QStringLiteral("video-timing-offset")}) {
         if (options.contains(name)) backend_->setPropertyString(name, options.value(name));
     }
     // An output reads the others when it opens.

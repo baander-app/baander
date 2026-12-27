@@ -65,6 +65,9 @@ public:
     /** Whether the theme follows the system, if that was chosen here. */
     std::optional<bool> followsSystemTheme() const;
     bool setFollowsSystemTheme(bool follows);
+    /** Whether the client has shown Chinese, Japanese or Korean text here, so that their fonts are fetched early. */
+    bool showsEastAsian() const;
+    bool setShowsEastAsian();
     WindowPlace windowPlace() const;
     bool setWindowPlace(const WindowPlace &place);
     /** What a page of `account` saved under `name`, as JSON text; empty when it saved nothing. */

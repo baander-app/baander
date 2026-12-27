@@ -608,8 +608,36 @@ TestCase {
         compare(bar.progressSlider.value, 45);
         compare(bar.positionLabel.text, "0:45");
         compare(bar.durationLabel.text, "3:20");
-        bar.seekTo(120);
+
+        // Less than a pixel is not worth drawing the window again, and each pixel shows the exact position.
+        const pixel = 200 / (bar.progressSlider.width * Screen.devicePixelRatio);
+        engine.position = 45 + pixel * 0.6;
+        compare(bar.progressSlider.value, 45);
+        engine.position = 45 + pixel * 1.2;
+        compare(bar.progressSlider.value, 45 + pixel * 1.2);
+        // The keys step from what is shown.
+        engine.position = 45;
+        engine.position = 45 + pixel * 0.6;
+        bar.progressSlider.control.forceActiveFocus(Qt.TabFocusReason);
+        compare(bar.progressSlider.value, 45 + pixel * 0.6);
+        engine.position = 45 + pixel * 0.8;
+        keyClick(Qt.Key_Right);
         compare(engine.seekCount, 1);
+        verify(engine.lastSeek > 45 + pixel * 0.8, "Right never goes back.");
+        shell.focusInitial();
+        engine.position = 45;
+        engine.position = 45 + pixel * 1.2;
+        // Nothing moves below a film, and all is right again after it.
+        shell.enabled = false;
+        engine.position = 90;
+        compare(bar.progressSlider.value, 45 + pixel * 1.2);
+        shell.enabled = true;
+        compare(bar.progressSlider.value, 90);
+        engine.position = 0;
+        compare(bar.progressSlider.value, 0);
+        engine.position = 45;
+        bar.seekTo(120);
+        compare(engine.seekCount, 2);
         compare(engine.lastSeek, 120);
 
         bar.volumeButton.activate();
@@ -692,6 +720,7 @@ TestCase {
         DesktopToasts.refused({ error: "The account changed.", code: "account_changed" });
         compare(shell.toasts.count, 0);
 
+        compare(shell.shortcutsOverlay, null);
         shell.openShortcutsHelp();
         wait(0);
         compare(shell.shortcutsOpen, true);

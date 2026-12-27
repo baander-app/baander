@@ -46,7 +46,8 @@ FocusScope {
     property alias contextPanel: contextPanel
     property alias nowPlayingBar: nowPlayingBar
     property alias toasts: toasts
-    property alias shortcutsOverlay: shortcutsOverlay
+    /** Null until the help was opened once. */
+    readonly property Item shortcutsOverlay: shortcutsLoader.item
     property alias lyricsOverlay: lyricsOverlay
     property alias notificationsPanel: notificationsPanel
     property alias notificationCenter: notificationCenter
@@ -250,7 +251,7 @@ FocusScope {
 
     /** What the scrolling keys move: the layer over the page, the panel with the focus, or the page. */
     function scrolledArea() {
-        if (root.shortcutsOpen) return shortcutsOverlay;
+        if (root.shortcutsOpen) return root.shortcutsOverlay;
         if (root.lyricsFullscreenOpen) return lyricsOverlay;
         if (notificationCenter.panelOpen) return notificationsPanel;
         return root.panelHasFocus() ? contextPanel : routeView;
@@ -633,13 +634,17 @@ FocusScope {
         function onBarShownChanged() { if (DesktopSelection.barShown && root.narrow) root.setContextPanelOpen(false); }
     }
 
-    DesktopShortcutsOverlay {
-        id: shortcutsOverlay
-        objectName: "desktopShortcutsOverlay"
+    Loader {
+        id: shortcutsLoader
         anchors.fill: parent
-        open: root.shortcutsOpen
-        groups: shortcuts.groups
-        onCloseRequested: root.closeShortcutsHelp()
+        z: 2000
+        active: root.shortcutsOpen || shortcutsLoader.item !== null
+        sourceComponent: DesktopShortcutsOverlay {
+            objectName: "desktopShortcutsOverlay"
+            open: root.shortcutsOpen
+            groups: shortcuts.groups
+            onCloseRequested: root.closeShortcutsHelp()
+        }
     }
 
     DesktopNotificationsPanel {

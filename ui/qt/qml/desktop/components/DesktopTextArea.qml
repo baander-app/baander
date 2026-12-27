@@ -74,6 +74,8 @@ FocusScope {
                 selectionColor: DesktopTheme.color.primary
                 selectedTextColor: DesktopTheme.color.primaryForeground
                 font: Typography.inputFont(DesktopTheme.text.body, DesktopTheme.font)
+                onTextChanged: Typography.noteInput(area.text)
+                onPreeditTextChanged: Typography.noteInput(area.preeditText)
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 Accessible.name: root.accessibleName || root.label || area.placeholderText

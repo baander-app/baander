@@ -202,6 +202,20 @@ TestCase {
         });
     }
 
+    function test_hidden_controls_stand_still_and_are_right_when_they_come_back() {
+        const controller = makeController(testCase.Window.window.contentItem);
+        const overlay = makeOverlay(controller);
+        wait(0);
+        compare(overlay.positionTextLabel.text, "0:30");
+        overlay.chromeVisible = false;
+        controller.videoEngine.position = 45;
+        compare(overlay.position, 45);
+        compare(overlay.shownPosition, 30);
+        overlay.chromeVisible = true;
+        compare(overlay.shownPosition, 45);
+        compare(overlay.positionTextLabel.text, "0:45");
+    }
+
     function test_player_controls_transport_seek_volume_tracks_intro_countdown_and_close() {
         const controller = makeController(testCase.Window.window.contentItem);
         const overlay = makeOverlay(controller);

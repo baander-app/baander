@@ -43,6 +43,8 @@ QtObject {
     property bool shutdownInProgress: false
     readonly property bool playerOpen: app.controller ? app.controller.playerOpen === true : false
     readonly property bool playerCoversShell: app.desktopMode && app.playerOpen
+    /** Null until the desktop mode was used once. */
+    readonly property DesktopRoot desktopRoot: desktopRootLoader.item as DesktopRoot
     readonly property Window shellWindow: app.desktopMode ? desktopWindowObject : tvWindowObject
     /** The desktop player fills the screen. */
     property bool playerFullscreen: false
@@ -166,7 +168,7 @@ QtObject {
 
     function toggleFullScreen() {
         if (app.playerOpen) app.togglePlayerFullscreen();
-        else if (app.desktopMode) desktopRootObject.shell.toggleFullScreen();
+        else if (app.desktopMode) app.desktopRoot.shell.toggleFullScreen();
     }
 
     property QtObject menuConnection: Connections {
@@ -175,7 +177,7 @@ QtObject {
         function onHideRequested() { app.windowHidden = true; }
         function onSettingsRequested() {
             app.showWindow();
-            desktopRootObject.navigate("/settings");
+            app.desktopRoot.navigate("/settings");
         }
         function onFullScreenRequested() { app.toggleFullScreen(); }
         function onMinimizeRequested() { app.shellWindow.showMinimized(); }
@@ -187,14 +189,14 @@ QtObject {
     }
 
     property QtObject arrivalsBinding: Binding {
-        target: desktopRootObject.shell.notificationCenter
+        target: app.desktopRoot ? app.desktopRoot.shell.notificationCenter : null
         property: "watchesArrivals"
-        value: app.desktopMode && desktopRootObject.admitted && app.tray !== null
+        value: app.desktopMode && app.desktopRoot !== null && app.desktopRoot.admitted && app.tray !== null
             && app.localSettings !== null && app.localSettings.desktopNotifications
     }
 
     property QtObject arrivalsConnection: Connections {
-        target: desktopRootObject.shell.notificationCenter
+        target: app.desktopRoot ? app.desktopRoot.shell.notificationCenter : null
         function onArrived(title, text) {
             const inUse = desktopWindowObject.active && desktopWindowObject.visible && desktopWindowObject.visibility !== Window.Minimized;
             if (!inUse) app.tray.showMessage("notifications", title, text);
@@ -206,7 +208,7 @@ QtObject {
         function onMessageClicked(purpose) {
             app.showWindow();
             // A film covers the shell and its panel.
-            if (purpose === "notifications" && desktopRootObject.admitted && !app.playerCoversShell) desktopRootObject.shell.notificationCenter.openPanel();
+            if (purpose === "notifications" && app.desktopRoot && app.desktopRoot.admitted && !app.playerCoversShell) app.desktopRoot.shell.notificationCenter.openPanel();
         }
     }
 
@@ -234,7 +236,7 @@ QtObject {
     property QtObject settingsReachableBinding: Binding {
         target: app.menu
         property: "settingsReachable"
-        value: app.desktopMode && !app.playerOpen && desktopRootObject.admitted
+        value: app.desktopMode && !app.playerOpen && app.desktopRoot !== null && app.desktopRoot.admitted
     }
 
     // A film would play on out of view.
@@ -270,7 +272,7 @@ QtObject {
             app.followWindowVisibility();
         }
         // The shell then gives the focus back to the item that had it.
-        else Qt.callLater(desktopRootObject.forceActiveFocus);
+        else if (app.desktopRoot) Qt.callLater(app.desktopRoot.forceActiveFocus);
     }
 
     property QtObject shutdownConnection: Connections {
@@ -298,10 +300,18 @@ QtObject {
         title: Qt.application.displayName
         color: Theme.color.background
 
-        AppRoot {
+        /** Made for the first switch to the TV mode, and kept from then on. */
+        Loader {
+            id: tvRootLoader
+            objectName: "tvRootLoader"
             anchors.fill: parent
-            controller: app.controller
-            playbackOverlay: app.overlay
+            focus: true
+            active: !app.desktopMode || tvRootLoader.item !== null
+            sourceComponent: AppRoot {
+                focus: true
+                controller: app.controller
+                playbackOverlay: app.overlay
+            }
         }
 
         onClosing: function(close) { app.handleClosing(close); }
@@ -364,19 +374,25 @@ QtObject {
             z: 110
         }
 
-        DesktopRoot {
-            id: desktopRootObject
-            objectName: "desktopRoot"
+        /** As in the TV mode's window. */
+        Loader {
+            id: desktopRootLoader
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: desktopTitleBar.bottom
             anchors.bottom: parent.bottom
-            enabled: !app.playerCoversShell
-            controller: app.controller
-            uiMode: app.uiMode
-            authComponent: Component {
-                DesktopAuthRoot {
-                    anchors.fill: parent
+            active: app.desktopMode || desktopRootLoader.item !== null
+            sourceComponent: DesktopRoot {
+                objectName: "desktopRoot"
+                enabled: !app.playerCoversShell
+                // Without opacity nothing of it is drawn below the film, while it keeps its focus and its place.
+                opacity: app.playerCoversShell ? 0 : 1
+                controller: app.controller
+                uiMode: app.uiMode
+                authComponent: Component {
+                    DesktopAuthRoot {
+                        anchors.fill: parent
+                    }
                 }
             }
         }
@@ -384,7 +400,7 @@ QtObject {
         FocusScope {
             id: playerPlace
             objectName: "desktopPlayerPlace"
-            anchors.fill: desktopRootObject
+            anchors.fill: desktopRootLoader
             visible: app.playerCoversShell
             z: 50
             // mpv's window has the keyboard in full screen, unless the user goes back to this one.

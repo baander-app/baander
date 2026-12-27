@@ -196,6 +196,41 @@ TestCase {
         compare(monoFont.letterSpacing, 0);
     }
 
+    SignalSpy {
+        id: eastAsian
+        target: Typography
+        signalName: "eastAsianShown"
+    }
+
+    function test_a_text_asks_for_the_east_asian_fonts_data() {
+        return [
+            { tag: "Latin", text: "Café – Ñandú", asks: false },
+            { tag: "Cyrillic", text: "Кириллица", asks: false },
+            { tag: "Thai", text: "ไทย", asks: false },
+            { tag: "Chinese", text: "Live in 北京", asks: true },
+            { tag: "Japanese", text: "こんにちは", asks: true },
+            { tag: "Korean", text: "한국어", asks: true },
+            { tag: "star", text: "★", asks: true },
+            { tag: "note", text: "La la ♪", asks: true },
+            { tag: "brackets", text: "「Live」", asks: true },
+            { tag: "full width", text: "ＡＢＣ", asks: true },
+            { tag: "half-width katakana", text: "ﾊ", asks: true },
+            { tag: "bopomofo", text: "ㄅㄆ", asks: true },
+            { tag: "circled number", text: "⑳", asks: true },
+            { tag: "beyond the first plane", text: "🈂", asks: true },
+            { tag: "signs of the client", text: "→ − · … – — ™ • × ′", asks: false }
+        ];
+    }
+
+    function test_a_text_asks_for_the_east_asian_fonts(data) {
+        eastAsian.clear();
+        const shown = createTemporaryObject(desktopText, this, { text: data.text });
+        compare(eastAsian.count > 0, data.asks);
+        eastAsian.clear();
+        Typography.noteInput(data.text);
+        compare(eastAsian.count > 0, data.asks);
+    }
+
     function test_bundled_font_families_load_and_resolve_weights() {
         const families = Qt.fontFamilies();
         const expected = [

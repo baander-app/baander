@@ -168,10 +168,12 @@ int main(int argc, char *argv[])
     // mpv draws a film inside the window into the scene graph, for which its render API needs OpenGL.
     // Qt takes the choice before the first window only.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-    QString fontError;
-    if (!baander::typography::registerBundledFonts(&fontError)) qWarning().noquote() << fontError;
+    // It unpacks fonts while the parts below are built.
+    baander::typography::BundledFonts fonts;
     baander::desktop::DesktopAuthController authController;
     baander::desktop::DesktopSettings desktopSettings;
+    if (desktopSettings.showsEastAsian()) fonts.addEastAsian();
+    QObject::connect(&fonts, &baander::typography::BundledFonts::eastAsianNeeded, &desktopSettings, &baander::desktop::DesktopSettings::setShowsEastAsian);
     baander::desktop::DesktopAppearance desktopAppearance(desktopSettings);
     const auto syncSystemTheme = [&desktopAppearance] {
         desktopAppearance.setSystemLight(QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light);
@@ -294,6 +296,15 @@ int main(int argc, char *argv[])
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
+    QObject::connect(engine.singletonInstance<QObject *>("Baander.Typography", "Typography"), SIGNAL(eastAsianShown()),
+                     &fonts, SLOT(addEastAsian()));
+    // A window takes new fonts when it is drawn, and one that rests is not drawn by itself.
+    QObject::connect(&fonts, &baander::typography::BundledFonts::eastAsianAdded, &engine, [] {
+        for (QWindow *window : QGuiApplication::topLevelWindows()) {
+            if (auto *quickWindow = qobject_cast<QQuickWindow *>(window)) quickWindow->update();
+        }
+    });
+    fonts.finish();
     engine.loadFromModule("Baander.App", "Main");
     if (!engine.rootObjects().isEmpty()) {
         QObject *root = engine.rootObjects().first();

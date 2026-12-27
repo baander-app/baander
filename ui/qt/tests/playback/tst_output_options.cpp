@@ -116,6 +116,9 @@ private slots:
         QCOMPARE(options.value(u"vo"_s), u"libmpv"_s);
         QCOMPARE(options.value(u"hwdec"_s), u"auto-safe"_s);
         QCOMPARE(options.value(u"gpu-hwdec-interop"_s), u"auto"_s);
+        // mpv would wait for a frame's time on the thread that draws the window.
+        QCOMPARE(options.value(u"video-timing-offset"_s), u"0"_s);
+        QCOMPARE(buildVideoMpvOptions(capabilities).value(u"video-timing-offset"_s), u"0.05"_s);
         QCOMPARE(options.value(u"target-colorspace-hint"_s), u"no"_s);
         QCOMPARE(options.value(u"force-window"_s), u"no"_s);
         QVERIFY(!options.contains(u"gpu-context"_s));

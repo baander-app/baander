@@ -18,6 +18,15 @@ import QtQuick
 QtObject {
     id: root
 
+    /** A text has characters that only the East Asian fonts have, which are not there from the start. */
+    signal eastAsianShown()
+
+    /**
+     * Those among them that are no letters, such as stars, notes, circled numbers and full-width signs. The other fonts
+     * have none of them.
+     */
+    readonly property var eastAsianSigns: /[\u20DD-\u20DE\u2160-\u217B\u21B8-\u21CC\u21E9-\u21F5\u2213-\u2215\u221D\u221F\u2225-\u2226\u222C-\u222E\u2266-\u226B\u2276-\u2277\u228A-\u228B\u22A0\u22BF\u22DA-\u22DB\u22EF-\u2307\u2312-\u2318\u2329-\u232A\u23BE-\u23CC\u23DA-\u23DB\u2469-\u2473\u2476-\u24E9\u24EB-\u24FE\u2600-\u262F\u2640-\u266C\u2672-\u271A\u273D-\u2756\u277F-\u27A1\u2934-\u2935\u29BF-\u29FB\u2B05-\u2B95\u2F00-\u3002\u3004-\u301B\u301D-\u33FF\uFE10-\uFE19\uFE30-\uFE6B\uFF01-\uFF5A\uFF5C\uFF5E-\uFFEE\u{1F100}-\u{1F251}]/u
+
     readonly property real cjkLineHeight: 1.6
     readonly property real thaiLineHeight: 1.8
     readonly property real burmeseLineHeight: 2
@@ -178,6 +187,7 @@ QtObject {
     function textRules(text, role, fonts, monoOverride) {
         const profile = scriptProfile(text);
         const cjk = profile.han || profile.kana || profile.hangul;
+        root.noteFonts(text, profile);
         const noTracking = cjk || profile.thai || profile.burmese;
         let minimumLineHeight = 0;
         if (cjk) minimumLineHeight = root.cjkLineHeight;
@@ -200,6 +210,13 @@ QtObject {
             family: familyFor(profile, mono, fonts),
         };
     }
+
+    function noteFonts(text, profile) {
+        if (profile.han || profile.kana || profile.hangul || root.eastAsianSigns.test(text)) root.eastAsianShown();
+    }
+
+    /** Somebody types `text`, which no rules of this file see otherwise. */
+    function noteInput(text) { root.noteFonts(text, scriptProfile(text)); }
 
     /** Typed values carry no language, so inputs take zero tracking and line-height 2. */
     function inputRules(role) {

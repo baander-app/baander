@@ -85,6 +85,16 @@ FocusScope {
         ? Math.max(0, Number(root.engine.position)) : 0
     readonly property real duration: root.engine && isFinite(Number(root.engine.duration))
         ? Math.max(0, Number(root.engine.duration)) : 0
+    readonly property bool controlsShown: root.chromeVisible && !root.hasError && !root.discMenuVisible
+    /** What the controls show. It stands still while they are hidden, because each change has the window drawn again. */
+    property real shownPosition: 0
+
+    Binding on shownPosition {
+        when: root.controlsShown
+        restoreMode: Binding.RestoreNone
+        value: root.position
+    }
+
     readonly property real progressFraction: root.duration > 0
         ? Math.max(0, Math.min(1, root.position / root.duration)) : 0
     readonly property bool paused: root.engine && typeof root.engine.paused === "boolean"
@@ -176,7 +186,7 @@ FocusScope {
         }
     }
     readonly property var qualityOptions: root.buildQualityOptions()
-    readonly property string positionText: root.formatTime(root.position)
+    readonly property string positionText: root.formatTime(root.shownPosition)
     readonly property string durationText: root.formatTime(root.duration)
     readonly property string volumeText: "Volume " + Math.round(root.volume * 100) + "%"
     readonly property string countdownHeadline: root.nextEpisodeTitle.length > 0
@@ -880,7 +890,7 @@ FocusScope {
         id: chromeLayerItem
         anchors.fill: parent
         z: 3
-        visible: root.chromeVisible && !root.hasError && !root.discMenuVisible
+        visible: root.controlsShown
 
         Rectangle {
             id: headerBar
@@ -1122,7 +1132,7 @@ FocusScope {
                         DesktopText {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: root.duration > 0
-                            text: " · −" + root.formatTime(Math.max(0, root.duration - root.position)) + " remaining"
+                            text: " · −" + root.formatTime(Math.max(0, root.duration - root.shownPosition)) + " remaining"
                             typeRole: DesktopTheme.text.timecode
                             color: DesktopTheme.color.mutedForeground
                         }
@@ -1134,7 +1144,7 @@ FocusScope {
                     objectName: "desktopPlayerProgress"
                     width: parent.width
                     z: 1
-                    position: root.position
+                    position: root.shownPosition
                     duration: root.duration
                     bufferedUntil: root.bufferedUntil
                     chapters: root.chapters

@@ -392,6 +392,7 @@ private slots:
         QTest::qWait(50);
         QVERIFY(desktopWindow->isVisible());
         QVERIFY(!tvWindow->isVisible());
+        QVERIFY2(tvWindow->findChild<QObject *>(u"appRoot"_s) == nullptr, "The desktop mode makes nothing of the TV mode.");
 
         QObject *titleBar = root->findChild<QObject *>(u"desktopTitleBar"_s);
         QVERIFY(titleBar != nullptr);
@@ -404,7 +405,8 @@ private slots:
         QVERIFY(desktopRoot != nullptr);
         auto *desktopRootItem = qobject_cast<QQuickItem *>(desktopRoot);
         QVERIFY(desktopRootItem != nullptr);
-        QCOMPARE(desktopRootItem->y(), 32.0);
+        const auto top = [&] { return desktopRootItem->mapToScene(QPointF()).y(); };
+        QCOMPARE(top(), 32.0);
         QObject *shell = desktopRoot->property("shell").value<QObject *>();
         QVERIFY(shell != nullptr);
         QVERIFY(isVisible(shell));
@@ -416,13 +418,13 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(desktopWindow->visibility(), QWindow::FullScreen, 2000);
         QTRY_VERIFY_WITH_TIMEOUT(!titleBar->property("visible").toBool(), 2000);
         QCOMPARE(titleBar->property("height").toInt(), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(desktopRootItem->y(), 0.0, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(top(), 0.0, 2000);
         QTRY_VERIFY_WITH_TIMEOUT(!resizeHandles->property("visible").toBool(), 2000);
         QVERIFY(QMetaObject::invokeMethod(shell, "toggleFullScreen"));
         QTRY_COMPARE_WITH_TIMEOUT(desktopWindow->visibility(), QWindow::Windowed, 2000);
         QTRY_VERIFY_WITH_TIMEOUT(titleBar->property("visible").toBool(), 2000);
         QCOMPARE(titleBar->property("height").toInt(), 32);
-        QTRY_COMPARE_WITH_TIMEOUT(desktopRootItem->y(), 32.0, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(top(), 32.0, 2000);
 
         const QString memberBefore = controller.activeMemberId();
         const QVariantList queueBefore = controller.playbackQueue().queue();
@@ -433,6 +435,13 @@ private slots:
         QVERIFY(uiMode.switchToTv());
         QTRY_VERIFY_WITH_TIMEOUT(tvWindow->isVisible(), 2000);
         QTRY_VERIFY_WITH_TIMEOUT(!desktopWindow->isVisible(), 2000);
+        const QPointer<QObject> tvRoot = tvWindow->findChild<QObject *>(u"appRoot"_s);
+        QVERIFY(tvRoot != nullptr);
+        const auto hasKeys = [&] {
+            const QQuickItem *focused = tvWindow->activeFocusItem();
+            return focused != nullptr && qobject_cast<QQuickItem *>(tvRoot)->isAncestorOf(focused);
+        };
+        QTRY_VERIFY2(hasKeys(), "The remote reaches the TV mode.");
         QCOMPARE(controller.activeMemberId(), memberBefore);
         QCOMPARE(controller.playbackQueue().queue(), queueBefore);
         QCOMPARE(controller.playbackQueue().currentTitle(), titleBefore);
@@ -445,6 +454,7 @@ private slots:
         QVERIFY(uiMode.switchToDesktop());
         QTRY_VERIFY_WITH_TIMEOUT(desktopWindow->isVisible(), 2000);
         QTRY_VERIFY_WITH_TIMEOUT(!tvWindow->isVisible(), 2000);
+        QCOMPARE(tvWindow->findChild<QObject *>(u"appRoot"_s), tvRoot.data());
         QCOMPARE(controller.activeMemberId(), memberBefore);
         QCOMPARE(controller.playbackQueue().queue(), queueBefore);
         QCOMPARE(controller.playbackQueue().currentTitle(), titleBefore);
@@ -477,8 +487,11 @@ private slots:
         auto *place = client.desktop->findChild<QQuickItem *>(u"desktopPlayerPlace"_s);
         QVERIFY(!place->isVisible());
 
+        auto *below = client.root->findChild<QQuickItem *>(u"desktopRoot"_s);
+        QCOMPARE(below->opacity(), 1.0);
         QVERIFY(client.openPlayer(controller));
         QVERIFY(place->isVisible());
+        QVERIFY2(qFuzzyIsNull(below->opacity()), "Nothing of the shell is drawn below the film.");
         QCOMPARE(client.controls->window(), client.desktop);
         QVERIFY(!client.player->isVisible());
         QVERIFY(engine.usesRenderContext);
@@ -523,7 +536,8 @@ private slots:
         QTest::keyClick(client.desktop, Qt::Key_Escape);
         QCOMPARE(controller.leaveCalls, 1);
         QVERIFY(!place->isVisible());
-        QVERIFY(client.root->findChild<QQuickItem *>(u"desktopRoot"_s)->isEnabled());
+        QVERIFY(below->isEnabled());
+        QCOMPARE(below->opacity(), 1.0);
 
         // A film that ends in full screen leaves nothing of it behind.
         QVERIFY(client.openPlayer(controller));
@@ -1042,6 +1056,35 @@ private slots:
             emit player.finished();
             QCOMPARE(menu.endedTitles, expected);
         }
+    }
+
+    void aStartInTheTvModeMakesNothingOfTheDesktopMode()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ShutdownControllerStub controller;
+        OverlayStub overlay;
+        UiModeStore uiMode(QDir(directory.path()).filePath(u"desktop.ini"_s), u"tv"_s, QProcessEnvironment());
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(u"appController"_s, &controller);
+        engine.rootContext()->setContextProperty(u"playbackOverlay"_s, &overlay);
+        engine.rootContext()->setContextProperty(u"uiModeController"_s, &uiMode);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(BAANDER_QT_MAIN_QML_PATH)));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root != nullptr, qPrintable(component.errorString()));
+        auto *tvWindow = qobject_cast<QQuickWindow *>(root->property("tvWindow").value<QObject *>());
+        auto *desktopWindow = qobject_cast<QQuickWindow *>(root->property("desktopWindow").value<QObject *>());
+        QTRY_VERIFY(tvWindow->isVisible());
+        QVERIFY(tvWindow->findChild<QObject *>(u"appRoot"_s) != nullptr);
+        QVERIFY(root->findChild<QObject *>(u"desktopRoot"_s) == nullptr);
+
+        QVERIFY(uiMode.switchToDesktop());
+        QTRY_VERIFY(desktopWindow->isVisible());
+        const QPointer<QObject> desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);
+        QVERIFY(desktopRoot != nullptr);
+        QVERIFY(uiMode.switchToTv());
+        QTRY_VERIFY(tvWindow->isVisible());
+        QVERIFY2(desktopRoot != nullptr, "It is kept.");
     }
 
     void closingEitherWindowRequestsOneShutdown()

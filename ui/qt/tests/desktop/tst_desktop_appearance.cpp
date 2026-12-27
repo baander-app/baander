@@ -34,6 +34,13 @@ private slots:
         QCOMPARE(appearance.mood(), QStringLiteral("balanced"));
     }
 
+    void theNextStartKnowsOfEastAsianText()
+    {
+        QVERIFY(!DesktopSettings(file_).showsEastAsian());
+        QVERIFY(DesktopSettings(file_).setShowsEastAsian());
+        QVERIFY(DesktopSettings(file_).showsEastAsian());
+    }
+
     void theNextStartHasTheThemeOfTheAccount()
     {
         {

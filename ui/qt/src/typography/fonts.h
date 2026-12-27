@@ -1,7 +1,12 @@
 #pragma once
 
+#include <QByteArray>
+#include <QObject>
 #include <QString>
 #include <QStringList>
+
+#include <future>
+#include <vector>
 
 namespace baander::typography {
 
@@ -12,10 +17,44 @@ QStringList bundledFontFamilies();
 bool bundledFontResourceExists(const QString &fileName);
 
 /**
- * Registers the bundled Geist and Noto variable fonts with QFontDatabase from the
- * application resources. Call after QGuiApplication exists and before QML loads so
- * text resolves in the bundled faces instead of relying on system fonts.
+ * The font that the WOFF2 file `packed` holds. FreeType would unpack it again for every weight and size, on the thread
+ * that lays out the text and for up to 150 ms each time. Returns `packed` where no FreeType with WOFF2 is there.
  */
+QByteArray unpackedFont(const QByteArray &packed);
+
+/** Registers all bundled fonts and returns once they are there. Call it after QGuiApplication exists. */
 bool registerBundledFonts(QString *errorMessage = nullptr);
+
+/**
+ * The bundled fonts of the running application. The Latin ones are there from the start. The others are unpacked on
+ * threads of their own: those of the small scripts at once, and the East Asian ones, which take 50 MB, when a text
+ * needs them.
+ */
+class BundledFonts : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit BundledFonts(QObject *parent = nullptr);
+
+    /**
+     * Registers the fonts of the small scripts and waits for them if it must. It belongs before the first text, since
+     * Qt lays out every text again for each font that comes later.
+     */
+    void finish();
+
+public slots:
+    /** The East Asian fonts follow in a moment, and the texts that need them take them when their window is drawn next. */
+    void addEastAsian();
+
+signals:
+    void eastAsianNeeded();
+    void eastAsianAdded();
+
+private:
+    std::vector<std::future<QByteArray>> smallScripts_;
+    std::vector<std::future<QByteArray>> eastAsian_;
+    bool addsEastAsian_ = false;
+};
 
 } // namespace baander::typography

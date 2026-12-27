@@ -152,6 +152,8 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     options.insert(QStringLiteral("target-colorspace-hint"),
                    capabilities.hdrAvailable() ? QStringLiteral("yes") : QStringLiteral("no"));
     options.insert(QStringLiteral("hwdec"), QStringLiteral("auto"));
+    // mpv draws a frame this many seconds ahead and then waits for its time.
+    options.insert(QStringLiteral("video-timing-offset"), QStringLiteral("0.05"));
     // Compressed audio is decoded to PCM unless an explicit override requests passthrough.
     // Requesting audio-spdif on an output without an IEC 61937 path makes mpv fail the
     // audio stream (no target node on PipeWire) instead of falling back to PCM.
@@ -196,6 +198,8 @@ QMap<QString, QString> buildRenderContextVideoMpvOptions(const OutputCapabilitie
     plan.options.remove(QStringLiteral("gpu-context"));
     plan.options.insert(QStringLiteral("vo"), QStringLiteral("libmpv"));
     plan.options.insert(QStringLiteral("hwdec"), QStringLiteral("auto-safe"));
+    // It would wait on the thread that draws the window, and hold up everything else in it.
+    plan.options.insert(QStringLiteral("video-timing-offset"), QStringLiteral("0"));
     plan.options.insert(QStringLiteral("gpu-hwdec-interop"), QStringLiteral("auto"));
     plan.options.insert(QStringLiteral("target-colorspace-hint"), QStringLiteral("no"));
     plan.options.insert(QStringLiteral("force-window"), QStringLiteral("no"));

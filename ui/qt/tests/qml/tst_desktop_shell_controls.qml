@@ -1115,7 +1115,9 @@ TestCase {
         compare(f.shell.router.path, "/podcasts");
         f.shell.openMedia(4);
         compare(f.shell.router.path, "/podcasts");
-        const chords = findChild(f.shell, "desktopShortcutsOverlay").groups.find(group => group.title === "Media type").entries;
+        f.shell.openShortcutsHelp();
+        const chords = f.shell.shortcutsOverlay.groups.find(group => group.title === "Media type").entries;
+        f.shell.closeShortcutsHelp();
         compare(chords.map(entry => entry.label), ["Music", "Movies", "TV shows", "Podcasts"]);
     }
 
