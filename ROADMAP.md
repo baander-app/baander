@@ -958,7 +958,9 @@ plays music, radio, films and series online. Open:
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
 - **Gaps the feature pages found.** Podcast and audiobook libraries have no scanner;
   both clients label the types as not scanned yet.
-- **Website.** SVG marks inside `<img>` are unchecked in Firefox and Safari. The package
+- **Website.** The pictures of the web app were taken before the sidebar got its present
+  footer and its section "Yours", and need to be taken again. SVG marks inside `<img>` are
+  unchecked in Firefox and Safari. The package
   inventory page waits for a per-package snapshot refreshed with the shipped images and
   a rule for Debian copyright-text license declarations. Hero text, search description
   and social-card paraphrases are synchronized by hand with no comparison test. Korean
