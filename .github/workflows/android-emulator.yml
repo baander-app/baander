@@ -70,7 +70,8 @@ jobs:
                     "$ANDROID_HOME/platform-tools/adb" keygen "$HOME/.android/adbkey"
                     echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name baander --package '${{ matrix.image }}' --device '${{ matrix.profile }}'
                     "$ANDROID_HOME/emulator/emulator" -avd baander -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-                    timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' \
+                    # The connection breaks once while the TV starts, so each question is a new one.
+                    timeout 600 sh -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 2; done' \
                       || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
 
             -   name: Instrumented tests
