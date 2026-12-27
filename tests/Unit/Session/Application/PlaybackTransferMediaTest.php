@@ -34,6 +34,7 @@ final class PlaybackTransferMediaTest extends TestCase
         $session = $this->session($desired, $observed);
         $media = $session->media();
         $queue = $session->getQueue();
+        $position = $session->getPosition();
         $access = $this->createMock(PlaybackMediaAccessInterface::class);
         $access->expects(self::once())->method('assertVideoAccess')->willThrowException(new PlaybackMediaUnavailable());
         if (!$clears) {
@@ -44,6 +45,7 @@ final class PlaybackTransferMediaTest extends TestCase
         } finally {
             self::assertSame($clears ? null : $media, $session->media());
             self::assertSame($queue, $session->getQueue());
+            self::assertSame($clears ? 0.0 : $position, $session->getPosition());
         }
     }
 

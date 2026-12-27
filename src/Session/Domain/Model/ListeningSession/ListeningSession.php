@@ -365,6 +365,8 @@ final class ListeningSession
             throw new \DomainException('Only a confirmed stopped video may discard its transient selection.');
         }
         $this->state->media = null;
+        // What remains is the music queue, and the cursor was the video's.
+        $this->state->position = 0.0;
         $this->state->viewingGeneration = null;
         $this->state->previousViewingGeneration = null;
         $this->state->autoplayCancelled = false;

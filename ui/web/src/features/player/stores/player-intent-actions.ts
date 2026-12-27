@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
-import { playsOutsideSession, requestPlayback, VOLUME_REPORT_WAIT_MS, type PlaybackIntent } from '@/features/session/services/playback-execution'
-import { partyHoldsPlayers } from '@/features/party/services/party-playback-hold'
+import { playsOutsideSession, requestPlayback, RESTART_AFTER_SECONDS, VOLUME_REPORT_WAIT_MS, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import { partyHoldsPlayers, partyPlaysHere } from '@/features/party/services/party-playback-hold'
 import { capturePrincipal } from '@/shared/live/ownership'
 import type { ClearedQueue, PlayerState, PlayerRuntimeActions, PlayerSliceContext, Track } from './player-types'
 import { normalizePlayerPreferences, shownVolume } from './player-preferences-slice'
-import { getCurrentTime } from './player-time-tracker'
+import { getCurrentTime, updateTime } from './player-time-tracker'
+import { leftPosition } from './left-song'
 
 export function musicNavigation(state: PlayerState) {
   return { shuffle: state.shuffle, repeat: state.repeat, shuffleBag: state.shuffleBag,
@@ -81,6 +82,21 @@ export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, r
     if (index < 0) { queue = [...queue, track]; index = queue.length - 1 }
     load(queue, index)
   }
+  /** The shown song and where it goes on while the session holds a film, or null while the session holds the song. */
+  const songBesideFilm = () => {
+    const { leftSong, currentTrack } = get()
+    if (!leftSong || !currentTrack || partyPlaysHere()) return null
+    return { publicId: currentTrack.publicId, position: leftPosition(leftSong, currentTrack) }
+  }
+  const seekTo = (position: number) => {
+    const song = songBesideFilm()
+    if (!song) {
+      submit({ action: 'seek', position })
+      return
+    }
+    commit({ leftSong: { ...song, position, owner: capturePrincipal() } })
+    updateTime(position)
+  }
   return {
     playTrack,
     playTrackFromList: (songs, position) => {
@@ -88,11 +104,15 @@ export function createPlayerIntentActions({ get, commit }: PlayerSliceContext, r
       if (Number.isInteger(position) && track) playTrack(track, songs)
     },
     setIsPlaying: playing => {
-      submit({ action: playing ? 'play' : 'pause' })
+      const song = playing ? songBesideFilm() : null
+      submit(song ? { action: 'play', song } : { action: playing ? 'play' : 'pause' })
     },
-    seekTo: position => { if (Number.isFinite(position)) submit({ action: 'seek', position: Math.max(0, position) }) },
+    seekTo: position => { if (Number.isFinite(position)) seekTo(Math.max(0, position)) },
     playNext: () => submit({ action: 'next', navigation: musicNavigation(get()) }),
-    playPrevious: () => submit({ action: 'previous', navigation: musicNavigation(get()) }),
+    playPrevious: () => {
+      if ((songBesideFilm()?.position ?? 0) > RESTART_AFTER_SECONDS) seekTo(0)
+      else submit({ action: 'previous', navigation: musicNavigation(get()) })
+    },
     replayCurrentTrack: () => {
       const track = get().currentTrack
       if (track) submit({ action: 'load', media: { kind: 'song', publicId: track.publicId }, position: 0, desiredState: 'playing' })

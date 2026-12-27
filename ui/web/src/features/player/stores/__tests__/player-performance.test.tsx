@@ -96,7 +96,7 @@ it('persists only durable changes and restores a coherent selected track without
   usePlayerStore.getState().runtimeActions.applyPreferences({ volume: 35, muted: true })
   expect(writes).toHaveBeenCalledTimes(1)
   const saved = JSON.parse(localStorage.getItem('baander-player')!)
-  expect(saved.state).toEqual({ queue: tracks, currentIndex: 1, volume: 35, muted: true,
+  expect(saved.state).toEqual({ queue: tracks, currentIndex: 1, leftSong: null, volume: 35, muted: true,
     shuffle: false, repeat: 'off', crossfadeEnabled: false, crossfadeDuration: 5 })
   usePlayerStore.setState({ currentTrack: null })
   await usePlayerStore.persist.rehydrate()

@@ -183,6 +183,7 @@ function resetStore(overrides: Partial<PlayerState> = {}) {
     queue: [],
     currentIndex: -1,
     currentTrack: null,
+    leftSong: null,
     isPlaying: false,
     duration: 0,
     shuffle: false,
@@ -358,6 +359,55 @@ describe('useAudioPlayback', () => {
     await waitFor(() => expect(usePlayerStore.getState().currentTrack).toMatchObject({ publicId: 't1', title: 'Title t1' }))
     expect(usePlayerStore.getState()).toMatchObject({ duration: 999, isPlaying: true })
     expect(getCurrentTime()).toBe(33)
+  })
+
+  describe('a film that takes the session from a song', () => {
+    const film = { media: { kind: 'video', publicId: 'film' }, queue: ['t0', 't1'], currentTrackIndex: 1 } satisfies Partial<PlaybackSnapshotResource>
+    const closed = { ...film, position: 3127, desiredState: 'paused', observedState: 'paused',
+      activeIncarnationId: null, activeDestinationId: null } satisfies Partial<PlaybackSnapshotResource>
+    const showSongs = () => {
+      const queue = [0, 1].map(index => ({ ...track(`t${index}`), duration: 176 }))
+      usePlayerStore.setState({ queue, currentIndex: 1, currentTrack: queue[1], leftSong: null })
+    }
+
+    it('leaves the song where it was, also on the next page', async () => {
+      showSongs()
+      updateTime(65)
+      const { client, snapshot, unmount } = renderController({ ...film, activeIncarnationId: 'local', position: 0 })
+      await act(async () => { client.setQueryData(PLAYBACK_SESSION_KEY, { ...snapshot, position: 3127, activeIncarnationId: null }) })
+      await waitFor(() => expect(usePlayerStore.getState().duration).toBe(176))
+      expect(getCurrentTime()).toBe(65)
+      unmount()
+
+      const stored = localStorage.getItem('baander-player')!
+      updateTime(0)
+      resetStore()
+      localStorage.setItem('baander-player', stored)
+      await usePlayerStore.persist.rehydrate()
+      renderController(closed)
+      expect(getCurrentTime()).toBe(65)
+      expect(usePlayerStore.getState()).toMatchObject({ currentTrack: { publicId: 't1' }, duration: 176, isPlaying: false })
+    })
+
+    it('shows another song of the queue at its beginning', async () => {
+      showSongs()
+      updateTime(65)
+      const { client, snapshot } = renderController(closed)
+      expect(getCurrentTime()).toBe(65)
+      await act(async () => { client.setQueryData(PLAYBACK_SESSION_KEY, { ...snapshot, currentTrackIndex: 0 }) })
+      await waitFor(() => expect(getCurrentTime()).toBe(0))
+    })
+
+    it('follows the session again once it holds a song', async () => {
+      showSongs()
+      updateTime(65)
+      const { client, snapshot } = renderController(closed)
+      await act(async () => {
+        client.setQueryData(PLAYBACK_SESSION_KEY, { ...snapshot, media: { kind: 'song', publicId: 't1' }, position: 80 })
+      })
+      await waitFor(() => expect(getCurrentTime()).toBe(80))
+      expect(usePlayerStore.getState().leftSong).toBeNull()
+    })
   })
 
   it('names the songs that came to the queue beside a party which ended before their titles arrived', async () => {

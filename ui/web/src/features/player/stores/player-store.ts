@@ -9,6 +9,7 @@ import { createPlayerPreferencesSlice, normalizePlayerPreferences } from './play
 import { isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { createPlayerIntentActions, followClearedQueue } from './player-intent-actions'
 import { generateShuffleBag } from './player-queue-navigation'
+import { storedLeftSong } from './left-song'
 import type { PlayerState, PersistedPlayerState, PlayerRuntimeActions } from './player-types'
 
 export type { Track, RepeatMode, PlayerState, PlayerPreferences, PersistedPlayerState } from './player-types'
@@ -22,13 +23,13 @@ const createPlayerState: StateCreator<PlayerState> = (set, get) => {
   const context = { get: () => ({ ...get(), ...get().runtimeActions }), commit }
   const slices = { ...createPlayerQueueSlice(context), ...createPlayerPlaybackSlice(context), ...createPlayerPreferencesSlice(context) }
   const runtimeActions = Object.fromEntries(Object.entries(slices).filter(([, value]) => typeof value === 'function')) as unknown as PlayerRuntimeActions
-  return { ...slices, clearedQueue: null, runtimeActions, ...createPlayerIntentActions({ get, commit }, runtimeActions) }
+  return { ...slices, clearedQueue: null, leftSong: null, runtimeActions, ...createPlayerIntentActions({ get, commit }, runtimeActions) }
 }
 
 function persistedPlayerState(state: PlayerState): PersistedPlayerState {
   return {
     queue: state.queue, currentIndex: state.currentIndex, shuffle: state.shuffle, repeat: state.repeat,
-    volume: state.volume, muted: state.muted, crossfadeEnabled: state.crossfadeEnabled, crossfadeDuration: state.crossfadeDuration,
+    volume: state.volume, muted: state.muted, crossfadeEnabled: state.crossfadeEnabled, crossfadeDuration: state.crossfadeDuration, leftSong: state.leftSong,
   }
 }
 
@@ -43,7 +44,7 @@ export const usePlayerStore = create<PlayerState>()(withStoreDebug('player', per
     const currentIndex = queue.length === 0 ? -1 : index !== undefined && Number.isInteger(index)
       ? Math.max(0, Math.min(queue.length - 1, index)) : 0
     const preferences = normalizePlayerPreferences(saved ?? {}, current)
-    return { ...current, ...preferences, queue, currentIndex, currentTrack: queue[currentIndex] ?? null,
+    return { ...current, ...preferences, queue, currentIndex, currentTrack: queue[currentIndex] ?? null, leftSong: storedLeftSong(saved?.leftSong),
       shuffleBag: preferences.shuffle ? generateShuffleBag(queue.length, currentIndex) : [] }
   },
 })))

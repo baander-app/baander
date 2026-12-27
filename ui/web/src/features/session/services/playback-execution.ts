@@ -3,6 +3,9 @@ import type { PlaybackCommandResource, PlaybackMediaResource, PlaybackViewingCon
 /** How long a control keeps the chosen volume without a report from the playing device. */
 export const VOLUME_REPORT_WAIT_MS = 4000
 
+/** Previous starts a song over once it has played for longer than this. */
+export const RESTART_AFTER_SECONDS = 3
+
 export interface PlaybackObservation {
   observedState: 'playing' | 'paused' | 'stopped' | 'unknown'
   position: number
@@ -81,7 +84,9 @@ export type PlaybackIntent =
       /** Aborted when the listener gives the request up: a transfer it opened for this tab then fails before it starts. */
       abandon?: AbortSignal
     }
-  | { action: 'play' | 'pause' | 'stop' }
+  /** `song` is what the music player shows while the session holds a film: it plays unless a device has that film open. */
+  | { action: 'play'; song?: { publicId: string; position: number } }
+  | { action: 'pause' | 'stop' }
   | { action: 'stop-local-video'; incarnationId: string; videoId: string }
   | VideoEndPauseIntent
   | { action: 'next' | 'previous'; navigation?: { shuffle: boolean; repeat: 'off' | 'all' | 'one'; shuffleBag: number[]; unavailablePublicIds: string[] } }

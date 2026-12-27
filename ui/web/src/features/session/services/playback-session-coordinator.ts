@@ -12,7 +12,7 @@ import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shar
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { parsePlaybackSnapshot } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
-import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
+import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, RESTART_AFTER_SECONDS, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
 import { PlaybackCommandRunner, type PlaybackAcknowledgement } from './playback-command-runner'
@@ -380,7 +380,8 @@ export class PlaybackSessionCoordinator {
     this.rebinding = false
     this.refused = null
     this.closeReport.lose()
-    const cursor = this.runner.observe()?.position
+    const holdsMedia = this.runner.holds(this.snapshot?.media?.kind)
+    const cursor = this.snapshot ? this.cursor(this.snapshot) : 0
     const fenced = this.runner.fenceLocalExecution()
     this.localRecovery?.noteFence(fenced)
     this.abortRequests()
@@ -395,7 +396,7 @@ export class PlaybackSessionCoordinator {
     const stopping = this.runner.disconnect().catch(error => { this.fail(error); return null })
     const closing = Promise.all([previous, stopping]).then(([, observation]) => {
       if (endpoint && snapshot) {
-        const position = observation?.position ?? cursor ?? snapshot.position
+        const position = (holdsMedia ? observation?.position : undefined) ?? cursor
         this.closed = { endpoint, checkpoint: this.checkpointAt(snapshot, position) }
       }
       return this.closed
@@ -555,9 +556,9 @@ export class PlaybackSessionCoordinator {
     }
   }
 
-  /** Where this page's player stands, or the snapshot's cursor while it holds none. */
+  /** Where this page's player stands in the snapshot's media, or the snapshot's cursor while it holds none of it. */
   private cursor(snapshot: PlaybackSnapshotResource): number {
-    return this.runner.observe()?.position ?? snapshot.position
+    return (this.runner.holds(snapshot.media?.kind) ? this.runner.observe()?.position : undefined) ?? snapshot.position
   }
 
   private checkpointAt(snapshot: Pick<PlaybackSnapshotResource, 'revision' | 'media' | 'currentTrackIndex'>, position: number): PlaybackRecoveryCheckpoint {
@@ -756,7 +757,7 @@ export class PlaybackSessionCoordinator {
     // was kept as the runner when it registered again. Saying so releases the session from it.
     const held = this.runner.observe()
     const silentRunner = held === null && snapshot.activeIncarnationId === endpoint.incarnationId && !this.playing()
-    const observation = held ?? { observedState: silentRunner ? 'stopped' as const : 'unknown' as const, position: snapshot.position }
+    const observation = held ? { ...held, position: this.cursor(snapshot) } : { observedState: silentRunner ? 'stopped' as const : 'unknown' as const, position: snapshot.position }
     if (this.localQualified && this.localRecovery) {
       try { await this.localRecovery.checkpoint(this.checkpointAt(snapshot, observation.position)) }
       catch (error) {
@@ -890,6 +891,7 @@ export class PlaybackSessionCoordinator {
         await this.advanceEpisode(intent)
         return
       }
+      if (intent.action === 'play' && intent.song) intent = this.playSong(intent.song)
       if (intent.action === 'next' || intent.action === 'previous') intent = this.navigate(intent)
       if (intent.action === 'queue' && 'operation' in intent && intent.operation.type === 'restore') intent = this.restoreQueue(intent.operation)
       let rowVideoLoad = false
@@ -1117,6 +1119,14 @@ export class PlaybackSessionCoordinator {
     return { action: 'load', media: { kind: 'song', publicId: tracks[currentTrackIndex] }, queue: tracks, currentTrackIndex, ...playback }
   }
 
+  /** The session still names the last film when no device has it open any more, and a plain play would start that film. */
+  private playSong(song: { publicId: string; position: number }): PlaybackIntent {
+    const { media, desiredState, activeIncarnationId, transfer } = this.snapshot!
+    const isFilmOpen = media?.kind === 'video' && desiredState !== 'stopped' && (activeIncarnationId !== null || transfer !== null)
+    if (media?.kind === 'song' || isFilmOpen) return { action: 'play' }
+    return { action: 'load', media: { kind: 'song', publicId: song.publicId }, position: song.position, desiredState: 'playing' }
+  }
+
   private editQueue(operation: PlaybackQueueOperation): PlaybackIntent {
     const snapshot = this.snapshot!
     const queue = [...snapshot.queue]
@@ -1155,7 +1165,7 @@ export class PlaybackSessionCoordinator {
 
   private navigate(intent: Extract<PlaybackIntent, { action: 'next' | 'previous' }>): PlaybackIntent {
     const snapshot = this.snapshot!
-    if (intent.action === 'previous' && snapshot.position > 3) return { action: 'seek', position: 0 }
+    if (intent.action === 'previous' && snapshot.media?.kind === 'song' && snapshot.position > RESTART_AFTER_SECONDS) return { action: 'seek', position: 0 }
     const unavailable = new Set(intent.navigation?.unavailablePublicIds)
     const playable = (index: number) => snapshot.queue[index] !== undefined && !unavailable.has(snapshot.queue[index])
     let index: number | undefined

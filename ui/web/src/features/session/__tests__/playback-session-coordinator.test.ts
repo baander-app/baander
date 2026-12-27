@@ -2054,6 +2054,44 @@ describe('browser playback coordination', () => {
     if (test.expected.action === 'load') expect(call?.[1]).toHaveProperty('desiredState', 'playing')
   })
 
+  describe('Play for the song shown beside a film', () => {
+    const play = { action: 'play', song: { publicId: 'first', position: 65 } } satisfies PlaybackIntent
+    const film = { media: { kind: 'video', publicId: 'film' }, position: 3127 } satisfies Partial<PlaybackSnapshotResource>
+
+    it.each([
+      ['was stopped', { desiredState: 'stopped', observedState: 'stopped' }],
+      ['ended with the page that showed it', { desiredState: 'paused', observedState: 'paused', activeIncarnationId: null, activeDestinationId: null }],
+    ] satisfies [string, Partial<PlaybackSnapshotResource>][])('goes on with the song once the film %s', async (_, state) => {
+      const h = controlledServer({ ...film, ...state })
+      requestPlayback(play).catch(() => undefined)
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject({ action: 'load', media: { kind: 'song', publicId: 'first' },
+        queue: ['first'], currentTrackIndex: 0, position: 65, desiredState: 'playing' })
+    })
+
+    it.each([
+      ['a film that is open', { ...film, desiredState: 'paused', observedState: 'paused' }],
+      ['the song', { position: 40, desiredState: 'paused', observedState: 'paused' }],
+    ] satisfies [string, Partial<PlaybackSnapshotResource>][])('goes on with %s', async (_, state) => {
+      const h = controlledServer(state)
+      const playing = requestPlayback(play)
+      await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+      expect(h.requests[0].payload).toMatchObject({ action: 'play' })
+      expect(h.requests[0].payload).not.toHaveProperty('song')
+      h.settle(0, 'playing')
+      await playing
+    })
+  })
+
+  it('goes to the previous song from a film, however far the film is', async () => {
+    const h = controlledServer({ media: { kind: 'video', publicId: 'film' }, position: 3127, queue: ['first', 'second'], currentTrackIndex: 1 })
+    const going = requestPlayback({ action: 'previous' })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toMatchObject({ action: 'load', media: { kind: 'song', publicId: 'first' }, position: 0 })
+    h.settle(0)
+    await going
+  })
+
   it('ignores stale state and old account continuations and removes intent authority', async () => {
     const h = harness(); cleanup.push(h.stop)
     h.receive(snapshot({ endpoint, revision: 4, position: 44 }))
@@ -2413,6 +2451,16 @@ describe('browser playback coordination', () => {
 
     expect(posts('/api/session/control')).toEqual([])
     expect(posts('/api/session/transfer')).toEqual([])
+  })
+
+  it('closes with the position of the song it was told to load, not of the film it still holds', async () => {
+    const h = await playingPage(undefined, 'video')
+    h.state.position = 3127
+    h.receive({ ...h.session, revision: 2, media: song, queue: ['song'], position: 65 })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(keepalive.send).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      incarnationId: endpoint.incarnationId, checkpoint: { revision: 2, media: song, currentTrackIndex: 0, position: 65 },
+    })
   })
 
   it('sends its prepared close report as it is hidden for unloading, before it fences its players, and reports again when restored', async () => {

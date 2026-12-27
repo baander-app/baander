@@ -227,6 +227,11 @@ export class PlaybackCommandRunner {
     return this.adapter?.observe() ?? this.idleObservation
   }
 
+  /** Whether the position observed is one of `kind`: until a load is executed, the player still holds the medium before it. */
+  holds(kind: PlaybackExecutionAdapter['kind'] | undefined): boolean {
+    return this.adapter === undefined || this.adapter.kind === kind
+  }
+
   /**
    * Silences what this runner plays without a command from the session, so nothing is
    * acknowledged. The adapter stays bound: a later command still finds its player.

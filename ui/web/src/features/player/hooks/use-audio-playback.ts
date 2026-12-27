@@ -12,6 +12,7 @@ import { createMusicPlaybackAdapter } from '../services/music-playback-adapter'
 import { audioService } from '@/features/player/services/audio-service'
 import { usePlayerStore, resolveNextIndex, syncPlaybackVolume, getPlaybackSelectionGeneration } from '@/features/player/stores/player-store'
 import { updateTime } from '@/features/player/stores/player-time-tracker'
+import { leaveSong, leftPosition, ownLeftSong } from '../stores/left-song'
 import {
   isTrackStream,
   isTranscodedStream,
@@ -46,21 +47,22 @@ export function useAudioPlayback() {
     const runsHere = snapshot.activeIncarnationId === endpoint?.incarnationId
     // The music player carries out no queue command beside a film or a party.
     const showsOnlyQueue = partyPlaysHere || (runsHere && snapshot.media?.kind === 'video')
-    if (runsHere && !showsOnlyQueue) return
     const state = usePlayerStore.getState()
+    const leftSong = snapshot.media?.kind === 'song' ? null : ownLeftSong(state.leftSong) ?? leaveSong(state.currentTrack)
+    state.runtimeActions.observePlaybackState({ leftSong })
+    if (runsHere && !showsOnlyQueue) return
     const known = new Map(state.queue.map(track => [track.publicId, track]))
     const sameQueue = state.queue.length === snapshot.queue.length
       && state.queue.every((track, index) => track.publicId === snapshot.queue[index])
     const queue = sameQueue ? state.queue : snapshot.queue.map(id => known.get(id) ?? { publicId: id, title: id })
     const currentIndex = queue.length ? snapshot.currentTrackIndex : -1
-    const selectedDuration = (track: Track | undefined) => snapshot.media?.kind === 'song'
-      && track?.duration !== undefined && Number.isFinite(track.duration) && track.duration > 0 ? track.duration : 0
+    const selectedDuration = (track: Track | undefined) => track?.duration !== undefined && Number.isFinite(track.duration) && track.duration > 0 ? track.duration : 0
     state.runtimeActions.observePlaybackState({ queue, currentIndex, currentTrack: queue[currentIndex] ?? null,
       ...(showsOnlyQueue ? {} : { duration: selectedDuration(queue[currentIndex]),
         isPlaying: snapshot.media?.kind === 'song' && snapshot.observedState === 'playing' }) })
     const destination = snapshot.destinations.find(item => item.destinationId === snapshot.activeDestinationId)
     if (!showsOnlyQueue) {
-      updateTime(snapshot.position)
+      updateTime(leftSong ? leftPosition(leftSong, queue[currentIndex] ?? null) : snapshot.position)
       if (destination?.observedVolume !== null && destination?.observedVolume !== undefined) {
         state.runtimeActions.observeListeningVolume(destination.observedVolume * 100)
       }

@@ -1,5 +1,6 @@
 import type { SongEntry } from '@/features/catalog/types'
 import type { OwnershipStamp } from '@/shared/live/ownership'
+import type { LeftSong } from './left-song'
 
 export interface Track {
   publicId: string
@@ -51,6 +52,11 @@ export interface PlayerClearedQueue {
   clearedQueue: ClearedQueue | null
 }
 
+export interface PlayerLeftSong {
+  /** Set while the session's media is not a song of this player. */
+  leftSong: LeftSong | null
+}
+
 export interface PlayerQueueState {
   queue: Track[]
   currentIndex: number
@@ -82,7 +88,7 @@ export interface PlayerQueueActions {
 }
 
 export interface PlayerPlaybackActions {
-  observePlaybackState: (patch: Partial<PlayerPlaybackState & PlayerQueueState>) => void
+  observePlaybackState: (patch: Partial<PlayerPlaybackState & PlayerQueueState & PlayerLeftSong>) => void
   observeListeningVolume: (volume: number) => void
   setPlaybackExecutionActive: (active: boolean) => void
   replayCurrentTrack: () => void
@@ -114,10 +120,10 @@ export interface PlayerPreferenceActions {
 
 export type PlayerRuntimeActions = PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
 
-export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences & PlayerVolumeRequest & PlayerClearedQueue
+export type PlayerState = PlayerQueueState & PlayerPlaybackState & PlayerPreferences & PlayerVolumeRequest & PlayerClearedQueue & PlayerLeftSong
   & PlayerQueueActions & PlayerPlaybackActions & PlayerPreferenceActions
   & { undoClearQueue: () => void; runtimeActions: PlayerRuntimeActions }
-export type PersistedPlayerState = PlayerPreferences & Pick<PlayerQueueState, 'queue' | 'currentIndex'>
+export type PersistedPlayerState = PlayerPreferences & Pick<PlayerQueueState, 'queue' | 'currentIndex'> & PlayerLeftSong
 
 /** Slices share one commit so queue, selection, and preferences change atomically. */
 export interface PlayerSliceContext {

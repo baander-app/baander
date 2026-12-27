@@ -180,6 +180,9 @@ command ledger.
    position and playback state. Volume is a fraction from zero to one and requires
    destination support. A load that changes the media and names no position starts
    at zero: the session has one cursor and no resume position per media.
+   While a video is selected, that cursor is the video's, although the snapshot
+   still carries the music queue: a client that shows the queue's current song
+   keeps the song's position itself and names it when it loads the song again.
 3. Session commits the control and its command intent in one transaction. An
    identical repeated request returns the original command result. The control
    response exposes that result as `requestResult`, including a pending or settled

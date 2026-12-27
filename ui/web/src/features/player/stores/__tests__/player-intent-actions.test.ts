@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { toast } from 'sonner'
 import { registerOutsideSession, registerPlaybackIntentHandler, VOLUME_REPORT_WAIT_MS, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
-import { synchronizeOwnership } from '@/shared/live/ownership'
+import { capturePrincipal, synchronizeOwnership } from '@/shared/live/ownership'
 import { shownVolume, usePlayerStore, type Track } from '../player-store'
-import { updateTime } from '../player-time-tracker'
+import { getCurrentTime, updateTime } from '../player-time-tracker'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -16,7 +16,7 @@ let unregister: (() => void) | undefined
 
 beforeEach(() => {
   vi.clearAllMocks()
-  usePlayerStore.setState({ queue: tracks, currentIndex: 0, currentTrack: tracks[0], isPlaying: false, volume: 75, muted: false, requestedVolume: null, shuffle: false, repeat: 'off', shuffleBag: [] })
+  usePlayerStore.setState({ queue: tracks, currentIndex: 0, currentTrack: tracks[0], isPlaying: false, volume: 75, muted: false, requestedVolume: null, shuffle: false, repeat: 'off', shuffleBag: [], leftSong: null })
 })
 afterEach(() => { unregister?.(); vi.useRealTimers() })
 
@@ -58,6 +58,51 @@ describe('player user intent', () => {
     unregister = registerPlaybackIntentHandler(handle)
     usePlayerStore.getState().clearQueue()
     expect(handle).toHaveBeenCalledExactlyOnceWith({ action: 'queue', operation: { type: 'clear' } })
+  })
+
+  describe('beside a film', () => {
+    const accept = () => {
+      const handle = vi.fn<(intent: PlaybackIntent) => Promise<void>>(async () => {})
+      unregister = registerPlaybackIntentHandler(handle)
+      return () => handle.mock.calls.map(([intent]) => intent)
+    }
+    beforeEach(() => {
+      updateTime(65)
+      usePlayerStore.setState({ leftSong: { publicId: 'first', position: 65, owner: capturePrincipal() } })
+    })
+
+    it('asks to play the shown song where it was left', () => {
+      const submitted = accept()
+      usePlayerStore.getState().setIsPlaying(true)
+      expect(submitted()).toEqual([{ action: 'play', song: { publicId: 'first', position: 65 } }])
+    })
+
+    it('seeks in the song and leaves the film where it is', () => {
+      const submitted = accept()
+      usePlayerStore.getState().seekTo(90)
+      expect(submitted()).toEqual([])
+      expect(getCurrentTime()).toBe(90)
+      usePlayerStore.getState().setIsPlaying(true)
+      expect(submitted()).toEqual([{ action: 'play', song: { publicId: 'first', position: 90 } }])
+    })
+
+    it('starts the song over before it goes to the one before', () => {
+      const submitted = accept()
+      usePlayerStore.getState().playPrevious()
+      expect(getCurrentTime()).toBe(0)
+      expect(submitted()).toEqual([])
+      usePlayerStore.getState().playPrevious()
+      expect(submitted()).toMatchObject([{ action: 'previous' }])
+    })
+
+    it('gives a party that plays here its controls', () => {
+      onTestFinished(() => setPartyPlaybackHold(null))
+      setPartyPlaybackHold({ partyId: 'partyJam0000000000001', takes: 'song' })
+      const submitted = accept()
+      usePlayerStore.getState().setIsPlaying(true)
+      usePlayerStore.getState().seekTo(90)
+      expect(submitted()).toEqual([{ action: 'play' }, { action: 'seek', position: 90 }])
+    })
   })
 
   describe('a cleared queue', () => {
