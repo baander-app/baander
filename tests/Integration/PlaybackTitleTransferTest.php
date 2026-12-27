@@ -14,10 +14,12 @@ use App\Library\Infrastructure\Doctrine\Entity\UserLibraryAccessEntity;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Session\Application\Port\PlaybackOperation;
 use App\Session\Application\Service\PlaybackCoordinator;
+use App\Session\Application\Service\ReceiverPlaybackGrantCoordinator;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
 use App\Tests\Fixtures\Session\PlaybackPersistenceScenarios;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,6 +32,7 @@ final class PlaybackTitleTransferTest extends TestCase
 
     private const array TV = ['kind' => 'tv', 'name' => 'Living room TV'];
     private const array PHONE = ['kind' => 'mobile', 'name' => 'Pocket phone'];
+    private const array RECEIVER = ['kind' => 'dlna', 'name' => 'Living room receiver'];
 
     public function testAFilmStartsOnTheTvWhileTheDeviceThatPlayedIsOnlyAskedAboutItsMusic(): void
     {
@@ -236,6 +239,163 @@ final class PlaybackTitleTransferTest extends TestCase
             self::assertInstanceOf($refusal, $refused, json_encode($title, JSON_THROW_ON_ERROR));
             self::assertSame($before, $this->committed($owner));
         }
+    }
+
+    /** @return iterable<string,array{string,bool}> */
+    public static function receivedTitles(): iterable
+    {
+        yield 'a film while a phone plays music' => ['video', true];
+        yield 'a song while a phone plays another' => ['song', true];
+        yield 'a film for a member who plays nothing' => ['video', false];
+        yield 'a song for a member who plays nothing' => ['song', false];
+    }
+
+    #[DataProvider('receivedTitles')]
+    public function testAReceiverIsGrantedTheTitleFromItsPreparationOn(string $kind, bool $phonePlays): void
+    {
+        $owner = $this->createUser();
+        [$songs, $film] = $this->titles($owner);
+        $media = $kind === 'video' ? $film : ['kind' => 'song', 'publicId' => $songs[2]];
+        $service = $this->coordinator();
+        $grants = PlaybackPersistenceFixture::receiverGrants($this->manager);
+        $phone = $this->endpoint($service, $owner, self::PHONE);
+        $receiver = $this->endpoint($service, $owner, self::RECEIVER);
+        $revision = $phonePlays ? $this->playingMusic($service, $owner, $phone, $songs)['revision'] : 0;
+        $service->execute($owner, PlaybackOperation::Transfer, $this->start($receiver, $revision, ['media' => $media]));
+
+        $prepared = $this->grant($grants, $owner, $receiver, $media);
+        $this->assertDelivers($grants, $owner, $prepared);
+        $this->answer($service, $owner, $receiver, 'prepared');
+        if ($phonePlays) {
+            $this->assertDelivers($grants, $owner, $prepared);
+            $this->answer($service, $owner, $phone, 'quiesced', 50.0);
+        }
+        $started = $this->grant($grants, $owner, $receiver, $media);
+        $this->assertDelivers($grants, $owner, $started);
+        $playing = $this->answer($service, $owner, $receiver, 'started');
+
+        self::assertSame($media, $playing['media']);
+        $this->assertDelivers($grants, $owner, $started);
+        // The session names its media again, and the title that began it no longer counts.
+        $this->controlFrom($service, $owner, $receiver, $playing['revision'], 'load', ['media' => ['kind' => 'song', 'publicId' => $songs[0]], 'queue' => $songs, 'currentTrackIndex' => 0]);
+        $this->assertRefusesDelivery($grants, $owner, $started);
+    }
+
+    public function testATitleIsGrantedOnlyToTheReceiverThatStartsIt(): void
+    {
+        $owner = $this->createUser();
+        [$songs, $film] = $this->titles($owner);
+        $service = $this->coordinator();
+        $grants = PlaybackPersistenceFixture::receiverGrants($this->manager);
+        $kitchen = $this->endpoint($service, $owner, ['kind' => 'cast', 'name' => 'Kitchen receiver']);
+        $receiver = $this->endpoint($service, $owner, self::RECEIVER);
+        $music = $this->playingMusic($service, $owner, $kitchen, $songs);
+        $service->execute($owner, PlaybackOperation::Transfer, $this->start($receiver, $music['revision'], ['media' => $film]));
+
+        $this->assertRefusesGrant($grants, $owner, $kitchen, $film);
+        $this->assertRefusesGrant($grants, $owner, $receiver, ['kind' => 'song', 'publicId' => $songs[0]]);
+        $this->assertDelivers($grants, $owner, $this->grant($grants, $owner, $kitchen, $music['media']));
+
+        $granted = $this->grant($grants, $owner, $receiver, $film);
+        $this->manager->getConnection()->executeStatement('DELETE FROM user_library_access WHERE user_id = ?', [$owner->toString()]);
+        $this->assertRefusesGrant($grants, $owner, $receiver, $film);
+        $this->assertConflict(static fn(): array => $grants->renew($owner, $granted['id']));
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function endings(): iterable
+    {
+        yield 'the receiver refuses it' => ['refused'];
+        yield 'the receiver is gone' => ['gone'];
+        yield 'the time to prepare it is over, and nobody has noticed yet' => ['late'];
+        yield 'its start was shown and never confirmed' => ['uncertain'];
+        yield 'another title is started there instead' => ['replaced'];
+    }
+
+    #[DataProvider('endings')]
+    public function testAReceiverLosesATitleThatIsNoLongerStarted(string $ending): void
+    {
+        $owner = $this->createUser();
+        [$songs, $film] = $this->titles($owner);
+        $service = $this->coordinator();
+        $grants = PlaybackPersistenceFixture::receiverGrants($this->manager);
+        $receiver = $this->endpoint($service, $owner, self::RECEIVER);
+        $service->execute($owner, PlaybackOperation::Transfer, $this->start($receiver, 0, ['media' => $film]));
+        $granted = $this->grant($grants, $owner, $receiver, $film);
+        $this->assertDelivers($grants, $owner, $granted);
+
+        switch ($ending) {
+            case 'refused':
+                $this->answer($service, $owner, $receiver, 'rejected');
+                break;
+            case 'gone':
+                $this->expireRegistration($receiver['incarnationId']);
+                self::assertNull($service->execute($owner, PlaybackOperation::Snapshot, [])['transfer']);
+                break;
+            case 'late':
+                $this->expireTransfer($owner);
+                break;
+            case 'uncertain':
+                $this->answer($service, $owner, $receiver, 'prepared');
+                self::assertSame('start', $this->pending($service, $owner, $receiver)['commands'][0]['type']);
+                $this->expireTransfer($owner);
+                self::assertSame('uncertain', $service->execute($owner, PlaybackOperation::Snapshot, [])['transfer']['state']);
+                break;
+            case 'replaced':
+                $refused = $this->answer($service, $owner, $receiver, 'rejected');
+                $service->execute($owner, PlaybackOperation::Transfer, $this->start($receiver, $refused['revision'], ['media' => ['kind' => 'song', 'publicId' => $songs[0]]]));
+                break;
+        }
+
+        $this->assertRefusesDelivery($grants, $owner, $granted);
+        $this->assertRefusesGrant($grants, $owner, $receiver, $film);
+    }
+
+    /**
+     * @param array<string,mixed> $receiver
+     * @param array<string,mixed> $media
+     * @return array<string,mixed>
+     */
+    private function grant(ReceiverPlaybackGrantCoordinator $grants, Uuid $owner, array $receiver, array $media): array
+    {
+        return $grants->issue($owner, ['destinationId' => $receiver['destinationId'], 'mediaKind' => $media['kind'], 'mediaPublicId' => $media['publicId']]);
+    }
+
+    /** @param array<string,mixed> $grant */
+    private function assertDelivers(ReceiverPlaybackGrantCoordinator $grants, Uuid $owner, array $grant): void
+    {
+        self::assertSame($grant['mediaPublicId'], $grants->resolve($grant['token'])['media_public_id'] ?? null);
+        self::assertSame($grant['id'], $grants->renew($owner, $grant['id'])['id']);
+        self::assertSame($grant['id'], $grants->renewWithToken($grant['id'], $grant['renewalToken'])['id']);
+    }
+
+    /** @param array<string,mixed> $grant */
+    private function assertRefusesDelivery(ReceiverPlaybackGrantCoordinator $grants, Uuid $owner, array $grant): void
+    {
+        self::assertNull($grants->resolve($grant['token']));
+        $this->assertConflict(static fn(): array => $grants->renew($owner, $grant['id']));
+        $this->assertConflict(static fn(): array => $grants->renewWithToken($grant['id'], $grant['renewalToken']));
+    }
+
+    /**
+     * @param array<string,mixed> $receiver
+     * @param array<string,mixed> $media
+     */
+    private function assertRefusesGrant(ReceiverPlaybackGrantCoordinator $grants, Uuid $owner, array $receiver, array $media): void
+    {
+        $this->assertConflict(fn(): array => $this->grant($grants, $owner, $receiver, $media));
+    }
+
+    /** @param \Closure(): array<string,mixed> $request */
+    private function assertConflict(\Closure $request): void
+    {
+        $refused = null;
+        try {
+            $request();
+        } catch (ConflictException $error) {
+            $refused = $error;
+        }
+        self::assertNotNull($refused, 'The receiver was granted the title.');
     }
 
     /**

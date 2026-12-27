@@ -27,7 +27,9 @@ use App\Party\Application\DTO\PartyPlaybackGrant;
 use App\Party\Application\Port\PartyPlaybackGrantPortInterface;
 use App\Session\Application\Port\PlaybackOperation;
 use App\Session\Application\Service\PlaybackCoordinator;
+use App\Session\Application\Service\ReceiverPlaybackGrantCoordinator;
 use App\Session\Infrastructure\Doctrine\PlaybackStore;
+use App\Session\Infrastructure\Doctrine\ReceiverPlaybackGrantStore;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -86,20 +88,7 @@ final class PlaybackPersistenceFixture
 
     public static function coordinator(EntityManager $manager): PlaybackCoordinator
     {
-        $registry = new class ($manager) extends AbstractManagerRegistry {
-            public function __construct(private EntityManager $manager)
-            {
-                parent::__construct('playback_fixture', ['default' => 'connection'], ['default' => 'manager'], 'default', 'default');
-            }
-            protected function getService(string $name): object
-            {
-                return $name === 'connection' ? $this->manager->getConnection() : $this->manager;
-            }
-            protected function resetService(string $name): void
-            {
-                $this->manager = PlaybackPersistenceFixture::manager($this->manager->getConnection());
-            }
-        };
+        $registry = self::registry($manager);
         // In the application the store holds a pooled proxy that always resolves the current
         // entity manager. The fixture's store resolves the registry's manager on every call for the
         // same reason: a failed flush closes a manager, the transaction port resets the registry, and
@@ -121,6 +110,35 @@ final class PlaybackPersistenceFixture
         };
         return new PlaybackCoordinator(new PlaybackStore($current), new DoctrineTransaction($registry, new Swoole()), self::mediaAccess($manager));
     }
+
+    public static function receiverGrants(EntityManager $manager): ReceiverPlaybackGrantCoordinator
+    {
+        return new ReceiverPlaybackGrantCoordinator(
+            new ReceiverPlaybackGrantStore($manager),
+            new PlaybackStore($manager),
+            new DoctrineTransaction(self::registry($manager), new Swoole()),
+            self::mediaAccess($manager),
+        );
+    }
+
+    private static function registry(EntityManager $manager): AbstractManagerRegistry
+    {
+        return new class ($manager) extends AbstractManagerRegistry {
+            public function __construct(private EntityManager $manager)
+            {
+                parent::__construct('playback_fixture', ['default' => 'connection'], ['default' => 'manager'], 'default', 'default');
+            }
+            protected function getService(string $name): object
+            {
+                return $name === 'connection' ? $this->manager->getConnection() : $this->manager;
+            }
+            protected function resetService(string $name): void
+            {
+                $this->manager = PlaybackPersistenceFixture::manager($this->manager->getConnection());
+            }
+        };
+    }
+
     private static function mediaAccess(EntityManager $manager): PlaybackMediaAccessInterface
     {
         $security = new Security(new Container());

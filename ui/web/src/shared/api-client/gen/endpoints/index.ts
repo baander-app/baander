@@ -10751,7 +10751,7 @@ export type PostActivityPlayBody = {
      */
   songId?: string | null;
   /**
-     * Public ID of the album
+     * Public ID of the album. When the user cannot find it any more, as after a merge, the album that has the song now counts.
      * @minLength 21
      * @maxLength 21
      * @nullable
@@ -10759,7 +10759,7 @@ export type PostActivityPlayBody = {
      */
   albumId?: string | null;
   /**
-     * Public ID of the artist
+     * Public ID of the artist. The play counts without an artist when the user cannot find this one any more.
      * @minLength 21
      * @maxLength 21
      * @nullable

@@ -9,7 +9,6 @@ use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Session\Application\Port\ReceiverPlaybackGrantInterface;
 use App\Session\Application\Port\ReceiverPlaybackGrantStoreInterface;
 use App\Session\Application\Port\PlaybackStoreInterface;
-use App\Session\Domain\Model\ListeningSession\ListeningSession;
 use App\Session\Domain\Model\Playback\PlaybackState;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
@@ -57,7 +56,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
             $session = $this->sessions->lockSession($ownerId);
             $destination = $this->grants->destination($ownerId, $destinationId)
                 ?? throw new ConflictException('The playback destination was not found.');
-            $this->assertSessionMedia($session, $mediaKind, $mediaPublicId);
+            $this->assertSelected($ownerId, $session->getId()->toString(), $destination['id'], $mediaKind, $mediaPublicId);
             $this->assertLibraryAccess($owner, $mediaKind, $mediaPublicId);
 
             $now = new \DateTimeImmutable();
@@ -107,12 +106,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
             if ($grant['revoked_at'] !== null || new \DateTimeImmutable($grant['expires_at']) <= $now) {
                 throw new ConflictException('The receiver playback grant is no longer active.');
             }
-            $session = $this->grants->sessionPlayback($ownerId, $grant['session_id'])
-                ?? throw new ConflictException('The playback session is unavailable.');
-            if ($session['desired_state'] === PlaybackState::Stopped->value) {
-                throw new ConflictException('The playback session is stopped.');
-            }
-            $this->assertMediaSelection($session['media'] ?? null, $grant['media_kind'], $grant['media_public_id']);
+            $this->assertSelected($ownerId, $grant['session_id'], $grant['destination_id'], $grant['media_kind'], $grant['media_public_id']);
             $this->assertLibraryAccess($owner, $grant['media_kind'], $grant['media_public_id']);
 
             $latest = new \DateTimeImmutable($grant['created_at']);
@@ -156,12 +150,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
             $grant = $this->grants->findActiveWithRenewalHash($grantId, $hash)
                 ?? throw new ConflictException('The receiver playback grant is unavailable.');
             $now = new \DateTimeImmutable();
-            $session = $this->grants->sessionPlayback($grant['user_id'], $grant['session_id'])
-                ?? throw new ConflictException('The playback session is unavailable.');
-            if ($session['desired_state'] === PlaybackState::Stopped->value) {
-                throw new ConflictException('The playback session is stopped.');
-            }
-            $this->assertMediaSelection($session['media'] ?? null, $grant['media_kind'], $grant['media_public_id']);
+            $this->assertSelected($grant['user_id'], $grant['session_id'], $grant['destination_id'], $grant['media_kind'], $grant['media_public_id']);
             $this->assertLibraryAccess(Uuid::fromString($grant['user_id']), $grant['media_kind'], $grant['media_public_id']);
             $latest = (new \DateTimeImmutable($grant['created_at']))->modify('+' . self::MAX_RENEWED_LIFETIME_SECONDS . ' seconds');
             $expiresAt = $now->modify('+' . self::RENEWAL_SECONDS . ' seconds');
@@ -203,12 +192,8 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         if ($grant === null) {
             return null;
         }
-        $session = $this->grants->sessionPlayback($grant['user_id'], $grant['session_id']);
-        if ($session === null || $session['desired_state'] === PlaybackState::Stopped->value) {
-            return null;
-        }
         try {
-            $this->assertMediaSelection($session['media'] ?? null, $grant['media_kind'], $grant['media_public_id']);
+            $this->assertSelected($grant['user_id'], $grant['session_id'], $grant['destination_id'], $grant['media_kind'], $grant['media_public_id']);
         } catch (ConflictException) {
             return null;
         }
@@ -256,23 +241,40 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         return $value;
     }
 
-    /** @param array<string,mixed>|null $media */
-    private function assertMediaSelection(?array $media, string $mediaKind, string $mediaPublicId): void
+    /**
+     * A destination may have the media of a session that is not stopped, and the title that the
+     * session's open transfer starts there, which becomes the session's media at the commit.
+     */
+    private function assertSelected(string $owner, string $sessionId, string $destinationId, string $mediaKind, string $mediaPublicId): void
     {
-        if (($media['kind'] ?? null) !== $mediaKind || ($media['publicId'] ?? null) !== $mediaPublicId) {
+        $selects = static fn(?array $media): bool => ($media['kind'] ?? null) === $mediaKind && ($media['publicId'] ?? null) === $mediaPublicId;
+        // The transfer is read first: resolve() holds no lock, and a commit between the reads in the
+        // other order would show it the session's earlier media and no open transfer.
+        if ($selects($this->startingTitle($owner, $sessionId, $destinationId))) {
+            return;
+        }
+        $session = $this->grants->sessionPlayback($owner, $sessionId)
+            ?? throw new ConflictException('The playback session is unavailable.');
+        if ($session['desired_state'] === PlaybackState::Stopped->value) {
+            throw new ConflictException('The playback session is stopped.');
+        }
+        if (!$selects($session['media'])) {
             throw new ConflictException('The media is not the current playback item.');
         }
     }
 
-    private function assertSessionMedia(ListeningSession $session, string $mediaKind, string $mediaPublicId): void
+    /** @return array<string,mixed>|null The media that an open transfer to the destination brought, until the transfer runs out of time. */
+    private function startingTitle(string $owner, string $sessionId, string $destinationId): ?array
     {
-        if ($session->desiredState() === PlaybackState::Stopped) {
-            throw new ConflictException('The playback session is stopped.');
+        $transfer = $this->sessions->currentTransfer($sessionId);
+        // An uncertain transfer is one whose time ran out after its target was shown the start.
+        if ($transfer === null || $transfer['state'] === 'uncertain'
+            || new \DateTimeImmutable($transfer['expires_at']) <= new \DateTimeImmutable()
+            || $this->sessions->endpoint($owner, $transfer['target_incarnation_id'])['destination_id'] !== $destinationId) {
+            return null;
         }
-        $media = $session->media();
-        if ($media === null || $media->kind !== $mediaKind || $media->publicId->toString() !== $mediaPublicId) {
-            throw new ConflictException('The media is not the current playback item.');
-        }
+
+        return $this->sessions->transferredTitle($sessionId, $transfer['request_id'])['media'] ?? null;
     }
 
     private function assertLibraryAccess(Uuid $owner, string $mediaKind, string $mediaPublicId): void

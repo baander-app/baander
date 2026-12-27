@@ -126,10 +126,10 @@ final readonly class CompanionReceiverGrantController
     /** @param array<string,mixed> $grant */
     private static function deliveryUrl(array $grant): string
     {
-        $path = $grant['media_kind'] === 'song'
+        $path = $grant['mediaKind'] === 'song'
             ? '/api/receiver/track'
             : (($grant['delivery']['kind'] ?? 'original') === 'hls'
-                ? '/api/receiver/transcode/' . $grant['media_public_id'] . '/master.m3u8'
+                ? '/api/receiver/transcode/' . $grant['mediaPublicId'] . '/master.m3u8'
                 : '/api/receiver/video');
 
         return $path . '?' . http_build_query(['token' => $grant['token']]);

@@ -74,6 +74,36 @@ final class ActivityControllerTest extends TestCase
         self::assertSame([], $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/activity/history', $user), 200, 'data')['data']);
     }
 
+    public function testAPlayKeptFromBeforeAnAlbumMergeCountsOnTheAlbumThatHasTheSongNow(): void
+    {
+        $user = $this->createTestUser();
+        $songId = $this->createSongFixture($user);
+        $connection = $this->entityManager->getConnection();
+        $merged = (string) $connection->fetchOne('SELECT album.public_id FROM albums album JOIN songs song ON song.album_id = album.id WHERE song.public_id = ?', [$songId]);
+        $kept = new PublicId()->toString();
+        $connection->executeStatement(
+            'INSERT INTO albums (id, public_id, library_id, title, type, year, locked_fields, merged_from, created_at, updated_at)
+             SELECT ?, ?, library_id, \'Kept album\', type, year, locked_fields, merged_from, created_at, updated_at FROM albums WHERE public_id = ?',
+            [Uuid::v7()->toString(), $kept, $merged],
+        );
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/albums/merge', $this->createAdminUser(), ['targetPublicId' => $kept, 'sourcePublicId' => $merged]), 200);
+
+        $play = $this->authenticatedRequest('POST', '/api/activity/play', $user, ['songId' => $songId, 'albumId' => $merged, 'playedAt' => '2026-12-24T20:15:30+01:00']);
+
+        $stored = $this->assertJsonResponse($play, 201, 'data')['data'];
+        self::assertSame([$songId, $kept, 1], [$stored['songId'], $stored['albumId'], $stored['playCount']]);
+    }
+
+    public function testAPlayWhoseArtistIsGoneCountsWithoutAnArtist(): void
+    {
+        $user = $this->createTestUser();
+        $play = ['songId' => $this->createSongFixture($user), 'artistId' => new PublicId()->toString()];
+
+        $stored = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/activity/play', $user, $play), 201, 'data')['data'];
+
+        self::assertSame([$play['songId'], null, 1], [$stored['songId'], $stored['artistId'], $stored['playCount']]);
+    }
+
     public function testAPlayOfASongDeletedWhileItIsStoredAnswersNotFoundAndStoresNothing(): void
     {
         $user = $this->createTestUser();

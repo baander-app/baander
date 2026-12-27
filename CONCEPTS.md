@@ -866,7 +866,7 @@ A paired local companion process bound to one listener account and one Bånder d
 
 ### Receiver media grant
 
-A revocable capability issued for one account, playback session, destination and current media item that lets an external receiver fetch only its own playback resources. The grant token is an opaque bearer value in receiver media URLs; the server stores only its hash. Delivery requires the session to remain active on that media, and renewal or revocation is an authenticated account operation that rechecks library access and never comes from a media URL. Grants never carry browser access or refresh tokens or DPoP keys.
+A revocable capability issued for one account, playback session, destination and current media item that lets an external receiver fetch only its own playback resources. The grant token is an opaque bearer value in receiver media URLs; the server stores only its hash. Delivery requires the session to remain active on that media, or an open transfer to start it at that destination, and renewal or revocation is an authenticated account operation that rechecks library access and never comes from a media URL. Grants never carry browser access or refresh tokens or DPoP keys.
 
 ### Playback endpoint
 

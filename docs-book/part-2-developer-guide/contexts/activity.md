@@ -23,7 +23,7 @@ Plays of one song that arrive together all count. In one transaction, `RecordPla
 
 A client that could not report a play at once sends it later with `playedAt`, the time it began. The count goes up, and the last play stays as it is when it is newer. A `playId` has a play count once that is sent again because its answer was lost: the row keeps the IDs of its latest 20 plays in `recent_play_ids`, and the handler looks the ID up under the row's lock, so two requests at the same time count once too.
 
-A first play whose album no longer exists takes the song's own album, and one whose artist or movie no longer exists is stored without it. A play of a song that no longer exists raises `NotFoundException`, and one of a deleted account `MemberGoneException`. The insert locks the named album before the row exists, because an album merge holds the album when it locks its duplicates. Movie plays take turns under an advisory lock instead (`MovieActivityWrite`).
+A play that is reported late can name an album or artist that a merge has removed since. `POST /api/activity/play` accepts it: a first play whose album no longer exists, or lies outside the member's libraries, takes the song's own album, and one whose artist or movie no longer exists is stored without it. A play of a song that no longer exists raises `NotFoundException`, and one of a deleted account `MemberGoneException`. The insert locks the named album before the row exists, because an album merge holds the album when it locks its duplicates. Movie plays take turns under an advisory lock instead (`MovieActivityWrite`).
 
 `RecordPartyHistoryHandler` records one song for several members in one transaction. It locks all their rows in one statement first, in ID order as the merges do.
 
@@ -48,7 +48,7 @@ All endpoints are prefixed with `/api` and served by `ActivityController`, `User
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/activity/history` | List play history (offset-paginated with `limit` and `offset`); each row's `love` says whether the member loves the row's song or movie; `ActivityEnrichmentService` reads it through `LovePortInterface` |
-| POST | `/api/activity/play` | Record a play (`PlayActivityRequest` → `RecordPlayCommand`); answers `204` without recording a song that is the current item of a party the caller takes part in, and `404` for a song that does not exist, also one deleted while the play is stored |
+| POST | `/api/activity/play` | Record a play (`PlayActivityRequest` → `RecordPlayCommand`); answers `204` without recording a song that is the current item of a party the caller takes part in, and `404` for a song or movie that does not exist or that the caller cannot see, also for a song deleted while the play is stored, but not for a missing album or artist |
 | GET | `/api/user/recent` | List recently played items (`UserRecentController`; optional `limit` and `mediaType`) |
 | GET | `/api/admin/activity/summary` | Play, track, artist, and listening-time summary (`ActivityAdminController`, `ROLE_ADMIN`; CLI: `app:activity:summary`) |
 | GET | `/api/admin/activity/top-tracks` | Top tracks by play count (`ActivityAdminController`, `ROLE_ADMIN`; CLI: `app:activity:top-tracks`) |

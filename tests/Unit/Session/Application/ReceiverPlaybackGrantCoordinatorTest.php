@@ -28,6 +28,8 @@ final class ReceiverPlaybackGrantCoordinatorTest extends TestCase
     private FakeGrantStore $store;
     private FakePlaybackMediaAccess $access;
     private ListeningSession $session;
+    /** @var array<string,mixed>|null The session's open transfer with its title. */
+    private ?array $transfer = null;
     private ReceiverPlaybackGrantCoordinator $grants;
 
     protected function setUp(): void
@@ -41,6 +43,14 @@ final class ReceiverPlaybackGrantCoordinatorTest extends TestCase
         $this->store->withSession($this->session);
         $playbackStore = $this->createStub(PlaybackStoreInterface::class);
         $playbackStore->method('lockSession')->willReturnCallback(fn(): ListeningSession => $this->session);
+        $playbackStore->method('currentTransfer')->willReturnCallback(function (): ?array {
+            $transfer = $this->transfer;
+            $this->store->afterRead?->__invoke();
+
+            return $transfer;
+        });
+        $playbackStore->method('endpoint')->willReturn(['destination_id' => $this->destination->toString()]);
+        $playbackStore->method('transferredTitle')->willReturn(['media' => ['kind' => 'song', 'publicId' => $this->track->toString()]]);
         $this->grants = new ReceiverPlaybackGrantCoordinator(
             $this->store,
             $playbackStore,
@@ -104,6 +114,22 @@ final class ReceiverPlaybackGrantCoordinatorTest extends TestCase
         $this->store->withSession($this->session);
         $this->session->control('stop', null, null, null, null, null);
         self::assertNull($this->grants->resolve($issued['token']));
+    }
+
+    public function testADeliveryBesideTheCommitOfItsTransferIsNotRefused(): void
+    {
+        $issued = $this->issue();
+        $this->session->control('load', new PlaybackMedia('song', new PublicId()), null, null, 0.0, PlaybackState::Playing);
+        $this->transfer = ['state' => 'starting', 'expires_at' => '2099-01-01T00:00:00Z', 'request_id' => Uuid::generate()->toString(),
+            'target_incarnation_id' => Uuid::generate()->toString()];
+        // The delivery holds no lock, so the transfer can commit between any two of its reads.
+        $this->store->afterRead = function (): void {
+            $this->transfer = null;
+            $this->session = $this->playingSession();
+            $this->store->withSession($this->session);
+        };
+
+        self::assertNotNull($this->grants->resolve($issued['token']));
     }
 
     public function testRenewRechecksLibraryAccessAndOwner(): void
@@ -219,6 +245,7 @@ final class FakeGrantStore implements ReceiverPlaybackGrantStoreInterface
 {
     public string $destinationPublicId;
     public ?string $lastTokenHash = null;
+    public ?\Closure $afterRead = null;
     /** @var array<string, array<string, mixed>> */
     private array $grants = [];
     private ?ListeningSession $session = null;
@@ -266,7 +293,10 @@ final class FakeGrantStore implements ReceiverPlaybackGrantStoreInterface
 
     public function sessionPlayback(string $owner, string $sessionId): array
     {
-        return ['media' => $this->session?->media()?->toArray(), 'desired_state' => $this->session?->desiredState()->value ?? 'stopped'];
+        $playback = ['media' => $this->session?->media()?->toArray(), 'desired_state' => $this->session?->desiredState()->value ?? 'stopped'];
+        $this->afterRead?->__invoke();
+
+        return $playback;
     }
 
     public function ownerOfRenewal(string $grantId, string $renewalTokenHash): ?string

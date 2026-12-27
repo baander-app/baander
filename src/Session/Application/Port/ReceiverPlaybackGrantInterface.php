@@ -16,7 +16,8 @@ use App\Shared\Domain\Model\Uuid;
 interface ReceiverPlaybackGrantInterface
 {
     /**
-     * Issue a grant for the current playback item on a destination.
+     * Issue a grant for the current playback item on a destination, or for the title that the
+     * session's open transfer starts there.
      *
      * @param array<string, mixed> $input destinationId, mediaKind, mediaPublicId, delivery and optional lifetimeSeconds
      * @return array{id:string,token:string,renewalToken:string,expiresAt:string,mediaKind:string,mediaPublicId:string,destinationId:string,delivery:array<string,mixed>}
@@ -40,7 +41,8 @@ interface ReceiverPlaybackGrantInterface
     public function revoke(Uuid $owner, string $grantId): void;
 
     /**
-     * Resolve an opaque token to an active grant whose session still names its media and is not stopped.
+     * Resolve an opaque token to an active grant whose session still names its media and is not stopped,
+     * or whose media an open transfer starts at the grant's destination.
      *
      * @return array<string, mixed>|null
      */

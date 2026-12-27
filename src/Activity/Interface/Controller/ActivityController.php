@@ -180,7 +180,7 @@ final class ActivityController
                             pattern: PublicId::SCHEMA_PATTERN,
                         ),
                         'albumId' => new OA\Schema(
-                            description: 'Public ID of the album',
+                            description: 'Public ID of the album. When the user cannot find it any more, as after a merge, the album that has the song now counts.',
                             type: 'string',
                             nullable: true,
                             minLength: PublicId::LENGTH,
@@ -188,7 +188,7 @@ final class ActivityController
                             pattern: PublicId::SCHEMA_PATTERN,
                         ),
                         'artistId' => new OA\Schema(
-                            description: 'Public ID of the artist',
+                            description: 'Public ID of the artist. The play counts without an artist when the user cannot find this one any more.',
                             type: 'string',
                             nullable: true,
                             minLength: PublicId::LENGTH,
@@ -262,7 +262,7 @@ final class ActivityController
             ),
             new OA\Response(
                 response: '404',
-                description: 'The song, album, artist or movie does not exist or lies outside the libraries of the user',
+                description: 'The song or movie does not exist or lies outside the libraries of the user',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -295,6 +295,7 @@ final class ActivityController
         $scope = $this->identities->readScope(Uuid::fromString($user->getId()), $this->security->isGranted('ROLE_ADMIN'));
 
         // Resolve song (optional for movie plays)
+        $song = null;
         $songUuid = null;
         if ($payload->songId !== null && $payload->songId !== '') {
             try {
@@ -335,15 +336,14 @@ final class ActivityController
             return $this->noContent();
         }
 
+        // A client may report a play long after it happened, when a merge has taken its album or artist
+        // away. Both only describe the play, so neither refuses it.
         $albumUuid = null;
         if ($payload->albumId !== null) {
             try {
                 $albumPublicId = PublicId::fromString($payload->albumId);
                 $album = $this->albumPort->findVisibleByPublicId($albumPublicId, $scope);
-                if ($album === null) {
-                    return $this->notFound('The album was not found.');
-                }
-                $albumUuid = $album->getId();
+                $albumUuid = $album?->getId() ?? $song?->getAlbumId();
             } catch (\InvalidArgumentException) {
                 return $this->errorResponse('Invalid album public ID.');
             }
@@ -353,11 +353,7 @@ final class ActivityController
         if ($payload->artistId !== null) {
             try {
                 $artistPublicId = PublicId::fromString($payload->artistId);
-                $artist = $this->artistPort->findVisibleByPublicId($artistPublicId, $scope);
-                if ($artist === null) {
-                    return $this->notFound('The artist was not found.');
-                }
-                $artistUuid = $artist->getId();
+                $artistUuid = $this->artistPort->findVisibleByPublicId($artistPublicId, $scope)?->getId();
             } catch (\InvalidArgumentException) {
                 return $this->errorResponse('Invalid artist public ID.');
             }

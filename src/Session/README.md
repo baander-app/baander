@@ -55,7 +55,8 @@ title remains subject to Activity's progress access and association checks
 - **Receiver media grant** — A short-lived delivery capability scoped to one
   account, playback session, destination and media item. Its opaque token is
   stored only as a hash and appears in receiver delivery URLs; delivery resolves
-  the grant and checks the session still names its media and is not stopped.
+  the grant and checks the session still names its media and is not stopped, or
+  that an open transfer starts that media at the grant's destination.
   Renewal and revocation require the owning account and recheck library access.
 - **Companion association** — A paired local companion bound to one account and
   one device row. A one-use pairing code creates it and yields a credential stored
@@ -246,11 +247,18 @@ command ledger.
 Receiver delivery runs through `ReceiverPlaybackGrantInterface`. Issuing a grant
 requires the destination to belong to the account, the requested media to be the
 session's current media while playback is not stopped, and current library access.
+A companion asks for a grant already when its receiver is told to `prepare` and
+again for `start`, and the session does not yet hold a title that the transfer
+brings. Issuing, renewing and resolving therefore also accept that title while the
+transfer is open, only for the destination it goes to, and whether or not the
+session is stopped. A transfer that was refused, that failed or whose step ran out
+of time no longer counts, nor does one that waits for its target to confirm a stop.
+From the commit on, the session's media decides again.
 The receiver fetches track, video or HLS manifests and children from `/api/receiver/`
 with the opaque token; the media and transcode adapters validate the grant, the
 media identity and the execution generation on every delivery. Resolving a grant
-fails once the session stops or selects another item, and renewal or revocation
-stays with the owning account.
+otherwise fails once the session stops or selects another item, and renewal or
+revocation stays with the owning account.
 
 Changing tracks on the active device is an ordinary control. The selected media
 is authorized on load, play and seek. Queue entries are rechecked when the queue

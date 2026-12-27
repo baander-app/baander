@@ -3198,7 +3198,7 @@
                                     },
                                     "albumId": {
                                         "type": "string",
-                                        "description": "Public ID of the album",
+                                        "description": "Public ID of the album. When the user cannot find it any more, as after a merge, the album that has the song now counts.",
                                         "nullable": true,
                                         "minLength": 21,
                                         "maxLength": 21,
@@ -3206,7 +3206,7 @@
                                     },
                                     "artistId": {
                                         "type": "string",
-                                        "description": "Public ID of the artist",
+                                        "description": "Public ID of the artist. The play counts without an artist when the user cannot find this one any more.",
                                         "nullable": true,
                                         "minLength": 21,
                                         "maxLength": 21,
@@ -3285,7 +3285,7 @@
                         "description": "Not recorded: the song is the current item of a party the user takes part in, which records its plays itself"
                     },
                     "404": {
-                        "description": "The song, album, artist or movie does not exist or lies outside the libraries of the user",
+                        "description": "The song or movie does not exist or lies outside the libraries of the user",
                         "content": {
                             "application/json": {
                                 "schema": {
