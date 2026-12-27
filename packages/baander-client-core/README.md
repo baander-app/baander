@@ -528,7 +528,9 @@ A device of the kind `mobile` plays at its own volume. Its player stays at full 
 the mute of the account are, and `playback.setVolume` changes the volume only while another device plays.
 What the person chooses on it, with `queue.start`, `queue.playAt` or `video.open`, plays there unless another
 device is playing. On a device of any other kind it goes to the one that has the account's playback, also when
-that one is paused.
+that one is paused. A phone can be without a connection while another device takes over the account's playback.
+When its person has started its own music again before it is connected, the music also goes on unless the other
+device is playing.
 
 A song that the server refuses for itself is skipped: one that this device cannot play and the server does not
 convert, or one whose file or access to it is missing. Once another song plays, `message` of `playback` names

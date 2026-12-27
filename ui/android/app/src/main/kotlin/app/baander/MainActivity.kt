@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // It hears of each page that appears from now on.
+        app.playback
         // The pages for a remote and for several people do not exist yet.
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return showName()
         showSystemBars(onDark = true)

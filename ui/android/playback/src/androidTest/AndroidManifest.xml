@@ -3,5 +3,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- The tests' own server speaks plain HTTP. -->
-    <application android:usesCleartextTraffic="true" />
+    <application
+        android:name="app.baander.playback.service.TestApplication"
+        android:usesCleartextTraffic="true">
+        <!-- It also starts from a shell, without the privileges of a test. After a restart Android offers the music of an
+             app that played, and its controls crash when that app has no page in the launcher. -->
+        <activity
+            android:name="app.baander.playback.service.PageActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

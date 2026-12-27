@@ -292,6 +292,7 @@ internal class BaanderClientTest {
     @Test
     fun `an exception that the core cannot hear of is in the log`() = clientTest {
         signedIn(live = true)
+        until("a connection") { network.openSockets.isNotEmpty() }
         network.failure = IllegalStateException("The connection is gone.")
         // The core sends its subscription and registration now.
         connection()

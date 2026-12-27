@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -16,6 +17,7 @@ android {
     }
 
     testOptions.targetSdk = libs.versions.targetSdk.get().toInt()
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 // Robolectric would download the Android that it runs by itself, without the checksums of this build.
@@ -48,6 +50,7 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.inspector)
+    implementation(libs.media3.session)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

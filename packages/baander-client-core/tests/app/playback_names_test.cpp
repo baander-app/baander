@@ -12,6 +12,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -20,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+using namespace std::chrono_literals;
 using namespace baander::client;
 using namespace baander::client::test;
 
@@ -479,6 +481,33 @@ TEST_CASE("an album chosen on a phone plays there beside a paused device and kee
     REQUIRE(app.clock.advanceUntil([&] { return app.get("video")["state"] == Json("playing"); }));
     REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.media["publicId"].string() == "video-1"; }));
     CHECK(app.get("queue")["name"] == Json("Arrival"));
+}
+
+TEST_CASE("a phone that comes back goes on with its music unless a device that took over is playing")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Desktop");
+    app.call("queue.start", app.album({"song-1", "song-2"}));
+    REQUIRE(app.plays("The song-1"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    app.call("playback.pause");
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.observed == "paused"; }));
+    app.call("live.pause");
+    app.clock.advance(1min);
+    std::string other = "paused";
+    SUBCASE("which is paused") {}
+    SUBCASE("which plays") { other = "playing"; }
+    app.server.playOn("Desktop", {"song-9"}, 0, 30, other);
+
+    // A play button on the lock screen opens the connection and does not wait for it.
+    for (const char *name : {"live.resume", "playback.play"}) app.calls.push_back(app.names.call(name, {}, [](const NamedOutcome &) {}));
+    REQUIRE(app.reaches("playback.devices", "connected", true));
+    app.clock.advance(10s);
+    CHECK(app.get("playback")["playing"] == Json(true));
+    CHECK(app.server.clientIsActive() == (other == "paused"));
+    CHECK(app.get("playback")["remote"] == Json(other == "playing"));
+    if (other == "paused") CHECK(app.get("playback")["title"] == Json("The song-1"));
+    CHECK(app.player.opens.size() == 1);
 }
 
 TEST_CASE("this device named for a title takes over from another one and keeps the name of the queue")

@@ -543,14 +543,20 @@ void PlaybackSessionClient::updateOwner()
 
     const Json &open = transfer();
     if (activeIsOther() && open.empty() && here.busy && sessionPlaysHere_) {
-        // The rest follows once the listeners have let go. The player reports its stop before it is complete.
         sessionPlaysHere_ = false;
-        releasing_ = true;
-        notify([this] { releaseRequested(); });
-        return notify([this] {
-            releasing_ = false;
-            update();
-        });
+        const std::string state = player_.observe().state;
+        // The other device took over while this phone had no connection. What the person has started again on the phone
+        // goes on, and publish() takes it into the session.
+        const bool goesOn = mayTakeOver() && state != "paused" && state != "stopped";
+        if (!goesOn) {
+            // The rest follows once the listeners have let go. The player reports its stop before it is complete.
+            releasing_ = true;
+            notify([this] { releaseRequested(); });
+            return notify([this] {
+                releasing_ = false;
+                update();
+            });
+        }
     }
 
     // Playback that never was the session's, as when it began without a connection, stays here.

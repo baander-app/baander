@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The cassette of ui/web/public/logo.svg in one color, which Android asks of the picture of a notification. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#ffffff"
+        android:fillType="evenOdd"
+        android:pathData="M84,96h344a28,28 0,0 1,28 28v264a28,28 0,0 1,-28 28h-344a28,28 0,0 1,-28 -28v-264a28,28 0,0 1,28 -28z
+            M94,240a62,62 0,1 0,124 0a62,62 0,1 0,-124 0z
+            M294,240a62,62 0,1 0,124 0a62,62 0,1 0,-124 0z
+            M148,318h216a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-216a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8z" />
+</vector>

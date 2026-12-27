@@ -13,7 +13,7 @@ draws, navigates and supplies what Android offers.
 |---|---|
 | `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages in `start`, `library` and `settings` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
-| `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode |
+| `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
 
 The application id and the package are `app.baander`. The app runs on Android 9 (API level 28) and newer, on
@@ -63,7 +63,7 @@ them with FFmpeg, and its comments say what is in them.
 client together with the thread it works on.
 
 - **Network.** The app has one `OkHttpClient`, `BaanderApplication.http`. The core's requests and the live connection
-  use it, and the player will too, so that all of them trust the same servers. The app accepts `http` and the
+  use it, and so does the player, so that all of them trust the same servers. The app accepts `http` and the
   authorities that the owner of the device has installed, because people run the server themselves.
 - **Local network.** Since Android 17 an app needs the permission `ACCESS_LOCAL_NETWORK` to reach a device at home.
   Without it a connection only runs out of time. `LocalNetwork` tells whether an address is one of those, and the
@@ -92,8 +92,44 @@ over the account's pages, and Back leads back to them.
   checks an address it resolves the name itself. An address at home then asks for the permission "Nearby devices", and
   the page about it opens when a person has refused that.
 
-A name that begins with `playback` is unknown to the core until the app gives it a player. The settings leave out the
-limit on mobile data and the list of settings without effect until then.
+## Playing in the background
+
+`PlaybackKeeper` in `playback/src/main/kotlin/app/baander/playback/service` follows the states `playback` and
+`playback.devices` of the client core and does what Android expects of an app that plays. It lives as long as the
+client. `PlaybackService` is the foreground service with the media session, and shows what the keeper says.
+
+- **Sound of others.** The keeper asks Android for the audio focus when music or a film begins here. In a call it pauses,
+  and the music goes on by itself afterwards. Another app that plays music, and headphones that are unplugged, pause it
+  until somebody presses play.
+- **Service.** It is in the foreground while music plays, waits for the server or is held by a call. Media3 takes a
+  service out of the foreground when its player does not want to play, so the session's player says in all these cases that
+  it wants to. A film has no service and no controls in the notification, and pauses when the app is left.
+- **Connection.** The live connection is open while the app is visible or music plays. It also stays open, for three
+  minutes at most, while playback moves to or from this device. In all other cases the keeper calls `live.pause`, and the
+  account's other devices no longer list this one.
+- **Play button after a restart.** Headsets and the card in Android's quick settings can start the app. It opens the
+  connection first, waits up to ten seconds for the place where the music stood, and then plays. When the account's
+  music has moved to another device meanwhile, nothing plays.
+- **Other apps.** Only Android itself, what Android trusts to control media, such as a watch, and this app may connect to
+  the session. Any other app would read there what the person listens to.
+- **Network.** The keeper calls `network.changed` when the client begins, when the device moves to another network, and
+  when the present one begins or ceases to cost something.
+
+`BaanderApplication.playback` makes the keeper. A page asks for it in `onCreate`, because the keeper counts the
+activities that appear from then on.
+
+Since Android 17 an app is silenced without an error when it plays from the background without a foreground service that
+began while the app was visible or by a person's press of a button. To see such a failure, run
+`adb shell cmd audio set-enable-hardening throw` and look for `AudioHardening` in `adb logcat`. An instrumented test is
+no proof here, because Android treats its process as one in the foreground. Start the page of the test app from a shell
+instead, without the test:
+
+```sh
+./gradlew :playback:installDebugAndroidTest
+adb shell am start -n app.baander.playback.test/app.baander.playback.service.PageActivity --es songs gold-60,silver-60
+```
+
+It plays tones of 60 seconds in a circle.
 
 ## Measure a device
 

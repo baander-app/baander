@@ -5,12 +5,26 @@ import app.baander.core.ClientCore
 import app.baander.core.RunningCore
 import app.baander.platform.PlatformServices
 import app.baander.platform.RunningClient
+import app.baander.platform.clientThread
 import app.baander.platform.httpClient
+import app.baander.playback.Media3Player
+import app.baander.playback.service.ClientPlaybackCore
+import app.baander.playback.service.PlaybackHost
+import app.baander.playback.service.PlaybackKeeper
+import app.baander.playback.sound.SoundProcessor
 
-class BaanderApplication : Application() {
+class BaanderApplication : Application(), PlaybackHost {
     val http by lazy(::httpClient)
-    val services by lazy { PlatformServices(this, http) }
+    private val thread by lazy(::clientThread)
+    val services by lazy {
+        val sound = SoundProcessor()
+        PlatformServices(this, http, player = Media3Player(this, thread.looper, http, sound), sound = sound)
+    }
 
-    /** The client of the person whose phone or tablet this is. It lives as long as the app, whatever becomes of its pages. */
-    val core: ClientCore by lazy { RunningCore(RunningClient(this, services).client) }
+    /** The client of the person whose phone or tablet this is. It lives as long as the app, whatever becomes of its pages and its service. */
+    private val client by lazy { RunningClient(this, services, thread = thread).client }
+    val core: ClientCore by lazy { RunningCore(client) }
+
+    /** Whoever opens a page or the service first asks for it, on the main thread, so that it sees that page appear. */
+    override val playback by lazy { PlaybackKeeper(this, ClientPlaybackCore(client)) }
 }

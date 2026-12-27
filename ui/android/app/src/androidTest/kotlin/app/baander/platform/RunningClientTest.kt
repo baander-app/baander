@@ -1,9 +1,13 @@
 package app.baander.platform
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.baander.client.Bytes
 import app.baander.client.Clock
 import app.baander.client.DeviceClock
+import app.baander.playback.Media3Player
+import app.baander.playback.sound.SoundProcessor
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
@@ -14,6 +18,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +38,9 @@ class RunningClientTest {
 
     @Serializable
     private data class Answer(val sender: String)
+
+    @Serializable
+    private data class Loudness(val volume: Double)
 
     @Serializable
     private data class Nearby(val servers: List<JsonElement>)
@@ -58,5 +67,20 @@ class RunningClientTest {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
         withTimeout(30.seconds) { gone.await() }
+    }
+
+    @Test
+    fun aClientWithAPlayerEndsWithItsPlayerAndTheirThread() = clientTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val http = httpClient()
+        val sound = SoundProcessor()
+        val thread = clientThread()
+        val services = PlatformServices(context, http, folder = "test", player = Media3Player(context, thread.looper, http, sound), sound = sound)
+        val running = RunningClient(context, services, thread = thread)
+        // Only a client with a player knows it.
+        running.client.perform("playback.setVolume", Loudness(0.5))
+        assertTrue(checkNotNull(services.device.music).audioCodecs.contains("mp3"))
+        running.close()
+        assertFalse(thread.isAlive)
     }
 }

@@ -1,0 +1,391 @@
+package app.baander.playback.service
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowPowerManager
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = TestApplication::class)
+class PlaybackKeeperTest {
+    private val app = ApplicationProvider.getApplicationContext<TestApplication>()
+    private val core = app.core
+    private val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+    private val keeper by lazy { app.playback }
+    private val page = Robolectric.buildActivity(Activity::class.java)
+
+    /** The app is open and has music. */
+    private fun open(music: Playback = song(playing = false)) {
+        keeper
+        page.setup()
+        core.playback.value = music
+        pass()
+    }
+
+    private fun play() {
+        core.playback.value = core.playback.value.copy(playing = true)
+        pass()
+    }
+
+    private fun hide() {
+        page.pause().stop()
+        pass()
+    }
+
+    private fun focus(change: Int) = app.report(change)
+
+    private fun unplugHeadphones() {
+        app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        pass()
+    }
+
+    private val isAwake get() = ShadowPowerManager.getLatestWakeLock()?.isHeld == true
+    private val hasFocus get() = audio.lastAudioFocusRequest != null && audio.lastAbandonedAudioFocusRequest == null
+    private val hasService get() = shadowOf(app).boundServiceConnections.isNotEmpty()
+    private val isConnected get() = core.last("live.pause", "live.resume") != "live.pause"
+
+    @After
+    fun end() = app.playback.close()
+
+    // The sound of others
+
+    @Test
+    fun `music returns after a call`() {
+        open()
+        play()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(core.playback.value.playing)
+        assertEquals(Shown(core.playback.value, wants = true, waits = true), keeper.shown.value)
+        hide()
+        pass(3600.0)
+        assertTrue("The service stays in the foreground and the app reachable.", hasService && isConnected)
+
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(core.playback.value.playing)
+        assertEquals(Shown(core.playback.value, wants = true, waits = false), keeper.shown.value)
+    }
+
+    @Test
+    fun `music that is started during a call begins after it`() {
+        open()
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
+        play()
+        assertFalse(core.playback.value.playing)
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(core.playback.value.playing)
+    }
+
+    @Test
+    fun `music that Android refuses to let be heard stays paused`() {
+        open()
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        play()
+        assertFalse(core.playback.value.playing)
+        assertFalse(keeper.shown.value.wants)
+    }
+
+    @Test
+    fun `another app that begins to play ends it for good`() {
+        open()
+        play()
+        focus(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(core.playback.value.playing)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(core.playback.value.playing)
+    }
+
+    @Test
+    fun `unplugged headphones pause for good`() {
+        open()
+        play()
+        unplugHeadphones()
+        assertFalse(core.playback.value.playing)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(core.playback.value.playing)
+        assertFalse(isAwake || hasFocus || hasService)
+    }
+
+    @Test
+    fun `headphones that are unplugged during a call leave the loudspeaker silent after it`() {
+        open()
+        play()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        unplugHeadphones()
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(core.playback.value.playing)
+        assertFalse(keeper.shown.value.wants)
+    }
+
+    @Test
+    fun `headphones that are unplugged during an outage pause the music that waits`() {
+        open()
+        core.playback.value = song().copy(waiting = true, reconnecting = true)
+        pass()
+        assertTrue(isAwake)
+        unplugHeadphones()
+        assertEquals("playback.pause", core.last("playback"))
+        assertFalse(isAwake)
+    }
+
+    @Test
+    fun `a pause by the person during a call is one for good`() {
+        open()
+        play()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        keeper.pause()
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(core.playback.value.playing)
+    }
+
+    @Test
+    fun `what another device plays is none of its business`() {
+        open(song().copy(remote = true))
+        assertNull(audio.lastAudioFocusRequest)
+        assertFalse(isAwake || hasService)
+        unplugHeadphones()
+        assertEquals(0, core.count("playback"))
+        hide()
+        pass(2.0)
+        assertFalse(isConnected)
+    }
+
+    // The connection
+
+    @Test
+    fun `the connection closes when the app is hidden and nothing plays`() {
+        open()
+        assertTrue(isConnected)
+        hide()
+        pass(2.0)
+        assertFalse(isConnected)
+        assertFalse(isAwake)
+        page.start().resume()
+        pass()
+        assertTrue(isConnected)
+    }
+
+    @Test
+    fun `the connection stays while music plays or waits in a hidden app`() {
+        open()
+        play()
+        hide()
+        pass(3600.0)
+        core.playback.value = song().copy(waiting = true, reconnecting = true)
+        pass(600.0)
+        assertTrue(isConnected && isAwake && hasService)
+        core.playback.value = song(playing = false)
+        pass(2.0)
+        assertFalse(isConnected || isAwake || hasService)
+    }
+
+    @Test
+    fun `a move keeps a hidden app connected for three minutes at most`() {
+        open(Playback())
+        core.devices.value = Devices(connected = true, transfer = "preparing")
+        pass(300.0)
+        assertFalse("The app is visible.", hasService)
+        hide()
+        pass(170.0)
+        assertTrue(isConnected && isAwake && hasService)
+        assertEquals(Shown(reason = Shown.Reason.MOVES, wants = true, waits = true), keeper.shown.value)
+        pass(12.0)
+        assertFalse(isConnected || isAwake || hasService)
+    }
+
+    @Test
+    fun `a move that has ended lets go of the connection`() {
+        open(Playback())
+        core.devices.value = Devices(connected = true, busy = true)
+        hide()
+        pass(10.0)
+        core.devices.value = Devices(connected = true)
+        pass(2.0)
+        assertFalse(isConnected || hasService)
+    }
+
+    @Test
+    fun `one page after another and a turned screen leave the app visible`() {
+        open()
+        play()
+        core.told.clear()
+        val next = Robolectric.buildActivity(Activity::class.java).setup()
+        page.pause().stop()
+        pass()
+        next.configurationChange(Configuration(app.resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE })
+        pass()
+        assertEquals(emptyList<String>(), core.told)
+    }
+
+    @Test
+    fun `a hidden app shows no picture`() {
+        open()
+        play()
+        hide()
+        assertEquals("live.picture shown=false", core.last("live.picture"))
+        page.start()
+        pass()
+        assertEquals("live.picture shown=true", core.last("live.picture"))
+    }
+
+    @Test
+    fun `a film pauses when the app is left, and has no controls`() {
+        open(song().copy(kind = "video"))
+        assertTrue(isAwake)
+        assertFalse(hasService)
+        assertTrue(keeper.shown.value.isNothing)
+        hide()
+        assertFalse(core.playback.value.playing)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(core.playback.value.playing)
+    }
+
+    // What the connection costs
+
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private fun capabilities(vararg which: Int): NetworkCapabilities =
+        ShadowNetworkCapabilities.newInstance().also { made -> which.forEach { shadowOf(made).addCapability(it) } }
+
+    private fun report(change: ConnectivityManager.NetworkCallback.() -> Unit) {
+        shadowOf(connectivity).networkCallbacks.forEach(change)
+        pass()
+    }
+
+    @Test
+    fun `the core hears of the connection at the start and of each change once`() {
+        val wifi = checkNotNull(connectivity.activeNetwork)
+        val free = capabilities(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        val costly = capabilities()
+        shadowOf(connectivity).setNetworkCapabilities(wifi, free)
+        open()
+        val news = { core.told.filter { it.startsWith("network") } }
+        assertEquals(listOf("network.changed metered=false"), news())
+        report { onCapabilitiesChanged(wifi, free) }
+        assertEquals(1, news().size)
+        report { onCapabilitiesChanged(wifi, costly) }
+        assertEquals("network.changed metered=true", news().last())
+
+        val mobile = org.robolectric.shadows.ShadowNetwork.newInstance(7)
+        report { onCapabilitiesChanged(mobile, costly) }
+        assertEquals(3, news().size)
+        report {
+            onLost(mobile)
+            onCapabilitiesChanged(mobile, costly)
+        }
+        assertEquals(4, news().size)
+    }
+
+    // A play from outside the app
+
+    @Test
+    fun `a play button after a restart waits for the place where the music stood`() {
+        core.devices.value = Devices(recovery = "Checking previous local playback…")
+        core.playback.value = song(playing = false)
+        keeper
+        pass(2.0)
+        assertFalse(isConnected)
+        keeper.play()
+        assertEquals(Shown(core.playback.value, wants = true, waits = true), keeper.shown.value)
+        assertTrue("It opens the connection first.", isConnected)
+        keeper.cameToForeground()
+        core.devices.value = Devices(connected = true, recovery = "Previous local playback stopped. Resume when ready.")
+        pass(5.0)
+        assertEquals(0, core.count("playback.play"))
+        core.devices.value = Devices(connected = true)
+        pass()
+        assertEquals(1, core.count("playback.play"))
+        assertTrue(core.playback.value.playing)
+    }
+
+    @Test
+    fun `a play button without a server that answers plays after ten seconds`() {
+        core.devices.value = Devices()
+        core.playback.value = song(playing = false)
+        keeper.play()
+        keeper.cameToForeground()
+        pass(9.0)
+        assertFalse(core.playback.value.playing)
+        pass(2.0)
+        assertTrue(core.playback.value.playing)
+    }
+
+    @Test
+    fun `a play button in an app that has played before plays once the service is in the foreground`() {
+        open()
+        play()
+        keeper.pause()
+        hide()
+        pass(3600.0)
+        core.devices.value = Devices()
+        keeper.play()
+        pass()
+        assertFalse("Android would let nobody hear it.", core.playback.value.playing)
+        keeper.cameToForeground()
+        pass()
+        assertTrue(core.playback.value.playing)
+    }
+
+    @Test
+    fun `a play button where nobody is signed in shows that it starts, and gives up`() {
+        keeper.play()
+        assertEquals(Shown(reason = Shown.Reason.STARTS, wants = true, waits = true), keeper.shown.value)
+        assertTrue(hasService)
+        pass(8.0)
+        assertTrue(keeper.shown.value.isNothing)
+        assertFalse(hasService)
+        assertEquals(0, core.count("playback"))
+    }
+
+    @Test
+    fun `a play button starts nothing on another device`() {
+        core.devices.value = Devices()
+        core.playback.value = song(playing = false)
+        keeper.play()
+        keeper.cameToForeground()
+        pass(1.0)
+        // The connection tells that the account's playback has moved to another device, which is paused.
+        core.playback.value = song(playing = false).copy(remote = true)
+        core.devices.value = Devices(connected = true)
+        pass(2.0)
+        assertEquals(0, core.count("playback.play"))
+        assertTrue(keeper.shown.value.isNothing)
+    }
+
+    @Test
+    fun `a pause ends a play that still waits`() {
+        core.playback.value = song(playing = false)
+        keeper.play()
+        pass(1.0)
+        keeper.pause()
+        pass(60.0)
+        assertEquals(0, core.count("playback.play"))
+    }
+
+    @Test
+    fun `controls that were taken away come back with the next music`() {
+        open()
+        play()
+        keeper.putAway()
+        pass()
+        assertFalse(core.playback.value.playing)
+        assertTrue(keeper.shown.value.isNothing)
+        play()
+        assertEquals(song(), keeper.shown.value.music)
+    }
+}

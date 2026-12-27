@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The name of the notifications in Android's settings. -->
+    <string name="playback_channel">Playback</string>
+    <!-- In place of a title, while there is none. -->
+    <string name="playback_moves">Moving playback…</string>
+    <string name="playback_starts">Starting…</string>
+</resources>
