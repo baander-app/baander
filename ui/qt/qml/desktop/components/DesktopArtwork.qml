@@ -12,9 +12,11 @@ Rectangle {
 
     readonly property alias imageItem: image
     readonly property real pixelRatio: Window.window ? Window.window.devicePixelRatio : Screen.devicePixelRatio
+    /** Qt multiplies the size it asks of an image provider by the pixel ratio itself, and measures that image in the window's pixels. */
+    readonly property real sizeRatio: root.resolvedSource.startsWith("image:") ? 1 : root.pixelRatio
     readonly property size decodedSize: Qt.size(
-        Math.max(1, Math.round(width * root.pixelRatio)),
-        Math.max(1, Math.round(height * root.pixelRatio)))
+        Math.max(1, Math.round(width * root.sizeRatio)),
+        Math.max(1, Math.round(height * root.sizeRatio)))
 
     implicitWidth: 48
     implicitHeight: 48
@@ -58,7 +60,7 @@ Rectangle {
         ShapePath {
             // Without a transform, a device pixel shows one pixel of the image, starting at its corner.
             readonly property real scaling: image.implicitWidth > 0
-                ? image.paintedWidth / image.implicitWidth * root.pixelRatio : 1
+                ? image.paintedWidth / image.implicitWidth * root.sizeRatio : 1
             strokeWidth: -1
             fillItem: image
             fillTransform: PlanarTransform.fromAffineMatrix(scaling, 0, 0, scaling,

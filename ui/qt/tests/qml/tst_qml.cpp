@@ -7,7 +7,9 @@
 #include "scripted_client.h"
 #include "typography/fonts.h"
 
+#include <QQmlEngine>
 #include <QQmlEngineExtensionPlugin>
+#include <QQuickImageProvider>
 #include <QtQuickTest>
 #include <qqml.h>
 
@@ -20,11 +22,28 @@ Q_IMPORT_QML_PLUGIN(Baander_Desktop_ComponentsPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_ShellPlugin)
 Q_IMPORT_QML_PLUGIN(Baander_Desktop_ScreensPlugin)
 
+/** Answers with an image of exactly the size it is asked for, as the server's covers come. */
+class SizedImages : public QQuickImageProvider
+{
+public:
+    SizedImages() : QQuickImageProvider(QQuickImageProvider::Image) {}
+
+    QImage requestImage(const QString &, QSize *size, const QSize &requested) override
+    {
+        QImage image(requested, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        *size = image.size();
+        return image;
+    }
+};
+
 class BundledFontSetup : public QObject
 {
     Q_OBJECT
 
 public slots:
+    void qmlEngineAvailable(QQmlEngine *engine) { engine->addImageProvider(QStringLiteral("sized"), new SizedImages); }
+
     void applicationAvailable()
     {
         QString error;
