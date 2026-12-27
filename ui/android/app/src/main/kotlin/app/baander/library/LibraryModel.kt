@@ -7,18 +7,19 @@ import app.baander.core.Problem
 import app.baander.core.Reading
 import app.baander.core.Shown
 import app.baander.core.shown
+import app.baander.core.watch
 import kotlinx.serialization.json.JsonArray
 
 /** What the library of an account has to show. Each list is read when its section opens, and stays for the way back. */
 class LibraryModel(private val core: ClientCore, private val viewer: String) {
-    val types = core.shown("library.mediaTypes", "filled" to true)
+    val types = Shown(core.watch("library.mediaTypes", "filled" to true), isWhole = { it.value?.json?.get("filled") is JsonArray })
     val libraries = core.shown("library.libraries")
 
-    /** What stands along the lower edge. Null until the core knows what the account can see. */
+    /** What stands along the lower edge or in the sidebar. Null until the core knows what the account can see. */
     val kinds: List<Kind>?
         get() {
-            val value = types.value?.takeIf { it.json["filled"] is JsonArray } ?: return null
-            val filled = value.texts("filled")
+            if (!types.isWhole(types.reading)) return null
+            val filled = types.value?.texts("filled").orEmpty()
             return Kind.entries.filter { it.key == null || it.key in filled }
         }
     val problem: Problem? get() = libraries.reading.failure

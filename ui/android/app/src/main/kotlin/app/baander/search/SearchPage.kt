@@ -35,6 +35,7 @@ import app.baander.core.WhileSeen
 import app.baander.core.shown
 import app.baander.design.BaanderTheme
 import app.baander.design.Field
+import app.baander.design.Form
 import app.baander.design.Lucide
 import app.baander.design.Notice
 import app.baander.design.SectionTitle
@@ -106,11 +107,13 @@ fun SearchPage(model: SearchModel, ways: Ways) {
     WhileSeen(model, model::follow)
     val focus = remember { FocusRequester() }
     val keyboard = LocalFocusManager.current
+    // On a tablet it stands where the other pages have their title.
+    val top = if (BaanderTheme.form == Form.Tablet) 16.dp else 4.dp
     Column(Modifier.fillMaxSize()) {
         Field(
             model.field,
             stringResource(R.string.search_hint),
-            Modifier.fillMaxWidth().padding(horizontal = BaanderTheme.pageMargin, vertical = 4.dp).focusRequester(focus),
+            Modifier.fillMaxWidth().padding(BaanderTheme.pageMargin, top, BaanderTheme.pageMargin, 4.dp).focusRequester(focus),
             showLabel = false,
             placeholder = stringResource(R.string.search_hint),
             icon = Lucide.Search,

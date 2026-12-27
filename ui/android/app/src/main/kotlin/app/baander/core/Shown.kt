@@ -28,10 +28,10 @@ data class Reading(
 
 /**
  * A reading that a page shows. It stays when the page is left, so that somebody who comes back finds it as it was, and
- * while it is read again.
+ * while it is read again. [isWhole] tells an answer from one that still waits for a part.
  */
 @Stable
-class Shown(private val watched: Watched<Reading>) {
+class Shown(private val watched: Watched<Reading>, val isWhole: (Reading) -> Boolean = { !it.loading }) {
     var reading by mutableStateOf(Reading(loading = true))
         private set
 
@@ -42,7 +42,7 @@ class Shown(private val watched: Watched<Reading>) {
 
     /** Follows the state for as long as the caller runs. */
     suspend fun follow() = watched.failing { Reading(failure = it) }.collect {
-        if (!it.loading || !reading.isAnswered) reading = it
+        if (isWhole(it) || !isWhole(reading) || reading.failure != null) reading = it
     }
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -118,7 +119,7 @@ private fun Overlay(title: String, onDismiss: () -> Unit, content: @Composable C
             },
         ) {
             val place = when (BaanderTheme.form) {
-                Form.Phone -> Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 4.dp).fillMaxWidth()
+                Form.Phone -> Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 4.dp).widthIn(max = 480.dp).fillMaxWidth()
                 Form.Tablet -> Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp).width(360.dp)
                 Form.Tv -> Modifier.width(480.dp)
             }

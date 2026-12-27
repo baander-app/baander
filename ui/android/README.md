@@ -13,7 +13,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; the pages of a phone or tablet in `start`, `library`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -147,6 +147,35 @@ over the account's pages, and Back leads back to them.
   checks an address it resolves the name itself. An address at home then asks for the permission "Nearby devices", and
   the page about it opens when a person has refused that.
 
+## Windows that change
+
+A window becomes wider or narrower while the app runs: a person turns or unfolds the device, or shares the screen with
+another app. `currentShellLayout` chooses by the size of the window alone what stands around the pages, and one state
+drives all layouts.
+
+- **One place for the pages.** `Shell` composes `PageStack` at the same place in every layout, with the sidebar and the
+  panel as neighbors that come and go. What a page remembers goes by its place in the composition, so a second
+  `PageStack` for tablets would begin at the top of each list.
+- **What is open of the player.** `OpenPart` knows the part that a person looks at, and whether the page of a phone or
+  the panel of a tablet is open. The panel beside the page is remembered apart from both, since it would otherwise
+  become a page that covers the library when the window gets narrow.
+- **The activity stays.** The manifest lists the changes of size and density that `MainActivity` handles itself, so an
+  open menu and the keyboard stay too. After any other change, such as another text size, Android makes the activity
+  again, and the pages come back from what they have saved. The commands below try the first way three times and then the
+  second one.
+- **System bars.** The look of the page decides the color of the clock. `enableEdgeToEdge` of the activity library colors
+  the bars again at every change of the window, as they were when the activity began. The app therefore uses the function
+  of the same name in `WindowCompat`.
+- **Tests.** `ChangingWindowTest` gives the app a window through `LocalWindowInfo`. Navigation 3 shows no page inside the
+  `DeviceConfigurationOverride.WindowSize` of Compose's test library.
+
+```sh
+adb shell wm size 1080x2400
+adb shell wm density 420
+adb shell settings put system user_rotation 1
+adb shell settings put system font_scale 1.3
+```
+
 ## Pages of a TV
 
 A TV belongs to a household, so `BaanderApplication` makes the client core of several members there: it has the names
@@ -216,14 +245,17 @@ It plays tones of 60 seconds in a circle.
 
 ## The library
 
-`Shell` lays the kinds of media along the lower edge, under every page of an account. `LibraryPage` is the page at the
+`Shell` lays the kinds of media along the lower edge of a phone, under every page of an account, or into the sidebar of a
+tablet. `LibraryPage` is the page at the
 bottom of the stack: it shows the section that `Place` names, and album, artist, playlist, movie and series pages lie
 over it.
 
 - **Models.** `Personal` holds everything that an account has loaded, and goes when the person signs out. The models of
   detail pages live as long as their page is in the stack, so Back finds them filled.
 - **Readings.** `Shown` follows one state of the core while its page can be seen, and keeps the last answer for the way
-  back. `Item` is a row as the core gave it, because the core wants it back unchanged to play or queue it.
+  back. When the page is seen again the core answers from the beginning, at first without what it still has to read, and
+  `Shown` keeps the old answer until the new one is whole. `Item` is a row as the core gave it, because the core wants it
+  back unchanged to play or queue it.
 - **Long lists.** `LongList` reads a list in parts of up to 100 rows. It follows and keeps those around the rows on the
   screen, at most three, and lets go of the others. The songs have no numbered parts, so it also keeps the marks at
   which they begin.
@@ -239,10 +271,12 @@ No Kotlin names a route of the server. `scripts/check-domain-routes.mjs` refuses
 ## What plays
 
 `Playing` holds the states `playback`, `playback.position`, `queue` and `playback.devices` of the client core. They are
-the same whether this device or another one of the person plays, so one strip and one page show both.
+the same whether this device or another one of the person plays, so the strip, the page and the console show both.
 
 - **Strip.** `PlayerStrip` lies in the dock of `Shell` while the core has something to play. A film on this device opens
   the page of the film, everything else `PlayingPage`. While the keyboard is open the strip makes room for the page.
+- **Console.** On a tablet `MusicConsole` takes the place of the strip and the page, and `SidePanel` shows the queue or the
+  lyrics. Both use the parts that the page is made of.
 - **Page.** `PlayingPage` lies over the whole window and not in the stack of pages. A finger that lets go beyond the middle
   or flings it down closes it. `adb shell input swipe` cannot fling: it waits for the app before it lifts the finger, so
   the speed is 0.
@@ -311,8 +345,9 @@ What the project has already comes from there and has no second copy here:
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
-on a phone in dark and light, the pages outside the library also on a tablet in dark, and those of a TV. The page of a
-film is there on an upright and a turned phone and on a tablet. `check` fails when a picture differs, and
+on a phone in dark and light, the pages outside the library also on a tablet in dark, and those of a TV. The library with
+a song that plays is there on a tablet and an open foldable in both directions and on a phone held sideways, and the page
+of a film on an upright and a turned phone and on a tablet. `check` fails when a picture differs, and
 `build/outputs/roborazzi` of the module then holds the old and the new one side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:

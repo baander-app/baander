@@ -60,6 +60,10 @@ class ThemeTest {
     fun aTabletInDarkIsDark() = assertEquals(Form.Tablet to background(Mood.Dark), shown())
 
     @Test
+    @Config(qualifiers = "w914dp-h411dp-land-night")
+    fun aPhoneHeldSidewaysStaysAPhone() = assertEquals(Form.Phone, shown().first)
+
+    @Test
     @Config(qualifiers = "w960dp-h540dp-notnight")
     fun aTvIsAlwaysDark() {
         val packages = ApplicationProvider.getApplicationContext<android.app.Application>().packageManager

@@ -8,10 +8,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
@@ -130,7 +130,8 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
     private fun press(label: String) {
         if (label == "Settings") {
             await("Music")
-            return compose.onNodeWithContentDescription(label).performClick().let {}
+            val way = if (screen == Screen.Phone) hasContentDescription(label) else hasText("Account and settings")
+            return compose.onNode(way).performClick().let {}
         }
         await(label)
         val target = compose.onNode(hasText(label) and hasClickAction())

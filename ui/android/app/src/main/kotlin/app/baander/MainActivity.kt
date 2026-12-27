@@ -1,15 +1,14 @@
 package app.baander
 
-import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -44,6 +43,9 @@ class MainActivity : ComponentActivity() {
         // It hears of each page that appears from now on.
         app.playback
         if (app.isTv) return setContent { TvApp(household, personal) }
+        // The same of the activity library would color the bars again as here each time the window changes.
+        WindowCompat.enableEdgeToEdge(window)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         showSystemBars(onDark = true)
         val film = (app.services.player as Media3Player).film
         setContent {
@@ -69,8 +71,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The clock and the back handle lie on the page, so they take the color that shows there. */
-    private fun showSystemBars(onDark: Boolean) {
-        val style = if (onDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        enableEdgeToEdge(style, style)
+    private fun showSystemBars(onDark: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = !onDark
+        isAppearanceLightNavigationBars = !onDark
     }
 }

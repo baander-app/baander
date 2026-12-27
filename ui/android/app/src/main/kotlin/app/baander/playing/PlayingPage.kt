@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +33,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -61,11 +64,19 @@ import app.baander.playback.service.Playback
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Lays what plays over the whole window while [isOpen]. Back closes it, and so does a finger that drags it beyond its
+ * Lays what plays over the whole window of a phone while [isOpen], with the [part] a person has chosen. Back closes it, and so does a finger that drags it beyond its
  * middle or flings it down. From anywhere else it returns. [notices] lie above the player.
  */
 @Composable
-fun PlayingPage(playing: Playing, ways: Ways, isOpen: Boolean, onClose: () -> Unit, notices: @Composable BoxScope.() -> Unit) {
+fun PlayingPage(
+    playing: Playing,
+    ways: Ways,
+    part: Part,
+    onPart: (Part) -> Unit,
+    isOpen: Boolean,
+    onClose: () -> Unit,
+    notices: @Composable BoxScope.() -> Unit,
+) {
     // How far it is away, from 0 to 1.
     var away by remember { mutableFloatStateOf(if (isOpen) 0f else 1f) }
     var isHeld by remember { mutableStateOf(false) }
@@ -96,60 +107,91 @@ fun PlayingPage(playing: Playing, ways: Ways, isOpen: Boolean, onClose: () -> Un
             .semantics { paneTitle = title }
             .safeDrawingPadding(),
     ) {
-        PlayingContent(playing, ways, onClose, notices)
+        PlayingContent(playing, ways, part, onPart, onClose, notices)
     }
 }
 
-private enum class Part(val title: Int) {
-    Artwork(R.string.part_artwork),
-    Queue(R.string.part_queue),
-    Lyrics(R.string.part_lyrics),
-}
-
 @Composable
-private fun PlayingContent(playing: Playing, ways: Ways, onClose: () -> Unit, notices: @Composable BoxScope.() -> Unit) {
+private fun PlayingContent(
+    playing: Playing,
+    ways: Ways,
+    chosen: Part,
+    onPart: (Part) -> Unit,
+    onClose: () -> Unit,
+    notices: @Composable BoxScope.() -> Unit,
+) {
     val playback = playing.playback
-    var chosen by rememberSaveable { mutableIntStateOf(0) }
-    val part = if (playback.isVideo) Part.Artwork else Part.entries[chosen]
+    val part = if (playback.isVideo) Part.Artwork else chosen
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Lucide.ChevronDown, stringResource(R.string.close), onClose)
             Text(sourceOf(playing), TextRole.BodySm, Modifier.weight(1f), BaanderTheme.colors.mutedForeground, align = TextAlign.Center, cut = true)
             DevicesButton(playing)
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (part) {
-                Part.Artwork -> BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), Alignment.Center) {
-                    Artwork(playback, Radius.Lg, Modifier.size(minOf(maxWidth, maxHeight)))
+        val content = @Composable { modifier: Modifier ->
+            Box(modifier) {
+                if (part == Part.Artwork) {
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), Alignment.Center) {
+                        Artwork(playback, Radius.Lg, Modifier.size(minOf(maxWidth, maxHeight)))
+                    }
+                } else {
+                    QueueOrLyrics(part, playing, ways)
                 }
-                Part.Queue -> if (playback.kind == "song") QueueList(playing, ways) else Without(stringResource(R.string.queue_station))
-                Part.Lyrics -> if (playback.kind == "song") Lyrics(playing, playback.id) else Without(stringResource(R.string.lyrics_station))
+                Box(Modifier.align(Alignment.BottomCenter).padding(8.dp), content = notices)
             }
-            Box(Modifier.align(Alignment.BottomCenter).padding(8.dp), content = notices)
         }
-        Console(playing, ways)
-        Transport(playing)
-        if (playback.remote) PlayHere(playing)
-        if (!playback.isVideo) Parts(part) { chosen = it.ordinal }
+        val controls = @Composable {
+            Title(playing, ways)
+            Transport(playing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.SpaceBetween)
+            if (playback.remote) PlayHere(playing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+            if (!playback.isVideo) Parts(part, onPart)
+        }
+        val window = LocalWindowInfo.current.containerDpSize
+        if (window.width > window.height) {
+            // Under each other the controls would leave the queue of a phone held sideways one row.
+            Row(Modifier.weight(1f)) {
+                content(Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Center) { controls() }
+            }
+        } else {
+            content(Modifier.weight(1f).fillMaxWidth())
+            controls()
+        }
+    }
+}
+
+/** The part of a song that is no artwork, or what a station has in its place. A queue says [where] its songs are from. */
+@Composable
+internal fun QueueOrLyrics(part: Part, playing: Playing, ways: Ways, where: String = "") {
+    val playback = playing.playback
+    val isSong = playback.kind == "song"
+    when {
+        part == Part.Lyrics -> if (isSong) Lyrics(playing, playback.id) else Without(stringResource(R.string.lyrics_station))
+        isSong -> QueueList(playing, ways, where)
+        else -> Without(stringResource(R.string.queue_station))
     }
 }
 
 /** Where it comes from, or on which other device it plays. */
 @Composable
-private fun sourceOf(playing: Playing): String {
-    val playback = playing.playback
-    val name = playing.devices.activeName
-    val list = playing.queue.name.ifEmpty { playback.album }
-    return when {
-        playback.remote && name.isNotEmpty() -> stringResource(R.string.on_device, name)
-        playback.kind == "station" -> stringResource(R.string.kind_radio)
-        playback.kind == "song" && list.isNotEmpty() -> stringResource(R.string.playing_from, list)
-        else -> ""
-    }
+private fun sourceOf(playing: Playing): String = onDevice(playing) ?: when (playing.playback.kind) {
+    "station" -> stringResource(R.string.kind_radio)
+    "song" -> listName(playing)
+    else -> ""
 }
 
+/** The other device that plays, or null while this one does. */
 @Composable
-private fun Console(playing: Playing, ways: Ways) = Well(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
+internal fun onDevice(playing: Playing): String? =
+    playing.devices.activeName.takeIf { playing.playback.remote && it.isNotEmpty() }?.let { stringResource(R.string.on_device, it) }
+
+/** The album or the list that the songs are from. */
+@Composable
+internal fun listName(playing: Playing): String =
+    playing.queue.name.ifEmpty { playing.playback.album }.let { if (it.isEmpty()) "" else stringResource(R.string.playing_from, it) }
+
+@Composable
+private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
     val playback = playing.playback
     val quiet = BaanderTheme.colors.wellSecondaryText
     Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)) {
@@ -175,7 +217,7 @@ private fun Console(playing: Playing, ways: Ways) = Well(Modifier.padding(horizo
 }
 
 @Composable
-private fun Favorite(playback: Playback, ways: Ways) {
+internal fun Favorite(playback: Playback, ways: Ways) {
     val favorite = remember(playback.id) { ways.music.favoriteOf("song", playback.id) }
     Following(favorite)
     val isFavorite = favorite.value?.isTrue("favorite") == true
@@ -188,16 +230,13 @@ private fun Favorite(playback: Playback, ways: Ways) {
     )
 }
 
+/** The five buttons of a song in this [arrangement], or play and pause alone in the middle. */
 @Composable
-private fun Transport(playing: Playing) {
+internal fun Transport(playing: Playing, modifier: Modifier, arrangement: Arrangement.Horizontal) {
     val playback = playing.playback
     val queue = playing.queue
     val isSong = playback.kind == "song"
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        if (isSong) Arrangement.SpaceBetween else Arrangement.Center,
-        Alignment.CenterVertically,
-    ) {
+    Row(modifier, if (isSong) arrangement else Arrangement.Center, Alignment.CenterVertically) {
         if (isSong) {
             IconButton(Lucide.Shuffle, stringResource(R.string.shuffle), playing::toggleShuffle, on = queue.shuffled)
             IconButton(Lucide.SkipBack, stringResource(R.string.previous), playing::previous, enabled = playback.canSkip)
@@ -218,9 +257,8 @@ private fun Transport(playing: Playing) {
 
 /** Brings the playback of another device here, also from one that is lost. */
 @Composable
-private fun PlayHere(playing: Playing) {
+internal fun PlayHere(playing: Playing, modifier: Modifier) {
     val devices = playing.devices
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
     if (devices.overridable) {
         Button(stringResource(R.string.play_here_anyway), playing::playHereAnyway, modifier, enabled = devices.connected && !devices.busy, role = TextRole.Body)
     } else {

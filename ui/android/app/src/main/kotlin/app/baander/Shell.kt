@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -12,14 +13,11 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,15 +40,23 @@ import app.baander.library.PlaylistSheet
 import app.baander.library.Ways
 import app.baander.library.rememberPlace
 import app.baander.playing.DevicesSheet
+import app.baander.playing.MusicConsole
+import app.baander.playing.Part
 import app.baander.playing.PlayerStrip
 import app.baander.playing.PlayingPage
+import app.baander.playing.SidePanel
+import app.baander.playing.rememberOpenPart
+import app.baander.shell.ShellLayout
+import app.baander.shell.Sidebar
+import app.baander.shell.currentShellLayout
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
 
 /**
- * What stands around the pages of an account: along the lower edge the kinds of media and what plays, and above them what
- * is told once. [onOpenFilm] leads to the film that plays on this device; everything else that plays has its page here.
+ * What stands around the pages of an account. A phone has the kinds of media and what plays along the lower edge, a
+ * tablet a sidebar, the music console and a panel with the queue or the lyrics. What is told once lies above that.
+ * [onOpenFilm] leads to the film that plays on this device; everything else that plays has its place here.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -64,71 +70,123 @@ fun Shell(
     val place = rememberPlace(account)
     val kinds = personal.library.kinds
     val playing = personal.playing
-    var isPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    val layout = currentShellLayout()
+    val isTablet = layout != ShellLayout.Phone
+    val open = rememberOpenPart(layout)
     Following(personal.library.types, personal.library.libraries)
     WhileSeen(personal) { playing.follow() }
     LaunchedEffect(personal, pages) { snapshotFlow { pages.toList() }.collect(personal::keepOnly) }
     BackHandler(pages.size == 1 && kinds != null && place.canGoBack(kinds)) { place.goBack(kinds.orEmpty()) }
     LaunchedEffect(playing) {
         // A page that was open when Android ended the app waits until the core says what plays.
-        snapshotFlow { playing.isAnything }.dropWhile { !it }.collect { if (!it) isPlayingOpen = false }
+        snapshotFlow { playing.isAnything }.dropWhile { !it }.collect { if (!it) open.isOver = false }
     }
-    val openPlaying = { if (playing.isFilmHere) onOpenFilm() else isPlayingOpen = true }
-    if (isPlayingOpen && playing.isFilmHere) {
+    if (open.isOver && playing.isFilmHere) {
         // It played elsewhere before.
         LaunchedEffect(Unit) {
-            isPlayingOpen = false
+            open.isOver = false
             onOpenFilm()
         }
+    }
+    // The page of a film has the whole window, and is dark in every look, also what is told on it.
+    val isFilm = pages.lastOrNull() == Page.Film
+    val showsKinds = kinds != null && !isFilm && !isTablet
+    val hasPlayer = playing.isAnything && !isFilm && (isTablet || !WindowInsets.isImeVisible)
+    val panel = open.inPanel(layout).takeIf { hasPlayer && !playing.playback.isVideo }
+    // The page or the panel that lies over the pages would hide what it leads to.
+    val fromPlaying = Ways(personal) { page ->
+        open.isOver = false
+        pages.add(page)
+    }
+    val backToLibrary = { while (pages.size > 1) pages.removeLastOrNull() }
+    val onKind = { kind: Kind ->
+        when {
+            kind != place.kindAmong(kinds.orEmpty()) -> place.open(kind)
+            // The way back to the section, and from there to the first one.
+            pages.size == 1 -> place.open(kind, kind.sections.firstOrNull())
+        }
+        backToLibrary()
     }
     CompositionLocalProvider(LocalCovers provides personal.covers) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                // The page of a film has the whole window, and is dark in every look, also what is told on it.
-                val isFilm = pages.lastOrNull() == Page.Film
-                val showsKinds = kinds != null && !isFilm
-                val hasStrip = playing.isAnything && !isFilm && !WindowInsets.isImeVisible
-                // The dock keeps clear of the lower edge and of the keyboard, for the page above it too.
-                val edge = if (!showsKinds && !hasStrip) WindowInsets() else WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-                Box(Modifier.weight(1f).consumeWindowInsets(edge)) {
-                    PageStack(pages, { pages.removeLastOrNull() }) { page -> content(page as Page, place) }
-                    if (!isPlayingOpen && !isFilm) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+                val hasDock = showsKinds || hasPlayer
+                val hasSidebar = isTablet && !isFilm
+                val hasPanelBeside = panel != null && layout == ShellLayout.PanelBeside
+                // The dock keeps clear of the lower edge and of the keyboard, for everything above it too.
+                Row(Modifier.weight(1f).clearOf(WindowInsetsSides.Bottom.takeIf { hasDock })) {
+                    if (hasSidebar) {
+                        Sidebar(
+                            kinds.orEmpty(),
+                            place,
+                            isInSettings = Page.Settings in pages,
+                            onKind,
+                            onSection = { kind, section ->
+                                place.open(kind, section)
+                                backToLibrary()
+                            },
+                            onSettings = {
+                                if (Page.Settings !in pages) pages.add(Page.Settings)
+                                while (pages.last() != Page.Settings) pages.removeLastOrNull()
+                            },
+                        )
+                    }
+                    Box(Modifier.weight(1f)) {
+                        // The pages keep their one place here in every layout, because what they remember goes by it.
+                        Box(Modifier.clearOf(WindowInsetsSides.Start.takeIf { hasSidebar }).clearOf(WindowInsetsSides.End.takeIf { hasPanelBeside })) {
+                            PageStack(pages, { pages.removeLastOrNull() }) { page -> content(page as Page, place) }
+                        }
+                        if (panel != null && layout == ShellLayout.PanelOver) {
+                            BackHandler { open.isOver = false }
+                            SidePanel(playing, fromPlaying, panel, { open.part = it }, Modifier.align(Alignment.CenterEnd), isOver = true)
+                        }
+                        val isCovered = open.isOver && !isTablet
+                        if (!isFilm && !isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 480.dp))
+                    }
+                    if (panel != null && hasPanelBeside) SidePanel(playing, fromPlaying, panel, { open.part = it })
                 }
-                if (showsKinds || hasStrip) {
+                if (hasDock) {
                     Dock {
                         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-                            if (hasStrip) PlayerStrip(playing, openPlaying)
-                            if (showsKinds) KindWords(kinds.orEmpty(), place, pages)
+                            when {
+                                !hasPlayer -> Unit
+                                isTablet -> MusicConsole(
+                                    playing,
+                                    fromPlaying,
+                                    panel,
+                                    { open.toggle(it, layout) },
+                                    onOpen = when {
+                                        playing.isFilmHere -> onOpenFilm
+                                        playing.playback.isVideo -> null
+                                        else -> ({ open.toggle(panel ?: open.part.takeIf { it != Part.Artwork } ?: Part.Queue, layout) })
+                                    },
+                                )
+                                else -> PlayerStrip(playing, { if (playing.isFilmHere) onOpenFilm() else open.isOver = true })
+                            }
+                            if (showsKinds) KindWords(kinds.orEmpty(), place, onKind)
                         }
                     }
                 }
             }
-            val ways = Ways(personal) { page ->
-                isPlayingOpen = false
-                pages.add(page)
+            if (!isTablet) {
+                PlayingPage(playing, fromPlaying, open.part, { open.part = it }, open.isOver && playing.isAnything, { open.isOver = false }) {
+                    Notices(personal)
+                }
             }
-            PlayingPage(playing, ways, isPlayingOpen && playing.isAnything, { isPlayingOpen = false }) { Notices(personal) }
         }
         PlaylistSheet(personal.picker, personal.news)
         playing.start?.let { DevicesSheet(playing, { playing.start = null }, it) }
     }
 }
 
+/** What lies at this side of the window keeps clear of its edge, so that everything inside need not. */
 @Composable
-private fun KindWords(kinds: List<Kind>, place: Place, pages: NavBackStack<NavKey>) = BottomWords(
-    kinds.map { stringResource(it.title) },
-    kinds.indexOf(place.kindAmong(kinds)),
-    { index ->
-        val kind = kinds[index]
-        val isOpen = kind == place.kindAmong(kinds)
-        when {
-            !isOpen -> place.open(kind)
-            // The way back to the section, and from there to the first one.
-            pages.size == 1 -> place.open(kind, kind.sections.firstOrNull())
-        }
-        while (pages.size > 1) pages.removeLastOrNull()
-    },
-)
+private fun Modifier.clearOf(side: WindowInsetsSides?): Modifier =
+    if (side == null) this else consumeWindowInsets(WindowInsets.safeDrawing.only(side))
+
+@Composable
+private fun KindWords(kinds: List<Kind>, place: Place, onKind: (Kind) -> Unit) =
+    BottomWords(kinds.map { stringResource(it.title) }, kinds.indexOf(place.kindAmong(kinds)), { onKind(kinds[it]) })
 
 /** The newest message, or otherwise how another device stands. */
 @Composable

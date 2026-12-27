@@ -147,8 +147,8 @@ private fun Line(modifier: Modifier) {
     Box(modifier.height(2.dp).background(BaanderTheme.colors.accentText, RoundedCornerShape(1.dp)))
 }
 
-/** What a [SidebarEntry] is: a kind of media, the kind whose sections are shown, or one of those sections. */
-enum class SidebarLevel { Kind, OpenKind, Section }
+/** What a [SidebarEntry] is: a kind of media, the kind whose sections are shown, one of those sections, or a place apart from the media. */
+enum class SidebarLevel { Kind, OpenKind, Section, Apart }
 
 /** An entry of a tablet's sidebar. The page that is shown has [isCurrent]. */
 @Composable
@@ -180,10 +180,9 @@ fun SidebarEntry(
         if (icon != null) Icon(icon, color = color)
         Text(
             label,
-            if (level == SidebarLevel.Section) TextRole.BodySm else TextRole.Body,
+            if (level == SidebarLevel.Section || level == SidebarLevel.Apart) TextRole.BodySm else TextRole.Body,
             color = color,
             weight = if (level == SidebarLevel.OpenKind) 600 else 500,
-            cut = true,
         )
     }
 }

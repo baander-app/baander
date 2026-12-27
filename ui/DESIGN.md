@@ -618,7 +618,9 @@ look. The Android app takes its values from the generated
 `ui/design-tokens/build/android/Theme.kt` and its controls from `ui/android/design`.
 
 A window narrower than 768 dp has the phone's layout and the phone's text sizes, and a
-wider one the tablet's. A device that the system calls a TV has the TV's.
+wider one the tablet's. A window lower than 480 dp has the phone's as well, however wide it
+is: most phones on their side are wider than 768 dp and have no room for the tablet's
+console. A device that the system calls a TV has the TV's.
 
 ### Controls for touch and remote
 
@@ -632,8 +634,8 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
   Menu key and Shift+F10 open the menu of the focused item.
 - Text follows the person's text size up to 200 %, and the layout gives it room. Labels
   wrap, names in cards and rows end in an ellipsis, and icons and artwork keep their size.
-- A question stands in a sheet: along the bottom of a phone, at the lower right of a
-  tablet and in the middle of a TV. Back gives the answer that changes nothing, and that
+- A question stands in a sheet: along the bottom of a phone and no wider than 480 dp, at the
+  lower right of a tablet and in the middle of a TV. Back gives the answer that changes nothing, and that
   answer has the focus first.
 - A notice lies above the player and says its news once. What became of an action stays for
   four seconds, or longer when the person has asked the system for more time, and offers
@@ -669,6 +671,7 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
   position in the well; five transport buttons; and three words that choose the part above.
   A station shows "Live" in place of the position and has only play and pause, and so does a
   film on another device, which also has no words.
+- On a phone held sideways the artwork, the queue or the lyrics stand beside the controls.
 - While another device plays, the page has "Play here". The device button is then switched on,
   and warns when that device is lost.
 - Back leads from an item to the page that opened it, at the position it had. From a section
@@ -695,12 +698,26 @@ wider one the tablet's. A device that the system calls a TV has the TV's.
 
 ### Tablet
 
-- A sidebar holds search, the kinds and the sections of the open kind. The page stands
-  beside it, then a side panel with the queue or the lyrics that can be closed. The music
-  console lies along the bottom.
-- On an upright tablet the panel lies over the page and starts closed.
+- A sidebar of 224 dp holds search, the kinds, the sections of the open kind, and at its
+  lower end "Account and settings". Its fill marks the page that is shown. A line above the
+  last entry tells that more entries lie below.
+- The page stands beside it, with the name of the section as its title. It has no tabs and no
+  round button, because the sidebar has both.
+- A side panel of 336 dp shows the queue or the lyrics. Two buttons of the console open and
+  close it, and so does a press on the title in the console.
+- The panel stands beside the page in a window that is at least 1024 dp wide and wider than
+  high, and is open there until the person closes it. In any other window, such as that of an
+  upright tablet, it lies over the page, starts closed, and closes with Back.
+- The music console lies along the bottom: five transport buttons, the well with artwork,
+  title, favorite and position, and the buttons for the queue, the lyrics and the devices.
+  The well is 600 dp wide in the middle, or as wide as the buttons leave it. While another
+  device plays, a line above names it beside "Play here". The console stays while a person
+  types, and it is not there before anything was played.
+- A notice is no wider than 480 dp and stands in the middle of the page above the console.
 - The open kind, section, page and position stay when a window is folded, turned or
-  resized.
+  resized, and so do an open menu, what is typed, and the music. A person who reads the lyrics
+  or the queue on a phone that they unfold finds them in the panel.
+- The page of a film has the whole window: no sidebar, no console, no panel.
 
 ### Video player
 

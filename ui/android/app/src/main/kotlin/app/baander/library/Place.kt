@@ -27,7 +27,7 @@ enum class Section(@param:StringRes val title: Int) {
 }
 
 /**
- * A word along the lower edge of a phone. A kind with a [key], its name in the client core, is there only for an account
+ * A word along the lower edge of a phone, or an entry in the sidebar of a tablet. A kind with a [key], its name in the client core, is there only for an account
  * that can see a library of it.
  */
 enum class Kind(@param:StringRes val title: Int, val key: String?, vararg val sections: Section) {

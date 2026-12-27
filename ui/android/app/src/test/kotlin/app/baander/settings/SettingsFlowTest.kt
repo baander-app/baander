@@ -28,9 +28,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The settings of somebody who is signed in. */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h892dp-hdpi")
 class SettingsFlowTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()

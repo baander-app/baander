@@ -16,6 +16,7 @@ import app.baander.core.Account
 import app.baander.core.Problem
 import app.baander.design.BaanderTheme
 import app.baander.design.ErrorState
+import app.baander.design.Form
 import app.baander.design.PageHead
 import app.baander.design.PersonButton
 import app.baander.design.Skeleton
@@ -35,8 +36,12 @@ fun LibraryPage(place: Place, ways: Ways, account: Account, onAnotherServer: () 
     val sections = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
         if (section != null) {
-            Head(stringResource(kind.title), account, onSettings)
-            Tabs(kind.sections.map { stringResource(it.title) }, kind.sections.indexOf(section), { place.open(kind, kind.sections[it]) })
+            // The sidebar of a tablet has the sections and the way to the settings.
+            val isTablet = BaanderTheme.form == Form.Tablet
+            Head(stringResource(if (isTablet && section != Section.Home) section.title else kind.title), account, onSettings)
+            if (!isTablet) {
+                Tabs(kind.sections.map { stringResource(it.title) }, kind.sections.indexOf(section), { place.open(kind, kind.sections[it]) })
+            }
         }
         // Each section keeps the place that a person has scrolled to.
         sections.SaveableStateProvider("$kind $section") {
@@ -69,7 +74,7 @@ private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel,
 
 @Composable
 private fun Head(title: String, account: Account, onSettings: () -> Unit) =
-    PageHead(title) { PersonButton(account.name, stringResource(R.string.settings), onSettings) }
+    PageHead(title) { if (BaanderTheme.form != Form.Tablet) PersonButton(account.name, stringResource(R.string.settings), onSettings) }
 
 /** What the account can see is not known yet, or cannot be read. */
 @Composable

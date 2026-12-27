@@ -166,6 +166,9 @@
     <string name="lyrics_none">No lyrics for this song.</string>
     <string name="lyrics_instrumental">This song is instrumental.</string>
     <string name="lyrics_station">No lyrics for this station.</string>
+    <!-- The panel at the side of a tablet, and what a press on the song in the console does, for a screen reader. -->
+    <string name="panel_title">Queue and lyrics</string>
+    <string name="panel_toggle">Show or hide the queue and lyrics</string>
     <!-- Buttons that show only an icon, for a screen reader. -->
     <string name="favorite">Favorite</string>
     <string name="next">Next</string>
@@ -244,6 +247,8 @@
     <string name="no_library_check">Check again</string>
 
     <string name="settings">Settings</string>
+    <!-- The way to the settings in the sidebar of a tablet. -->
+    <string name="account_and_settings">Account and settings</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_app">App</string>
 

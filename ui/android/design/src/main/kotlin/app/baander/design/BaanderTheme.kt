@@ -21,15 +21,19 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** The layout of a device: a window's width tells a phone from a tablet, and Android itself says what a TV is. */
+/** The layout of a device: the size of a window tells a phone from a tablet, and Android itself says what a TV is. */
 enum class Form { Phone, Tablet, Tv }
 
 /** The first width that is no phone's, as in the web app. */
 private val TabletWidth = 768.dp
 
+/** Most phones are wider than [TabletWidth] on their side. A lower window than this is one of those. */
+private val TabletHeight = 480.dp
+
 private val LocalPalette = compositionLocalOf { palette(Mood.Dark, Accent.Violet) }
 private val LocalAccent = compositionLocalOf { Accent.Violet }
 private val LocalForm = compositionLocalOf { Form.Phone }
+private val LocalIsBeside = compositionLocalOf { false }
 
 object BaanderTheme {
     val colors: Palette
@@ -40,8 +44,12 @@ object BaanderTheme {
 
     /** The free space at the sides of a page. */
     val pageMargin: Dp
-        @Composable @ReadOnlyComposable get() = if (form == Form.Tablet) Space.Lg else Space.Md
+        @Composable @ReadOnlyComposable get() = if (form == Form.Tablet && !LocalIsBeside.current) Space.Lg else Space.Md
 }
+
+/** Something beside the page of a tablet, no wider than a phone, that has the margin of a phone's page. */
+@Composable
+fun BesidePage(content: @Composable () -> Unit) = CompositionLocalProvider(LocalIsBeside provides true, content = content)
 
 /**
  * Bånder's look for everything in [content]. Without a [mood] it follows the system's light setting, and a TV is always
@@ -76,9 +84,10 @@ fun BaanderTheme(
 private fun currentForm(): Form {
     val packages = LocalContext.current.packageManager
     val isTv = remember(packages) { packages.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+    val window = LocalWindowInfo.current.containerDpSize
     return when {
         isTv -> Form.Tv
-        LocalWindowInfo.current.containerDpSize.width < TabletWidth -> Form.Phone
+        window.width < TabletWidth || window.height < TabletHeight -> Form.Phone
         else -> Form.Tablet
     }
 }
