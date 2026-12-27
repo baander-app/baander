@@ -10,6 +10,11 @@ use App\Session\Infrastructure\Doctrine\Entity\CompanionPairingCodeEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
 
+/**
+ * A pairing and a removal take the owner's account row FOR KEY SHARE before any other row, the mode
+ * the foreign-key checks of a pairing need later. An account deletion then waits before its cascade
+ * holds the codes, devices, associations and grants that they write. DQL has no FOR KEY SHARE.
+ */
 final readonly class CompanionAssociationStore implements CompanionAssociationStoreInterface
 {
     public function __construct(private EntityManagerInterface $entityManager) {}
@@ -21,8 +26,15 @@ final readonly class CompanionAssociationStore implements CompanionAssociationSt
 
     public function consumePairingCode(string $codeHash): ?string
     {
-        // A single guarded UPDATE consumes the code atomically; DQL has no RETURNING clause.
-        $owner = $this->entityManager->getConnection()->fetchOne(<<<'SQL'
+        $connection = $this->entityManager->getConnection();
+        $connection->executeQuery(<<<'SQL'
+            SELECT 1 FROM users account
+            WHERE account.id = (SELECT code.user_id FROM companion_pairing_codes code WHERE code.code_hash = :hash)
+            FOR KEY SHARE OF account
+            SQL, ['hash' => $codeHash])->free();
+        // The code was read without a lock, so whether it still counts is decided here. A single guarded
+        // UPDATE consumes it atomically; DQL has no RETURNING clause.
+        $owner = $connection->fetchOne(<<<'SQL'
             UPDATE companion_pairing_codes code
             SET consumed_at = CURRENT_TIMESTAMP
             FROM users account
@@ -98,6 +110,8 @@ final readonly class CompanionAssociationStore implements CompanionAssociationSt
 
     public function revoke(string $userId, string $companionId): void
     {
+        $this->entityManager->getConnection()
+            ->executeQuery('SELECT 1 FROM users WHERE id = :owner FOR KEY SHARE', ['owner' => Uuid::fromString($userId)->toString()])->free();
         $this->entityManager->createQuery(
             'UPDATE ' . CompanionAssociationEntity::class . ' a SET a.revokedAt = COALESCE(a.revokedAt, CURRENT_TIMESTAMP()) WHERE a.id = :id AND a.userId = :owner',
         )->setParameters(['id' => Uuid::fromString($companionId)->toString(), 'owner' => Uuid::fromString($userId)->toString()])->execute();

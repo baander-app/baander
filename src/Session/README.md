@@ -65,6 +65,8 @@ title remains subject to Activity's progress access and association checks
   answer their playback commands and issue receiver grants for their destinations.
   Revoking the association marks it inactive and revokes its destination grants;
   existing sockets fail their next authority check.
+  Pairing and revoking lock the account's row `FOR KEY SHARE` before any other row,
+  so an account deletion waits before its cascade reaches theirs.
 
 ## Ports
 

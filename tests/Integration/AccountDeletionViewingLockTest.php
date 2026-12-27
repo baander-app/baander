@@ -22,6 +22,7 @@ use App\Activity\Infrastructure\Doctrine\Repository\WatchedMarkRepository;
 use App\Activity\Infrastructure\Doctrine\SeriesViewingProgress;
 use App\Activity\Infrastructure\Doctrine\ViewingMemberLock;
 use App\Activity\Infrastructure\Doctrine\WatchedMarkMove;
+use App\Auth\Application\Port\WebSocketTicketIssuerInterface;
 use App\Catalog\Application\Dto\WatchableTarget;
 use App\Catalog\Application\Dto\WatchableTargets;
 use App\Catalog\Application\Dto\WatchableVideo;
@@ -31,9 +32,15 @@ use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Party\Application\Port\WatchMembershipPortInterface;
 use App\Session\Application\Port\PlaybackViewingAuthorityInterface;
+use App\Session\Application\Port\ReceiverPlaybackGrantInterface;
+use App\Session\Application\Service\CompanionAssociationCoordinator;
 use App\Session\Application\Service\ReceiverPlaybackGrantCoordinator;
+use App\Session\Domain\Model\Device\Device;
+use App\Session\Domain\Repository\Device\DeviceRepositoryInterface;
+use App\Session\Infrastructure\Doctrine\CompanionAssociationStore;
 use App\Session\Infrastructure\Doctrine\PlaybackStore;
 use App\Session\Infrastructure\Doctrine\ReceiverPlaybackGrantStore;
+use App\Session\Infrastructure\Doctrine\Repository\DeviceDoctrineRepository;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -53,7 +60,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 require_once dirname(__DIR__) . '/Fixtures/Session/playback-concurrent-transfer.php';
 
 /**
- * Whatever writes a member's viewing or playback rows locks the member's account first. Otherwise it
+ * Whatever writes a member's viewing, playback or companion rows locks the member's account first. Otherwise it
  * holds such a row when a foreign key makes it wait for the account, which the deletion of the
  * account holds while its cascade waits for the row.
  *
@@ -70,6 +77,7 @@ final class AccountDeletionViewingLockTest extends TestCase
     private const array MEMBER_TABLES = [
         'resume_positions', 'series_viewing_progress', 'watched_marks',
         'listening_sessions', 'playback_destinations', 'receiver_playback_grants',
+        'devices', 'companion_pairing_codes', 'companion_associations',
     ];
 
     /** @var array{id: Uuid, publicId: string, email: string} */
@@ -219,6 +227,32 @@ final class AccountDeletionViewingLockTest extends TestCase
         $this->assertTheDeletionWaitedForTheAccount();
     }
 
+    public function testPairingACompanion(): void
+    {
+        $companions = $this->companions(fn () => $this->startTheDeletion(), static fn () => null);
+
+        $companions->register($companions->createPairingCode($this->member['id'])['code'], 'Living room');
+
+        $this->assertTheDeletionWaitedForTheAccount();
+    }
+
+    public function testRemovingACompanion(): void
+    {
+        $companions = $this->companions(static fn () => null, fn () => $this->startTheDeletion());
+        $companion = $companions->register($companions->createPairingCode($this->member['id'])['code'], 'Living room');
+        [$destination, $song] = $this->playback();
+        $this->observer->executeStatement('UPDATE playback_destinations SET device_id = ? WHERE public_id = ?', [$companion['deviceId'], $destination]);
+        $this->grants(static fn () => null)->issue($this->member['id'], [
+            'destinationId' => $destination,
+            'mediaKind' => 'song',
+            'mediaPublicId' => $song,
+        ]);
+
+        $companions->revoke($this->member['id'], $companion['id']);
+
+        $this->assertTheDeletionWaitedForTheAccount();
+    }
+
     public function testAWriteThatFindsTheAccountGoneIsRefused(): void
     {
         $this->observer->executeStatement('DELETE FROM users WHERE id = ?', [$this->member['id']->toString()]);
@@ -300,6 +334,34 @@ final class AccountDeletionViewingLockTest extends TestCase
             new PlaybackStore($manager),
             PartyCreationRace::transaction($manager, null),
             $access,
+        );
+    }
+
+    /**
+     * @param \Closure(): mixed $beforeTheDevice runs before a pairing stores the companion's device
+     * @param \Closure(): mixed $beforeTheGrants runs before a removal ends the grants of the companion's receivers
+     */
+    private function companions(\Closure $beforeTheDevice, \Closure $beforeTheGrants): CompanionAssociationCoordinator
+    {
+        $manager = PlaybackPersistenceFixture::manager($this->writer);
+        $devices = $this->createStub(DeviceRepositoryInterface::class);
+        $devices->method('save')->willReturnCallback(static function (Device $device) use ($beforeTheDevice, $manager): void {
+            $beforeTheDevice();
+            new DeviceDoctrineRepository($manager)->save($device);
+        });
+        $real = $this->grants(static fn () => null);
+        $grants = $this->createStub(ReceiverPlaybackGrantInterface::class);
+        $grants->method('revokeDestination')->willReturnCallback(static function (Uuid $owner, string $destination) use ($beforeTheGrants, $real): void {
+            $beforeTheGrants();
+            $real->revokeDestination($owner, $destination);
+        });
+
+        return new CompanionAssociationCoordinator(
+            new CompanionAssociationStore($manager),
+            PartyCreationRace::transaction($manager, null),
+            $devices,
+            $this->createStub(WebSocketTicketIssuerInterface::class),
+            $grants,
         );
     }
 

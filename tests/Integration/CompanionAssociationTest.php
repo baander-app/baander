@@ -63,6 +63,34 @@ final class CompanionAssociationTest extends TestCase
         $companions->authorize($registered['id'], $registered['credential']);
     }
 
+    public function testEveryCodeThatPairsNothingIsRefusedInTheSameWords(): void
+    {
+        $companions = $this->kernel->getContainer()->get('test.service_container')->get(CompanionAssociationInterface::class);
+        $connection = $this->manager->getConnection();
+        $code = fn (?Uuid $owner = null): string => $companions->createPairingCode($owner ?? $this->createUser())['code'];
+        $used = $code();
+        $companions->register($used, 'Living room');
+        $expired = $code();
+        $connection->executeStatement("UPDATE companion_pairing_codes SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE code_hash = ?", [hash('sha256', $expired)]);
+        $disabled = $code($blocked = $this->createUser());
+        $connection->executeStatement('UPDATE users SET disabled = TRUE WHERE id = ?', [$blocked->toString()]);
+        $orphaned = $code($deleted = $this->createUser());
+        $this->deleteUser($deleted);
+
+        $refusals = [];
+        foreach (['unknown' => '0000-0000', 'used' => $used, 'expired' => $expired, 'disabled account' => $disabled, 'deleted account' => $orphaned] as $kind => $refused) {
+            try {
+                $companions->register($refused, 'Living room');
+            } catch (ConflictException $error) {
+                $refusals[$kind] = $error->getMessage();
+            }
+        }
+
+        self::assertSame(['unknown', 'used', 'expired', 'disabled account', 'deleted account'], array_keys($refusals));
+        $wordings = array_values(array_unique($refusals));
+        self::assertSame(['The pairing code is invalid or expired.'], $wordings);
+    }
+
     public function testForgettingTheDeviceEndsItsCompanionAndTheGrantsOfItsReceivers(): void
     {
         $owner = $this->createUser();

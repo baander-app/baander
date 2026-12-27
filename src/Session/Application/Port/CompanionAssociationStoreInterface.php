@@ -8,7 +8,10 @@ interface CompanionAssociationStoreInterface
 {
     public function createPairingCode(string $userId, string $codeHash, \DateTimeImmutable $createdAt, \DateTimeImmutable $expiresAt): void;
 
-    /** Consume an active unconsumed code, returning the owner id or null. */
+    /**
+     * Consume an active unconsumed code, returning the owner id or null. The caller's transaction holds
+     * the owner's account row from here on, before any row of the pairing.
+     */
     public function consumePairingCode(string $codeHash): ?string;
 
     /** @param array{id: string, user_id: string, device_id: string, name: string, credential_hash: string, created_at: \DateTimeImmutable} $association */
@@ -25,6 +28,7 @@ interface CompanionAssociationStoreInterface
 
     public function markSeen(string $companionId): void;
 
+    /** Mark the association inactive. The caller's transaction holds the owner's account row from here on, before the association's. */
     public function revoke(string $userId, string $companionId): void;
 
     /** Whether the destination public id belongs to a destination registered by this companion device. */
