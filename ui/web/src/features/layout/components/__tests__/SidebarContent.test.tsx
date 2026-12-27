@@ -22,8 +22,8 @@ function signIn(guest: boolean) {
   })
 }
 
-function renderContent() {
-  render(<MemoryRouter><SidebarContent /></MemoryRouter>)
+function renderContent(route = '/') {
+  render(<MemoryRouter initialEntries={[route]}><SidebarContent /></MemoryRouter>)
 }
 
 const yours = () => within(screen.getByRole('group', { name: 'Yours' }))
@@ -34,6 +34,39 @@ afterEach(() => {
   useAuthStore.setState(initialAuth, true)
   useMediaModeStore.setState({ activeMedia: 'music' })
   useSidebarStore.getState().resetForPrincipal()
+})
+
+describe('the current entry', () => {
+  it.each([
+    ['music', '/music', 'Home'],
+    ['music', '/music/browse', 'Browse'],
+    ['music', '/music/albums', 'Albums'],
+    ['music', '/music/albums/arrival', 'Albums'],
+    ['movies', '/movies', 'Home'],
+    ['movies', '/movies/browse', 'All Movies'],
+    ['movies', '/movies/browse?genre=drama', 'All Movies'],
+    ['movies', '/movies/directors/agnes-varda', 'Directors'],
+    ['movies', '/movies/cleo-from-5-to-7', 'Home'],
+    ['tv', '/tv', 'Home'],
+    ['tv', '/tv/browse', 'Browse'],
+    ['tv', '/tv/shows', 'Shows'],
+    ['tv', '/tv/shows?library=orbit', 'Orbit'],
+    ['podcasts', '/podcasts', 'Home'],
+    ['music', '/party/rooms', 'Party rooms'],
+  ] as const)('is one alone: in %s at %s it is "%s"', (media, route, label) => {
+    useMediaModeStore.setState({ activeMedia: media })
+    renderContent(route)
+
+    const current = screen.getAllByRole('link').filter((link) => link.hasAttribute('aria-current'))
+    expect(current.map((link) => link.textContent)).toEqual([label])
+    expect(current[0]).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('is none on a page that no entry leads to', () => {
+    renderContent('/search?q=orbit')
+
+    expect(screen.getAllByRole('link').filter((link) => link.hasAttribute('aria-current'))).toEqual([])
+  })
 })
 
 describe('the section "Yours"', () => {

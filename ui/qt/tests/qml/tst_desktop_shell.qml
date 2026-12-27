@@ -349,6 +349,34 @@ TestCase {
         compare(names(), wide);
     }
 
+    function test_the_sidebar_marks_one_entry_as_the_current_page_data() {
+        return [
+            { tag: "/music/albums/album-1", label: "Albums" },
+            { tag: "/movies", label: "Home" },
+            { tag: "/movies/browse", label: "All Movies" },
+            { tag: "/tv/browse", label: "Browse" }
+        ];
+    }
+
+    function test_the_sidebar_marks_one_entry_as_the_current_page(row) {
+        const shell = createShell().shell;
+        const current = () => {
+            const labels = [];
+            const sections = shell.sidebar.sectionsRepeater;
+            for (let s = 0; s < sections.count; ++s) {
+                const items = sections.itemAt(s).itemsRepeater;
+                for (let i = 0; i < items.count; ++i) if (items.itemAt(i).current) labels.push(items.itemAt(i).text);
+            }
+            return labels;
+        };
+        shell.navigate(row.tag);
+        tryVerify(() => current().length > 0);
+        compare(current(), [row.label]);
+        shell.toggleSidebar();
+        tryCompare(shell.sidebar, "collapsed", true);
+        compare(current(), [row.label]);
+    }
+
     function test_the_sidebar_lists_the_tv_libraries_beside_the_saved_sections() {
         const shell = createTemporaryObject(shellComponent, testCase.Window.window.contentItem, {
             controller: createTemporaryObject(fakeControllerComponent, testCase),

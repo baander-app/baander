@@ -1,9 +1,11 @@
+import { useLocation } from 'react-router-dom'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { hasDownloadBridge } from '@/features/downloads/services/download-bridge'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 import { useSidebarStore, type SidebarItemData } from '../stores/sidebar-store'
 import { MEDIA_TYPE_LABELS, useMediaModeStore } from '../stores/media-mode-store'
+import { currentItem } from '../schemas/current-item'
 import { shownSections } from '../schemas/shown-sections'
 import { SidebarSection } from './SidebarSection'
 import { SidebarRecentItems } from './SidebarRecentItems'
@@ -31,17 +33,22 @@ function Sections({ onItemClick, tvLibraries }: SectionsProps) {
   const activeMedia = useMediaModeStore((s) => s.activeMedia)
   const sections = useSidebarStore((s) => s.schemas[activeMedia].sections)
   const guest = useAuthStore((s) => s.user?.guest === true)
+  const location = useLocation()
   const audience = {
     guest,
     downloads: hasDownloadBridge(),
   }
 
-  return shownSections(sections, audience, tvLibraries).map((section, index) => (
+  const shown = shownSections(sections, audience, tvLibraries)
+  const current = currentItem(shown, location)
+
+  return shown.map((section, index) => (
     <SidebarSection
       key={section.id}
       id={section.id}
       label={section.label}
       items={section.items}
+      current={current}
       isFirst={index === 0}
       onItemClick={onItemClick}
     />
@@ -56,7 +63,7 @@ function TvSections({ onItemClick }: SidebarContentProps) {
     type: 'page_link',
     label: library.name,
     icon: '',
-    config: { route: `/tv/shows?library=${encodeURIComponent(library.publicId)}`, library: library.publicId },
+    config: { route: `/tv/shows?library=${encodeURIComponent(library.publicId)}` },
   }))
 
   return <Sections tvLibraries={items} onItemClick={onItemClick} />

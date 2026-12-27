@@ -1,5 +1,5 @@
 import styled from 'styled-components'
-import { NavLink, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import type { SidebarItemData } from '../stores/sidebar-store'
 import { getSidebarIcon } from '../schemas/icons'
 import { noTextSelection, textRole } from '@/shared/theme'
@@ -22,7 +22,7 @@ const SectionItems = styled.div`
   }
 `
 
-const StyledNavLink = styled(NavLink)`
+const PageLink = styled(Link)`
   ${sidebarLinkStyles}
 `
 
@@ -57,13 +57,13 @@ interface SidebarSectionProps {
   id: string
   label: string
   items: SidebarItemData[]
+  /** The item of the whole sidebar that stands for the page shown. */
+  current: SidebarItemData | null
   isFirst?: boolean
   onItemClick?: (item: SidebarItemData) => void
 }
 
-export function SidebarSection({ id, label, items, isFirst = false, onItemClick }: SidebarSectionProps) {
-  const [params] = useSearchParams()
-  const selectedLibrary = params.get('library')
+export function SidebarSection({ id, label, items, current, isFirst = false, onItemClick }: SidebarSectionProps) {
   if (items.length === 0) return null
 
   return (
@@ -78,19 +78,15 @@ export function SidebarSection({ id, label, items, isFirst = false, onItemClick 
           if (item.type === 'page_link') {
             const route = item.config?.route as string | undefined
             if (!route) return null
-            const matchesLibrary = item.id === 'tv-shows'
-              ? selectedLibrary === null
-              : !item.config.library || item.config.library === selectedLibrary
             return (
-              <StyledNavLink
+              <PageLink
                 key={item.id}
                 to={route}
-                end={route === '/' || route === '/music' || route === '/tv'}
-                aria-current={matchesLibrary ? 'page' : false}
+                aria-current={item === current ? 'page' : undefined}
               >
                 {item.icon && <NavIcon><Icon /></NavIcon>}
                 <NavLinkLabel textRole="body" text={item.label} />
-              </StyledNavLink>
+              </PageLink>
             )
           }
 
@@ -111,13 +107,14 @@ export function SidebarSection({ id, label, items, isFirst = false, onItemClick 
             const route = item.config?.route as string | undefined
             if (!route) return null
             return (
-              <StyledNavLink
+              <PageLink
                 key={item.id}
                 to={route}
+                aria-current={item === current ? 'page' : undefined}
               >
                 <NavIcon><Icon /></NavIcon>
                 <NavLinkLabel textRole="body" text={item.label} />
-              </StyledNavLink>
+              </PageLink>
             )
           }
 

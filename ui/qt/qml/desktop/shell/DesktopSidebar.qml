@@ -55,7 +55,8 @@ Rectangle {
         if (root.adminMode) return root.adminSections;
         return sidebarModel.sectionsFor(sidebarModel.mediaMode)
     }
-    readonly property string activeNavRoute: root.resolveActiveNavRoute()
+    readonly property var activeNavEntry: root.resolveActiveNavEntry()
+    readonly property string activeNavRoute: root.activeNavEntry.route
     readonly property int unreadCount: root.notificationCenter ? root.notificationCenter.badgeCount : 0
     readonly property string bellLabel: root.unreadCount === 0 ? "Notifications"
         : root.unreadCount === 1 ? "1 unread notification" : root.unreadCount + " unread notifications"
@@ -150,10 +151,15 @@ Rectangle {
         return path === route || path.indexOf(route + "/") === 0;
     }
 
-    function resolveActiveNavRoute() {
-        if (!root.router) return "";
+    /**
+     * The one entry that stands for the page shown: `route`, and `place` as the numbers of its section and of itself.
+     * It has the longest route at or above that page. Of entries with the same route it is the last, because the quick
+     * links come before the library that they shorten the way to.
+     */
+    function resolveActiveNavEntry() {
+        let best = { route: "", place: "" };
+        if (!root.router) return best;
         const path = root.router.path;
-        let best = "";
         const list = root.sections;
         for (let s = 0; s < list.length; ++s) {
             const items = list[s].items || [];
@@ -161,14 +167,10 @@ Rectangle {
                 const route = sidebarModel.routeForItem(items[i]);
                 const library = items[i].config && items[i].config.library;
                 const matches = library ? path === "/tv/shows" && root.router.query.library === library : root.routeMatches(route, path);
-                if (matches && route.length > best.length) best = route;
+                if (matches && route.length >= best.route.length) best = { route: route, place: s + "/" + i };
             }
         }
         return best;
-    }
-
-    function isRouteActive(route) {
-        return route.length > 0 && route === root.activeNavRoute;
     }
 
     function toggleCollapsed() {
@@ -469,6 +471,7 @@ Rectangle {
 
                 delegate: Column {
                     readonly property var section: modelData
+                    readonly property int sectionIndex: index
                     readonly property var sectionItems: section.items || []
                     property alias itemsRepeater: itemsRepeater
                     visible: sectionItems.length > 0
@@ -509,7 +512,7 @@ Rectangle {
                             height: root.collapsed ? 32 : DesktopTheme.scaled(34)
                             rail: root.collapsed
                             list: navScroll.flickableItem
-                            current: root.isRouteActive(entryRoute)
+                            current: root.activeNavEntry.place === sectionIndex + "/" + index
                             iconName: entryIcon
                             text: entryLabel
                             enabled: !opensPanel || (entry.config && entry.config.tab !== undefined)
