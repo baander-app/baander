@@ -3,7 +3,6 @@ import styled from 'styled-components'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useContextPanelStore } from '../stores/context-panel-store'
-import { useSidebarStore } from '../stores/sidebar-store'
 import { useMediaModeStore } from '../stores/media-mode-store'
 import { useSidebarConfig } from '../hooks/use-sidebar-config'
 import { SidebarSelector } from './SidebarSelector'
@@ -12,7 +11,7 @@ import { SidebarPinnedFooter } from './SidebarPinnedFooter'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
-import { Search, Settings2, Menu, X } from 'lucide-react'
+import { Search, Menu, X } from 'lucide-react'
 import { textRole } from '@/shared/theme'
 
 const SearchInput = styled(Input)`
@@ -89,7 +88,7 @@ const LoadingZone = styled.div`
   flex-direction: column;
   gap: 0.25rem;
   overflow-y: auto;
-  padding: 0 0.5rem;
+  padding: 0.5rem;
 `
 
 const LoadingInner = styled.div`
@@ -98,48 +97,18 @@ const LoadingInner = styled.div`
   gap: 0.25rem;
 `
 
-const ConfigureWrapper = styled.div`
-  flex-shrink: 0;
-  border-top: 1px solid var(--color-border);
-  padding: 0.5rem;
-`
-
-const ConfigureButton = styled(Button).attrs({ variant: 'ghost' })`
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: var(--radius-md);
-  padding: 0.375rem 0.625rem;
-  ${textRole('body-sm')}
-  font-weight: 500;
-  color: var(--color-muted-foreground);
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: background-color 60ms ease-out, color 60ms ease-out;
-
-  &:hover {
-    background-color: color-mix(in srgb, var(--color-highlight) 50%, transparent);
-    color: var(--color-highlight-foreground);
-  }
-`
-
 const NavigationToggle = styled.div`
   display: none;
   padding: 0.5rem;
   @media (max-width: 767px) { display: block; }
 `
 
-// Admin navigation lives at /admin with its own AdminSidebar.
-// A discrete link to /admin is shown on the Settings page for ROLE_ADMIN users.
-
 export function Sidebar() {
   const [query, setQuery] = useState('')
   const [navigationExpanded, setNavigationExpanded] = useState(false)
   const navigate = useNavigate()
-  const { isLoading } = useSidebarConfig()
   const activeMedia = useMediaModeStore((s) => s.activeMedia)
+  const { isLoading } = useSidebarConfig(activeMedia)
   const setActiveTab = useContextPanelStore((state) => state.setActiveTab)
   const setMode = useContextPanelStore((state) => state.setMode)
 
@@ -162,6 +131,7 @@ export function Sidebar() {
 
   return (
     <SidebarAside
+      aria-label="Sidebar"
       $expanded={navigationExpanded}
       data-collapsed={!navigationExpanded}
       onKeyDown={(event) => {
@@ -178,7 +148,13 @@ export function Sidebar() {
         <TooltipProvider delayDuration={300}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={navigationExpanded ? 'Collapse navigation' : 'Expand navigation'} onClick={() => setNavigationExpanded((expanded) => !expanded)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={navigationExpanded ? 'Collapse navigation' : 'Expand navigation'}
+                aria-expanded={navigationExpanded}
+                onClick={() => setNavigationExpanded((expanded) => !expanded)}
+              >
                 {navigationExpanded ? <X size={16} /> : <Menu size={16} />}
               </Button>
             </TooltipTrigger>
@@ -212,7 +188,7 @@ export function Sidebar() {
 
       {/* Content Zone — sectioned navigation */}
       {isLoading ? (
-        <LoadingZone>
+        <LoadingZone role="status" aria-label="Loading the sidebar">
           <LoadingInner>
             {Array.from({ length: 6 }).map((_, i) => (
               <NavSkeleton key={i} />
@@ -225,17 +201,6 @@ export function Sidebar() {
 
       {/* Pinned Footer */}
       <SidebarPinnedFooter collapsed={!navigationExpanded} />
-
-      {/* Configure sidebar */}
-      <ConfigureWrapper>
-        <ConfigureButton
-          type="button"
-          onClick={() => useSidebarStore.getState().setEditorOpen(true)}
-        >
-          <Settings2 size={14} />
-          <span>Customize</span>
-        </ConfigureButton>
-      </ConfigureWrapper>
     </SidebarAside>
   )
 }

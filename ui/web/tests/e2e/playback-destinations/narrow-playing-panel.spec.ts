@@ -111,7 +111,7 @@ async function startListening(browser: Browser, baseURL: string | undefined, use
 }
 
 async function openNotificationsByKeyboard(page: Page) {
-  const bell = page.locator('aside').first().getByRole('button', { name: '1 unread notifications', exact: true })
+  const bell = page.locator('aside').first().getByRole('button', { name: '1 unread notification', exact: true })
   await bell.focus()
   await page.keyboard.press('Enter')
   const pane = page.getByRole('dialog', { name: 'Notifications', exact: true })

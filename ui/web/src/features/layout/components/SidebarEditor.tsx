@@ -1,21 +1,33 @@
 import { useDraft } from '@/shared/drafts/use-draft'
 import { useLiveCoordinator } from '@/shared/live/context'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
-import { useShallow } from 'zustand/react/shallow'
+import { arrayMove } from '@dnd-kit/sortable'
 import styled from 'styled-components'
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { apiPath } from '@/shared/api-client/api-path'
+import { hasDownloadBridge } from '@/features/downloads/services/download-bridge'
 import { useSidebarStore, type SidebarItemData } from '../stores/sidebar-store'
-import { useMediaModeStore, type MediaType } from '../stores/media-mode-store'
+import { MEDIA_TYPE_LABELS, MEDIA_TYPES, useMediaModeStore, type MediaType } from '../stores/media-mode-store'
+import { useSidebarConfig } from '../hooks/use-sidebar-config'
 import { type MediaSidebarSchema, type SidebarSection } from '../schemas/types'
 import { getSidebarIcon, SIDEBAR_ICONS } from '../schemas/icons'
+import { DOWNLOADS_ROUTE } from '../schemas/yours-section'
 import { Button } from '@/shared/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react'
-import { textRole } from '@/shared/theme'
+import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 const ICON_OPTIONS = Object.keys(SIDEBAR_ICONS).map((key) => ({
@@ -24,10 +36,16 @@ const ICON_OPTIONS = Object.keys(SIDEBAR_ICONS).map((key) => ({
 }))
 
 const TYPE_OPTIONS = [
-  { value: 'page_link', label: 'Page Link' },
-  { value: 'smart_filter', label: 'Smart Filter' },
-  { value: 'panel_action', label: 'Panel Action' },
+  { value: 'page_link', label: 'Page link' },
+  { value: 'smart_filter', label: 'Smart filter' },
+  { value: 'panel_action', label: 'Panel action' },
 ] as const
+
+const EditorDialogContent = styled(DialogContent)`
+  @media (min-width: 640px) {
+    max-width: 28rem;
+  }
+`
 
 const EditorSkeleton = styled(Skeleton)`
   height: 2.5rem;
@@ -41,80 +59,25 @@ const SmallSelectTrigger = styled(SelectTrigger)`
   ${textRole('body-sm')}
 `
 
-const MutedButton = styled(Button)`
-  color: var(--color-muted-foreground);
-`
-
-const StretchButton = styled(Button)`
-  flex: 1;
-`
-
-const Overlay = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 50;
+const Notice = styled.div`
   display: flex;
-`
-
-const Backdrop = styled.div`
-  position: absolute;
-  inset: 0;
-  background-color: color-mix(in srgb, #000 40%, transparent);
-  backdrop-filter: blur(4px);
-`
-
-const Sheet = styled.div`
-  position: relative;
-  margin-left: 14rem;
-  display: flex;
-  height: 100%;
-  width: 20rem;
-  flex-direction: column;
-  background-color: var(--color-card);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
-`
-
-const SheetHeader = styled.div`
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--color-border);
-  padding: 0.75rem 1rem;
+  gap: 0.5rem;
 `
 
-const SheetTitle = styled.h2`
-  ${textRole('title')}
+const NoticeText = styled.p`
+  flex: 1 1 100%;
   margin: 0;
 `
 
-const SheetSubtitle = styled.p`
-  ${textRole('caption')}
-  color: var(--color-muted-foreground);
-  text-transform: capitalize;
-  margin: 0;
-`
-
-const CloseButton = styled.button`
-  border-radius: var(--radius-md);
-  padding: 0.25rem;
-  color: var(--color-muted-foreground);
-  background: none;
-  border: none;
-  cursor: pointer;
-
-  &:hover {
-    background-color: color-mix(in srgb, var(--color-highlight) 50%, transparent);
-    color: var(--color-highlight-foreground);
-  }
-`
-
-const SheetContent = styled.div`
-  flex: 1;
-  overflow-y: auto;
-  padding: 1rem;
+const ErrorText = styled(NoticeText)`
+  color: var(--color-destructive);
 `
 
 const SectionList = styled.div`
+  max-height: 50dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -136,7 +99,10 @@ const SectionHeader = styled.button`
   color: var(--color-muted-foreground);
   background: none;
   border: none;
+  border-radius: var(--radius-lg);
   cursor: pointer;
+  ${focusVisibleRing}
+  &:focus-visible { outline-offset: -2px; }
 
   &:hover {
     color: var(--color-foreground);
@@ -147,7 +113,7 @@ const SectionItemCount = styled.span`
   margin-left: auto;
   ${textRole('caption')}
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--color-muted-foreground) 60%, transparent);
+  color: var(--color-muted-foreground);
 `
 
 const SectionItems = styled.div`
@@ -169,7 +135,7 @@ const ItemRow = styled.div`
 
 const ItemIconWrapper = styled.span`
   flex-shrink: 0;
-  color: color-mix(in srgb, var(--color-muted-foreground) 60%, transparent);
+  color: var(--color-muted-foreground);
   display: inline-flex;
 
   & > svg {
@@ -192,32 +158,11 @@ const ItemType = styled.span`
   color: var(--color-muted-foreground);
 `
 
-const MoveButton = styled.button`
-  color: color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-
-  &:hover {
-    color: var(--color-foreground);
-  }
-
-  &:disabled {
-    opacity: 0.2;
-    cursor: default;
-  }
+const ItemButton = styled(Button).attrs({ type: 'button', variant: 'ghost', size: 'icon-xs' })`
+  color: var(--color-muted-foreground);
 `
 
-const DeleteButton = styled.button`
-  color: color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-
+const RemoveButton = styled(ItemButton)`
   &:hover {
     color: var(--color-destructive);
   }
@@ -252,10 +197,12 @@ const AddItemButton = styled.button`
   border-radius: var(--radius-md);
   padding: 0.25rem 0.5rem;
   ${textRole('caption')}
-  color: color-mix(in srgb, var(--color-muted-foreground) 60%, transparent);
+  color: var(--color-muted-foreground);
   background: none;
   border: none;
   cursor: pointer;
+  ${focusVisibleRing}
+  &:focus-visible { outline-offset: -2px; }
 
   &:hover {
     color: var(--color-foreground);
@@ -268,26 +215,151 @@ const LoadingSkeletons = styled.div`
   gap: 0.5rem;
 `
 
-const SheetFooter = styled.div`
-  display: flex;
-  gap: 0.5rem;
-  border-top: 1px solid var(--color-border);
-  padding: 0.75rem 1rem;
-`
+function itemKind(item: SidebarItemData): string {
+  if (item.config?.route === DOWNLOADS_ROUTE && !hasDownloadBridge()) return 'Desktop app only'
+  if (item.type === 'page_link') return 'Link'
+  return item.type === 'smart_filter' ? 'Smart' : 'Action'
+}
+
+/** An edit that takes away the control that has the focus passes the focus on within the section. */
+function editInSection(
+  control: HTMLElement,
+  edit: () => void,
+  next: (card: Element) => HTMLElement | null | undefined,
+): void {
+  const card = control.closest('[data-section]')
+  flushSync(edit)
+  if (card) next(card)?.focus()
+}
+
+/** Where leaving a media type leads: to another media type, or out of the editor. */
+type Destination = MediaType | 'closed'
 
 export function SidebarEditor() {
   const isEditorOpen = useSidebarStore((state) => state.isEditorOpen)
-  const activeMedia = useMediaModeStore((state) => state.activeMedia)
-  const schema = useSidebarStore((state) => state.schemas[activeMedia])
-  if (!isEditorOpen) return null
-  return <SidebarEditorForm key={activeMedia} activeMedia={activeMedia} initialSchema={schema} />
+  return isEditorOpen ? <SidebarEditorDialog /> : null
 }
 
-function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaType; initialSchema: MediaSidebarSchema }) {
-  const { isLoading, setEditorOpen, setSchema } = useSidebarStore(useShallow((state) => ({ isLoading: state.isLoading, setEditorOpen: state.setEditorOpen, setSchema: state.setSchema })))
+/** Mounted only while the editor is open, so every opening starts at the media type of the page. */
+function SidebarEditorDialog() {
+  const setEditorOpen = useSidebarStore((state) => state.setEditorOpen)
+  const [media, setMedia] = useState(() => useMediaModeStore.getState().activeMedia)
+  const [unsaved, setUnsaved] = useState(false)
+  const [destination, setDestination] = useState<Destination | null>(null)
+  const opener = useRef<Element | null>(null)
+  const keepEditing = useRef<HTMLButtonElement>(null)
+  const asks = destination !== null && unsaved
+
+  const takeUnsaved = useCallback((next: boolean) => {
+    setUnsaved(next)
+    if (!next) setDestination(null)
+  }, [])
+  const leaveTo = (next: Destination) => {
+    setDestination(null)
+    if (next === 'closed') setEditorOpen(false)
+    else setMedia(next)
+  }
+  const requestLeave = (next: Destination) => {
+    if (unsaved) setDestination(next)
+    else leaveTo(next)
+  }
+  const requestClose = () => {
+    if (asks) setDestination(null)
+    else requestLeave('closed')
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
+      <EditorDialogContent
+        onOpenAutoFocus={() => { opener.current = document.activeElement }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (opener.current instanceof HTMLElement) opener.current.focus()
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Customize sidebar</DialogTitle>
+          <DialogDescription>
+            Choose what the sidebar lists for each media type, and in which order.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Select value={media} onValueChange={(value) => requestLeave(value as MediaType)}>
+          <SelectTrigger aria-label="Media type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent
+            onCloseAutoFocus={(event) => {
+              if (!keepEditing.current) return
+              event.preventDefault()
+              keepEditing.current.focus()
+            }}
+          >
+            {MEDIA_TYPES.map((type) => (
+              <SelectItem key={type} value={type}>{MEDIA_TYPE_LABELS[type]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {asks && (
+          <Notice role="alert">
+            <NoticeText>Your changes to {MEDIA_TYPE_LABELS[media]} are not saved.</NoticeText>
+            <Button ref={keepEditing} size="sm" variant="outline" autoFocus onClick={() => setDestination(null)}>
+              Keep editing
+            </Button>
+            <Button size="sm" variant="destructive" onClick={() => leaveTo(destination)}>
+              Discard changes
+            </Button>
+          </Notice>
+        )}
+
+        <MediaSidebar key={media} media={media} onUnsavedChange={takeUnsaved} />
+      </EditorDialogContent>
+    </Dialog>
+  )
+}
+
+interface MediaSidebarProps {
+  media: MediaType
+  onUnsavedChange: (unsaved: boolean) => void
+}
+
+/**
+ * Offers a media type's sections once the server has answered them: saving anything else would
+ * replace the member's own. The form then stays, with its edits, whatever a later read brings.
+ */
+function MediaSidebar({ media, onUnsavedChange }: MediaSidebarProps) {
+  const { read, retry } = useSidebarConfig(media)
+  const [offered, setOffered] = useState(read === 'succeeded')
+  if (read === 'succeeded' && !offered) setOffered(true)
+
+  if (offered) return <SidebarEditorForm media={media} onUnsavedChange={onUnsavedChange} />
+
+  if (read === undefined) {
+    return (
+      <LoadingSkeletons role="status" aria-label="Loading the sidebar">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <EditorSkeleton key={i} />
+        ))}
+      </LoadingSkeletons>
+    )
+  }
+
+  return (
+    <Notice role="alert">
+      <ErrorText>The sidebar could not be loaded.</ErrorText>
+      <Button size="sm" variant="ghost" onClick={retry}>Try again</Button>
+    </Notice>
+  )
+}
+
+function SidebarEditorForm({ media, onUnsavedChange }: MediaSidebarProps) {
+  const setEditorOpen = useSidebarStore((state) => state.setEditorOpen)
+  const setSchema = useSidebarStore((state) => state.setSchema)
+  const serverSections = useSidebarStore((state) => state.schemas[media].sections)
+  const read = useSidebarStore((state) => state.reads[media])
   const coordinator = useLiveCoordinator()
-  const unavailable = useSidebarStore(state => state.error === 'Sidebar access unavailable')
-  const draft = useDraft({ identity: `sidebar:${activeMedia}`, initialData: { sections: initialSchema.sections } })
+  const draft = useDraft({ identity: `sidebar:${media}`, initialData: { sections: serverSections } })
   const editingSections = draft.values.sections ?? []
   const editRevision = useRef(0)
   const setEditingSections = (update: SidebarSection[] | ((sections: SidebarSection[]) => SidebarSection[])) => {
@@ -297,20 +369,26 @@ function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaT
   const receive = draft.receive
   const revokeAccess = draft.revokeAccess
   useEffect(() => {
-    if (unavailable) revokeAccess()
-    else receive({ sections: initialSchema.sections })
-  }, [initialSchema.sections, receive, revokeAccess, unavailable])
+    if (read === 'refused') revokeAccess()
+    else if (read === 'succeeded') receive({ sections: serverSections })
+  }, [serverSections, receive, revokeAccess, read])
+  const unsaved = draft.dirty.size > 0
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [onUnsavedChange, unsaved])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
   const [isSaving, setIsSaving] = useState(false)
+  const [requestFailed, setRequestFailed] = useState(false)
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set())
   const [showAddForm, setShowAddForm] = useState<string | null>(null) // section id
   const [newLabel, setNewLabel] = useState('')
   const [newIcon, setNewIcon] = useState('home')
-  const [newType, setNewType] = useState<string>('page_link')
+  const [newType, setNewType] = useState<SidebarItemData['type']>('page_link')
   const [newRoute, setNewRoute] = useState('/')
 
   const toggleCollapse = (sectionId: string) => {
@@ -325,67 +403,55 @@ function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaT
     })
   }
 
-  const handleDeleteItem = (sectionId: string, itemIndex: number) => {
-    setEditingSections((prev) =>
-      prev.map((s) =>
-        s.id === sectionId
-          ? { ...s, items: s.items.filter((_, i) => i !== itemIndex) }
-          : s,
-      ),
-    )
+  const updateItems = (sectionId: string, update: (items: SidebarItemData[]) => SidebarItemData[]) => {
+    setEditingSections((prev) => prev.map((s) => s.id === sectionId ? { ...s, items: update(s.items) } : s))
   }
 
-  const handleMoveUp = (sectionId: string, itemIndex: number) => {
-    if (itemIndex === 0) return
-    setEditingSections((prev) =>
-      prev.map((s) => {
-        if (s.id !== sectionId) return s
-        const next = [...s.items]
-        ;[next[itemIndex - 1], next[itemIndex]] = [next[itemIndex], next[itemIndex - 1]]
-        return { ...s, items: next }
-      }),
-    )
+  const handleDeleteItem = (control: HTMLElement, sectionId: string, index: number) => {
+    editInSection(control, () => {
+      updateItems(sectionId, (items) => items.filter((_, i) => i !== index))
+    }, (card) => {
+      const buttons = card.querySelectorAll<HTMLElement>('[data-remove-item]')
+      return buttons[Math.min(index, buttons.length - 1)] ?? card.querySelector('[data-add-item], input')
+    })
   }
 
-  const handleMoveDown = (sectionId: string, itemIndex: number) => {
-    const section = editingSections.find((s) => s.id === sectionId)
-    if (!section || itemIndex === section.items.length - 1) return
-    setEditingSections((prev) =>
-      prev.map((s) => {
-        if (s.id !== sectionId) return s
-        const next = [...s.items]
-        ;[next[itemIndex], next[itemIndex + 1]] = [next[itemIndex + 1], next[itemIndex]]
-        return { ...s, items: next }
-      }),
-    )
+  const handleMoveItem = (control: HTMLButtonElement, sectionId: string, from: number, to: number) => {
+    editInSection(control, () => {
+      updateItems(sectionId, (items) => arrayMove(items, from, to))
+    }, () => control.disabled ? control.parentElement?.querySelector<HTMLElement>('button:enabled') : control)
   }
 
-  const handleAddItem = (sectionId: string) => {
-    if (!newLabel.trim()) return
-    const config: Record<string, unknown> = {}
-    if (newType === 'page_link') config.route = newRoute
-    if (newType === 'panel_action') config.tab = 'queue'
+  const closeAddForm = (control: HTMLElement, edit?: () => void) => {
+    editInSection(control, () => {
+      edit?.()
+      setShowAddForm(null)
+    }, (card) => card.querySelector<HTMLElement>('[data-add-item]'))
+  }
 
+  const newItemComplete = newLabel.trim() !== '' && (newType === 'panel_action' || newRoute.trim() !== '')
+
+  const handleAddItem = (control: HTMLElement, sectionId: string) => {
+    if (!newItemComplete) return
     const item: SidebarItemData = {
       id: `${newType}-${crypto.randomUUID()}`,
-      type: newType as SidebarItemData['type'],
+      type: newType,
       label: newLabel.trim(),
       icon: newIcon,
-      config,
+      config: newType === 'panel_action' ? { tab: 'queue' } : { route: newRoute.trim() },
     }
 
-    setEditingSections((prev) =>
-      prev.map((s) =>
-        s.id === sectionId
-          ? { ...s, items: [...s.items, item] }
-          : s,
-      ),
-    )
-    setShowAddForm(null)
-    setNewLabel('')
-    setNewIcon('home')
-    setNewType('page_link')
-    setNewRoute('/')
+    closeAddForm(control, () => {
+      updateItems(sectionId, (items) => [...items, item])
+      setNewLabel('')
+      setNewIcon('home')
+      setNewType('page_link')
+      setNewRoute('/')
+    })
+  }
+
+  const takeAnswer = (answer: MediaSidebarSchema | undefined) => {
+    if (answer?.mediaType) setSchema(media, answer)
   }
 
   const handleSave = async () => {
@@ -395,16 +461,17 @@ function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaT
     const revision = editRevision.current
     const release = coordinator?.beginMutation(['preferences'])
     setIsSaving(true)
+    setRequestFailed(false)
     try {
-      const res = await AXIOS_INSTANCE.put(apiPath`/api/user/sidebar-config/${activeMedia}`, submission.values)
-      if (!mounted.current || !isCurrentOwnership(owner)) return
-      draft.completeSave(submission)
-      const schema = res.data?.data as MediaSidebarSchema | undefined
-      if (schema?.mediaType) setSchema(activeMedia, schema)
-      if (revision === editRevision.current) setEditorOpen(false)
+      const res = await AXIOS_INSTANCE.put(apiPath`/api/user/sidebar-config/${media}`, submission.values)
+      if (!isCurrentOwnership(owner)) return
+      if (mounted.current) draft.completeSave(submission)
+      takeAnswer(res.data?.data)
+      if (mounted.current && revision === editRevision.current) setEditorOpen(false)
     } catch {
       if (!mounted.current || !isCurrentOwnership(owner)) return
       draft.failSave(submission)
+      setRequestFailed(true)
     } finally {
       release?.()
       if (mounted.current && isCurrentOwnership(owner)) setIsSaving(false)
@@ -416,16 +483,17 @@ function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaT
     const revision = editRevision.current
     const release = coordinator?.beginMutation(['preferences'])
     setIsSaving(true)
+    setRequestFailed(false)
     try {
-      const res = await AXIOS_INSTANCE.delete(apiPath`/api/user/sidebar-config/${activeMedia}`)
-      if (!mounted.current || !isCurrentOwnership(owner)) return
+      const res = await AXIOS_INSTANCE.delete(apiPath`/api/user/sidebar-config/${media}`)
+      if (!isCurrentOwnership(owner)) return
       const schema = res.data?.data as MediaSidebarSchema | undefined
-      if (schema?.mediaType) setSchema(activeMedia, schema)
-      if (revision === editRevision.current) {
+      takeAnswer(schema)
+      if (mounted.current && revision === editRevision.current) {
         draft.resetToServer({ sections: schema?.sections ?? [] })
       }
     } catch {
-      return
+      if (mounted.current && isCurrentOwnership(owner)) setRequestFailed(true)
     } finally {
       release?.()
       if (mounted.current && isCurrentOwnership(owner)) setIsSaving(false)
@@ -433,171 +501,151 @@ function SidebarEditorForm({ activeMedia, initialSchema }: { activeMedia: MediaT
   }
 
   return (
-    <Overlay>
-      {/* Backdrop */}
-      <Backdrop onClick={() => setEditorOpen(false)} />
+    <>
+      {draft.status === 'conflict' && (
+        <Notice role="alert">
+          <NoticeText>The sidebar changed elsewhere. Choose which version to keep.</NoticeText>
+          <Button size="sm" variant="outline" onClick={() => draft.resolveConflict('local')}>Keep my edits</Button>
+          <Button size="sm" variant="outline" onClick={() => draft.resolveConflict('server')}>Use server version</Button>
+        </Notice>
+      )}
+      {draft.status === 'unavailable' && (
+        <Notice role="alert">
+          <ErrorText>This sidebar is unavailable. Your edits are preserved.</ErrorText>
+        </Notice>
+      )}
+      {requestFailed && (
+        <Notice role="alert">
+          <ErrorText>The sidebar could not be saved. Try again.</ErrorText>
+        </Notice>
+      )}
 
-      {/* Sheet */}
-      <Sheet>
-        {/* Header */}
-        <SheetHeader>
-          <div>
-            <SheetTitle>Customize Sidebar</SheetTitle>
-            <SheetSubtitle>{activeMedia}</SheetSubtitle>
-          </div>
-          <CloseButton
-            type="button"
-            onClick={() => setEditorOpen(false)}
-            aria-label="Close"
-          >
-            <X size={14} />
-          </CloseButton>
-        </SheetHeader>
+      <SectionList>
+        {editingSections.map((section) => {
+          const isCollapsed = collapsedSections.has(section.id)
+          return (
+            <SectionCard key={section.id} data-section>
+              {/* Section header */}
+              <SectionHeader
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleCollapse(section.id)}
+              >
+                {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                {section.label}
+                <SectionItemCount>{section.items.length}</SectionItemCount>
+              </SectionHeader>
 
-        {draft.status === 'conflict' && <div role="alert">
-          The sidebar changed elsewhere. Choose which version to keep.
-          <Button onClick={() => draft.resolveConflict('local')}>Keep my edits</Button>
-          <Button onClick={() => draft.resolveConflict('server')}>Use server version</Button>
-        </div>}
-        {draft.status === 'unavailable' && <div role="alert">This sidebar is unavailable. Your edits are preserved.</div>}
-        {/* Content */}
-        <SheetContent>
-          {isLoading ? (
-            <LoadingSkeletons>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <EditorSkeleton key={i} />
-              ))}
-            </LoadingSkeletons>
-          ) : (
-            <SectionList>
-              {editingSections.map((section) => {
-                const isCollapsed = collapsedSections.has(section.id)
-                return (
-                  <SectionCard key={section.id}>
-                    {/* Section header */}
-                    <SectionHeader
+              {/* Section items */}
+              {!isCollapsed && (
+                <SectionItems>
+                  {section.items.map((item, index) => {
+                    const ItemIcon = getSidebarIcon(item.icon)
+                    return (
+                      <ItemRow key={item.id}>
+                        <ItemIconWrapper><ItemIcon size={12} /></ItemIconWrapper>
+                        <ItemLabel textRole="body-sm" text={item.label} />
+                        <ItemType>
+                          {itemKind(item)}
+                        </ItemType>
+                        <ItemButton
+                          onClick={(event) => handleMoveItem(event.currentTarget, section.id, index, index - 1)}
+                          disabled={index === 0}
+                          aria-label={`Move ${item.label} up`}
+                        >
+                          <ChevronUp />
+                        </ItemButton>
+                        <ItemButton
+                          onClick={(event) => handleMoveItem(event.currentTarget, section.id, index, index + 1)}
+                          disabled={index === section.items.length - 1}
+                          aria-label={`Move ${item.label} down`}
+                        >
+                          <ChevronDown />
+                        </ItemButton>
+                        <RemoveButton
+                          data-remove-item
+                          onClick={(event) => handleDeleteItem(event.currentTarget, section.id, index)}
+                          aria-label={`Remove ${item.label}`}
+                        >
+                          <Trash2 />
+                        </RemoveButton>
+                      </ItemRow>
+                    )
+                  })}
+
+                  {/* Add to this section */}
+                  {showAddForm === section.id ? (
+                    <AddFormWrapper>
+                      <Input
+                        placeholder="Label"
+                        value={newLabel}
+                        onChange={(e) => setNewLabel(e.target.value)}
+                        autoFocus
+                      />
+                      <AddFormRow>
+                        <Select value={newType} onValueChange={(value) => setNewType(value as SidebarItemData['type'])}>
+                          <SmallSelectTrigger aria-label="Type">
+                            <SelectValue />
+                          </SmallSelectTrigger>
+                          <SelectContent>
+                            {TYPE_OPTIONS.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select value={newIcon} onValueChange={setNewIcon}>
+                          <SmallSelectTrigger aria-label="Icon">
+                            <SelectValue />
+                          </SmallSelectTrigger>
+                          <SelectContent>
+                            {ICON_OPTIONS.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </AddFormRow>
+                      {newType !== 'panel_action' && (
+                        <Input
+                          placeholder="Route (e.g. /albums)"
+                          value={newRoute}
+                          onChange={(e) => setNewRoute(e.target.value)}
+                        />
+                      )}
+                      <AddFormActions>
+                        <Button size="sm" onClick={(event) => handleAddItem(event.currentTarget, section.id)} disabled={!newItemComplete}>
+                          Add
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={(event) => closeAddForm(event.currentTarget)}>
+                          Cancel
+                        </Button>
+                      </AddFormActions>
+                    </AddFormWrapper>
+                  ) : (
+                    <AddItemButton
                       type="button"
-                      onClick={() => toggleCollapse(section.id)}
+                      data-add-item
+                      aria-label={`Add item to ${section.label}`}
+                      onClick={() => setShowAddForm(section.id)}
                     >
-                      {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                      {section.label}
-                      <SectionItemCount>{section.items.length}</SectionItemCount>
-                    </SectionHeader>
+                      <Plus size={10} />
+                      Add item
+                    </AddItemButton>
+                  )}
+                </SectionItems>
+              )}
+            </SectionCard>
+          )
+        })}
+      </SectionList>
 
-                    {/* Section items */}
-                    {!isCollapsed && (
-                      <SectionItems>
-                        {section.items.map((item, index) => {
-                          const ItemIcon = getSidebarIcon(item.icon)
-                          return (
-                            <ItemRow key={item.id}>
-                              <ItemIconWrapper><ItemIcon size={12} /></ItemIconWrapper>
-                              <ItemLabel textRole="body-sm" text={item.label} />
-                              <ItemType>
-                                {item.type === 'page_link' ? 'Link' : item.type === 'smart_filter' ? 'Smart' : 'Action'}
-                              </ItemType>
-                              <MoveButton
-                                type="button"
-                                onClick={() => handleMoveUp(section.id, index)}
-                                disabled={index === 0}
-                                aria-label="Move up"
-                              >
-                                <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m18 15-6-6-6 6" /></svg>
-                              </MoveButton>
-                              <MoveButton
-                                type="button"
-                                onClick={() => handleMoveDown(section.id, index)}
-                                disabled={index === section.items.length - 1}
-                                aria-label="Move down"
-                              >
-                                <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
-                              </MoveButton>
-                              <DeleteButton
-                                type="button"
-                                onClick={() => handleDeleteItem(section.id, index)}
-                                aria-label="Remove item"
-                              >
-                                <Trash2 size={12} />
-                              </DeleteButton>
-                            </ItemRow>
-                          )
-                        })}
-
-                        {/* Add to this section */}
-                        {showAddForm === section.id ? (
-                          <AddFormWrapper>
-                            <Input
-                              placeholder="Label"
-                              value={newLabel}
-                              onChange={(e) => setNewLabel(e.target.value)}
-                              autoFocus
-                            />
-                            <AddFormRow>
-                              <Select value={newType} onValueChange={setNewType}>
-                                <SmallSelectTrigger>
-                                  <SelectValue />
-                                </SmallSelectTrigger>
-                                <SelectContent>
-                                  {TYPE_OPTIONS.map((opt) => (
-                                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              <Select value={newIcon} onValueChange={setNewIcon}>
-                                <SmallSelectTrigger>
-                                  <SelectValue />
-                                </SmallSelectTrigger>
-                                <SelectContent>
-                                  {ICON_OPTIONS.map((opt) => (
-                                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </AddFormRow>
-                            {newType === 'page_link' && (
-                              <Input
-                                placeholder="Route (e.g. /albums)"
-                                value={newRoute}
-                                onChange={(e) => setNewRoute(e.target.value)}
-                              />
-                            )}
-                            <AddFormActions>
-                              <Button size="sm" onClick={() => handleAddItem(section.id)} disabled={!newLabel.trim()}>
-                                Add
-                              </Button>
-                              <Button size="sm" variant="ghost" onClick={() => setShowAddForm(null)}>
-                                Cancel
-                              </Button>
-                            </AddFormActions>
-                          </AddFormWrapper>
-                        ) : (
-                          <AddItemButton
-                            type="button"
-                            onClick={() => setShowAddForm(section.id)}
-                          >
-                            <Plus size={10} />
-                            Add item
-                          </AddItemButton>
-                        )}
-                      </SectionItems>
-                    )}
-                  </SectionCard>
-                )
-              })}
-            </SectionList>
-          )}
-        </SheetContent>
-
-        {/* Footer */}
-        <SheetFooter>
-          <MutedButton size="sm" variant="ghost" onClick={handleReset} disabled={isSaving || draft.status === 'unavailable'}>
-            Reset
-          </MutedButton>
-          <StretchButton size="sm" onClick={handleSave} disabled={isSaving || !draft.canSave}>
-            {isSaving ? 'Saving...' : 'Save changes'}
-          </StretchButton>
-        </SheetFooter>
-      </Sheet>
-    </Overlay>
+      <DialogFooter>
+        <Button size="sm" variant="ghost" onClick={handleReset} disabled={isSaving || draft.status === 'unavailable'}>
+          Reset
+        </Button>
+        <Button size="sm" onClick={handleSave} disabled={isSaving || !draft.canSave}>
+          {isSaving ? 'Saving…' : 'Save changes'}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

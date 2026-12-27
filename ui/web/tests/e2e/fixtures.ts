@@ -14,10 +14,7 @@ export const authenticate = async (page: Page) => {
   await page.getByRole('button', { name: /log in/i }).click()
   await expect(page).toHaveURL(/\/music$/)
   await expect(page.locator('main').getByRole('heading', { name: 'Home', exact: true, level: 1 })).toBeVisible()
-  const sidebar = page.locator('aside').first()
-  await expect(sidebar.getByRole('link', { name: 'Settings', exact: true }).or(
-    sidebar.getByRole('button', { name: 'Expand navigation', exact: true }),
-  )).toBeVisible()
+  await expect(page.locator('aside').first().getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
 }
 
 /** React Router navigation preserves the in-memory authentication session. */

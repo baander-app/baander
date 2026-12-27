@@ -19,7 +19,8 @@ import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
 import { PartyHistorySetting } from '../components/PartyHistorySetting';
 import { DeviceManagement } from '@/features/session/components/DeviceManagement';
-import { useAdminCheck } from '@/features/auth/hooks/use-admin-check';
+import { useIsAdmin } from '@/features/auth/hooks/use-admin-check';
+import { useSidebarStore } from '@/features/layout/stores/sidebar-store';
 import { useTranslation } from '@/shared/i18n';
 import { textRole } from '@/shared/theme';
 
@@ -98,7 +99,8 @@ export function SettingsPage() {
   const targetLufs = useEqProcessingStore((s) => s.targetLufs);
   const setNormalizationEnabled = useEqProcessingStore((s) => s.setNormalizationEnabled);
   const setTargetLufs = useEqProcessingStore((s) => s.setTargetLufs);
-  const { isAdmin } = useAdminCheck();
+  const setSidebarEditorOpen = useSidebarStore((s) => s.setEditorOpen);
+  const isAdmin = useIsAdmin();
   const { t } = useTranslation();
 
   return (
@@ -173,6 +175,23 @@ export function SettingsPage() {
           {/* Appearance Section */}
           <AppearanceSection />
 
+          <Section>
+            <SectionTitle>Sidebar</SectionTitle>
+            <Card size="sm">
+              <CardRow>
+                <div>
+                  <FieldHeading>Customize sidebar</FieldHeading>
+                  <FieldDescription>
+                    Choose what the sidebar lists for each media type, and in which order
+                  </FieldDescription>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setSidebarEditorOpen(true)}>
+                  Edit sidebar
+                </Button>
+              </CardRow>
+            </Card>
+          </Section>
+
           <DesktopAppSection />
 
           {/* Account Section */}
@@ -224,13 +243,13 @@ export function SettingsPage() {
             </Card>
           </Section>
 
-          {/* Admin — only visible to ROLE_SUPER_ADMIN */}
           {isAdmin && (
             <Section>
+              <SectionTitle>Administration</SectionTitle>
               <Card size="sm">
                 <CardRow>
                   <div>
-                    <FieldHeading>Administration</FieldHeading>
+                    <FieldHeading>Admin area</FieldHeading>
                     <FieldDescription>
                       System status, jobs, configuration
                     </FieldDescription>

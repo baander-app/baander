@@ -80,8 +80,10 @@ export class CapacityObserver {
       let lastFrame = performance.now()
       const frame = () => {
         const now = performance.now()
-        const bell = document.querySelector<HTMLButtonElement>('button[aria-label$=" unread notifications"]')
-        const count = Number(bell?.getAttribute('aria-label')?.split(' ')[0] ?? -1)
+        const bell = document.querySelector<HTMLButtonElement>(
+          'button[aria-label="Notifications"], button[aria-label*=" unread notification"]')
+        const name = bell?.getAttribute('aria-label')
+        const count = name === 'Notifications' ? 0 : Number(name?.split(' ')[0] ?? -1)
         const titles = [...document.querySelectorAll('button p:first-child')]
           .filter((node) => node.checkVisibility() && node.getBoundingClientRect().top >= 0
             && node.getBoundingClientRect().bottom <= innerHeight)

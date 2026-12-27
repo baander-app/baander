@@ -1,5 +1,5 @@
-import { useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useCallback, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { shownVolume, usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
@@ -41,6 +41,11 @@ interface KeyboardShortcutsOptions {
 export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
   const navigate = useNavigate()
   const { onToggleHelp, onFocusSearch } = options
+  const { pathname } = useLocation()
+  const currentPath = useRef(pathname)
+  useEffect(() => {
+    currentPath.current = pathname
+  }, [pathname])
 
   // Keep external shortcut registration in the effect lifecycle.
   useEffect(() => {
@@ -80,6 +85,9 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
             publicId: track.albumPublicId,
           })
         }
+      },
+      openSettings: () => {
+        if (currentPath.current !== '/settings') navigate('/settings')
       },
 
       // Callbacks

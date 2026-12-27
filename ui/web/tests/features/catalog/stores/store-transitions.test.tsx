@@ -49,11 +49,11 @@ describe('feature store transitions', () => {
     expect(renders).toBe(afterSelection)
   })
 
-  it('does not rerender an action selector for sidebar loading and schema changes', () => {
+  it('does not rerender an action selector for sidebar read and editor changes', () => {
     let renders = 0
-    renderHook(() => { renders++; return useSidebarStore((state) => state.setItems) })
+    renderHook(() => { renders++; return useSidebarStore((state) => state.setSchema) })
     act(() => {
-      useSidebarStore.getState().setLoading(true)
+      useSidebarStore.getState().setReadFailed('music', 'failed')
       useSidebarStore.getState().setEditorOpen(true)
     })
     expect(renders).toBe(1)

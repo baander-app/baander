@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider as SCTypedThemeProvider } from 'styled-components';
 import { resolveTheme } from '@/shared/theme/resolve-theme';
@@ -39,6 +39,8 @@ vi.mock('../../components/EmailLanguageSetting', () => ({
   EmailLanguageSetting: () => <div data-testid="email-language-setting">Email language Mock</div>,
 }));
 
+import { useAuthStore } from '@/features/auth/stores/auth-store';
+import { useSidebarStore } from '@/features/layout/stores/sidebar-store';
 import { SettingsPage } from '../SettingsPage';
 
 function renderWithTheme(ui: React.ReactElement) {
@@ -115,6 +117,32 @@ describe('SettingsPage', () => {
     renderWithTheme(<SettingsPage />);
     const link = screen.getByRole('link', { name: /open eq/i });
     expect(link).toHaveAttribute('href', '/equalizer');
+  });
+
+  it('opens the sidebar editor from its own section', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<SettingsPage />);
+    const section = screen.getByRole('heading', { name: 'Sidebar' }).closest('section');
+    const open = screen.getByRole('button', { name: 'Edit sidebar' });
+    expect(section).toContainElement(open);
+
+    await user.click(open);
+
+    expect(useSidebarStore.getState().isEditorOpen).toBe(true);
+    act(() => useSidebarStore.getState().setEditorOpen(false));
+  });
+
+  it('links an administrator to the admin area under a heading, and nobody else', () => {
+    renderWithTheme(<SettingsPage />);
+    expect(screen.queryByRole('heading', { name: 'Administration' })).toBeNull();
+
+    act(() => useAuthStore.setState({
+      user: { publicId: 'admin', roles: ['ROLE_ADMIN'] } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+    }));
+
+    const section = screen.getByRole('heading', { name: 'Administration' }).closest('section');
+    expect(section).toContainElement(screen.getByRole('link', { name: 'Admin' }));
+    act(() => useAuthStore.setState({ user: null }));
   });
 
   it('renders the PasskeyManagement component', () => {

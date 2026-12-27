@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import styled, { css } from 'styled-components'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
+import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { ArrowLeft } from 'lucide-react'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
 import { useTranslation } from '@/shared/i18n'
@@ -143,6 +144,7 @@ export function AdminSidebar() {
   const { t } = useTranslation()
   const location = useLocation()
   const { isSuperAdmin } = useAdminCheck()
+  const activeMedia = useMediaModeStore((state) => state.activeMedia)
   const nav = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -173,7 +175,7 @@ export function AdminSidebar() {
       </Nav>
 
       <BottomSection>
-        <BackLink to="/">
+        <BackLink to={`/${activeMedia}`}>
           <ArrowLeft size={15} strokeWidth={1.5} />
           {t('admin.nav.backToApp')}
         </BackLink>

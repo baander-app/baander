@@ -25,10 +25,10 @@ import { useTranslation } from '@/shared/i18n'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { useMayHostParties } from '../hooks/use-may-host'
+import { useHostingPermission } from '../hooks/use-may-host'
 import { usePartyRequest } from '../hooks/use-party-request'
 import { usePartyRooms, useRereadPartyRooms } from '../hooks/use-party-rooms'
-import { partyRoomRoute } from '../party-route'
+import { PARTY_INVITATIONS_ROUTE, partyRoomRoute } from '../party-route'
 import { partyRoomLink } from '../party-state'
 
 /** The longest room name the server accepts. */
@@ -47,10 +47,22 @@ const Header = styled.header`
   gap: var(--space-xs);
 `
 
+const TitleRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+`
+
 const Title = styled.h1`
   margin: 0;
   ${textRole('title-lg')}
   color: var(--color-foreground);
+`
+
+const InvitationsLink = styled(Link)`
+  text-decoration: none;
 `
 
 const Muted = styled.p`
@@ -416,20 +428,33 @@ function RoomRow({ room }: { room: PartyRoomResource }) {
  */
 export function PartyRoomsPage() {
   const { t } = useTranslation()
-  const mayHost = useMayHostParties()
+  const permission = useHostingPermission()
+  const { mayHost } = permission
   const rooms = usePartyRooms()
   const rows = rooms.data ?? []
 
   return (
     <Page>
       <Header>
-        <Title>{t('party.rooms.title')}</Title>
+        <TitleRow>
+          <Title>{t('party.rooms.title')}</Title>
+          <Button asChild size="sm" variant="secondary">
+            <InvitationsLink to={PARTY_INVITATIONS_ROUTE}>{t('party.entry.invitations.title')}</InvitationsLink>
+          </Button>
+        </TitleRow>
         <Muted>{t('party.rooms.intro')}</Muted>
       </Header>
 
       {mayHost && <CreateRoom />}
 
-      {rooms.isPending && (
+      {permission.isError && (
+        <div role="alert">
+          <ErrorText>{t('party.rooms.permissionFailed')}</ErrorText>
+          <Button variant="ghost" onClick={() => { permission.refetch().catch(() => undefined) }}>{t('party.entry.retry')}</Button>
+        </div>
+      )}
+
+      {(rooms.isPending || (rows.length === 0 && permission.isPending)) && (
         <LoadingRows role="status" aria-busy="true" aria-label={t('party.rooms.loading')}>
           <RowSkeleton />
           <RowSkeleton />
@@ -443,7 +468,7 @@ export function PartyRoomsPage() {
         </div>
       )}
 
-      {rooms.isSuccess && rows.length === 0 && (
+      {rooms.isSuccess && rows.length === 0 && !permission.isPending && !permission.isError && (
         <Muted>{mayHost ? t('party.rooms.empty') : t('party.entry.refusal.party_may_not_host')}</Muted>
       )}
 

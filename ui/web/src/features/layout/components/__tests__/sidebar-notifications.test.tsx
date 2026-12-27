@@ -11,7 +11,7 @@ import { notificationsKey } from '@/features/notification/hooks/use-notification
 import { NotificationReader } from '@/features/notification/components/NotificationReader'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { useLiveOutageStore } from '@/shared/live/outage-store'
-import { useMediaModeStore, type MediaType } from '../../stores/media-mode-store'
+import { useMediaModeStore } from '../../stores/media-mode-store'
 import { SidebarPinnedFooter } from '../SidebarPinnedFooter'
 
 vi.mock('@/features/notification/api/notification-api', () => ({ notificationApi: {
@@ -79,7 +79,7 @@ afterEach(() => {
 describe('sidebar notifications', () => {
   it('keeps one reader active while closed and updates the badge and readable items after refresh', async () => {
     const { client, user } = setup()
-    const trigger = await screen.findByRole('button', { name: '1 unread notifications' })
+    const trigger = await screen.findByRole('button', { name: '1 unread notification' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(client.getQueryCache().find({ queryKey: notificationsKey })?.getObserversCount()).toBe(1)
     vi.mocked(notificationApi.list).mockResolvedValue({ data: [notification, { ...notification, publicId: 'second', title: 'Second alert' }], nextCursor: null })
@@ -105,13 +105,13 @@ describe('sidebar notifications', () => {
       return {} as Awaited<ReturnType<typeof notificationApi.markAllRead>>
     })
     const { user } = setup(collapsed)
-    const trigger = await screen.findByRole('button', { name: '1 unread notifications' })
+    const trigger = await screen.findByRole('button', { name: '1 unread notification' })
     trigger.focus()
     await user.keyboard('{Enter}')
     const markAll = await screen.findByRole('button', { name: 'Mark all read' })
     expect(markAll).toHaveFocus()
     await user.keyboard('{Enter}')
-    await waitFor(() => expect(trigger).toHaveAccessibleName('0 unread notifications'))
+    await waitFor(() => expect(trigger).toHaveAccessibleName('Notifications'))
     await user.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveFocus())
   })
@@ -120,25 +120,18 @@ describe('sidebar notifications', () => {
     useAuthStore.setState({ isAuthenticated: true, principalSessionId: 'notifications-account-a' })
     render(<AuthenticatedClientProvider><MemoryRouter><Reader /></MemoryRouter></AuthenticatedClientProvider>)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: '1 unread notifications' }))
+    await user.click(await screen.findByRole('button', { name: '1 unread notification' }))
     expect(await screen.findByText('New security alert')).toBeVisible()
     vi.mocked(notificationApi.list).mockResolvedValue({ data: [], nextCursor: null })
     vi.mocked(notificationApi.unreadCount).mockResolvedValue(0)
     act(() => useAuthStore.setState({ principalSessionId: 'notifications-account-b' }))
-    await screen.findByRole('button', { name: '0 unread notifications' })
+    await screen.findByRole('button', { name: 'Notifications' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '0 unread notifications' }))
+    await user.click(screen.getByRole('button', { name: 'Notifications' }))
     expect(await screen.findByText('No notifications')).toBeVisible()
     expect(screen.queryByText('New security alert')).not.toBeInTheDocument()
   })
 
-  it.each<MediaType>(['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks'])('retains utility links in %s mode', async (media) => {
-    useMediaModeStore.setState({ activeMedia: media })
-    setup()
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
-    expect(screen.queryByRole('link', { name: 'Equalizer' }) !== null).toBe(media === 'music')
-    expect(await screen.findByRole('button', { name: '1 unread notifications' })).toBeVisible()
-  })
 })
 
 describe('live outage entry in the notification bell', () => {
@@ -192,13 +185,13 @@ describe('live outage entry in the notification bell', () => {
     vi.mocked(notificationApi.list).mockResolvedValue({ data: [{ ...notification, isRead: true }], nextCursor: null })
     vi.mocked(notificationApi.unreadCount).mockResolvedValue(0)
     const { user } = setup()
-    const trigger = await screen.findByRole('button', { name: '1 unread notifications' })
+    const trigger = await screen.findByRole('button', { name: '1 unread notification' })
     await user.click(trigger)
     await screen.findByText('New security alert')
 
     await user.click(screen.getByRole('button', { name: 'Mark all read' }))
 
-    expect(trigger).toHaveAccessibleName('0 unread notifications')
+    expect(trigger).toHaveAccessibleName('Notifications')
     expect(screen.getByRole('button', { name: OUTAGE_ENTRY })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Mark all read' })).not.toBeInTheDocument()
     expect(notificationApi.markAllRead).not.toHaveBeenCalled()
@@ -243,7 +236,7 @@ describe('live outage entry in the notification bell', () => {
     vi.mocked(notificationApi.unreadCount).mockResolvedValue(0)
     const { user } = setup()
 
-    await user.click(await screen.findByRole('button', { name: '1 unread notifications' }))
+    await user.click(await screen.findByRole('button', { name: '1 unread notification' }))
 
     expect(await screen.findByRole('button', { name: OUTAGE_ENTRY })).toBeVisible()
     await waitFor(() => expect(notificationApi.list).toHaveBeenCalledTimes(1))
@@ -271,7 +264,7 @@ describe('live outage entry in the notification bell', () => {
 
     act(() => useNotificationStore.getState().resetForPrincipal())
 
-    expect(trigger).toHaveAccessibleName('1 unread notifications')
+    expect(trigger).toHaveAccessibleName('1 unread notification')
     await user.click(trigger)
     expect(await screen.findByRole('button', { name: OUTAGE_ENTRY })).toBeVisible()
     expect(screen.queryByText('No notifications')).not.toBeInTheDocument()

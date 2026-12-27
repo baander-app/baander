@@ -1,6 +1,6 @@
 import { matchRoutes } from 'react-router-dom'
 import { describe, it, expect } from 'vitest'
-import { protectedRoutes } from '@/features/layout/routes'
+import { protectedRoutes, publicRoutes } from '@/features/layout/routes'
 import { ALL_SCHEMAS } from '@/features/layout/schemas'
 import { MEDIA_TYPES } from '@/features/layout/stores/media-mode-store'
 
@@ -51,6 +51,20 @@ describe('sidebar schemas', () => {
     expect(sectionLabels).toContain('Discover')
   })
 
+  it('every schema ends with the places of the member', () => {
+    MEDIA_TYPES.forEach((mt) => {
+      expect(ALL_SCHEMAS[mt].sections.at(-1)).toEqual({
+        id: `${mt}-yours`,
+        label: 'Yours',
+        type: 'navigation',
+        items: [
+          { id: `${mt}-parties`, type: 'page_link', label: 'Party rooms', icon: 'users', config: { route: '/party/rooms' } },
+          { id: `${mt}-downloads`, type: 'page_link', label: 'Downloads', icon: 'download', config: { route: '/downloads' } },
+        ],
+      })
+    })
+  })
+
   it('every page_link item has a route in config', () => {
     MEDIA_TYPES.forEach((mt) => {
       ALL_SCHEMAS[mt].sections.forEach((section) => {
@@ -67,7 +81,7 @@ describe('sidebar schemas', () => {
   it('links only pages that exist', () => {
     const links = MEDIA_TYPES.flatMap((mt) => ALL_SCHEMAS[mt].sections.flatMap((s) => s.items.map((i) => i.config.route as string)))
     const missing = links.filter((route) => {
-      const page = matchRoutes(protectedRoutes, route)?.at(-1)?.route.path
+      const page = matchRoutes([...publicRoutes, ...protectedRoutes], route)?.at(-1)?.route.path
       return page === undefined || page === '*'
     })
     expect(missing).toEqual([])

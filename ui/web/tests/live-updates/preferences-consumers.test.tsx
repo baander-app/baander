@@ -169,11 +169,11 @@ it('refreshes sidebar baselines while preserving editor edits and exposes confli
   ] }] })
   AXIOS_INSTANCE.defaults.adapter = async config => response(config, { data: schema() })
   const { coordinator, wrapper } = setup()
-  const reader = renderHook(() => useSidebarConfig(), { wrapper })
+  const reader = renderHook(() => useSidebarConfig('music'), { wrapper })
   await waitFor(() => expect(useSidebarStore.getState().schemas.music.sections[0].label).toBe('Server section'))
   act(() => useSidebarStore.getState().setEditorOpen(true))
   render(<SidebarEditor />, { wrapper })
-  fireEvent.click(screen.getByRole('button', { name: 'Remove item' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove My item' }))
   label = 'Remote section'
   act(() => coordinator.hint(['preferences']))
   await waitFor(() => expect(useSidebarStore.getState().schemas.music.sections[0].label).toBe('Remote section'))
@@ -211,14 +211,19 @@ it('acknowledges only submitted sidebar sections and keeps newer edits open afte
     { id: 'one', type: 'page_link' as const, label: 'One', icon: 'home', config: { route: '/' } },
     { id: 'two', type: 'page_link' as const, label: 'Two', icon: 'home', config: { route: '/' } },
   ] }]
-  useSidebarStore.getState().setSchema('music', { mediaType: 'music', sections })
+  const stored = { mediaType: 'music', sections }
+  useSidebarStore.getState().setSchema('music', stored)
   useSidebarStore.getState().setEditorOpen(true)
-  AXIOS_INSTANCE.defaults.adapter = config => { saveConfig = config; return pending.promise }
-  render(<SidebarEditor />)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Remove item' })[0])
+  AXIOS_INSTANCE.defaults.adapter = async config => {
+    if (config.method === 'get') return response(config, { data: stored })
+    saveConfig = config
+    return pending.promise
+  }
+  render(<SidebarEditor />, { wrapper: TestThemeProvider })
+  fireEvent.click(screen.getByRole('button', { name: 'Remove One' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   await waitFor(() => expect(saveConfig).toBeDefined())
-  fireEvent.click(screen.getByRole('button', { name: 'Remove item' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Two' }))
   await act(async () => {
     pending.resolve(response(saveConfig!, { data: { mediaType: 'music', sections: [{ ...sections[0], items: [sections[0].items[1]] }] } }))
   })
@@ -238,12 +243,16 @@ it.each([false, true])('resets to enveloped defaults while preserving edits made
   ] }] }
   useSidebarStore.getState().setSchema('music', schema)
   useSidebarStore.getState().setEditorOpen(true)
-  AXIOS_INSTANCE.defaults.adapter = config => { resetConfig = config; return pending.promise }
-  render(<SidebarEditor />)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Remove item' })[0])
+  AXIOS_INSTANCE.defaults.adapter = async config => {
+    if (config.method === 'get') return response(config, { data: schema })
+    resetConfig = config
+    return pending.promise
+  }
+  render(<SidebarEditor />, { wrapper: TestThemeProvider })
+  fireEvent.click(screen.getByRole('button', { name: 'Remove One' }))
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   await waitFor(() => expect(resetConfig?.method).toBe('delete'))
-  if (newerEdit) fireEvent.click(screen.getByRole('button', { name: 'Remove item' }))
+  if (newerEdit) fireEvent.click(screen.getByRole('button', { name: 'Remove Two' }))
   await act(async () => { pending.resolve(response(resetConfig!, { data: schema })) })
   expect(useSidebarStore.getState().schemas.music).toEqual(schema)
   expect(useSidebarStore.getState().isEditorOpen).toBe(true)
@@ -258,6 +267,30 @@ it.each([false, true])('resets to enveloped defaults while preserving edits made
   }
 })
 
+it('offers no sidebar whose read failed, and reads it at once when asked to', async () => {
+  let offline = true
+  const urls: string[] = []
+  AXIOS_INSTANCE.defaults.adapter = async config => {
+    urls.push(String(config.url))
+    if (offline && config.url?.endsWith('/movies')) throw new Error('Offline')
+    return response(config, { data: { mediaType: 'movies', sections: [{ id: 'custom', label: 'My films', type: 'navigation', items: [] }] } })
+  }
+  const { wrapper } = setup()
+  useMediaModeStore.getState().setActiveMedia('movies')
+  renderHook(() => useSidebarConfig('movies'), { wrapper })
+  act(() => useSidebarStore.getState().setEditorOpen(true))
+  render(<SidebarEditor />, { wrapper })
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded'))
+  expect(urls).toEqual(['/api/user/sidebar-config/movies'])
+  expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+
+  offline = false
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+  expect(await screen.findByText('My films')).toBeInTheDocument()
+  expect(urls).toHaveLength(2)
+})
+
 it('purges unavailable sidebar baseline data and disables saving while preserving edited sections', async () => {
   const { AxiosError } = await import('axios')
   let denied = false
@@ -269,11 +302,11 @@ it('purges unavailable sidebar baseline data and disables saving while preservin
     return response(config, { data: schema })
   }
   const { coordinator, wrapper } = setup()
-  renderHook(() => useSidebarConfig(), { wrapper })
+  renderHook(() => useSidebarConfig('music'), { wrapper })
   await waitFor(() => expect(useSidebarStore.getState().schemas.music.sections[0].label).toBe('Retained draft'))
   act(() => useSidebarStore.getState().setEditorOpen(true))
   render(<SidebarEditor />, { wrapper })
-  fireEvent.click(screen.getByRole('button', { name: 'Remove item' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove One' }))
   denied = true
   act(() => coordinator.hint(['preferences']))
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('unavailable'))
@@ -576,7 +609,7 @@ it('keeps identical decoded sidebar snapshots referentially stable across refres
     return response(config, { data: JSON.parse(JSON.stringify(schema)) })
   }
   const { coordinator, wrapper } = setup()
-  renderHook(() => useSidebarConfig(), { wrapper })
+  renderHook(() => useSidebarConfig('music'), { wrapper })
   await waitFor(() => expect(reads).toBe(1))
   const previous = useSidebarStore.getState().schemas.music
   const listener = vi.fn()

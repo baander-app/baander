@@ -1,4 +1,5 @@
 import type { MediaSidebarSchema } from './types'
+import { yoursSection } from './yours-section'
 
 export const concertsSidebar: MediaSidebarSchema = {
   mediaType: 'concerts',
@@ -11,5 +12,6 @@ export const concertsSidebar: MediaSidebarSchema = {
         { id: 'concerts-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/concerts' } },
       ],
     },
+    yoursSection('concerts'),
   ],
 }

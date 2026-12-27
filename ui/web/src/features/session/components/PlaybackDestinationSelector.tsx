@@ -1,6 +1,6 @@
 import { LoaderCircle, Monitor, TriangleAlert } from 'lucide-react'
 import styled, { keyframes } from 'styled-components'
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@/shared/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { usePlaybackSession } from '../hooks/use-playback-session'
@@ -49,7 +49,13 @@ const CompactStatus = styled.span`
   border: 0;
 `
 
-export function PlaybackDestinationSelector({ compact = false }: { compact?: boolean }) {
+interface PlaybackDestinationSelectorProps {
+  compact?: boolean
+  /** Entries of the player that holds this menu, at its end. */
+  children?: ReactNode
+}
+
+export function PlaybackDestinationSelector({ compact = false, children }: PlaybackDestinationSelectorProps) {
   const { snapshot, endpoint, connected, error, localRecovery, transfer, reconcile, override, retry } = usePlaybackSession()
   const statusId = useId()
   const [open, setOpen] = useState(false)
@@ -206,6 +212,12 @@ export function PlaybackDestinationSelector({ compact = false }: { compact?: boo
         {localRecovery?.status === 'retryable' && !error ? <DropdownMenuItem disabled={busy} onSelect={() => { perform(retry) }}>Retry local recovery</DropdownMenuItem> : null}
         {error ? <DropdownMenuItem disabled={busy} onSelect={() => { perform(retry) }}>{connected ? 'Check playback request' : 'Retry playback connection'}</DropdownMenuItem> : null}
         {failure || error ? <Status role="alert">{failure ?? error}</Status> : null}
+        {children ? (
+          <>
+            <DropdownMenuSeparator />
+            {children}
+          </>
+        ) : null}
       </DestinationMenu>
     </DropdownMenu>
   )

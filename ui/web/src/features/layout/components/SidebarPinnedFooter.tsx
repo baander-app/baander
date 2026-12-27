@@ -1,119 +1,103 @@
+import type { ReactElement } from 'react'
+import { Settings, Shield, type LucideIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
+import { NavLink } from 'react-router-dom'
+import styled, { css } from 'styled-components'
+import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { NotificationBell } from '@/features/notification/components/NotificationBell'
 import { NotificationPopout } from '@/features/notification/components/NotificationPopout'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
-import { useMayHostParties } from '@/features/party/hooks/use-may-host'
-import { PARTY_ROOMS_ROUTE } from '@/features/party/party-route'
-import styled from 'styled-components'
-import { NavLink } from 'react-router-dom'
-import { useMediaModeStore, type MediaType } from '../stores/media-mode-store'
+import { useCombinedUnreadCount } from '@/features/notification/stores/unread-count'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
+import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { useTranslation } from '@/shared/i18n'
-import { textRole } from '@/shared/theme'
+import { sidebarLinkStyles } from './sidebar-link-styles'
 
-const FooterWrapper = styled.div`
-  margin-top: auto;
-  @media (max-width: 767px) {
-    &[data-collapsed="true"] { padding: 0.5rem; }
-    &[data-collapsed="true"] [data-utility-links] { display: none; }
-    &[data-collapsed="true"] > div { justify-content: center; }
+const PHONE_QUERY = '(max-width: 767px)'
+
+const footerEntrySize = css`
+  min-height: 2.125rem;
+
+  @media ${PHONE_QUERY} {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
   }
+`
+
+const FooterNav = styled.nav<{ $iconsOnly: boolean }>`
+  display: flex;
   flex-shrink: 0;
+  flex-direction: ${({ $iconsOnly }) => $iconsOnly ? 'column' : 'row'};
+  align-items: center;
+  gap: 0.125rem;
+  margin-top: auto;
   border-top: 1px solid var(--color-border);
-  padding: 0.5rem 1rem;
+  padding: 0.5rem;
+
+  @media ${PHONE_QUERY} { padding: 0.375rem; }
 `
 
-const FooterLinks = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  ${textRole('caption')}
-  color: var(--color-muted-foreground);
+const FooterLink = styled(NavLink)`
+  ${sidebarLinkStyles}
+  ${footerEntrySize}
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0 0.5rem;
 `
 
-const StyledNavLink = styled(NavLink)`
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--color-muted-foreground);
-  text-decoration: none;
-  transition: color 60ms ease-out;
+const FooterBell = styled(NotificationBell)<{ iconOnly: boolean }>`
+  ${footerEntrySize}
+  margin-left: ${({ iconOnly }) => iconOnly ? '0' : 'auto'};
 
-  &:hover {
-    color: var(--color-foreground);
-  }
-`
-
-const Separator = styled.span`
-  color: var(--color-muted-foreground);
-`
-
-const UtilityLink = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  white-space: nowrap;
+  @media ${PHONE_QUERY} { padding: 0 0.875rem 0 0.125rem; }
 `
 
 interface PinnedLink {
   label: string
   route: string
-  icon: string
+  icon: LucideIcon
 }
 
-const PINNED_FOOTER_LINKS: Record<MediaType, PinnedLink[]> = {
-  music: [
-    { label: 'Settings', route: '/settings', icon: 'settings' },
-    { label: 'Equalizer', route: '/equalizer', icon: 'sliders-horizontal' },
-  ],
-  movies: [
-    { label: 'Settings', route: '/settings', icon: 'settings' },
-  ],
-  tv: [
-    { label: 'Settings', route: '/settings', icon: 'settings' },
-  ],
-  podcasts: [
-    { label: 'Settings', route: '/settings', icon: 'settings' },
-  ],
-  concerts: [
-    { label: 'Settings', route: '/settings', icon: 'settings' },
-  ],
-  ebooks: [
-    { label: 'Settings', route: '/settings', icon: 'settings' },
-  ],
-}
-
-export function SidebarPinnedFooter({ collapsed = false }: { collapsed?: boolean }) {
-  const isOpen = useNotificationStore((s) => s.isPopoutOpen)
-  const setOpen = useNotificationStore((s) => s.setPopoutOpen)
-  const activeMedia = useMediaModeStore((s) => s.activeMedia)
-  const { t } = useTranslation()
-  const mayHost = useMayHostParties()
-  const partyRooms: PinnedLink = {
-    label: t('party.rooms.navigation'),
-    route: PARTY_ROOMS_ROUTE,
-    icon: 'users',
-  }
-  const links = mayHost ? [...PINNED_FOOTER_LINKS[activeMedia], partyRooms] : PINNED_FOOTER_LINKS[activeMedia]
+function PinnedEntry({ link, iconsOnly }: { link: PinnedLink; iconsOnly: boolean }): ReactElement {
+  if (!iconsOnly) return <FooterLink to={link.route}>{link.label}</FooterLink>
 
   return (
-    <FooterWrapper data-sidebar-utilities data-collapsed={collapsed}>
-      <FooterLinks>
-        {links.map((link, i) => (
-          <UtilityLink data-utility-links key={link.route}>
-            <StyledNavLink to={link.route}>
-              {link.label}
-            </StyledNavLink>
-            {i < links.length - 1 && <Separator>·</Separator>}
-          </UtilityLink>
-        ))}
-        <Popover.Root open={isOpen} onOpenChange={setOpen}>
-          <Popover.Trigger asChild>
-            <NotificationBell />
-          </Popover.Trigger>
-          <NotificationPopout />
-        </Popover.Root>
-      </FooterLinks>
-    </FooterWrapper>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <FooterLink to={link.route} aria-label={link.label}>
+          <link.icon size={16} aria-hidden="true" />
+        </FooterLink>
+      </TooltipTrigger>
+      <TooltipContent side="right">{link.label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * The entries at the bottom of the sidebar, the same for every media type. On a phone with the
+ * navigation closed they are icons under each other.
+ */
+export function SidebarPinnedFooter({ collapsed = false }: { collapsed?: boolean }) {
+  const { t } = useTranslation()
+  const isAdmin = useIsAdmin()
+  const isOpen = useNotificationStore((s) => s.isPopoutOpen)
+  const setOpen = useNotificationStore((s) => s.setPopoutOpen)
+  const unread = useCombinedUnreadCount()
+  const iconsOnly = useMediaQuery(PHONE_QUERY) && collapsed
+  const links: PinnedLink[] = [{ label: t('nav.settings'), route: '/settings', icon: Settings }]
+  if (isAdmin) links.push({ label: t('nav.admin'), route: '/admin', icon: Shield })
+
+  return (
+    <FooterNav aria-label={t('nav.footer')} data-sidebar-utilities $iconsOnly={iconsOnly}>
+      <TooltipProvider delayDuration={300}>
+        {links.map((link) => <PinnedEntry key={link.route} link={link} iconsOnly={iconsOnly} />)}
+      </TooltipProvider>
+      <Popover.Root open={isOpen} onOpenChange={setOpen}>
+        <Popover.Trigger asChild>
+          <FooterBell unread={unread} iconOnly={iconsOnly} tooltipSide={iconsOnly ? 'right' : 'top'} />
+        </Popover.Trigger>
+        <NotificationPopout />
+      </Popover.Root>
+    </FooterNav>
   )
 }

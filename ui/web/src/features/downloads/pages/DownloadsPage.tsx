@@ -144,7 +144,18 @@ const BackLink = styled(Link)`
 
 export function DownloadsPage() {
   const bridge = getDownloadBridge()
-  if (!bridge) return null
+  if (!bridge) {
+    return (
+      <Page>
+        <PageHeader>
+          <Empty>
+            Downloads are in the Bånder desktop app, which keeps files on the computer it runs on. This
+            browser has no downloads of its own.
+          </Empty>
+        </PageHeader>
+      </Page>
+    )
+  }
   return (
     <DownloadsFrame>
       <DownloadsPageGate bridge={bridge} />

@@ -1,4 +1,5 @@
 import type { MediaSidebarSchema } from './types'
+import { yoursSection } from './yours-section'
 
 export const moviesSidebar: MediaSidebarSchema = {
   mediaType: 'movies',
@@ -40,5 +41,6 @@ export const moviesSidebar: MediaSidebarSchema = {
         { id: 'movies-recently-watched', type: 'page_link', label: 'Recently Watched', icon: 'clock', config: { route: '/movies/recent' } },
       ],
     },
+    yoursSection('movies'),
   ],
 }

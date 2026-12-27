@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { expect, type Browser, type Page, type Request } from '@playwright/test'
+import { NOTIFICATION_BELL } from '../selectors'
 
 export interface FixtureUser { id: string; publicId: string; email: string; password: string; admin: boolean }
 export interface FixtureResource { id: string; publicId: string; slug?: string; path?: string }
@@ -224,7 +225,7 @@ export async function login(page: Page, user: FixtureUser, admission?: LoginAdmi
     if (admission) page.off('request', recordAttempt)
   }
   await expect(page).toHaveURL(/\/music$/)
-  await expect(page.getByRole('button', { name: /\d+ unread notifications/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: NOTIFICATION_BELL })).toBeVisible()
 }
 
 export async function openFixturePage(browser: Browser, user: FixtureUser, baseURL: string) {

@@ -1,16 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useSidebarStore } from '@/features/layout/stores/sidebar-store'
-import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { ALL_SCHEMAS } from '@/features/layout/schemas'
 
 beforeEach(() => {
-  localStorage.clear()
-  useMediaModeStore.setState({ activeMedia: 'music' })
   useSidebarStore.setState({
-    items: [],
     schemas: { ...ALL_SCHEMAS },
-    isLoading: false,
-    error: null,
+    reads: {},
     isEditorOpen: false,
   })
 })
@@ -28,48 +23,43 @@ describe('sidebar-store (extended)', () => {
     })
   })
 
-  describe('getActiveSchema', () => {
-    it('returns the schema for activeMedia from media-mode-store', () => {
-      const schema = useSidebarStore.getState().getActiveSchema()
-      expect(schema.mediaType).toBe('music')
-      expect(schema.sections.length).toBeGreaterThan(0)
+  describe('reads', () => {
+    const customSchema = { ...ALL_SCHEMAS.music, sections: [] }
+
+    it('records per media type that the server answered, also when it answered what was there', () => {
+      useSidebarStore.getState().setSchema('music', ALL_SCHEMAS.music)
+      expect(useSidebarStore.getState().reads).toEqual({ music: 'succeeded' })
     })
 
-    it('returns correct schema after switching media mode', () => {
-      useMediaModeStore.getState().setActiveMedia('movies')
-      const schema = useSidebarStore.getState().getActiveSchema()
-      expect(schema.mediaType).toBe('movies')
-    })
-  })
-
-  describe('backward compat', () => {
-    it('preserves existing items array', () => {
-      useSidebarStore.getState().setItems([{ id: 'test', type: 'page_link' as const, label: 'Test', icon: 'home', config: {} }])
-      expect(useSidebarStore.getState().items).toHaveLength(1)
+    it('keeps the sections of an earlier answer when a later read fails', () => {
+      useSidebarStore.getState().setSchema('music', customSchema)
+      useSidebarStore.getState().setReadFailed('music', 'failed')
+      expect(useSidebarStore.getState().schemas.music).toBe(customSchema)
+      expect(useSidebarStore.getState().reads.music).toBe('succeeded')
     })
 
-    it('preserves existing actions', () => {
-      expect(typeof useSidebarStore.getState().setLoading).toBe('function')
-      expect(typeof useSidebarStore.getState().setError).toBe('function')
-      expect(typeof useSidebarStore.getState().setEditorOpen).toBe('function')
+    it('drops the sections that the server refuses, until it answers again', () => {
+      useSidebarStore.getState().setSchema('music', customSchema)
+      useSidebarStore.getState().setReadFailed('music', 'refused')
+      useSidebarStore.getState().setReadFailed('music', 'failed')
+      expect(useSidebarStore.getState().schemas.music).toBe(ALL_SCHEMAS.music)
+      expect(useSidebarStore.getState().reads.music).toBe('refused')
+      useSidebarStore.getState().setSchema('music', customSchema)
+      expect(useSidebarStore.getState().reads.music).toBe('succeeded')
     })
   })
 })
 
-
 it('removes account-specific schemas and editor state on ownership reset', () => {
   useSidebarStore.getState().setSchema('music', { ...ALL_SCHEMAS.music, sections: [] })
-  useSidebarStore.getState().setItems([{ id: 'private', type: 'page_link', label: 'Private', icon: '', config: {} }])
   useSidebarStore.getState().setEditorOpen(true)
-  useSidebarStore.getState().setError('previous account')
+  useSidebarStore.getState().setReadFailed('movies', 'refused')
 
   useSidebarStore.getState().resetForPrincipal()
 
   expect(useSidebarStore.getState()).toMatchObject({
     schemas: ALL_SCHEMAS,
-    items: [],
     isEditorOpen: false,
-    error: null,
-    isLoading: false,
+    reads: {},
   })
 })

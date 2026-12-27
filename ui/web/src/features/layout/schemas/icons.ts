@@ -21,13 +21,12 @@ import {
   Film,
   Tv,
   Podcast,
+  Users,
+  Download,
   type LucideIcon,
 } from 'lucide-react'
 
-/**
- * Maps sidebar item icon keys to Lucide components.
- * Shared between SidebarSelector, SidebarSection, and SidebarEditor.
- */
+/** Each icon that a sidebar item can have, under the one name the editor offers. */
 const SIDEBAR_ICONS: Record<string, LucideIcon> = {
   home: Home,
   disc: Disc,
@@ -51,10 +50,30 @@ const SIDEBAR_ICONS: Record<string, LucideIcon> = {
   film: Film,
   tv: Tv,
   podcast: Podcast,
+  users: Users,
+  download: Download,
+}
+
+/** The names that the desktop client writes for some of the same icons. */
+const DESKTOP_ICON_NAMES: Record<string, string> = {
+  browse: 'disc',
+  albums: 'disc',
+  artists: 'mic-2',
+  songs: 'music',
+  genres: 'tag',
+  playlists: 'list-music',
+  favorites: 'star',
+  recommended: 'sparkles',
+  party: 'users',
+  movies: 'film',
+  podcasts: 'podcast',
+  concerts: 'mic-2',
+  ebooks: 'book-open',
+  equalizer: 'sliders-horizontal',
 }
 
 export function getSidebarIcon(key: string): LucideIcon {
-  return SIDEBAR_ICONS[key] ?? Disc
+  return SIDEBAR_ICONS[DESKTOP_ICON_NAMES[key] ?? key] ?? Disc
 }
 
 export { SIDEBAR_ICONS }

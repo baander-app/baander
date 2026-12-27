@@ -1,7 +1,10 @@
 import styled from 'styled-components'
-import { useSidebarStore, type SidebarItemData } from '../stores/sidebar-store'
-import { useMediaModeStore } from '../stores/media-mode-store'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { hasDownloadBridge } from '@/features/downloads/services/download-bridge'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
+import { useSidebarStore, type SidebarItemData } from '../stores/sidebar-store'
+import { MEDIA_TYPE_LABELS, useMediaModeStore } from '../stores/media-mode-store'
+import { shownSections } from '../schemas/shown-sections'
 import { SidebarSection } from './SidebarSection'
 import { SidebarRecentItems } from './SidebarRecentItems'
 import { useRecentItems } from '../hooks/use-recent-items'
@@ -20,8 +23,33 @@ interface SidebarContentProps {
   onItemClick?: (item: SidebarItemData) => void
 }
 
-/** Stands beside the sections that the server stores, because nobody can customize it. */
-function TvLibraryLinks() {
+interface SectionsProps extends SidebarContentProps {
+  tvLibraries?: SidebarItemData[]
+}
+
+function Sections({ onItemClick, tvLibraries }: SectionsProps) {
+  const activeMedia = useMediaModeStore((s) => s.activeMedia)
+  const sections = useSidebarStore((s) => s.schemas[activeMedia].sections)
+  const guest = useAuthStore((s) => s.user?.guest === true)
+  const audience = {
+    guest,
+    downloads: hasDownloadBridge(),
+  }
+
+  return shownSections(sections, audience, tvLibraries).map((section, index) => (
+    <SidebarSection
+      key={section.id}
+      id={section.id}
+      label={section.label}
+      items={section.items}
+      isFirst={index === 0}
+      onItemClick={onItemClick}
+    />
+  ))
+}
+
+/** The member's TV libraries are not stored with the sections, because nobody can customize them. */
+function TvSections({ onItemClick }: SidebarContentProps) {
   const { data: libraries = [] } = useLibraries('tv_show')
   const items = libraries.map((library): SidebarItemData => ({
     id: library.publicId,
@@ -31,30 +59,18 @@ function TvLibraryLinks() {
     config: { route: `/tv/shows?library=${encodeURIComponent(library.publicId)}`, library: library.publicId },
   }))
 
-  return <SidebarSection id="tv-member-libraries" label="TV libraries" items={items} />
+  return <Sections tvLibraries={items} onItemClick={onItemClick} />
 }
 
 export function SidebarContent({ onItemClick }: SidebarContentProps) {
   const activeMedia = useMediaModeStore((s) => s.activeMedia)
-  const schema = useSidebarStore((s) => s.schemas[activeMedia])
   const { items: recentItems, isLoading: recentLoading } = useRecentItems({ limit: 5, mediaType: activeMedia })
 
   return (
-    <Nav>
-      {schema.sections.map((section, index) => {
-        if (section.type !== 'navigation') return null
-        return (
-          <SidebarSection
-            key={section.id}
-            id={section.id}
-            label={section.label}
-            items={section.items}
-            isFirst={index === 0}
-            onItemClick={onItemClick}
-          />
-        )
-      })}
-      {activeMedia === 'tv' && <TvLibraryLinks />}
+    <Nav aria-label={MEDIA_TYPE_LABELS[activeMedia]}>
+      {activeMedia === 'tv'
+        ? <TvSections onItemClick={onItemClick} />
+        : <Sections onItemClick={onItemClick} />}
       <SidebarRecentItems items={recentItems} isLoading={recentLoading} />
     </Nav>
   )

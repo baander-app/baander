@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test, expect, type BrowserContext } from '@playwright/test'
+import { NOTIFICATION_BELL } from '../selectors'
 import { FixtureClient, LoginAdmission, login, authenticatedGet, type FixtureManifest, type FixtureReceipt } from './capacity-fixtures'
 import { CapacityObserver, percentile95 } from './capacity-observers'
 import { quietPoolAssignmentViolations, type PoolStats } from './capacity-pools'
@@ -137,7 +138,7 @@ test('32 real principals converge after ordinary commits and a 10,000-capture bu
       observers.push(observer)
       await login(page, user, loginAdmission)
       await observer.install()
-      await page.getByRole('button', { name: /\d+ unread notifications/ }).click()
+      await page.getByRole('button', { name: NOTIFICATION_BELL }).click()
       await expect(page.getByText('No notifications', { exact: true })).toBeVisible()
       await expect.poll(() => observer.ready, { timeout: 10_000 }).toBe(true)
       expect(await page.evaluate(() => document.visibilityState)).toBe('visible')

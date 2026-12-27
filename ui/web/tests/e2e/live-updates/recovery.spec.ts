@@ -1,3 +1,4 @@
+import { NOTIFICATION_BELL } from '../selectors'
 import { authenticatedGet } from './capacity-fixtures'
 import { CapacityObserver } from './capacity-observers'
 import { RESTART_QUALIFICATION_MS } from './managed-lifecycle'
@@ -26,17 +27,17 @@ test.describe('Live recovery through the authenticated application', () => {
       run.evidence.push(await paint(page))
     }
     await expect(denied.getByText(name, { exact: true })).toHaveCount(0)
-    await denied.getByRole('button', { name: /unread notifications/ }).click()
-    await first.getByRole('button', { name: /unread notifications/ }).click()
-    await sameAccount.getByRole('button', { name: /unread notifications/ }).click()
+    await denied.getByRole('button', { name: NOTIFICATION_BELL }).click()
+    await first.getByRole('button', { name: NOTIFICATION_BELL }).click()
+    await sameAccount.getByRole('button', { name: NOTIFICATION_BELL }).click()
     const round = await run.fixture.request({ op: 'ordinary' })
     const notification = round.receipt.users!.find(user => user.id === run.manifest.users[1]!.id)!
     await expect(first.getByText(notification.title, { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(sameAccount.getByText(notification.title, { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(denied.getByText(notification.title, { exact: true })).toHaveCount(0)
     await first.getByRole('button', { name: 'Mark all read', exact: true }).click()
-    await expect(first.getByRole('button', { name: '0 unread notifications', exact: true })).toBeVisible()
-    await expect(sameAccount.getByRole('button', { name: '0 unread notifications', exact: true })).toBeVisible()
+    await expect(first.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+    await expect(sameAccount.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
     run.evidence.push({ kind: 'same-account-mark-read', ...await paint(sameAccount) })
   })
 
@@ -152,7 +153,7 @@ test.describe('Live recovery through the authenticated application', () => {
     })
     await expect.poll(() => observer.ready).toBe(true)
     await observer.install()
-    await page.getByRole('button', { name: /unread notifications/ }).click()
+    await page.getByRole('button', { name: NOTIFICATION_BELL }).click()
     await run.fixture.request({ op: 'projector', hold: true })
     try {
       await run.fixture.request({ op: 'ordinary' })
@@ -200,12 +201,12 @@ test.describe('Live recovery through the authenticated application', () => {
       expect(held.status).toBeLessThan(300)
       const draft = `Unsaved newer ${run.fixture.run}`
       await editor.fill(draft)
-      await page.getByRole('button', { name: /unread notifications/ }).click()
+      await page.getByRole('button', { name: NOTIFICATION_BELL }).click()
       const notification = await run.fixture.request({ op: 'observer-notification' })
       expect(notification.receipt.capturedRows).toBe(1)
       const expected = notification.receipt.users![0]!
       expect(expected.id).toBe(run.manifest.observer.id)
-      await expect(page.getByRole('button', { name: `${expected.count} unread notifications`, exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: `${expected.count} unread notification${expected.count === 1 ? '' : 's'}`, exact: true })).toBeVisible()
       await expect(page.getByText(expected.title, { exact: true })).toBeVisible()
       await expect(editor).toHaveValue(draft)
       await expect.poll(async () => (await audioState(page)).time).toBeGreaterThan(before.time + 0.1)

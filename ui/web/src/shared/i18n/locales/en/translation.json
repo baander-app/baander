@@ -18,7 +18,9 @@
     "songs": "Songs",
     "genres": "Genres",
     "search": "Search",
-    "settings": "Settings"
+    "settings": "Settings",
+    "admin": "Admin",
+    "footer": "Settings and notifications"
   },
   "auth": {
     "login": "Log in",
@@ -786,11 +788,11 @@
       "backToVideo": "Back to the video"
     },
     "rooms": {
-      "navigation": "Party rooms",
       "title": "Party rooms",
       "intro": "A room gives a group that meets again one permanent link. Everyone invited to one of its parties joins the later ones straight from the link.",
       "loading": "Loading your rooms…",
       "failed": "Your rooms could not be loaded.",
+      "permissionFailed": "Whether you may host parties could not be checked. Try again to create a room.",
       "empty": "You have no rooms yet.",
       "nameLabel": "Room name",
       "create": "Create room",

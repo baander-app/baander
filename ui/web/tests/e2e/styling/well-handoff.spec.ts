@@ -3,6 +3,7 @@ import { test, expect } from './footer-playback'
 import { login, withFixtureRun } from '../live-updates/capacity-fixtures'
 import { interruptDelivery, listOutageEntry, navigate } from '../live-updates/recovery-fixtures'
 import { MOODS, setTheme } from '../helpers/theme-utils'
+import { NOTIFICATION_BELL } from '../selectors'
 import { contrastRatio, expectContained, expectNoPageOverflow, luminance, paintedPixels, textColor } from './helpers'
 
 // Two hours old at every run: a notification 30 days old shows a date, which the timestamp
@@ -27,7 +28,7 @@ async function routeNotifications(context: BrowserContext) {
 
 test.use({ contextSetup: { prepare: routeNotifications } })
 
-const bellOf = (page: Page) => page.locator('aside').first().getByRole('button', { name: '1 unread notifications', exact: true })
+const bellOf = (page: Page) => page.locator('aside').first().getByRole('button', { name: '1 unread notification', exact: true })
 const paneOf = (page: Page) => page.getByRole('dialog', { name: 'Notifications', exact: true })
 
 /**
@@ -297,7 +298,7 @@ test('the admin bell\'s outage entry keeps the muted text colour, outside the we
     const restoreDelivery = await interruptDelivery(page)
     try {
       await listOutageEntry(page)
-      await page.locator('main').locator('..').getByRole('button', { name: /^Notifications/ }).first().click()
+      await page.locator('main').locator('..').getByRole('button', { name: NOTIFICATION_BELL }).first().click()
       await expect(page.getByText('Admin Notifications', { exact: true })).toBeVisible()
       const entry = page.getByRole('button', { name: /Live updates unavailable/ })
       const timestamp = entry.getByText(/ago$|^just now$/)

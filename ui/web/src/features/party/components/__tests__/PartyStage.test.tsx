@@ -10,6 +10,7 @@ import { VideoPlaybackRuntime } from '@/features/catalog/components/VideoPlaybac
 import { useVideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 import { ContextPanel } from '@/features/layout/components/ContextPanel'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
+import { createShortcutDefinitions, type ShortcutDependencies } from '@/shared/lib/shortcut-definitions'
 import { render } from '../../../../../tests/test-utils'
 import { partyVideoOutput } from '../../services/party-media-outputs'
 import {
@@ -371,6 +372,8 @@ describe('the watch-party stage', () => {
     expect(document.documentElement.requestFullscreen).toHaveBeenCalled()
     const fullScreen = screen.getByRole('dialog', { name: 'Arrival' })
     expect(within(fullScreen).getByTestId('party-stage-video')).toContainElement(video)
+    const settings = createShortcutDefinitions({} as ShortcutDependencies).find(({ id }) => id === 'navigation.settings')
+    expect(settings?.enabled?.()).toBe(false)
 
     await userEvent.click(within(fullScreen).getByRole('button', { name: 'Open the party, 2 members' }))
 

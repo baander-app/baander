@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -44,9 +44,6 @@ beforeEach(() => {
   localStorage.clear()
   useMediaModeStore.setState({ activeMedia: 'music' })
   useSidebarStore.setState({
-    items: [],
-    isLoading: false,
-    error: null,
     isEditorOpen: false,
   })
 })
@@ -100,10 +97,27 @@ describe('Sidebar', () => {
     expect(albumsLink).toHaveAttribute('href', '/music/albums')
   })
 
-  it('renders pinned footer with global links', () => {
+  it('renders the pinned footer without a band to customize the sidebar', () => {
     renderSidebar()
-    expect(screen.getByText('Settings')).toBeVisible()
-    expect(screen.getByText('Equalizer')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Equalizer' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /customize/i })).toBeNull()
+  })
+
+  it('names its landmarks', () => {
+    renderSidebar()
+    const sidebar = within(screen.getByRole('complementary', { name: 'Sidebar' }))
+    expect(sidebar.getByRole('navigation', { name: 'Music' })).toBeVisible()
+    expect(sidebar.getByRole('navigation', { name: 'Settings and notifications' })).toBeVisible()
+  })
+
+  it('says whether the navigation is open', () => {
+    renderSidebar()
+    const toggle = screen.getByRole('button', { name: 'Expand navigation', hidden: true })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveAccessibleName('Collapse navigation')
   })
 
   it('switches media type on tab click', async () => {
@@ -117,7 +131,7 @@ describe('Sidebar', () => {
 
   it('renders panel_action items as buttons', () => {
     // Set a schema with a panel_action item
-    const schema = useSidebarStore.getState().getActiveSchema()
+    const schema = useSidebarStore.getState().schemas.music
     const modifiedSchema = {
       ...schema,
       sections: [

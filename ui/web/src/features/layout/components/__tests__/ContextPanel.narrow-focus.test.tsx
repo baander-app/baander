@@ -122,7 +122,7 @@ const closeButton = () => screen.getByRole('button', { name: 'Close context pane
 const notificationPane = () => screen.queryByRole('dialog', { name: 'Notifications' })
 
 async function openNotificationsByKeyboard(user: ReturnType<typeof userEvent.setup>) {
-  const bell = await screen.findByRole('button', { name: '1 unread notifications' })
+  const bell = await screen.findByRole('button', { name: '1 unread notification' })
   act(() => bell.focus())
   await user.keyboard('{Enter}')
   const markAll = await screen.findByRole('button', { name: 'Mark all read' })

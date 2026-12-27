@@ -18,10 +18,16 @@ test.describe('Sidebar', () => {
     await expect(main(page).getByRole('heading', { name: 'Search', exact: true, level: 1 })).toBeVisible()
   })
 
-  test('sidebar customize button opens editor', async ({ asAdmin: page }) => {
-    await sidebar(page).getByRole('button', { name: 'Customize', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Customize Sidebar', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeVisible()
+  test('the sidebar editor opens from the settings, and Escape leads back to its button', async ({ asAdmin: page }) => {
+    await spaNavigate(page)('/settings')
+    const open = main(page).getByRole('button', { name: 'Edit sidebar', exact: true })
+    await open.click()
+    const editor = page.getByRole('dialog', { name: 'Customize sidebar', exact: true })
+    await expect(editor.getByRole('combobox', { name: 'Media type', exact: true })).toBeVisible()
+    await expect(editor.getByRole('button', { name: 'Save changes', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeHidden()
+    await expect(open).toBeFocused()
   })
 
   test('sidebar album link reaches the albums page', async ({ asAdmin: page }) => {
@@ -30,6 +36,18 @@ test.describe('Sidebar', () => {
     await expect(main(page).getByRole('heading', { name: 'Albums', exact: true, level: 1 })).toBeVisible()
     await expect(sidebar(page).getByRole('link', { name: 'Albums', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(sidebar(page).getByRole('link', { name: 'Home', exact: true })).not.toHaveAttribute('aria-current', 'page')
+  })
+
+  test('the footer leads to the settings and the admin area, and notifications stand at its right end', async ({ asAdmin: page }) => {
+    const footer = sidebar(page).getByRole('navigation', { name: 'Settings and notifications', exact: true })
+    await expect(footer.getByRole('link')).toHaveText(['Settings', 'Admin'])
+    await expect(footer.getByRole('link', { name: 'Admin', exact: true })).toHaveAttribute('href', '/admin')
+    const [admin, bell] = await Promise.all([
+      footer.getByRole('link', { name: 'Admin', exact: true }).boundingBox(),
+      footer.getByRole('button').boundingBox(),
+    ])
+    expect(bell!.x).toBeGreaterThanOrEqual(admin!.x + admin!.width)
+    expect(Math.abs((bell!.y + bell!.height / 2) - (admin!.y + admin!.height / 2))).toBeLessThanOrEqual(1)
   })
 
   test('admin destination is available to the admin account', async ({ asAdmin: page }) => {

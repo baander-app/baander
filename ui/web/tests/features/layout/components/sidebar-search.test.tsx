@@ -22,16 +22,13 @@ vi.mock('@/shared/api-client/axios-instance', () => ({
 }))
 
 vi.mock('@/features/layout/hooks/use-sidebar-config', () => ({
-  useSidebarConfig: () => ({ items: [], isLoading: false, error: null }),
+  useSidebarConfig: () => ({ isLoading: false }),
 }))
 
 beforeEach(() => {
   localStorage.clear()
   useMediaModeStore.setState({ activeMedia: 'music' })
   useSidebarStore.setState({
-    items: [],
-    isLoading: false,
-    error: null,
     isEditorOpen: false,
   })
 })

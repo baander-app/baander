@@ -1,11 +1,11 @@
 import { notificationCategoryColors } from '@/features/notification/category-colors'
 import { useState, useRef, useEffect } from 'react'
 import styled, { css } from 'styled-components'
-import { Bell } from 'lucide-react'
 import { useAdminNotifications } from '../../hooks/use-admin-notifications'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { useUnreadOutageCount } from '@/features/notification/stores/unread-count'
 import { LiveOutageItem } from '@/features/notification/components/LiveOutageItem'
+import { NotificationBell } from '@/features/notification/components/NotificationBell'
 import { useLiveOutageStore } from '@/shared/live/outage-store'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
 import { formatRelativeTime } from '@/shared/utils/format-relative-time'
@@ -13,44 +13,6 @@ import { formatRelativeTime } from '@/shared/utils/format-relative-time'
 
 const Container = styled.div`
   position: relative;
-`
-
-const BellButton = styled.button`
-  ${focusVisibleRing}
-  border: 0;
-  background-color: transparent;
-  color: var(--color-foreground);
-  position: relative;
-  display: flex;
-  height: 2rem;
-  width: 2rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--color-muted-foreground);
-  ${interactiveTransition(['color', 'background-color'])}
-
-  &:hover {
-    background-color: color-mix(in srgb, var(--color-highlight) 40%, transparent);
-    color: var(--color-foreground);
-  }
-`
-
-const Badge = styled.span`
-  position: absolute;
-  right: -0.125rem;
-  top: -0.125rem;
-  display: flex;
-  min-height: 1rem;
-  min-width: 1rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background-color: var(--color-destructive);
-  padding: 0 0.25rem;
-  ${textRole('caption', { dense: true })}
-  font-weight: 500;
-  color: var(--color-destructive-foreground);
 `
 
 const Popout = styled.div`
@@ -179,16 +141,12 @@ export function AdminNotificationBell() {
 
   return (
     <Container ref={popoutRef}>
-      <BellButton
-        type="button"
+      <NotificationBell
+        unread={displayCount}
+        tooltipSide="bottom"
+        aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        aria-label={`Notifications${displayCount > 0 ? ` (${displayCount} unread)` : ''}`}
-      >
-        <Bell size={15} strokeWidth={1.5} />
-        {displayCount > 0 && (
-          <Badge>{displayCount > 99 ? '99+' : displayCount}</Badge>
-        )}
-      </BellButton>
+      />
 
       {open && (
         <Popout ref={contentRef} tabIndex={-1}>

@@ -66,7 +66,7 @@ afterEach(() => {
 
 describe('admin notification bell', () => {
   it('counts unread admin notifications alone while no outage is listed', async () => {
-    await openPopout('Notifications (1 unread)')
+    await openPopout('1 unread notification')
 
     expect(screen.getByText('Reindex finished')).toBeVisible()
     expect(screen.queryByRole('button', { name: OUTAGE_ENTRY })).not.toBeInTheDocument()
@@ -75,7 +75,7 @@ describe('admin notification bell', () => {
   it('offers no mark-all with no admin notifications, even when other notifications are unread', async () => {
     vi.mocked(notificationApi.list).mockResolvedValue({ data: [], nextCursor: null })
     useNotificationStore.getState().setUnreadCount(4)
-    await openPopout('Notifications (4 unread)')
+    await openPopout('4 unread notifications')
     expect(screen.getByText('No admin notifications')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Mark all read' })).not.toBeInTheDocument()
     expect(notificationApi.markAllRead).not.toHaveBeenCalled()
@@ -83,12 +83,12 @@ describe('admin notification bell', () => {
 
   it('counts and lists an unread outage entry, and marks it read without closing or a request', async () => {
     listOutageEntry()
-    const { user, trigger } = await openPopout('Notifications (2 unread)')
+    const { user, trigger } = await openPopout('2 unread notifications')
     expect(screen.getByText('Reindex finished')).toBeVisible()
 
     await user.click(screen.getByRole('button', { name: OUTAGE_ENTRY }))
 
-    expect(trigger).toHaveAccessibleName('Notifications (1 unread)')
+    expect(trigger).toHaveAccessibleName('1 unread notification')
     expect(screen.getByText('Admin Notifications')).toBeVisible()
     expect(screen.getByRole('button', { name: OUTAGE_ENTRY })).toBeVisible()
     expect(notificationApi.markRead).not.toHaveBeenCalled()
@@ -99,7 +99,7 @@ describe('admin notification bell', () => {
     vi.mocked(notificationApi.list).mockResolvedValue({ data: [], nextCursor: null })
     vi.mocked(notificationApi.unreadCount).mockResolvedValue(0)
     listOutageEntry()
-    const { user, trigger } = await openPopout('Notifications (1 unread)')
+    const { user, trigger } = await openPopout('1 unread notification')
     expect(screen.getByRole('button', { name: OUTAGE_ENTRY })).toBeVisible()
     expect(screen.queryByText('No admin notifications')).not.toBeInTheDocument()
 
@@ -117,7 +117,7 @@ describe('admin notification bell', () => {
       return {} as Awaited<ReturnType<typeof notificationApi.markAllRead>>
     })
     listOutageEntry()
-    const { user, trigger } = await openPopout('Notifications (2 unread)')
+    const { user, trigger } = await openPopout('2 unread notifications')
 
     await user.click(screen.getByRole('button', { name: 'Mark all read' }))
 
@@ -128,14 +128,14 @@ describe('admin notification bell', () => {
 
   it('drops the entry and its count when the outage ends, moving focus from the entry to the popout', async () => {
     listOutageEntry()
-    const { trigger } = await openPopout('Notifications (2 unread)')
+    const { trigger } = await openPopout('2 unread notifications')
     const entry = screen.getByRole('button', { name: OUTAGE_ENTRY })
     act(() => entry.focus())
 
     act(() => useLiveOutageStore.getState().end())
 
     expect(entry).not.toBeInTheDocument()
-    expect(trigger).toHaveAccessibleName('Notifications (1 unread)')
+    expect(trigger).toHaveAccessibleName('1 unread notification')
     expect(document.activeElement).not.toBe(document.body)
     expect(document.activeElement).toContainElement(screen.getByText('Admin Notifications'))
   })

@@ -75,6 +75,13 @@ describe('playback destinations', () => {
     expect(await screen.findByRole('menuitem', { name: 'This browser — Active' })).toHaveAttribute('data-disabled')
   })
 
+  it('has no entry of another player', async () => {
+    renderSelector()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Playback destination' }), { key: 'ArrowDown' })
+    expect(await screen.findByRole('menuitem', { name: 'This browser — Active' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Equalizer' })).not.toBeInTheDocument()
+  })
+
   it('allows choosing an available destination before loading media', async () => {
     renderSelector(false, true)
     fireEvent.keyDown(screen.getByRole('button', { name: 'Playback destination' }), { key: 'ArrowDown' })

@@ -1,4 +1,5 @@
 import type { MediaSidebarSchema } from './types'
+import { yoursSection } from './yours-section'
 
 export const ebooksSidebar: MediaSidebarSchema = {
   mediaType: 'ebooks',
@@ -11,5 +12,6 @@ export const ebooksSidebar: MediaSidebarSchema = {
         { id: 'ebooks-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/ebooks' } },
       ],
     },
+    yoursSection('ebooks'),
   ],
 }

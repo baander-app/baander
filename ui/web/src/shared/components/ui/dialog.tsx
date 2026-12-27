@@ -173,12 +173,14 @@ const StyledFooter = styled.div.attrs<DataAttributes>({ 'data-slot': 'dialog-foo
 const StyledTitle = styled(DialogPrimitive.Title).attrs<DataAttributes>({
   'data-slot': 'dialog-title',
 })`
+  margin: 0;
   ${textRole('title')}
 `
 
 const StyledDescription = styled(DialogPrimitive.Description).attrs<DataAttributes>({
   'data-slot': 'dialog-description',
 })`
+  margin: 0;
   ${textRole('body')}
   color: var(--color-muted-foreground);
 

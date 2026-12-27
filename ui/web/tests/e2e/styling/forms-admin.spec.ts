@@ -181,7 +181,7 @@ test('notification popouts fit narrow screens across appearances', async ({ page
   })
   await authenticate(page)
   await page.keyboard.press('q')
-  const appBell = page.getByRole('button', { name: /unread notifications/ })
+  const appBell = page.getByRole('button', { name: '1 unread notification', exact: true })
   await appBell.click()
   await expect(page.getByText('Notifications', { exact: true })).toBeVisible()
   for (const mood of ['dark', 'warm', 'cool', 'balanced']) {
@@ -197,7 +197,7 @@ test('notification popouts fit narrow screens across appearances', async ({ page
   await appBell.click()
   await page.getByRole('button', { name: 'Close context panel' }).click()
   await spaNavigate(page)('/admin')
-  await page.getByRole('button', { name: /^Notifications/ }).click()
+  await page.getByRole('button', { name: '1 unread notification', exact: true }).click()
   await expect(page.getByText('Admin Notifications', { exact: true })).toBeVisible()
   const adminPopout = page.getByText('Admin Notifications', { exact: true }).locator('../..')
   const bounds = await adminPopout.boundingBox()

@@ -119,10 +119,14 @@ function failure(status: number, reason?: string) {
 }
 
 describe('DownloadsPage', () => {
-  it('renders no controls without the desktop bridge', () => {
+  it('says without the desktop bridge where downloads are, and leads back to the library', () => {
     vi.unstubAllGlobals()
-    const view = renderPage()
-    expect(view.container).toBeEmptyDOMElement()
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Downloads', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText(/Downloads are in the Bånder desktop app/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to library' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('button')).toBeNull()
     expect(request).not.toHaveBeenCalled()
   })
 

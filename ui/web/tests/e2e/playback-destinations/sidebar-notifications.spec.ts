@@ -46,8 +46,9 @@ for (const width of [390, 1280]) {
       const closeContext = page.getByRole('button', { name: 'Close context panel', exact: true })
       if (await closeContext.isVisible()) await closeContext.click()
       const sidebar = page.locator('aside').first()
-      const bell = sidebar.getByRole('button', { name: '1 unread notifications', exact: true })
+      const bell = sidebar.getByRole('button', { name: '1 unread notification', exact: true })
       await expect(bell).toBeVisible()
+      const place = await bell.locator('svg').boundingBox()
       await bell.focus()
       await page.keyboard.press('Enter')
       const dialog = page.getByRole('dialog', { name: 'Notifications', exact: true })
@@ -62,8 +63,9 @@ for (const width of [390, 1280]) {
       }
 
       await dialog.getByRole('button', { name: 'Mark all read', exact: true }).click()
-      const readBell = sidebar.getByRole('button', { name: '0 unread notifications', exact: true })
+      const readBell = sidebar.getByRole('button', { name: 'Notifications', exact: true })
       await expect(readBell).toBeVisible()
+      expect((await readBell.locator('svg').boundingBox())!.x, 'the bell stays where it is').toBeCloseTo(place!.x, 0)
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await expect(readBell).toBeFocused()

@@ -8,6 +8,9 @@ export const main = (page: Page): Locator =>
 export const sidebar = (page: Page): Locator =>
   page.locator('aside').first()
 
+/** The name of the notification bell with any count. */
+export const NOTIFICATION_BELL = /^(Notifications|\d+ unread notifications?)$/
+
 /** Context panel (right sidebar). */
 export const contextPanel = (page: Page): Locator =>
   page.locator('aside').last()

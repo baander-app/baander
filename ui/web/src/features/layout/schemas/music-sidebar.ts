@@ -1,4 +1,5 @@
 import type { MediaSidebarSchema } from './types'
+import { yoursSection } from './yours-section'
 
 export const musicSidebar: MediaSidebarSchema = {
   mediaType: 'music',
@@ -40,5 +41,6 @@ export const musicSidebar: MediaSidebarSchema = {
         { id: 'music-radio', type: 'page_link', label: 'Radio', icon: 'radio', config: { route: '/music/radio' } },
       ],
     },
+    yoursSection('music'),
   ],
 }

@@ -5,6 +5,7 @@ import {
   postAuthGuestSetupInspect,
   postAuthGuestSetupPasskeyOptions,
 } from '@/shared/api-client/gen/endpoints'
+import { PARTY_INVITATIONS_ROUTE } from '@/features/party/party-route'
 import { useTranslation } from '@/shared/i18n'
 import {
   creationOptionsFromJSON,
@@ -14,9 +15,6 @@ import {
 import { apiErrorReason, parseApiError, parseFieldViolations } from '../lib/parse-api-error'
 import { retryAfterSeconds } from '../lib/retry-after'
 import { useAuthStore } from '../stores/auth-store'
-
-/** Where a guest lands once the account is set up. */
-export const PARTY_INVITATIONS_PATH = '/party/invitations'
 
 const REFUSALS = ['used', 'expired', 'invalid'] as const
 
@@ -145,7 +143,7 @@ export function useGuestSetup(token: string | null): GuestSetup {
         credential: 'passkey',
         request: { token, challengeKey: answer.data.challengeKey, response },
       })
-      navigate(PARTY_INVITATIONS_PATH, { replace: true })
+      navigate(PARTY_INVITATIONS_ROUTE, { replace: true })
     } catch (err: unknown) {
       if (isCancelledPrompt(err)) {
         setSettingUp(null)
@@ -170,7 +168,7 @@ export function useGuestSetup(token: string | null): GuestSetup {
         credential: 'password',
         request: { token, email, password },
       })
-      navigate(PARTY_INVITATIONS_PATH, { replace: true })
+      navigate(PARTY_INVITATIONS_ROUTE, { replace: true })
     } catch (err: unknown) {
       const violations = [...parseFieldViolations(err, 'email'), ...parseFieldViolations(err, 'password')]
       const message = violations.length > 0

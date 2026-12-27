@@ -1,4 +1,5 @@
 import type { MediaSidebarSchema } from './types'
+import { yoursSection } from './yours-section'
 
 export const tvSidebar: MediaSidebarSchema = {
   mediaType: 'tv',
@@ -20,5 +21,6 @@ export const tvSidebar: MediaSidebarSchema = {
         { id: 'tv-shows', type: 'page_link', label: 'Shows', icon: '_disc', config: { route: '/tv/shows' } },
       ],
     },
+    yoursSection('tv'),
   ],
 }

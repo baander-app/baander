@@ -145,6 +145,27 @@ describe('my party rooms', () => {
     expect(screen.queryByRole('textbox', { name: 'Room name' })).toBeNull()
   })
 
+  it('links to the party invitations', async () => {
+    openRooms()
+
+    expect(await screen.findByRole('link', { name: 'Party invitations' })).toHaveAttribute('href', '/party/invitations')
+  })
+
+  it('does not claim that hosting is forbidden when the permission could not be read', async () => {
+    const user = userEvent.setup()
+    fakeServer.refusals.set('GET /api/user/settings', 'temporary')
+    openRooms()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Whether you may host parties could not be checked.')
+    expect(screen.queryByText(/You may not host parties/)).toBeNull()
+
+    fakeServer.refusals.clear()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('textbox', { name: 'Room name' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('says why a room was not created', async () => {
     const user = userEvent.setup()
     fakeServer.refusals.set('POST /api/party/rooms', 'party_may_not_host')

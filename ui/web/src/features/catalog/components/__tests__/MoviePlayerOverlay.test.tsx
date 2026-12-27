@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
 import { PlaybackIntentRefused } from '@/features/session/services/playback-execution'
+import { createShortcutDefinitions, type ShortcutDependencies } from '@/shared/lib/shortcut-definitions'
 import { abandonInputWait, requestWait, type PlaybackWaiting } from '../../hooks/playback-waiting'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 
@@ -307,6 +308,15 @@ describe('movie overlay close', () => {
 })
 
 describe('cinema navigation', () => {
+  it('keeps the shortcut for settings from taking the player away', () => {
+    const settings = createShortcutDefinitions({} as ShortcutDependencies).find(({ id }) => id === 'navigation.settings')
+    expect(settings?.enabled?.()).toBe(true)
+
+    renderOverlay()
+
+    expect(settings?.enabled?.()).toBe(false)
+  })
+
   it('bounds skip and keyboard seeks to source duration', () => {
     renderOverlay()
     fireEvent.click(screen.getByRole('button', { name: 'Back 10 seconds (←)' }))

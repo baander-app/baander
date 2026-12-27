@@ -1,9 +1,10 @@
-import styled, { css } from 'styled-components'
+import styled from 'styled-components'
 import { NavLink, useSearchParams } from 'react-router-dom'
 import type { SidebarItemData } from '../stores/sidebar-store'
 import { getSidebarIcon } from '../schemas/icons'
 import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { sidebarLinkStyles } from './sidebar-link-styles'
 
 const SectionHeader = styled.div<{ $isFirst: boolean }>`
   ${noTextSelection}
@@ -21,30 +22,8 @@ const SectionItems = styled.div`
   }
 `
 
-const navLinkStyles = css`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: var(--radius-md);
-  padding: 0.375rem 0.625rem;
-  ${textRole('body')}
-  color: var(--color-muted-foreground);
-  text-decoration: none;
-  transition: background-color 60ms ease-out, color 60ms ease-out;
-
-  &:hover {
-    background-color: color-mix(in srgb, var(--color-highlight) 50%, transparent);
-    color: var(--color-highlight-foreground);
-  }
-
-  &[aria-current='page'] {
-    background-color: var(--color-highlight);
-    color: var(--color-highlight-foreground);
-  }
-`
-
 const StyledNavLink = styled(NavLink)`
-  ${navLinkStyles}
+  ${sidebarLinkStyles}
 `
 
 const NavIcon = styled.span`
@@ -66,7 +45,7 @@ const NavLinkLabel = styled(ContentText)`
 `
 
 const ActionButton = styled.button`
-  ${navLinkStyles}
+  ${sidebarLinkStyles}
   width: 100%;
   text-align: left;
   background: none;

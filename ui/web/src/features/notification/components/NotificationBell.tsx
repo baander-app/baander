@@ -1,38 +1,27 @@
-import { Button } from '@/shared/components/ui/button'
+import { useState } from 'react'
 import styled from 'styled-components'
 import { Bell } from 'lucide-react'
-import { useCombinedUnreadCount } from '../stores/unread-count'
+import { Button } from '@/shared/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { textRole } from '@/shared/theme'
 
-const BellButton = styled(Button).attrs({ variant: 'ghost', size: 'icon-xs' })`
-  border: 0;
-  background-color: transparent;
-  color: var(--color-foreground);
-  position: relative;
-  display: flex;
-  height: 1.5rem;
-  width: 1.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  background: none;
-  border: none;
-  padding: 0;
+/** The bell keeps its distance to the right edge, so a count that arrives beside it does not move it. */
+const BellButton = styled(Button).attrs({ variant: 'ghost' })`
+  min-width: 2rem;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  padding: 0 0.5rem 0 0.25rem;
   color: var(--color-muted-foreground);
-  transition: color var(--duration-hover) ease-out, background-color var(--duration-hover) ease-out;
-
-  &:hover {
-    background-color: var(--color-highlight);
-    color: var(--color-foreground);
-  }
 `
 
-const UnreadBadge = styled.span`
-  position: absolute;
-  right: -0.125rem;
-  top: -0.125rem;
-  display: flex;
-  min-width: 0.875rem;
+const BellIcon = styled.span`
+  position: relative;
+  display: inline-flex;
+`
+
+const UnreadCount = styled.span`
+  display: inline-flex;
+  min-width: 1rem;
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
@@ -43,20 +32,48 @@ const UnreadBadge = styled.span`
   color: var(--color-destructive-foreground);
 `
 
-export function NotificationBell(props: React.ComponentProps<typeof Button>) {
-  const unreadCount = useCombinedUnreadCount()
+const UnreadDot = styled.span`
+  position: absolute;
+  top: -0.125rem;
+  right: -0.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--color-destructive);
+`
+
+function bellName(unread: number): string {
+  if (unread === 0) return 'Notifications'
+  return unread === 1 ? '1 unread notification' : `${unread} unread notifications`
+}
+
+interface NotificationBellProps extends React.ComponentProps<typeof Button> {
+  unread: number
+  /** Whether there is room for the icon alone: a dot then stands for the count. */
+  iconOnly?: boolean
+  tooltipSide?: React.ComponentProps<typeof TooltipContent>['side']
+}
+
+export function NotificationBell({ unread, iconOnly = false, tooltipSide = 'top', ...props }: NotificationBellProps) {
+  const [named, setNamed] = useState(false)
+  const name = bellName(unread)
+  // The open pane lies where the tooltip would.
+  const paneOpen = Boolean(props['aria-expanded'])
 
   return (
-    <BellButton
-      {...props}
-      aria-label={`${unreadCount} unread notifications`}
-    >
-      <Bell size={16} />
-      {unreadCount > 0 && (
-        <UnreadBadge>
-          {unreadCount > 99 ? '99+' : unreadCount}
-        </UnreadBadge>
-      )}
-    </BellButton>
+    <TooltipProvider delayDuration={300}>
+      <Tooltip open={named && !paneOpen} onOpenChange={(next) => setNamed(next && !paneOpen)}>
+        <TooltipTrigger asChild>
+          <BellButton type="button" {...props} aria-label={name}>
+            {unread > 0 && !iconOnly && <UnreadCount>{unread > 99 ? '99+' : unread}</UnreadCount>}
+            <BellIcon>
+              <Bell size={16} />
+              {unread > 0 && iconOnly && <UnreadDot data-testid="unread-dot" />}
+            </BellIcon>
+          </BellButton>
+        </TooltipTrigger>
+        <TooltipContent side={tooltipSide}>{name}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   )
 }

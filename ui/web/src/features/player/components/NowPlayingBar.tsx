@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/shared/components/ui/button'
+import { DropdownMenuItem } from '@/shared/components/ui/dropdown-menu'
 import { Slider } from '@/shared/components/ui/slider'
 import styled from 'styled-components'
+import { useNavigate } from 'react-router-dom'
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
@@ -279,6 +281,16 @@ function musicPlayback(): PartyPlayback | null {
   }
 }
 
+function EqualizerEntry() {
+  const navigate = useNavigate()
+
+  return (
+    <DropdownMenuItem onSelect={() => { navigate('/equalizer') }}>
+      Equalizer
+    </DropdownMenuItem>
+  )
+}
+
 function VolumeSlider({ children }: { children?: ReactNode }) {
   const { silent, toggleMute, slider } = usePlayerVolume()
 
@@ -295,7 +307,9 @@ function VolumeSlider({ children }: { children?: ReactNode }) {
       <VolumeSliderWrap>
         <Slider {...slider} aria-label="Volume" />
       </VolumeSliderWrap>
-      <PlaybackDestinationSelector compact />
+      <PlaybackDestinationSelector compact>
+        <EqualizerEntry />
+      </PlaybackDestinationSelector>
       {children}
     </VolumeGroup>
   )

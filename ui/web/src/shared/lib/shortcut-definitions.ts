@@ -34,6 +34,7 @@ export interface ShortcutDependencies {
   // Navigation
   goBack: () => void
   goToPlaying: () => void
+  openSettings: () => void
 
   // Callbacks
   onToggleHelp?: () => void
@@ -159,6 +160,18 @@ export function createShortcutDefinitions(deps: ShortcutDependencies): ShortcutE
       matches: (e) => e.key === 'g' && !e.metaKey && !e.ctrlKey && !e.altKey,
       action: () => deps.goToPlaying(),
       enabled: () => deps.getCurrentTrack() !== null,
+    },
+    {
+      id: 'navigation.settings',
+      category: ShortcutCategory.Navigation,
+      keys: { mac: 'Cmd+,', default: 'Ctrl+,' },
+      description: 'Open settings',
+      matches: (e) => e.key === ',' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey,
+      action: (e) => {
+        if (!e.repeat) deps.openSettings()
+      },
+      // Leaving the page would take a film's player away and leave its sound.
+      enabled: () => document.querySelector('[role="dialog"], [role="alertdialog"]') === null,
     },
 
     // ── Search ──
