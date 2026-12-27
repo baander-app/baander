@@ -211,7 +211,7 @@ graph TD
 | **Repositories** | `UserSettingRepository` for account-wide settings and `PreferenceHistoryDoctrineRepository` for revision history. Sidebar and EQ have dedicated stores |
 | **Ports** | `AccentColorPortInterface`, `SidebarConfigPortInterface`, `AudioPreferencesPortInterface`, `LayoutPreferencesPortInterface`, `PlayerPreferencesPortInterface`, `VersionedPreferenceStoreInterface`, `EqDeviceProfilePortInterface`, `ThemeMoodPortInterface`, `UserSettingStoreInterface`, `UserSettingsContractInterface` (published contract) |
 | **Events** | None |
-| **Value Objects** | `SidebarItem`, `SidebarItemType` |
+| **Value Objects** | `SidebarSection`, `SidebarItem`, `SidebarItemType` |
 
 ### Filesystem
 

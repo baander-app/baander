@@ -56,6 +56,9 @@ final readonly class UpdateSidebarSectionsRequest
         #[Assert\All([
             new Assert\Collection(
                 fields: [
+                    'id' => new Assert\Optional(new Assert\Type('string')),
+                    'label' => new Assert\Optional(new Assert\Type('string')),
+                    'type' => new Assert\Optional(new Assert\Type('string')),
                     'items' => new Assert\Optional([
                         new Assert\Type('array'),
                         new Assert\Count(max: UserPreferenceLimits::SIDEBAR_ITEMS_PER_SECTION),

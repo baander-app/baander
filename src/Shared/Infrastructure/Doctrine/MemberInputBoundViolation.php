@@ -32,7 +32,7 @@ final class MemberInputBoundViolation
         'chk_push_subscriptions_user_agent_length',
         'chk_radio_sessions_active_stream_url_length',
         'chk_recommendations_name_length',
-        'chk_user_sidebar_configs_items_size',
+        'chk_user_sidebar_configs_sections_size',
     ];
 
     public static function matches(Throwable $error): bool

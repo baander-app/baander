@@ -255,7 +255,7 @@ Every read goes to the stores afresh, so the language of an email is decided whe
 
 Theme mood and accent color use scalar rows. Audio, layout, and player each use a versioned row, with rollback backed by `preference_history`. Their definitions set `featureManaged`, so callers use the dedicated endpoints above. Generic discovery and user-setting tools expose the definitions for email language and video playback. [AccountPreferenceDefinitions](../../../src/UserPreference/Application/Settings/AccountPreferenceDefinitions.php), [UserSettingsReader](../../../src/UserPreference/Application/Service/UserSettingsReader.php).
 
-A sidebar configuration stores a list of items per media type. EQ profiles are named records that can be assigned to outputs. These records have their own stores.
+A sidebar configuration stores its sections and their items per media type. EQ profiles are named records that can be assigned to outputs. These records have their own stores.
 
 ## Domain Models
 
@@ -268,9 +268,13 @@ Per-media-type sidebar configuration (`SidebarConfigState`).
 | `id` | `Uuid` | Configuration identifier |
 | `userId` | `Uuid` | The user who owns this configuration |
 | `mediaType` | `string` | Media type (`music`, `movies`, `tv`, `podcasts`, `concerts`, `ebooks`) |
-| `items` | `SidebarItem[]` | Ordered collection of `SidebarItem` entries |
+| `sections` | `SidebarSection[]` | The sections in their order, as the client sent them |
 | `createdAt` | `DateTimeImmutable` | Creation timestamp |
 | `updatedAt` | `DateTimeImmutable` | Last modification timestamp |
+
+### SidebarSection
+
+A group of sidebar entries (`SidebarSection`) with `id`, `label`, `type` and its `items`. An emptied section stays, so an entry that a member removed does not come back. The default sidebar of every media type ends with the section `<media>-yours`, which links to the party rooms and the downloads. A client shows the entries that it has a page for and keeps the others when it saves.
 
 ### SidebarItem
 

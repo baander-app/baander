@@ -7,7 +7,7 @@ namespace App\Tests\Integration;
 use App\Playlist\Interface\Request\CreatePlaylistRequest;
 use App\Shared\Infrastructure\Doctrine\MemberInputBoundViolation;
 use App\Tests\Support\FixtureTables;
-use App\UserPreference\Domain\Model\SidebarItem;
+use App\UserPreference\Domain\Model\SidebarSection;
 use App\UserPreference\Interface\Request\UpdateEqDeviceProfileRequest;
 use App\UserPreference\Interface\Request\UpdateSidebarSectionsRequest;
 use Doctrine\DBAL\ArrayParameterType;
@@ -77,7 +77,7 @@ final class MemberInputBoundSchemaTest extends TestCase
             'chk_eq_device_profiles_payload_size' => 'CHECK ((octet_length((payload)::text) <= 655360))',
             'chk_listening_sessions_queue_size' => 'CHECK ((octet_length((queue)::text) <= 262144))',
             'chk_playlists_smart_rules_size' => 'CHECK ((octet_length((smart_rules)::text) <= 81920))',
-            'chk_user_sidebar_configs_items_size' => 'CHECK ((octet_length((items)::text) <= 655360))',
+            'chk_user_sidebar_configs_sections_size' => 'CHECK ((octet_length((sections)::text) <= 655360))',
         ], $this->connection->fetchAllKeyValue(
             "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conname IN (?) AND conname LIKE '%\\_size' ORDER BY conname",
             [MemberInputBoundViolation::CONSTRAINTS],
@@ -99,7 +99,7 @@ final class MemberInputBoundSchemaTest extends TestCase
         yield 'eq payload' => ['chk_eq_device_profiles_payload_size', "INSERT INTO eq_device_profiles (id, public_id, user_id, name, payload) VALUES (gen_random_uuid(), 'bounds00000000000eqp2', ?, 'Name', ?::jsonb)", [self::json(['bands' => self::incompressible(655360)])]];
         // jsonb stores 5.0e-324 as a numeric of a few bytes and prints all of its 325 decimals.
         yield 'eq payload printed over the bound' => ['chk_eq_device_profiles_payload_size', "INSERT INTO eq_device_profiles (id, public_id, user_id, name, payload) VALUES (gen_random_uuid(), 'bounds00000000000eqp3', ?, 'Name', ?::jsonb)", [self::json(array_fill(0, 2000, 5.0E-324))]];
-        yield 'sidebar items' => ['chk_user_sidebar_configs_items_size', "INSERT INTO user_sidebar_configs (id, user_id, media_type, items, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'music', ?::jsonb, now(), now())", [self::json([self::incompressible(655360)])]];
+        yield 'sidebar sections' => ['chk_user_sidebar_configs_sections_size', "INSERT INTO user_sidebar_configs (id, user_id, media_type, sections, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'music', ?::jsonb, now(), now())", [self::json([self::incompressible(655360)])]];
         yield 'radio stream url' => ['chk_radio_sessions_active_stream_url_length', "INSERT INTO radio_sessions (id, user_id, active_stream_url, created_at, updated_at) VALUES (gen_random_uuid(), ?, ?, now(), now())", ['https://radio.baander.app/' . str_repeat('s', 2048)]];
         yield 'session queue' => ['chk_listening_sessions_queue_size', "INSERT INTO listening_sessions (id, public_id, user_id, queue, created_at, updated_at) VALUES (gen_random_uuid(), 'bounds0000000session1', ?, ?::jsonb, now(), now())", [array_fill(0, 12_500, str_repeat('q', 21)) |> self::json(...)]];
         $subscription = "INSERT INTO push_subscriptions (id, user_id, endpoint, public_key, auth_key, content_encoding, user_agent, created_at) VALUES (gen_random_uuid(), ?, ?, ?, ?, 'aes128gcm', ?, now())";
@@ -137,7 +137,7 @@ final class MemberInputBoundSchemaTest extends TestCase
             [self::USER, str_repeat('ø', 255), $densest],
         );
         $this->connection->executeStatement(
-            "INSERT INTO user_sidebar_configs (id, user_id, media_type, items, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'music', ?::jsonb, now(), now())",
+            "INSERT INTO user_sidebar_configs (id, user_id, media_type, sections, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'music', ?::jsonb, now(), now())",
             [self::USER, $densest],
         );
         $this->connection->executeStatement(
@@ -160,8 +160,8 @@ final class MemberInputBoundSchemaTest extends TestCase
         self::assertCount(0, $validator->validate(new UpdateEqDeviceProfileRequest(payload: $payload)));
         $sections = [['items' => [['id' => '', 'type' => 'page_link', 'label' => '', 'icon' => '', 'config' => array_fill(0, 1812, 5.0E-324)]]]];
         self::assertCount(0, $validator->validate(new UpdateSidebarSectionsRequest(sections: $sections)));
-        // The sidebar stores the submitted items as its domain model writes them.
-        $items = array_map(static fn (array $item): array => SidebarItem::fromArray($item)->toArray(), $sections[0]['items']);
+        // The sidebar stores the submitted sections as its domain model writes them.
+        $stored = array_map(static fn (array $section): array => SidebarSection::fromArray($section)->toArray(), $sections);
 
         $this->connection->executeStatement(
             "INSERT INTO playlists (id, public_id, user_id, name, smart_rules, created_at, updated_at) VALUES (gen_random_uuid(), 'bounds000000longtext1', ?, 'Longest', ?::jsonb, now(), now())",
@@ -172,8 +172,8 @@ final class MemberInputBoundSchemaTest extends TestCase
             [self::USER, self::json($payload)],
         );
         $this->connection->executeStatement(
-            "INSERT INTO user_sidebar_configs (id, user_id, media_type, items, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'music', ?::jsonb, now(), now())",
-            [self::USER, self::json($items)],
+            "INSERT INTO user_sidebar_configs (id, user_id, media_type, sections, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'music', ?::jsonb, now(), now())",
+            [self::USER, self::json($stored)],
         );
 
         self::assertSame(

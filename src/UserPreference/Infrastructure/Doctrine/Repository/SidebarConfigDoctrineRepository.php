@@ -7,7 +7,7 @@ namespace App\UserPreference\Infrastructure\Doctrine\Repository;
 use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Domain\Model\SidebarConfig;
 use App\UserPreference\Domain\Model\SidebarConfigState;
-use App\UserPreference\Domain\Model\SidebarItem;
+use App\UserPreference\Domain\Model\SidebarSection;
 use App\UserPreference\Domain\Repository\SidebarConfigRepositoryInterface;
 use App\UserPreference\Infrastructure\Doctrine\Entity\SidebarConfigEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -24,7 +24,7 @@ final class SidebarConfigDoctrineRepository implements SidebarConfigRepositoryIn
         $existing = $this->findEntity($config->getUserId(), $config->getMediaType());
 
         if ($existing !== null) {
-            $existing->setItems($this->itemsToArray($config->getItems()));
+            $existing->setSections($this->stored($config));
             $this->entityManager->flush();
 
             return;
@@ -33,7 +33,7 @@ final class SidebarConfigDoctrineRepository implements SidebarConfigRepositoryIn
         $entity = new SidebarConfigEntity($config->getId());
         $entity->setUserId($config->getUserId());
         $entity->setMediaType($config->getMediaType());
-        $entity->setItems($this->itemsToArray($config->getItems()));
+        $entity->setSections($this->stored($config));
 
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
@@ -69,27 +69,19 @@ final class SidebarConfigDoctrineRepository implements SidebarConfigRepositoryIn
 
     private function toDomain(SidebarConfigEntity $entity): SidebarConfig
     {
-        $items = array_map(
-            fn (array $data) => SidebarItem::fromArray($data),
-            $entity->getItems(),
-        );
-
         return SidebarConfig::reconstitute(new SidebarConfigState(
             id: $entity->getId(),
             userId: $entity->getUserId(),
             mediaType: $entity->getMediaType(),
-            items: $items,
+            sections: array_map(SidebarSection::fromArray(...), $entity->getSections()),
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
         ));
     }
 
-    /**
-     * @param SidebarItem[] $items
-     * @return array<int, array<string, mixed>>
-     */
-    private function itemsToArray(array $items): array
+    /** @return list<array<string, mixed>> */
+    private function stored(SidebarConfig $config): array
     {
-        return array_map(fn (SidebarItem $item) => $item->toArray(), $items);
+        return array_map(static fn (SidebarSection $section): array => $section->toArray(), $config->getSections());
     }
 }

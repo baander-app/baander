@@ -8,6 +8,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Domain\Model\SidebarConfig;
 use App\UserPreference\Domain\Model\SidebarConfigState;
 use App\UserPreference\Domain\Model\SidebarItem;
+use App\UserPreference\Domain\Model\SidebarSection;
 use App\UserPreference\Domain\ValueObject\SidebarItemType;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -30,7 +31,7 @@ final class SidebarConfigTest extends TestCase
         $this->assertFalse($config->getId()->equals($this->userId));
         $this->assertTrue($config->getUserId()->equals($this->userId));
         $this->assertSame('music', $config->getMediaType());
-        $this->assertSame([], $config->getItems());
+        $this->assertSame([], $config->getSections());
         $this->assertGreaterThanOrEqual($before, $config->getState()->createdAt);
         $this->assertGreaterThanOrEqual($before, $config->getState()->updatedAt);
     }
@@ -43,25 +44,14 @@ final class SidebarConfigTest extends TestCase
         $this->assertFalse($a->getId()->equals($b->getId()));
     }
 
-    public function testCreateWithItems(): void
+    public function testCreateKeepsTheSectionsAlsoAnEmptyOne(): void
     {
-        $items = [
-            new SidebarItem('home', SidebarItemType::PageLink, 'Home', 'home'),
-            new SidebarItem('recent', SidebarItemType::SmartFilter, 'Recent', 'clock'),
+        $sections = [
+            new SidebarSection('music-library', 'Library', [new SidebarItem('home', SidebarItemType::PageLink, 'Home', 'home')]),
+            new SidebarSection('music-yours', 'Yours'),
         ];
 
-        $config = SidebarConfig::create($this->userId, 'music', $items);
-
-        $this->assertSame($items, $config->getItems());
-        $this->assertCount(2, $config->getItems());
-    }
-
-    public function testCreateThrowsWhenItemIsNotSidebarItem(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Each sidebar item must be a SidebarItem instance.');
-
-        SidebarConfig::create($this->userId, 'music', ['not-an-item']);
+        $this->assertSame($sections, SidebarConfig::create($this->userId, 'music', $sections)->getSections());
     }
 
     public function testCreateThrowsWhenLabelIsEmpty(): void
@@ -72,7 +62,7 @@ final class SidebarConfigTest extends TestCase
         SidebarConfig::create(
             $this->userId,
             'music',
-            [new SidebarItem('home', SidebarItemType::PageLink, '', 'home')],
+            [new SidebarSection('music-library', 'Library', [new SidebarItem('home', SidebarItemType::PageLink, '', 'home')])],
         );
     }
 
@@ -84,58 +74,48 @@ final class SidebarConfigTest extends TestCase
         SidebarConfig::create(
             $this->userId,
             'music',
-            [new SidebarItem('home', SidebarItemType::PageLink, "  \t", 'home')],
+            [new SidebarSection('music-library', 'Library', [new SidebarItem('home', SidebarItemType::PageLink, "  \t", 'home')])],
         );
     }
 
-    public function testUpdateItemsReplacesAndRefreshesTimestamp(): void
+    public function testReplacingTheSectionsRefreshesTheTimestamp(): void
     {
         // Reconstitute with a known historical timestamp for a deterministic assertion.
         $config = SidebarConfig::reconstitute(new SidebarConfigState(
             id: Uuid::v4(),
             userId: $this->userId,
             mediaType: 'music',
-            items: [],
+            sections: [],
             createdAt: new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
             updatedAt: new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
         ));
         $originalUpdatedAt = $config->getState()->updatedAt;
 
-        $items = [new SidebarItem('queue', SidebarItemType::PanelAction, 'Queue', 'list')];
-        $config->updateItems($items);
+        $sections = [new SidebarSection('music-library', 'Library', [new SidebarItem('queue', SidebarItemType::PanelAction, 'Queue', 'list')])];
+        $config->replaceSections($sections);
 
-        $this->assertSame($items, $config->getItems());
+        $this->assertSame($sections, $config->getSections());
         $this->assertGreaterThan($originalUpdatedAt, $config->getState()->updatedAt);
     }
 
-    public function testUpdateItemsThrowsWhenItemIsNotSidebarItem(): void
-    {
-        $config = SidebarConfig::create($this->userId, 'music');
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Each sidebar item must be a SidebarItem instance.');
-
-        $config->updateItems(['nope']);
-    }
-
-    public function testUpdateItemsThrowsWhenLabelEmpty(): void
+    public function testReplacingWithAnEmptyLabelThrows(): void
     {
         $config = SidebarConfig::create($this->userId, 'music');
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Sidebar item label cannot be empty.');
 
-        $config->updateItems([new SidebarItem('home', SidebarItemType::PageLink, '   ', 'home')]);
+        $config->replaceSections([new SidebarSection('music-library', 'Library', [new SidebarItem('home', SidebarItemType::PageLink, '   ', 'home')])]);
     }
 
     public function testReconstitutePreservesStateExactly(): void
     {
-        $items = [new SidebarItem('home', SidebarItemType::PageLink, 'Home', 'home')];
+        $sections = [new SidebarSection('music-library', 'Library', [new SidebarItem('home', SidebarItemType::PageLink, 'Home', 'home')])];
         $state = new SidebarConfigState(
             id: Uuid::v4(),
             userId: $this->userId,
             mediaType: 'video',
-            items: $items,
+            sections: $sections,
             createdAt: new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
             updatedAt: new DateTimeImmutable('2026-02-01T00:00:00+00:00'),
         );
@@ -146,6 +126,6 @@ final class SidebarConfigTest extends TestCase
         $this->assertTrue($config->getId()->equals($state->id));
         $this->assertTrue($config->getUserId()->equals($state->userId));
         $this->assertSame('video', $config->getMediaType());
-        $this->assertSame($items, $config->getItems());
+        $this->assertSame($sections, $config->getSections());
     }
 }

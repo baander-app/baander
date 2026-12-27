@@ -2956,7 +2956,7 @@
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/SidebarConfigEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "media_type", "items", "created_at"],
+      "relevant_columns": ["id", "user_id", "media_type", "sections", "created_at"],
       "excluded_columns": ["updated_at"],
       "families": ["preferences"],
       "scope_routes": ["user"],

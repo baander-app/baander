@@ -19,6 +19,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class SidebarConfigControllerTest extends TestCase
 {
+    private const array YOURS = ['Party rooms' => '/party/rooms', 'Downloads' => '/downloads'];
+
     // ---------------------------------------------------------------
     // GET /{mediaType}
     // ---------------------------------------------------------------
@@ -58,6 +60,7 @@ final class SidebarConfigControllerTest extends TestCase
             ],
             'music-collections' => ['Playlists' => '/music/playlists', 'Favorites' => '/music/favorites'],
             'music-discover' => ['Radio' => '/music/radio'],
+            'music-yours' => self::YOURS,
         ]];
         yield 'movies' => ['movies', [
             'movies-quick-jump' => ['Home' => '/movies', 'Browse' => '/movies/browse'],
@@ -69,14 +72,16 @@ final class SidebarConfigControllerTest extends TestCase
             ],
             'movies-collections' => ['Collections' => '/movies/collections', 'Favorites' => '/movies/favorites'],
             'movies-discover' => ['Recently Watched' => '/movies/recent'],
+            'movies-yours' => self::YOURS,
         ]];
         yield 'tv without favorites' => ['tv', [
             'tv-quick-jump' => ['Home' => '/tv', 'Browse' => '/tv/browse'],
             'tv-library' => ['Shows' => '/tv/shows'],
+            'tv-yours' => self::YOURS,
         ]];
-        yield 'podcasts, only their home' => ['podcasts', ['podcasts-quick-jump' => ['Home' => '/podcasts']]];
-        yield 'concerts, only their home' => ['concerts', ['concerts-quick-jump' => ['Home' => '/concerts']]];
-        yield 'ebooks, only their home' => ['ebooks', ['ebooks-quick-jump' => ['Home' => '/ebooks']]];
+        yield 'podcasts' => ['podcasts', ['podcasts-quick-jump' => ['Home' => '/podcasts'], 'podcasts-yours' => self::YOURS]];
+        yield 'concerts' => ['concerts', ['concerts-quick-jump' => ['Home' => '/concerts'], 'concerts-yours' => self::YOURS]];
+        yield 'ebooks' => ['ebooks', ['ebooks-quick-jump' => ['Home' => '/ebooks'], 'ebooks-yours' => self::YOURS]];
     }
 
     /** @param array<string, array<string, string>> $expected */
@@ -166,11 +171,47 @@ final class SidebarConfigControllerTest extends TestCase
         $this->assertNotEmpty($data['data']['sections']);
     }
 
+    public function testASavedLayoutKeepsItsSectionsTheirOrderAndAnEmptyOne(): void
+    {
+        $user = $this->createTestUser();
+        $item = static fn (string $id): array => ['id' => $id, 'type' => 'page_link', 'label' => $id, 'icon' => 'home', 'config' => ['route' => '/music']];
+        $sections = [
+            ['id' => 'music-library', 'label' => 'My library', 'type' => 'navigation', 'items' => [$item('music-albums'), $item('page_link-1')]],
+            ['id' => 'music-quick-jump', 'label' => 'Quick Jump', 'type' => 'navigation', 'items' => [$item('music-home')]],
+            ['id' => 'music-yours', 'label' => 'Yours', 'type' => 'navigation', 'items' => []],
+        ];
+
+        // The second save updates the row that the first one adds.
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', '/api/user/sidebar-config/music', $user, ['sections' => array_reverse($sections)]), 200, 'data');
+        $saved = $this->assertJsonResponse($this->authenticatedRequest('PUT', '/api/user/sidebar-config/music', $user, ['sections' => $sections]), 200, 'data');
+        self::assertSame($sections, $saved['data']['sections']);
+
+        $read = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/user/sidebar-config/music', $user), 200, 'data');
+        self::assertEquals($sections, $read['data']['sections']);
+    }
+
+    public function testASectionSentWithItemsAloneGetsWhatTheAnswerRequires(): void
+    {
+        $item = ['id' => 'music-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/music']];
+
+        $saved = $this->assertJsonResponse(
+            $this->authenticatedRequest('PUT', '/api/user/sidebar-config/music', $this->createTestUser(), ['sections' => [['items' => [$item]], ['id' => null, 'label' => 'Mine']]]),
+            200,
+            'data',
+        );
+
+        self::assertSame([
+            ['id' => 'music-section-1', 'label' => '', 'type' => 'navigation', 'items' => [$item]],
+            ['id' => 'music-section-2', 'label' => 'Mine', 'type' => 'navigation', 'items' => []],
+        ], $saved['data']['sections']);
+    }
+
     /** @return iterable<string, array{array<string, mixed>}> */
     public static function refusedLayouts(): iterable
     {
         yield 'item that is not an object' => [['sections' => [['id' => 's', 'items' => ['home']]]]];
         yield 'item id that is a list' => [['sections' => [['id' => 's', 'items' => [['id' => [], 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home']]]]]];
+        yield 'section id that is a list' => [['sections' => [['id' => [], 'items' => []]]]];
         yield 'sections that are a string' => [['sections' => 'music']];
         yield '101 sections' => [['sections' => array_fill(0, 101, ['id' => 's', 'items' => []])]];
         yield 'layout over 16 KiB' => [['sections' => [['id' => 's', 'label' => str_repeat('l', 16384), 'items' => []]]]];

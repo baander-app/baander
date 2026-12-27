@@ -18,11 +18,11 @@ final class SidebarConfig
     /**
      * Create a new sidebar config for a user and media type.
      *
-     * @param array<array-key, mixed> $items
+     * @param list<SidebarSection> $sections
      */
-    public static function create(Uuid $userId, string $mediaType, array $items = []): self
+    public static function create(Uuid $userId, string $mediaType, array $sections = []): self
     {
-        self::validateItems($items);
+        self::requireLabels($sections);
 
         $now = new DateTimeImmutable();
 
@@ -30,7 +30,7 @@ final class SidebarConfig
             id: Uuid::generate(),
             userId: $userId,
             mediaType: $mediaType,
-            items: $items,
+            sections: $sections,
             createdAt: $now,
             updatedAt: $now,
         ));
@@ -41,25 +41,19 @@ final class SidebarConfig
         return new self($state);
     }
 
-    /**
-     * Replace all sidebar items.
-     *
-     * @param array<array-key, mixed> $items
-     */
-    public function updateItems(array $items): void
+    /** @param list<SidebarSection> $sections */
+    public function replaceSections(array $sections): void
     {
-        self::validateItems($items);
+        self::requireLabels($sections);
 
-        $this->state->items = $items;
+        $this->state->sections = $sections;
         $this->state->updatedAt = new DateTimeImmutable();
     }
 
-    /**
-     * @return SidebarItem[]
-     */
-    public function getItems(): array
+    /** @return list<SidebarSection> */
+    public function getSections(): array
     {
-        return $this->state->items;
+        return $this->state->sections;
     }
 
     public function getId(): Uuid
@@ -82,18 +76,11 @@ final class SidebarConfig
         return $this->state;
     }
 
-    /**
-     * @param array<array-key, mixed> $items
-     * @phpstan-assert SidebarItem[] $items
-     */
-    private static function validateItems(array $items): void
+    /** @param list<SidebarSection> $sections */
+    private static function requireLabels(array $sections): void
     {
-        foreach ($items as $item) {
-            if (!($item instanceof SidebarItem)) {
-                throw new InvalidArgumentException('Each sidebar item must be a SidebarItem instance.');
-            }
-
-            if (trim($item->label) === '') {
+        foreach ($sections as $section) {
+            if (array_any($section->items, static fn (SidebarItem $item): bool => trim($item->label) === '')) {
                 throw new InvalidArgumentException('Sidebar item label cannot be empty.');
             }
         }

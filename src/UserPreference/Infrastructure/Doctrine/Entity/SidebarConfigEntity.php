@@ -23,9 +23,9 @@ class SidebarConfigEntity
     #[ORM\Column(type: 'text', options: ['default' => 'music'])]
     private string $mediaType = 'music';
 
-    /** @var array<int, array<string, mixed>> */
+    /** @var list<array<string, mixed>> */
     #[ORM\Column(type: 'json', options: ['jsonb' => true, 'default' => '[]'])]
-    private array $items = [];
+    private array $sections = [];
 
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
@@ -65,16 +65,16 @@ class SidebarConfigEntity
         $this->mediaType = $mediaType;
     }
 
-    /** @return array<int, array<string, mixed>> */
-    public function getItems(): array
+    /** @return list<array<string, mixed>> */
+    public function getSections(): array
     {
-        return $this->items;
+        return $this->sections;
     }
 
-    /** @param array<int, array<string, mixed>> $items */
-    public function setItems(array $items): void
+    /** @param list<array<string, mixed>> $sections */
+    public function setSections(array $sections): void
     {
-        $this->items = $items;
+        $this->sections = $sections;
         $this->updatedAt = new \DateTimeImmutable();
     }
 
