@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Baander\DevWebsite\Tests;
 
+use Baander\DevWebsite\Content\FeatureField;
+use Baander\DevWebsite\Content\FeatureFile;
 use Baander\DevWebsite\Content\SearchAnswers;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -93,8 +95,13 @@ final class SearchAnswersTest extends TestCase
     {
         $root = dirname(__DIR__, 3);
         SearchAnswers::load($root);
-        ['answers' => $answers] = require $root . '/' . SearchAnswers::PATH;
-        $words = array_column($answers, 'words');
+        $file = FeatureFile::read($root, SearchAnswers::PATH, ['answers' => [[
+            'words' => [FeatureField::Text],
+            'title' => FeatureField::Text,
+            'url' => FeatureField::Text,
+            'text' => FeatureField::Text,
+        ]]]);
+        $words = array_column($file->data['answers'], 'words');
         foreach (['install', 'port', 'update', 'phone', 'backup', 'forgot password'] as $question) {
             self::assertTrue(array_any($words, static fn(array $entries): bool => in_array($question, $entries, true)), $question);
         }
