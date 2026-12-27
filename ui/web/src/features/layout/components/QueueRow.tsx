@@ -81,6 +81,12 @@ const RemoveButton = styled(Button)`
   }
 `
 
+/** The playing song cannot be removed. Its time stands below the others all the same. */
+const RemoveSpace = styled.span`
+  width: 1.5rem;
+  flex-shrink: 0;
+`
+
 interface QueueRowProps {
   track: Track
   index: number
@@ -118,7 +124,7 @@ export const QueueRow = memo(function QueueRow({
         {track.duration ? formatDuration(track.duration) : '\u2014'}
       </Duration>
 
-      {!isCurrent && (
+      {isCurrent ? <RemoveSpace /> : (
         <RemoveButton
           variant="ghost"
           size="icon-xs"
