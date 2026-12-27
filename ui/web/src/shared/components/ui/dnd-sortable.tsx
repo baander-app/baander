@@ -104,7 +104,7 @@ function SortableItem({
             <VisuallyHidden>{handleLabel}</VisuallyHidden>
           </HandleButton>
         )}
-        <div style={{ minWidth: 0, ...(showHandle ? { flex: 1 } : {}) }}>{children}</div>
+        <div style={{ minWidth: 0, flex: 1 }}>{children}</div>
       </div>
     </StyledSortableItem>
   );

@@ -17,6 +17,11 @@ const StyledSortableList = styled(SortableContainer)`
   gap: 0.125rem;
 `
 
+/** The current track cannot be moved, so its row keeps the width of the handle that the others have. */
+const QueueItem = styled(SortableItem)<{ $current: boolean }>`
+  padding-inline-start: ${({ $current }) => $current ? '1.375rem' : 0};
+`
+
 const Container = styled.div`
   display: flex;
   flex-direction: column;
@@ -110,9 +115,10 @@ export function QueueTab() {
         }}
       >
         {queue.map((track, index) => (
-          <SortableItem
+          <QueueItem
             key={`${track.publicId}-${index}`}
             id={track.publicId}
+            $current={currentIndex === index}
             showHandle={currentIndex !== index}
             disabled={currentIndex === index}
           >
@@ -123,7 +129,7 @@ export function QueueTab() {
               onPlay={handlePlay}
               onRemove={handleRemove}
             />
-          </SortableItem>
+          </QueueItem>
         ))}
       </StyledSortableList>
     </Container>
