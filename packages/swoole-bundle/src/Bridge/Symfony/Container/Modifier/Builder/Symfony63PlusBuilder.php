@@ -21,6 +21,14 @@ use ZEngine\Reflection\ReflectionMethod;
  */
 final class Symfony63PlusBuilder implements Builder
 {
+    /**
+     * Inode and modification time of each container directory whose service files this process found
+     * complete. Service files are dumped by renaming, which changes the directory's modification time.
+     *
+     * @var array<string, array{int, int}>
+     */
+    private static array $completeDirectories = [];
+
     public function overrideGeneratedContainer(ReflectionClass $reflContainer, string $cacheDir, bool $isDebug): void
     {
         $fs = new Filesystem();
@@ -108,6 +116,13 @@ final class Symfony63PlusBuilder implements Builder
         $fs = new Filesystem();
         $containerNamespace = $reflContainer->getNamespaceName();
         $containerDirectory = dirname($this->getContainerFile($reflContainer));
+        $startedAt = time();
+        $found = $this->directoryState($containerDirectory);
+
+        if ((self::$completeDirectories[$containerDirectory] ?? null) === $found) {
+            return;
+        }
+
         $files = scandir($containerDirectory);
 
         if ($files === false) {
@@ -140,6 +155,26 @@ final class Symfony63PlusBuilder implements Builder
             $class = str_replace('.php', '', $fileName);
             $this->generateOverriddenDoInExtension($fs, $containerDirectory, $fileName, $class, $containerNamespace);
         }
+
+        // Modification times count whole seconds, so a change within the second of the last one leaves no trace.
+        if ($found[1] < $startedAt && $this->directoryState($containerDirectory) === $found) {
+            self::$completeDirectories[$containerDirectory] = $found;
+        }
+    }
+
+    /**
+     * @return array{int, int}
+     */
+    private function directoryState(string $directory): array
+    {
+        clearstatcache(false, $directory);
+        $state = stat($directory);
+
+        if ($state === false) {
+            throw new RuntimeException(sprintf('Could not read container directory "%s".', $directory));
+        }
+
+        return [$state['ino'], $state['mtime']];
     }
 
     private function generateOverriddenCreateProxy(): string

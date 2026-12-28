@@ -112,6 +112,43 @@ final class ContainerInitializationBuilderTest extends TestCase
         self::assertStringContainsString('extends ' . basename($factory, '.php') . '__Overridden', file_get_contents($factory));
     }
 
+    public function testAnUnchangedDirectoryIsReadOnceAndAReplacedFileIsNoticed(): void
+    {
+        [, $reflection, $factory] = $this->dumpContainer();
+        $directory = dirname($factory);
+        $dumped = file_get_contents($factory);
+        self::assertIsString($dumped);
+        $builder = new Symfony63PlusBuilder();
+        $builder->overrideGeneratedContainerGetters($reflection, $this->directory);
+        touch($directory, time() - 60);
+        $builder->overrideGeneratedContainerGetters($reflection, $this->directory);
+
+        // Written in place, which leaves the directory's modification time alone.
+        file_put_contents($factory, $dumped);
+        new Symfony63PlusBuilder()->overrideGeneratedContainerGetters($reflection, $this->directory);
+        self::assertSame($dumped, file_get_contents($factory));
+
+        (new Filesystem())->dumpFile($factory, $dumped);
+        $builder->overrideGeneratedContainerGetters($reflection, $this->directory);
+        self::assertStringContainsString('extends ' . basename($factory, '.php') . '__Overridden', file_get_contents($factory));
+    }
+
+    public function testADirectoryChangedInTheSecondOfTheCheckIsReadAgain(): void
+    {
+        [, $reflection, $factory] = $this->dumpContainer();
+        $dumped = file_get_contents($factory);
+        self::assertIsString($dumped);
+        $builder = new Symfony63PlusBuilder();
+        $builder->overrideGeneratedContainerGetters($reflection, $this->directory);
+        touch(dirname($factory), time() + 60);
+        $builder->overrideGeneratedContainerGetters($reflection, $this->directory);
+        file_put_contents($factory, $dumped);
+
+        $builder->overrideGeneratedContainerGetters($reflection, $this->directory);
+
+        self::assertStringContainsString('extends ' . basename($factory, '.php') . '__Overridden', file_get_contents($factory));
+    }
+
     public function testInitializedServiceCacheDoesNotRetainADiscardedContainer(): void
     {
         [$container, $reflection, $factory] = $this->dumpContainer();
