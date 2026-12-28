@@ -3327,6 +3327,22 @@ export interface PaginatedResponse {
   meta: PaginatedResponseMeta;
 }
 
+/**
+ * An artist credited on an album
+ */
+export interface AlbumArtistResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  /** The name the album credits the artist under */
+  name: string;
+  /** @nullable */
+  role: string | null;
+}
+
 export interface AlbumResource {
   /**
      * Public identifier
@@ -3374,6 +3390,8 @@ export interface AlbumResource {
      * @nullable
      */
   releaseMbid?: string | null;
+  /** The artists credited on the album, the first one as its main artist. An answer about the album itself without its credits leaves them out. */
+  artists?: AlbumArtistResource[];
   /** Fields locked from automatic updates */
   lockedFields: string[];
   /** Creation timestamp */
@@ -11662,6 +11680,7 @@ export type GetAlbumShow200Data = {
   language?: string | null;
   createdAt?: string;
   songs?: SongResource[];
+  artists?: AlbumArtistResource[];
   /** @nullable */
   coverImage?: GetAlbumShow200DataCoverImage;
 };

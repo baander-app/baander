@@ -67,10 +67,11 @@ interface AlbumListItemProps {
   /** The album's stored release language, which its title takes. */
   language?: string | null
   artistName?: string
+  artistPublicId?: string
   imageUrl?: string | null
 }
 
-export function AlbumListItem({ publicId, title, language, artistName, imageUrl }: AlbumListItemProps) {
+export function AlbumListItem({ publicId, title, language, artistName, artistPublicId, imageUrl }: AlbumListItemProps) {
   const { src } = useImageBlob(imageUrl)
   const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
   const { playAlbum } = usePlayAlbum()
@@ -84,7 +85,7 @@ export function AlbumListItem({ publicId, title, language, artistName, imageUrl 
   }, [publicId, title, playAlbum])
 
   return (
-    <AlbumContextMenu album={{ publicId, title, artistName }}>
+    <AlbumContextMenu album={{ publicId, title, artistName, artistPublicId }}>
       <Row
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}

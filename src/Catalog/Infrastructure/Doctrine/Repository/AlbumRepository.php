@@ -222,10 +222,10 @@ final class AlbumRepository implements AlbumRepositoryInterface
     }
 
     /**
-     * Each album's credits under their credited names, not the artists' own names.
+     * Each album's credits under their credited names, not the artists' own names, with the artists' public IDs.
      *
      * @param Uuid[] $albumIds
-     * @return array<string, array<int, array{name: string, role: string|null}>> keyed by album UUID string
+     * @return array<string, array<int, array{publicId: string, name: string, role: string|null}>> keyed by album UUID string
      */
     public function getArtistNamesForAlbums(array $albumIds): array
     {
@@ -235,9 +235,10 @@ final class AlbumRepository implements AlbumRepositoryInterface
 
         $rows = $this->entityManager->createQuery(
             <<<'DQL'
-                SELECT al.id as albumId, aa.creditedName AS name, aa.role
+                SELECT al.id as albumId, artist.publicId, aa.creditedName AS name, aa.role
                 FROM App\Catalog\Infrastructure\Doctrine\Entity\ArtistAlbumEntity aa
                 JOIN aa.album al
+                JOIN aa.artist artist
                 WHERE al.id IN (:albumIds)
                 DQL,
         )
@@ -250,7 +251,7 @@ final class AlbumRepository implements AlbumRepositoryInterface
             if (!isset($result[$albumId])) {
                 $result[$albumId] = [];
             }
-            $result[$albumId][] = ['name' => $row['name'], 'role' => $row['role']];
+            $result[$albumId][] = ['publicId' => $row['publicId']->toString(), 'name' => $row['name'], 'role' => $row['role']];
         }
 
         return $result;
@@ -627,15 +628,16 @@ final class AlbumRepository implements AlbumRepositoryInterface
     /**
      * The album's credits under their credited names, not the artists' own names.
      *
-     * @return array<int, array{name: string, role: string|null}>
+     * @return array<int, array{publicId: string, name: string, role: string|null}>
      */
     public function getArtistNamesForAlbum(Uuid $albumId): array
     {
         $rows = $this->entityManager->createQuery(
             <<<'DQL'
-                SELECT aa.creditedName AS name, aa.role
+                SELECT artist.publicId, aa.creditedName AS name, aa.role
                 FROM App\Catalog\Infrastructure\Doctrine\Entity\ArtistAlbumEntity aa
                 JOIN aa.album al
+                JOIN aa.artist artist
                 WHERE al.id = :albumId
                 DQL,
         )
@@ -643,7 +645,7 @@ final class AlbumRepository implements AlbumRepositoryInterface
             ->getResult();
 
         return array_map(
-            static fn(array $row): array => ['name' => $row['name'], 'role' => $row['role']],
+            static fn(array $row): array => ['publicId' => $row['publicId']->toString(), 'name' => $row['name'], 'role' => $row['role']],
             $rows,
         );
     }

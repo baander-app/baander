@@ -71,7 +71,7 @@ final class AlbumService implements AlbumPortInterface
         return $this->albumRepository->findVisibleWithSongs($uuid, $scope);
     }
 
-    /** @return array<int, array{name: string, role: string|null}> */
+    /** @return array<int, array{publicId: string, name: string, role: string|null}> */
     public function getVisibleArtistNamesForAlbum(Uuid $albumId, LibraryReadScope $scope): array
     {
         return $this->albumRepository->getVisibleArtistNamesForAlbum($albumId, $scope);
@@ -197,7 +197,7 @@ final class AlbumService implements AlbumPortInterface
     }
 
     /**
-     * @return array<int, array{name: string, role: string|null}>
+     * @return array<int, array{publicId: string, name: string, role: string|null}>
      */
     public function getArtistNamesForAlbum(Uuid $albumId): array
     {

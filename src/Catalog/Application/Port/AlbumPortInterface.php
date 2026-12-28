@@ -52,7 +52,7 @@ interface AlbumPortInterface
     /** @return array{0: Album, 1: array<int, Song>}|null */
     public function findVisibleWithSongs(Uuid $uuid, LibraryReadScope $scope): ?array;
 
-    /** @return array<int, array{name: string, role: string|null}> */
+    /** @return array<int, array{publicId: string, name: string, role: string|null}> */
     public function getVisibleArtistNamesForAlbum(Uuid $albumId, LibraryReadScope $scope): array;
 
     public function findByPublicId(PublicId $publicId): ?Album;
@@ -171,13 +171,13 @@ interface AlbumPortInterface
     public function replaceGenres(Uuid $albumId, array $genreIds): bool;
 
     /**
-     * @return array<int, array{name: string, role: string|null}>
+     * @return array<int, array{publicId: string, name: string, role: string|null}>
      */
     public function getArtistNamesForAlbum(Uuid $albumId): array;
 
     /**
      * @param Uuid[] $albumIds
-     * @return array<string, array<int, array{name: string, role: string|null}>> keyed by album UUID string
+     * @return array<string, array<int, array{publicId: string, name: string, role: string|null}>> keyed by album UUID string
      */
     public function getArtistNamesForAlbums(array $albumIds): array;
 

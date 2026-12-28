@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Diagnostics tab: worker stats, Redis, coroutines, worker pools and retained spans. */
+/** Diagnostics tab: worker stats, Redis, the database, coroutines, worker pools and retained spans. */
 FocusScope {
     id: root
     objectName: "adminDiagnosticsTab"
@@ -182,6 +182,26 @@ FocusScope {
                             text: root.stats ? root.stats.redisText : ""
                             typeRole: DesktopTheme.text.bodySm
                             color: root.stats && root.stats.redisConnected ? DesktopTheme.color.foreground : DesktopTheme.color.destructive
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        visible: root.stats !== null && !root.statsLoading && root.statsError.length === 0 && (root.stats.databaseText || "").length > 0
+                        spacing: 4
+                        DesktopText { text: "Database"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                        DesktopText {
+                            objectName: "diagnosticsDatabaseText"
+                            width: parent.width
+                            text: {
+                                if (!root.stats) return "";
+                                const since = DesktopRelativeTime.date(root.stats.databaseCountsSince);
+                                return (root.stats.databaseText || "") + (since.length > 0 ? " · counted since " + since : "");
+                            }
+                            typeRole: DesktopTheme.text.bodySm
+                            color: root.stats && root.stats.databaseConnected ? DesktopTheme.color.foreground : DesktopTheme.color.destructive
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
                         }

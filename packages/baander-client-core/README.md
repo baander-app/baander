@@ -382,7 +382,7 @@ again after a failure.
 | `party.resolveStart` | `choice`: `leave` the party for it, `add` it to the party, or `cancel` | nothing |
 | `library.image` | `address` from a row of the server, and `pixels`, the width that it is shown in, for the smallest size of the server that is as wide | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
-| `library.albumArtist` | `album` as a state has it | `publicId` of its first artist, or null. The server names an album's artists without their ids, so the artist is found by the name, and nobody is when several have it or may have it |
+| `library.albumArtist` | `album` as a state has it | `publicId` of its first artist, or null for an album without one |
 | `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
 | `favorites.setAll` | `kind`, `publicIds`, `favorite` | the same for several items. It stops at the first one that is refused, and the failure says how many went before it |
 | `music.describeSongs` | `songs` as a state has them | `count`, how many they are, `text`, also how long, and `playable` |

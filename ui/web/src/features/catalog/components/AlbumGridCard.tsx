@@ -70,13 +70,14 @@ interface AlbumGridCardProps {
   title: string
   /** The album's artists, each rendered as its own name. */
   artistNames?: readonly string[]
+  artistPublicId?: string
   imageUrl?: string | null
   blurhash?: string | null
   /** The album's stored release language, which applies to its title only. */
   language?: string | null
 }
 
-export function AlbumGridCard({ publicId, title, artistNames = [], imageUrl, blurhash, language }: AlbumGridCardProps) {
+export function AlbumGridCard({ publicId, title, artistNames = [], artistPublicId, imageUrl, blurhash, language }: AlbumGridCardProps) {
   const artistName = artistNames.join(', ') || undefined
   const navigate = useNavigate()
   const select = useSelectionStore((s) => s.select)
@@ -105,8 +106,9 @@ export function AlbumGridCard({ publicId, title, artistNames = [], imageUrl, blu
       publicId,
       title,
       artistName,
+      artistPublicId,
     }),
-    [publicId, title, artistName],
+    [publicId, title, artistName, artistPublicId],
   )
 
   return (

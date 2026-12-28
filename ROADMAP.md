@@ -811,8 +811,6 @@ stays open for its hardware checks. Open:
     true peaks. Capping the gain of the normalisation with it makes some tracks quieter.
   - The web app follows the momentary loudness and has no limiter; the native apps use one
     gain for each track.
-- Server diagnostics: the page shows the Redis figures but not the database section, with
-  its count of deadlocks, that the server sends since 2026-12-26.
 - `baander://` links only raise the window. No client reads what a link names yet, so what
   one should open is undecided.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
@@ -846,9 +844,6 @@ plays music, radio, films and series online. Open:
 - **Not in the first release:** downloads, parties and jams, administration, metadata editing,
   disc menus, passkeys, push messages and Chromecast.
 - **Sign-in on a TV.** The code of a TV is approved in a browser; the phone app cannot do it.
-- **Artist of an album.** The server names an album's artists without their `publicId`, so "Go
-  to artist" searches by name. `AlbumRepository`, `AlbumListEntry`, `ActivityResource` and the
-  web client need it.
 - **Sound.** The core has no name for using a stored sound profile on one device alone, so the
   equalizer page cannot offer it.
 - **Media3** is pinned to 1.12.0-rc02 until 1.12.0 is stable.

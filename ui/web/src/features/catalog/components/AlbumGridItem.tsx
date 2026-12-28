@@ -69,10 +69,11 @@ interface AlbumGridItemProps {
   /** The album's stored release language, which its title takes. */
   language?: string | null
   artistName?: string
+  artistPublicId?: string
   imageUrl?: string | null
 }
 
-export function AlbumGridItem({ publicId, title, language, artistName, imageUrl }: AlbumGridItemProps) {
+export function AlbumGridItem({ publicId, title, language, artistName, artistPublicId, imageUrl }: AlbumGridItemProps) {
   const { src } = useImageBlob(imageUrl)
   const { playAlbum } = usePlayAlbum()
 
@@ -80,7 +81,7 @@ export function AlbumGridItem({ publicId, title, language, artistName, imageUrl 
   const clicks = useSelectOrPlay('album', publicId, play)
 
   return (
-    <AlbumContextMenu album={{ publicId, title, artistName }}>
+    <AlbumContextMenu album={{ publicId, title, artistName, artistPublicId }}>
       <CardButton
         type="button"
         {...clicks}

@@ -136,30 +136,15 @@ void addTracks(Registry &names, Loop &loop, ApiClient &api)
     });
 }
 
-/** The most artists that the server gives in one answer. */
-constexpr std::size_t kMostArtists = 100;
-
-/** The server names the artists of an album without their ids, so the first one is looked for by the name. */
-void findAlbumArtist(Steps &steps, const Json &given)
-{
-    const Json &album = given["album"];
-    const std::string first = album["artists"].at(0)["name"].string();
-    const std::string name = first.empty() ? album["artistName"].string() : first;
-    const auto answered = [](const std::string &id) { return Json::object({{"publicId", id.empty() ? Json() : Json(id)}}); };
-    if (name.empty()) return steps.end(answered({}));
-    const Json parameters = Json::object({{"q", name}, {"limit", kMostArtists}});
-    steps.ask(getRequest(withQuery("/api/artists/", parameters)), [&steps, name, answered](const Steps::Answer &answer) {
-        steps.end(answer.transform([&](const Json &artists) {
-            // Behind a full answer there may be another one with the name.
-            return answered(artists.size() < kMostArtists ? artistNamed(name, artists.items()) : std::string());
-        }));
-    });
-}
-
 void addSongFacts(Registry &names)
 {
     names.addOperation("music.describeSongs", [](const NamedCall &call, const Registry::Report &report) {
         report(NamedReply{.value = describeSongs(call.parameters["songs"].items())});
+        return Connection();
+    });
+    names.addOperation("library.albumArtist", [](const NamedCall &call, const Registry::Report &report) {
+        const std::string id = call.parameters["album"]["artists"].at(0)["publicId"].string();
+        report(NamedReply{.value = Json::object({{"publicId", id.empty() ? Json() : Json(id)}})});
         return Connection();
     });
     names.addOperation("music.describeQueued", [](const NamedCall &call, const Registry::Report &report) {
@@ -206,7 +191,6 @@ void addMusicNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &liv
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, loop);
     addTracks(names, loop, api);
-    addSteps(names, loop, api, "library.albumArtist", findAlbumArtist);
     addSongFacts(names);
     addMediaTypes(names);
     addGenres(names);

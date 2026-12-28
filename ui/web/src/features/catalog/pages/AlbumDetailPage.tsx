@@ -101,6 +101,7 @@ export function AlbumDetailPage() {
       <AlbumHeader
         title={album.title ?? ''}
         artistName={artistName}
+        artistPublicId={album.artists?.[0]?.publicId}
         year={album.year ?? null}
         coverUrl={coverUrl}
         songs={songs as unknown as Record<string, unknown>[]}

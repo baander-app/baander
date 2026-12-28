@@ -484,7 +484,8 @@ TestCase {
             if (method === "GET" && path === "/api/debug/stats")
                 return testCase.ok({ data: { workers: [{ worker_id: 1, pid: 123, process: { uptime: 60, pid: 123 },
                     memory: { usage: 10, peak: 20, real: 12, real_peak: 22 }, coroutines: { coroutine_num: 2, coroutine_peak_num: 3 } }],
-                    missing_workers: [], worker_errors: [], redis: { connected: true, ping: true, db_size: 1 } } })
+                    missing_workers: [], worker_errors: [], redis: { connected: true, ping: true, db_size: 1 },
+                    database: { connected: true, deadlocks: 3, transactions: 40, stats_reset: "2026-12-20T14:00:00Z" } } })
             if (method === "GET" && path === "/api/debug/coroutines")
                 return testCase.ok({ workers: [{ worker_id: 1, coroutines: { coroutine_num: 2, coroutine_peak_num: 3 }, active_cids: [1, 2], channels: [] }],
                     missing_workers: [], worker_errors: [] })
@@ -524,6 +525,10 @@ TestCase {
         compare(api.calls("GET", "/api/debug/spans")[0].query.limit, 50)
         compare(diag.workerRows.length, 1)
         compare(diag.coroutineRows[0][3], "2")
+
+        const databaseText = findChild(diag, "diagnosticsDatabaseText")
+        verify(databaseText.visible)
+        verify(databaseText.text.indexOf("Connected · deadlocks 3 · transactions 40 · counted since ") === 0, databaseText.text)
 
         findChild(diag, "diagnosticsDeleteSpans").activate()
         const dialog = findChild(diag, "diagnosticsDeleteSpansDialog")

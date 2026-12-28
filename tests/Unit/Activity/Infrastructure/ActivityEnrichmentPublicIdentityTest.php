@@ -56,7 +56,7 @@ final class ActivityEnrichmentPublicIdentityTest extends TestCase
         $songs->method('findByUuids')->willReturn([$song->getId()->toString() => $song]);
         $albums = $this->createStub(AlbumPortInterface::class);
         $albums->method('findByUuids')->willReturn([$album->getId()->toString() => $album]);
-        $albums->method('getArtistNamesForAlbums')->willReturn([$album->getId()->toString() => [['name' => 'Artist', 'role' => null]]]);
+        $albums->method('getArtistNamesForAlbums')->willReturn([$album->getId()->toString() => [['publicId' => 'artist-of-the-album-01', 'name' => 'Artist', 'role' => null]]]);
         $movies = $this->createStub(MoviePortInterface::class);
         $movies->method('findByUuid')->willReturn($movie);
         $identities = $this->createStub(ActivityIdentityProjectionPortInterface::class);
@@ -123,8 +123,8 @@ final class ActivityEnrichmentPublicIdentityTest extends TestCase
             $revokedAlbum->getId()->toString() => $revokedAlbum,
         ]);
         $albums->method('getArtistNamesForAlbums')->willReturn([
-            $grantedAlbum->getId()->toString() => [['name' => 'Granted artist', 'role' => null]],
-            $revokedAlbum->getId()->toString() => [['name' => 'Revoked artist', 'role' => null]],
+            $grantedAlbum->getId()->toString() => [['publicId' => 'granted-artist-000001', 'name' => 'Granted artist', 'role' => null]],
+            $revokedAlbum->getId()->toString() => [['publicId' => 'revoked-artist-000001', 'name' => 'Revoked artist', 'role' => null]],
         ]);
         $images = $this->createStub(ImagePortInterface::class);
         $images->method('findByUuids')->willReturn([

@@ -99,6 +99,7 @@ export function GridView({ params }: GridViewProps) {
             publicId={album.publicId}
             title={album.title ?? 'Unknown'}
             artistNames={album.artists.map((a) => a.name).filter(Boolean)}
+            artistPublicId={album.artists[0]?.publicId}
             imageUrl={album.coverImage?.url}
             blurhash={album.coverImage?.blurhash}
             language={album.language}

@@ -50,7 +50,7 @@ final class MemberAlbumLoveControllerTest extends MemberLoveControllerTestCase
         $loves->method('loved')->willReturn(SearchResult::create([$album, $bare], 2));
         $albums = $this->createStub(AlbumPortInterface::class);
         $albums->method('getArtistNamesForAlbums')
-            ->willReturn([$album->getId()->toString() => [['name' => 'The Beatles', 'role' => 'primary']]]);
+            ->willReturn([$album->getId()->toString() => [['publicId' => 'artist-of-the-album-01', 'name' => 'The Beatles', 'role' => 'primary']]]);
         $images = $this->createMock(ImagePortInterface::class);
         $images->expects(self::once())->method('findByUuids')->with([$cover->getId()])
             ->willReturn([$cover->getId()->toString() => $cover]);
@@ -67,7 +67,7 @@ final class MemberAlbumLoveControllerTest extends MemberLoveControllerTestCase
         $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
         self::assertSame(['Abbey Road', 'Let It Be'], array_column($data, 'title'));
         self::assertSame(['url' => 'https://baander.app/api/images/' . $cover->getPublicId()->toString() . '/file', 'blurhash' => null], $data[0]['coverImage']);
-        self::assertSame([['name' => 'The Beatles', 'role' => 'primary']], $data[0]['artists']);
+        self::assertSame([['publicId' => 'artist-of-the-album-01', 'name' => 'The Beatles', 'role' => 'primary']], $data[0]['artists']);
         self::assertNull($data[1]['coverImage']);
         self::assertSame([], $data[1]['artists']);
     }

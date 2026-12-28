@@ -124,7 +124,7 @@ final class ActivityResource extends AbstractResource
      * @param array<string, Song> $songs   the songs the viewer may read, keyed by song UUID
      * @param array<string, Album> $albums the albums the viewer may read, keyed by album UUID
      * @param array<string, Image> $images keyed by image UUID
-     * @param array<string, array<int, array{name: string, role: string|null}>> $albumArtists keyed by album UUID
+     * @param array<string, array<int, array{publicId: string, name: string, role: string|null}>> $albumArtists keyed by album UUID
      * @param array<string, bool> $availability keyed by song UUID
      * @return array<string, mixed>
      */
@@ -173,6 +173,7 @@ final class ActivityResource extends AbstractResource
             $albumIdStr = $album->getId()->toString();
             $artists = $albumArtists[$albumIdStr] ?? [];
             $data['artistName'] = $artists !== [] ? $artists[0]['name'] : null;
+            $data['artistId'] ??= $artists[0]['publicId'] ?? null;
         } else {
             $data['albumPublicId'] = null;
             $data['albumTitle'] = null;

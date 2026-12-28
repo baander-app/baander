@@ -2,7 +2,7 @@ import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Play, Shuffle, ExternalLink } from 'lucide-react'
-import { useGetAlbumShow, type GetAlbumShow200Data, type SongResource } from '@/shared/api-client/gen/endpoints'
+import { useGetAlbumShow, type SongResource } from '@/shared/api-client/gen/endpoints'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
@@ -235,9 +235,8 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
   const { data, isPending: isLoading, refetch } = useGetAlbumShow(publicId, {
     query: { enabled: !!publicId },
   })
-  // GetAlbumShow200Data omits artistName (the OA schema is incomplete), but the runtime
-  // payload includes it — extend the type so the panel can read it without `any`.
-  const album = data?.data as (GetAlbumShow200Data & { artistName?: string }) | undefined
+  const album = data?.data
+  const artistName = album?.artists?.map((artist) => artist.name).join(', ') || undefined
   const playTrack = usePlayerStore((s) => s.playTrack)
 
   const coverUrl = album?.coverImage?.url ?? null
@@ -314,7 +313,7 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
   }
 
   return (
-    <AlbumContextMenu album={{ publicId, title: album?.title ?? '', artistName: album?.artistName }}>
+    <AlbumContextMenu album={{ publicId, title: album?.title ?? '', artistName, artistPublicId: album?.artists?.[0]?.publicId }}>
       <Container>
       {/* Album header */}
       <Header>
@@ -330,7 +329,7 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
         </CoverContainer>
         <div>
           <AlbumTitle element="h3" textRole="subtitle" text={album.title ?? ''} language={album.language} />
-          {album.artistName && <AlbumArtist element="p" textRole="body" text={album.artistName} />}
+          {artistName && <AlbumArtist element="p" textRole="body" text={artistName} />}
           {(album.year || album.label) && (
             <AlbumMeta>
               {album.year}

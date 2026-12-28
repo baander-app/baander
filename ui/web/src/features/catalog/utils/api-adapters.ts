@@ -77,6 +77,7 @@ function asArtistCredits(raw: unknown): ArtistCredit[] {
   return raw.map((a: unknown) => {
     const artist = a as Record<string, unknown>
     return {
+      publicId: asString(artist.publicId),
       name: asString(artist.name),
       role: asStringOrNull(artist.role),
     }

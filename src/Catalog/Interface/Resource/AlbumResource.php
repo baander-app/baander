@@ -58,6 +58,11 @@ use OpenApi\Spec as OA;
             type: 'string',
             nullable: true,
         ),
+        'artists' => new OA\Schema(
+            description: 'The artists credited on the album, the first one as its main artist. An answer about the album itself without its credits leaves them out.',
+            type: 'array',
+            items: new OA\Schema(ref: AlbumArtistResource::class),
+        ),
         'lockedFields' => new OA\Schema(
             description: 'Fields locked from automatic updates',
             type: 'array',
@@ -95,7 +100,7 @@ final class AlbumResource extends AbstractResource
     }
 
     /**
-     * @param array<int, array{name: string, role: string|null}> $artists
+     * @param array<int, array{publicId: string, name: string, role: string|null}> $artists
      * @return array<string, mixed>
      */
     public static function fromWithCoverAndArtists(Album $album, ?Image $coverImage, array $artists, string $baseUrl = ''): array

@@ -68,7 +68,7 @@ const makeAlbums = (count: number) =>
     spotifyId: null,
     createdAt: '2024-01-01T00:00:00Z',
     coverImage: { url: `/cover/${i}.jpg`, blurhash: null },
-    artists: [{ name: 'Test Artist', role: null }],
+    artists: [{ publicId: 'artist-1', name: 'Test Artist', role: null }],
     lockedFields: [],
   }))
 

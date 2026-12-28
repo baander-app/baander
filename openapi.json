@@ -9635,6 +9635,12 @@
                                                         "$ref": "#/components/schemas/SongResource"
                                                     }
                                                 },
+                                                "artists": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AlbumArtistResource"
+                                                    }
+                                                },
                                                 "coverImage": {
                                                     "type": "object",
                                                     "nullable": true,
@@ -43318,6 +43324,13 @@
                         "description": "MusicBrainz release (edition) the album was matched to; null until a match is applied",
                         "nullable": true
                     },
+                    "artists": {
+                        "type": "array",
+                        "description": "The artists credited on the album, the first one as its main artist. An answer about the album itself without its credits leaves them out.",
+                        "items": {
+                            "$ref": "#/components/schemas/AlbumArtistResource"
+                        }
+                    },
                     "lockedFields": {
                         "type": "array",
                         "description": "Fields locked from automatic updates",
@@ -45781,6 +45794,31 @@
                     "song",
                     "file",
                     "affected"
+                ]
+            },
+            "AlbumArtistResource": {
+                "type": "object",
+                "description": "An artist credited on an album",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The name the album credits the artist under"
+                    },
+                    "role": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "role"
                 ]
             },
             "DuplicateGroupResource": {

@@ -248,7 +248,7 @@ export function SearchResults({query}: { query: string }) {
           <SectionTitle>Albums</SectionTitle>
           <Grid>
             {albums.map((album) => (
-              <AlbumContextMenu key={album.publicId} album={{ publicId: album.publicId, title: album.title, artistName: album.artists[0]?.name }}>
+              <AlbumContextMenu key={album.publicId} album={{ publicId: album.publicId, title: album.title, artistName: album.artists[0]?.name, artistPublicId: album.artists[0]?.publicId }}>
                 <AlbumLink to={`/albums/${album.publicId}`}>
                   <AlbumCover>
                     {album.coverImage?.url ? (

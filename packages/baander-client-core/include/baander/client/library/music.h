@@ -45,8 +45,6 @@ void describeSongPage(Json &song);
 void describeAlbum(Json &album);
 /** Also describes its songs. `playable` says whether one of them can be played. */
 void describeAlbumPage(Json &album);
-/** The id of the one artist among these with exactly this name; empty when none or several have it. */
-std::string artistNamed(const std::string &name, const Json::Array &artists);
 /** `artworkUrl`. */
 void describeArtist(Json &artist);
 void describeArtistPage(Json &artist);

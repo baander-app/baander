@@ -22,7 +22,7 @@ import { ContentText } from '@/shared/typography'
 interface AlbumSearchItem {
   publicId?: string
   title?: string
-  artistName?: string
+  artists?: readonly { name: string }[]
   language?: string | null
 }
 interface ArtistSearchItem {
@@ -173,7 +173,7 @@ export function SpotlightOverlay() {
                   <ItemLabel>
                     <ContentText textRole="body" text={asString(album.title)} language={album.language} />
                   </ItemLabel>
-                  <ItemMeta><ContentText textRole="caption" text={asString(album.artistName)} /></ItemMeta>
+                  <ItemMeta><ContentText textRole="caption" text={album.artists?.map((artist) => artist.name).join(', ') ?? ''} /></ItemMeta>
                 </CommandItem>
               ))}
             </CommandGroup>

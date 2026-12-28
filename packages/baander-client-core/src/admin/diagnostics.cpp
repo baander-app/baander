@@ -58,6 +58,15 @@ std::string redisText(const Json &redis)
         + " · clients " + figureText(redis["connected_clients"]) + " · used " + memory("used_memory") + " · max " + memory("maxmemory");
 }
 
+std::string databaseText(const Json &database)
+{
+    if (!database["connected"].boolean()) {
+        const auto error = database["error"].maybeString();
+        return "Disconnected" + (error ? ": " + *error : std::string());
+    }
+    return "Connected · deadlocks " + figureText(database["deadlocks"]) + " · transactions " + figureText(database["transactions"]);
+}
+
 std::string outcomeOf(const Json &result)
 {
     const std::string status = result["status"].string();
@@ -83,6 +92,11 @@ void describeServerStats(Json &stats)
     stats.set("memoryPeakText", workers.empty() ? "—" : "Peak " + megabytes(workers, "peak"));
     stats.set("redisConnected", redis["connected"].boolean());
     stats.set("redisText", redisText(redis));
+    if (const Json database = stats["database"]; !database.isNull()) {
+        stats.set("databaseConnected", database["connected"].boolean());
+        stats.set("databaseText", databaseText(database));
+        stats.set("databaseCountsSince", database["stats_reset"].string());
+    }
     stats.set("workerFailures", workerFailures(stats));
     for (Json &worker : stats.member("workers").mutableItems()) {
         const Json memory = worker["memory"];

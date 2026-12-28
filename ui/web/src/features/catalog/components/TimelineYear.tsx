@@ -107,8 +107,9 @@ function AlbumThumbnail({ album }: { album: AlbumSummary }) {
       publicId: album.publicId,
       title: album.title,
       artistName,
+      artistPublicId: album.artists[0]?.publicId,
     }),
-    [album.publicId, album.title, artistName],
+    [album.publicId, album.title, album.artists, artistName],
   )
 
   const thumbnail = (

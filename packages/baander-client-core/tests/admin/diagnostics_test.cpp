@@ -17,6 +17,7 @@ TEST_CASE("the statistics of the server add up its workers and name those that a
         {"missing_workers", Json::array({2})},
         {"worker_errors", Json::array({Json::object({{"worker_id", 3}, {"error", "gone"}})})},
         {"redis", Json::object({{"connected", true}, {"ping", true}, {"db_size", 12}, {"used_memory", 1.5}})},
+        {"database", Json::object({{"connected", true}, {"deadlocks", 2}, {"transactions", 4000}, {"stats_reset", "2026-12-20T14:00:00Z"}})},
     });
     describeServerStats(stats);
     CHECK(stats["uptimeText"] == Json("2h 10m"));
@@ -24,11 +25,17 @@ TEST_CASE("the statistics of the server add up its workers and name those that a
     CHECK(stats["memoryPeakText"] == Json("Peak 32.76 MB"));
     CHECK(stats["workerFailures"] == Json("Worker 2 did not answer in time. Worker 3 failed: gone"));
     CHECK(stats["redisText"] == Json("Connected · ping PONG · DB size 12 · clients — · used 1.5 MB · max —"));
+    CHECK(stats["databaseConnected"] == Json(true));
+    CHECK(stats["databaseText"] == Json("Connected · deadlocks 2 · transactions 4000"));
+    CHECK(stats["databaseCountsSince"] == Json("2026-12-20T14:00:00Z"));
     CHECK(stats["workers"].at(1)["memoryText"] == Json("20.5 / 21.5 MB"));
     CHECK(stats["workers"].at(1)["coroutineText"] == Json("3 / —"));
 
-    Json nothing = Json::object({{"redis", Json::object({{"connected", false}, {"error", "refused"}})}});
+    Json nothing = Json::object({{"redis", Json::object({{"connected", false}, {"error", "refused"}})}, {"database", Json::object({{"connected", false}, {"error", "no route"}})}});
     describeServerStats(nothing);
+    CHECK(nothing["databaseConnected"] == Json(false));
+    CHECK(nothing["databaseText"] == Json("Disconnected: no route"));
+    CHECK(nothing["databaseCountsSince"] == Json(""));
     CHECK(nothing["memoryText"] == Json("—"));
     CHECK(nothing["redisText"] == Json("Disconnected: refused"));
 }

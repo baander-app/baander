@@ -13,6 +13,7 @@ use App\Catalog\Application\Port\SongAvailabilityPortInterface;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Interface\Request\MergeAlbumsRequest;
 use App\Catalog\Interface\Request\UpdateAlbumRequest;
+use App\Catalog\Interface\Resource\AlbumArtistResource;
 use App\Catalog\Interface\Resource\AlbumResource;
 use App\Catalog\Interface\Resource\CatalogDeletionResource;
 use App\Catalog\Interface\Resource\DuplicateGroupResource;
@@ -264,6 +265,10 @@ final class AlbumController
                                     'songs' => new OA\Schema(
                                         type: 'array',
                                         items: new OA\Schema(ref: SongResource::class),
+                                    ),
+                                    'artists' => new OA\Schema(
+                                        type: 'array',
+                                        items: new OA\Schema(ref: AlbumArtistResource::class),
                                     ),
                                     'coverImage' => new OA\Schema(
                                         type: 'object',

@@ -13,7 +13,7 @@ use App\Catalog\Domain\Model\Album;
 final readonly class AlbumListEntry
 {
     /**
-     * @param array<int, array{name: string, role: string|null}> $artists
+     * @param array<int, array{publicId: string, name: string, role: string|null}> $artists
      */
     public function __construct(
         public Album $album,

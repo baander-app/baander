@@ -156,8 +156,8 @@ final class AlbumDuplicateControllerTest extends TestCase
         $artists = array_column($data[0]['albums'], 'artists', 'publicId');
         ksort($artists);
         $expected = [
-            $this->albumPublicId($first) => [['name' => 'Disturbed', 'role' => 'primary']],
-            $this->albumPublicId($second) => [['name' => 'Disturbed', 'role' => 'primary']],
+            $this->albumPublicId($first) => [$this->creditOn($first)],
+            $this->albumPublicId($second) => [$this->creditOn($second)],
         ];
         ksort($expected);
         $this->assertSame($expected, $artists);
@@ -172,7 +172,16 @@ final class AlbumDuplicateControllerTest extends TestCase
         $response = $this->authenticatedRequest('GET', '/api/albums/' . $this->albumPublicId($second), $user);
 
         $data = $this->assertJsonResponse($response, 200, 'data')['data'];
-        $this->assertSame([['name' => 'Disturbed', 'role' => 'primary']], $data['artists']);
+        $this->assertSame([$this->creditOn($second)], $data['artists']);
+    }
+
+    /** @return array{publicId: string, name: string, role: string} */
+    private function creditOn(Uuid $albumId): array
+    {
+        $artist = $this->entityManager->getConnection()->fetchOne('SELECT artist.public_id FROM artist_album credit JOIN artists artist ON artist.id = credit.artist_id WHERE credit.album_id = ?', [$albumId->toString()]);
+        self::assertIsString($artist);
+
+        return ['publicId' => $artist, 'name' => 'Disturbed', 'role' => 'primary'];
     }
 
     public function testAlbumDuplicatesReturns404ForInvalidPublicId(): void

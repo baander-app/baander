@@ -18,6 +18,7 @@ export interface CoverImage {
 }
 
 export interface ArtistCredit {
+  publicId: string
   name: string
   role: string | null
 }

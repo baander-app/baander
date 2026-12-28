@@ -208,6 +208,7 @@ function FavoriteAlbums({ page, onPage }: FavoritesTabProps) {
             title={album.title}
             language={album.language}
             artistName={album.artists[0]?.name}
+            artistPublicId={album.artists[0]?.publicId}
             imageUrl={album.coverImage?.url}
           />
         ))}

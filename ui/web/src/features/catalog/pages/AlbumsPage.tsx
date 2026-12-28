@@ -142,6 +142,10 @@ function getPersistedView(): ViewMode {
   }
 }
 
+function artistNamesOf(album: AlbumResource): string | undefined {
+  return album.artists?.map((artist) => artist.name).join(', ') || undefined
+}
+
 export function AlbumsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [page, setPage] = useState(1)
@@ -175,7 +179,7 @@ export function AlbumsPage() {
   }, [])
 
   const response = data as unknown as PaginatedResponse | undefined
-  const items = response?.data as (AlbumResource & { artistName?: string; coverImage?: GetAlbumShow200DataCoverImage })[] | undefined
+  const items = response?.data as (AlbumResource & { coverImage?: GetAlbumShow200DataCoverImage })[] | undefined
 
   const handleGenreToggle = useCallback((value: string) => {
     setPage(1)
@@ -253,7 +257,8 @@ export function AlbumsPage() {
                     publicId={album.publicId}
                     title={album.title ?? 'Unknown'}
                     language={album.language}
-                    artistName={album.artistName}
+                    artistName={artistNamesOf(album)}
+                    artistPublicId={album.artists?.[0]?.publicId}
                     imageUrl={album?.coverImage?.url}
                   />
                 ))}
@@ -276,7 +281,8 @@ export function AlbumsPage() {
                       publicId={album.publicId}
                       title={album.title ?? 'Unknown'}
                       language={album.language}
-                      artistName={album.artistName}
+                      artistName={artistNamesOf(album)}
+                      artistPublicId={album.artists?.[0]?.publicId}
                       imageUrl={album?.coverImage?.url}
                     />
                   ))}

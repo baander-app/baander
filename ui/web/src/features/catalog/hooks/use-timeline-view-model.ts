@@ -132,6 +132,7 @@ export function useTimelineViewModel(): UseTimelineViewModelReturn {
               : null,
             artists: artists
               ? artists.map((a) => ({
+                  publicId: (a.publicId as string) ?? '',
                   name: (a.name as string) ?? '',
                   role: typeof a.role === 'string' ? a.role : null,
                 }))

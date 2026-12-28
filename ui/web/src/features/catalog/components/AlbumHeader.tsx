@@ -83,6 +83,7 @@ const AccentLine = styled.div`
 interface AlbumHeaderProps {
   title: string
   artistName?: string
+  artistPublicId?: string
   year: number | null
   coverUrl: string | null
   songs: Record<string, unknown>[]
@@ -116,6 +117,7 @@ function buildTracks(
 export function AlbumHeader({
   title,
   artistName,
+  artistPublicId,
   year,
   coverUrl,
   songs,
@@ -143,7 +145,7 @@ export function AlbumHeader({
 
   return (
     <>
-      <AlbumContextMenu album={{ publicId: albumPublicId ?? '', title: albumTitle, artistName }}>
+      <AlbumContextMenu album={{ publicId: albumPublicId ?? '', title: albumTitle, artistName, artistPublicId }}>
         <HeaderBar>
         <Button variant="ghost" size="icon-xs" onClick={onBack} aria-label="Back">
           <ChevronLeft size={16} />

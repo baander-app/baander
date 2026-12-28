@@ -143,7 +143,9 @@ final class MemberMusicLoveTest extends TestCase
         self::assertSame(['Something', 'Abbey Road'], [$song['title'], $song['albumName']]);
         self::assertArrayNotHasKey('path', $song, 'A member reads a song without its file path.');
         $album = $this->listed('albums', $member)[0];
-        self::assertSame(['Abbey Road', null, [['name' => 'The Beatles', 'role' => 'primary']]], [$album['title'], $album['coverImage'], $album['artists']]);
+        self::assertSame(['Abbey Road', null], [$album['title'], $album['coverImage']]);
+        self::assertSame(['The Beatles', 'primary'], [$album['artists'][0]['name'], $album['artists'][0]['role']]);
+        self::assertSame('The Beatles', $this->entityManager->getRepository(ArtistEntity::class)->findOneBy(['publicId' => PublicId::fromString($album['artists'][0]['publicId'])])?->getName());
         self::assertSame('The Beatles', $this->listed('artists', $member)[0]['name']);
     }
 
