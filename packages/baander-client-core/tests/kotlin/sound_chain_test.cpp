@@ -1,5 +1,6 @@
 #include "sound_chain.h"
 
+#include "baander/client/media/compressor_curve.h"
 #include "baander/client/media/equalizer_chain.h"
 
 #include <doctest/doctest.h>
@@ -202,20 +203,21 @@ TEST_CASE("sound above full scale is cut off there and does not turn over")
     CHECK(std::ranges::adjacent_find(out, [](int a, int b) { return std::abs(a - b) > 32768; }) == out.end());
 }
 
-TEST_CASE("the compressor turns loud sound down as the one of the Qt client does")
+TEST_CASE("the compressor settles on its curve")
 {
-    // What FFmpeg 8.1 does to the same tones with
-    // acompressor=threshold=0.0630957344480193:ratio=4:knee=6:attack=10:release=200:detection=rms:link=average
     const Sound sound{{BAANDER_SOUND_COMPRESSOR, {-24, 4, 6, 10, 200}}};
-    const auto check = [&sound](double level, double attack, double settled) {
+    const CompressorCurve curve({.threshold = -24, .ratio = 4, .knee = 6});
+    for (const double level : {0.02, 0.1, 0.5}) {
+        CAPTURE(level);
         const Samples in = tone(997, level, kRate);
         const Samples out = processed(sound, in);
-        CHECK(std::abs(change(in, out, 0, 480) - attack) < 0.001);
-        CHECK(std::abs(change(in, out, kRate, kRate) - settled) < 0.001);
-    };
-    check(0.02, 0, 0);
-    check(0.1, -1.06626, -3.01757);
-    check(0.5, -8.37666, -13.04147);
+        // It follows the mean square of the tone, which rises faster than it falls and ends near the peak.
+        CHECK(std::abs(change(in, out, kRate, kRate) + curve.reductionDb(decibels(level))) < 0.6);
+        // The attack has begun after 5 ms and has not ended.
+        CHECK(change(in, out, 0, 480) <= 0);
+        CHECK(change(in, out, 0, 480) >= change(in, out, kRate, kRate));
+    }
+    CHECK(change(tone(997, 0.02, kRate), processed(sound, tone(997, 0.02, kRate)), kRate, kRate) == 0);
 }
 
 TEST_CASE("the channels are mixed with the one on the other side")

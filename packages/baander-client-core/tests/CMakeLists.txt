@@ -102,6 +102,7 @@ add_executable(baander_client_tests
     media/display_mode_test.cpp
     media/download_capabilities_test.cpp
     media/episode_flow_test.cpp
+    media/compressor_curve_test.cpp
     media/equalizer_chain_test.cpp
     media/language_test.cpp
     media/loudness_test.cpp

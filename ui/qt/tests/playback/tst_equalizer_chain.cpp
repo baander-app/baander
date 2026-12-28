@@ -1,6 +1,11 @@
 #include "sound_graph.h"
 
+#include "baander/client/media/compressor_curve.h"
+#include "playback/ffmpeg_compressor.h"
+
 #include <QTest>
+
+#include <cmath>
 
 using namespace Qt::StringLiterals;
 using namespace baander::playback;
@@ -46,8 +51,9 @@ private slots:
         const QStringList expected{
             u"volume=volume=1.25892541179"_s,
             u"biquad=a0=1:b0=1.04395308699:b1=-1.89532072394:b2=0.86772228476:a1=-1.89532072394:a2=0.91167537175:precision=f64"_s,
-            // The knee of 30 dB is wider than the filter's widest.
-            u"acompressor=threshold=0.063095734448:ratio=3:knee=8:attack=3:release=250:detection=rms:link=average"_s,
+            // The filter's curve that comes closest to -24 dB, a ratio of 3 and a knee of 30 dB, and the make-up gain.
+            u"acompressor=threshold=0.281838293126:ratio=1.40913766423:knee=7.94328234724:attack=3:release=250:detection=rms:link=average"_s,
+            u"volume=volume=1.25806230469"_s,
             // The channel matrices need two channels, whatever the source has.
             u"aformat=channel_layouts=stereo"_s,
             u"pan=stereo|c0=1.25*c0-0.25*c1|c1=1.25*c1-0.25*c0"_s,
@@ -62,6 +68,37 @@ private slots:
         QCOMPARE(graph.mpvAudioFilter, u"@baander:lavfi=[%1]"_s.arg(graph.lavfi));
     }
 
+    void theFiltersCompressorComesCloseToTheCurve_data()
+    {
+        QTest::addColumn<double>("threshold");
+        QTest::addColumn<double>("ratio");
+        QTest::addColumn<double>("knee");
+        QTest::addColumn<double>("within");
+        QTest::newRow("defaults") << -24.0 << 3.0 << 30.0 << 0.2;
+        QTest::newRow("no knee") << -24.0 << 3.0 << 0.0 << 0.01;
+        QTest::newRow("a knee the filter has") << -24.0 << 4.0 << 12.0 << 0.2;
+        QTest::newRow("no compression") << -24.0 << 1.0 << 30.0 << 0.0;
+        QTest::newRow("wide and strong") << -50.0 << 20.0 << 40.0 << 1.0;
+    }
+
+    void theFiltersCompressorComesCloseToTheCurve()
+    {
+        QFETCH(double, threshold);
+        QFETCH(double, ratio);
+        QFETCH(double, knee);
+        QFETCH(double, within);
+        const baander::client::Compressor compressor{.threshold = threshold, .ratio = ratio, .knee = knee};
+        const baander::client::CompressorCurve curve(compressor);
+        const FfmpegCompressor closest = FfmpegCompressor::closestTo(compressor);
+        QVERIFY(closest.thresholdDb >= -60 && closest.thresholdDb <= 0);
+        QVERIFY(closest.ratio >= 1 && closest.ratio <= 20.001);
+        QVERIFY(closest.kneeDb >= 0 && closest.kneeDb <= 18);
+        for (int level = -60; level <= 0; ++level) {
+            const double difference = std::abs(closest.reductionDb(level) - curve.reductionDb(level));
+            QVERIFY2(difference <= within, qPrintable(u"%1 dB at %2 dBFS"_s.arg(difference).arg(level)));
+        }
+    }
+
     void settingsOfTheSameStagesBecomeCommands()
     {
         MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
@@ -71,10 +108,15 @@ private slots:
 
         preferences.preampDb = -6;
         preferences.compressorRatio = 8;
-        // The preamp is stage 0, the ten bands follow, and the compressor is stage 11.
-        const QList<FilterCommand> expected{{u"volume"_s, u"0.501187233627"_s, u"Parsed_volume_0"_s},
-                                            {u"ratio"_s, u"8"_s, u"Parsed_acompressor_11"_s}};
-        QCOMPARE(EqualizerChain::commandsBetween(before, stagesOf(preferences)), expected);
+        const std::optional<QList<FilterCommand>> commands = EqualizerChain::commandsBetween(before, stagesOf(preferences));
+        QVERIFY(commands);
+        QCOMPARE(commands->first(), (FilterCommand{u"volume"_s, u"0.501187233627"_s, u"Parsed_volume_0"_s}));
+        // The preamp is stage 0, the ten bands follow, the compressor is stage 11, and its make-up gain is stage 12.
+        QStringList targets;
+        for (const FilterCommand &command : *commands) {
+            if (!targets.contains(command.target)) targets.append(command.target);
+        }
+        QCOMPARE(targets, (QStringList{u"Parsed_volume_0"_s, u"Parsed_acompressor_11"_s, u"Parsed_volume_12"_s}));
 
         // Another order, a stage more and a channel matrix need a new graph.
         MusicAudioPreferences reordered = preferences;

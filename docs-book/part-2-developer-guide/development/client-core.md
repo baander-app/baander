@@ -519,8 +519,11 @@ albums.more()       // when the end of the list comes into view
 - Android has no Argon2id either, and the library has the reference implementation built in. A television
   passes `Household(Argon2)`.
 - `SoundChain` applies the stages of `MediaPlaying.setSound` to 16-bit samples in direct buffers, for a player
-  with the ability `PROCESSING`. Its filters and its compressor sound as those of the Qt client do. A change of the
+  with the ability `PROCESSING`. Its filters sound as those of the Qt client do. A change of the
   stages fades, so it makes no click.
+- `CompressorCurve` is what the compressor does to a level, and what its make-up gain adds. It is the curve of the
+  browsers' `DynamicsCompressorNode`, because the web app and the native apps share the settings. The sound chain
+  applies it as it is. The Qt client gives FFmpeg's `acompressor` the settings that come closest to it.
 - A service that throws has failed. The core gets the reason when it waits for an answer, and the app's
   log gets it otherwise.
 - The app closes the client before it ends the looper. Until then the core holds the services.

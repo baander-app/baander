@@ -1,7 +1,9 @@
+#include "baander/client/media/compressor_curve.h"
 #include "baander/client/media/equalizer_chain.h"
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -137,6 +139,7 @@ TEST_CASE("the stages follow the member's order between the preamp and the norma
               biquad(preferences.filters[2], 48000),
               ChannelMatrix{.direct = 1, .cross = 0.7},
               Compressor{.threshold = -18, .ratio = 3, .knee = 30, .attack = 3, .release = 250},
+              Gain{std::pow(10.0, CompressorCurve({.threshold = -18, .ratio = 3, .knee = 30}).makeUpDb() / 20)},
               Gain{1.25},
               Gain{1},
               Limiter{0.891251},

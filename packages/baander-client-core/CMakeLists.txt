@@ -137,6 +137,7 @@ add_library(baander-client STATIC
     src/media/display_mode.cpp
     src/media/download_capabilities.cpp
     src/media/episode_flow.cpp
+    src/media/compressor_curve.cpp
     src/media/equalizer_chain.cpp
     src/media/language.cpp
     src/media/loudness.cpp

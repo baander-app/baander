@@ -132,9 +132,9 @@ track has started. With crossfade on, a second mpv handle starts the next track 
 both volumes ramp down and up over the fade. With every processing stage, normalisation and crossfade off, `MpvMusicPlayer` removes the audio filters and sets
 `audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
 `audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
-replaygain off. `MusicEngine` links `packages/baander-audio-core` as a static subproject with its exact-arithmetic
-flags (`-ffp-contract=off`, no associative-math options) and measures through the same exported FFmpeg libraries
-built from `docker/ffmpeg`; PipeWire exclusive output on the owner's desktop remains a box-spike item.
+replaygain off. The loudness meter of `packages/baander-audio-core` comes with the client core, which builds it with
+its exact-arithmetic flags (`-ffp-contract=off`, no associative-math options); the client decodes for it with the
+exported FFmpeg libraries built from `docker/ffmpeg`. PipeWire exclusive output on the owner's desktop remains a box-spike item.
 
 `MusicEngine::audioSettings` holds the three layers that can be heard: the saved preferences, the EQ profile in use
 over them, and an unsaved draft over both, so a reload of the saved preferences never replaces edits in progress.

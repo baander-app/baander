@@ -1,5 +1,7 @@
 #include "baander/client/media/equalizer_chain.h"
 
+#include "baander/client/media/compressor_curve.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -136,14 +138,17 @@ std::vector<SoundStage> soundStages(const AudioPreferences &preferences, const s
         case SoundStep::Equalizer:
             for (const EqualizerFilter &filter : filtersInUse(preferences)) stages.push_back(biquad(filter, sampleRate));
             break;
-        case SoundStep::Compressor:
+        case SoundStep::Compressor: {
             if (!preferences.compressionEnabled) break;
-            stages.push_back(Compressor{.threshold = preferences.compressorThreshold,
+            const Compressor compressor{.threshold = preferences.compressorThreshold,
                                         .ratio = preferences.compressorRatio,
                                         .knee = preferences.compressorKnee,
                                         .attack = preferences.compressorAttack,
-                                        .release = preferences.compressorRelease});
+                                        .release = preferences.compressorRelease};
+            stages.push_back(compressor);
+            stages.push_back(Gain{factorOf(CompressorCurve(compressor).makeUpDb())});
             break;
+        }
         case SoundStep::Stereo:
             if (preferences.stereoEnabled) stages.push_back(stereoMatrix(preferences));
             break;

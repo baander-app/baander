@@ -138,7 +138,10 @@ enum
     BAANDER_SOUND_GAIN = 1,
     /** b0, b1, b2, a1 and a2 of a second-order filter with a0 = 1, in the formulas of the Audio EQ Cookbook. */
     BAANDER_SOUND_BIQUAD = 2,
-    /** Threshold, ratio, knee, attack and release for the RMS level of the average of the channels; decibels and milliseconds. */
+    /**
+     * Threshold, ratio, knee, attack and release for the RMS level of the average of the channels; decibels and
+     * milliseconds. The knee begins at the threshold.
+     */
     BAANDER_SOUND_COMPRESSOR = 3,
     /** Each stereo channel is made of the first value times itself and the second one times the other channel. */
     BAANDER_SOUND_CHANNEL_MATRIX = 4,

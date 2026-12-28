@@ -47,12 +47,9 @@ Stages::Stage Stages::stageOf(const baander_sound_stage &stage, int sampleRate, 
     case BAANDER_SOUND_BIQUAD:
         return Biquad{.b0 = values[0], .b1 = values[1], .b2 = values[2], .a1 = values[3], .a2 = values[4]};
     case BAANDER_SOUND_COMPRESSOR: {
-        // The Qt client hands the knee to FFmpeg's `acompressor`, where it is a factor of at most 8 around the threshold.
-        const double width = std::log(std::clamp(values[2], 1.0, 8.0));
         const auto share = [sampleRate](double milliseconds) { return std::min(1.0, 4000 / (milliseconds * sampleRate)); };
-        return Compressor{.kneeStart = values[0] * std::log(10.0) / 20 - width / 2,
-                          .kneeWidth = width,
-                          .slope = 1 / values[1] - 1,
+        return Compressor{.curve = client::CompressorCurve({.threshold = values[0], .ratio = values[1], .knee = values[2]}),
+                          .quiet = std::pow(10.0, values[0] / 10),
                           .attack = share(values[3]),
                           .release = share(values[4])};
     }
@@ -117,7 +114,6 @@ void Stages::Biquad::run(std::span<double> samples, std::size_t channel, std::si
 
 void Stages::Compressor::run(std::span<double> samples, std::size_t channels)
 {
-    const double quiet = std::exp(2 * kneeStart);
     for (std::size_t i = 0; i < samples.size(); i += channels) {
         const std::span<double> frame = samples.subspan(i, channels);
         double level = 0;
@@ -126,8 +122,7 @@ void Stages::Compressor::run(std::span<double> samples, std::size_t channels)
         const double square = level * level;
         power += (square - power) * (square > power ? attack : release);
         if (power <= quiet) continue;
-        const double above = std::log(power) / 2 - kneeStart;
-        const double gain = std::exp(slope * (above < kneeWidth ? above * above / (2 * kneeWidth) : above - kneeWidth / 2));
+        const double gain = curve.factor(std::sqrt(power));
         for (double &sample : frame) sample *= gain;
     }
 }

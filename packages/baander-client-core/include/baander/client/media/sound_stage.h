@@ -24,7 +24,10 @@ struct Biquad
     friend bool operator==(const Biquad &, const Biquad &) = default;
 };
 
-/** Measures the RMS level of the average of the channels; decibels and milliseconds. */
+/**
+ * Measures the RMS level of the average of the channels; decibels and milliseconds. CompressorCurve is what it does to
+ * a level.
+ */
 struct Compressor
 {
     double threshold = 0;

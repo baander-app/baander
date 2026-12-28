@@ -1,5 +1,6 @@
 #pragma once
 
+#include "baander/client/media/compressor_curve.h"
 #include "baander_client.h"
 
 #include "limiter.h"
@@ -45,12 +46,11 @@ private:
         void run(std::span<double> samples, std::size_t channel, std::size_t channels);
     };
 
-    /** In natural logarithms of the amplitude. */
     struct Compressor
     {
-        double kneeStart, kneeWidth;
-        /** What the output loses for each step that the input is above the threshold. */
-        double slope;
+        client::CompressorCurve curve;
+        /** The square of the level from which on it compresses. */
+        double quiet;
         double attack, release;
         /** The mean square of the level, which rises with the attack and falls with the release. */
         double power = 0;

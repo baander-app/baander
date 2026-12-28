@@ -1,5 +1,7 @@
 #include "playback/equalizer_chain.h"
 
+#include "playback/ffmpeg_compressor.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -30,10 +32,11 @@ struct FilterText
 
     QString operator()(const client::Compressor &compressor) const
     {
-        // The threshold is a factor here, and the knee ends at 8, where it is softest.
+        // The threshold and the knee are factors here.
+        const FfmpegCompressor closest = FfmpegCompressor::closestTo(compressor);
         return QStringLiteral("acompressor=threshold=%1:ratio=%2:knee=%3:attack=%4:release=%5:detection=rms:link=average")
-            .arg(number(std::pow(10.0, compressor.threshold / 20.0)), number(compressor.ratio),
-                 number(std::clamp(compressor.knee, 1.0, 8.0)), number(compressor.attack), number(compressor.release));
+            .arg(number(std::pow(10.0, closest.thresholdDb / 20.0)), number(closest.ratio),
+                 number(std::pow(10.0, closest.kneeDb / 20.0)), number(compressor.attack), number(compressor.release));
     }
 
     QString operator()(const client::ChannelMatrix &matrix) const

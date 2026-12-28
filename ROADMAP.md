@@ -794,8 +794,23 @@ stays open for its hardware checks. Open:
 - Passkeys: the client has no platform WebAuthn, so an account that has only a passkey needs
   the web app.
 - Bånder Audio Core: the client should use the codec library properly (owner, 2026-12-23).
-  Not started. A plan first has to record what the client takes from the library today and
-  what it should take over.
+  It takes the loudness meter from it today, through the client core, and nothing else. The
+  library also has AAC and FLAC codecs and a look-ahead limiter; it has no equalizer,
+  compressor or passthrough framing. What the client could take over, as a review of
+  2026-12-28 found it:
+  - One sound chain for all native clients. Android's (`kotlin/src/main/cpp/sound_chain.cpp`)
+    keeps surround sound and has the library's limiter; Qt builds its own from FFmpeg's
+    filters and mixes surround down to stereo for width and crossfeed. libmpv takes no audio
+    callback, so the chain would have to be a filter in the client's own FFmpeg build. The
+    10-foot mode plan settled on FFmpeg's filters, which the owner confirmed, so this needs
+    the owner.
+  - AAC decoding. `libbac` is in the client's FFmpeg, and FFmpeg's own decoder comes before
+    it. It would add MPEG Surround and more xHE-AAC streams, after the speaker labels and the
+    surround delay of the [decoding defaults](#audio-core-and-codecs) are done.
+  - The true peak. The client measures it and does not use it; the limiter holds samples, not
+    true peaks. Capping the gain of the normalisation with it makes some tracks quieter.
+  - The web app follows the momentary loudness and has no limiter; the native apps use one
+    gain for each track.
 - Server diagnostics: the page shows the Redis figures but not the database section, with
   its count of deadlocks, that the server sends since 2026-12-26.
 - `baander://` links only raise the window. No client reads what a link names yet, so what
@@ -835,8 +850,7 @@ plays music, radio, films and series online. Open:
   to artist" searches by name. `AlbumRepository`, `AlbumListEntry`, `ActivityResource` and the
   web client need it.
 - **Sound.** The core has no name for using a stored sound profile on one device alone, so the
-  equalizer page cannot offer it. Both native clients hand the compressor's knee in dB to a
-  filter that reads it as a factor from 1 to 8.
+  equalizer page cannot offer it.
 - **Media3** is pinned to 1.12.0-rc02 until 1.12.0 is stable.
 - A native app for HarmonyOS 5 and newer, which does not run Android apps, is planned
   after this one (owner, 2026-12-26). It has no plan yet.

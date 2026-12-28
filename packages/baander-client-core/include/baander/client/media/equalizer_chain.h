@@ -20,7 +20,8 @@ double normalizationGainDb(const AudioPreferences &preferences, const std::optio
 
 /**
  * The processing of a track in the member's order: preamp, the reorderable steps, and the loudness
- * normalisation with its limiter. A step that is off has no stage. The volume in percent decides the
+ * normalisation with its limiter. A step that is off has no stage, and the compressor is followed by the gain that
+ * makes up for a part of what it takes. The volume in percent decides the
  * boost of the loudness contour. With every step off one neutral gain is left.
  */
 std::vector<SoundStage> soundStages(const AudioPreferences &preferences, const std::optional<Loudness> &loudness,
