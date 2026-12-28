@@ -7,12 +7,21 @@ namespace App\Tests\Support;
 use App\Shared\Infrastructure\Doctrine\InitialSchemaGuard;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\Query\Query;
 use Psr\Log\NullLogger;
 
-/** Creates the application schema in an empty fixture namespace using provisioned extensions. */
+/**
+ * Creates the application schema in an empty fixture namespace using provisioned extensions.
+ *
+ * @phpstan-type Seed array{query: Query, triggers: bool}
+ */
 final class FinalSchemaBootstrap
 {
-    public static function bootstrap(Connection $connection): void
+    /**
+     * @return list<Seed> the statements that left rows, in order, and whether the tables with rows had
+     *     triggers by then: a statement that ran before them recorded no change
+     */
+    public static function bootstrap(Connection $connection): array
     {
         $schema = $connection->fetchOne('SELECT current_schema()');
         if (!is_string($schema) || $schema === '') {
@@ -25,7 +34,9 @@ final class FinalSchemaBootstrap
             throw new \LogicException('No application migrations found.');
         }
         sort($files, SORT_STRING);
-        $connection->transactional(static function (Connection $connection) use ($files): void {
+
+        return $connection->transactional(static function (Connection $connection) use ($files): array {
+            $seeds = [];
             foreach ($files as $file) {
                 require_once $file;
                 $class = 'DoctrineMigrations\\' . basename($file, '.php');
@@ -36,9 +47,25 @@ final class FinalSchemaBootstrap
                     if (preg_match('/\ACREATE EXTENSION\b/i', ltrim($sql)) === 1) {
                         continue;
                     }
-                    $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
+                    $rows = $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
+                    if ($rows > 0) {
+                        $seeds[] = ['query' => $query, 'triggers' => self::filledTablesHaveTriggers($connection)];
+                    }
                 }
             }
+
+            return $seeds;
         });
+    }
+
+    private static function filledTablesHaveTriggers(Connection $connection): bool
+    {
+        return (bool) $connection->fetchOne(<<<'SQL'
+            SELECT EXISTS (
+                SELECT FROM pg_trigger
+                JOIN pg_class ON pg_class.oid = tgrelid
+                WHERE relnamespace = CAST(quote_ident(current_schema()) AS regnamespace) AND NOT tgisinternal AND pg_relation_size(tgrelid) > 0
+            )
+            SQL);
     }
 }

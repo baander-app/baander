@@ -43,6 +43,8 @@ services:
         # the database and in the template new databases copy. Unlike the preset's, this
         # role may create databases, which the migration tests do, and may end an autovacuum
         # worker's connection (pg_signal_backend), which their DROP DATABASE WITH (FORCE) does.
+        # It may also switch triggers off (session_replication_role), which FixtureSchema does to
+        # empty a schema in any order.
         command:
             - sh
             - -ec
@@ -50,7 +52,7 @@ services:
         environment:
             POSTGRES_PASSWORD: test-only-postgres-superuser-password
             POSTGRES_DB: functional_test
-            BAANDER_TEST_ROLES: "CREATE ROLE baander LOGIN NOSUPERUSER CREATEDB NOCREATEROLE PASSWORD '013fea06e80783d46de8a1782c1e6d0a'; GRANT pg_signal_backend TO baander; ALTER DATABASE functional_test OWNER TO baander;"
+            BAANDER_TEST_ROLES: "CREATE ROLE baander LOGIN NOSUPERUSER CREATEDB NOCREATEROLE PASSWORD '013fea06e80783d46de8a1782c1e6d0a'; GRANT pg_signal_backend TO baander; GRANT SET ON PARAMETER session_replication_role TO baander; ALTER DATABASE functional_test OWNER TO baander;"
             # The statements of tests/Fixtures/postgres-extensions.sql; PoolerRoleLayoutTest
             # keeps the two the same.
             BAANDER_TEST_EXTENSIONS: 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pg_trgm" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "citext" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "ltree" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pgroonga" WITH SCHEMA public;'
