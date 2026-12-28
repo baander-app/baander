@@ -187,11 +187,12 @@ plus `--per-file-seconds`, the fixed cost each file pays for its fresh worker. T
 measure that cost, subtract a stack lane's JUnit total from the `Time:` line that
 ParaTest prints at the end of its lane log, and divide by the lane's file count.
 
-The database lanes take the longest. With two or more workers, the coordinator starts
-them first, and each prepares its own database while the next one starts. The ordinary
-lane and the native lane run while the database lanes continue: side by side with four
-or more workers, otherwise one after the other. With one worker, the lanes run one at a
-time in the order listed above.
+With two or more workers, the database lanes run beside the others, and each prepares
+its own database while the next one starts. With four or more workers, the native lane
+starts before them, because its tests run one after the other and take as long as a
+database lane, and the ordinary lane starts last. With two or three, the native lane
+waits for the ordinary one. With one worker, the lanes run one at a time in the order
+listed above.
 
 Scheduling stays at class/file level; the coordinator does not use ParaTest's
 method-level `--functional` mode.
@@ -361,10 +362,12 @@ and Doctrine migrations run twice on each stack before PHPUnit starts. With no a
 A fresh database executes `Version20261223210000`, which creates the whole schema, and any
 migration after it; the second run checks that recorded migrations leave no pending
 work.
-Integration tests and runtime fixtures use
-`tests/Support/FinalSchemaBootstrap.php` to create the same schema by applying the
-migration files in timestamp order. Isolated-schema fixtures require their own schema
-to be empty and reuse extensions already provisioned in the database. A test that
+Integration tests that commit take a schema of their own from
+`tests/Support/FixtureSchema.php`, as
+[Tests That Commit](conventions.md#tests-that-commit) describes. It and the runtime
+fixtures use `tests/Support/FinalSchemaBootstrap.php`, which applies the migration files
+in timestamp order to an empty schema and reuses the extensions already provisioned in
+the database. A test that
 needs only a few tables copies them from the migrated `public` schema with
 `tests/Support/FixtureTables.php`: their checks, their indexes except PGroonga's and
 the foreign keys between them, and on request their triggers.

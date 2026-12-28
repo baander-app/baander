@@ -683,12 +683,13 @@ final class BackendCoordinatorTest extends TestCase
         }
     }
 
-    public function testTheNativeLaneRunsBesideTheOrdinaryLaneWithFourWorkers(): void
+    public function testTheNativeLaneStartsFirstAndRunsBesideTheOthersWithFourWorkers(): void
     {
-        $environment = array_replace($this->fakeEnvironment(), ['BACKEND_NATIVE' => '1', 'BACKEND_LANE_RENDEZVOUS' => '1', 'BAANDER_TEST_PROCESSES' => '4']);
+        $this->allowSeveralRuns();
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_NATIVE' => '1', 'BACKEND_LANE_RENDEZVOUS' => '1', 'BAANDER_TEST_PROCESSES' => '4']);
         $result = $this->backend($environment);
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
-        self::assertSame(['native', 'ordinary'], $this->startedLanes());
+        self::assertSame(['native', 'stack-1', 'stack-2', 'ordinary'], $this->startedLanes());
     }
 
     public function testTheNativeLaneWaitsForTheOrdinaryLaneWithThreeWorkers(): void

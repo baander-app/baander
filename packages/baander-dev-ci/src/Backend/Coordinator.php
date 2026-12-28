@@ -279,14 +279,15 @@ final class Coordinator
                 }
             };
             $databases = array_filter($chosen, static fn(array $spec): bool => $spec['services']);
-            // The database lanes are the longest, so they start first and run beside the
-            // others. One worker, the diagnostic setting, stays sequential.
+            // The native lane runs one test after the other and is the longest where it does not
+            // wait for the ordinary lane, so it starts first there. The database lanes run beside
+            // the others. One worker, the diagnostic setting, stays sequential.
             $beside = match (true) {
                 $workers >= Workers::NATIVE_BESIDE_ORDINARY => array_diff_key($chosen, ['ordinary' => true]),
                 $workers > 1 => $databases,
                 default => [],
             };
-            uasort($beside, static fn(array $one, array $other): int => $other['services'] <=> $one['services']);
+            uasort($beside, static fn(array $one, array $other): int => $one['services'] <=> $other['services']);
             $start($beside);
             $statuses = [];
             foreach (array_diff_key($chosen, $beside, $databases) as $lane => $spec) {

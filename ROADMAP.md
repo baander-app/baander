@@ -901,12 +901,11 @@ plays music, radio, films and series online. Open:
   each. Outside the lanes a backend run spends about 25 s in discovery, 55 s in finalize
   (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
 - **Slow backend runs** (owner, 2026-12-26: an hour is too much). A complete run without
-  coverage takes about 14 minutes on 16 threads. What is left in its six database lanes,
-  3,320 s of tests on 28 December 2026: 59 test files create the application schema for
-  every test, 151 tables with their indexes and triggers, which takes 0.56 s to create and
-  0.2 s to drop on an idle machine and is not a matter of `fsync`; a schema that the tests
-  of a file share, or a copy of a prepared database, would save most of it. About 20 files
-  compile a production container of their own in their first test, 8 to 47 s each. The six
+  coverage takes about 12 minutes on 16 threads; the run with coverage has not been timed
+  since. What is left, on 28 December 2026: the native lane runs one test after the other
+  and takes 9 of these minutes, about as long as the longest database lane. About 20 files
+  compile a production container of their own in their first test, 8 to 50 s each.
+  `LockWaitObserverTest` waits up to a minute for an autovacuum worker to come by. The six
   database stacks start one after the other, about 15 s apart. A process start costs
   0.26 s for the first kernel boot, 0.08 s of it for reading the 6,114 generated service
   files again, which a state kept beside them could spare every console command too. With
