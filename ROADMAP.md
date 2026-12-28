@@ -882,10 +882,9 @@ plays music, radio, films and series online. Open:
   after which PostgreSQL can end the other session instead; the test role may not set
   `deadlock_timeout`, so the race needs another design. `LiveRuntimeProbeTest` and
   `RevisionProjectionTest::testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox`
-  hit the statement timeout. Two more failed once on GitHub in run 52151113292 and passed in
-  the runs before and after it, with no change to what they test: the registry's load smoke
-  (`lookup failed for load-034: HTTP 503`) and `tst_desktop_player_overlay`, whose controls
-  were still visible five seconds after they were hidden (12 local runs passed).
+  hit the statement timeout. The registry's load smoke failed once on
+  GitHub in run 52151113292 (`lookup failed for load-034: HTTP 503`) and passed in the runs
+  before and after it.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are

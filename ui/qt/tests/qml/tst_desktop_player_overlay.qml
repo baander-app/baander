@@ -1038,6 +1038,9 @@ TestCase {
         controller.videoSession.countdownVisible = false;
         const overlay = makeOverlay(controller);
         overlay.fullscreenRequested.connect(() => controller.fullscreenCalls += 1);
+        // The pointer rests where the test before left it. The window reports that a frame later, and a new
+        // player takes the first report for a movement.
+        mouseMove(overlay, overlay.width / 2, overlay.height / 2);
         for (const name in properties || {}) overlay[name] = properties[name];
         wait(0);
         verify(overlay.activeFocus);
