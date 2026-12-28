@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Activity\Application\Port\ActivityPortInterface;
-use App\Catalog\Domain\Repository\SongRepositoryInterface;
 use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\GenreEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\GenreSongEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
@@ -14,11 +15,10 @@ use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Command\SaveRecommendationCommand;
 use App\Recommendation\Application\CommandHandler\GenerateRecommendationsHandler;
 use App\Recommendation\Application\DTO\RecommendationGenerationResult;
+use App\Recommendation\Application\Port\ComparedSongsInterface;
 use App\Recommendation\Application\Port\RecommendationJobPortInterface;
 use App\Recommendation\Application\Settings\RecommendationSettingDefinitions;
 use App\Recommendation\Domain\Service\CollaborativeFilteringCalculator;
-use App\Recommendation\Domain\Service\ContentSimilarityCalculator;
-use App\Recommendation\Domain\Service\GenreSimilarityCalculator;
 use App\Scheduler\Application\CommandHandler\ExecuteScheduledJobHandler;
 use App\Scheduler\Application\DTO\SchedulerOccurrence;
 use App\Scheduler\Application\Port\ScheduledJobPortInterface;
@@ -125,8 +125,8 @@ final class RecommendationScheduleTest extends TestCase
     }
 
     /**
-     * The second run starts after the first run's delete and ends before the first run's first
-     * write, so every row the first run writes is stored already.
+     * The second run starts after the first run cleared the first song's rows and ends before the
+     * first run writes them anew, so they are stored already.
      */
     public function testOverlappingRunsBothComplete(): void
     {
@@ -155,11 +155,9 @@ final class RecommendationScheduleTest extends TestCase
         };
         $firstRun = new GenerateRecommendationsHandler(
             $overlapping,
-            $container->get(SongRepositoryInterface::class),
+            $container->get(ComparedSongsInterface::class),
             $container->get(ActivityPortInterface::class),
             new CollaborativeFilteringCalculator(),
-            new ContentSimilarityCalculator(),
-            new GenreSimilarityCalculator(),
             $container->get(RecommendationJobPortInterface::class),
             $container->get(SystemSettingsPortInterface::class),
             new NullLogger(),
@@ -170,12 +168,12 @@ final class RecommendationScheduleTest extends TestCase
         self::assertInstanceOf(RecommendationGenerationResult::class, $first);
         self::assertInstanceOf(RecommendationGenerationResult::class, $overlapping->second);
         self::assertSame(['completed', 'completed'], [$first->status, $overlapping->second->status]);
-        // The first run saved none of its rows, and counts none.
-        self::assertSame(['collaborative' => 0, 'content' => 0, 'genre' => 0], $first->counts);
-        self::assertGreaterThan(0, $this->recommendationsFrom($songs));
+        // The first run could not store the first song's row again, and stored the second song's.
+        self::assertSame(['collaborative' => 0, 'content' => 0, 'genre' => 1], $first->counts);
+        self::assertSame(2, $this->recommendationsFrom($songs));
     }
 
-    /** @return list<string> IDs of two songs whose default audio features make them similar */
+    /** @return list<string> IDs of two songs of one genre */
     private function createSongs(): array
     {
         $suffix = bin2hex(random_bytes(4));
@@ -183,7 +181,8 @@ final class RecommendationScheduleTest extends TestCase
         $album = new AlbumEntity(new PublicId(), $library, 'Daily', 'album');
         $first = new SongEntity(new PublicId(), $album, 'Morning', '/scheduled-recommendations-' . $suffix . '/morning.flac', 1, 'audio/flac');
         $second = new SongEntity(new PublicId(), $album, 'Evening', '/scheduled-recommendations-' . $suffix . '/evening.flac', 1, 'audio/flac');
-        foreach ([$library, $album, $first, $second] as $entity) {
+        $genre = new GenreEntity('Daily ' . $suffix, 'daily-' . $suffix);
+        foreach ([$library, $album, $first, $second, $genre, new GenreSongEntity($genre, $first), new GenreSongEntity($genre, $second)] as $entity) {
             $this->manager->persist($entity);
         }
         $this->manager->flush();

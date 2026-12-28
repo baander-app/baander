@@ -14517,6 +14517,7 @@ export type GetAdminRecommendationsCoverage200Data = {
   tracks_with_recommendations?: number;
   tracks_without_recommendations?: number;
   coverage_percentage?: number;
+  tracks_with_measured_sound?: number;
 };
 
 export type GetAdminRecommendationsCoverage200 = {

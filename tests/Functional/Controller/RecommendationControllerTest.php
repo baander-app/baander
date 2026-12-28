@@ -194,6 +194,66 @@ final class RecommendationControllerTest extends TestCase
         ));
     }
 
+    /** Songs of one genre score 1 with each other, and there are more such rows than a page holds. */
+    public function testDiscoverStartsFromTheSongsPlayedLastAndShowsEveryReason(): void
+    {
+        $member = $this->createTestUser();
+        $songs = array_map(fn (): string => $this->song($member)[0], range(1, 30));
+        [$first, $last, $target] = $songs;
+        $rows = [];
+        foreach ($songs as $index => $song) {
+            for ($step = 1; $step <= 8; $step++) {
+                $rows[] = Recommendation::create('song', $song, 'song', $songs[($index + $step) % 30], 1.0, name: 'genre');
+            }
+        }
+        $rows[] = Recommendation::create('song', $first, 'song', $target, 0.4, name: 'content');
+        $rows[] = Recommendation::create('song', $last, 'song', $songs[20], 0.3, name: 'content');
+        $rows[] = Recommendation::create('song', $last, 'song', $songs[21], 0.6, name: 'content');
+        $this->recommendations->saveMany($rows);
+        $this->played($member, $first, 9, '-2 hours');
+        $this->played($member, $last, 1, '-1 hour');
+
+        $found = array_map(
+            static fn (Recommendation $row): array => [(int) array_search($row->getSourceId(), $songs, true), $row->getName(), $row->getScore()],
+            $this->recommendations->findForUser($member->getId(), 40),
+        );
+
+        self::assertCount(40, $found);
+        self::assertSame([1, 'genre', 1.0], $found[0]);
+        self::assertSame([[1, 'content', 0.6], [1, 'genre', 1.0], [1, 'content', 0.3]], array_slice($found, 1, 3));
+        $rowsPerSong = array_column($found, 0) |> array_count_values(...);
+        self::assertSame([1 => 7, 0 => 6], array_slice($rowsPerSong, 0, 2, true));
+        // The songs of the newest albums fill the other 27 places, five each.
+        self::assertCount(2 + 6, $rowsPerSong);
+
+        // The song that two reasons suggest for the first one is shown once.
+        $shown = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/recommendations/?limit=13', $member), 200, 'data')['data'];
+        self::assertCount(12, $shown);
+        self::assertSame(array_unique(array_map(static fn (array $row): string => $row['source_id'] . $row['target_id'], $shown)), array_map(static fn (array $row): string => $row['source_id'] . $row['target_id'], $shown));
+    }
+
+    public function testSongsOfALibraryTheMemberCannotOpenDoNotFillTheirPage(): void
+    {
+        $member = $this->createTestUser();
+        $other = $this->createTestUser();
+        [$hidden] = $this->song($other);
+        [$hiddenTarget] = $this->song($other);
+        $this->recommendations->save(Recommendation::create('song', $hidden, 'song', $hiddenTarget, 1.0, name: 'genre'));
+
+        self::assertSame([], $this->recommendations->findForUser($member->getId(), 50));
+        self::assertCount(1, $this->recommendations->findForUser($member->getId(), 50, administrator: true));
+
+        // The five best suggestions for a song of the member's own are out of reach; the sixth is not.
+        [$own] = $this->song($member);
+        [$within] = $this->song($member);
+        for ($place = 0; $place < 5; $place++) {
+            $this->recommendations->save(Recommendation::create('song', $own, 'song', $this->song($other)[0], 1.0, name: 'genre'));
+        }
+        $this->recommendations->save(Recommendation::create('song', $own, 'song', $within, 0.4, name: 'genre'));
+
+        self::assertSame([$within], array_map(static fn (Recommendation $row): string => $row->getTargetId(), $this->recommendations->findForUser($member->getId(), 50)));
+    }
+
     public function testARepeatedRecommendationIsAConflict(): void
     {
         $user = $this->createTestUser();
@@ -391,6 +451,7 @@ final class RecommendationControllerTest extends TestCase
         $user = $this->createTestUser();
         [$source] = $this->song($user);
         [$target] = $this->song($user);
+        $this->sameGenre($source, $target);
         $written = Recommendation::create('song', $source, 'song', $target, 0.5, $user->getId(), origin: RecommendationOrigin::Member);
         $this->recommendations->save($written);
 
@@ -399,7 +460,7 @@ final class RecommendationControllerTest extends TestCase
         self::assertSame('completed', $result->status);
         $this->entityManager->clear();
         self::assertNotNull($this->recommendations->findByUuid($written->getId()));
-        self::assertContains($target, $this->targetsOf($source, null, 'content'));
+        self::assertSame([$target], $this->targetsOf($source, null, 'genre'));
     }
 
     public function testARunForAUserCompletesAndKeepsTheUsersOwnRowUnderAGeneratedName(): void
@@ -554,9 +615,9 @@ final class RecommendationControllerTest extends TestCase
                 return $this->inner->findTargeting($targetType, $targetId, $viewerId, $limit);
             }
 
-            public function findForUser(Uuid $userId, int $limit = 50): array
+            public function findForUser(Uuid $userId, int $limit = 50, bool $administrator = false): array
             {
-                return $this->inner->findForUser($userId, $limit);
+                return $this->inner->findForUser($userId, $limit, $administrator);
             }
 
             public function deleteBySource(string $sourceType, string $sourceId, ?Uuid $actorId = null): void
@@ -597,9 +658,20 @@ final class RecommendationControllerTest extends TestCase
         );
     }
 
-    private function played(User $user, string $song, int $plays): void
+    private function sameGenre(string ...$songs): void
     {
+        $db = $this->entityManager->getConnection();
+        $genre = Uuid::v7()->toString();
         $now = new \DateTimeImmutable()->format('Y-m-d H:i:s.uP');
+        $db->insert('genres', ['id' => $genre, 'public_id' => new PublicId()->toString(), 'name' => 'Genre ' . $genre, 'slug' => 'genre-' . $genre, 'created_at' => $now, 'updated_at' => $now]);
+        foreach ($songs as $song) {
+            $db->insert('genre_song', ['id' => Uuid::v7()->toString(), 'genre_id' => $genre, 'song_id' => $song]);
+        }
+    }
+
+    private function played(User $user, string $song, int $plays, string $when = 'now'): void
+    {
+        $now = new \DateTimeImmutable($when)->format('Y-m-d H:i:s.uP');
         $this->entityManager->getConnection()->insert('media_activities', [
             'id' => Uuid::v7()->toString(),
             'public_id' => new PublicId()->toString(),

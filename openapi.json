@@ -28308,6 +28308,9 @@
                                                 },
                                                 "coverage_percentage": {
                                                     "type": "number"
+                                                },
+                                                "tracks_with_measured_sound": {
+                                                    "type": "integer"
                                                 }
                                             }
                                         }

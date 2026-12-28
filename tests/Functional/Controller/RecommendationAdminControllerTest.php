@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Controller;
 
+use App\Recommendation\Domain\Sound\SoundMeasure;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
+use App\Tests\Fixtures\Catalog\InsertsCatalogItems;
 use App\Tests\Functional\TestCase;
 
 final class RecommendationAdminControllerTest extends TestCase
 {
+    use InsertsCatalogItems;
+
     // ---------------------------------------------------------------
     // GET /api/admin/recommendations/coverage
     // ---------------------------------------------------------------
@@ -24,6 +28,28 @@ final class RecommendationAdminControllerTest extends TestCase
         $this->assertArrayHasKey('tracks_with_recommendations', $data['data']);
         $this->assertArrayHasKey('tracks_without_recommendations', $data['data']);
         $this->assertArrayHasKey('coverage_percentage', $data['data']);
+    }
+
+    public function testCoverageCountsTheSoundsOfTheCurrentMeasure(): void
+    {
+        $sounds = [
+            [SoundMeasure::VERSION, '[0.5, -1.25]'],
+            [SoundMeasure::VERSION, null],
+            [SoundMeasure::VERSION - 1, '[0.5, -1.25]'],
+        ];
+        foreach ($sounds as [$version, $sound]) {
+            $this->entityManager->getConnection()->executeStatement(
+                'INSERT INTO song_sounds (song_id, version, sound, measured_at) VALUES (?, ?, ?, clock_timestamp())',
+                [$this->song()->toString(), $version, $sound],
+            );
+        }
+        $this->song();
+
+        $response = $this->authenticatedRequest('GET', '/api/admin/recommendations/coverage', $this->createAdminUser());
+        $data = $this->assertJsonResponse($response, 200, 'data');
+
+        $this->assertSame(4, $data['data']['total_tracks']);
+        $this->assertSame(1, $data['data']['tracks_with_measured_sound']);
     }
 
     public function testRegularUserCannotGetCoverage(): void

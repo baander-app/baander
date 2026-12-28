@@ -21,7 +21,7 @@ final class GetPersonalizedRecommendationsHandler
 {
     private const STRATEGY_LABELS = [
         'collaborative' => 'Users with similar taste liked this',
-        'content' => 'Similar sound and mood',
+        'content' => 'Similar sound',
         'genre' => 'Same genre style',
         'database' => 'From the same album',
     ];
@@ -42,7 +42,7 @@ final class GetPersonalizedRecommendationsHandler
         $limit = $query->getLimit();
 
         // Get all recommendations for this user (with higher limit to aggregate)
-        $allRecommendations = $this->recommendationRepository->findForUser($userId, $limit * 10);
+        $allRecommendations = $this->recommendationRepository->findForUser($userId, $limit * 10, $query->administrator);
 
         // Aggregate by target item
         $aggregated = [];
@@ -66,9 +66,8 @@ final class GetPersonalizedRecommendationsHandler
             $aggregated[$targetId]['total_score'] += $rec->getScore();
         }
 
-        // Sort by total score and take top N
         uasort($aggregated, fn ($a, $b) => $b['total_score'] <=> $a['total_score']);
-        $topItems = array_slice($aggregated, 0, $limit, true);
+        $topItems = array_slice(self::reasonsInTurn($aggregated), 0, $limit, true);
 
         // Fetch catalog data for recommended items.
         // $topItems is keyed by target_id, so the keys are the ids themselves.
@@ -101,22 +100,43 @@ final class GetPersonalizedRecommendationsHandler
                 continue;
             }
 
-            // Get top contributing strategy for one-line explanation
-            arsort($data['strategies']);
-            $topStrategy = array_key_first($data['strategies']);
-            $topScore = $data['strategies'][$topStrategy];
-
             $result[] = [
                 'target_id' => $song->getPublicId()->toString(),
                 'target_type' => $query->getTargetType(),
                 'total_score' => round($data['total_score'], 3),
-                'explanation' => self::STRATEGY_LABELS[$topStrategy] ?? 'Recommended for you',
+                'explanation' => self::STRATEGY_LABELS[self::reasonOf($data['strategies'])] ?? 'Recommended for you',
                 'strategies' => $data['strategies'],
                 'song' => $this->songToArray($song, $albumPublicIds[$targetId], $availability[$song->getId()->toString()] ?? false),
             ];
         }
 
         return $result;
+    }
+
+    /**
+     * The scores of two reasons do not compare: equal genres score 1, and hardly two songs sound the
+     * same. So the reasons take turns, each with its best item left.
+     *
+     * @param array<string, array{target_id: string, strategies: array<string, float>, total_score: float}> $items the best first
+     *
+     * @return array<string, array{target_id: string, strategies: array<string, float>, total_score: float}>
+     */
+    private static function reasonsInTurn(array $items): array
+    {
+        $turns = $places = [];
+        foreach ($items as $targetId => ['strategies' => $strategies]) {
+            $reason = self::reasonOf($strategies);
+            $turns[$targetId] = $places[$reason] = ($places[$reason] ?? 0) + 1;
+        }
+        asort($turns);
+
+        return array_replace($turns, $items);
+    }
+
+    /** @param array<string, float> $strategies */
+    private static function reasonOf(array $strategies): string
+    {
+        return (string) array_search(max($strategies), $strategies, true);
     }
 
     /** @return RecommendedSong */

@@ -406,6 +406,13 @@
     },
     {
       "parent": "songs",
+      "child": "song_sounds",
+      "foreign_key": "song_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "songs",
       "child": "artist_song",
       "foreign_key": "song_id",
       "action": "CASCADE",
@@ -1644,6 +1651,12 @@
       "mapping": "src/Activity/Infrastructure/Doctrine/Entity/SavedPlayQueueEntity.php",
       "classification": "excluded",
       "reason": "Only the clients of the Subsonic-compatible API read a member's saved play queue, and they ask for it when they start; no live query lists it."
+    },
+    {
+      "table": "song_sounds",
+      "mapping": "src/Recommendation/Infrastructure/Doctrine/Entity/SongSoundEntity.php",
+      "classification": "excluded",
+      "reason": "The generation run that follows a round of measurements compares them, and the recommendations it writes publish the visible change; measuring a library song by song would only repeat the hint."
     },
     {
       "table": "song_ratings",

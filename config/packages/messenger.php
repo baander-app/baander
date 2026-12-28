@@ -27,6 +27,7 @@ use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
 use App\Notification\Application\DTO\SendWebhookCommand;
 use App\Radio\Application\Command\SyncCountryStationsCommand;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
+use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Scheduler\Application\Command\ExecuteScheduledOccurrenceCommand;
 use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Infrastructure\Messenger\CorrelationIdMiddleware;
@@ -164,6 +165,11 @@ return static function (ContainerConfigurator $container): void {
             'default' => true,
         ],
         ExecuteRecommendationJobCommand::class => [
+            'transport' => 'async',
+            'resource_class' => 'cpu',
+            'default' => true,
+        ],
+        MeasureSongSoundsMessage::class => [
             'transport' => 'async',
             'resource_class' => 'cpu',
             'default' => true,

@@ -65,6 +65,8 @@ demuxer aiff
 # image file demuxer.
 demuxer webvtt
 demuxer image2
+# The measure of how a song sounds reads a small spectrogram.
+filter showspectrumpic
 # The keyframe listing of a copied video stream sends its key packets through
 # the noise bitstream filter into the framecrc muxer.
 bsf noise

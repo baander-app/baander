@@ -7,7 +7,9 @@ namespace App\Recommendation\Application\Port;
 interface RecommendationInsightsPortInterface
 {
     /**
-     * @return array{total_tracks: int, tracks_with_recommendations: int, tracks_without_recommendations: int, coverage_percentage: float}
+     * `tracks_with_measured_sound` counts the sounds of the current measure; a file without audio to measure has none.
+     *
+     * @return array{total_tracks: int, tracks_with_recommendations: int, tracks_without_recommendations: int, coverage_percentage: float, tracks_with_measured_sound: int}
      */
     public function getCoverage(): array;
 

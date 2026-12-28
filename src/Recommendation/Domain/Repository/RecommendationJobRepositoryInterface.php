@@ -24,6 +24,9 @@ interface RecommendationJobRepositoryInterface
     /** The status as stored now, not as a copy loaded earlier in this process; null for an unknown job. */
     public function findStoredStatus(Uuid $uuid): ?RecommendationJobStatus;
 
+    /** When the last completed run that was for no single user began. */
+    public function findLastCompletedRunStart(): ?\DateTimeImmutable;
+
     /** @return RecommendationJob[] */
     public function findPendingJobs(): array;
 

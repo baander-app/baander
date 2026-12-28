@@ -16,6 +16,8 @@ use App\Shared\Domain\Model\Uuid;
  *
  * Without a job ID the handler creates the job record; RequeueRecommendationJobHandler
  * passes the pending job it created so that job runs.
+ *
+ * The run also starts a round that measures how new songs sound, unless that round asked for the run.
  */
 final readonly class GenerateRecommendationsCommand implements SchedulableCommandInterface
 {
@@ -29,6 +31,7 @@ final readonly class GenerateRecommendationsCommand implements SchedulableComman
         private ?string $actor = null,
         private ?Uuid $jobId = null,
         public bool $foreground = false,
+        public bool $startsMeasuring = true,
     ) {
     }
 
@@ -81,7 +84,7 @@ final readonly class GenerateRecommendationsCommand implements SchedulableComman
             'mode' => [
                 'type' => 'string',
                 'required' => false,
-                'description' => '"full" regenerates every song; "incremental" only songs updated in the last 7 days',
+                'description' => '"full" regenerates every song; "incremental" only the songs that changed, were measured or were played since the last completed run, and the songs related to them',
                 'default' => self::MODE_FULL,
             ],
             'automatic' => [

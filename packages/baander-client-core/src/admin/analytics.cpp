@@ -58,6 +58,8 @@ void describeCoverage(Json &coverage)
     coverage.set("coveredText", figureText(coverage["tracks_with_recommendations"]) + " covered");
     coverage.set("uncoveredText", figureText(coverage["tracks_without_recommendations"]) + " uncovered");
     coverage.set("totalText", figureText(coverage["total_tracks"]) + " total");
+    const auto measured = coverage["tracks_with_measured_sound"].maybeInteger();
+    coverage.set("measuredText", measured ? groupedText(*measured) + " of " + groupedText(coverage["total_tracks"].integer()) + " songs measured for similar sound" : "");
 }
 
 void describeSourceQuality(Json &quality)

@@ -1031,6 +1031,10 @@ services:
     # --- Recommendation Application Ports ---
     App\Recommendation\Application\Port\RecommendationInsightsPortInterface:
         alias: App\Recommendation\Infrastructure\Doctrine\Repository\RecommendationInsightsRepository
+    App\Recommendation\Application\Port\SongSoundStoreInterface:
+        alias: App\Recommendation\Infrastructure\Doctrine\SongSoundStore
+    App\Recommendation\Application\Port\ComparedSongsInterface:
+        alias: App\Recommendation\Infrastructure\Doctrine\Query\ComparedSongsQuery
     App\Recommendation\Application\Port\RecommendationJobPortInterface:
         alias: App\Recommendation\Infrastructure\RecommendationJobService
     App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface:
@@ -2030,6 +2034,13 @@ services:
         alias: App\Transcode\Infrastructure\FFmpeg\RawAudioFingerprintAdapter
 
     App\Transcode\Infrastructure\FFmpeg\RawAudioFingerprintAdapter:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
+
+    App\Transcode\Application\Port\Sound\SoundPicturePort:
+        alias: App\Transcode\Infrastructure\FFmpeg\SoundPictureAdapter
+
+    App\Transcode\Infrastructure\FFmpeg\SoundPictureAdapter:
         arguments:
             $ffmpegPath: '%env(FFMPEG_PATH)%'
 

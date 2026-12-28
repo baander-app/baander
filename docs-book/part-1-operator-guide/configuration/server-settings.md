@@ -50,7 +50,7 @@ A stored value can stop being allowed, for example when a setting's allowed valu
 | `party.max_members` | `50` | How many people one party admits, its host included, from `2` to `50`; labelled **Largest party**. A join counts against the smaller of this and the size the party was created with, so a lowered limit refuses the next join and removes nobody. |
 | `party.max_concurrent` | `10` | How many parties may run at the same time, at least `1`; labelled **Parties at once**. A new party past it is refused until one ends. |
 | `party.max_transcode_slots` | `4` | How many transcode slots the members of one party may hold at once, at least `1`; labelled **Transcode slots per party**. One member playback takes one slot however many quality tiers it encodes, and a start past the limit is refused. See [Playing through the party](../media/watch-parties.md#playing-through-the-party). |
-| `recommendations.auto_generate` | `false` | Let the daily **Generate recommendations** job generate. See [Scheduled recommendations](#scheduled-recommendations). |
+| `recommendations.auto_generate` | `false` | Let the scheduled jobs **Measure how songs sound** and **Generate recommendations** work. See [Scheduled recommendations](#scheduled-recommendations). |
 | `transcode.enabled` | `false` | Allow on-the-fly audio transcoding when the startup profile permits encoding. It cannot enable encoding in a `remux` deployment. See [Audio transcoding](../media/audio-transcoding.md#audio-transcoding). |
 | `transcode.max_bitrate` | `320` | The highest bitrate of a transcoded audio stream, in kbps: `128`, `192`, `256` or `320`. It is also the bitrate used when a client asks for none. |
 | `transcode.aac_implementation` | `bac` | The codec implementation FFmpeg uses for AAC encodes and for decoding AAC sources in them: `bac`, `fdk_aac` or `ffmpeg`. See [AAC implementation](../media/audio-transcoding.md#aac-implementation). |
@@ -68,11 +68,11 @@ See [`app:server:spans`](../commands/app-server-spans.md#enabling-capture) for c
 
 ### Scheduled recommendations
 
-A fresh install has an active scheduled job, **Generate recommendations**, that runs every day at 04:00 UTC in incremental mode, which recomputes recommendations for songs updated in the last seven days. Each run reads `recommendations.auto_generate` when it fires. While the setting is off, the run generates nothing, logs that it was skipped, and records `skipped: recommendations.auto_generate is off` as the job's last result.
+A fresh install has an active scheduled job, **Generate recommendations**, that runs every day at 04:00 UTC in incremental mode. It recomputes the recommendations of the songs that changed, were measured or were played since the last completed run, and of the songs related to them; when no run has completed yet, it takes every song. A second job, **Measure how songs sound**, starts at a quarter past every hour and listens to new and changed songs in the background, one at a time. When it measured any, it starts an incremental run. Each run of either job reads `recommendations.auto_generate` when it fires. While the setting is off, the run does nothing and records `skipped: recommendations.auto_generate is off` as the job's last result.
 
-The setting governs only that job. [`app:recommendation:generate`](../commands/app-recommendation-generate.md), the admin action and schedules an administrator creates always generate. [Discover](../media/discover.md) shows where members see the result and what a run compares.
+The setting governs only these two jobs. [`app:recommendation:generate`](../commands/app-recommendation-generate.md), the admin action and schedules an administrator creates for **Generate recommendations** always generate, and they start the measuring too. [Discover](../media/discover.md) shows where members see the result and what a run compares.
 
-You can change the job's schedule, pause it, or switch it to full mode in the scheduler admin. A full run loads every song and the listening history of every user, and it runs inside the scheduler worker, whose memory is limited (the [worker deployment manifest](../workers/worker-deployment.md#manifest-format) requires a reservation of at least 320 MiB for it). On a large library it may run out of memory or time, which is why the seeded job is incremental.
+You can change the schedule of both jobs, pause them, or switch the generation to full mode in the scheduler admin. A full run compares every song with every other one: 10,000 songs take about a minute to compare by sound, 50,000 about 20 minutes, and storing the result takes longer. That is why the seeded job is incremental.
 
 ### Email language
 

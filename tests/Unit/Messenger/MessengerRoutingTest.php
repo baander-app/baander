@@ -15,6 +15,7 @@ use App\Metadata\Application\Message\SyncArtistMessage;
 use App\Metadata\Application\Message\SyncArtistsMessage;
 use App\Metadata\Application\Message\SyncPeopleMessage;
 use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
+use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Notification\Application\DTO\SendWebhookCommand;
 use App\Scheduler\Application\Command\ExecuteScheduledOccurrenceCommand;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
@@ -28,9 +29,9 @@ final class MessengerRoutingTest extends TestCase
     public function testProductionRoutesPreserveLyricsSynchronousDispatchAndSchedulerIsolation(): void
     {
         $config = MessengerConfiguration::messenger();
-        self::assertCount(29, $config['routing']);
+        self::assertCount(30, $config['routing']);
         self::assertSame('scheduler', $config['routing'][ExecuteScheduledOccurrenceCommand::class]);
-        self::assertCount(28, array_filter($config['routing'], static fn(string $queue): bool => $queue === 'async'));
+        self::assertCount(29, array_filter($config['routing'], static fn(string $queue): bool => $queue === 'async'));
         self::assertSame('async', $config['routing'][DrainAlbumMatchesMessage::class]);
         self::assertSame('async', $config['routing'][DrainVideoMatchesMessage::class]);
         self::assertSame('async', $config['routing'][DrainIntroAnalysisMessage::class]);
@@ -47,9 +48,9 @@ final class MessengerRoutingTest extends TestCase
         self::assertArrayNotHasKey(SendWebhookCommand::class, $config['routing']);
         self::assertArrayNotHasKey(FailureTransportProbe::class, $config['routing']);
         $workloads = MessengerConfiguration::container()->getParameter('app.messenger.workloads');
-        self::assertCount(31, $workloads);
-        foreach ([DrainIntroAnalysisMessage::class, RunIntroAnalysisInlineCommand::class, PrepareSubtitleAsset::class] as $introWorkload) {
-            self::assertSame(['transport' => 'async', 'resource_class' => 'cpu', 'default' => true], $workloads[$introWorkload]);
+        self::assertCount(32, $workloads);
+        foreach ([DrainIntroAnalysisMessage::class, RunIntroAnalysisInlineCommand::class, PrepareSubtitleAsset::class, MeasureSongSoundsMessage::class] as $cpuWorkload) {
+            self::assertSame(['transport' => 'async', 'resource_class' => 'cpu', 'default' => true], $workloads[$cpuWorkload]);
         }
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => false], $workloads[FetchLyricsCommand::class]);
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => false], $workloads[SendWebhookCommand::class]);

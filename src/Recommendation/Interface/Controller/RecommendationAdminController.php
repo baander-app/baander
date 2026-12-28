@@ -63,6 +63,7 @@ final class RecommendationAdminController
                                     'tracks_with_recommendations' => new OA\Schema(type: 'integer'),
                                     'tracks_without_recommendations' => new OA\Schema(type: 'integer'),
                                     'coverage_percentage' => new OA\Schema(type: 'number'),
+                                    'tracks_with_measured_sound' => new OA\Schema(type: 'integer'),
                                 ],
                             ),
                         ],

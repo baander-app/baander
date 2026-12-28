@@ -42,4 +42,10 @@ interface RecommendationJobPortInterface
      * sees a cancellation made from another process. Null for an unknown job.
      */
     public function storedStatus(Uuid $id): ?RecommendationJobStatus;
+
+    /**
+     * When the run that completed last began, of those for no single user; null when none has completed.
+     * It wrote last, so songs measured while it ran may have lost what a shorter run wrote for them.
+     */
+    public function lastCompletedRunStartedAt(): ?\DateTimeImmutable;
 }

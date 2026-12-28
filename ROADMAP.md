@@ -650,11 +650,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   referential-action triggers. `ArtistMergeRaceTest` covers a love of the merge's target;
   no race test sets a love of the artist that a merge or deletion removes.
   `LoveSetRaceTest` covers that case for albums, which takes the same lock.
-- **Similar sound without sound.** Nothing calls `Song::updateAudioFeatures()`, so
-  `GenerateRecommendationsHandler::extractFeatures()` gives every song the same default
-  values and Discover's "Similar sound and mood" offers every song the same fifteen with
-  the full score, above the other rows. Measure the features, or leave that strategy out
-  until they are measured.
+- **Similar sound: what the measure leaves out.** It hears timbre and rhythm, not mood or
+  melody, and it recognises neither copies of one recording nor its remasters. The eight
+  audio columns of `songs` (`energy` to `loudness`) and `Song::updateAudioFeatures()` still
+  have no writer. A full run stores its rows one statement at a time.
 - **Recommendations of a merged artist.** Recommendations have no foreign key to artists.
   A member's own `POST /api/recommendations` that commits after an artist merge moved the
   source's rows keeps naming the deleted artist. The list leaves such a row out, and it

@@ -11,6 +11,7 @@ use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -24,6 +25,9 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
      * collision only makes unrelated work wait.
      */
     private const int MEMBER_RECOMMENDATIONS_LOCK_SEED = 20261125151723;
+
+    /** How many rows of one reason a member's page takes from one source. */
+    private const int PER_REASON = 5;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -182,21 +186,68 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
         return array_map($this->toDomain(...), $entities);
     }
 
-    public function findForUser(Uuid $userId, int $limit = 50): array
+    public function findForUser(Uuid $userId, int $limit = 50, bool $administrator = false): array
     {
-        $limit = min($limit, 200);
+        $readable = $administrator ? '' : 'JOIN user_library_access access ON access.library_id = album.library_id AND access.user_id = :user';
+        $readableTarget = $administrator ? '' : <<<SQL
+            AND (target_type <> 'song' OR EXISTS (
+                SELECT 1 FROM songs song JOIN albums album ON album.id = song.album_id $readable
+                WHERE song.id = CAST(target_id AS uuid)
+            ))
+            SQL;
+        /** @var list<string> $ids */
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            <<<SQL
+                WITH played AS (
+                    SELECT DISTINCT ON (song.album_id) song.id, activity.last_played_at
+                    FROM media_activities activity
+                    JOIN songs song ON song.id = activity.song_id
+                    JOIN albums album ON album.id = song.album_id
+                    $readable
+                    WHERE activity.user_id = :user AND activity.last_played_at IS NOT NULL
+                    ORDER BY song.album_id, activity.last_played_at DESC, song.id
+                ), added AS (
+                    SELECT album.id, album.created_at FROM albums album $readable
+                    ORDER BY album.created_at DESC, album.id LIMIT :limit
+                ), starts AS (
+                    (SELECT source_type, source_id, FALSE AS filler, ROW_NUMBER() OVER (ORDER BY MAX(score) DESC, source_id) AS place
+                     FROM recommendations WHERE user_id = :user AND origin = 'member' GROUP BY source_type, source_id)
+                    UNION ALL
+                    (SELECT 'song', CAST(id AS text), FALSE, ROW_NUMBER() OVER (ORDER BY last_played_at DESC, id) FROM played)
+                    UNION ALL
+                    (SELECT 'song', CAST(first.id AS text), TRUE, ROW_NUMBER() OVER (ORDER BY added.created_at DESC, added.id)
+                     FROM added
+                     CROSS JOIN LATERAL (
+                         SELECT id FROM songs WHERE album_id = added.id ORDER BY disc NULLS FIRST, track NULLS LAST, id LIMIT 1
+                     ) first)
+                ), sources AS (
+                    SELECT source_type, source_id, MIN(CASE WHEN filler THEN 1 ELSE 0 END) AS filler, MIN(place) AS place
+                    FROM starts GROUP BY source_type, source_id
+                    ORDER BY filler, place, source_id LIMIT :limit
+                )
+                SELECT related.id
+                FROM sources
+                CROSS JOIN LATERAL (
+                    SELECT id, name, score, ROW_NUMBER() OVER (PARTITION BY name ORDER BY score DESC, "position" NULLS LAST, id) AS place
+                    FROM recommendations
+                    WHERE source_type = sources.source_type AND source_id = sources.source_id AND (user_id = :user OR user_id IS NULL)
+                    $readableTarget
+                ) related
+                WHERE related.place <= :perReason
+                ORDER BY sources.filler, sources.place, sources.source_id, related.place, related.score DESC, related.name, related.id
+                LIMIT :limit
+                SQL,
+            ['user' => $userId->toString(), 'limit' => min($limit, 200), 'perReason' => self::PER_REASON],
+            ['limit' => ParameterType::INTEGER, 'perReason' => ParameterType::INTEGER],
+        );
+        $found = [];
+        foreach ($this->entityManager->getRepository(RecommendationEntity::class)->findBy(['id' => array_map(Uuid::fromString(...), $ids)]) as $entity) {
+            $found[$entity->getId()->toString()] = $this->toDomain($entity);
+        }
 
-        $entities = $this->entityManager
-            ->getRepository(RecommendationEntity::class)
-            ->createQueryBuilder('r')
-            ->where('r.user = :userId OR r.user IS NULL')
-            ->setParameter('userId', $userId)
-            ->orderBy('r.score', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-
-        return array_map(fn (RecommendationEntity $e) => $this->toDomain($e), $entities);
+        return array_map(static fn (string $id): ?Recommendation => $found[$id] ?? null, $ids)
+            |> array_filter(...)
+            |> array_values(...);
     }
 
     public function deleteBySource(string $sourceType, string $sourceId, ?Uuid $actorId = null): void

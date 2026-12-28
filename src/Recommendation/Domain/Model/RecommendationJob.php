@@ -62,6 +62,12 @@ final class RecommendationJob
         $this->state->updatedAt = new DateTimeImmutable();
     }
 
+    /** For a run that finds out how many songs it takes once it is in progress. */
+    public function setTotalSongs(int $totalSongs): void
+    {
+        $this->state->totalSongs = $totalSongs;
+    }
+
     /** @param array<string, int> $strategyCounts */
     public function updateProgress(string $strategy, int $completedCount, array $strategyCounts): void
     {

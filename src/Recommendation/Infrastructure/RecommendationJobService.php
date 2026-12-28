@@ -79,4 +79,9 @@ final class RecommendationJobService implements RecommendationJobPortInterface
     {
         return $this->repository->findStoredStatus($id);
     }
+
+    public function lastCompletedRunStartedAt(): ?\DateTimeImmutable
+    {
+        return $this->repository->findLastCompletedRunStart();
+    }
 }

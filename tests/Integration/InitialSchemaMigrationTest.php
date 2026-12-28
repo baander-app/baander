@@ -128,10 +128,11 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20261226234500',
                 'DoctrineMigrations\\Version20261227133000',
                 'DoctrineMigrations\\Version20261227220000',
+                'DoctrineMigrations\\Version20261228230000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );
-        self::assertSame(151, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(152, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -252,6 +253,7 @@ final class InitialSchemaMigrationTest extends TestCase
             ['01a285ac-0b7d-76db-abde-c9d9c202593f', '*/15 * * * *', 'App\\Download\\Application\\Command\\PurgeDownloadsCommand', [], null],
             ['01a2a8b0-f1fd-76e0-9085-5aac45560934', '*/15 * * * *', 'App\\Radio\\Application\\Command\\SyncDueRadioCountriesCommand', [], null],
             ['01a2b2c8-ca1a-7ccc-8b48-78f70da56944', '0 5 * * *', 'App\\Auth\\Application\\Command\\AdministratorAction\\PurgeAdministratorActionsCommand', [], '05:00:00'],
+            ['01a2be9d-812d-7f2d-91f7-66e5385e0ce8', '15 * * * *', 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand', [], null],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -268,6 +270,7 @@ final class InitialSchemaMigrationTest extends TestCase
             $ofALaterMigration = [
                 'App\\Radio\\Application\\Command\\SyncDueRadioCountriesCommand',
                 'App\\Auth\\Application\\Command\\AdministratorAction\\PurgeAdministratorActionsCommand',
+                'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand',
             ];
             if (!in_array($command, $ofALaterMigration, true)) {
                 self::assertSame($jobs[0]['created_at'], $job['created_at'], 'The jobs of the initial migration share one clock sample.');
@@ -279,13 +282,14 @@ final class InitialSchemaMigrationTest extends TestCase
             $next = new \DateTimeImmutable($job['next_run_at']);
             self::assertGreaterThan($sample, $next);
             if ($time === null) {
-                $interval = match ($expression) {
-                    '* * * * *' => 1,
-                    '0 * * * *' => 60,
-                    '*/15 * * * *' => 15,
-                    default => 10,
+                [$interval, $minute] = match ($expression) {
+                    '* * * * *' => [1, 0],
+                    '0 * * * *' => [60, 0],
+                    '15 * * * *' => [60, 15],
+                    '*/15 * * * *' => [15, 0],
+                    default => [10, 0],
                 };
-                self::assertSame(0, (int) $next->format('i') % $interval);
+                self::assertSame($minute, (int) $next->format('i') % $interval);
                 self::assertSame('00.000000', $next->format('s.u'));
                 self::assertLessThanOrEqual($sample->modify('+' . $interval . ' minutes'), $next);
                 continue;
@@ -296,9 +300,9 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame(count($expected), array_column($jobs, 'public_id') |> array_unique(...) |> count(...));
         self::assertSame(count($expected), array_column($jobs, 'revision') |> array_unique(...) |> count(...));
         self::assertSame(
-            2,
+            3,
             (int) $this->connection->fetchOne("SELECT count(*) FROM query_change_inbox WHERE family = 'admin-jobs'"),
-            'The initial migration seeds its jobs before it creates the triggers; the jobs of the two later migrations are captured.',
+            'The initial migration seeds its jobs before it creates the triggers; the jobs of the three later migrations are captured.',
         );
         self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
     }

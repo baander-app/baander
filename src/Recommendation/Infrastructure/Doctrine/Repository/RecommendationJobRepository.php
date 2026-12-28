@@ -11,6 +11,7 @@ use App\Recommendation\Domain\ValueObject\RecommendationJobStatus;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationJobEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class RecommendationJobRepository implements RecommendationJobRepositoryInterface
@@ -67,6 +68,18 @@ final class RecommendationJobRepository implements RecommendationJobRepositoryIn
         );
 
         return is_string($status) ? RecommendationJobStatus::from($status) : null;
+    }
+
+    public function findLastCompletedRunStart(): ?\DateTimeImmutable
+    {
+        $connection = $this->entityManager->getConnection();
+        $started = $connection->convertToPHPValue(
+            $connection->fetchOne("SELECT started_at FROM recommendation_jobs WHERE status = 'completed' AND user_id IS NULL ORDER BY completed_at DESC LIMIT 1") ?: null,
+            Types::DATETIME_IMMUTABLE,
+        );
+        \assert($started === null || $started instanceof \DateTimeImmutable);
+
+        return $started;
     }
 
     public function findPendingJobs(): array

@@ -339,7 +339,7 @@ TestCase {
             if (method === "GET" && path === "/api/admin/activity/top-artists")
                 return testCase.ok({ data: [{ artist_name: "Artist A", play_count: 12 }] })
             if (method === "GET" && path === "/api/admin/recommendations/coverage")
-                return testCase.ok({ data: { total_tracks: 100, tracks_with_recommendations: 60, tracks_without_recommendations: 40, coverage_percentage: 60 } })
+                return testCase.ok({ data: { total_tracks: 100, tracks_with_recommendations: 60, tracks_without_recommendations: 40, coverage_percentage: 60, tracks_with_measured_sound: 45 } })
             if (method === "GET" && path === "/api/admin/recommendations/source-quality")
                 return testCase.ok({ data: { by_source_type: { collaborative: 30, content: 20 }, avg_confidence_score: 0.875 } })
             if (method === "GET" && path === "/api/admin/recommendations/freshness")
@@ -405,6 +405,7 @@ TestCase {
                 && rec.activeJob !== null
         })
         compare(rec.sourceQualityRows.length, 2)
+        compare(findChild(rec, "recommendationsMeasuredSound").text, "45 of 100 songs measured for similar sound")
         compare(findChild(rec, "recommendationsGenerate").enabled, false)
 
         // Cancel active job after confirm.

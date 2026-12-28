@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Recommendation\Infrastructure\Doctrine\Repository;
 
 use App\Recommendation\Application\Port\RecommendationInsightsPortInterface;
+use App\Recommendation\Domain\Sound\SoundMeasure;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -32,11 +34,18 @@ final class RecommendationInsightsRepository implements RecommendationInsightsPo
             ? round(($tracksWithRecommendations / $totalTracks) * 100, 2)
             : 0.0;
 
+        $tracksWithMeasuredSound = (int) $conn->executeQuery(
+            'SELECT COUNT(*) FROM song_sounds WHERE version = :version AND sound IS NOT NULL',
+            ['version' => SoundMeasure::VERSION],
+            ['version' => ParameterType::INTEGER],
+        )->fetchOne();
+
         return [
             'total_tracks' => $totalTracks,
             'tracks_with_recommendations' => $tracksWithRecommendations,
             'tracks_without_recommendations' => $tracksWithoutRecommendations,
             'coverage_percentage' => $coveragePercentage,
+            'tracks_with_measured_sound' => $tracksWithMeasuredSound,
         ];
     }
 

@@ -41,9 +41,11 @@ Each domain service implements one recommendation algorithm:
 | Service | Algorithm | Description |
 |---------|-----------|-------------|
 | `CollaborativeFilteringCalculator` | User-based collaborative filtering | Finds users with similar taste and recommends what they liked |
-| `ContentSimilarityCalculator` | Content-based similarity | Matches entities with overlapping attributes |
 | `DatabaseRelationCalculator` | Relationship-based | Uses existing database relations (e.g., same artist, same genre) |
-| `GenreSimilarityCalculator` | Genre overlap scoring | Scores entities by shared genre membership |
+| `GenreSimilarityCalculator` | Genre overlap scoring | Scores entities by shared genre membership. No strategy calls it |
+| `GenreNeighbours` | Genre overlap search | Groups the songs by their genres, compares the groups, and takes a song's neighbours from both sides of its place in a group, so no song is the suggestion of all others |
+| `SoundFeatures`, `SoundMeasure` | Timbre and rhythm | Describe a small spectrogram by 124 numbers and reduce them to 16 with the learned `SoundWeights` |
+| `SoundMap` | Nearest-neighbour search | Holds the measured songs as points in one packed array and finds the nearest within a limit, with at most a few per album |
 
 ## Commands & Handlers
 
@@ -53,11 +55,23 @@ Each domain service implements one recommendation algorithm:
 | `CreateRecommendationCommand` | `CreateRecommendationHandler` | Store a recommendation a user wrote through the API, under the per-user cap |
 | `GenerateRecommendationsCommand` | `GenerateRecommendationsHandler` | Run recommendation generation (dispatched by the console command, the admin action and the scheduler) |
 | `ExecuteRecommendationJobCommand` | `ExecuteRecommendationJobHandler` | Execute a queued recommendation job on the `async` Messenger transport |
+| `MeasureSongSoundsCommand` | `MeasureSongSoundsHandler` | Start a round of measurements while `recommendations.auto_generate` is on (dispatched by the scheduler) |
+| `MeasureSongSoundsMessage` | `MeasureSongSoundsTurnHandler` | Measure songs for up to 20 seconds and queue the round's next turn |
 | `CancelRecommendationJobCommand` | `CancelRecommendationJobHandler` | Cancel a pending or in-progress recommendation job |
 | `RequeueRecommendationJobCommand` | `RequeueRecommendationJobHandler` | Create and dispatch a new recommendation job from a failed or cancelled job |
 | `DeleteRecommendationCommand` | `DeleteRecommendationHandler` | Remove one recommendation by UUID |
 | `DeleteRecommendationsBySourceCommand` | `DeleteRecommendationsBySourceHandler` | Remove the `member` rows a user wrote from a source entity, or, without a user, every row from it |
-| `DeleteGeneratedRecommendationsBySourceCommand` | `DeleteGeneratedRecommendationsBySourceHandler` | Before a run writes, remove the `generator` rows from a source entity that the run writes anew: those of the run's user and those of no user under the shared names |
+| `DeleteGeneratedRecommendationsBySourceCommand` | `DeleteGeneratedRecommendationsBySourceHandler` | Before a run writes one strategy's rows of a source, remove the `generator` rows they replace: those of the run's user, or those of no user under the shared names |
+
+## Measured Sound
+
+`song_sounds` holds how each song sounds: 16 numbers, the version of the measure, the hash of the file and the time. The numbers are `NULL` when the file holds no audio that can be measured, so it is not tried again, or when the measurement failed for another reason, such as a decoder that this FFmpeg lacks. Then `retry_at` names the time of the next try, a day later, so the song does not hold up the ones behind it. A row stands for its song while `version` equals `SoundMeasure::VERSION` and `file_hash` equals `songs.hash`; every other song waits. Raise the version when the picture, the features or the weights change.
+
+`SongSoundMeter` resolves the file through `LibraryMediaFileResolverInterface` and asks `SoundPicturePort` (the `Transcode Sound Picture Contract` Deptrac layer) for the picture: FFmpeg's `showspectrumpic` on up to four half-minutes from the 30th second, 512 columns each, scaled to 40 bands. `SoundFeatures` and `SoundMeasure` do the rest in PHP. `scripts/sound/learn.php` writes `SoundWeights`, and [the measurement record](../../../docs/verification/similar-sound.md) says from which music and how well it works.
+
+A round goes through the waiting songs once, in turns of 20 seconds on the `async` transport. `SoundMeasuringRound` keeps one round at a time with a token in the application cache. A file that is missing is passed over. Five failures in a row that are not the file's fault end the round, also when each takes a turn of its own. The hourly job **Measure how songs sound** starts a round, and so does every generation run. A round that measured something ends by dispatching an incremental `GenerateRecommendationsCommand` with `startsMeasuring: false`, so the two do not start each other without end.
+
+`SongSoundStore::keep()` locks the song's row `FOR KEY SHARE` before it writes the sound's, in the order in which a deletion of the song takes them, and writes nothing when the song is gone.
 
 ## Scheduled Generation
 
@@ -65,9 +79,16 @@ Each domain service implements one recommendation algorithm:
 
 The handler reads the system setting `recommendations.auto_generate` (off by default, contributed by `RecommendationSettingDefinitions`) when a command with `automatic: true` arrives. While the setting is off, the handler logs at info level and returns `skipped: recommendations.auto_generate is off`, which the scheduler records as the job's last result. Commands without `automatic`, from `app:recommendation:generate`, the admin action or a schedule an administrator creates, always generate. An unknown mode throws instead of falling back to incremental.
 
-Unless `$command->foreground` is `true` (used by the CLI commands `app:recommendation:generate` and `app:recommendation:job:requeue`), `GenerateRecommendationsHandler` creates a `RecommendationJob` and dispatches `ExecuteRecommendationJobCommand` to the `async` Messenger transport (`ExecuteRecommendationJobHandler`). An incremental run loads the songs updated in the last seven days; a full run loads every song. Both load every user's listening history, which is why the seeded scheduled job is incremental.
+Unless `$command->foreground` is `true` (used by the CLI commands `app:recommendation:generate` and `app:recommendation:job:requeue`), `GenerateRecommendationsHandler` creates a `RecommendationJob` and dispatches `ExecuteRecommendationJobCommand` to the `async` Messenger transport (`ExecuteRecommendationJobHandler`). A run reads the IDs, genres and sounds of all songs through `ComparedSongsInterface`, not the songs themselves, and every user's listening history. A full run finds the relations of every song. An incremental run takes these songs:
 
-A run replaces only the generator's rows. Before writing, it deletes each song's `generator` rows that it writes anew: the run's user's rows, the `content` and `genre` rows of no user, and, only in a run with no user, the `collaborative` rows of no user. A run for one user therefore keeps the shared `collaborative` rows that every member reads, and `member` rows stay. The run writes each row with `ON CONFLICT DO NOTHING` on `uniq_recommendations_source_target_name_user_id`, so a row already stored under the key stays and the run goes on. That row may be a member's, such as the member's own `collaborative` row in a run for that member, or one an overlapping run stored first. The run completes, and its per-strategy counts include only the rows it stored.
+- the songs that changed or were measured since the run that completed last began, not counting runs for one user
+- the songs whose plays were recorded since then, whenever they were played
+- the songs that have a genre or a sound but no suggestion for it, because tags from MusicBrainz or an administrator do not change the song
+- the songs that the new ones among these are related to now, and the songs that suggest one of them
+
+When no run has completed, or when more than a tenth of the songs changed, it takes every song.
+
+Each strategy looks among all songs and keeps at most fifteen per song. A run replaces only the generator's rows, song by song within each strategy: it deletes the song's `generator` rows of that strategy, those of the run's user for `collaborative` and those of no user otherwise, and writes the new ones. A run that stops leaves each song with its old rows or its new ones. Every 250 songs it saves its progress and stops when the job was cancelled. A run for one user therefore keeps the shared `collaborative` rows that every member reads, and `member` rows stay. The run writes each row with `ON CONFLICT DO NOTHING` on `uniq_recommendations_source_target_name_user_id`, so a row already stored under the key stays and the run goes on. That row may be a member's, such as the member's own `collaborative` row in a run for that member, or one an overlapping run stored first. The run completes, and its per-strategy counts include only the rows it stored.
 
 ## Queries & Query Handlers
 
@@ -81,6 +102,8 @@ A run replaces only the generator's rows. Before writing, it deletes each song's
 | `GetRecommendationJobQuery` | `GetRecommendationJobHandler` | Fetch a single recommendation job by `publicId` |
 | `ListRecommendationJobsQuery` | `ListRecommendationJobsHandler` | List recent recommendation jobs, optionally filtered by status |
 
+`RecommendationRepository::findForUser()` serves both member pages. It takes up to five rows per strategy from each source, and the sources in this order: those of the rows the member wrote and the song played last from each album in turns, then the first song of each of the newest albums. It leaves out songs of libraries the member cannot open before it counts the five. The scores of two strategies do not compare, so a source shows the best row of each strategy first, and the For You query lets the strategies take turns.
+
 The source and targeting queries carry the viewer. For a member, the repository keeps the viewer's rows and the rows that belong to no user before it applies the limit, so another user's rows cannot fill the page; an administrator reads every user's rows. Library visibility of each row's source and target is checked after the query, so a page can hold fewer rows than the limit.
 
 ## Ports
@@ -91,6 +114,8 @@ The source and targeting queries carry the viewer. For a member, the repository 
 | `RecommendationJobRepositoryInterface` | Domain repository contract for `RecommendationJob` persistence and queries | `RecommendationJobRepository` |
 | `RecommendationInsightsPortInterface` | Read access to recommendation coverage, source quality, and freshness metrics | `RecommendationInsightsRepository` |
 | `RecommendationJobPortInterface` | Recommendation job lifecycle operations | `RecommendationJobService` |
+| `ComparedSongsInterface` | The IDs, genres and sounds a generation run compares | `ComparedSongsQuery` |
+| `SongSoundStoreInterface` | The songs waiting to be measured, and their sounds | `SongSoundStore` |
 | `RecommendationPublicIdentityInterface` | Resolves and projects public and internal identifiers for recommendations and catalog entities; resolves the public ID of the user that a job's `triggered_by` or `requeued_by` metadata names | `RecommendationPublicIdentity` |
 | `ArtistRecommendationMergePortInterface` | Published contract for Catalog's artist merge (the `Recommendation Artist Merge Contract` Deptrac layer): inside the caller's transaction, points the recommendations from or to a merged artist at the target, deleting any that would recommend the target to itself or duplicate one it has, or deletes every recommendation from or to a removed artist | `ArtistRecommendationMerge` |
 
@@ -141,8 +166,9 @@ Admin endpoints live under `RecommendationAdminController` with the `/api/admin/
 | Depends on | Activity | `ActivityPortInterface` for user listening histories |
 | Depends on | Auth | `AuthenticatedUserIdentityInterface` for authenticated user resolution |
 | Depends on | Catalog | Song, artist, and genre references (read-only) |
-| Depends on | Library | `LibraryReadScopeProviderInterface` for scoping visible catalog entities |
-| Depends on | Scheduler | `GenerateRecommendationsCommand` is schedulable through the `Scheduler Schedulable Contract` Deptrac layer |
+| Depends on | Library | `LibraryReadScopeProviderInterface` for scoping visible catalog entities, `LibraryMediaFileResolverInterface` for the files to measure |
+| Depends on | Transcode | `SoundPicturePort` draws a song's spectrogram |
+| Depends on | Scheduler | `GenerateRecommendationsCommand` and `MeasureSongSoundsCommand` are schedulable through the `Scheduler Schedulable Contract` Deptrac layer |
 | Depended on by | Catalog | `ArtistMergeService` moves or deletes an artist's recommendations through `ArtistRecommendationMergePortInterface` |
 
 ## Infrastructure
@@ -151,12 +177,13 @@ Admin endpoints live under `RecommendationAdminController` with the `/api/admin/
 |-----------|------|---------|
 | `RecommendationEntity` | Doctrine entity | ORM entity mapped to the `recommendations` table |
 | `RecommendationJobEntity` | Doctrine entity | ORM entity mapped to the `recommendation_jobs` table |
+| `SongSoundEntity` | Doctrine entity | Declares the `song_sounds` table to the schema tooling; `SongSoundStore` writes it with single statements |
 | `RecommendationRepository` | Doctrine repository | Implements `RecommendationRepositoryInterface` |
 | `RecommendationJobRepository` | Doctrine repository | Implements `RecommendationJobRepositoryInterface` |
 | `RecommendationInsightsRepository` | Doctrine repository | Implements `RecommendationInsightsPortInterface` |
 | `RecommendationJobService` | Port implementation | Implements `RecommendationJobPortInterface` with row-locked status transitions |
 | `RecommendationPublicIdentity` | Port implementation | Implements `RecommendationPublicIdentityInterface` |
-| `RecommendationMessagePayloadCodec` | Messenger codec | Encodes and decodes `ExecuteRecommendationJobCommand` on the `async` transport |
+| `RecommendationMessagePayloadCodec` | Messenger codec | Encodes and decodes `ExecuteRecommendationJobCommand` and `MeasureSongSoundsMessage` on the `async` transport |
 | `RecommendationJobCleanupService` | Swoole listener | Marks orphaned `pending` and stale `in_progress` recommendation jobs as `failed` on server start |
 
 ### Console Commands

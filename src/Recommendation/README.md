@@ -10,7 +10,7 @@ Music recommendation engine. Computes recommendations using four independent str
 The `Recommendation` aggregate stores a single recommendation link (source → target with a score). Four domain services compute recommendations using different approaches:
 
 - **CollaborativeFilteringCalculator** — users who liked X also liked Y
-- **ContentSimilarityCalculator** — items with similar metadata
+- **SoundMap** — songs that sound alike, by the numbers SoundMeasure gives them
 - **GenreSimilarityCalculator** — items sharing genres
 - **DatabaseRelationCalculator** — explicit data relationships
 

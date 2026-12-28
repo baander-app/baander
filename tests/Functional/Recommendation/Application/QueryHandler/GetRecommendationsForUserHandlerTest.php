@@ -19,6 +19,7 @@ use App\Recommendation\Application\Query\GetRecommendationsForUserQuery;
 use App\Recommendation\Application\QueryHandler\GetRecommendationsForUserHandler;
 use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
+use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
 use App\Recommendation\Domain\ValueObject\RecommendationType;
 use App\Recommendation\Interface\Resource\RecommendationResource;
 use App\Shared\Application\Http\PublicOrigins;
@@ -143,6 +144,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($recommendation);
 
@@ -236,6 +238,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($recommendation);
 
@@ -292,6 +295,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($recommendation);
 
@@ -378,6 +382,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($recommendation);
 
@@ -436,6 +441,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($recommendation);
 
@@ -541,6 +547,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($albumRec);
 
@@ -557,6 +564,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($artistRec);
 
@@ -692,6 +700,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($rec1);
 
@@ -708,6 +717,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             userId: $userId,
             createdAt: new \DateTimeImmutable(),
             updatedAt: new \DateTimeImmutable(),
+            origin: RecommendationOrigin::Member,
         );
         $this->recommendationRepository->save($rec2);
 

@@ -21,6 +21,9 @@ notices belonging to bundled or installed dependencies.
   Apache-2.0, [notice](packages/baander-client-core/third_party/argon2/NOTICE.md)), which
   is compiled into the Android app, and doctest 2.5.3 (MIT), which only its tests use. Their
   licenses are beside them in `third_party`.
+- `src/Recommendation/Domain/Sound/SoundWeights.php` holds coefficients computed from the
+  FMA dataset (Defferrard, Benzi, Vandergheynst and Bresson, ISMIR 2017), whose metadata
+  is licensed under CC BY 4.0. No audio of the dataset is included or distributed.
 - The Qt client's exported media prefix is built from this repository's own FFmpeg
   8.1 build in `docker/ffmpeg/` (including libbac, libfdk-aac, libplacebo, OpenSSL and
   the configured GPL and non-free options) and libmpv 0.42.0 built with `-Dgpl=false`

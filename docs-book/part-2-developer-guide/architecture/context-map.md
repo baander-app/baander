@@ -147,7 +147,7 @@ graph TD
 | **Repositories** | `RecommendationRepositoryInterface` |
 | **Ports** | `RecommendationJobPortInterface`, `RecommendationInsightsPortInterface`, `RecommendationPublicIdentityInterface`, `ArtistRecommendationMergePortInterface` (published contract) |
 | **Events** | None |
-| **Domain Services** | `CollaborativeFilteringCalculator`, `ContentSimilarityCalculator`, `DatabaseRelationCalculator`, `GenreSimilarityCalculator` |
+| **Domain Services** | `CollaborativeFilteringCalculator`, `DatabaseRelationCalculator`, `GenreNeighbours`, `GenreSimilarityCalculator`, `SoundFeatures`, `SoundMap`, `SoundMeasure` |
 | **Value Objects** | `RecommendationType` |
 
 ### Activity

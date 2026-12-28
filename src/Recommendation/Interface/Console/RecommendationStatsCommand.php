@@ -57,6 +57,7 @@ final class RecommendationStatsCommand extends Command
             ['With recommendations' => $coverage['tracks_with_recommendations']],
             ['Without recommendations' => $coverage['tracks_without_recommendations']],
             ['Coverage' => sprintf('%s%%', $coverage['coverage_percentage'])],
+            ['Measured sound' => sprintf('%d of %d tracks', $coverage['tracks_with_measured_sound'], $coverage['total_tracks'])],
         );
 
         $io->section('Source quality');

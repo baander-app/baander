@@ -737,32 +737,6 @@ final class SongRepository implements SongRepositoryInterface
         return $map;
     }
 
-    public function getGenreNamesForSongs(array $songIds): array
-    {
-        if ($songIds === []) {
-            return [];
-        }
-
-        $results = $this->entityManager->createQuery(
-            <<<'DQL'
-                SELECT IDENTITY(gs.song) AS songId, g.name
-                FROM App\Catalog\Infrastructure\Doctrine\Entity\GenreSongEntity gs
-                JOIN gs.genre g
-                WHERE gs.song IN (:songIds)
-                DQL,
-        )
-            ->setParameter('songIds', $songIds)
-            ->getResult();
-
-        $map = [];
-        foreach ($results as $row) {
-            $songId = $row['songId'];
-            $map[$songId][] = $row['name'];
-        }
-
-        return $map;
-    }
-
     public function getAlbumTitlesAndLanguagesByIds(array $albumIds): array
     {
         if ($albumIds === []) {
@@ -785,31 +759,6 @@ final class SongRepository implements SongRepositoryInterface
         }
 
         return $map;
-    }
-    public function findAllForRecommendations(): array
-    {
-        $entities = $this->entityManager
-            ->getRepository(SongEntity::class)
-            ->createQueryBuilder('s')
-            ->leftJoin('s.album', 'a')
-            ->leftJoin('s.genres', 'gs')
-            ->getQuery()
-            ->getResult();
-
-        return array_map(fn (SongEntity $entity) => $this->toDomain($entity), $entities);
-    }
-
-    public function findUpdatedAfter(\DateTimeImmutable $since): array
-    {
-        $entities = $this->entityManager
-            ->getRepository(SongEntity::class)
-            ->createQueryBuilder('s')
-            ->where('s.updatedAt > :since')
-            ->setParameter('since', $since)
-            ->getQuery()
-            ->getResult();
-
-        return array_map(fn (SongEntity $entity) => $this->toDomain($entity), $entities);
     }
 
     // --- Internal ---

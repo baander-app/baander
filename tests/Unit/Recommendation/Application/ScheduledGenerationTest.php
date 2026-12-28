@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Recommendation\Application;
 
 use App\Activity\Application\Port\ActivityPortInterface;
-use App\Catalog\Domain\Repository\SongRepositoryInterface;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
 use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\CommandHandler\GenerateRecommendationsHandler;
@@ -13,11 +12,11 @@ use App\Recommendation\Application\DTO\RecommendationGenerationResult;
 use App\Recommendation\Application\Port\RecommendationJobPortInterface;
 use App\Recommendation\Application\Settings\RecommendationSettingDefinitions;
 use App\Recommendation\Domain\Service\CollaborativeFilteringCalculator;
-use App\Recommendation\Domain\Service\ContentSimilarityCalculator;
-use App\Recommendation\Domain\Service\GenreSimilarityCalculator;
 use App\Scheduler\Domain\Model\SchedulableCommandInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Recommendation\Application\Port\ComparedSongsInterface;
+use App\Tests\Unit\Recommendation\ComparedSongsInMemory;
 use App\Tests\Unit\Recommendation\InMemoryRecommendationJobs;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -62,9 +61,7 @@ final class ScheduledGenerationTest extends TestCase
 
     public function testScheduledRunWithTheToggleOffRecordsASkipAndGeneratesNothing(): void
     {
-        $songs = $this->createMock(SongRepositoryInterface::class);
-        $songs->expects(self::never())->method('findAllForRecommendations');
-        $songs->expects(self::never())->method('findUpdatedAfter');
+        $songs = $this->unreadSongs();
         $jobs = $this->createMock(RecommendationJobPortInterface::class);
         $jobs->expects(self::never())->method('create');
 
@@ -79,8 +76,7 @@ final class ScheduledGenerationTest extends TestCase
 
     public function testScheduledRunWithTheToggleOnGenerates(): void
     {
-        $songs = $this->createMock(SongRepositoryInterface::class);
-        $songs->expects(self::once())->method('findAllForRecommendations')->willReturn([]);
+        $songs = new ComparedSongsInMemory();
 
         $result = $this->handler($songs, $this->settings(true))(
             new GenerateRecommendationsCommand(mode: GenerateRecommendationsCommand::MODE_FULL, automatic: true, foreground: true),
@@ -94,8 +90,7 @@ final class ScheduledGenerationTest extends TestCase
 
     public function testManualRunGeneratesWithoutReadingTheToggle(): void
     {
-        $songs = $this->createMock(SongRepositoryInterface::class);
-        $songs->expects(self::once())->method('findAllForRecommendations')->willReturn([]);
+        $songs = new ComparedSongsInMemory();
         $settings = $this->createMock(SystemSettingsPortInterface::class);
         $settings->expects(self::never())->method('get');
 
@@ -107,8 +102,7 @@ final class ScheduledGenerationTest extends TestCase
 
     public function testUnknownModeIsRejectedInsteadOfRunningIncrementally(): void
     {
-        $songs = $this->createMock(SongRepositoryInterface::class);
-        $songs->expects(self::never())->method('findUpdatedAfter');
+        $songs = $this->unreadSongs();
 
         $this->expectException(InvalidInputException::class);
         $this->handler($songs, $this->createStub(SystemSettingsPortInterface::class))(new GenerateRecommendationsCommand(mode: 'Full', automatic: true, foreground: true));
@@ -116,8 +110,7 @@ final class ScheduledGenerationTest extends TestCase
 
     public function testAdmissionQueuesOnlyTheJobIdentifierWithoutReadingSongs(): void
     {
-        $songs = $this->createMock(SongRepositoryInterface::class);
-        $songs->expects(self::never())->method('findAllForRecommendations');
+        $songs = $this->unreadSongs();
         $jobs = new InMemoryRecommendationJobs();
         $queued = [];
         $bus = new MessageBus([
@@ -142,8 +135,7 @@ final class ScheduledGenerationTest extends TestCase
 
     public function testFailedEnqueueFailsTheJobAndNeverRunsComputationLocally(): void
     {
-        $songs = $this->createMock(SongRepositoryInterface::class);
-        $songs->expects(self::never())->method('findAllForRecommendations');
+        $songs = $this->unreadSongs();
         $jobs = new InMemoryRecommendationJobs();
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willThrowException(new \RuntimeException('queue unavailable'));
@@ -157,6 +149,14 @@ final class ScheduledGenerationTest extends TestCase
         self::assertSame('failed', array_values($jobs->jobs)[0]->getStatus()->value);
     }
 
+    private function unreadSongs(): ComparedSongsInterface
+    {
+        $songs = $this->createMock(ComparedSongsInterface::class);
+        $songs->expects(self::never())->method(self::anything());
+
+        return $songs;
+    }
+
     private function settings(bool $autoGenerate): SystemSettingsPortInterface
     {
         $settings = $this->createMock(SystemSettingsPortInterface::class);
@@ -166,7 +166,7 @@ final class ScheduledGenerationTest extends TestCase
     }
 
     private function handler(
-        SongRepositoryInterface $songs,
+        ComparedSongsInterface $songs,
         SystemSettingsPortInterface $settings,
         ?RecommendationJobPortInterface $jobs = null,
         ?MessageBusInterface $bus = null,
@@ -181,8 +181,6 @@ final class ScheduledGenerationTest extends TestCase
             $songs,
             $activity,
             new CollaborativeFilteringCalculator(),
-            new ContentSimilarityCalculator(),
-            new GenreSimilarityCalculator(),
             $jobs ?? new InMemoryRecommendationJobs(),
             $settings,
             $this->logger,

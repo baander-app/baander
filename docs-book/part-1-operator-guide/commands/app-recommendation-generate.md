@@ -10,7 +10,7 @@ Replace the recommendations of every song:
 make exec cmd="php bin/console app:recommendation:generate"
 ```
 
-Replace only those of songs updated in the last seven days:
+Replace only those of the songs that are new, changed or played since the last completed run, and of the songs related to them:
 
 ```bash
 make exec cmd="php bin/console app:recommendation:generate --mode incremental"
@@ -26,8 +26,8 @@ make exec cmd="php bin/console app:recommendation:generate --mode=incremental --
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--mode` (`-m`) | `full` | `full` replaces the recommendations of every song; `incremental` only those of songs updated in the last seven days |
-| `--user-id` (`-u`) | none | Store the collaborative recommendations for this user (UUID) instead of for everyone. Content and genre recommendations are shared and stay unscoped |
+| `--mode` (`-m`) | `full` | `full` replaces the recommendations of every song; `incremental` only those of the songs that changed, were measured or were played since the last completed run, and of the songs related to them. When no run has completed, it takes every song |
+| `--user-id` (`-u`) | none | Store the collaborative recommendations for this user (UUID) instead of for everyone. Sound and genre recommendations are shared and stay unscoped |
 | `--json` | off | Print only the result, as the admin API's `data` payload, in JSON |
 
 ## Details
@@ -38,11 +38,13 @@ The run is also recorded in the job monitor as `GenerateRecommendationsCommand`,
 
 When the run finishes, the command prints the recommendation job's public ID, the job monitor ID, the mode, the final status and the number of recommendations each strategy saved.
 
-Cancelling the job with `app:recommendation:job:cancel` or from the admin page stops the run before its next strategy starts. The strategies that already ran keep their recommendations, and the command exits with 1. A cancellation that arrives as the last strategy finishes is kept too: the job stays `cancelled` rather than `completed`. If the job completes first, the cancellation is refused. If generation throws, the job is marked `failed` with the error as its reason, unless it was cancelled meanwhile, and the command prints the error and exits with 1.
+The run also starts listening to the songs whose sound has not been measured, in the background. When that measured any, an incremental run follows by itself. The `content` strategy compares the songs measured so far.
 
-The command always generates, whatever the `recommendations.auto_generate` [server setting](../configuration/server-settings.md#server-settings) says. That setting governs only the daily **Generate recommendations** scheduled job; see [Scheduled recommendations](../configuration/server-settings.md#scheduled-recommendations).
+Cancelling the job with `app:recommendation:job:cancel` or from the admin page stops the run within 250 songs. The songs it already worked on keep their new recommendations, the others their old ones, and the command exits with 1. A cancellation that arrives as the last strategy finishes is kept too: the job stays `cancelled` rather than `completed`. If the job completes first, the cancellation is refused. If generation throws, the job is marked `failed` with the error as its reason, unless it was cancelled meanwhile, and the command prints the error and exits with 1.
 
-A full run loads every song and every user's listening history, so on a large library it can take long and use a lot of memory.
+The command always generates, whatever the `recommendations.auto_generate` [server setting](../configuration/server-settings.md#server-settings) says. That setting governs only the scheduled jobs **Generate recommendations** and **Measure how songs sound**; see [Scheduled recommendations](../configuration/server-settings.md#scheduled-recommendations).
+
+A full run compares every song with every other one and loads every user's listening history, so on a large library it can take long.
 
 With `--json` the command prints only the API's `data` object: `job_id`, `public_id`, `mode`, `status`, `execution` (always `sync`, because the job runs in this process) and `counts`, the recommendations each strategy saved. A job that was cancelled or stopped before it finished still prints the object and exits with 1. The job-monitor ID that the table shows is not part of the JSON.
 

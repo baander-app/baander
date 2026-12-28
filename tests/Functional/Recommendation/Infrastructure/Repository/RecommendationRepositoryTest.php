@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Recommendation\Infrastructure\Repository;
 use App\Auth\Domain\Model\User;
 use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
+use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\QuickPassword;
@@ -260,21 +261,19 @@ final class RecommendationRepositoryTest extends TestCase
                 targetId: 'fuser-tgt-' . $i,
                 score: $i * 10,
                 userId: $user->getId(),
+                origin: RecommendationOrigin::Member,
             );
             $this->recommendationRepository->save($rec);
         }
 
-        // Create a global recommendation — should appear (global + user recommendations)
-        $noUserRec = Recommendation::create('song', Uuid::generate()->toString(), 'song', Uuid::generate()->toString(), 99);
-        $this->recommendationRepository->save($noUserRec);
+        // A row of no user appears where the user's own rows start from its source.
+        $own = $this->recommendationRepository->findForUser($user->getId(), 1, administrator: true)[0];
+        $this->recommendationRepository->save(Recommendation::create('song', $own->getSourceId(), 'song', Uuid::generate()->toString(), 99));
+        $this->recommendationRepository->save(Recommendation::create('song', Uuid::generate()->toString(), 'song', Uuid::generate()->toString(), 99));
 
-        $results = $this->recommendationRepository->findForUser($user->getId(), 3);
+        $results = $this->recommendationRepository->findForUser($user->getId(), 4, administrator: true);
 
-        $this->assertCount(3, $results);
-        // Global recommendation (99) appears first, then user-specific (40, 30)
-        $this->assertSame(99.0, $results[0]->getScore());
-        $this->assertSame(40.0, $results[1]->getScore());
-        $this->assertSame(30.0, $results[2]->getScore());
+        self::assertSame([99.0, 40.0, 30.0, 20.0], array_map(static fn (Recommendation $result): float => $result->getScore(), $results));
     }
 
     // --- Happy path: findForUser clamps oversized limit ---
@@ -291,12 +290,13 @@ final class RecommendationRepositoryTest extends TestCase
                 targetId: 'clamp-tgt-' . $i,
                 score: $i * 10,
                 userId: $user->getId(),
+                origin: RecommendationOrigin::Member,
             );
             $this->recommendationRepository->save($rec);
         }
 
         // Request 999, should be clamped to 200, but only 5 exist
-        $results = $this->recommendationRepository->findForUser($user->getId(), 999);
+        $results = $this->recommendationRepository->findForUser($user->getId(), 999, administrator: true);
 
         $this->assertCount(5, $results);
     }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Recommendation\Application;
 
 use App\Activity\Application\Port\ActivityPortInterface;
-use App\Catalog\Domain\Repository\SongRepositoryInterface;
 use App\Recommendation\Application\Command\CancelRecommendationJobCommand;
 use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Command\RequeueRecommendationJobCommand;
@@ -18,8 +17,6 @@ use App\Recommendation\Application\QueryHandler\ListRecommendationJobsHandler;
 use App\Recommendation\Application\Service\RecommendationJobFinder;
 use App\Recommendation\Domain\Model\RecommendationJob;
 use App\Recommendation\Domain\Service\CollaborativeFilteringCalculator;
-use App\Recommendation\Domain\Service\ContentSimilarityCalculator;
-use App\Recommendation\Domain\Service\GenreSimilarityCalculator;
 use App\Recommendation\Domain\ValueObject\RecommendationJobStatus;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
@@ -27,6 +24,7 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Recommendation\ComparedSongsInMemory;
 use App\Tests\Unit\Recommendation\InMemoryRecommendationJobs;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -291,9 +289,6 @@ final class RecommendationJobUseCasesTest extends TestCase
 
     private function generator(?ActivityPortInterface $activity = null): GenerateRecommendationsHandler
     {
-        $songs = $this->createStub(SongRepositoryInterface::class);
-        $songs->method('findAllForRecommendations')->willReturn([]);
-        $songs->method('findUpdatedAfter')->willReturn([]);
         if ($activity === null) {
             $activity = $this->createStub(ActivityPortInterface::class);
             $activity->method('getAllListeningHistories')->willReturn([]);
@@ -301,11 +296,9 @@ final class RecommendationJobUseCasesTest extends TestCase
 
         return new GenerateRecommendationsHandler(
             new MessageBus(),
-            $songs,
+            new ComparedSongsInMemory(),
             $activity,
             new CollaborativeFilteringCalculator(),
-            new ContentSimilarityCalculator(),
-            new GenreSimilarityCalculator(),
             $this->jobs,
             $this->createStub(SystemSettingsPortInterface::class),
             new NullLogger(),

@@ -4905,7 +4905,8 @@
           "data.total_tracks",
           "data.tracks_with_recommendations",
           "data.tracks_without_recommendations",
-          "data.coverage_percentage"
+          "data.coverage_percentage",
+          "data.tracks_with_measured_sound"
         ]
       }
     },

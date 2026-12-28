@@ -213,14 +213,6 @@ interface SongRepositoryInterface extends Searchable
     public function getArtistNamesForSongs(array $songIds): array;
 
     /**
-     * Get genre names for multiple songs in one query.
-     *
-     * @param Uuid[] $songIds
-     * @return array<string, string[]> songUuid => genreNames
-     */
-    public function getGenreNamesForSongs(array $songIds): array;
-
-    /**
      * @param Uuid[] $albumIds
      * @return array<string, array{title: string, language: string|null}> albumUuid => title and stored language
      */
@@ -231,18 +223,4 @@ interface SongRepositoryInterface extends Searchable
      * @return array<string, Song> keyed by UUID string
      */
     public function findByUuids(array $uuids): array;
-
-    /**
-     * Get all songs with their associated data for recommendation generation.
-     *
-     * @return Song[]
-     */
-    public function findAllForRecommendations(): array;
-
-    /**
-     * Get songs updated after a specific timestamp (for incremental generation).
-     *
-     * @return Song[]
-     */
-    public function findUpdatedAfter(\DateTimeImmutable $since): array;
 }

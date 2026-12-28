@@ -68,10 +68,42 @@ final class GetPersonalizedRecommendationsHandlerTest extends TestCase
         $this->assertSame('publicReference1234567', $result[0]['song']['album_id']);
         $this->assertSame(1.0, $result[0]['total_score']);
         // Highest-scoring strategy ('content' = 0.6) drives the explanation.
-        $this->assertSame('Similar sound and mood', $result[0]['explanation']);
+        $this->assertSame('Similar sound', $result[0]['explanation']);
         $this->assertSame('Test Song', $result[0]['song']['title']);
         self::assertFalse($result[0]['song']['available']);
     }
+
+    public function testTheReasonsTakeTurnsAlthoughTheirScoresDoNotCompare(): void
+    {
+        $userId = new Uuid();
+        $songs = $byId = [];
+        foreach (['genre 1', 'genre 2', 'genre 3', 'sound 1', 'sound 2', 'plays 1'] as $title) {
+            $song = Song::create(new Uuid(), $title, '/music/' . $title . '.flac', 1, 'audio/flac');
+            $songs[$title] = $song;
+            $byId[$song->getId()->toString()] = $song;
+        }
+        $rows = [];
+        foreach (['genre 1' => 1.0, 'genre 2' => 1.0, 'genre 3' => 0.5, 'sound 1' => 0.6, 'sound 2' => 0.4, 'plays 1' => 0.02] as $title => $score) {
+            $strategy = ['genre' => 'genre', 'sound' => 'content', 'plays' => 'collaborative'][strtok($title, ' ')];
+            $rows[] = Recommendation::create('song', new Uuid()->toString(), 'song', $songs[$title]->getId()->toString(), $score, null, $strategy);
+        }
+        $recommendations = $this->createStub(RecommendationRepositoryInterface::class);
+        $recommendations->method('findForUser')->willReturn($rows);
+        $repository = $this->createStub(SongRepositoryInterface::class);
+        $repository->method('findByUuids')->willReturn($byId);
+        $identities = $this->createStub(RecommendationPublicIdentityInterface::class);
+        $identities->method('publicEntityId')->willReturn('publicReference1234567');
+        $handler = new GetPersonalizedRecommendationsHandler($recommendations, $repository, $identities, $this->createStub(SongAvailabilityPortInterface::class));
+
+        $result = $handler(new GetPersonalizedRecommendationsQuery($userId, 5, 'song'));
+
+        self::assertSame(['genre 1', 'sound 1', 'plays 1', 'genre 2', 'sound 2'], array_map(static fn (array $row): string => $row['song']['title'], $result));
+        self::assertSame(
+            ['Same genre style', 'Similar sound', 'Users with similar taste liked this', 'Same genre style', 'Similar sound'],
+            array_column($result, 'explanation'),
+        );
+    }
+
     public function testHiddenRecommendationIsExcludedBeforeAvailabilityLookup(): void
     {
         $userId = new Uuid();

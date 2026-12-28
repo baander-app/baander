@@ -264,6 +264,16 @@ export function RecommendationsPage() {
                 total
               </span>
             </StatsRow>
+            {coverage.tracks_with_measured_sound !== undefined && (
+              <StatsRow>
+                <span>
+                  <StatHighlight>
+                    {coverage.tracks_with_measured_sound.toLocaleString()}
+                  </StatHighlight>{' '}
+                  of {coverage.total_tracks.toLocaleString()} songs measured for similar sound
+                </span>
+              </StatsRow>
+            )}
           </CoverageLayout>
         ) : null}
       </section>

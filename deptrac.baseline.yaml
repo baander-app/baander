@@ -179,8 +179,6 @@ deptrac:
       - App\Playlist\Domain\Model\PlaylistSong
     App\Recommendation\Application\CommandHandler\GenerateRecommendationsHandler:
       - App\Activity\Application\Port\ActivityPortInterface
-      - App\Catalog\Domain\Model\Song
-      - App\Catalog\Domain\Repository\SongRepositoryInterface
     App\Recommendation\Application\QueryHandler\GetPersonalizedRecommendationsHandler:
       - App\Catalog\Domain\Model\Song
       - App\Catalog\Domain\Repository\SongRepositoryInterface

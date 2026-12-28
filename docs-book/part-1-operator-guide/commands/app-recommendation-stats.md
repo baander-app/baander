@@ -20,7 +20,7 @@ The command prints three sections:
 
 | Section | Content |
 |---------|---------|
-| Coverage | Tracks in the library, tracks with and without recommendations, and the share with them |
+| Coverage | Tracks in the library, tracks with and without recommendations, the share with them, and how many tracks have a measured sound |
 | Source quality | The average confidence score, and the number of recommendations per source type |
 | Freshness | The average age of the stored recommendations in seconds, and when the newest was generated |
 

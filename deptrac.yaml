@@ -46,7 +46,7 @@ deptrac:
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Member Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
-        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
+        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Sound Picture Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
         Download: ['Download Work Source Contract', 'Download Domain', 'Download Application', 'Download Infrastructure', 'Download Resources', 'Download Interface']
@@ -1116,6 +1116,11 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\Port\\Intro\\(RawAudioFingerprintPort|RawAudioFingerprint|AudioFingerprintExtractionException)$'
 
+    - name: 'Transcode Sound Picture Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Transcode\\Application\\Port\\Sound\\'
+
     - name: 'Transcode Probe Contract'
       collectors:
         - type: classLike
@@ -1159,6 +1164,8 @@ deptrac:
               value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort|CreditFrameExtractionException)$'
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\Intro\\(RawAudioFingerprintPort|RawAudioFingerprint|AudioFingerprintExtractionException)$'
+            - type: classLike
+              value: '^App\\Transcode\\Application\\Port\\Sound\\'
             - type: classLike
               value: '^App\\Transcode\\Application\\DTO\\RequestedQuality$'
             - type: classLike
@@ -2451,6 +2458,8 @@ deptrac:
       - 'Shared Domain'
     'Recommendation Application':
       - Core
+      - 'Library Media Files Contract'
+      - 'Transcode Sound Picture Contract'
       - 'Catalog Song Availability Contract'
       - 'Scheduler Schedulable Contract'
       - 'Recommendation Domain'
@@ -2545,6 +2554,7 @@ deptrac:
       - 'Library Read Scope Contract'
       - 'Transcode Credit Frames Contract'
       - 'Transcode Fingerprint Contract'
+      - 'Transcode Sound Picture Contract'
       - 'Transcode Quality Contract'
       - 'Media Video Quality Contract'
       - Core

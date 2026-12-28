@@ -834,6 +834,14 @@ The screen covers the player on the tab that plays and takes no input, so the co
 
 Who wrote a stored recommendation: the generator, or a member through the API. A member keeps at most 1,000 rows they wrote, and the generator is never capped. A member's listing shows their own rows and the global ones.
 
+### Sound measure
+
+Sixteen numbers that describe the timbre and rhythm of a song, read from up to two minutes of its file. The distance between two songs' numbers says how alike they sound. A measure has a version; a song measured with another version, or from a file that has changed, waits to be measured again.
+
+### Measuring round
+
+One pass through the songs that wait to be measured, in short turns that queue each other. One round runs at a time. A round that measured a song ends by starting an incremental generation run.
+
 ## Lyrics
 
 ### Bulk lyrics run tally

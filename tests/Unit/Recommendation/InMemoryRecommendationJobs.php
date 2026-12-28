@@ -92,6 +92,14 @@ final class InMemoryRecommendationJobs implements RecommendationJobPortInterface
         return $status;
     }
 
+    public function lastCompletedRunStartedAt(): ?\DateTimeImmutable
+    {
+        $completed = array_filter($this->jobs, static fn (RecommendationJob $job): bool => $job->getStatus() === RecommendationJobStatus::Completed && $job->getUserId() === null);
+        usort($completed, static fn (RecommendationJob $a, RecommendationJob $b): int => $a->getCompletedAt() <=> $b->getCompletedAt());
+
+        return array_last($completed)?->getStartedAt();
+    }
+
     private function afterStatusRead(Uuid $id): void
     {
         if ($this->afterStatusRead !== null) {

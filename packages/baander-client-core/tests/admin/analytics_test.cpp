@@ -48,6 +48,11 @@ TEST_CASE("coverage, sources and runs are described")
     CHECK(coverage["text"] == Json("62.5%"));
     CHECK(coverage["share"] == Json(0.625));
     CHECK(coverage["uncoveredText"] == Json("3 uncovered"));
+    CHECK(coverage["measuredText"] == Json(""));
+
+    Json measured = Json::object({{"total_tracks", 1000}, {"tracks_with_measured_sound", 412}});
+    describeCoverage(measured);
+    CHECK(measured["measuredText"] == Json("412 of 1,000 songs measured for similar sound"));
 
     Json quality = Json::object({{"avg_confidence_score", 0.875}, {"by_source_type", Json::object({{"genre", 3}})}});
     describeSourceQuality(quality);

@@ -57,11 +57,15 @@ interface RecommendationRepositoryInterface
     public function findTargeting(string $targetType, string $targetId, ?Uuid $viewerId, int $limit = 100): array;
 
     /**
-     * Get personalized recommendations for a user.
+     * The best rows of each reason, source by source: the sources of the rows the member wrote and the
+     * song played last from each album take turns, and songs of the albums added last fill the rest.
+     * A source shows the first row of each reason, then the second of each.
      *
-     * @return Recommendation[]
+     * @param bool $administrator whether songs of every library count, not only of those the member may open
+     *
+     * @return list<Recommendation>
      */
-    public function findForUser(Uuid $userId, int $limit = 50): array;
+    public function findForUser(Uuid $userId, int $limit = 50, bool $administrator = false): array;
 
     /**
      * Deletes the source's rows the actor wrote as a member, or every row of the source when no

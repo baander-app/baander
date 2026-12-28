@@ -324,6 +324,15 @@ FocusScope {
                                 color: DesktopTheme.color.foreground
                             }
                         }
+                        DesktopText {
+                            objectName: "recommendationsMeasuredSound"
+                            width: parent.width
+                            visible: text.length > 0
+                            text: root.coverage ? root.coverage.measuredText : ""
+                            typeRole: DesktopTheme.text.bodySm
+                            color: DesktopTheme.color.foreground
+                            fit: "wrap"
+                        }
                     }
                 }
             }

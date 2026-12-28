@@ -10,6 +10,7 @@ use App\Catalog\Domain\Repository\SongRepositoryInterface;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Recommendation\Application\Port\RecommendationPublicIdentityInterface;
 use App\Recommendation\Application\Query\GetRecommendationsForUserQuery;
+use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\Uuid;
@@ -45,7 +46,8 @@ final class GetRecommendationsForUserHandler
         $recommendations = $this->recommendationRepository->findForUser(
             $query->getUserId(),
             $query->getLimit(),
-        );
+            $query->administrator,
+        ) |> self::eachTargetOnce(...);
 
         if ($recommendations === []) {
             return [];
@@ -233,5 +235,27 @@ final class GetRecommendationsForUserHandler
         }
 
         return $enriched;
+    }
+
+    /**
+     * Two reasons may suggest one target for the same source; the first row stands for both. The rows
+     * of the member stay.
+     *
+     * @param list<Recommendation> $recommendations
+     *
+     * @return list<Recommendation>
+     */
+    private static function eachTargetOnce(array $recommendations): array
+    {
+        $seen = $kept = [];
+        foreach ($recommendations as $recommendation) {
+            $pair = implode(':', [$recommendation->getSourceType(), $recommendation->getSourceId(), $recommendation->getTargetType(), $recommendation->getTargetId()]);
+            if (!isset($seen[$pair]) || $recommendation->getUserId() !== null) {
+                $kept[] = $recommendation;
+            }
+            $seen[$pair] = true;
+        }
+
+        return $kept;
     }
 }
