@@ -107,7 +107,7 @@ The coordinator reads these environment settings:
 | `BAANDER_TEST_PROCESSES` | from the machine | Workers, `1` through `8`. The value sets the ordinary lane's ParaTest processes and the number of stack lanes. `1` is the diagnostic setting and runs one lane at a time. Without it, a run takes three workers for every eight processors of the Docker host and no more than one for every 4 GiB of its memory, at least two; its files get a stack lane for every 45 seconds that their [weights](../../../scripts/backend-test-weights.json) add up to. A run with a lane selection or a run id takes two, because all shards need the same count. |
 | `BAANDER_TEST_TIMEOUT` | `3600` | Seconds for the complete run, including setup. `make phpunit`, the coverage run that `make ci` uses, defaults it to `5400`, and CI's "PHPUnit with coverage" step sets the same value: with coverage the database lanes need longer than an hour. |
 | `BAANDER_TEST_HOST_DIRECTORY` | `/tmp/baander-host-` and the user's number | Holds the lock that lets one complete run at a time onto a machine. |
-| `BAANDER_CLEANUP_TIMEOUT` | `120` | Seconds that all cleanup after an interruption or timeout shares. |
+| `BAANDER_CLEANUP_TIMEOUT` | `300` | Seconds that all cleanup shares. Six database stacks take 70 to 85 of them on an idle machine. |
 | `BAANDER_TEST_ARTIFACTS` | `var/test-runs` | The parent directory of the run's artifact directory. |
 | `BAANDER_TEST_IMAGE` | the catalog's application image | The application runtime. |
 | `BAANDER_TEST_POSTGRES_IMAGE` | a build from the checkout | The extension-capable database image. |

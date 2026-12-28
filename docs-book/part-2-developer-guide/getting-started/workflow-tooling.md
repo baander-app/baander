@@ -98,7 +98,7 @@ endpoint does not establish that client bind paths or loopback ports are usable.
 Budget overrides use named numeric seconds under `tooling.budgets`. Unknown keys,
 wrong types and nonpositive or nonfinite budgets fail preflight. The catalog lists
 every budget: backend defaults to 3600 seconds, messaging to 600 seconds,
-`workerCapacity` to 900 seconds and cleanup to a shared total of 120 seconds.
+`workerCapacity` to 900 seconds and cleanup to a shared total of 300 seconds.
 Autoscaling retains its 2000-second aggregate bound; its observation callback and
 performance thresholds have separate unchanged limits. `BAANDER_TEST_TIMEOUT`
 overrides `backend`;

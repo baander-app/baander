@@ -21,7 +21,7 @@
             "executable": "docker"
         },
         "budgets": {
-            "cleanup": 120
+            "cleanup": 300
         }
     }
 }

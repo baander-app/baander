@@ -49,7 +49,7 @@ final class ToolingConfigurationTest extends TestCase
     {
         $configuration = ToolingConfiguration::resolve();
         self::assertSame('docker', $configuration->toArray()['docker']['executable']);
-        self::assertSame(120.0, $configuration->toArray()['budgets']['cleanup']);
+        self::assertSame(300.0, $configuration->toArray()['budgets']['cleanup']);
         self::assertSame('defaults', $configuration->toArray()['provenance']['images.browser.reference']);
         self::assertArrayNotHasKey('libraries', $configuration->toArray());
     }
