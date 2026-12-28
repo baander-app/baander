@@ -31,6 +31,7 @@ final class HttpExchange
      * @param list<string> $headers
      * @param int|null $stopAfterBytes drop the connection once this many body bytes arrived
      * @param int|null $maxBytesPerSecond read the body no faster than this, as a slow client does
+     * @param string|null $connectTo the host and port to connect to instead of the URL's, which the request still names
      */
     public function __construct(
         string $url,
@@ -40,6 +41,7 @@ final class HttpExchange
         private readonly ?int $stopAfterBytes = null,
         ?int $maxBytesPerSecond = null,
         int $timeoutSeconds = 60,
+        ?string $connectTo = null,
     ) {
         if ($timeoutSeconds < 1 || $timeoutSeconds > 120) {
             throw new \InvalidArgumentException('Fixture HTTP timeout must be between one and 120 seconds.');
@@ -71,6 +73,9 @@ final class HttpExchange
                 return strlen($data);
             },
         ]);
+        if ($connectTo !== null) {
+            curl_setopt($this->handle, CURLOPT_CONNECT_TO, ['::' . $connectTo]);
+        }
         if ($payload !== null) {
             curl_setopt($this->handle, CURLOPT_POSTFIELDS, $payload);
         }

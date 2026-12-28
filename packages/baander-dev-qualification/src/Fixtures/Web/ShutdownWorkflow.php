@@ -409,6 +409,8 @@ final class ShutdownWorkflow
             '--privileged',
             '--network',
             $this->id,
+            '--network-alias',
+            'web',
             '-w',
             $this->appDirectory,
             ...$this->appEnvironment,
@@ -739,13 +741,15 @@ final class ShutdownWorkflow
         );
         echo "PASS: a stream that completed during the drain ended cleanly with its whole body.\n";
         $this->startWeb();
-        $this->startClient('completing-file', [self::LISTENER, $track]);
-        $this->awaitClient('completing-file', 'streaming');
+        $this->exec('web', ['php', 'tests/Fixtures/WebShutdown/drain-client.php', 'prepare-file', self::LISTENER, $track]);
+        $this->startClient('completing-file', [self::LISTENER, $track], 'client');
+        $this->awaitClient('completing-file', 'streaming', 'client');
         $started = microtime(true);
         $this->docker(['kill', '--signal', 'TERM', $this->id . '-web']);
         $this->awaitExit();
         $this->assertStopped('a file response in flight at the stop', $started);
-        $file = $this->file('web', '/tmp/drain-completing-file.log');
+        $this->awaitClient('completing-file', 'ended', 'client');
+        $file = $this->file('client', '/tmp/drain-completing-file.log');
         Runtime::require(
             ShutdownAssertions::first($file, 'client', 'streaming')['details'] === 'status=200 length=4194304',
             'File response did not announce Content-Length.',
@@ -761,7 +765,8 @@ final class ShutdownWorkflow
         $window = ShutdownAssertions::drainedWindow($this->runLog());
         // The window closes once the kernel holds no unacknowledged byte of the connection, so the
         // response's tail can still sit in the client's receive buffer, which the client empties
-        // at 2 MB/s. The bound allows two megabytes there.
+        // at 2 MB/s. The bound allows two megabytes there, and the client runs in a container that
+        // does not end with app:serve.
         Runtime::require(
             $window >= $done - 1.0,
             sprintf('Drain window closed after %.1f seconds, more than a second before the file response finished after %.2f seconds.', $window, $done),

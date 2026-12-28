@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /*
- * Clients for the drain scenarios of the web-shutdown suite. Runs in the web
- * container, next to app:serve on 127.0.0.1:9501, and prints one timestamped line per outcome.
+ * Clients for the drain scenarios of the web-shutdown suite. Runs next to app:serve on
+ * 127.0.0.1:9501, except completing-file, and prints one timestamped line per outcome.
  *
  *   ws <user>                       a WebSocket that sends a ping frame every 200 ms and records
  *                                   each pong, any other frame and the close; it answers a close
@@ -25,9 +25,12 @@ declare(strict_types=1);
  *                                   completes the rendition, and records how the response ended
  *   ranged-file <user> <track>      a byte-range request for a complete 16 MB rendition, read at
  *                                   1 MB/s; records the Content-Length and how the response ended
- *   completing-file <user> <track>  a request for a complete 4 MB rendition, read at 2 MB/s, so it
- *                                   takes about 1.6 seconds; records the Content-Length and how
- *                                   the response ended
+ *   prepare-file <user> <track>     completes the 4 MB rendition that completing-file requests
+ *   completing-file <user> <track>  a request for that rendition, read at 2 MB/s, so it takes about
+ *                                   1.6 seconds; records the Content-Length and how the response
+ *                                   ended. The end of the response can sit in this process's
+ *                                   receive buffer when app:serve exits, so it runs in a container
+ *                                   that outlives the web container and connects to it as web
  */
 
 use App\Auth\Domain\Model\OAuth\SignInGrant;
@@ -195,26 +198,31 @@ if ($mode === 'ws') {
         }
         usleep(200_000);
     }
-} elseif (in_array($mode, ['held-stream', 'completing-stream', 'ranged-file', 'completing-file'], true)) {
+} elseif (in_array($mode, ['held-stream', 'completing-stream', 'ranged-file', 'prepare-file', 'completing-file'], true)) {
     $track = $arguments[3] ?? '';
     $sourceFile = $projectDir . '/storage/media/web-runtime/track.flac';
     // Each mode holds a rendition of its own; the server names renditions by format and bitrate.
-    [$format, $kbps] = [
+    [$format, $kbps] = match ($mode) {
         'held-stream' => ['aac', 96],
         'completing-stream' => ['aac', 128],
         'ranged-file' => ['opus', 64],
-        'completing-file' => ['opus', 96],
-    ][$mode];
-    $held = new HeldRendition((string) getenv('CONVERT_STORAGE_PATH'), $track, $sourceFile, $format, $kbps, $kernel->getContainer()->get('worker.media.audio_runtime'));
+        'prepare-file', 'completing-file' => ['opus', 96],
+    };
+    $held = $mode === 'completing-file'
+        ? null
+        : new HeldRendition((string) getenv('CONVERT_STORAGE_PATH'), $track, $sourceFile, $format, $kbps, $kernel->getContainer()->get('worker.media.audio_runtime'));
     $query = sprintf('id=%s&format=%s&bitrate=%d', $track, $format, $kbps * 1000);
+    if ($mode === 'prepare-file') {
+        $held->append(HeldRendition::bytes(4 * 1_048_576, 'completing-file'));
+        $held->complete();
+        exit(0);
+    }
     if ($mode === 'ranged-file') {
         $held->append(HeldRendition::bytes(16 * 1_048_576, 'ranged'));
         $held->complete();
         $exchange = $client->open($query, ['Range: bytes=0-'], maxBytesPerSecond: 1_048_576);
     } elseif ($mode === 'completing-file') {
-        $held->append(HeldRendition::bytes(4 * 1_048_576, 'completing-file'));
-        $held->complete();
-        $exchange = $client->open($query, maxBytesPerSecond: 2 * 1_048_576);
+        $exchange = $client->open($query, maxBytesPerSecond: 2 * 1_048_576, connectTo: 'web:9501');
     } else {
         $held->append(HeldRendition::bytes(65_536, $mode . '-first'));
         $exchange = $client->open($query);
@@ -246,7 +254,7 @@ if ($mode === 'ws') {
         'result=%d bytes=%d complete=%s',
         $exchange->result,
         $bodyLength,
-        $exchange->body === $held->written ? 'yes' : 'no',
+        $exchange->body === ($held->written ?? HeldRendition::bytes(4 * 1_048_576, 'completing-file')) ? 'yes' : 'no',
     ));
 } else {
     throw new RuntimeException('Unknown mode ' . $mode);
