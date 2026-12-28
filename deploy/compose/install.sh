@@ -2,6 +2,11 @@
 # Installs Bånder with the published Docker Compose images in one command.
 set -euo pipefail
 
+# The braces make bash read the script to its end before it runs any of it. With `curl | bash` the
+# script is the standard input of every command in it, and `docker compose exec` would read the rest.
+# A download that breaks off runs nothing.
+{
+
 usage() {
     cat <<'EOF'
 Install Bånder with Docker Compose in one command.
@@ -655,3 +660,6 @@ done
 if ((${#created[@]} > 0)); then
     info "  Ingestion continues in the background; check the job monitor or library page."
 fi
+
+exit
+}

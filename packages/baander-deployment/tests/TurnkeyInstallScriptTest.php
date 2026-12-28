@@ -78,6 +78,8 @@ if [[ ${1:-} == compose && ${2:-} == version ]]; then
     exit 0
 fi
 if [[ ${1:-} == compose ]]; then
+    # The real one reads its standard input to the end, also when the command inside needs none.
+    [[ " $* " != *' exec '* || " $* " == *' app:user:create '* ]] || cat > /dev/null
     case " $* " in
         *' compose up '*)
             printf 'folders in the environment of Compose: %s\n' "${BAANDER_MEDIA_FOLDERS-none}" >> "$DOCKER_LOG"
@@ -287,7 +289,7 @@ cp "$FAKE_COMPOSE_SOURCE" "$output"
 SH);
 
         $result = $this->runPipedInstaller(
-            ['--dir', $install, '--admin-email', 'admin@baander.test', '--admin-password', 'a-supplied-password'],
+            ['--dir', $install, '--admin-email', 'admin@baander.test', '--admin-password', 'a-supplied-password', '--media', $this->folder('Songs')],
             [
                 'CURL_LOG' => $this->directory . '/curl.log',
                 'FAKE_COMPOSE_SOURCE' => $root . '/deploy/compose/docker-compose.yml',
@@ -298,7 +300,21 @@ SH);
         $curl = (string) file_get_contents($this->directory . '/curl.log');
         self::assertStringContainsString('-fsSL', $curl);
         self::assertStringContainsString('https://raw.githubusercontent.com/baander-app/baander/master/deploy/compose/docker-compose.yml', $curl);
-        self::assertStringContainsString('compose up -d --wait', (string) file_get_contents($this->directory . '/docker.log'));
+        $log = (string) file_get_contents($this->directory . '/docker.log');
+        self::assertStringContainsString('compose up -d --wait', $log);
+        self::assertSame('a-supplied-password', trim((string) file_get_contents($this->directory . '/docker.stdin')));
+        self::assertStringContainsString('app:library:scan', $log);
+        self::assertStringContainsString('Bånder is running at http://localhost:8080', $result['stdout']);
+    }
+
+    public function testAnInstallerWhoseDownloadBrokeOffRunsNothing(): void
+    {
+        $script = (string) file_get_contents(dirname(__DIR__, 3) . '/deploy/compose/install.sh');
+        $result = $this->runProcess(['bash', '-s', '--', '--dir', $this->directory . '/cut'], stdin: substr($script, 0, -200));
+
+        self::assertNotSame(0, $result['status']);
+        self::assertFileDoesNotExist($this->directory . '/docker.log');
+        self::assertDirectoryDoesNotExist($this->directory . '/cut');
     }
 
     /** @return string a folder with one song in it */

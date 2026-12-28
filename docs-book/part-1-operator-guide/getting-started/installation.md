@@ -752,6 +752,11 @@ enforcing, against locally built images and a disposable deployment.
    Songs arrived byte for byte as the files are, and converted.
 5. **Upgrade.** An installation of the version before, with a copied library, took the new
    version and two folders in place in one run. It kept its settings and its copy.
+6. **Published images, 2026-12-28.** `curl … | bash` with `--media` pulled the images of
+   `latest` without a registry account and set up a server with an administrator and a
+   scanned library in 83 seconds, the application image already being there. Before this
+   run the script stopped after the sign-in clients when it came through a pipe, without
+   an error; a second run now completes such an installation.
 
 Not verified: the source-checkout preset with `mediaFolders`, SMB and NFS shares, drives
 formatted with exFAT or NTFS, LXC guests, and any host other than Linux with a rootful

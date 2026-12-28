@@ -759,13 +759,11 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   the heartbeat closes their connections after 300 seconds; a worker that reloads does not.
   `baander.app` serves `install.sh`, so the website goes live with these texts once the
   published images hold `bin/check-media-folders.php`.
-- **Turnkey Compose.** The Compose file and the one-command installer have run with
-  local images only
-  ([record](docs-book/part-1-operator-guide/getting-started/installation.md#turnkey-docker-compose-2026-12-20)).
-  Open: pull the published images (the Forgejo FFmpeg tag still lacks `libvvenc`); fetch
-  `install.sh` and the Compose file over the network; build and run the ARM64 images;
-  exercise the hardware options through the turnkey environment; run a backup and a
-  restore.
+- **Turnkey Compose.** The one-command installer has run through a pipe with the published
+  images on AMD64
+  ([record](docs-book/part-1-operator-guide/getting-started/installation.md#media-folders-in-place-2026-12-27)).
+  Open: the Forgejo FFmpeg tag still lacks `libvvenc`; run the ARM64 images; exercise the
+  hardware options through the turnkey environment; run a backup and a restore.
 
 ## Native Qt client
 

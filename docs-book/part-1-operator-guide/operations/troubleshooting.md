@@ -202,6 +202,13 @@ unsupported codec, FFmpeg, worker execution or resource exhaustion.
    job-monitor record or failure-transport entry, so
    [failed-message handling](job-monitoring.md#failed-messages) has nothing to retry for it.
 
+### The installer ended without a password
+
+An installation made with `curl … | bash` before 28 December 2026 stopped after "Creating
+the sign-in clients" without an error: the server runs, but it has no administrator and
+no library. Run the same command again. It completes the installation and prints the
+password.
+
 ### A media folder is refused or missing
 
 Bånder looks at each [media folder](../getting-started/storage-and-data.md#media-folders)
