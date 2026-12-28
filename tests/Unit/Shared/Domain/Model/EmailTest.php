@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Domain\Model;
 
 use App\Shared\Domain\Model\Email;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class EmailTest extends TestCase
@@ -58,6 +59,18 @@ final class EmailTest extends TestCase
         $email = Email::fromString('user@baander.app');
 
         $this->assertSame('baander.app', $email->domain());
+    }
+
+    #[TestWith(["\"a\\\r\\\nb\"@baander.app"], 'line break behind backslashes')]
+    #[TestWith(["\"a\\\nb\"@baander.app"], 'line feed behind a backslash')]
+    #[TestWith(["\"a\\\x00b\"@baander.app"], 'null byte behind a backslash')]
+    #[TestWith(["\"a\x7Fb\"@baander.app"], 'delete character')]
+    #[TestWith(["\"a\r\nb\"@baander.app"], 'bare line break')]
+    public function testControlCharactersAreRefused(string $address): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        Email::fromString($address);
     }
 
     public function testFromStringWithEmptyStringThrows(): void

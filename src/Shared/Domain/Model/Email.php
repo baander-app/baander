@@ -50,7 +50,9 @@ final readonly class Email implements Stringable, JsonSerializable
 
     private function validate(string $email): void
     {
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        // The filter lets a control character pass behind a backslash in a quoted name. No mailbox has one,
+        // and a line break would end the command that names the address to a mail server.
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || preg_match('/[\x00-\x1F\x7F]/', $email) === 1) {
             throw new InvalidArgumentException(sprintf('"%s" is not a valid email address.', $email));
         }
     }
