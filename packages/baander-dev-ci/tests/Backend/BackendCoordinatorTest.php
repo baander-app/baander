@@ -6,6 +6,7 @@ namespace Baander\DevCi\Tests\Backend;
 
 use Baander\Configuration\ToolingConfiguration;
 use Baander\DevCi\Backend\Coordinator;
+use Baander\DevCi\Backend\HostTurn;
 use Baander\DevCi\Backend\Runtime;
 use Baander\DevEnvironment\Host\ProcessEnvironment;
 use Baander\Images\Inventory\Collector;
@@ -499,6 +500,7 @@ final class BackendCoordinatorTest extends TestCase
                 'BACKEND_SERVICES' => $services ? '1' : '0',
                 'BAANDER_TEST_ARTIFACTS' => $this->directory . '/artifacts',
                 'BAANDER_TEST_CHECKOUT_IN_IMAGE' => '1',
+                'BAANDER_TEST_HOST_DIRECTORY' => $this->directory . '/host',
             ],
         );
     }
@@ -607,7 +609,7 @@ final class BackendCoordinatorTest extends TestCase
 
     public function testServiceLanesUseDisjointComposeProjectsAndExplicitCleanup(): void
     {
-        $environment = $this->fakeEnvironment(services: true);
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BAANDER_TEST_PROCESSES' => '2']);
         $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         $projects = [];
@@ -619,13 +621,11 @@ final class BackendCoordinatorTest extends TestCase
             }
         }
         self::assertCount(2, array_unique($projects));
-        $setups = array_filter(
-            $this->commands(),
-            static fn(array $arguments): bool => array_any($arguments, static fn(string $argument): bool => str_contains($argument, 'doctrine:migrations:migrate')),
-        );
+        $setups = array_merge(...$this->commands())
+            |> (static fn(array $arguments): array => array_filter($arguments, static fn(string $argument): bool => str_contains($argument, 'doctrine:migrations:migrate')));
         self::assertCount(2, $setups);
-        foreach ($setups as $arguments) {
-            self::assertContains('XDEBUG_MODE=off', $arguments);
+        foreach ($setups as $script) {
+            self::assertLessThan(strpos($script, 'bin/console'), strpos($script, 'export XDEBUG_MODE=off'));
         }
         $run = glob($this->directory . '/artifacts/*')[0];
         foreach ($projects as $project) {
@@ -643,7 +643,7 @@ final class BackendCoordinatorTest extends TestCase
 
     public function testCoverageCacheReachesEveryLaneAndStaysOutOfTheCollectedArtifacts(): void
     {
-        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_COVERAGE' => '1']);
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_COVERAGE' => '1', 'BAANDER_TEST_PROCESSES' => '2']);
         $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         $run = glob($this->directory . '/artifacts/*')[0];
@@ -666,7 +666,7 @@ final class BackendCoordinatorTest extends TestCase
 
     public function testServiceLanesRunBesideTheOrdinaryLane(): void
     {
-        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_LANE_RENDEZVOUS' => '1']);
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_LANE_RENDEZVOUS' => '1', 'BAANDER_TEST_PROCESSES' => '2']);
         // Three lanes and two fake stacks take about 80 seconds, close to the 120-second bound
         // the other command tests share.
         $executor = new EngineExecutor(ExecutionContext::bounded(300, getenv()));
@@ -683,12 +683,51 @@ final class BackendCoordinatorTest extends TestCase
         }
     }
 
+    public function testTheNativeLaneRunsBesideTheOrdinaryLaneWithFourWorkers(): void
+    {
+        $environment = array_replace($this->fakeEnvironment(), ['BACKEND_NATIVE' => '1', 'BACKEND_LANE_RENDEZVOUS' => '1', 'BAANDER_TEST_PROCESSES' => '4']);
+        $result = $this->backend($environment);
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame(['native', 'ordinary'], $this->startedLanes());
+    }
+
+    public function testTheNativeLaneWaitsForTheOrdinaryLaneWithThreeWorkers(): void
+    {
+        $result = $this->backend(array_replace($this->fakeEnvironment(), ['BACKEND_NATIVE' => '1', 'BAANDER_TEST_PROCESSES' => '3']));
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame(['ordinary', 'native'], $this->startedLanes());
+    }
+
     public function testOneWorkerStartsTheServiceLaneAfterTheOrdinaryLaneFinishes(): void
     {
         $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BAANDER_TEST_PROCESSES' => '1']);
         $result = $this->executor->run(new ProcessSpec(self::suite(), environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
         self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
         self::assertSame(['ordinary', 'stack-1'], $this->startedLanes());
+    }
+
+    public function testACompleteRunWaitsForTheOneBeforeItAndASelectionOfTestsDoesNot(): void
+    {
+        $this->allowSeveralRuns();
+        $environment = $this->fakeEnvironment();
+        $turn = HostTurn::take($environment['BAANDER_TEST_HOST_DIRECTORY'], '/srv/other', static function (): void {});
+
+        $selection = $this->backend($environment, arguments: ['tests/Unit/FixtureTest.php']);
+        self::assertSame(0, $selection->exitCode, $selection->stdout . $selection->stderr);
+        $commands = count($this->commands());
+
+        $log = $this->directory . '/complete.log';
+        $complete = $this->executor->start(new ProcessSpec([...self::suite(), '--random-seed', '7'], environment: $environment, logPath: $log, processGroup: true, replaceEnvironment: true));
+        $deadline = microtime(true) + 30;
+        while (!str_contains((string) @file_get_contents($log), 'in /srv/other') && microtime(true) < $deadline) {
+            $this->executor->pump();
+            usleep(20_000);
+        }
+        self::assertCount($commands, $this->commands(), 'It asked nothing of Docker while it waited.');
+        $turn->release();
+        $result = $this->executor->wait($complete, new CompletionPolicy(null));
+        self::assertSame(0, $result->exitCode, (string) file_get_contents($log));
+        self::assertStringContainsString("The other run ended; starting.\nBackend artifacts: ", (string) file_get_contents($log));
     }
 
     /** Several coordinator runs in one test take longer than the 120-second bound one run gets. */

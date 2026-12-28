@@ -31,6 +31,25 @@ class Runtime
     public const string SWOOLE_LOADER = '/usr/local/etc/php/conf.d/docker-php-ext-swoole.ini';
     /** The reports scripts/backend-test-runner.php writes for a lane, named after the lane. */
     private const array LANE_REPORTS = ['.junit.xml', '.cov', '.locks.json', '.result.json'];
+    /**
+     * Prepares the application of a database lane, then becomes the command in its arguments.
+     *
+     * The test environment's default HMAC mode reads the committed test secret; a run with
+     * OAUTH_ACCESS_TOKEN_SIGNING=rsa signs with a key pair the application creates. The setup
+     * collects no coverage, so it runs without the lane's Xdebug mode.
+     */
+    private const string SERVICE_SETUP = <<<'SH'
+        (
+            export XDEBUG_MODE=off
+            php -d memory_limit=512M bin/console cache:clear --env=test --no-debug
+            if [ "${OAUTH_ACCESS_TOKEN_SIGNING:-hmac}" = rsa ]; then
+                php -d memory_limit=512M bin/console app:oauth:generate-keys --no-interaction --env=test
+            fi
+            php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --env=test
+            php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --env=test
+        )
+        exec "$@"
+        SH;
     /** Each live process of a container: PID, state, the kernel function it waits in, and its command line. */
     private const string PROCESS_LISTING = <<<'SH'
         for process in /proc/[0-9]*; do
@@ -120,6 +139,16 @@ class Runtime
             || ApplicationLayout::fromImage($inspection[0])->toArray() !== $this->layout->toArray()) {
             throw new RuntimeException('Backend image layout differs from the selected source layout');
         }
+    }
+
+    /** @return array{int, int} the processors and the bytes of memory of the machine the containers run on */
+    public function hostSize(): array
+    {
+        $size = explode(' ', trim($this->docker(['info', '--format', '{{.NCPU}} {{.MemTotal}}'])->stdout));
+        if (count($size) !== 2 || !ctype_digit($size[0]) || !ctype_digit($size[1])) {
+            throw new RuntimeException('The Docker daemon does not say how large its machine is');
+        }
+        return [(int) $size[0], (int) $size[1]];
     }
 
     /** @param non-empty-list<string> $arguments
@@ -378,7 +407,7 @@ class Runtime
     }
 
     /** @param array{files:list<string>,processes:int,batch:int,services:bool,privileged:bool} $spec
-     * @return array{app:string,lane:string,run:string,started:float,process:RunningProcess}
+     * @return array{app:string,lane:string,run:string,preparation:float,process:RunningProcess}
      */
     public function startLane(string $lane, array $spec, string $run, bool $coverage): array
     {
@@ -389,33 +418,23 @@ class Runtime
         $log = $this->artifacts . '/' . $lane . '.log';
         try {
             $this->docker(['cp', $run . '/.', $app . ':' . self::RUN_DIRECTORY]);
-            if ($spec['services']) {
-                // The test environment's default HMAC mode reads the committed test secret; a run
-                // with OAUTH_ACCESS_TOKEN_SIGNING=rsa signs with a key pair the application creates.
-                // The setup collects no coverage, so it runs without the lane's Xdebug mode.
-                $this->docker(['exec', '--user', 'www-data', '--env', 'XDEBUG_MODE=off', $app, ...StaticCheck::UMASK, 'sh', '-ec', <<<'SH'
-                    php -d memory_limit=512M bin/console cache:clear --env=test --no-debug
-                    if [ "${OAUTH_ACCESS_TOKEN_SIGNING:-hmac}" = rsa ]; then
-                        php -d memory_limit=512M bin/console app:oauth:generate-keys --no-interaction --env=test
-                    fi
-                    php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --env=test
-                    php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --env=test
-                    SH], $log);
-            }
             $this->docker(['exec', $app, 'chown', '-R', 'www-data:www-data', self::RUN_DIRECTORY]);
+            // The setup belongs to the lane's own process, so the database lanes set up side by side.
+            $setup = $spec['services'] ? ['sh', '-ec', self::SERVICE_SETUP, 'sh'] : [];
             $process = ($this->dockerAdapter ?? throw new RuntimeException('Docker target is not connected'))->start(
-                ['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, 'php', '-d', 'memory_limit=2G', 'scripts/backend-test-runner.php', 'run', self::RUN_DIRECTORY, $lane],
+                ['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, ...$setup, 'php', '-d', 'memory_limit=2G', 'scripts/backend-test-runner.php', 'run', self::RUN_DIRECTORY, $lane],
                 logPath: $log,
                 appendLog: true,
             );
-            return compact('app', 'lane', 'run', 'started', 'process');
+            $preparation = self::now() - $started;
+            return compact('app', 'lane', 'run', 'preparation', 'process');
         } catch (Throwable $error) {
             $this->collectLane($app, $lane, $run);
             throw $error;
         }
     }
 
-    /** @param array{app:string,lane:string,run:string,started:float,process:RunningProcess} $lane */
+    /** @param array{app:string,lane:string,run:string,preparation:float,process:RunningProcess} $lane */
     public function finishLane(array $lane): int
     {
         try {
@@ -424,7 +443,7 @@ class Runtime
                 "%s: exit %d, %.1fs; %s/%s.log\n",
                 $lane['lane'],
                 $result->exitCode,
-                self::now() - $lane['started'],
+                $lane['preparation'] + $result->duration,
                 $this->artifacts,
                 $lane['lane'],
             );

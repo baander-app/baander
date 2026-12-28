@@ -91,7 +91,7 @@ if ($command === 'info') {
             JSON_THROW_ON_ERROR,
         ),
     );
-    echo '{"ID":"fixture-daemon"}';
+    echo in_array('{{.NCPU}} {{.MemTotal}}', $arguments, true) ? (getenv('BACKEND_HOST_SIZE') ?: '16 68719476736') . "\n" : '{"ID":"fixture-daemon"}';
     exit(0);
 }
 if ($command === 'create') {
@@ -149,13 +149,10 @@ if ($command === 'cp') {
 }
 if ($command === 'exec') {
     $position = array_search('scripts/backend-test-runner.php', $arguments, true);
+    if (array_any($arguments, static fn(string $argument): bool => str_contains($argument, 'doctrine:migrations:migrate'))) {
+        echo "service setup retained\n";
+    }
     if ($position === false) {
-        if (array_any(
-            $arguments,
-            static fn(string $argument): bool => str_contains($argument, 'doctrine:migrations:migrate'),
-        )) {
-            echo "service setup retained\n";
-        }
         if (str_contains($arguments[array_key_last($arguments)], '/proc/[0-9]*')) {
             echo "7\tS (sleeping)\tdo_epoll_wait\tphp phpunit-wrapper.php\n";
         }
@@ -190,6 +187,9 @@ if ($command === 'exec') {
                 'tests/Integration/SecondTest.php' => ['SecondTest::testWorks'],
             ];
         }
+        if (getenv('BACKEND_NATIVE') === '1') {
+            $files['tests/Unit/Shared/Infrastructure/Swoole/ZEngineBootstrapRuntimeTest.php'] = ['ZEngineBootstrapRuntimeTest::testWorks'];
+        }
         $coverage = getenv('BACKEND_COVERAGE') === '1';
         if ($coverage) {
             mkdir($run . '/phpunit-cache/code-coverage', 0700, true);
@@ -202,11 +202,15 @@ if ($command === 'exec') {
         );
     } elseif ($mode === 'run') {
         $lane = $arguments[$position + 3];
-        // An ordinary lane and a service lane each wait until the other has started, so they
-        // finish only when the coordinator runs them at the same time.
-        if (getenv('BACKEND_LANE_RENDEZVOUS') === '1' && ($lane === 'ordinary' || str_starts_with($lane, 'stack-'))) {
+        // The ordinary lane and the lanes that belong beside it each wait until the other has
+        // started, so they finish only when the coordinator runs them at the same time.
+        if (getenv('BACKEND_LANE_RENDEZVOUS') === '1') {
             touch($directory . '/started-' . $lane);
-            $partner = $lane === 'ordinary' ? 'stack-*' : 'ordinary';
+            $partner = match (true) {
+                $lane !== 'ordinary' => 'ordinary',
+                getenv('BACKEND_NATIVE') === '1' => 'native',
+                default => 'stack-*',
+            };
             $started = static fn(): bool => (glob($directory . '/started-' . $partner) ?: []) !== [];
             $deadline = microtime(true) + 60;
             while (!$started() && microtime(true) < $deadline) {

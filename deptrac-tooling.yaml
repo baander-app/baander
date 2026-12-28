@@ -438,6 +438,7 @@ deptrac:
       - Build
       - Configuration
       - Docker
+      - Filesystem
       - Process
       - Resources
     FixturesHttp:

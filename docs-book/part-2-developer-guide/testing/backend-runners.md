@@ -104,8 +104,9 @@ The coordinator reads these environment settings:
 
 | Setting | Default | Effect |
 |---------|---------|--------|
-| `BAANDER_TEST_PROCESSES` | `2` | Workers, `1` through `8`. The value sets the ordinary lane's ParaTest processes and the number of stack lanes. `1` is the diagnostic setting and runs one lane at a time. |
+| `BAANDER_TEST_PROCESSES` | from the machine | Workers, `1` through `8`. The value sets the ordinary lane's ParaTest processes and the number of stack lanes. `1` is the diagnostic setting and runs one lane at a time. Without it, a run takes three workers for every eight processors of the Docker host and no more than one for every 4 GiB of its memory, at least two; its files get a stack lane for every 45 seconds that their [weights](../../../scripts/backend-test-weights.json) add up to. A run with a lane selection or a run id takes two, because all shards need the same count. |
 | `BAANDER_TEST_TIMEOUT` | `3600` | Seconds for the complete run, including setup. `make phpunit`, the coverage run that `make ci` uses, defaults it to `5400`, and CI's "PHPUnit with coverage" step sets the same value: with coverage the database lanes need longer than an hour. |
+| `BAANDER_TEST_HOST_DIRECTORY` | `/tmp/baander-host-` and the user's number | Holds the lock that lets one complete run at a time onto a machine. |
 | `BAANDER_CLEANUP_TIMEOUT` | `120` | Seconds that all cleanup after an interruption or timeout shares. |
 | `BAANDER_TEST_ARTIFACTS` | `var/test-runs` | The parent directory of the run's artifact directory. |
 | `BAANDER_TEST_IMAGE` | the catalog's application image | The application runtime. |
@@ -114,6 +115,12 @@ The coordinator reads these environment settings:
 | `BAANDER_TEST_DISABLE_SWOOLE` | `0` | `1` removes the dedicated Swoole loader in each disposable app container, as [Messenger without Swoole](workers-and-messaging.md#messenger-without-swoole) describes. |
 | `BAANDER_TEST_LANES` | unset | A comma-separated lane selection: `ordinary`, `native` and `stack-1` up to one stack lane per worker. A selection makes the run a backend shard. Any other name is a usage error before the first Docker call. |
 | `BAANDER_TEST_RUN_ID` | random | The run id that discovery records, 32 lowercase hexadecimal digits. All shards of one run set the same id. |
+
+A complete run, one whose arguments leave out no test, waits until no other complete run
+of the same user is on the machine, and says which process and checkout it waits for. Two
+at once take longer than one after the other, and tests with a time limit fail under the
+load. A run of selected files or lanes does not wait. The time spent waiting does not count
+against `BAANDER_TEST_TIMEOUT`.
 
 Ownership receipts that cleanup could not resolve stay in the run artifacts; keep
 them and their saved transport material to clean up against the recorded daemon. A
@@ -169,10 +176,10 @@ weight are filled lowest number first. The same files and weights always give th
 same lanes. The weights, in seconds per file, come from
 `scripts/backend-test-weights.json`; a file without an entry counts the median
 weight. A coordinator test fails when an entry names a file that does not exist.
-Regenerate the weights from a full coverage run's artifact directory:
+Regenerate the weights from a complete run's artifact directory:
 
 ```bash
-php scripts/generate-backend-test-weights.php --per-file-seconds=4.6 var/test-runs/<run> > scripts/backend-test-weights.json
+php scripts/generate-backend-test-weights.php --per-file-seconds=0.3 var/test-runs/<run> > scripts/backend-test-weights.json
 ```
 
 A file's weight is the sum of its test case times in the stack lanes' JUnit reports
@@ -181,9 +188,10 @@ measure that cost, subtract a stack lane's JUnit total from the `Time:` line tha
 ParaTest prints at the end of its lane log, and divide by the lane's file count.
 
 The database lanes take the longest. With two or more workers, the coordinator starts
-them first, then runs the ordinary lane and the native lane one after the other while
-the database lanes continue. With one worker, the lanes run one at a time in the order
-listed above.
+them first, and each prepares its own database while the next one starts. The ordinary
+lane and the native lane run while the database lanes continue: side by side with four
+or more workers, otherwise one after the other. With one worker, the lanes run one at a
+time in the order listed above.
 
 Scheduling stays at class/file level; the coordinator does not use ParaTest's
 method-level `--functional` mode.

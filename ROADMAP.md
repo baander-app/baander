@@ -900,15 +900,22 @@ plays music, radio, films and series online. Open:
   dependency files. Every GitHub check job builds the movie player again, about 28 s
   each. Outside the lanes a backend run spends about 25 s in discovery, 55 s in finalize
   (each lane's `.cov` is loaded three times) and 60 s tearing down stacks.
-- **Slow backend runs** (owner, 2026-12-26: an hour is too much). Three complete runs at once
-  shared 16 threads that evening; the runner should let only one complete run at a time onto
-  a host. In a run of 31 minutes with six database lanes, these lanes held 8,490 s of tests.
-  About 880 s were the first tests of 32 files that build a production container of their
-  own, up to 107 s each. Most of the rest is 5,600 tests at 0.5 to 1.5 s; what each spends
-  has not been profiled. With `opcache.file_cache`, starting PHPUnit for one unit file took
-  0.18 s of CPU time instead of 0.42 s. Single tests that took minutes:
-  `WorkerOwnedTreeTest` on a directory with very many entries (389 s) and
-  `DiscMenuExecutorTest` on one-byte cells (248 s).
+- **Slow backend runs** (owner, 2026-12-26: an hour is too much). A complete run without
+  coverage takes about 14 minutes on 16 threads. What is left in its six database lanes,
+  3,320 s of tests on 28 December 2026: 59 test files create the application schema for
+  every test, 151 tables with their indexes and triggers, which takes 0.56 s to create and
+  0.2 s to drop on an idle machine and is not a matter of `fsync`; a schema that the tests
+  of a file share, or a copy of a prepared database, would save most of it. About 20 files
+  compile a production container of their own in their first test, 8 to 47 s each. The six
+  database stacks start one after the other, about 15 s apart. A process start costs
+  0.26 s for the first kernel boot, 0.08 s of it for reading the 6,114 generated service
+  files again, which a state kept beside them could spare every console command too. With
+  `opcache.file_cache`, starting PHPUnit for one unit file took 0.18 s of CPU time instead
+  of 0.42 s.
+- **A hanging FFmpeg.** In GitHub's run 52342534456 the source film of
+  `DownloadSubtitleMediaTest::testWhiteTextIsDrawnAtTheHdrReferenceWhite` (libx265, eight
+  seconds of one colour) did not end within 300 s. Seen once; about 600 repeats of a like
+  command all ended, 141 of them eight at a time on two processors.
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
   check jobs use the `ghcr.io/baander-app/mirror-*` copies.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on

@@ -29,9 +29,10 @@ final class Coordinator
     /** @param list<string> $files
      * @param array<string,string> $native
      * @param array<string,float|int> $weights seconds by test file relative to the application root; they order the stack lanes only
+     * @param bool $worthwhile whether the files get only as many stack lanes as their weights are worth
      * @return array<string,array{files:list<string>,processes:int,batch:int,services:bool,privileged:bool}>
      */
-    public static function partition(array $files, array $native, int $workers, ?string $applicationRoot = null, array $weights = []): array
+    public static function partition(array $files, array $native, int $workers, ?string $applicationRoot = null, array $weights = [], bool $worthwhile = false): array
     {
         if ($files === [] || count(array_unique($files)) !== count($files)) {
             throw new InvalidArgumentException('Discovery must contain unique, nonempty test files');
@@ -69,6 +70,10 @@ final class Coordinator
             ];
         }
         $stacks = min($workers, count($services));
+        if ($worthwhile) {
+            $seconds = array_sum(self::milliseconds($services, $weights)) / 1000;
+            $stacks = min($stacks, Workers::lanesFor($seconds, $workers));
+        }
         foreach (self::balance($services, $stacks, $weights) as $index => $selected) {
             $lanes['stack-' . ($index + 1)] = [
                 'files' => $selected,
@@ -84,9 +89,7 @@ final class Coordinator
     /**
      * Longest processing time first: each file, heaviest first, joins the lane with the least
      * weight so far. Equal weights keep path order, and equal loads take the lowest lane, so
-     * without any weights the files are dealt round-robin in path order. A file without a weight
-     * counts the median weight. Weights compare as whole milliseconds, at least one, so the result
-     * does not depend on floating-point summation.
+     * without any weights the files are dealt round-robin in path order.
      *
      * @param array<string,string> $files relative paths by file, in path order
      * @param array<string,float|int> $weights
@@ -94,9 +97,7 @@ final class Coordinator
      */
     private static function balance(array $files, int $count, array $weights): array
     {
-        $milliseconds = array_map(static fn(float|int $seconds): int => max(1, (int) round($seconds * 1000)), $weights);
-        $default = self::median(array_values($milliseconds));
-        $weightOf = array_map(static fn(string $relative): int => $milliseconds[$relative] ?? $default, $files);
+        $weightOf = self::milliseconds($files, $weights);
         $order = array_keys($files);
         usort($order, static fn(string $a, string $b): int => ($weightOf[$b] <=> $weightOf[$a]) ?: strcmp($a, $b));
         $lanes = array_fill(0, $count, []);
@@ -110,6 +111,21 @@ final class Coordinator
             sort($lane, SORT_STRING);
             return $lane;
         }, $lanes);
+    }
+
+    /**
+     * Each file's weight in whole milliseconds, at least one, so that sums do not depend on
+     * floating-point order. A file without a weight counts the median weight.
+     *
+     * @param array<string,string> $files relative paths by file
+     * @param array<string,float|int> $weights
+     * @return array<string,int>
+     */
+    private static function milliseconds(array $files, array $weights): array
+    {
+        $known = array_map(static fn(float|int $seconds): int => max(1, (int) round($seconds * 1000)), $weights);
+        $default = self::median(array_values($known));
+        return array_map(static fn(string $relative): int => $known[$relative] ?? $default, $files);
     }
 
     /** @param list<int> $values */
@@ -144,6 +160,22 @@ final class Coordinator
         return $selection === [] ? null : $selection;
     }
 
+    /**
+     * Whether these PHPUnit arguments leave out no test: they only shape the reports or the order.
+     *
+     * @param list<string> $arguments
+     */
+    private static function selectsEveryTest(array $arguments): bool
+    {
+        foreach ($arguments as $index => $argument) {
+            if (!str_starts_with($argument, '--coverage-') && !str_starts_with($argument, '--random-order-seed') && !str_starts_with($argument, '--random-seed')
+                && !(in_array($arguments[$index - 1] ?? '', ['--random-order-seed', '--random-seed'], true) && ctype_digit($argument))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static function runId(string $value): ?string
     {
         if ($value !== '' && preg_match('/^[0-9a-f]{32}$/D', $value) !== 1) {
@@ -173,16 +205,27 @@ final class Coordinator
     public static function main(array $arguments, string $root, ?array $environment = null): int
     {
         $environment ??= getenv();
-        $workers = self::positiveInteger($environment['BAANDER_TEST_PROCESSES'] ?? '2', 'BAANDER_TEST_PROCESSES', 8);
+        $workers = isset($environment['BAANDER_TEST_PROCESSES'])
+            ? self::positiveInteger($environment['BAANDER_TEST_PROCESSES'], 'BAANDER_TEST_PROCESSES', Workers::MOST)
+            : null;
         $disable = $environment['BAANDER_TEST_DISABLE_SWOOLE'] ?? '0';
         if (!in_array($disable, ['0', '1'], true)) {
             throw new InvalidArgumentException('BAANDER_TEST_DISABLE_SWOOLE must be 0 or 1');
         }
-        $selection = self::laneSelection($environment['BAANDER_TEST_LANES'] ?? '', $workers);
+        $selection = self::laneSelection($environment['BAANDER_TEST_LANES'] ?? '', $workers ?? Workers::FEWEST);
         $runId = self::runId($environment['BAANDER_TEST_RUN_ID'] ?? '');
+        // The shards of one run have to agree on the count, whichever machine each of them is on.
+        if ($selection !== null || $runId !== null) {
+            $workers ??= Workers::FEWEST;
+        }
         $configuration = ToolingConfiguration::forRepository($root, $environment);
         $timeout = $configuration->budgets->seconds('backend');
         ApplicationLayout::load($root . '/packages/baander-configuration/resources/application-layout.json');
+        $turn = $selection === null && self::selectsEveryTest($arguments)
+            ? HostTurn::take($environment['BAANDER_TEST_HOST_DIRECTORY'] ?? '/tmp/baander-host-' . fileowner('/proc/self'), $root, static function (string $line): void {
+                print $line . "\n";
+            })
+            : null;
         $artifacts = self::artifactDirectory($root, $environment);
         $started = Runtime::now();
         $runtime = new Runtime($artifacts, $timeout, $root, $environment, $configuration);
@@ -191,6 +234,8 @@ final class Coordinator
         $status = 1;
         try {
             $runtime->connect();
+            $worthwhile = $workers === null;
+            $workers ??= Workers::forHost(...$runtime->hostSize());
             $runtime->prepareArchive();
             $discovery = $runtime->createApp('discovery');
             $runtime->helper($discovery, ['discover', Runtime::RUN_DIRECTORY, ...($runId === null ? [] : ['--run-id=' . $runId]), '--colors=never',
@@ -200,7 +245,7 @@ final class Coordinator
             $runtime->docker(['cp', $discovery . ':' . Runtime::RUN_DIRECTORY . '/.', $run]);
             $selected = json_decode(file_get_contents($run . '/discovery.json'), true, flags: JSON_THROW_ON_ERROR);
             $native = json_decode(file_get_contents($root . '/scripts/backend-native-tests.json'), true, flags: JSON_THROW_ON_ERROR);
-            $lanes = self::partition(array_keys($selected['files']), $native, $workers, $runtime->layout->root, TestWeights::read($root));
+            $lanes = self::partition(array_keys($selected['files']), $native, $workers, $runtime->layout->root, TestWeights::read($root), $worthwhile);
             // A shard writes every manifest, so the merge can check that all shards agree on them.
             foreach ($lanes as $lane => $spec) {
                 file_put_contents($run . '/' . $lane . '.json', json_encode($spec, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n");
@@ -226,30 +271,28 @@ final class Coordinator
                     $selected['runId'],
                 );
             }
-            // Each service lane joins $pending as soon as it starts, so the finally block can
-            // cancel it if a later start fails.
-            $startServices = static function () use ($chosen, $runtime, $run, $selected, &$pending): void {
-                foreach ($chosen as $lane => $spec) {
-                    if ($spec['services']) {
-                        $pending[] = $runtime->startLane($lane, $spec, $run, $selected['coverage']);
-                    }
+            // A lane joins $pending as soon as it starts, so the finally block can cancel it if a
+            // later start fails.
+            $start = static function (array $lanes) use ($runtime, $run, $selected, &$pending): void {
+                foreach ($lanes as $lane => $spec) {
+                    $pending[] = $runtime->startLane($lane, $spec, $run, $selected['coverage']);
                 }
             };
+            $databases = array_filter($chosen, static fn(array $spec): bool => $spec['services']);
             // The database lanes are the longest, so they start first and run beside the
-            // ordinary and native lanes. One worker, the diagnostic setting, stays sequential.
-            $overlap = $workers > 1;
-            if ($overlap) {
-                $startServices();
-            }
+            // others. One worker, the diagnostic setting, stays sequential.
+            $beside = match (true) {
+                $workers >= Workers::NATIVE_BESIDE_ORDINARY => array_diff_key($chosen, ['ordinary' => true]),
+                $workers > 1 => $databases,
+                default => [],
+            };
+            uasort($beside, static fn(array $one, array $other): int => $other['services'] <=> $one['services']);
+            $start($beside);
             $statuses = [];
-            foreach (['ordinary', 'native'] as $lane) {
-                if (isset($chosen[$lane])) {
-                    $statuses[] = $runtime->finishLane($runtime->startLane($lane, $chosen[$lane], $run, $selected['coverage']));
-                }
+            foreach (array_diff_key($chosen, $beside, $databases) as $lane => $spec) {
+                $statuses[] = $runtime->finishLane($runtime->startLane($lane, $spec, $run, $selected['coverage']));
             }
-            if (!$overlap) {
-                $startServices();
-            }
+            $start(array_diff_key($databases, $beside));
             while ($pending !== []) {
                 $lane = array_shift($pending);
                 $statuses[] = $runtime->finishLane($lane);
@@ -274,6 +317,7 @@ final class Coordinator
                 }
             }
             $status = self::cleanup($runtime, $status);
+            $turn?->release();
             $elapsed = Runtime::now() - $started;
             file_put_contents($artifacts . '/timing.json', json_encode(['status' => $status, 'elapsed' => $elapsed, 'workers' => $workers, 'image' => $runtime->image, 'lanes' => $ran], JSON_THROW_ON_ERROR) . "\n");
             printf("Backend exit %d; elapsed %.1fs; artifacts %s\n", $status, $elapsed, $artifacts);
