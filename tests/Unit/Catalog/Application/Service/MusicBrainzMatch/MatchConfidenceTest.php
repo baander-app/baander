@@ -12,6 +12,7 @@ use App\Catalog\Application\Service\MusicBrainzMatch\MatchDecision;
 use App\Catalog\Application\Service\MusicBrainzMatch\TrackPairing;
 use App\Catalog\Domain\ValueObject\AlbumMatchReviewReason;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzArtistCredit;
+use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzCreditedArtist;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRelease;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -106,6 +107,17 @@ final class MatchConfidenceTest extends TestCase
         self::assertSame(self::recordingIdsOf($explicit), self::recordingIds($decision->match), 'Each song pairs with its own disc and number.');
     }
 
+    public function testEditionsWhoseTitlesAndCreditsDifferInPunctuationAloneAreTwins(): void
+    {
+        $curly = self::release(self::EXPLICIT_ID, changes: ['1-6' => ['title' => 'I’m Alive'], '1-7' => ['artistCredit' => self::creditNamed('Guns N’ Roses')]]);
+        $straight = self::release(self::CLEAN_ID, changes: ['1-6' => ['title' => "I'm alive"], '1-7' => ['artistCredit' => self::creditNamed("Guns N' Roses")]]);
+
+        $decision = $this->decide(self::album(self::localTracksOf($curly)), $curly, $straight);
+
+        self::assertTrue($decision->isConfident());
+        self::assertEqualsCanonicalizing([$curly->id, $straight->id], array_column($decision->match->editions, 'id'));
+    }
+
     /** @param array<string, array{title?: string, lengthMs?: int|null, artistCredit?: MusicBrainzArtistCredit}> $changes */
     #[DataProvider('editionsThatDisagree')]
     public function testEditionsWhoseTracksDisagreeStayTwoAndNeitherIsConfident(array $changes): void
@@ -126,8 +138,17 @@ final class MatchConfidenceTest extends TestCase
     public static function editionsThatDisagree(): iterable
     {
         yield 'one track title' => [['1-4' => ['title' => 'Track 1-4 (Clean)']]];
+        yield 'a title of punctuation alone' => [['1-4' => ['title' => '!!!']]];
         yield 'one track artist credit' => [['1-4' => ['artistCredit' => self::credit(self::ALBUM_ARTIST, 'Blake Shelton')]]];
         yield 'one track length' => [['2-2' => ['lengthMs' => self::lengthMs(19) + 30_000]]];
+    }
+
+    public function testTitlesOfPunctuationAloneAgreeOnlyWhenTheyAreTheSame(): void
+    {
+        $one = self::release(self::EXPLICIT_ID, changes: ['1-4' => ['title' => '!!!']]);
+        $other = self::release(self::CLEAN_ID, changes: ['1-4' => ['title' => '???']]);
+
+        self::assertFalse($this->decide(self::album(self::localTracksOf($one)), $one, $other)->isConfident());
     }
 
     public function testATwinScoringFurtherBelowThanTheLeadIsNoEdition(): void
@@ -254,5 +275,11 @@ final class MatchConfidenceTest extends TestCase
         }
 
         return $ids;
+    }
+
+    /** One artist, always the same, credited under this name. */
+    private static function creditNamed(string $name): MusicBrainzArtistCredit
+    {
+        return new MusicBrainzArtistCredit([new MusicBrainzCreditedArtist(self::artistId('one artist'), $name, '', 'Guns N’ Roses', null)]);
     }
 }

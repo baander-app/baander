@@ -30,4 +30,12 @@ final class ReleaseSearchTitle
 
         return preg_match(self::LETTER_OR_DIGIT, $shortened) === 1 ? $shortened : $title;
     }
+
+    /** @return list<string> the parts of the list that shortened() cuts, such as "Reprise Records", "9362-49433-2" and "EU" */
+    public static function listed(string $title): array
+    {
+        return preg_match(self::TRAILING_LIST, $title, $list) === 1
+            ? explode(',', trim($list[0], " \n\r\t[]")) |> (static fn (array $parts): array => array_map(trim(...), $parts))
+            : [];
+    }
 }

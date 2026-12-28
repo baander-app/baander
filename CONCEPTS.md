@@ -494,10 +494,12 @@ hand change to credits follows the catalog lock order.
 
 The link between a song, album or artist and its MusicBrainz entity: a recording, a
 release (one edition of the album) or an artist. An admin chooses it from candidates
-ranked by Bånder's own fit score, or automatic matching applies it when one album
-candidate clearly fits. An album's own title that finds no release and ends in a
+ranked by Bånder's own fit score, or automatic matching applies it: the release that an
+album's files name in their tags when every song fits it, or else one album candidate
+that clearly fits. An album's own title that finds no release and ends in a
 comma-separated list in square brackets, such as its label, catalogue number and
-country, is searched once more without the list; the stored title stays as it is. A
+country, is searched once more without the list; the stored title stays as it is, and the
+catalogue number chooses between editions. A
 match records MusicBrainz IDs and sets artist credits from MusicBrainz, so a tag such as
 "Post Malone, Luke Combs" becomes a primary and a featured artist. An artist the new
 credits leave without any credit merges into the artist that took over its primary
@@ -525,7 +527,8 @@ its stored release; that match fills the album's empty fields and a missing cove
 never writes the album's own artist credits, and it writes nothing when another match
 compared one of those songs, or one pairs differently, after the queue read the album. Any
 other album leaves the queue needing review and stays on the review list until an admin
-applies a match, or until its number of songs changes and it is queued again. An outage
+applies a match or starts a metadata sync, or until an import finds that its number of songs
+changed or that files changed since name a release, and it is queued again. An outage
 of MusicBrainz or the Cover Art Archive keeps the requests and pauses the whole queue; a
 problem with one album only delays that album. A cover the Cover Art Archive refuses is
 neither: the match is applied without the cover. A request made for an album while a run

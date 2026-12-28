@@ -69,6 +69,7 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Process\Process;
 
 /**
  * Runs a real scan through the console, ingests what it discovered, and follows the album match
@@ -92,6 +93,8 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
     private const string HEADHUNTERZ = '9c8a5c2e-8a9b-4b7d-9b2e-4d0e3f1a6c09';
 
     private string $libraryDirectory;
+    /** @var array<string, float> the length a probe finds, by path; other files have none */
+    private array $seconds = [];
     private ?string $schema = null;
     private string $searchPath;
 
@@ -103,7 +106,7 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
         self::bootKernel();
         $this->isolateSchema();
         $probe = $this->createStubForIntersectionOfInterfaces([AudioProbePortInterface::class, VideoProbePortInterface::class]);
-        $probe->method('probeAudio')->willReturn(new AudioProbeResult('flac', 0, 'flac'));
+        $probe->method('probeAudio')->willReturnCallback(fn (string $path): AudioProbeResult => new AudioProbeResult('flac', 0, 'flac', duration: $this->seconds[$path] ?? null));
         static::getContainer()->set(AudioProbePortInterface::class, $probe);
     }
 
@@ -216,6 +219,26 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
         self::assertSame(0, (int) $this->connection()->fetchOne("SELECT count(*) FROM artists WHERE name LIKE 'Post Malone, %'"));
     }
 
+    /** The files carry the tags Picard writes; the album lacks one of the release's three tracks. */
+    public function testAnAlbumIsMatchedWithTheReleaseThatItsFilesNameThoughATrackIsMissing(): void
+    {
+        $this->setAutomaticMatching(true);
+        $release = $this->longBed(self::EXPLICIT_EDITION, self::YOURS_EXPLICIT);
+        $musicBrainz = $this->fakeMusicBrainz([$this->longBed(self::CLEAN_EDITION, self::YOURS_CLEAN), $release]);
+        new Filesystem()->remove($this->libraryDirectory . '/Album/track.flac');
+        $this->writeTaggedTracks($release, 2);
+        $library = $this->createLibrary();
+        $this->scanAndIngest($library);
+        $album = $this->onlyAlbum($library)->toString();
+        $this->connection()->executeStatement("UPDATE album_match_states SET due_at = clock_timestamp() - interval '1 minute' WHERE album_id = ?", [$album]);
+
+        static::getContainer()->get(DrainAlbumMatchesHandler::class)(new DrainAlbumMatchesMessage());
+
+        self::assertSame(['fetchRelease:' . self::EXPLICIT_EDITION], $musicBrainz->calls);
+        self::assertSame(self::EXPLICIT_EDITION, $this->connection()->fetchOne('SELECT release_mbid FROM albums WHERE id = ?', [$album]));
+        self::assertSame([self::WRONG_ONES, self::FINER_THINGS], $this->connection()->fetchFirstColumn('SELECT mbid FROM songs WHERE album_id = ? ORDER BY track', [$album]));
+    }
+
     public function testAnAlbumWhoseBestReleaseHasAnotherTrackCountIsLeftForReviewUnwritten(): void
     {
         $this->setAutomaticMatching(true);
@@ -314,6 +337,20 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
         );
         self::assertSame(0, static::getContainer()->get(QueueArtistSyncsHandler::class)(new SyncArtistsMessage()), 'MusicBrainz answered about the artist\'s ID within 30 days.');
         self::assertSame([], $this->queuedArtistSyncs());
+    }
+
+    /** Writes silence as long as each of the release's first tracks, tagged with its place, its title and the release's ID. */
+    private function writeTaggedTracks(MusicBrainzRelease $release, int $count): void
+    {
+        foreach (array_slice($release->tracks(), 0, $count) as $track) {
+            $path = sprintf('%s/Album/%02d.flac', $this->libraryDirectory, $track->position);
+            $this->seconds[$path] = $track->lengthMs / 1000;
+            new Process([
+                '/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', (string) $this->seconds[$path],
+                '-metadata', 'TITLE=' . $track->title, '-metadata', 'ALBUM=' . $release->title, '-metadata', 'ARTIST=Post Malone',
+                '-metadata', 'TRACKNUMBER=' . $track->position, '-metadata', 'DISCNUMBER=1', '-metadata', 'MUSICBRAINZ_ALBUMID=' . $release->id, $path,
+            ])->mustRun();
+        }
     }
 
     /** Gives every file the scan reads the tags of one song in the directory's album, credited to the artist by its MusicBrainz ID. */

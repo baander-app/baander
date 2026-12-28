@@ -296,7 +296,7 @@ final class MusicBrainzMatchCommandsTest extends TestCase
     private function bus(): MessageBus
     {
         return new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
-            SearchMatchCandidatesQuery::class => [new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), new AlbumReleaseSearch($this->musicBrainz))],
+            SearchMatchCandidatesQuery::class => [new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), $this->taggedReleases, new AlbumReleaseSearch($this->musicBrainz))],
             CompareMatchQuery::class => [new CompareMatchHandler(
                 $this->musicBrainz,
                 $this->scorer(),

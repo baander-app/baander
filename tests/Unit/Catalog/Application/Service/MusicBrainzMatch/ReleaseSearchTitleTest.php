@@ -39,4 +39,12 @@ final class ReleaseSearchTitleTest extends TestCase
     {
         self::assertSame($title, ReleaseSearchTitle::shortened($title));
     }
+
+    public function testTheListAtTheEndOfATitleIsReadPartByPart(): void
+    {
+        self::assertSame(['Reprise Records', '9362-49433-2', 'EU'], ReleaseSearchTitle::listed('Ten Thousand Fists [Reprise Records,9362-49433-2,EU]'));
+        self::assertSame(['Mercury', '1'], ReleaseSearchTitle::listed('Album [Demo] [ Mercury , 1 ]'));
+        self::assertSame([], ReleaseSearchTitle::listed('Album [Instrumentals]'));
+        self::assertSame([], ReleaseSearchTitle::listed('Album (Live, 1999)'));
+    }
 }

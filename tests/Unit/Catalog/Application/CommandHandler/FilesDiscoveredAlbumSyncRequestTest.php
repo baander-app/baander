@@ -33,6 +33,7 @@ use App\Metadata\Application\Settings\MetadataSettingDefinitions;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\DiscoveredFileObservations;
+use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeTaggedReleases;
 use App\Tests\Fixtures\Catalog\InMemoryAlbumMatchStates;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter;
@@ -51,7 +52,8 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 /**
  * While automatic matching is on, ingest asks for a MusicBrainz match of each album it touched
  * once the message's last batch is committed: an album without a release, unless it waits for a
- * review of the songs it still has, and a matched album that gained songs since its last apply.
+ * review of the songs it still has and its files were not tagged since, and a matched album that
+ * gained songs since its last apply.
  * The request falls due after a settling delay, so that the album's other discs land first.
  */
 final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
@@ -62,6 +64,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
     private const string RELEASE_ID = '6d1c3e5a-0b2f-4a7e-9c1d-3f5e7a9b1c2d';
 
     private InMemoryAlbumMatchStates $states;
+    private FakeTaggedReleases $taggedReleases;
     private bool $automaticMatching = true;
     /** @var list<Album> */
     private array $albums = [];
@@ -77,6 +80,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
     protected function setUp(): void
     {
         $this->states = new InMemoryAlbumMatchStates();
+        $this->taggedReleases = new FakeTaggedReleases();
     }
 
     public function testANewAlbumIsRequestedOnceItsSongsAreCommittedAndFallsDueAfterTheSettlingDelay(): void
@@ -156,6 +160,29 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
         $album = $this->storedAlbum(storedSongs: 13);
         $review = $this->review($album, checkedSongCount: 14);
         $this->states->has($review);
+
+        $this->handler()($this->message($this->file('01 One.mp3', 'hash-one')));
+
+        self::assertSame($review, $this->states->stateOf($album->getId()));
+    }
+
+    public function testAnAlbumLeftForReviewWhoseFilesWereTaggedSinceIsRequestedThoughItHasTheSongsTheMatcherChecked(): void
+    {
+        $album = $this->storedAlbum(storedSongs: 13);
+        $this->states->has($this->review($album, checkedSongCount: 14));
+        $this->taggedReleases->tag($album, self::RELEASE_ID, new DateTimeImmutable(self::NOW . ' -1 hour'));
+
+        $this->handler()($this->message($this->file('01 One.mp3', 'hash-one')));
+
+        self::assertSame(AlbumMatchStatus::Requested, $this->states->stateOf($album->getId())?->status);
+    }
+
+    public function testAFullRescanLeavesAnAlbumForReviewWhoseFilesWereTaggedBeforeTheMatcherCheckedIt(): void
+    {
+        $album = $this->storedAlbum(storedSongs: 13);
+        $review = $this->review($album, checkedSongCount: 14);
+        $this->states->has($review);
+        $this->taggedReleases->tag($album, self::RELEASE_ID, new DateTimeImmutable(self::NOW . ' -2 days'));
 
         $this->handler()($this->message($this->file('01 One.mp3', 'hash-one')));
 
@@ -290,7 +317,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
             $metadata,
             $bus,
             $this->createStub(LyricsFetchRequestInterface::class),
-            $requests ?? new AlbumMatchRequester($this->states, $albums, $songs, $settings, $bus, new MockClock(self::NOW)),
+            $requests ?? new AlbumMatchRequester($this->states, $albums, $songs, $this->taggedReleases, $settings, $bus, new MockClock(self::NOW)),
             $videoIngestLogger,
             $videoIngestMedia,
             $videoIngestTransaction,

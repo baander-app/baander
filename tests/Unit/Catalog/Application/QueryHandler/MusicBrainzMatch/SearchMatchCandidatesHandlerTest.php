@@ -112,6 +112,52 @@ final class SearchMatchCandidatesHandlerTest extends TestCase
         self::assertTrue($best->hasFrontCover);
     }
 
+    public function testTheReleaseTheAlbumsFilesNameComesFirstOnceAndWithFourOthers(): void
+    {
+        $album = $this->longBed();
+        $tagged = self::release(self::releaseId(9), [18], title: 'Long Bed');
+        $better = array_map(static fn (int $number): MusicBrainzRelease => self::release(self::releaseId($number)), range(1, 5));
+        $this->musicBrainz->releaseSearches[self::SEARCH] = array_map(self::summary(...), [...$better, $tagged]);
+        foreach ([...$better, $tagged] as $release) {
+            $this->musicBrainz->releases[$release->id] = $release;
+        }
+        $this->taggedReleases->tag($album, $tagged->id);
+
+        // The API passes a title that was not given as an empty one.
+        $found = $this->search($album, title: '')->candidates;
+
+        self::assertSame([$tagged->id, ...array_column(array_slice($better, 0, 4), 'id')], self::ids($found));
+        self::assertLessThan($found[1]->score, $found[0]->score);
+    }
+
+    public function testASearchTheAdminTypedLeavesOutTheReleaseTheFilesName(): void
+    {
+        $album = $this->longBed();
+        $this->taggedReleases->tag($album, self::releaseId(9));
+        $this->musicBrainz->releases[self::releaseId(9)] = self::release(self::releaseId(9));
+
+        self::assertSame([], $this->search($album, title: 'Austin')->candidates);
+        self::assertSame([], $this->search($album, artist: 'Someone Else')->candidates);
+        self::assertSame([], $this->musicBrainz->fetchedReleases());
+    }
+
+    public function testAnEditionTheTitleNamesByItsCatalogueNumberComesBeforeOthersThatScoreAlike(): void
+    {
+        $editions = array_map(static fn (int $number): MusicBrainzRelease => self::releaseWith(
+            self::tenThousandFistsRelease(),
+            id: self::releaseId($number),
+            labels: [new MusicBrainzLabel(null, 'Reprise Records', $number === 7 ? '9362 49433-2' : 'CAT-' . $number)],
+        ), range(1, 7));
+        $album = $this->tenThousandFists($editions[0]);
+        $this->musicBrainz->releaseSearches[self::RELEASE_TEXT_SEARCH] = [];
+        $this->musicBrainz->releaseSearches[self::SHORTENED_SEARCH] = array_map(self::summary(...), $editions);
+        foreach ($editions as $release) {
+            $this->musicBrainz->releases[$release->id] = $release;
+        }
+
+        self::assertSame(array_map(self::releaseId(...), [7, 1, 2, 3, 4]), self::ids($this->search($album)->candidates));
+    }
+
     public function testARefinedSearchWithAnEditedTitleAndArtistReplacesTheCandidates(): void
     {
         $album = $this->longBed();
@@ -383,7 +429,7 @@ final class SearchMatchCandidatesHandlerTest extends TestCase
 
     private function handler(): SearchMatchCandidatesHandler
     {
-        return new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), new AlbumReleaseSearch($this->musicBrainz));
+        return new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), $this->taggedReleases, new AlbumReleaseSearch($this->musicBrainz));
     }
 
     private function search(Album $album, ?string $title = null, ?string $artist = null): MatchCandidates

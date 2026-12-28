@@ -109,7 +109,11 @@ Seen before and not reproduced:
   take four hours. A likely cause, not proven: FFmpeg 8.1 waits forever when a subtitle
   stream ends before its filter graph is configured. A command of that kind hung in 10 of
   40 runs on 8.1 and in 0 of 40 on 8.1.4, which the images use now. A lane that times out
-  keeps each process's current test and the container's processes.
+  keeps each process's current test and the container's processes. On 8.1.4, in run
+  52342534456, the source film of that test's HDR case, which copies subtitle streams beside
+  a libx265 encode, did not end within its 300 s; about 600 repeats of a like command did.
+- `worker-firefox` in run 52377616295: a click on the player's Settings button found the
+  film's picture above it until it timed out. The job passed in the run before.
 - A timeout (exit 124) in `worker-chromium` (run 49336102320) and in
   `browser-playback` (run 49337546368).
 - `WorkerDeploymentLeaseTest::testRenewalCannotResurrectLeaseThatExpiresWhileWaitingForUnchangedRow`:
@@ -667,13 +671,10 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   release and work relationships need mapping and precedence rules
   ([people and credits](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits)).
 - **Lyrics.** Plan the website's lyrics page, scene and pictures.
-- **Matching.** Old queued lyrics jobs without the queued flag fail decoding on upgrade
-  and hold songs a day; running bulk fetches are lost until later. Unchanged-count
-  review albums are not resubmitted ("Ten Thousand Fists" needs a manual choice among
-  tied 14-track editions). The LRCLIB pause has seen no real 429; clearing
-  `lyrics:lrclib:pause` is the only early release. Match leases are not renewed, so
-  after 15 minutes a second worker repeats provider requests. Review-bound albums can
-  keep matches below 100 at the two-hour deadline without naming the album.
+- **Matching.** The match dialog lists the release that the files name first but does not say
+  why; that needs a field in the API and a label in the clients. The recording IDs and the
+  `CATALOGNUMBER` and `BARCODE` tags of the files are not used. A qualification run whose
+  albums end up below 100 matches does not name the albums left for review.
 - **Artist sync.** An import requests the fill of an artist it created or gave a
   MusicBrainz ID. An artist it only credited, and whose earlier fill failed, waits for the
   next admin sync.
@@ -911,10 +912,6 @@ plays music, radio, films and series online. Open:
   files again, which a state kept beside them could spare every console command too. With
   `opcache.file_cache`, starting PHPUnit for one unit file took 0.18 s of CPU time instead
   of 0.42 s.
-- **A hanging FFmpeg.** In GitHub's run 52342534456 the source film of
-  `DownloadSubtitleMediaTest::testWhiteTextIsDrawnAtTheHdrReferenceWhite` (libx265, eight
-  seconds of one colour) did not end within 300 s. Seen once; about 600 repeats of a like
-  command all ended, 141 of them eight at a time on two processors.
 - **Docker Hub pulls.** Forgejo still pulls the drills' images from Docker Hub; GitHub's
   check jobs use the `ghcr.io/baander-app/mirror-*` copies.
 - **Forgejo.** No run of the split graph has been read, and no single-job re-run on

@@ -10,11 +10,13 @@ Catalog matches albums, songs and artists with MusicBrainz, because every write 
 
 `SearchMatchCandidatesHandler` reads the item before asking MusicBrainz, so an unknown item spends no request. It searches according to the item:
 
-- An album searches releases by title and primary artist, ranks the hits by title, artist and track count, and looks up the best five with their tracks.
+- An album searches releases by title and primary artist, ranks the hits by title, artist and track count, and looks up the best five with their tracks. The release that the album's files name (`TaggedReleaseInterface`) takes the first of the five places, unless the administrator typed a title or an artist. `SongFileTaggedRelease` reads it from the files when it is asked, so no column holds it.
 - A song searches recordings once, using its title and the artist text it shows.
 - An artist searches artists once, using its name.
 
 `AlbumReleaseSearch` retries an album's own title only when the first search finds no release and the title ends in a comma-separated list in square brackets, such as "Ten Thousand Fists [Reprise Records,9362-49433-2,EU]". MusicBrainz matches the searched title as a whole phrase. `ReleaseSearchTitle` therefore removes that list for the second search but keeps other bracketed text, which can name another release. The answer names the title that found the candidates, and scoring uses that title. The stored title never changes. A title the admin typed is searched as typed, once.
+
+The list still serves: `ReleaseSearchHits::editionsTheTitleNames()` returns the releases that carry one of its parts as their catalogue number, printed as in the title, or when none does, with other separators. These editions are looked up first. The matcher decides among them alone, and among all looked-up releases only when none of them is confident; the candidate list puts them before others that score alike.
 
 `CandidateScorer` folds case, punctuation and featuring joiners, then scores each candidate from 0 to 100:
 
@@ -66,7 +68,7 @@ It reports to the queue how it ended.
 
 #### Requesting a match
 
-`AlbumMatchRequester` implements `AlbumMatchRequestInterface`. `FilesDiscoveredHandler` calls `requestAfterImport()` for the albums a message touched once their songs are committed; it does nothing while `metadata.auto_sync` is off, and its requests fall due after 300 seconds, so that an album's other discs land first. `RequestAlbumMatchHandler` calls `requestForAdmin()` for each `SyncAlbumMessage` the library and genre syncs dispatch; that request falls due at once whatever the setting says. Both skip an album with nothing to match: one marked for review whose song count is still the one the matcher checked, and a matched album whose songs all carry `match_checked_at`.
+`AlbumMatchRequester` implements `AlbumMatchRequestInterface`. `FilesDiscoveredHandler` calls `requestAfterImport()` for the albums a message touched once their songs are committed; it does nothing while `metadata.auto_sync` is off, and its requests fall due after 300 seconds, so that an album's other discs land first. `RequestAlbumMatchHandler` calls `requestForAdmin()` for each `SyncAlbumMessage` the library and genre syncs dispatch; that request falls due at once whatever the setting says. Both skip a matched album whose songs all carry `match_checked_at`. `requestAfterImport()` also skips an album marked for review whose song count is still the one the matcher checked, unless files modified since that check name a release: their owner may have tagged them because of it. A full rescan therefore leaves the review list as it is.
 
 A request for an album that already waits keeps the earlier due time, and an admin request stays an admin request. `AlbumMergeService` also calls `requestAfterImport()`, for the target album once the merge has committed: `Song::moveToAlbum()` clears `match_checked_at` on each song the merge moves, and the song keeps its recording ID and the fields a match set. That request is best-effort; a failure is logged and the merge stands.
 
@@ -90,7 +92,7 @@ A song committed while a match runs was not compared, so it keeps a null `match_
 
 #### Choosing a release
 
-The run removes every import request when it claims one while `metadata.auto_sync` is off. Otherwise `AutomaticAlbumMatcher` matches the album. An album without a release runs the album search a candidate list runs for the album's own title, the second search included, and `MatchConfidence` decides: the best release, together with its twin editions that score within the lead and agree on every track's title, artist credit and length in track order, however their discs split the tracks, is confident when it has the album's track count, pairs every track within 3 seconds, scores at least 90 and leads the next release by at least 10.
+The run removes every import request when it claims one while `metadata.auto_sync` is off. Otherwise `AutomaticAlbumMatcher` matches the album. An album without a release whose files name one is matched with it when `MatchConfidence::fitsNamed()` finds a track within the pairing tolerance for every song; score and lead guard against a wrong guess and are not asked, and an album that lacks tracks of the release also needs a title that resembles the release's. Any other album without a release runs the album search a candidate list runs for the album's own title, the second search included, and `MatchConfidence` decides: the best release, together with its twin editions that score within the lead and agree on every track's title, artist credit and length in track order, apart from case and punctuation, however their discs split the tracks, is confident when it has the album's track count, pairs every track within 3 seconds, scores at least 90 and leads the next release by at least 10.
 
 The candidate stands for the twin that keeps the most songs at their own disc and number, the earliest released of those: it is the release recorded, and its tracks give each song its disc and number. A recording ID is written where every twin has the same one at that place in the track order. A matched album looks up only its stored release and pairs against it the songs whose `match_checked_at` is null.
 

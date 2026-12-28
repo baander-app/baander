@@ -20,6 +20,7 @@ use App\Metadata\Application\Message\SyncAlbumMessage;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\InMemoryAlbumMatchStates;
+use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeTaggedReleases;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -178,21 +179,17 @@ final class RequestAlbumMatchHandlerTest extends TestCase
         self::assertSame(AlbumMatchStatus::Requested, $this->states->stateOf($album->getId())?->status);
     }
 
-    public function testAnAlbumLeftForReviewIsRequestedAgainOnlyWhenItsSongCountChanged(): void
+    public function testAnAlbumLeftForReviewIsRequestedAgainThoughItHasTheSongsTheMatcherChecked(): void
     {
         $album = $this->album();
         $this->songs[$album->getId()->toString()] = [$this->song($album), $this->song($album)];
-        $review = new AlbumMatchState(
-            $album->getId(), AlbumMatchStatus::NeedsReview, AlbumMatchSource::Admin, new DateTimeImmutable(self::NOW . ' -1 day'),
+        $this->states->has(new AlbumMatchState(
+            $album->getId(), AlbumMatchStatus::NeedsReview, AlbumMatchSource::Ingest, new DateTimeImmutable(self::NOW . ' -1 day'),
             AlbumMatchReviewReason::LowScore, 2, new DateTimeImmutable(self::NOW . ' -1 day'), 70,
-        );
-        $this->states->has($review);
+        ));
 
         $this->handle(new SyncAlbumMessage($album->getId()));
-        self::assertSame($review, $this->states->stateOf($album->getId()));
 
-        $this->songs[$album->getId()->toString()][] = $this->song($album);
-        $this->handle(new SyncAlbumMessage($album->getId()));
         self::assertEquals(
             new AlbumMatchState($album->getId(), AlbumMatchStatus::Requested, AlbumMatchSource::Admin, new DateTimeImmutable(self::NOW)),
             $this->states->stateOf($album->getId()),
@@ -225,7 +222,7 @@ final class RequestAlbumMatchHandlerTest extends TestCase
             return new Envelope($message, $stamps);
         });
 
-        new RequestAlbumMatchHandler(new AlbumMatchRequester($this->states, $albums, $songs, $settings, $bus, new MockClock(self::NOW)))($message);
+        new RequestAlbumMatchHandler(new AlbumMatchRequester($this->states, $albums, $songs, new FakeTaggedReleases(), $settings, $bus, new MockClock(self::NOW)))($message);
     }
 
     private function album(): Album

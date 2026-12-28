@@ -8,6 +8,7 @@ use App\Catalog\Application\Message\DrainAlbumMatchesMessage;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
+use App\Catalog\Application\Port\TaggedReleaseInterface;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\AlbumMatchStateRepositoryInterface;
 use App\Catalog\Domain\ValueObject\AlbumMatchSource;
@@ -43,6 +44,7 @@ final readonly class AlbumMatchRequester implements AlbumMatchRequestInterface
         private AlbumMatchStateRepositoryInterface $states,
         private AlbumPortInterface $albums,
         private SongPortInterface $songs,
+        private TaggedReleaseInterface $taggedReleases,
         private SystemSettingsPortInterface $settings,
         private MessageBusInterface $bus,
         private ClockInterface $clock,
@@ -56,13 +58,14 @@ final readonly class AlbumMatchRequester implements AlbumMatchRequestInterface
             return;
         }
 
-        $this->request(AlbumMatchSource::Ingest, self::SETTLING_DELAY_SECONDS, ...array_filter($albumIds, $this->wantsMatch(...)));
+        $wanted = array_filter($albumIds, fn (Uuid $albumId): bool => $this->wantsMatch($albumId, AlbumMatchSource::Ingest));
+        $this->request(AlbumMatchSource::Ingest, self::SETTLING_DELAY_SECONDS, ...$wanted);
     }
 
     #[\Override]
     public function requestForAdmin(Uuid $albumId): void
     {
-        if ($this->wantsMatch($albumId)) {
+        if ($this->wantsMatch($albumId, AlbumMatchSource::Admin)) {
             $this->request(AlbumMatchSource::Admin, 0, $albumId);
         }
     }
@@ -83,11 +86,12 @@ final readonly class AlbumMatchRequester implements AlbumMatchRequestInterface
     }
 
     /**
-     * Whether a match has something to do for the album: it has no release yet and is not left for
-     * review with the song count the matcher checked, or it is matched and has a song no match has
-     * compared yet.
+     * Whether a match has something to do for the album: it is matched and has a song no match has
+     * compared yet, or it has no release yet. An import passes over an album left for review with the
+     * song count the matcher checked, unless files modified since that check name a release: their
+     * owner may have tagged them because of it.
      */
-    private function wantsMatch(Uuid $albumId): bool
+    private function wantsMatch(Uuid $albumId, AlbumMatchSource $source): bool
     {
         $album = $this->albums->findByUuid($albumId);
         if ($album === null) {
@@ -103,7 +107,9 @@ final readonly class AlbumMatchRequester implements AlbumMatchRequestInterface
 
         $state = $this->states->findByAlbum($albumId);
 
-        return $state?->status !== AlbumMatchStatus::NeedsReview
-            || $state->checkedSongCount !== $this->songs->countByAlbum($albumId);
+        return $source === AlbumMatchSource::Admin
+            || $state?->status !== AlbumMatchStatus::NeedsReview
+            || $state->checkedSongCount !== $this->songs->countByAlbum($albumId)
+            || $this->taggedReleases->releaseIdOf($album, $this->songs->findByAlbumSortedByTrack($albumId) |> array_values(...), $state->checkedAt) !== null;
     }
 }

@@ -38,10 +38,10 @@ final readonly class AlbumReleaseSearch
         $hits = $this->hits($title, $artist, $wait);
         $shortened = ReleaseSearchTitle::shortened($title);
         if ($hits !== [] || $shortened === $title) {
-            return new ReleaseSearchHits($title, $hits);
+            return new ReleaseSearchHits($title, $hits, ReleaseSearchTitle::listed($title));
         }
 
-        return new ReleaseSearchHits($shortened, $this->hits($shortened, $artist, $wait));
+        return new ReleaseSearchHits($shortened, $this->hits($shortened, $artist, $wait), ReleaseSearchTitle::listed($title));
     }
 
     /** @return list<MusicBrainzReleaseSummary> */

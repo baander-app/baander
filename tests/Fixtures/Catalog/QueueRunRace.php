@@ -19,6 +19,7 @@ use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzTrack;
 use App\Metadata\Application\Settings\MetadataSettingDefinitions;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeMusicBrainzLookup;
+use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeTaggedReleases;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
@@ -50,6 +51,7 @@ final class QueueRunRace
             albums: $services['albums'],
             snapshots: $services['snapshots'],
             musicBrainz: $lookup,
+            taggedReleases: new FakeTaggedReleases(),
             releaseSearch: new AlbumReleaseSearch($lookup),
             scorer: new CandidateScorer(new TrackPairing()),
             confidence: new MatchConfidence(),
@@ -79,6 +81,7 @@ final class QueueRunRace
             new AlbumMatchStateRepository($manager->getConnection()),
             $services['albums'],
             $services['songs'],
+            new FakeTaggedReleases(),
             $settings,
             $runs,
             new NativeClock(),

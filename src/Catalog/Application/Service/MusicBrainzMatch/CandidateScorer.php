@@ -35,6 +35,7 @@ final readonly class CandidateScorer
 {
     private const float NEAR_MATCH_CEILING = 0.9;
     private const float UNKNOWN_LENGTH_FIT = 0.5;
+    private const float RESEMBLING_TITLE_FIT = 0.5;
     private const float NO_LENGTH_FIT_SECONDS = 30.0;
 
     private const float SUMMARY_TITLE_WEIGHT = 40.0;
@@ -149,6 +150,18 @@ final readonly class CandidateScorer
             self::similarity($names[0], $first->name, self::foldName(...)),
             self::similarity($names[0], $first->artistName, self::foldName(...)),
         );
+    }
+
+    /** Whether two names or titles are the same apart from case and punctuation, such as "I'm Alive" and "I’m Alive". */
+    public static function namesAgree(string $one, string $other): bool
+    {
+        return $one === $other || self::similarity($one, $other, self::foldName(...)) === 1.0;
+    }
+
+    /** Whether two titles share enough to name one album, such as "F-1 Trillion" and "F-1 Trillion: Long Bed". */
+    public static function titlesResemble(string $one, string $other): bool
+    {
+        return self::titleFit($one, $other) >= self::RESEMBLING_TITLE_FIT;
     }
 
     private static function titleFit(string $local, string $candidate): float

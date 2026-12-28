@@ -33,7 +33,7 @@ Without a source, the command queues one job per library, one Artist sync and on
 Person sync. A music library job queues its albums and songs. A movie or TV library
 job queues a refresh for the library's matched titles.
 
-An album sync requests the album's MusicBrainz match, whatever the `metadata.auto_sync` setting says, unless the album has nothing to match; the album match queue then runs it as [Automatic matching](../media/musicbrainz-matching.md#automatic-matching) describes. A confident match sets IDs and artist credits and fills empty fields, and never replaces a field that holds a value; any other album is left for review. A song sync adds the genres of the MusicBrainz recording found for the song's title and writes nothing else.
+An album sync requests the album's MusicBrainz match, whatever the `metadata.auto_sync` setting says, also when the album was left for review, and unless it has nothing to match; the album match queue then runs it as [Automatic matching](../media/musicbrainz-matching.md#automatic-matching) describes. A confident match sets IDs and artist credits and fills empty fields, and never replaces a field that holds a value; any other album is left for review. A song sync adds the genres of the MusicBrainz recording found for the song's title and writes nothing else.
 
 A video refresh uses the provider and entry ID already stored on each movie or
 series. For a series, it also uses the stored episode ordering. Locked fields

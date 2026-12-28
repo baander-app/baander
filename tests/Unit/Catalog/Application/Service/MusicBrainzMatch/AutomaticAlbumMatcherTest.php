@@ -21,6 +21,7 @@ use App\Catalog\Domain\ValueObject\ArtistRole;
 use App\Catalog\Domain\ValueObject\MusicbrainzId;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRejected;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzDisabled;
+use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzLabel;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRelease;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzReleaseSummary;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzUnavailable;
@@ -106,6 +107,135 @@ final class AutomaticAlbumMatcherTest extends TestCase
         self::assertSame($release->id, $command->candidateId);
         self::assertNull($command->releaseIdSeen);
         self::assertCount(27, $command->candidate->pairs->pairs);
+    }
+
+    /** @return iterable<string, array{list<string>, string}> the tracks the album lacks and the title of the release */
+    public static function taggedReleasesThatFit(): iterable
+    {
+        yield 'complete, under another name' => [[], 'Another Name Altogether'];
+        yield 'two tracks short, under a longer name' => [['1-4', '2-9'], self::ALBUM_TITLE . ' (Deluxe)'];
+    }
+
+    /** @param list<string> $missing */
+    #[DataProvider('taggedReleasesThatFit')]
+    public function testAnAlbumWhoseFilesNameItsReleaseIsMatchedWithItWithoutASearch(array $missing, string $releaseTitle): void
+    {
+        $album = $this->longBed($missing);
+        $release = self::release(self::releaseId(1), title: $releaseTitle);
+        $this->musicBrainz->releases[$release->id] = $release;
+        $this->taggedReleases->tag($album, $release->id);
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        self::assertSame(['fetchRelease:' . $release->id], $this->musicBrainz->calls);
+        $candidate = $this->applied[0]->candidate;
+        self::assertSame($release->id, $candidate->release->id);
+        self::assertSame([$release], $candidate->editions);
+        self::assertCount(27 - count($missing), $candidate->pairs->pairs);
+        self::assertCount(count($missing), $candidate->pairs->unpairedRelease);
+    }
+
+    public function testASelectionOfSongsUnderATitleOfItsOwnIsNotMatchedWithTheReleaseItsFilesName(): void
+    {
+        $album = $this->longBed(missing: ['1-4']);
+        $release = self::release(self::releaseId(1), title: 'Nothing Alike');
+        $this->musicBrainz->releases[$release->id] = $release;
+        $this->taggedReleases->tag($album, $release->id);
+
+        self::assertSame(AutomaticMatchOutcomeKind::NeedsReview, $this->match($album)->kind);
+        self::assertSame([self::SEARCH], $this->searches());
+    }
+
+    /** @return iterable<string, array{?MusicBrainzRelease}> */
+    public static function taggedReleasesThatDoNotFit(): iterable
+    {
+        yield 'unknown to MusicBrainz' => [null];
+        yield 'without a track for one song' => [self::release(self::releaseId(2), [18, 8])];
+        yield 'with a track five seconds off' => [self::release(self::releaseId(2), changes: ['1-3' => ['lengthMs' => self::lengthMs(2) + 6_500]])];
+    }
+
+    #[DataProvider('taggedReleasesThatDoNotFit')]
+    public function testAnAlbumThatDoesNotFitTheReleaseItsFilesNameIsSearched(?MusicBrainzRelease $tagged): void
+    {
+        $album = $this->longBed();
+        $release = self::release(self::releaseId(1));
+        $this->found($release);
+        if ($tagged !== null) {
+            $this->musicBrainz->releases[$tagged->id] = $tagged;
+        }
+        $this->taggedReleases->tag($album, self::releaseId(2));
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        self::assertSame([self::SEARCH], $this->searches());
+        self::assertSame($release->id, $this->applied[0]->candidateId);
+    }
+
+    public function testAnAlbumWaitsWhenMusicBrainzDoesNotAnswerForTheReleaseItsFilesName(): void
+    {
+        $album = $this->longBed();
+        $this->found(self::release(self::releaseId(1)));
+        $this->musicBrainz->releases[self::releaseId(2)] = new MusicBrainzUnavailable('no answer');
+        $this->taggedReleases->tag($album, self::releaseId(2));
+
+        self::assertSame(AutomaticMatchOutcomeKind::Unavailable, $this->match($album)->kind);
+        self::assertSame([], $this->searches());
+        self::assertSame([], $this->applied);
+    }
+
+    public function testTheCatalogueNumberInTheTitleChoosesBetweenEditionsThatScoreAlike(): void
+    {
+        $european = self::withCatalogNumber(self::tenThousandFistsRelease(), '9362 49433-2');
+        $american = self::edition(2, '49433-2', ['1-7' => ['title' => 'Sons of Plunder (Explicit)']]);
+        $album = $this->tenThousandFists($european);
+        $this->foundTenThousandFists($american, $european);
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        self::assertSame($european->id, $this->applied[0]->candidateId);
+        self::assertSame([$european], $this->applied[0]->candidate->editions);
+    }
+
+    public function testTheEditionThatPrintsTheNumberAsTheTitleDoesComesBeforeOneThatWritesItOtherwise(): void
+    {
+        $printed = self::withCatalogNumber(self::tenThousandFistsRelease(), '9362-49433-2');
+        $joined = self::edition(2, '9362494332', ['1-7' => ['title' => 'Sons of Plunder (Explicit)']]);
+        $album = $this->tenThousandFists($printed);
+        $this->foundTenThousandFists($joined, $printed);
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        self::assertSame($printed->id, $this->applied[0]->candidateId);
+    }
+
+    public function testAnEditionTheTitleNamesIsLookedUpBeforeFiveThatRankHigher(): void
+    {
+        $named = self::releaseWith(self::withCatalogNumber(self::tenThousandFistsRelease(), '9362-49433-2'), title: 'Ten Thousand Fists (Enhanced)');
+        $album = $this->tenThousandFists($named);
+        $others = array_map(static fn (int $number): MusicBrainzRelease => self::edition($number, 'CAT-' . $number, ['1-7' => ['title' => 'Edition ' . $number]]), range(2, 6));
+        $this->foundTenThousandFists(...[...$others, $named]);
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        self::assertSame($named->id, $this->applied[0]->candidateId);
+        self::assertCount(5, $this->musicBrainz->fetchedReleases());
+    }
+
+    public function testANamedEditionThatDoesNotFitLeavesTheDecisionToAllEditions(): void
+    {
+        $fitting = self::tenThousandFistsRelease();
+        $album = $this->tenThousandFists($fitting);
+        $this->foundTenThousandFists($fitting, self::edition(2, '9362-49433-2', discs: [28]));
+
+        self::assertSame(AutomaticMatchOutcomeKind::Matched, $this->match($album)->kind);
+        self::assertSame($fitting->id, $this->applied[0]->candidateId);
+    }
+
+    public function testATitleThatNamesNoFoundCatalogueNumberLeavesTiedEditionsForReview(): void
+    {
+        $one = self::withCatalogNumber(self::tenThousandFistsRelease(), 'Reprise Records');
+        $album = $this->tenThousandFists($one);
+        $this->foundTenThousandFists($one, self::edition(2, '49433-2', ['1-7' => ['title' => 'Sons of Plunder (Explicit)']]));
+
+        $outcome = $this->match($album);
+
+        self::assertSame(AutomaticMatchOutcomeKind::NeedsReview, $outcome->kind);
+        self::assertSame(AlbumMatchReviewReason::CloseRunnerUp, $outcome->reviewReason);
     }
 
     public function testTwinEditionsAreAppliedAsOneCandidateRecordingTheEarlierEdition(): void
@@ -426,6 +556,33 @@ final class AutomaticAlbumMatcherTest extends TestCase
         return self::releaseWith(self::release(self::releaseId(1), [14], title: self::SHORTENED_TITLE), artistCredit: self::credit(self::DISTURBED));
     }
 
+    /**
+     * Another edition of "Ten Thousand Fists".
+     *
+     * @param array<string, array{title?: string, lengthMs?: int|null, recordingId?: string}> $changes by "<disc>-<position>"
+     * @param list<int> $discs tracks per disc
+     */
+    private static function edition(int $number, string $catalogNumber, array $changes = [], array $discs = [14]): MusicBrainzRelease
+    {
+        return self::releaseWith(self::release(self::releaseId($number), $discs, $changes, self::SHORTENED_TITLE), artistCredit: self::credit(self::DISTURBED))
+            |> (static fn (MusicBrainzRelease $release): MusicBrainzRelease => self::withCatalogNumber($release, $catalogNumber));
+    }
+
+    private static function withCatalogNumber(MusicBrainzRelease $release, string $catalogNumber): MusicBrainzRelease
+    {
+        return self::releaseWith($release, labels: [new MusicBrainzLabel(null, 'Reprise Records', null), new MusicBrainzLabel(null, 'Reprise Records', $catalogNumber)]);
+    }
+
+    /** The search with the title's list finds nothing, the one without it these releases. */
+    private function foundTenThousandFists(MusicBrainzRelease ...$releases): void
+    {
+        $this->musicBrainz->releaseSearches[self::RELEASE_TEXT_SEARCH] = [];
+        $this->musicBrainz->releaseSearches[self::SHORTENED_SEARCH] = array_map(self::summary(...), array_values($releases));
+        foreach ($releases as $release) {
+            $this->musicBrainz->releases[$release->id] = $release;
+        }
+    }
+
     private function found(MusicBrainzRelease ...$releases): void
     {
         $this->musicBrainz->releaseSearches[self::SEARCH] = array_map(static fn (MusicBrainzRelease $release): MusicBrainzReleaseSummary => self::summary($release), $releases);
@@ -445,6 +602,7 @@ final class AutomaticAlbumMatcherTest extends TestCase
             $this->albumPort(),
             $this->snapshots(),
             $this->musicBrainz,
+            $this->taggedReleases,
             new AlbumReleaseSearch($this->musicBrainz),
             $this->scorer(),
             new MatchConfidence(),

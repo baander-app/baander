@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Service\MusicBrainzMatch;
 
 use App\Catalog\Domain\ValueObject\AlbumMatchReviewReason;
-use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzArtistCredit;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzCreditedArtist;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRelease;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzTrack;
@@ -14,9 +13,9 @@ use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzTrack;
  * Decides whether the best of an album's scored releases may be applied without an admin.
  *
  * The best release first takes in its twins: editions scoring less than the lead below it that hold
- * the same tracks in the same order with the same titles and artist credits and lengths within the
- * pairing tolerance of each other, whatever their recording IDs and however their discs split the
- * tracks. The candidate is confident when
+ * the same tracks in the same order with the same titles and artist credits, apart from case and
+ * punctuation such as the kind of apostrophe, and lengths within the pairing tolerance of each
+ * other, whatever their recording IDs and however their discs split the tracks. The candidate is confident when
  * it has the album's track count, pairs every local track within the tolerance, scores at least
  * 90 and leads the best remaining release by at least 10. Otherwise the album needs review for the
  * first of those checks that fails; an album without releases needs review for having none.
@@ -46,13 +45,35 @@ final class MatchConfidence
             : MatchDecision::needsReview($reason, $candidate->score);
     }
 
+    /**
+     * The match with a release that the album's files name; null when a song pairs with no track of it
+     * within the tolerance. The score, the lead and the track count guard against a wrong guess, and
+     * nothing was guessed here. An album may therefore lack tracks of the release, but then its title
+     * has to resemble the release's: the songs may be a selection their owner made.
+     */
+    public function fitsNamed(ScoredRelease $named, string $albumTitle): ?MatchDecision
+    {
+        $pairs = $named->pairs;
+        $fits = $pairs->pairs !== []
+            && self::pairsEverySong($pairs)
+            && ($pairs->unpairedRelease === [] || CandidateScorer::titlesResemble(ReleaseSearchTitle::shortened($albumTitle), $named->release->title));
+
+        return $fits ? MatchDecision::confident(new MatchCandidate($named->release, $named->score, $pairs, [$named->release])) : null;
+    }
+
+    private static function pairsEverySong(TrackPairs $pairs): bool
+    {
+        return $pairs->unpairedLocal === []
+            && array_all($pairs->pairs, static fn (TrackPair $pair): bool => $pair->isWithinLengthTolerance());
+    }
+
     private static function reviewReason(MatchCandidate $candidate, ?ScoredRelease $runnerUp): ?AlbumMatchReviewReason
     {
         $pairs = $candidate->pairs;
 
         return match (true) {
             $candidate->release->trackCount() !== count($pairs->pairs) + count($pairs->unpairedLocal) => AlbumMatchReviewReason::TrackCountDiffers,
-            $pairs->unpairedLocal !== [] || !array_all($pairs->pairs, static fn (TrackPair $pair): bool => $pair->isWithinLengthTolerance()) => AlbumMatchReviewReason::TrackLengthsDiffer,
+            !self::pairsEverySong($pairs) => AlbumMatchReviewReason::TrackLengthsDiffer,
             $candidate->score < self::MINIMUM_SCORE => AlbumMatchReviewReason::LowScore,
             $runnerUp !== null && $candidate->score - $runnerUp->score < self::MINIMUM_LEAD => AlbumMatchReviewReason::CloseRunnerUp,
             default => null,
@@ -100,18 +121,21 @@ final class MatchConfidence
 
     private static function twinTracks(MusicBrainzTrack $one, MusicBrainzTrack $other): bool
     {
-        return $one->title === $other->title
-            && self::creditKey($one->artistCredit) === self::creditKey($other->artistCredit)
+        return CandidateScorer::namesAgree($one->title, $other->title)
+            && self::creditsAgree($one->artistCredit->artists, $other->artistCredit->artists)
             && self::lengthsAgree($one->lengthMs, $other->lengthMs);
     }
 
-    /** @return list<array{string, string, string}> */
-    private static function creditKey(MusicBrainzArtistCredit $credit): array
+    /**
+     * @param list<MusicBrainzCreditedArtist> $one
+     * @param list<MusicBrainzCreditedArtist> $other
+     */
+    private static function creditsAgree(array $one, array $other): bool
     {
-        return array_map(
-            static fn (MusicBrainzCreditedArtist $artist): array => [$artist->artistId, $artist->name, $artist->joinPhrase],
-            $credit->artists,
-        );
+        return count($one) === count($other)
+            && array_all($one, static fn (MusicBrainzCreditedArtist $artist, int $index): bool => $artist->artistId === $other[$index]->artistId
+                && CandidateScorer::namesAgree($artist->name, $other[$index]->name)
+                && CandidateScorer::namesAgree($artist->joinPhrase, $other[$index]->joinPhrase));
     }
 
     private static function lengthsAgree(?int $oneMs, ?int $otherMs): bool
