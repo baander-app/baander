@@ -11,10 +11,9 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceDispatchSto
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -39,12 +38,10 @@ final class SchedulerOccurrenceDispatchStoreTest extends TestCase
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($this->params);
         $this->second = RecordedConnection::open($this->params);
-        $this->schema = 'scheduler_dispatch_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('scheduler_dispatch_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         $this->first->executeStatement('DELETE FROM scheduled_jobs');
     }
 
@@ -254,8 +251,5 @@ final class SchedulerOccurrenceDispatchStoreTest extends TestCase
             }
             $connection->close();
         }
-        $cleanup = DriverManager::getConnection($this->params);
-        $cleanup->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
-        $cleanup->close();
     }
 }

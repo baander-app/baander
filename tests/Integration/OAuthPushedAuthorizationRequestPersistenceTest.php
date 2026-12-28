@@ -22,7 +22,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Tests\Fixtures\Library\LibraryScanClaimRace;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -60,12 +60,10 @@ final class OAuthPushedAuthorizationRequestPersistenceTest extends TestCase
         }
 
         CustomTypesRegistrar::register();
-        $this->schema = 'oauth_par_test_' . bin2hex(random_bytes(8));
+        $this->schema = FixtureSchema::take('oauth_par_test');
         $this->writer = LibraryScanClaimRace::connect('public');
         self::assertStringStartsWith('18.', (string) $this->writer->fetchOne('SHOW server_version'));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->writer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->contender = LibraryScanClaimRace::connect($this->schema);
 
         $this->manager = self::entityManager($this->writer);
@@ -93,7 +91,6 @@ final class OAuthPushedAuthorizationRequestPersistenceTest extends TestCase
             while ($this->writer->isTransactionActive()) {
                 $this->writer->rollBack();
             }
-            $this->writer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->writer->close();
         }
     }

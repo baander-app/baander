@@ -183,6 +183,29 @@ producer commits or rolls back. Production runtime drills use independent
 connections and disposable services for that purpose; their fixtures are not
 DAMA-wrapped functional tests.
 
+### Tests That Commit
+
+A test that commits, or needs a second connection that sees its rows, takes a schema of
+its own with all the application's tables:
+
+```php
+$this->schema = FixtureSchema::take('playlist_concurrency');
+$connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+```
+
+The first test of a file builds the schema, which takes about 0.6 seconds. Each later
+test gets the same one with the rows and sequences of a new build, in less than a
+tenth of a second: the rows are deleted, and the migrations' scheduled jobs are inserted
+again with fresh times. The helper builds a new schema instead when a test changed a
+table, an index, a trigger or a function, ran `ANALYZE`, filled a table past ten pages,
+or left a session in a transaction.
+
+- Close every connection in the teardown. A session left in a transaction costs the next
+  test two seconds and a new schema.
+- Do not drop the schema, and do not rely on its name being new in each test.
+- Do not call `FinalSchemaBootstrap::bootstrap()` in a test. `FixtureSchemaConventionTest`
+  lists the files that may.
+
 ### PGroonga Cleanup in Tests
 
 A test that runs `ANALYZE` or `VACUUM` on a table with a PGroonga index, or calls

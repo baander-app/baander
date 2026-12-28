@@ -12,7 +12,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Functional\TestCase;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -24,7 +24,6 @@ final class ManualTriggerTest extends TestCase
 {
     private ?Connection $scheduler = null;
     private ?Connection $observer = null;
-    private ?string $schema = null;
     /** @var array<string, string> */
     private array $publicJobs = [];
 
@@ -38,14 +37,12 @@ final class ManualTriggerTest extends TestCase
         $this->client->setServerParameter('HTTP_HOST', 'baander.app');
         $this->client->setServerParameter('SERVER_NAME', 'baander.app');
         $this->scheduler = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
-        $this->schema = 'scheduler_trigger_test_' . bin2hex(random_bytes(8));
-        $this->scheduler->executeStatement('CREATE SCHEMA ' . $this->schema);
-        $this->scheduler->executeStatement('SET search_path TO ' . $this->schema . ', public');
+        $schema = FixtureSchema::take('scheduler_trigger_test');
+        $this->scheduler->executeStatement('SET search_path TO ' . $schema . ', public');
         // Recorder failures close its connection; fixture observations retain their own schema session.
         $this->observer = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
-        $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
+        $this->observer->executeStatement('SET search_path TO ' . $schema . ', public');
 
-        FinalSchemaBootstrap::bootstrap($this->scheduler);
         $this->scheduler->executeStatement('DELETE FROM scheduled_jobs');
 
         $recorder = new DoctrineSchedulerManualOccurrenceRecorder($this->scheduler);
@@ -55,15 +52,9 @@ final class ManualTriggerTest extends TestCase
 
     protected function tearDown(): void
     {
-        try {
-            if ($this->observer !== null && $this->schema !== null) {
-                $this->observer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
-            }
-        } finally {
-            $this->scheduler?->close();
-            $this->observer?->close();
-            parent::tearDown();
-        }
+        $this->scheduler?->close();
+        $this->observer?->close();
+        parent::tearDown();
     }
 
     public function testAnonymousRequestIsRejectedBeforeRecording(): void

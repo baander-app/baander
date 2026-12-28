@@ -39,6 +39,8 @@ final class PgroongaCleanupConventionTest extends TestCase
         // The data provider's ANALYZE, VACUUM and pgroonga_vacuum(), which the test runs after
         // PgroongaLeftovers::clear(), and its keys 'analyze' and 'vacuum', which the scan reads as statements.
         'tests/Integration/PgroongaUncommittedIndexTest.php' => 5,
+        // `ANALYZE scheduled_jobs`; scheduled_jobs has no PGroonga index.
+        'tests/Integration/FixtureSchemaTest.php' => 1,
         // `ANALYZE songs` on the test's own copy of songs, made without its PGroonga index.
         'tests/Integration/RetagLockOrderTest.php' => 1,
         // `ANALYZE media_activities`; media_activities has no PGroonga index.

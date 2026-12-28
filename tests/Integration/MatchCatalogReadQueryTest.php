@@ -12,7 +12,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
 use App\Catalog\Infrastructure\Doctrine\Query\MatchCatalogReadQuery;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -45,7 +45,6 @@ final class MatchCatalogReadQueryTest extends KernelTestCase
         if ($this->schema !== null) {
             $connection = $this->connection();
             $connection->executeStatement('SET search_path TO ' . $this->searchPath);
-            $connection->executeStatement('DROP SCHEMA ' . $connection->quoteIdentifier($this->schema) . ' CASCADE');
         }
         parent::tearDown();
     }
@@ -342,10 +341,8 @@ final class MatchCatalogReadQueryTest extends KernelTestCase
     {
         $connection = $this->connection();
         $this->searchPath = (string) $connection->fetchOne('SHOW search_path');
-        $this->schema = 'match_catalog_read_test_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('match_catalog_read_test');
         $schema = $connection->quoteIdentifier($this->schema);
-        $connection->executeStatement('CREATE SCHEMA ' . $schema);
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
     }
 }

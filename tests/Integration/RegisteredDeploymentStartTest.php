@@ -11,7 +11,7 @@ use App\Shared\Infrastructure\Worker\DeploymentContainerRecipe;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -23,7 +23,6 @@ final class RegisteredDeploymentStartTest extends TestCase
 {
     private Connection $first;
     private Connection $second;
-    private string $schema;
     private int $startCalls = 0;
 
     protected function setUp(): void
@@ -35,12 +34,10 @@ final class RegisteredDeploymentStartTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($params);
         $this->second = RecordedConnection::open($params);
-        $this->schema = 'registered_start_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('registered_start_test');
         foreach ([$this->first, $this->second] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
     }
 
     public function testBindingAndOneShotClaimAreCommittedBeforeDockerStart(): void
@@ -242,9 +239,6 @@ final class RegisteredDeploymentStartTest extends TestCase
                     $connection->rollBack();
                 }
             }
-        }
-        if (isset($this->schema)) {
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         foreach ([$this->first ?? null, $this->second ?? null] as $connection) {
             $connection?->close();

@@ -11,7 +11,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\DeploymentNamespaceLock;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -41,12 +41,10 @@ final class WorkerDeploymentInventoryTest extends TestCase
         $second = RecordedConnection::open($params);
         self::assertInstanceOf(InventoryCommitThenThrowConnection::class, $second);
         $this->second = $second;
-        $this->schema = 'deployment_inventory_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('deployment_inventory_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
     }
 
     public function testReservationCommitsExactlyTwoUnitsAndDeniesAnotherBootBeforeAnyLease(): void
@@ -402,9 +400,6 @@ PHP;
                     $connection->rollBack();
                 }
             }
-        }
-        if (isset($this->schema)) {
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         if (isset($this->first)) {
             $this->first->close();

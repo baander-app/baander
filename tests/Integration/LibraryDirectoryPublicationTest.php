@@ -36,7 +36,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Library\LibraryScanClaimRace;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\ScannedAudioCopyProof;
 use Closure;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
@@ -95,13 +95,11 @@ final class LibraryDirectoryPublicationTest extends TestCase
         $this->observer = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
         self::assertSame($this->writer->fetchOne('SELECT current_database()'), $this->observer->fetchOne('SELECT current_database()'));
         self::assertNotSame($this->writer->fetchOne('SELECT pg_backend_pid()'), $this->observer->fetchOne('SELECT pg_backend_pid()'));
-        $this->schema = 'directory_publication_' . (random_bytes(8) |> bin2hex(...));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('directory_publication');
         foreach ([$this->writer, $this->observer] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
             $connection->executeStatement("SET TIME ZONE 'UTC'");
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->root = sys_get_temp_dir() . '/baander-directory-publication-' . (random_bytes(8) |> bin2hex(...));
         self::assertTrue(mkdir($this->root, 0777, true));
         $this->index = new LibraryFileIndexRepository($this->manager);
@@ -139,7 +137,6 @@ final class LibraryDirectoryPublicationTest extends TestCase
             }
         }
         if (isset($this->schema)) {
-            $this->writer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->writer->executeStatement('SET search_path TO public');
         }
         if (isset($this->observer)) {

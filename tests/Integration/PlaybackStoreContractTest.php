@@ -19,7 +19,7 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Tests\Fixtures\Session\PlaybackCostFixture;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
 use App\Tests\Fixtures\Session\PlaybackStatementLog;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
@@ -57,11 +57,9 @@ final class PlaybackStoreContractTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schema = 'playback_store_' . bin2hex(random_bytes(8));
+        $this->schema = FixtureSchema::take('playback_store');
         $this->connection = PlaybackPersistenceFixture::connect('public');
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
         $this->manager = PlaybackPersistenceFixture::manager($this->connection);
         $this->observer = PlaybackPersistenceFixture::connect($this->schema);
         $this->store = new PlaybackStore($this->manager);
@@ -77,7 +75,6 @@ final class PlaybackStoreContractTest extends TestCase
         }
         $this->manager->close();
         $this->observer->close();
-        $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         $this->connection->close();
     }
 

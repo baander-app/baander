@@ -23,7 +23,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Library\LibraryDiscoveryObservationRace as Race;
 use App\Tests\Fixtures\Library\LibraryScanClaimRace;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Transcode\Application\Port\VideoProbePortInterface;
 use Closure;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
@@ -58,13 +58,11 @@ final class LibraryDiscoveryObservationTest extends TestCase
         $this->manager = $this->kernel->getContainer()->get('test.service_container')->get('doctrine')->getManager();
         $this->writer = $this->manager->getConnection();
         self::assertSame(0, $this->writer->getTransactionNestingLevel());
-        $this->schema = 'discovery_observation_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('discovery_observation');
         $this->writer->executeStatement('SET search_path TO ' . $this->schema . ', public');
         $this->observer = LibraryScanClaimRace::connect($this->schema);
         self::assertSame($this->writer->fetchOne('SELECT current_database()'), $this->observer->fetchOne('SELECT current_database()'));
         self::assertNotSame($this->writer->fetchOne('SELECT pg_backend_pid()'), $this->observer->fetchOne('SELECT pg_backend_pid()'));
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->index = new LibraryFileIndexRepository($this->manager);
         $this->root = sys_get_temp_dir() . '/baander-observation-' . bin2hex(random_bytes(8));
         (new Filesystem())->mkdir($this->root . '/Movie');
@@ -82,7 +80,6 @@ final class LibraryDiscoveryObservationTest extends TestCase
             $connection?->executeQuery('SELECT pg_advisory_unlock_all()')->free();
         }
         if (isset($this->schema)) {
-            $this->writer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->writer->executeStatement('SET search_path TO public');
         }
         if (isset($this->observer)) {

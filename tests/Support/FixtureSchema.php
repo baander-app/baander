@@ -29,10 +29,14 @@ final class FixtureSchema
     /** @var array<string, int> the process that built each schema that still exists, by the schema's name */
     private static array $built = [];
 
-    /** @param list<Seed> $seeds */
+    /**
+     * @param list<Seed> $seeds
+     * @param list<string> $seeded the quoted names of the tables that have rows after a build
+     */
     private function __construct(
         private readonly string $name,
         private readonly array $seeds,
+        private readonly array $seeded,
         private readonly string $digest,
     ) {}
 
@@ -76,7 +80,7 @@ final class FixtureSchema
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $seeds = FinalSchemaBootstrap::bootstrap($connection);
 
-        return new self($name, $seeds, self::digest($connection, $name));
+        return new self($name, $seeds, array_keys(array_filter(self::tables($connection, $name))), self::digest($connection, $name));
     }
 
     /** Whether the schema is as after its build again. Any doubt, a database error included, is a no. */
@@ -87,17 +91,20 @@ final class FixtureSchema
                 $connection->executeStatement('SET LOCAL search_path TO ' . $connection->quoteIdentifier($this->name) . ', public');
                 $connection->executeStatement("SET LOCAL lock_timeout = '2s'");
                 // A session that a test left in a transaction holds one of these locks, also for rows nobody else sees yet.
-                $connection->executeStatement('LOCK TABLE ' . implode(', ', array_keys($this->tables($connection))) . ' IN ACCESS EXCLUSIVE MODE');
-                $tables = $this->tables($connection);
+                $connection->executeStatement('LOCK TABLE ' . implode(', ', array_keys(self::tables($connection, $this->name))) . ' IN ACCESS EXCLUSIVE MODE');
+                $tables = self::tables($connection, $this->name);
                 if (self::digest($connection, $this->name) !== $this->digest || max($tables) > self::PAGES_WITHOUT_INFLUENCE) {
                     return false;
                 }
                 self::triggers($connection, false);
+                // Rows that come back every time would add pages with DELETE. For the other tables TRUNCATE is
+                // slow, because it takes every table that refers to them along.
+                $connection->executeStatement('TRUNCATE ' . implode(', ', $this->seeded));
                 foreach (array_keys(array_filter($tables)) as $table) {
                     $connection->executeStatement('DELETE FROM ' . $table);
                 }
                 $connection->executeQuery(
-                    "SELECT setval(format('%I.%I', schemaname, sequencename), start_value, false) FROM pg_sequences WHERE schemaname = ? AND last_value IS NOT NULL",
+                    "SELECT setval(format('%I.%I', schemaname, sequencename), start_value, false) FROM pg_sequences WHERE schemaname = ?",
                     [$this->name],
                 )->free();
                 foreach ($this->seeds as ['query' => $query, 'triggers' => $triggers]) {
@@ -119,7 +126,7 @@ final class FixtureSchema
     }
 
     /** @return array<string, int> each table's pages by its quoted name; deleted rows keep theirs */
-    private function tables(Connection $connection): array
+    private static function tables(Connection $connection, string $name): array
     {
         return $connection->fetchAllKeyValue(
             <<<'SQL'
@@ -128,7 +135,7 @@ final class FixtureSchema
                 WHERE relnamespace = CAST(? AS regnamespace) AND relkind = 'r'
                 ORDER BY relname
                 SQL,
-            [$connection->quoteIdentifier($this->name)],
+            [$connection->quoteIdentifier($name)],
         );
     }
 

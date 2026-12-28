@@ -7,7 +7,7 @@ namespace App\Tests\Integration;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
@@ -37,13 +37,11 @@ trait MediaRuntimePersistenceHarness
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($params);
         $this->second = RecordedConnection::open($params);
-        $this->schema = 'media_runtime_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('media_runtime');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
             $connection->executeStatement("SET TIME ZONE 'UTC'");
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         $this->runtime = $this->runtimeFor($this->first);
         $this->jobId = Uuid::generate();
         $this->sessionId = Uuid::generate();
@@ -61,7 +59,6 @@ trait MediaRuntimePersistenceHarness
                 $this->first->rollBack();
             }
             $this->second->close();
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->first->close();
         }
     }

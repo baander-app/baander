@@ -13,7 +13,7 @@ use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\OAuthKeyRotationKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -68,11 +68,9 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
         $this->databaseUrl = $url;
         $this->directory = sys_get_temp_dir() . '/baander-oauth-key-rotation-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir($this->directory, 0700));
-        $this->schema = 'oauth_key_rotation_' . bin2hex(random_bytes(8));
+        $this->schema = FixtureSchema::take('oauth_key_rotation');
         $this->observer = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
-        $this->observer->executeStatement('CREATE SCHEMA ' . $this->observer->quoteIdentifier($this->schema));
         $this->observer->executeStatement('SET search_path TO ' . $this->observer->quoteIdentifier($this->schema) . ', public');
-        FinalSchemaBootstrap::bootstrap($this->observer);
         $this->ip = sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254));
         $this->email = 'oauth-key-rotation-' . bin2hex(random_bytes(8)) . '@baander.app';
         $this->proof = new SignedDpopProof();
@@ -82,9 +80,6 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
     {
         $this->stopKernel();
         if (isset($this->observer)) {
-            if (isset($this->schema)) {
-                $this->observer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->observer->quoteIdentifier($this->schema) . ' CASCADE');
-            }
             $this->observer->close();
         }
         if (isset($this->directory)) {

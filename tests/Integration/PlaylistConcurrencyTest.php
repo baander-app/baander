@@ -30,7 +30,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Fixtures\Playlist\PlaylistWriteRace;
 use App\Playlist\Application\Exception\PlaylistWriteConflictException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -61,11 +61,9 @@ final class PlaylistConcurrencyTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
         }
-        $this->schema = 'playlist_concurrency_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('playlist_concurrency');
         $this->observer = $this->connect('public');
-        $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->observer);
         $manager = $this->manager();
         $owner = new UserEntity(new PublicId(), 'Owner', 'owner@baander.app', 'hash');
         $collaborator = new UserEntity(new PublicId(), 'Collaborator', 'collaborator@baander.app', 'hash');
@@ -115,7 +113,6 @@ final class PlaylistConcurrencyTest extends TestCase
             while ($this->observer->isTransactionActive()) {
                 $this->observer->rollBack();
             }
-            $this->observer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->observer->close();
         }
     }

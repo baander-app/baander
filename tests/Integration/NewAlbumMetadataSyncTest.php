@@ -53,7 +53,7 @@ use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Transcode\Application\DTO\AudioProbeResult;
 use App\Transcode\Application\Port\AudioProbePortInterface;
 use App\Transcode\Application\Port\VideoProbePortInterface;
@@ -114,7 +114,6 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
         if ($this->schema !== null) {
             $connection = static::getContainer()->get(Connection::class);
             $connection->executeStatement('SET search_path TO ' . $this->searchPath);
-            $connection->executeStatement('DROP SCHEMA ' . $connection->quoteIdentifier($this->schema) . ' CASCADE');
         }
         parent::tearDown();
     }
@@ -696,10 +695,8 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
     {
         $connection = static::getContainer()->get(Connection::class);
         $this->searchPath = (string) $connection->fetchOne('SHOW search_path');
-        $this->schema = 'scan_test_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('scan_test');
         $schema = $connection->quoteIdentifier($this->schema);
-        $connection->executeStatement('CREATE SCHEMA ' . $schema);
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
     }
 }

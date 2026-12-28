@@ -21,7 +21,7 @@ use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -38,7 +38,6 @@ final class SchedulerOccurrenceRelayTest extends TestCase
 {
     private Connection $writer;
     private Connection $observer;
-    private string $schema;
     /** @var list<RedisConnection> */
     private array $redisConnections = [];
 
@@ -51,12 +50,10 @@ final class SchedulerOccurrenceRelayTest extends TestCase
         $parameters = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->writer = RecordedConnection::open($parameters);
         $this->observer = DriverManager::getConnection($parameters);
-        $this->schema = 'scheduler_relay_test_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('scheduler_relay_test');
         foreach ([$this->writer, $this->observer] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->writer->executeStatement('DELETE FROM scheduled_jobs');
     }
 
@@ -290,9 +287,6 @@ final class SchedulerOccurrenceRelayTest extends TestCase
             if ($connection !== null && $connection->isTransactionActive()) {
                 $connection->rollBack();
             }
-        }
-        if (isset($this->schema)) {
-            $this->observer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         if (isset($this->writer)) {
             $this->writer->close();

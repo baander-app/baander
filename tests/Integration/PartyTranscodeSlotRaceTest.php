@@ -8,7 +8,7 @@ use App\Party\Application\DTO\PartyPlaybackGrant;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Party\PartySlotRace;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
@@ -38,11 +38,9 @@ final class PartyTranscodeSlotRaceTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
         }
-        $this->schema = 'party_slot_race_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('party_slot_race');
         $this->observer = PartySlotRace::connect('public', 'party-slot-observer');
-        $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->observer);
         $this->seed();
     }
 
@@ -66,7 +64,6 @@ final class PartyTranscodeSlotRaceTest extends TestCase
             $connection->close();
         }
         if (isset($this->observer)) {
-            $this->observer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->observer->close();
         }
     }

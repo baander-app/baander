@@ -35,14 +35,17 @@ final class FixtureSchemaTest extends TestCase
 
     public function testAUsedSchemaEqualsANewBuildAsOftenAsItIsTaken(): void
     {
-        $name = FixtureSchema::take('fixture_schema');
-        for ($round = 0; $round < 4; ++$round) {
+        $names = [];
+        for ($round = 0; $round < 40; ++$round) {
+            $names[] = $name = FixtureSchema::take('fixture_schema');
             $connection = $this->on($name);
             $this->use($connection);
             self::assertGreaterThan(2, $connection->fetchOne('SELECT last_value FROM query_change_inbox_id_seq'));
-
-            self::assertSame($name, FixtureSchema::take('another_prefix'));
+            $connection->close();
         }
+        $name = FixtureSchema::take('fixture_schema');
+        $different = array_unique([...$names, $name]) |> count(...);
+        self::assertLessThanOrEqual(2, $different, 'One autovacuum in between may lead to another schema, the helper itself may not.');
 
         $built = 'fixture_schema_built_' . bin2hex(random_bytes(8));
         $other = $this->connect();
@@ -59,12 +62,10 @@ final class FixtureSchemaTest extends TestCase
 
     public function testTheSeededJobsAreAsFreshAsAfterABuild(): void
     {
-        $name = FixtureSchema::take('fixture_schema');
-        $connection = $this->on($name);
-        $before = $connection->fetchOne('SELECT clock_timestamp()');
-        self::assertSame($name, FixtureSchema::take('fixture_schema'));
+        $before = $this->on(FixtureSchema::take('fixture_schema'))->fetchOne('SELECT clock_timestamp()');
+        $after = $this->on(FixtureSchema::take('fixture_schema'));
 
-        self::assertSame(0, $connection->fetchOne('SELECT count(*) FROM scheduled_jobs WHERE created_at < ?', [$before]));
+        self::assertSame([15, 0], $after->fetchNumeric('SELECT count(*), count(*) FILTER (WHERE created_at < ?) FROM scheduled_jobs', [$before]));
     }
 
     /** @return iterable<string, array{string}> */
@@ -106,7 +107,6 @@ final class FixtureSchemaTest extends TestCase
 
         self::assertNotSame($name, $next);
         self::assertSame(0, $this->on($next)->fetchOne('SELECT count(*) FROM users'));
-        self::assertSame($next, FixtureSchema::take('fixture_schema'));
     }
 
     /** Leaves rows that refer to each other, what their triggers recorded, and seeds that are gone or changed. */
@@ -119,6 +119,7 @@ final class FixtureSchemaTest extends TestCase
             SELECT gen_random_uuid(), 'fixture', videos.id, users.id, 'fixture', '1080p', now(), now() FROM videos, users
             SQL);
         $connection->executeStatement("INSERT INTO failed_messages (body, headers, queue_name, created_at, available_at) VALUES ('{}', '{}', 'fixture', now(), now())");
+        $connection->executeStatement("SELECT setval('domain_event_outbox_id_seq', 500, false)");
         $connection->executeStatement('DELETE FROM scheduled_jobs WHERE id = (SELECT min(id::text)::uuid FROM scheduled_jobs)');
         $connection->executeStatement("UPDATE scheduled_jobs SET name = name || ' changed'");
     }
@@ -126,7 +127,10 @@ final class FixtureSchemaTest extends TestCase
     /** @return array<string, mixed> every table's rows without what differs from build to build, and every sequence */
     private static function contents(Connection $connection, string $schema): array
     {
-        $contents = $connection->fetchAllKeyValue('SELECT sequencename, last_value FROM pg_sequences WHERE schemaname = ? ORDER BY sequencename', [$schema]);
+        $contents = [];
+        foreach ($connection->fetchFirstColumn("SELECT relname FROM pg_class WHERE relnamespace = CAST(? AS regnamespace) AND relkind = 'S' ORDER BY relname", [$schema]) as $sequence) {
+            $contents[$sequence] = $connection->fetchNumeric(sprintf('SELECT last_value, is_called FROM %s.%s', $schema, $sequence));
+        }
         foreach ($connection->fetchFirstColumn("SELECT relname FROM pg_class WHERE relnamespace = CAST(? AS regnamespace) AND relkind = 'r' ORDER BY relname", [$schema]) as $table) {
             $contents[$table] = $connection->fetchFirstColumn(sprintf(
                 "SELECT CAST(to_jsonb(entry) - '{public_id,revision,created_at,updated_at,next_run_at,recovery_after}'::text[] AS text) AS content FROM %s.%s AS entry ORDER BY content",

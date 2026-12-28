@@ -15,7 +15,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentRecovery;
 use App\Shared\Infrastructure\Worker\RemovedDeploymentRecovery;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -27,7 +27,6 @@ final class RegisteredDeploymentRecoveryTest extends TestCase
 {
     private Connection $first;
     private Connection $second;
-    private string $schema;
 
     protected function setUp(): void
     {
@@ -38,12 +37,10 @@ final class RegisteredDeploymentRecoveryTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($params);
         $this->second = RecordedConnection::open($params);
-        $this->schema = 'registered_recovery_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('registered_recovery_test');
         foreach ([$this->first, $this->second] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
     }
 
     public function testMissingBindingNeverCallsDocker(): void
@@ -554,9 +551,6 @@ final class RegisteredDeploymentRecoveryTest extends TestCase
                     $connection->rollBack();
                 }
             }
-        }
-        if (isset($this->schema)) {
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         foreach ([$this->first ?? null, $this->second ?? null] as $connection) {
             $connection?->close();

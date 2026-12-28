@@ -8,7 +8,7 @@ use App\Activity\Application\Port\StaleAlbumsReadInterface;
 use App\Activity\Infrastructure\Doctrine\Query\StaleAlbumsReadQuery;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -28,11 +28,9 @@ final class StaleAlbumsReadQueryTest extends KernelTestCase
         self::bootKernel();
         $connection = $this->connection();
         $this->searchPath = (string) $connection->fetchOne('SHOW search_path');
-        $this->schema = 'stale_albums_test_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('stale_albums_test');
         $quoted = $connection->quoteIdentifier($this->schema);
-        $connection->executeStatement('CREATE SCHEMA ' . $quoted);
         $connection->executeStatement('SET search_path TO ' . $quoted . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
         $this->library = $this->storeLibrary();
     }
 
@@ -41,7 +39,6 @@ final class StaleAlbumsReadQueryTest extends KernelTestCase
         if ($this->schema !== null) {
             $connection = $this->connection();
             $connection->executeStatement('SET search_path TO ' . $this->searchPath);
-            $connection->executeStatement('DROP SCHEMA ' . $connection->quoteIdentifier($this->schema) . ' CASCADE');
         }
         parent::tearDown();
     }

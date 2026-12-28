@@ -24,7 +24,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -57,10 +57,8 @@ final class TvLibraryScanTest extends TestCase
         $container = $this->kernel->getContainer()->get('test.service_container');
         $this->manager = $container->get('doctrine')->getManager();
         $this->connection = $this->manager->getConnection();
-        $this->schema = 'tv_scan_' . bin2hex(random_bytes(8));
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('tv_scan');
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
         $this->index = new LibraryFileIndexRepository($this->manager);
         $clock = new NativeClock();
         $this->libraries = new LibraryRepository($this->manager, $clock);
@@ -99,7 +97,6 @@ final class TvLibraryScanTest extends TestCase
             while ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();
             }
-            $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->connection->executeStatement('SET search_path TO public');
         }
         if (isset($this->root)) {

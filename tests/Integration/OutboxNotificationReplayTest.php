@@ -25,7 +25,7 @@ use App\Shared\Infrastructure\Event\OutboxEventDispatcher;
 use App\Shared\Infrastructure\Messaging\AsyncWorkloadCatalog;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -58,12 +58,10 @@ final class OutboxNotificationReplayTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($params);
         $this->second = RecordedConnection::open($params);
-        $this->schema = 'outbox_replay_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('outbox_replay');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         $this->first->executeStatement("INSERT INTO domain_event_outbox (event_class, event_name, payload, created_at) VALUES ('Event', 'test', '{}'::jsonb, now())");
         $this->first->executeStatement('CREATE TABLE replay_notifications (id TEXT PRIMARY KEY, kind TEXT NOT NULL)');
     }
@@ -71,7 +69,7 @@ final class OutboxNotificationReplayTest extends TestCase
     protected function tearDown(): void
     {
         if (isset($this->schema)) {
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
+            $this->first->executeStatement('DROP TABLE replay_notifications');
             $this->first->close();
             $this->second->close();
         }

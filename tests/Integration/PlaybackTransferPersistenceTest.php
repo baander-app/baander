@@ -27,7 +27,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\DriverException;
@@ -49,11 +49,9 @@ final class PlaybackTransferPersistenceTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schemaName = 'playback_transfer_' . bin2hex(random_bytes(8));
+        $this->schemaName = FixtureSchema::take('playback_transfer');
         $connection = PlaybackPersistenceFixture::connect('public');
-        $connection->executeStatement('CREATE SCHEMA ' . $this->schemaName);
         $connection->executeStatement('SET search_path TO ' . $this->schemaName . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
         $this->manager = PlaybackPersistenceFixture::manager($connection);
         $this->observer = PlaybackPersistenceFixture::connect($this->schemaName);
     }
@@ -73,7 +71,6 @@ final class PlaybackTransferPersistenceTest extends TestCase
         }
         $this->manager->close();
         $this->observer->close();
-        $connection->executeStatement('DROP SCHEMA ' . $this->schemaName . ' CASCADE');
         $connection->close();
     }
 

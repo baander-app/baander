@@ -9,7 +9,7 @@ use App\Session\Infrastructure\Doctrine\Entity\DeviceEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +20,6 @@ require_once dirname(__DIR__) . '/Fixtures/BrowserDevices/device-fixture.php';
 
 final class BrowserDeviceFixtureTest extends TestCase
 {
-    private string $schema;
     private Connection $connection;
     private EntityManager $manager;
 
@@ -29,11 +28,9 @@ final class BrowserDeviceFixtureTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schema = 'browser_devices_' . bin2hex(random_bytes(8));
+        $schema = FixtureSchema::take('browser_devices');
         $this->connection = PlaybackPersistenceFixture::connect('public');
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->connection->quoteIdentifier($this->schema));
-        $this->connection->executeStatement('SET search_path TO ' . $this->connection->quoteIdentifier($this->schema) . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
+        $this->connection->executeStatement('SET search_path TO ' . $this->connection->quoteIdentifier($schema) . ', public');
         $this->manager = PlaybackPersistenceFixture::manager($this->connection);
     }
 
@@ -43,7 +40,6 @@ final class BrowserDeviceFixtureTest extends TestCase
             return;
         }
         $this->manager->close();
-        $this->connection->executeStatement('DROP SCHEMA ' . $this->connection->quoteIdentifier($this->schema) . ' CASCADE');
         $this->connection->close();
     }
 

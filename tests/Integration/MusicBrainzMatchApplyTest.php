@@ -33,7 +33,7 @@ use App\Metadata\Application\Port\MusicBrainzLookupInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\MatchSelections;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Unit\Catalog\Application\CommandHandler\MusicBrainzMatch\CoverServingLookup;
 use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeMusicBrainzLookup;
 use App\Tests\Unit\Catalog\Application\Service\MusicBrainzMatch\MusicBrainzReleaseFixtures;
@@ -83,7 +83,6 @@ final class MusicBrainzMatchApplyTest extends KernelTestCase
         if ($this->schema !== null) {
             $connection = $this->connection();
             $connection->executeStatement('SET search_path TO ' . $this->searchPath);
-            $connection->executeStatement('DROP SCHEMA ' . $connection->quoteIdentifier($this->schema) . ' CASCADE');
         }
         parent::tearDown();
     }
@@ -527,10 +526,8 @@ final class MusicBrainzMatchApplyTest extends KernelTestCase
     {
         $connection = $this->connection();
         $this->searchPath = (string) $connection->fetchOne('SHOW search_path');
-        $this->schema = 'match_apply_test_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('match_apply_test');
         $schema = $connection->quoteIdentifier($this->schema);
-        $connection->executeStatement('CREATE SCHEMA ' . $schema);
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
     }
 }

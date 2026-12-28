@@ -10,7 +10,7 @@ use App\Session\Domain\Model\Device\Device;
 use App\Session\Infrastructure\Doctrine\PlaybackStore;
 use App\Session\Infrastructure\Doctrine\Repository\DeviceDoctrineRepository;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use Doctrine\ORM\EntityManager;
 use Doctrine\DBAL\Connection;
@@ -25,7 +25,6 @@ require_once dirname(__DIR__) . '/Fixtures/Session/playback-concurrent-transfer.
 
 final class LocalPlaybackRecoveryPersistenceTest extends TestCase
 {
-    private string $schemaName;
     private EntityManager $manager;
     private Connection $observer;
 
@@ -34,13 +33,11 @@ final class LocalPlaybackRecoveryPersistenceTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schemaName = 'playback_recovery_' . bin2hex(random_bytes(8));
+        $schema = FixtureSchema::take('playback_recovery');
         $connection = PlaybackPersistenceFixture::connect('public');
-        $connection->executeStatement('CREATE SCHEMA ' . $this->schemaName);
-        $connection->executeStatement('SET search_path TO ' . $this->schemaName . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
+        $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $this->manager = PlaybackPersistenceFixture::manager($connection);
-        $this->observer = PlaybackPersistenceFixture::connect($this->schemaName);
+        $this->observer = PlaybackPersistenceFixture::connect($schema);
     }
 
     protected function tearDown(): void
@@ -54,7 +51,6 @@ final class LocalPlaybackRecoveryPersistenceTest extends TestCase
         }
         $this->manager->close();
         $this->observer->close();
-        $connection->executeStatement('DROP SCHEMA ' . $this->schemaName . ' CASCADE');
         $connection->close();
     }
 

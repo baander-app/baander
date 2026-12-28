@@ -14,7 +14,7 @@ use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -47,10 +47,8 @@ final class SchedulerWorkerRunnerTest extends TestCase
             self::markTestSkipped('Use the disposable PostgreSQL/Redis functional runner.');
         }
         $this->database = RecordedConnection::open(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url));
-        $this->schema = 'scheduler_loop_' . (random_bytes(8) |> bin2hex(...));
-        $this->database->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('scheduler_loop');
         $this->database->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->database);
         $this->database->executeStatement('DELETE FROM scheduled_jobs');
         DeploymentJournalFixture::ready($this->database, 'scheduler.baander.app', str_repeat('a', 32));
         $lease = new DoctrineDeploymentLease($this->database)->acquire('scheduler.baander.app', str_repeat('a', 32), 300);
@@ -210,7 +208,7 @@ final class SchedulerWorkerRunnerTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->child = null; // Direct-child destructor also reaps failed fixture runs before schema cleanup.
+        $this->child = null; // Direct-child destructor also reaps failed fixture runs before the connections close.
         if ($this->barrierDirectory !== null && is_dir($this->barrierDirectory)) {
             foreach (['waiting', 'release'] as $marker) {
                 $path = $this->barrierDirectory . '/' . $marker;
@@ -225,7 +223,6 @@ final class SchedulerWorkerRunnerTest extends TestCase
             if ($this->database->isTransactionActive()) {
                 $this->database->rollBack();
             }
-            $this->database->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->database->close();
         }
         if (isset($this->redis)) {

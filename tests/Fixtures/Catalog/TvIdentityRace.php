@@ -15,7 +15,7 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
 use App\Shared\Domain\ValueObject\FilesystemType;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\NativeClock;
@@ -41,10 +41,8 @@ final class TvIdentityRace
         if ($this->connection->getTransactionNestingLevel() !== 0) {
             throw new \LogicException('The TV fixture requires committed cross-process observations.');
         }
-        $this->schema = 'tv_ingest_' . bin2hex(random_bytes(8));
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('tv_ingest');
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
         $this->observer = ArtistImportIdentityRace::connect($this->schema);
         $this->root = sys_get_temp_dir() . '/baander-tv-ingest-' . bin2hex(random_bytes(8));
         (new Filesystem())->mkdir($this->root);
@@ -64,7 +62,6 @@ final class TvIdentityRace
             $this->connection->rollBack();
         }
         $this->manager->clear();
-        $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         $this->connection->executeStatement('SET search_path TO public');
         $this->observer->close();
         (new Filesystem())->remove($this->root);

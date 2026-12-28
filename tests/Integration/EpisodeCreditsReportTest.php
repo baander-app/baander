@@ -22,7 +22,7 @@ use App\Tests\Fixtures\Activity\EpisodeCreditsRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Party\PartyDeletionRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
@@ -91,14 +91,12 @@ final class EpisodeCreditsReportTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
         }
 
-        $this->schema = 'episode_credits_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('episode_credits');
         $this->observer = ArtistImportIdentityRace::connect('public');
         self::assertStringStartsWith('18.', (string) $this->observer->fetchOne('SHOW server_version'));
         // A locking read that waited sees the other session's commit only under READ COMMITTED.
         self::assertSame('read committed', $this->observer->fetchOne('SHOW default_transaction_isolation'));
-        $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->observer);
 
         $this->reporter = $this->pausingConnection();
         $this->reporterPid = (int) $this->reporter->fetchOne('SELECT pg_backend_pid()');
@@ -126,7 +124,6 @@ final class EpisodeCreditsReportTest extends TestCase
             $this->reporter->close();
         }
         if (isset($this->observer)) {
-            $this->observer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->observer->close();
         }
     }

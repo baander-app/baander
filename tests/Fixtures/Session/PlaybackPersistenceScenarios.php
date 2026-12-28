@@ -12,7 +12,7 @@ use App\Session\Infrastructure\Doctrine\Repository\DeviceDoctrineRepository;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 
@@ -34,11 +34,9 @@ trait PlaybackPersistenceScenarios
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schemaName = 'playback_scenarios_' . bin2hex(random_bytes(8));
+        $this->schemaName = FixtureSchema::take('playback_scenarios');
         $connection = PlaybackPersistenceFixture::connect('public');
-        $connection->executeStatement('CREATE SCHEMA ' . $this->schemaName);
         $connection->executeStatement('SET search_path TO ' . $this->schemaName . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
         $this->manager = PlaybackPersistenceFixture::manager($connection);
         $this->observer = PlaybackPersistenceFixture::connect($this->schemaName);
     }
@@ -54,7 +52,6 @@ trait PlaybackPersistenceScenarios
         }
         $this->manager->close();
         $this->observer->close();
-        $connection->executeStatement('DROP SCHEMA ' . $this->schemaName . ' CASCADE');
         $connection->close();
     }
 

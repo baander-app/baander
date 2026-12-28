@@ -7,7 +7,7 @@ namespace App\Tests\Integration;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Baander\Core\PhpRole;
 use Doctrine\DBAL\Connection;
@@ -34,10 +34,8 @@ final class WorkerLeaseAgentTest extends TestCase
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to disposable PostgreSQL.');
         }
         $this->connection = RecordedConnection::open((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
-        $this->schema = 'lease_agent_test_' . bin2hex(random_bytes(8));
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('lease_agent_test');
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
         DeploymentJournalFixture::ready($this->connection, 'baander.app:workers', str_repeat('a', 32));
         $this->environment = [...getenv(), 'DATABASE_URL' => $url, 'DATABASE_CONTROL_URL' => $url, 'PGOPTIONS' => '-c search_path=' . $this->schema . ',public'];
     }
@@ -358,7 +356,6 @@ PHP;
             while ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();
             }
-            $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->connection->close();
         }
     }

@@ -42,7 +42,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaReadScope;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -54,7 +54,6 @@ use Symfony\Component\Filesystem\Filesystem;
 final class VideoMatchApplyTest extends TestCase
 {
     private const string PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-    private string $schema;
     private string $root;
     private Connection $connection;
     private EntityManager $manager;
@@ -70,13 +69,11 @@ final class VideoMatchApplyTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a migrated disposable PostgreSQL database.');
         }
-        $this->schema = 'video_metadata_' . bin2hex(random_bytes(8));
-        $this->root = sys_get_temp_dir() . '/baander-' . $this->schema;
+        $schema = FixtureSchema::take('video_metadata');
+        $this->root = sys_get_temp_dir() . '/baander-' . $schema;
         (new Filesystem())->mkdir([$this->root . '/library', $this->root . '/storage']);
         $this->connection = ArtistImportIdentityRace::connect('public');
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
-        $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
+        $this->connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $this->manager = ArtistImportIdentityRace::entityManager($this->connection);
         $this->library = new LibraryEntity('Video metadata', 'video-metadata', $this->root . '/library', 'movie', 'local');
         $this->manager->persist($this->library);
@@ -104,7 +101,6 @@ final class VideoMatchApplyTest extends TestCase
     {
         if (isset($this->manager)) {
             $this->manager->close();
-            $this->connection->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->connection->close();
         }
         if (isset($this->root)) {

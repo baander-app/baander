@@ -13,7 +13,7 @@ use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -35,18 +35,15 @@ final class OutboxLeaseTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($params);
         $this->second = RecordedConnection::open($params);
-        $this->schema = 'outbox_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('outbox_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
     }
 
     protected function tearDown(): void
     {
         if (isset($this->schema)) {
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
             $this->first->close();
             $this->second->close();
         }

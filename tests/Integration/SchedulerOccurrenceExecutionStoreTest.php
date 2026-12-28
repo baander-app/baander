@@ -15,7 +15,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -45,12 +45,10 @@ final class SchedulerOccurrenceExecutionStoreTest extends TestCase
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($this->params);
         $this->second = RecordedConnection::open($this->params);
-        $this->schema = 'scheduler_execution_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('scheduler_execution_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         $this->first->executeStatement('DELETE FROM scheduled_jobs');
         DeploymentJournalFixture::ready($this->first, 'baander.app:scheduler-test', str_repeat('a', 32));
         $authority = (new DoctrineDeploymentLease($this->first))->acquire('baander.app:scheduler-test', str_repeat('a', 32), 3600);
@@ -666,9 +664,6 @@ final class SchedulerOccurrenceExecutionStoreTest extends TestCase
                     $connection->rollBack();
                 }
             }
-        }
-        if (isset($this->schema)) {
-            $this->second->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         foreach ([$this->first ?? null, $this->second ?? null, ...$this->extras] as $connection) {
             $connection?->close();

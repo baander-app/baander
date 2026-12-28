@@ -8,7 +8,7 @@ use App\Session\Application\Service\PlaybackCoordinator;
 use App\Tests\Fixtures\Session\PlaybackCostFixture;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
 use App\Tests\Fixtures\Session\PlaybackStatementLog;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -34,7 +34,6 @@ final class PlaybackSnapshotCostTest extends TestCase
     // control's own answer marks the new command as shown. The SQL store used 19.
     private const int CONTROL_ISSUING_ONE_COMMAND = 21;
 
-    private string $schema;
     private Connection $connection;
     private EntityManager $manager;
     private PlaybackCoordinator $service;
@@ -45,12 +44,10 @@ final class PlaybackSnapshotCostTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schema = 'playback_cost_' . bin2hex(random_bytes(8));
+        $schema = FixtureSchema::take('playback_cost');
         $this->log = new PlaybackStatementLog();
         $this->connection = PlaybackCostFixture::countingConnection('public', $this->log);
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
-        $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
+        $this->connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $this->manager = PlaybackPersistenceFixture::manager($this->connection);
         $this->service = PlaybackPersistenceFixture::coordinator($this->manager);
     }
@@ -64,7 +61,6 @@ final class PlaybackSnapshotCostTest extends TestCase
             $this->connection->rollBack();
         }
         $this->manager->close();
-        $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         $this->connection->close();
     }
 

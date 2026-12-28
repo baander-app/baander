@@ -8,7 +8,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Library\LibraryScanClaimRace;
 use App\Tests\Fixtures\Transcode\DiscMenuSessionRace;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
 use Doctrine\DBAL\Connection;
 
@@ -28,13 +28,11 @@ trait DiscMenuSessionHarness
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Set OUTBOX_TEST_DATABASE_URL to a disposable PostgreSQL database.');
         }
-        $this->schema = 'disc_menu_session_' . bin2hex(random_bytes(8));
+        $this->schema = FixtureSchema::take('disc_menu_session');
         $this->observer = LibraryScanClaimRace::connect('public');
         self::assertStringStartsWith('18.', (string) $this->observer->fetchOne('SHOW server_version'));
-        $this->observer->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->observer->executeStatement('SET search_path TO ' . $this->schema . ', public');
         $this->writer = LibraryScanClaimRace::connect($this->schema);
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->store = DiscMenuSessionRace::store($this->writer);
     }
 
@@ -47,7 +45,6 @@ trait DiscMenuSessionHarness
             $this->writer->close();
         }
         if (isset($this->observer)) {
-            $this->observer->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->observer->close();
         }
     }

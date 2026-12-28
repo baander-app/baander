@@ -14,7 +14,7 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerRecoveryScheduleStore
 use App\Scheduler\Infrastructure\Doctrine\Entity\ScheduledJobEntity;
 use App\Scheduler\Infrastructure\Doctrine\Repository\ScheduledJobRepository;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\Common\EventManager;
@@ -54,12 +54,10 @@ final class SchedulerRecoveryPollerTest extends TestCase
         $this->parameters['serverVersion'] = '18';
         $this->writer = RecordedConnection::open($this->parameters);
         $this->observer = DriverManager::getConnection($this->parameters);
-        $this->schema = 'scheduler_recovery_test_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('scheduler_recovery_test');
         foreach ([$this->writer, $this->observer] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->writer->executeStatement('DELETE FROM scheduled_jobs');
         $this->kernel = new Kernel('test', false);
         $this->kernel->boot();
@@ -378,7 +376,6 @@ final class SchedulerRecoveryPollerTest extends TestCase
 
     protected function tearDown(): void
     {
-        $kernelStopped = false;
         try {
             foreach ([$this->writer ?? null, $this->observer ?? null, ...$this->extraConnections] as $connection) {
                 if ($connection !== null) {
@@ -391,20 +388,8 @@ final class SchedulerRecoveryPollerTest extends TestCase
             if (isset($this->manager)) {
                 $this->manager->close();
             }
-            if (isset($this->kernel)) {
-                $this->kernel->shutdown();
-                $kernelStopped = true;
-            }
-            if (isset($this->schema)) {
-                $cleanup = DriverManager::getConnection($this->parameters);
-                try {
-                    $cleanup->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
-                } finally {
-                    $cleanup->close();
-                }
-            }
         } finally {
-            if (!$kernelStopped && isset($this->kernel)) {
+            if (isset($this->kernel)) {
                 $this->kernel->shutdown();
             }
         }

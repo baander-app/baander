@@ -6,7 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
@@ -22,13 +22,11 @@ final class MediaWorkerAuthorityTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $first = RecordedConnection::open($params);
         $second = RecordedConnection::open($params);
-        $schema = 'media_authority_test_' . bin2hex(random_bytes(8));
-        $first->executeStatement('CREATE SCHEMA ' . $schema);
+        $schema = FixtureSchema::take('media_authority_test');
         try {
             foreach ([$first, $second] as $connection) {
                 $connection->executeStatement('SET search_path TO ' . $schema . ', public');
             }
-            FinalSchemaBootstrap::bootstrap($first);
             $identity = new MediaWorkerIdentity('authority.baander.app', str_repeat('a', 32), 'media', 7, 3);
             $first->executeStatement("INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (:namespace, :boot, 'authority.baander.app', :manifest)", ['namespace' => $identity->namespace, 'boot' => $identity->bootId, 'manifest' => str_repeat('f', 16)]);
             $first->executeStatement("INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (:namespace, :boot, 3, 'active', clock_timestamp() + interval '1 hour')", ['namespace' => $identity->namespace, 'boot' => $identity->bootId]);
@@ -64,7 +62,6 @@ final class MediaWorkerAuthorityTest extends TestCase
             if ($second->isTransactionActive()) {
                 $second->rollBack();
             }
-            $second->executeStatement('DROP SCHEMA ' . $schema . ' CASCADE');
             $first->close();
             $second->close();
         }

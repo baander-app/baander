@@ -8,7 +8,7 @@ use App\Auth\Application\Exception\OAuthTokenCacheInvalidationFailed;
 use App\Auth\Infrastructure\Security\OAuth\DoctrineOAuthTokenInvalidator;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Cache\CacheTags;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -25,7 +25,6 @@ final class OAuthTokenInvalidationTest extends TestCase
     private const array GRANTS = ['oauth_token_metadata', 'oauth_refresh_tokens', 'oauth_auth_codes', 'oauth_device_codes', 'oauth_access_tokens'];
     private Connection $writer;
     private Connection $observer;
-    private string $schema;
 
     protected function setUp(): void
     {
@@ -39,12 +38,10 @@ final class OAuthTokenInvalidationTest extends TestCase
         unset($params['wrapperClass']);
         $this->observer = DriverManager::getConnection($params);
         self::assertStringStartsWith('18.', (string) $this->writer->fetchOne('SHOW server_version'));
-        $this->schema = 'oauth_invalidation_test_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('oauth_invalidation_test');
         foreach ([$this->writer, $this->observer] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->seed();
     }
 
@@ -55,9 +52,6 @@ final class OAuthTokenInvalidationTest extends TestCase
                 $this->writer->rollBack();
             }
             $this->writer->close();
-        }
-        if (isset($this->schema, $this->observer)) {
-            $this->observer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         if (isset($this->observer)) {
             $this->observer->close();

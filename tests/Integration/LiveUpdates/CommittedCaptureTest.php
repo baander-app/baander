@@ -8,7 +8,7 @@ use App\Auth\Domain\Event\UserRegistered;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Event\OutboxEventDispatcher;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -38,12 +38,10 @@ final class CommittedCaptureTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->writer = RecordedConnection::open($params);
         $this->observer = DriverManager::getConnection($params);
-        $this->schema = 'live_capture_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('live_capture');
         foreach ([$this->writer, $this->observer] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
     }
 
     protected function tearDown(): void
@@ -56,7 +54,6 @@ final class CommittedCaptureTest extends TestCase
                 $connection->rollBack();
             }
         }
-        $this->writer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         $this->writer->close();
         $this->observer->close();
     }

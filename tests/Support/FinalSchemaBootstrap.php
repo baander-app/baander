@@ -35,8 +35,8 @@ final class FinalSchemaBootstrap
         }
         sort($files, SORT_STRING);
 
-        return $connection->transactional(static function (Connection $connection) use ($files): array {
-            $seeds = [];
+        $seeds = [];
+        $connection->transactional(static function (Connection $connection) use ($files, &$seeds): void {
             foreach ($files as $file) {
                 require_once $file;
                 $class = 'DoctrineMigrations\\' . basename($file, '.php');
@@ -53,9 +53,9 @@ final class FinalSchemaBootstrap
                     }
                 }
             }
-
-            return $seeds;
         });
+
+        return $seeds;
     }
 
     private static function filledTablesHaveTriggers(Connection $connection): bool

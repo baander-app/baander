@@ -26,7 +26,7 @@ use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use DateInterval;
 use Doctrine\DBAL\Connection;
@@ -45,7 +45,6 @@ final class OAuthClientPersistenceTest extends TestCase
     private Connection $writer;
     private Connection $observer;
     private EntityManager $manager;
-    private string $schema;
 
     protected function setUp(): void
     {
@@ -56,12 +55,10 @@ final class OAuthClientPersistenceTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->writer = RecordedConnection::open($params);
         $this->observer = DriverManager::getConnection($params);
-        $this->schema = 'oauth_client_test_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('oauth_client_test');
         foreach ([$this->writer, $this->observer] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
         CustomTypesRegistrar::register();
         $configuration = ORMSetup::createAttributeMetadataConfig([
             dirname(__DIR__, 2) . '/src/Auth/Infrastructure/Doctrine/Entity',
@@ -75,9 +72,6 @@ final class OAuthClientPersistenceTest extends TestCase
     {
         if (isset($this->manager)) {
             $this->manager->clear();
-        }
-        if (isset($this->schema)) {
-            $this->observer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         if (isset($this->writer)) {
             $this->writer->close();

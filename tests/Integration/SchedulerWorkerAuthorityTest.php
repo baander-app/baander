@@ -6,7 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerWorkerAuthority;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -37,12 +37,10 @@ final class SchedulerWorkerAuthorityTest extends TestCase
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($this->params);
         $this->second = RecordedConnection::open($this->params);
-        $this->schema = 'scheduler_authority_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('scheduler_authority_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         $this->first->executeStatement('DELETE FROM scheduled_jobs');
         $this->lease = new DeploymentLease('baander.app:scheduler-authority-test', str_repeat('a', 32), 1);
         $this->first->executeStatement("INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (:namespace, :boot, 'authority.baander.app', :manifest)", ['namespace' => $this->lease->namespace, 'boot' => $this->lease->bootId, 'manifest' => str_repeat('f', 16)]);
@@ -312,7 +310,6 @@ final class SchedulerWorkerAuthorityTest extends TestCase
             if ($this->second->isTransactionActive()) {
                 $this->second->rollBack();
             }
-            $this->second->executeStatement('DROP SCHEMA IF EXISTS ' . $this->schema . ' CASCADE');
             $this->second->close();
         }
         if (isset($this->first)) {

@@ -20,7 +20,7 @@ use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveChangeProjector;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveRevisionStore;
 use App\Shared\Infrastructure\LiveUpdates\DoctrineLiveSnapshotReader;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -44,7 +44,6 @@ final class DiscCaptureAudienceTest extends TestCase
     private Connection $writer;
     private Connection $observer;
     private EntityManager $manager;
-    private string $schema;
     private string $library;
     private Uuid $member;
     private Uuid $outsider;
@@ -58,13 +57,11 @@ final class DiscCaptureAudienceTest extends TestCase
         $params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->writer = RecordedConnection::open($params);
         $this->observer = DriverManager::getConnection($params);
-        $this->schema = 'live_disc_' . bin2hex(random_bytes(8));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('live_disc');
         foreach ([$this->writer, $this->observer] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
             $connection->executeStatement("SET TIME ZONE 'UTC'");
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
         $this->manager = self::entityManager($this->writer);
         $this->library = $this->library();
         $this->member = $this->user($this->library);
@@ -85,7 +82,6 @@ final class DiscCaptureAudienceTest extends TestCase
                 $connection->rollBack();
             }
         }
-        $this->writer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         $this->writer->close();
         $this->observer->close();
     }

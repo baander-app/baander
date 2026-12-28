@@ -13,13 +13,12 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerOccurrenceStore;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,12 +45,10 @@ final class SchedulerManualOccurrenceRecorderTest extends TestCase
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($this->params);
         $this->second = RecordedConnection::open($this->params);
-        $this->schema = 'scheduler_manual_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('scheduler_manual_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         $this->first->executeStatement('DELETE FROM scheduled_jobs');
     }
 
@@ -519,14 +516,6 @@ CHILD;
     {
         foreach (array_merge(isset($this->first) ? [$this->first] : [], isset($this->second) ? [$this->second] : [], $this->extras) as $connection) {
             $connection->close();
-        }
-        if (isset($this->schema)) {
-            $cleanup = DriverManager::getConnection($this->params);
-            try {
-                $cleanup->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
-            } finally {
-                $cleanup->close();
-            }
         }
     }
 }

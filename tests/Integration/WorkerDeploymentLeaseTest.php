@@ -8,7 +8,7 @@ use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
@@ -35,12 +35,10 @@ final class WorkerDeploymentLeaseTest extends TestCase
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($this->params);
         $this->second = RecordedConnection::open($this->params);
-        $this->schema = 'worker_lease_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('worker_lease_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
         DeploymentJournalFixture::ready($this->first, 'deployment', str_repeat('a', 32));
         DeploymentJournalFixture::ready($this->first, 'baander.app:workers', str_repeat('a', 32));
     }
@@ -264,9 +262,6 @@ PHP;
                     $connection->rollBack();
                 }
             }
-        }
-        if (isset($this->schema)) {
-            $this->first->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         foreach ([$this->first ?? null, $this->second ?? null, ...$this->extras] as $connection) {
             $connection?->close();

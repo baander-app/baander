@@ -12,7 +12,7 @@ use App\Session\Infrastructure\Doctrine\Repository\DeviceDoctrineRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
@@ -21,7 +21,6 @@ require_once dirname(__DIR__) . '/Fixtures/Session/playback-concurrent-transfer.
 
 final class PlaybackClientPresenceTest extends TestCase
 {
-    private string $schema;
     private EntityManager $manager;
     private Connection $connection;
     private PlaybackStore $store;
@@ -32,11 +31,9 @@ final class PlaybackClientPresenceTest extends TestCase
         if (!getenv('OUTBOX_TEST_DATABASE_URL')) {
             self::markTestSkipped('Requires disposable PostgreSQL.');
         }
-        $this->schema = 'playback_presence_' . bin2hex(random_bytes(8));
+        $schema = FixtureSchema::take('playback_presence');
         $this->connection = PlaybackPersistenceFixture::connect('public');
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
-        $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
-        FinalSchemaBootstrap::bootstrap($this->connection);
+        $this->connection->executeStatement('SET search_path TO ' . $schema . ', public');
         $this->manager = PlaybackPersistenceFixture::manager($this->connection);
         $this->store = new PlaybackStore($this->manager);
         $this->presence = new PlaybackClientPresence($this->manager);
@@ -48,7 +45,6 @@ final class PlaybackClientPresenceTest extends TestCase
             return;
         }
         $this->manager->close();
-        $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         $this->connection->close();
     }
 

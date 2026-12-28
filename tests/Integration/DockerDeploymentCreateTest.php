@@ -14,7 +14,7 @@ use App\Shared\Infrastructure\Worker\DockerDeploymentCreate;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -43,12 +43,10 @@ final class DockerDeploymentCreateTest extends TestCase
         $this->params = (new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url);
         $this->first = RecordedConnection::open($this->params);
         $this->second = RecordedConnection::open($this->params);
-        $this->schema = 'docker_create_test_' . bin2hex(random_bytes(8));
-        $this->first->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('docker_create_test');
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->first);
     }
 
     public function testCreateCommitsIntentBeforeDockerAndBindingBeforeReturning(): void
@@ -507,9 +505,6 @@ final class DockerDeploymentCreateTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (isset($this->schema)) {
-            $this->second->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
-        }
         foreach ([$this->first ?? null, $this->second ?? null, ...$this->extras] as $connection) {
             $connection?->close();
         }

@@ -16,7 +16,7 @@ use App\Media\Infrastructure\Storage\FlysystemStorage;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -52,7 +52,6 @@ final class ArtistMergeTest extends KernelTestCase
         if ($this->schema !== null) {
             $connection = $this->connection();
             $connection->executeStatement('SET search_path TO ' . $this->searchPath);
-            $connection->executeStatement('DROP SCHEMA ' . $connection->quoteIdentifier($this->schema) . ' CASCADE');
         }
         parent::tearDown();
     }
@@ -529,10 +528,8 @@ final class ArtistMergeTest extends KernelTestCase
     {
         $connection = $this->connection();
         $this->searchPath = (string) $connection->fetchOne('SHOW search_path');
-        $this->schema = 'artist_merge_test_' . (random_bytes(8) |> bin2hex(...));
+        $this->schema = FixtureSchema::take('artist_merge_test');
         $schema = $connection->quoteIdentifier($this->schema);
-        $connection->executeStatement('CREATE SCHEMA ' . $schema);
         $connection->executeStatement('SET search_path TO ' . $schema . ', public');
-        FinalSchemaBootstrap::bootstrap($connection);
     }
 }

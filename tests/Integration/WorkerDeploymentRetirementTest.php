@@ -10,7 +10,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Tests\Support\DeploymentJournalFixture;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -38,12 +38,10 @@ final class WorkerDeploymentRetirementTest extends TestCase
         $writer = RecordedConnection::open($params);
         self::assertInstanceOf(RetirementBarrierConnection::class, $writer);
         $this->writer = $writer;
-        $this->schema = 'worker_retirement_test_' . bin2hex(random_bytes(8));
-        $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $this->schema = FixtureSchema::take('worker_retirement_test');
         foreach ([$this->connection, $this->writer] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        FinalSchemaBootstrap::bootstrap($this->connection);
         DeploymentJournalFixture::ready($this->connection, self::NAMESPACE, self::BOOT);
     }
 
@@ -336,9 +334,6 @@ CHILD;
                     $connection->rollBack();
                 }
             }
-        }
-        if (isset($this->schema)) {
-            $this->connection->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         }
         foreach ([$this->connection ?? null, $this->writer ?? null] as $connection) {
             $connection?->close();

@@ -26,7 +26,7 @@ use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Shared\Infrastructure\Messenger\JobIdStamp;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
-use App\Tests\Support\FinalSchemaBootstrap;
+use App\Tests\Support\FixtureSchema;
 use Baander\MediaMetadata\Reader\WavReader;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -44,7 +44,6 @@ final class CapacityFixtureTest extends TestCase
 {
     private Connection $writer;
     private Connection $observer;
-    private string $schema;
     private string $root;
     private string $mediaRoot;
     private \LiveCapacityFixture $fixture;
@@ -58,14 +57,12 @@ final class CapacityFixtureTest extends TestCase
         $params = new DsnParser(['postgresql' => 'pdo_pgsql'])->parse($url);
         $this->writer = DriverManager::getConnection($params);
         $this->observer = DriverManager::getConnection($params);
-        $this->schema = 'live_capacity_' . (random_bytes(8) |> bin2hex(...));
-        $this->writer->executeStatement('CREATE SCHEMA ' . $this->schema);
+        $schema = FixtureSchema::take('live_capacity');
         foreach ([$this->writer, $this->observer] as $connection) {
-            $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
+            $connection->executeStatement('SET search_path TO ' . $schema . ', public');
             $connection->executeStatement("SET TIME ZONE 'UTC'");
         }
-        FinalSchemaBootstrap::bootstrap($this->writer);
-        $this->root = sys_get_temp_dir() . '/' . $this->schema;
+        $this->root = sys_get_temp_dir() . '/' . $schema;
         $this->mediaRoot = $this->root . '-media';
         $this->fixture = new \LiveCapacityFixture($this->writer, $this->root, $this->mediaRoot);
     }
@@ -75,7 +72,6 @@ final class CapacityFixtureTest extends TestCase
         if (!isset($this->writer)) {
             return;
         }
-        $this->observer->executeStatement('DROP SCHEMA ' . $this->schema . ' CASCADE');
         if (isset($this->fixture)) {
             $this->fixture->close();
         }
