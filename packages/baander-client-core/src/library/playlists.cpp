@@ -145,7 +145,8 @@ Failure stoppedAfter(std::size_t done, std::size_t count, const std::string &wha
     return why;
 }
 
-/** Four covers make a square, and fewer do not, so the first of them stands alone. */
+} // namespace
+
 Json artworkUrls(const Json &playlist)
 {
     Json urls = Json::array();
@@ -154,8 +155,6 @@ Json artworkUrls(const Json &playlist)
     }
     return urls.size() == kSquare || urls.size() == 0 ? urls : Json::array({urls.at(0)});
 }
-
-} // namespace
 
 std::vector<std::string> movedTogether(const std::vector<std::string> &order, const std::vector<std::string> &moved, std::size_t gap)
 {

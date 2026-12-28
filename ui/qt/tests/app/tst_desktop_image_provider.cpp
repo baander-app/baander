@@ -12,6 +12,7 @@
 #include <QThread>
 
 #include <memory>
+#include <vector>
 
 using namespace Qt::StringLiterals;
 using namespace baander;
@@ -131,6 +132,16 @@ private slots:
         QCOMPARE(server_->requests().last().target, "/api/images/still/file?preset=medium");
     }
 
+    void aPosterIsAskedForByItsWidth()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({300, 450})}; });
+        const auto poster = ask(u"/api/images/poster/file"_s, {240, 360});
+        QTRY_COMPARE(poster->finished, 1);
+        QCOMPARE(poster->size(), QSize(240, 360));
+        QCOMPARE(server_->requests().size(), 1);
+        QCOMPARE(server_->requests().first().target, "/api/images/poster/file?preset=small");
+    }
+
     void aPictureThatIsSmallItselfIsAskedForOnce()
     {
         server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({120, 60})}; });
@@ -170,6 +181,29 @@ private slots:
         late->response->cancel();
         QTRY_COMPARE(late->finished, 1);
         QCOMPARE(late->size(), QSize());
+    }
+
+    void aCancelledImageDoesNotWaitForTheServer()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({8, 8}), 60000}; });
+        const auto gone = ask(u"/api/images/gone/file"_s, {});
+        QTRY_COMPARE(server_->requests().size(), 1);
+        gone->response->cancel();
+        QTRY_COMPARE(gone->finished, 1);
+        QCOMPARE(gone->size(), QSize());
+    }
+
+    void whatScrolledPastBeforeItsTurnIsNeverAskedFor()
+    {
+        server_->setHandler([](const LocalHttpServer::Request &) { return LocalHttpServer::Response{200, {}, png({8, 8})}; });
+        std::vector<std::shared_ptr<Asked>> covers;
+        for (int i = 0; i < 40; ++i) covers.push_back(ask(u"/api/images/cover-%1/file"_s.arg(i), {8, 8}));
+        // The provider takes them all, and they stand in line for their signature.
+        QCoreApplication::sendPostedEvents();
+        for (std::size_t i = 0; i + 1 < covers.size(); ++i) covers[i]->response->cancel();
+        for (const auto &cover : covers) QTRY_COMPARE(cover->finished, 1);
+        QCOMPARE(covers.back()->size(), QSize(8, 8));
+        QCOMPARE(server_->requests().size(), 1);
     }
 
 private:

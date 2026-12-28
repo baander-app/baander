@@ -29,14 +29,6 @@ std::string firstOf(const Json &item, std::initializer_list<const char *> names)
     return {};
 }
 
-std::string imageOf(const Json &item)
-{
-    const std::string cover = firstOf(item["coverImage"], {"url"});
-    if (!cover.empty()) return cover;
-    const std::string poster = firstOf(item["posterImage"], {"url"});
-    return poster.empty() ? firstOf(item, {"artworkUrl", "posterUrl"}) : poster;
-}
-
 double lengthOf(const Json &song)
 {
     return song["length"].isNull() ? song["duration"].number() : song["length"].number();
@@ -78,6 +70,14 @@ std::chrono::sys_days dayOf(WallTime time, std::chrono::minutes utcOffset)
 }
 
 } // namespace
+
+std::string imageOf(const Json &item)
+{
+    const std::string cover = firstOf(item["coverImage"], {"url"});
+    if (!cover.empty()) return cover;
+    const std::string poster = firstOf(item["posterImage"], {"url"});
+    return poster.empty() ? firstOf(item, {"artworkUrl", "posterUrl"}) : poster;
+}
 
 Json trackFromSong(const Json &song, const Json &from)
 {

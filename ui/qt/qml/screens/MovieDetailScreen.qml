@@ -48,25 +48,21 @@ FocusScope {
     readonly property string overviewText: hasMovie
         ? (movie.overview || movie.summary || "") : ""
     readonly property string genresText: hasMovie ? movie.genreLine : ""
-    readonly property bool hasCast: credits !== null && credits !== undefined && credits.length > 0
+    readonly property int textLine: Math.ceil(Theme.text.body.size * Theme.text.body.lineHeight)
 
     property alias header: header
     property alias stateView: stateView
-    property alias posterImage: posterImage
+    readonly property alias posterImage: header.posterImage
     property alias backdropImage: backdropImage
-    property alias resumePositionLabel: resumePositionLabel
+    readonly property alias resumePositionLabel: header.noticeText
     property alias creditWarningLabel: creditWarningLabel
-    property alias castRepeater: castRepeater
-    property alias castTitle: castTitle
+    readonly property alias overviewLabel: overviewLabel
+    readonly property alias castList: castList
 
     signal backRequested()
     signal playRequested(string videoId, real startSeconds)
     signal startOverRequested(string videoId)
     signal refreshRequested()
-
-    function creditName(credit) {
-        return credit && credit.name ? credit.name : "";
-    }
 
     function activatePrimary() {
         root.playRequested(root.videoId, root.resumable ? root.resumeSeconds : 0);
@@ -123,15 +119,29 @@ FocusScope {
         onRetryRequested: root.refreshRequested()
     }
 
-    DetailHeader {
+    ArtworkImage {
+        id: backdropImage
+        objectName: "movieBackdrop"
+        readonly property bool shown: !root.showsState && backdropImage.hasSource && backdropImage.height >= Theme.row.listHeight
+        visible: shown
+        width: root.width
+        // The poster, the buttons and a few lines about the film go before it.
+        height: Math.max(0, Math.min(Math.round(root.height * 0.28),
+            root.height - Theme.tile.posterHeight - 2 * Theme.space.md - 4 * root.textLine))
+        source: root.hasMovie && root.movie.backdropUrl ? root.movie.backdropUrl : ""
+    }
+
+    PosterHeader {
         id: header
         objectName: "movieDetailHeader"
         visible: !root.showsState
-        x: 0
-        y: 0
+        y: backdropImage.shown ? backdropImage.height + Theme.space.md : 0
         width: root.width
         title: root.titleText
         subtitle: root.metadataText
+        genres: root.genresText
+        notice: root.resumeNotice
+        posterUrl: root.hasMovie && root.movie.posterUrl ? root.movie.posterUrl : ""
         primaryActionText: root.resumable ? "Resume" : "Play"
         secondaryActionText: "Start over"
         showSecondaryAction: root.resumable
@@ -140,127 +150,45 @@ FocusScope {
         onSecondaryActionTriggered: root.activateStartOver()
     }
 
-    ArtworkImage {
-        id: backdropImage
-        objectName: "movieBackdrop"
-        visible: !root.showsState
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: header.bottom
-        anchors.topMargin: Theme.space.sm
-        height: 280
-        radius: Theme.radius.lg
-        source: root.hasMovie && root.movie.backdropUrl ? root.movie.backdropUrl : ""
+    TypeText {
+        id: creditWarningLabel
+        objectName: "movieCreditWarning"
+        visible: !root.showsState && text.length > 0
+        y: header.y + header.height + Theme.space.sm
+        width: root.width
+        text: root.creditWarningText
+        typeRole: Theme.text.body
+        color: Theme.color.warning
+        wrapMode: Text.WordWrap
     }
 
-    Rectangle {
+    Item {
+        id: about
         visible: !root.showsState
-        anchors.fill: backdropImage
-        radius: Theme.radius.lg
-        color: Theme.color.background
-        opacity: 0.35
-    }
-
-    ArtworkImage {
-        id: posterImage
-        objectName: "moviePoster"
-        visible: !root.showsState
-        x: Theme.space.md
-        y: header.bottom + Theme.space.md
-        width: Theme.tile.posterWidth
-        height: Theme.tile.posterHeight
-        source: root.hasMovie && root.movie.posterUrl ? root.movie.posterUrl : ""
-    }
-
-    Column {
-        id: copyColumn
-        visible: !root.showsState
-        x: posterImage.x + posterImage.width + Theme.space.md
-        y: posterImage.y
-        width: Math.max(0, root.width - x - Theme.space.md)
-        spacing: Theme.space.sm
-
-        TypeText {
-            id: resumePositionLabel
-            objectName: "movieResumePosition"
-            width: parent.width
-            visible: text.length > 0
-            text: root.resumeNotice
-            typeRole: Theme.text.body
-            color: Theme.color.accentText
-            wrapMode: Text.WordWrap
-        }
-
-        TypeText {
-            id: creditWarningLabel
-            objectName: "movieCreditWarning"
-            width: parent.width
-            visible: text.length > 0
-            text: root.creditWarningText
-            typeRole: Theme.text.body
-            color: Theme.color.warning
-            wrapMode: Text.WordWrap
-        }
+        y: root.creditWarningText.length > 0 ? creditWarningLabel.y + creditWarningLabel.height + Theme.space.sm
+            : header.y + header.height + Theme.space.md
+        width: root.width
+        height: Math.max(0, root.height - y)
 
         TypeText {
             id: overviewLabel
-            width: parent.width
-            visible: text.length > 0
+            objectName: "movieOverview"
+            width: castList.hasNames ? Math.round((about.width - Theme.space.lg) * 0.6) : Math.min(about.width, Theme.tile.wideWidth * 2)
+            visible: text.length > 0 && about.height >= root.textLine
             text: root.overviewText
             typeRole: Theme.text.body
             color: Theme.color.foreground
             wrapMode: Text.WordWrap
+            maximumLineCount: Math.max(1, Math.floor(about.height / root.textLine))
         }
 
-        TypeText {
-            id: genresLabel
-            width: parent.width
-            visible: text.length > 0
-            text: root.genresText
-            typeRole: Theme.text.bodySm
-            color: Theme.color.mutedForeground
-            wrapMode: Text.WordWrap
-        }
-
-        TypeText {
-            id: castTitle
-            width: parent.width
-            visible: root.hasCast
-            text: "Cast"
-            typeRole: Theme.text.subtitle
-            color: Theme.color.foreground
-        }
-
-        Column {
-            id: castColumn
-            width: parent.width
-            spacing: Theme.space.xs
-
-            Repeater {
-                id: castRepeater
-                model: root.hasCast ? root.credits : []
-
-                delegate: Row {
-                    width: castColumn.width
-                    spacing: Theme.space.sm
-
-                    TypeText {
-                        width: Math.min(parent.width * 0.45, 360)
-                        text: root.creditName(modelData)
-                        typeRole: Theme.text.body
-                        color: Theme.color.foreground
-                        elide: Text.ElideRight
-                    }
-
-                    TypeText {
-                        width: Math.max(0, parent.width - 360 - Theme.space.sm)
-                        text: modelData.castLine
-                        typeRole: Theme.text.bodySm
-                        color: Theme.color.mutedForeground
-                        elide: Text.ElideRight
-                    }
-                }
-            }
+        CastList {
+            id: castList
+            x: overviewLabel.text.length > 0 ? about.width - width : 0
+            width: Math.round((about.width - Theme.space.lg) * 0.4)
+            compact: width < Theme.tile.wideWidth
+            room: about.height
+            credits: root.credits
         }
     }
 

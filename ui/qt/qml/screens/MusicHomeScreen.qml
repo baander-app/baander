@@ -88,7 +88,7 @@ FocusScope {
         const rowStates = [];
         for (let i = 0; i < rowRepeater.count; ++i) {
             const row = rowRepeater.itemAt(i);
-            if (row) rowStates.push({ currentIndex: row.currentIndex, contentX: row.flickable.contentX });
+            if (row) rowStates.push(row.saveState());
         }
         const active = root.Window.activeFocusItem;
         const row = rowRepeater.itemAt(root.currentRowIndex);
@@ -108,29 +108,13 @@ FocusScope {
             stateView.focusInitial();
             return;
         }
+        const rowStates = state.rowStates || [];
+        for (let i = 0; i < Math.min(rowRepeater.count, rowStates.length); ++i) {
+            rowRepeater.itemAt(i).restorePosition(rowStates[i]);
+        }
         if (state.focusHeader) {
             focusHeader(state.headerIndex || 0);
-            if (state.rowStates) {
-                for (let i = 0; i < Math.min(rowRepeater.count, state.rowStates.length); ++i) {
-                    const row = rowRepeater.itemAt(i);
-                    const saved = state.rowStates[i];
-                    if (row && saved) {
-                        row.currentIndex = saved.currentIndex || 0;
-                        row.flickable.contentX = saved.contentX || 0;
-                    }
-                }
-            }
             return;
-        }
-        if (state.rowStates) {
-            for (let i = 0; i < Math.min(rowRepeater.count, state.rowStates.length); ++i) {
-                const row = rowRepeater.itemAt(i);
-                const saved = state.rowStates[i];
-                if (row && saved) {
-                    row.currentIndex = saved.currentIndex || 0;
-                    row.flickable.contentX = saved.contentX || 0;
-                }
-            }
         }
         focusRow(state.currentRowIndex || 0, state.rowColumn || 0);
         const maxY = Math.max(0, rowsFlickable.contentHeight - rowsFlickable.height);
@@ -219,7 +203,7 @@ FocusScope {
                     width: rowsColumn.width
                     title: modelData.title || ""
                     model: modelData.items || []
-                    tileKind: modelData.tileKind || "square"
+                    tileKind: modelData.shape || "square"
 
                     onActivated: function(index, item) {
                         root.currentRowIndex = rowItem.rowIndex;

@@ -46,7 +46,6 @@ FocusScope {
             ? " cannot see this title in their library and will get no credit."
             : " cannot see this title in their libraries and will get no credit.");
     }
-    readonly property bool hasCast: credits !== null && credits !== undefined && credits.length > 0
     readonly property var seasons: hasSeries ? series.tabs : []
     readonly property var selectedSeason: seasons.find(season => season.key === selectedSeasonId) || null
     readonly property var visibleEpisodes: (episodes || []).filter(episode => episode.seasonKey === selectedSeasonId)
@@ -66,11 +65,8 @@ FocusScope {
     property alias backdropImage: backdropImage
     property alias seasonRow: seasonRow
     property alias seasonRepeater: seasonRepeater
-    property alias episodeFlickable: episodeFlickable
-    property alias episodeRepeater: episodeRepeater
-    property alias episodeColumn: episodeColumn
-    property alias castTitle: castTitle
-    property alias castRepeater: castRepeater
+    readonly property alias episodeList: episodeList
+    readonly property alias castList: castList
     property alias headerResumeLabel: headerResumeLabel
     property alias creditWarningLabel: creditWarningLabel
 
@@ -101,10 +97,6 @@ FocusScope {
         root.selectedSeasonId = series.opensAt;
         root.currentSeasonIndex = Math.max(0, series.tabs.findIndex(season => season.key === series.opensAt));
         root.currentEpisodeIndex = 0;
-    }
-
-    function creditName(credit) {
-        return credit && credit.name ? credit.name : "";
     }
 
     function isDescendant(item, ancestor) {
@@ -151,35 +143,14 @@ FocusScope {
         root.seasonChosenByUser = true;
         root.currentSeasonIndex = Math.max(0, root.seasonIndex(publicId));
         root.currentEpisodeIndex = 0;
-        root.episodeFlickable.contentY = 0;
+        root.episodeList.scrollTo(-Infinity);
         root.seasonSelected(publicId);
     }
 
-    function ensureEpisodeVisible(index) {
-        const item = root.episodeRepeater.itemAt(index);
-        if (!item) return;
-        const top = item.y;
-        const bottom = top + item.height;
-        let y = root.episodeFlickable.contentY;
-        const margin = Math.ceil((item.height * (Theme.focus.scale - 1)) / 2
-            + Theme.focus.ringOffset + Theme.focus.ringWidth);
-        if (top - margin < y) y = top - margin;
-        else if (bottom + margin > y + root.episodeFlickable.height) {
-            y = bottom + margin - root.episodeFlickable.height;
-        }
-        const maxY = Math.max(0, root.episodeColumn.height - root.episodeFlickable.height);
-        root.episodeFlickable.contentY = Math.max(0, Math.min(maxY, y));
-    }
-
     function focusEpisode(index) {
-        if (root.episodeRepeater.count === 0) return false;
-        const clamped = Math.max(0, Math.min(root.episodeRepeater.count - 1, index));
-        const item = root.episodeRepeater.itemAt(clamped);
-        if (!item) return false;
-        root.currentEpisodeIndex = clamped;
-        item.forceActiveFocus();
-        root.ensureEpisodeVisible(clamped);
-        return true;
+        if (root.visibleEpisodes.length === 0) return false;
+        root.currentEpisodeIndex = Math.max(0, Math.min(root.visibleEpisodes.length - 1, index));
+        return root.episodeList.focusRow(root.currentEpisodeIndex);
     }
 
     function playEpisode(episode, startSeconds) {
@@ -229,10 +200,7 @@ FocusScope {
         for (let i = 0; i < root.seasonRepeater.count; i++) {
             if (root.isDescendant(focused, root.seasonRepeater.itemAt(i))) return "season";
         }
-        for (let i = 0; i < root.episodeRepeater.count; i++) {
-            if (root.isDescendant(focused, root.episodeRepeater.itemAt(i))) return "episode";
-        }
-        return "";
+        return root.isDescendant(focused, root.episodeList) ? "episode" : "";
     }
 
     function saveState() {
@@ -241,7 +209,7 @@ FocusScope {
             seasonChosenByUser: root.seasonChosenByUser,
             currentSeasonIndex: root.currentSeasonIndex,
             currentEpisodeIndex: root.currentEpisodeIndex,
-            contentY: root.episodeFlickable.contentY,
+            contentY: root.episodeList.flickable.contentY,
             focusArea: root.focusedArea()
         };
     }
@@ -254,10 +222,10 @@ FocusScope {
             root.seasonChosenByUser = state.seasonChosenByUser === true;
             root.currentSeasonIndex = Math.max(0, root.seasonIndex(state.selectedSeasonId));
         }
-        root.episodeFlickable.contentY = Math.max(0, state.contentY || 0);
+        root.episodeList.scrollTo(state.contentY ?? -Infinity);
         if (state.focusArea === "season") {
             root.focusSeason(state.currentSeasonIndex || 0);
-        } else if (state.focusArea === "episode" && root.episodeRepeater.count > 0) {
+        } else if (state.focusArea === "episode" && root.visibleEpisodes.length > 0) {
             root.focusEpisode(state.currentEpisodeIndex || 0);
         } else if (state.focusArea === "header") {
             root.header.focusInitial();
@@ -293,6 +261,7 @@ FocusScope {
         width: root.width
         title: root.titleText
         subtitle: root.headerResumeNotice
+        showsArtwork: false
         primaryActionText: root.headerResumable ? "Resume" : "Play"
         secondaryActionText: "Start over"
         showSecondaryAction: root.headerResumable && root.headerEpisode !== null
@@ -322,6 +291,7 @@ FocusScope {
                 objectName: "seriesPoster"
                 width: 180
                 height: 270
+                visible: posterImage.hasSource
                 source: root.hasSeries && root.series.posterUrl ? root.series.posterUrl : ""
             }
 
@@ -330,6 +300,8 @@ FocusScope {
                 objectName: "seriesBackdrop"
                 width: parent.width
                 height: 180
+                // On a low screen the text goes before it.
+                visible: backdropImage.hasSource && bodyArea.height >= posterImage.height + 2 * height
                 source: root.hasSeries && root.series.backdropUrl ? root.series.backdropUrl : ""
             }
 
@@ -367,45 +339,12 @@ FocusScope {
                 elide: Text.ElideRight
             }
 
-            TypeText {
-                id: castTitle
+            CastList {
+                id: castList
                 width: parent.width
-                visible: root.hasCast
-                text: "Cast"
-                typeRole: Theme.text.subtitle
-                color: Theme.color.foreground
-            }
-
-            Column {
-                id: castColumn
-                width: parent.width
-                spacing: Theme.space.xs
-
-                Repeater {
-                    id: castRepeater
-                    model: root.hasCast ? root.credits : []
-
-                    delegate: Row {
-                        width: castColumn.width
-                        spacing: Theme.space.sm
-
-                        TypeText {
-                            width: Math.min(parent.width * 0.45, 130)
-                            text: root.creditName(modelData)
-                            typeRole: Theme.text.bodySm
-                            color: Theme.color.foreground
-                            elide: Text.ElideRight
-                        }
-
-                        TypeText {
-                            width: Math.max(0, parent.width - 130 - Theme.space.sm)
-                            text: modelData.castLine
-                            typeRole: Theme.text.caption
-                            color: Theme.color.mutedForeground
-                            elide: Text.ElideRight
-                        }
-                    }
-                }
+                compact: true
+                room: bodyArea.height - leftColumn.y - y
+                credits: root.credits
             }
         }
 
@@ -421,7 +360,7 @@ FocusScope {
                 objectName: "seriesSeasonRow"
                 visible: root.seasonRepeater.count > 0
                 width: parent.width
-                height: visible ? Theme.row.listHeight : 0
+                height: Theme.row.listHeight
                 spacing: Theme.space.sm
 
                 Repeater {
@@ -440,99 +379,84 @@ FocusScope {
                 }
             }
 
-            Flickable {
-                id: episodeFlickable
-                objectName: "seriesEpisodeFlickable"
-                x: 0
-                y: seasonRow.visible ? seasonRow.height + Theme.space.sm : 0
-                width: parent.width
-                height: Math.max(0, parent.height - y)
-                clip: true
-                interactive: false
-                contentWidth: width
-                contentHeight: episodeColumn.height
+            FocusList {
+                id: episodeList
+                objectName: "seriesEpisodeList"
+                x: -ringSpace
+                y: root.seasons.length > 0 ? seasonRow.height + Theme.space.sm - ringSpace : -ringSpace
+                width: parent.width + 2 * ringSpace
+                height: Math.max(0, parent.height + ringSpace - y)
+                model: root.visibleEpisodes
 
-                Column {
-                    id: episodeColumn
-                    width: parent.width
-                    spacing: Theme.space.xs
+                delegate: Focusable {
+                    id: episodeRow
+                    required property int index
+                    required property var modelData
+                    objectName: "episodeRow-" + index
+                    width: ListView.view.width
+                    height: episodeList.rowHeight
+                    radius: Theme.radius.md
+                    grows: false
 
-                    Repeater {
-                        id: episodeRepeater
-                        model: root.visibleEpisodes
+                    onActivated: root.activateEpisode(index)
+                    onActiveFocusChanged: if (activeFocus) root.currentEpisodeIndex = index
 
-                        delegate: Focusable {
-                            id: episodeRow
-                            objectName: "episodeRow-" + index
-                            width: episodeColumn.width
-                            height: Theme.row.listHeight
-                            radius: Theme.radius.md
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radius.md
+                        color: Theme.color.card
+                        border.color: Theme.color.border
+                        border.width: 2
+                    }
 
-                            onActivated: root.activateEpisode(index)
-                            onActiveFocusChanged: {
-                                if (activeFocus) {
-                                    root.currentEpisodeIndex = index;
-                                    root.ensureEpisodeVisible(index);
-                                }
-                            }
+                    ArtworkImage {
+                        id: still
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: Theme.space.sm
+                        width: 128
+                        height: 72
+                        radius: Theme.radius.sm
+                        source: episodeRow.modelData.stillUrl || ""
+                    }
 
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: Theme.radius.md
-                                color: Theme.color.card
-                                border.color: Theme.color.border
-                                border.width: 2
-                            }
+                    Column {
+                        anchors.left: still.right
+                        anchors.leftMargin: Theme.space.sm
+                        anchors.right: resumeText.left
+                        anchors.rightMargin: Theme.space.sm
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 0
 
-                            ArtworkImage {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: Theme.space.sm
-                                width: 128
-                                height: 72
-                                radius: Theme.radius.sm
-                                source: modelData && modelData.stillUrl ? modelData.stillUrl : ""
-                            }
-
-                            Column {
-                                anchors.left: parent.left
-                                anchors.leftMargin: Theme.space.sm + 128 + Theme.space.sm
-                                anchors.right: resumeText.left
-                                anchors.rightMargin: Theme.space.sm
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 0
-
-                                TypeText {
-                                    width: parent.width
-                                    text: modelData.displayName
-                                    typeRole: Theme.text.body
-                                    color: Theme.color.foreground
-                                    elide: Text.ElideRight
-                                }
-
-                                TypeText {
-                                    width: parent.width
-                                    visible: text.length > 0
-                                    text: modelData.label
-                                    typeRole: Theme.text.caption
-                                    color: Theme.color.mutedForeground
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            TypeText {
-                                id: resumeText
-                                anchors.right: parent.right
-                                anchors.rightMargin: Theme.space.md
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, parent.width * 0.28)
-                                text: modelData.stateText
-                                typeRole: Theme.text.bodySm
-                                color: Theme.color.mutedForeground
-                                horizontalAlignment: Text.AlignRight
-                                elide: Text.ElideRight
-                            }
+                        TypeText {
+                            width: parent.width
+                            text: episodeRow.modelData.displayName
+                            typeRole: Theme.text.body
+                            color: Theme.color.foreground
+                            elide: Text.ElideRight
                         }
+
+                        TypeText {
+                            width: parent.width
+                            visible: text.length > 0
+                            text: episodeRow.modelData.label
+                            typeRole: Theme.text.caption
+                            color: Theme.color.mutedForeground
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    TypeText {
+                        id: resumeText
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.space.md
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, parent.width * 0.28)
+                        text: episodeRow.modelData.stateText
+                        typeRole: Theme.text.bodySm
+                        color: Theme.color.mutedForeground
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
                     }
                 }
             }
@@ -568,12 +492,12 @@ FocusScope {
         if (area === "season") {
             if (key === Qt.Key_Left) {
                 if (root.focusSeason(root.currentSeasonIndex - 1)) {
-                    root.selectSeason(root.seasons[root.currentSeasonIndex].publicId);
+                    root.selectSeason(root.seasons[root.currentSeasonIndex].key);
                 }
                 event.accepted = true;
             } else if (key === Qt.Key_Right) {
                 if (root.focusSeason(root.currentSeasonIndex + 1)) {
-                    root.selectSeason(root.seasons[root.currentSeasonIndex].publicId);
+                    root.selectSeason(root.seasons[root.currentSeasonIndex].key);
                 }
                 event.accepted = true;
             } else if (key === Qt.Key_Down) {
@@ -592,9 +516,7 @@ FocusScope {
                 else root.focusSeason(root.currentSeasonIndex);
                 event.accepted = true;
             } else if (key === Qt.Key_Down) {
-                if (!root.focusEpisode(root.currentEpisodeIndex + 1)) {
-                    root.ensureEpisodeVisible(root.currentEpisodeIndex);
-                }
+                root.focusEpisode(root.currentEpisodeIndex + 1);
                 event.accepted = true;
             } else if (key === Qt.Key_Left) {
                 root.focusSeason(root.currentSeasonIndex);

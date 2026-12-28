@@ -1,6 +1,7 @@
 import QtQuick
 import Baander.Theme
 
+/** A titled row of tiles that scrolls sideways with the focus. Only the tiles near its window exist and load their pictures. */
 FocusScope {
     id: root
     property string title: ""
@@ -10,78 +11,74 @@ FocusScope {
     property int focusPadding: Theme.space.md
 
     readonly property int count: model ? model.length : 0
-    readonly property int tileWidth: tileKind === "wide" ? Theme.tile.wideWidth
-        : tileKind === "square" ? Theme.tile.squareWidth : Theme.tile.posterWidth
-    readonly property int tileHeight: tileKind === "wide" ? Theme.tile.wideHeight
-        : tileKind === "square" ? Theme.tile.squareHeight : Theme.tile.posterHeight
+    readonly property alias tileSize: tileSize
     readonly property int headerHeight: title.length > 0 ? titleText.height + Theme.space.sm : 0
-    readonly property int focusMarginX: Math.ceil((tileWidth * (Theme.focus.scale - 1)) / 2
-        + Theme.focus.ringOffset + Theme.focus.ringWidth)
-    readonly property int focusMarginY: Math.ceil((tileHeight * (Theme.focus.scale - 1)) / 2
-        + Theme.focus.ringOffset + Theme.focus.ringWidth)
+    readonly property int step: tileSize.width + Theme.tile.gap
 
-    property alias flickable: flickable
-    property alias repeater: itemRepeater
+    readonly property alias flickable: tiles
+    /** What is seen of the tiles, with room for the ring of the focused one. */
+    readonly property alias viewport: viewport
 
     signal activated(int index, var item)
 
     visible: count > 0
-    implicitHeight: count > 0 ? headerHeight + tileHeight + 2 * focusPadding : 0
+    implicitHeight: count > 0 ? headerHeight + tileSize.height + 2 * focusPadding : 0
     height: implicitHeight
 
-    function titleFor(item) {
-        if (item === null || item === undefined) return "";
-        if (typeof item === "string") return item;
-        return item.title || item.label || item.name || "";
-    }
-
-    function subtitleFor(item) {
-        if (item && typeof item === "object") return item.subtitle || item.artist || "";
-        return "";
+    /** The tile of an item, or null while it is not near the window. */
+    function tileAt(index: int): MediaTile {
+        return tiles.itemAtIndex(index) as MediaTile;
     }
 
     function focusItem(index) {
         if (root.count === 0) return;
-        const clamped = Math.max(0, Math.min(root.count - 1, index));
-        root.currentIndex = clamped;
-        const item = itemRepeater.itemAt(clamped);
-        if (item) {
-            item.forceActiveFocus();
-            root.ensureVisible(clamped);
-        }
+        root.currentIndex = Math.max(0, Math.min(root.count - 1, index));
+        root.ensureVisible(root.currentIndex);
+        root.focusTile();
+    }
+
+    function focusTile() {
+        tiles.forceLayout();
+        const tile = root.tileAt(root.currentIndex);
+        if (tile) tile.forceActiveFocus();
+        else root.forceActiveFocus();
     }
 
     function focusInitial() {
         root.focusItem(root.currentIndex);
     }
 
+    function scrollTo(x) {
+        const end = root.count * root.step - Theme.tile.gap + root.focusPadding - tiles.width;
+        tiles.contentX = Math.max(-root.focusPadding, Math.min(end, x));
+    }
+
     function ensureVisible(index) {
-        const item = itemRepeater.itemAt(index);
-        if (!item) return;
-        const x = root.focusPadding + item.x;
-        const right = x + item.width;
-        let contentX = flickable.contentX;
-        if (x - root.focusMarginX < contentX) contentX = x - root.focusMarginX;
-        else if (right + root.focusMarginX > contentX + flickable.width) {
-            contentX = right + root.focusMarginX - flickable.width;
-        }
-        const maxX = Math.max(0, flickable.contentWidth - flickable.width);
-        flickable.contentX = Math.max(0, Math.min(maxX, contentX));
+        const left = index * root.step - tileSize.reachX;
+        const right = left + Math.min(tiles.width, tileSize.width + 2 * tileSize.reachX);
+        if (index === 0) root.scrollTo(-root.focusPadding);
+        else if (left < tiles.contentX) root.scrollTo(left);
+        else if (right > tiles.contentX + tiles.width) root.scrollTo(right - tiles.width);
     }
 
     function saveState() {
-        return { currentIndex: root.currentIndex, contentX: flickable.contentX };
+        return { currentIndex: root.currentIndex, contentX: tiles.contentX };
+    }
+
+    /** Without the focus, for a row beside the one that gets it. */
+    function restorePosition(state) {
+        root.currentIndex = Math.max(0, Math.min(Math.max(0, root.count - 1), state.currentIndex || 0));
+        root.scrollTo(state.contentX || 0);
     }
 
     function restoreState(state) {
-        if (!state) return;
-        const index = Math.max(0, Math.min(Math.max(0, root.count - 1), state.currentIndex || 0));
-        root.currentIndex = index;
-        const item = itemRepeater.itemAt(index);
-        if (item) item.forceActiveFocus();
-        const maxX = Math.max(0, flickable.contentWidth - flickable.width);
-        flickable.contentX = Math.max(0, Math.min(maxX, state.contentX || 0));
+        if (!state || root.count === 0) return;
+        root.restorePosition(state);
+        root.ensureVisible(root.currentIndex);
+        root.focusTile();
     }
+
+    TileSize { id: tileSize; kind: root.tileKind }
 
     TypeText {
         id: titleText
@@ -95,44 +92,41 @@ FocusScope {
         horizontalAlignment: Text.AlignLeft
     }
 
-    Flickable {
-        id: flickable
-        x: 0
+    Item {
+        id: viewport
         y: root.headerHeight
         width: root.width
-        height: root.tileHeight + 2 * root.focusPadding
+        height: tileSize.height + 2 * root.focusPadding
         clip: true
-        interactive: false
-        contentWidth: contentRow.width + 2 * root.focusPadding
-        contentHeight: height
 
-        Row {
-            id: contentRow
-            x: root.focusPadding
+        ListView {
+            id: tiles
             y: root.focusPadding
+            width: root.width
+            height: tileSize.height
+            orientation: ListView.Horizontal
             spacing: Theme.tile.gap
+            leftMargin: root.focusPadding
+            rightMargin: root.focusPadding
+            // The row moves the focus and scrolls by itself.
+            interactive: false
+            currentIndex: -1
+            cacheBuffer: 2 * root.step
+            model: root.model
 
-            Repeater {
-                id: itemRepeater
-                model: root.model
+            delegate: MediaTile {
+                required property int index
+                required property var modelData
 
-                delegate: MediaTile {
-                    id: tile
-                    width: root.tileWidth
-                    height: root.tileHeight
-                    kind: root.tileKind
-                    title: root.titleFor(modelData)
-                    subtitle: root.subtitleFor(modelData)
+                kind: root.tileKind
+                item: modelData
 
-                    onActivated: {
-                        root.currentIndex = index;
-                        root.activated(index, modelData);
-                    }
-
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.currentIndex = index;
-                    }
+                onActivated: {
+                    root.currentIndex = index;
+                    root.activated(index, modelData);
                 }
+
+                onActiveFocusChanged: if (activeFocus) root.currentIndex = index
             }
         }
     }

@@ -9,6 +9,9 @@
 
 namespace baander::client {
 
+/** The address of the picture that an album, an artist, a movie, a series or a play comes with: its cover, photo or poster. */
+std::string imageOf(const Json &item);
+
 /**
  * What a queue holds of a song. `from` is the album or the list the song was chosen in: it has the
  * `artistName`, `artistId`, `albumName`, `albumId`, `albumLanguage`, `artworkUrl` and `year` of a song

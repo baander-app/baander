@@ -267,7 +267,8 @@ TestCase {
         verify(header !== null);
         wait(0);
 
-        compare(header.height, Theme.row.listHeight);
+        verify(header.height >= Theme.row.listHeight);
+        verify(header.subtitleText.mapToItem(header, 0, header.subtitleText.height).y <= header.accentUnderline.y, "the line lies below the text");
         compare(header.titleText.text, "Abbey Road");
         compare(header.subtitleText.text, "The Beatles");
         compare(header.titleText.font.pixelSize, Theme.text.title.size);

@@ -50,7 +50,7 @@ TestCase {
             {
                 id: "recentlyPlayed",
                 title: "Recently played",
-                tileKind: "square",
+                shape: "square",
                 items: [
                     mediaItem("album", "album-recent-1", "Waterloo", "ABBA"),
                     mediaItem("album", "album-recent-2", "Arrival", "ABBA")
@@ -59,13 +59,13 @@ TestCase {
             {
                 id: "recentlyAdded",
                 title: "Recently added",
-                tileKind: "square",
+                shape: "square",
                 items: [mediaItem("album", "album-new-1", "Voyage", "ABBA")]
             },
             {
                 id: "notPlayed",
                 title: "Not played in a while",
-                tileKind: "square",
+                shape: "square",
                 items: [
                     mediaItem("album", "album-old-1", "Ring Ring", "ABBA"),
                     mediaItem("album", "album-old-2", "People Need Love", "ABBA")
@@ -74,7 +74,7 @@ TestCase {
             {
                 id: "favourites",
                 title: "Favourites",
-                tileKind: "square",
+                shape: "square",
                 items: [mediaItem("album", "album-fav-1", "Gold", "ABBA")]
             }
         ];
@@ -136,6 +136,7 @@ TestCase {
             property string title: ""
             property string subtitle: ""
             property string description: ""
+            property var artworkUrls: []
             property var tracks: []
             property var albums: []
             property string state: "loading"
@@ -306,6 +307,24 @@ TestCase {
     }
 
     Component {
+        id: detailScreenComponent
+
+        CatalogDetailScreen {
+            width: 1456
+            height: 972
+        }
+    }
+
+    Component {
+        id: searchScreenComponent
+
+        SearchScreen {
+            width: 1456
+            height: 972
+        }
+    }
+
+    Component {
         id: libraryRootComponent
 
         LibraryRoot {
@@ -365,7 +384,7 @@ TestCase {
 
         screen.focusInitial();
         wait(0);
-        verify(screen.rowRepeater.itemAt(0).repeater.itemAt(0).activeFocus);
+        verify(screen.rowRepeater.itemAt(0).tileAt(0).activeFocus);
         compare(activeFocusLeaves(screen), 1);
         compare(visibleFocusRings(screen), 1);
 
@@ -434,12 +453,12 @@ TestCase {
 
         compare(host.stack.depth, 1);
         compare(activeFocusLeaves(host), 1);
-        verify(screen.rowRepeater.itemAt(0).repeater.itemAt(0).activeFocus);
+        verify(screen.rowRepeater.itemAt(0).tileAt(0).activeFocus);
 
         pressKey(Qt.Key_Down);
         pressKey(Qt.Key_Down);
         pressKey(Qt.Key_Right);
-        verify(screen.rowRepeater.itemAt(2).repeater.itemAt(1).activeFocus);
+        verify(screen.rowRepeater.itemAt(2).tileAt(1).activeFocus);
         verify(screen.rowsFlickable.contentY > 0);
         const savedY = screen.rowsFlickable.contentY;
         const savedFocus = host.Window.activeFocusItem;
@@ -475,7 +494,7 @@ TestCase {
         screen.focusInitial();
         wait(0);
         compare(screen.mediaGrid.currentIndex, 0);
-        verify(screen.mediaGrid.tileRepeater.itemAt(0).activeFocus);
+        verify(screen.mediaGrid.tileAt(0).activeFocus);
         compare(activeFocusLeaves(host), 1);
 
         pressKey(Qt.Key_Left);
@@ -485,7 +504,7 @@ TestCase {
         compare(screen.mediaGrid.letterStrip.letters[screen.mediaGrid.letterStrip.currentIndex], "C");
         pressKey(Qt.Key_Return);
         compare(screen.mediaGrid.currentIndex, 2);
-        verify(screen.mediaGrid.tileRepeater.itemAt(2).activeFocus);
+        verify(screen.mediaGrid.tileAt(2).activeFocus);
         compare(activeFocusLeaves(host), 1);
         compare(visibleFocusRings(host), 1);
 
@@ -595,12 +614,12 @@ TestCase {
         verify(searchScreen.resultsFlickable.visible);
 
         for (let i = 0; i < 7; ++i) pressKey(Qt.Key_Down);
-        verify(searchScreen.groupRepeater.itemAt(0).repeater.itemAt(0).activeFocus);
+        verify(searchScreen.groupRepeater.itemAt(0).tileAt(0).activeFocus);
         compare(searchScreen.activeGroupIndex, 0);
         compare(activeFocusLeaves(root), 1);
         compare(visibleFocusRings(root), 1);
 
-        const albumTile = searchScreen.groupRepeater.itemAt(0).repeater.itemAt(0);
+        const albumTile = searchScreen.groupRepeater.itemAt(0).tileAt(0);
         pressKey(Qt.Key_Return);
         wait(0);
         const detailScreen = root.currentScreen;
@@ -664,7 +683,8 @@ TestCase {
         compare(fakeDetail.loadCount, 0);
         compare(detailScreen.title, "Road Trip");
         compare(detailScreen.subtitle, "2 songs");
-        compare(detailScreen.trackRepeater.count, 2);
+        compare(detailScreen.trackList.count, 2);
+        compare(detailScreen.header.artworkUrls.length, 0);
         verify(detailScreen.header.primaryButton.activeFocus);
         compare(activeFocusLeaves(root), 1);
         compare(visibleFocusRings(root), 1);
@@ -690,5 +710,46 @@ TestCase {
         verify(detailScreen.header.primaryButton.activeFocus);
         compare(activeFocusLeaves(root), 1);
         compare(visibleFocusRings(root), 1);
+    }
+
+    function test_the_page_of_an_item_shows_its_pictures() {
+        const covers = ["image://sized/1", "image://sized/2", "image://sized/3", "image://sized/4"];
+        const track = i => mediaItem("song", "song-" + i, "Track " + i, "ABBA", { artworkUrl: "image://sized/song-" + i });
+        const detail = create(fakeDetailComponent, {
+            kind: "playlist", publicId: "playlist-1", title: "Road Trip", artworkUrls: covers, state: "ready",
+            tracks: Array.from({ length: 200 }, (_, i) => track(i))
+        });
+        const screen = create(detailScreenComponent, { detailModel: detail, kind: "playlist", publicId: "playlist-1" });
+        waitForRendering(screen);
+        compare(findChild(screen.header, "headerArtwork").quarters.count, 4);
+        const coverOf = row => findChild(row, "trackCover");
+        verify(coverOf(screen.trackList.rowAt(0)).visible);
+        tryCompare(coverOf(screen.trackList.rowAt(0)).image, "status", Image.Ready);
+        const rows = detail.tracks.map((_, i) => screen.trackList.rowAt(i)).filter(row => row !== null).length;
+        verify(rows <= 14, rows + " of 200 songs load their cover");
+
+        // The songs of an album have the cover of its head.
+        detail.kind = "album";
+        detail.artworkUrls = [covers[0]];
+        verify(!coverOf(screen.trackList.rowAt(0)).visible);
+        compare(coverOf(screen.trackList.rowAt(0)).hasSource, false);
+        tryCompare(findChild(screen.header, "headerArtwork").image, "status", Image.Ready);
+    }
+
+    function test_rows_of_a_search_have_the_shape_of_their_pictures() {
+        const search = create(fakeSearchComponent, {
+            state: "ready", query: "a",
+            groups: [
+                { id: "songs", title: "Songs", kind: "songs", shape: "square", items: [mediaItem("song", "song-1", "Dancing Queen", "ABBA", { artworkUrl: "image://sized/cover" })] },
+                { id: "movies", title: "Movies", kind: "movies", shape: "poster", items: [mediaItem("movie", "movie-1", "Arrival", "2016", { artworkUrl: "image://sized/poster" })] }
+            ]
+        });
+        const screen = create(searchScreenComponent, { searchModel: search });
+        waitForRendering(screen);
+        const shapes = [0, 1].map(i => screen.groupRepeater.itemAt(i).tileAt(0).artwork);
+        compare(shapes[0].width, shapes[0].height);
+        compare(shapes[1].width / shapes[1].height, 2 / 3);
+        tryCompare(shapes[0].image, "status", Image.Ready);
+        tryCompare(shapes[1].image, "status", Image.Ready);
     }
 }

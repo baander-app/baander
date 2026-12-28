@@ -17,16 +17,18 @@ FocusScope {
     readonly property string title: detailModel && detailModel.title ? detailModel.title : ""
     readonly property string subtitle: detailModel && detailModel.subtitle ? detailModel.subtitle : ""
     readonly property string description: detailModel && detailModel.description ? detailModel.description : ""
+    readonly property var artworkUrls: detailModel && detailModel.artworkUrls ? detailModel.artworkUrls : []
     readonly property var tracks: detailModel && detailModel.tracks ? detailModel.tracks : []
     readonly property var albums: detailModel && detailModel.albums ? detailModel.albums : []
     readonly property bool ready: state === "ready"
+    readonly property bool hasAlbums: root.ready && root.albums.length > 0
+    /** The songs of an album all have the cover that its head shows. */
+    readonly property bool tracksHaveCovers: modelKind === "playlist" || modelKind === "artist"
 
     property alias header: header
     property alias stateView: stateView
     property alias albumsRow: albumsRow
-    property alias tracksFlickable: tracksFlickable
-    property alias tracksColumn: tracksColumn
-    property alias trackRepeater: trackRepeater
+    readonly property alias trackList: trackList
 
     signal backRequested()
     signal nowPlayingRequested()
@@ -70,32 +72,14 @@ FocusScope {
     }
 
     function focusTrack(index) {
-        if (trackRepeater.count === 0) return;
-        const clamped = Math.max(0, Math.min(trackRepeater.count - 1, index));
-        root.trackIndex = clamped;
-        const item = trackRepeater.itemAt(clamped);
-        if (item) {
-            item.forceActiveFocus();
-            ensureTrackVisible(clamped);
-        }
+        if (root.tracks.length === 0) return;
+        root.trackIndex = Math.max(0, Math.min(root.tracks.length - 1, index));
+        trackList.focusRow(root.trackIndex);
     }
 
     function focusAlbums(index) {
         if (!albumsRow.visible) return;
         albumsRow.focusItem(index >= 0 ? index : albumsRow.currentIndex);
-    }
-
-    function ensureTrackVisible(index) {
-        const item = trackRepeater.itemAt(index);
-        if (!item) return;
-        const top = item.y;
-        const bottom = top + item.height;
-        let y = tracksFlickable.contentY;
-        const margin = Theme.space.md;
-        if (top - margin < y) y = Math.max(0, top - margin);
-        else if (bottom + margin > y + tracksFlickable.height) y = bottom + margin - tracksFlickable.height;
-        const maxY = Math.max(0, tracksFlickable.contentHeight - tracksFlickable.height);
-        tracksFlickable.contentY = Math.max(0, Math.min(maxY, y));
     }
 
     function focusInitial() {
@@ -104,7 +88,7 @@ FocusScope {
     }
 
     function saveState() {
-        return { trackIndex: root.trackIndex, contentY: tracksFlickable.contentY };
+        return { trackIndex: root.trackIndex, contentY: trackList.flickable.contentY };
     }
 
     function restoreState(state) {
@@ -113,9 +97,8 @@ FocusScope {
             stateView.focusInitial();
             return;
         }
-        const maxY = Math.max(0, tracksFlickable.contentHeight - tracksFlickable.height);
-        tracksFlickable.contentY = Math.max(0, Math.min(maxY, state.contentY || 0));
-        if (state.trackIndex >= 0 && state.trackIndex < trackRepeater.count) {
+        trackList.scrollTo(state.contentY ?? -Infinity);
+        if (state.trackIndex >= 0 && state.trackIndex < root.tracks.length) {
             focusTrack(state.trackIndex);
         } else {
             header.focusInitial();
@@ -158,6 +141,7 @@ FocusScope {
             visible: root.ready
             title: root.title
             subtitle: root.subtitle
+            artworkUrls: root.artworkUrls
             primaryActionText: "Play"
             showSecondaryAction: false
             showBack: true
@@ -183,7 +167,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.top: topColumn.bottom
         anchors.topMargin: Theme.space.md
-        visible: root.ready && root.albums.length > 0
+        visible: root.hasAlbums
         title: "Albums"
         model: root.albums
         tileKind: "square"
@@ -193,89 +177,83 @@ FocusScope {
         }
     }
 
-    Flickable {
-        id: tracksFlickable
-        objectName: "detailTracksFlickable"
+    FocusList {
+        id: trackList
+        objectName: "detailTrackList"
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: albumsRow.visible ? albumsRow.bottom : topColumn.bottom
-        anchors.topMargin: albumsRow.visible || topColumn.visible ? Theme.space.md : 0
+        anchors.top: root.hasAlbums ? albumsRow.bottom : topColumn.bottom
         anchors.bottom: parent.bottom
+        anchors.leftMargin: -trackList.ringSpace
+        anchors.rightMargin: -trackList.ringSpace
+        anchors.topMargin: Theme.space.md - trackList.ringSpace
         visible: root.ready
-        clip: true
-        interactive: false
-        contentWidth: width
-        contentHeight: tracksColumn.height + 2 * Theme.space.md
+        model: root.tracks
 
-        Column {
-            id: tracksColumn
-            x: 0
-            y: Theme.space.md
-            width: tracksFlickable.width
-            spacing: Theme.space.xs
+        delegate: Focusable {
+            id: trackItem
+            required property int index
+            required property var modelData
+            objectName: "detailTrack-" + index
+            width: ListView.view.width
+            height: trackList.rowHeight
+            radius: Theme.radius.md
+            grows: false
 
-            Repeater {
-                id: trackRepeater
-                model: root.tracks
+            onActivated: root.playFrom(trackItem.index)
+            onActiveFocusChanged: if (activeFocus) root.trackIndex = trackItem.index
 
-                delegate: Focusable {
-                    id: trackItem
-                    objectName: "detailTrack-" + index
-                    width: tracksColumn.width
-                    height: Theme.row.listHeight
-                    radius: Theme.radius.md
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius.md
+                color: Theme.color.secondary
+            }
 
-                    onActivated: root.playFrom(trackItem.trackIndex)
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.trackIndex = trackItem.trackIndex;
-                    }
+            TypeText {
+                id: number
+                x: Theme.space.md
+                width: Theme.space.xl
+                height: parent.height
+                text: String(trackItem.index + 1)
+                typeRole: Theme.text.monoSm
+                color: Theme.color.mutedForeground
+                verticalAlignment: Text.AlignVCenter
+            }
 
-                    readonly property int trackIndex: index
+            ArtworkImage {
+                id: cover
+                objectName: "trackCover"
+                x: number.x + number.width + Theme.space.sm
+                y: Math.round((parent.height - height) / 2)
+                width: Theme.space.xl
+                height: Theme.space.xl
+                radius: Theme.radius.sm
+                visible: root.tracksHaveCovers
+                color: Theme.color.card
+                source: root.tracksHaveCovers ? trackItem.modelData.artworkUrl || "" : ""
+            }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radius.md
-                        color: Theme.color.secondary
-                    }
+            Column {
+                x: (root.tracksHaveCovers ? cover.x + cover.width : number.x + number.width) + Theme.space.sm
+                width: parent.width - x - Theme.space.md
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0
 
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.space.md
-                        anchors.rightMargin: Theme.space.md
-                        spacing: Theme.space.md
+                TypeText {
+                    width: parent.width
+                    text: trackItem.modelData.title || ""
+                    typeRole: Theme.text.body
+                    color: Theme.color.foreground
+                    elide: Text.ElideRight
+                }
 
-                        TypeText {
-                            width: Theme.space.xl
-                            height: parent.height
-                            text: String(trackItem.trackIndex + 1)
-                            typeRole: Theme.text.monoSm
-                            color: Theme.color.mutedForeground
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        Column {
-                            width: parent.width - Theme.space.xl - Theme.space.md
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 0
-
-                            TypeText {
-                                width: parent.width
-                                text: modelData && modelData.title ? modelData.title : ""
-                                typeRole: Theme.text.body
-                                color: Theme.color.foreground
-                                elide: Text.ElideRight
-                            }
-
-                            TypeText {
-                                width: parent.width
-                                visible: text.length > 0
-                                text: modelData && modelData.subtitle ? modelData.subtitle : ""
-                                typeRole: Theme.text.bodySm
-                                color: Theme.color.mutedForeground
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
+                TypeText {
+                    width: parent.width
+                    visible: text.length > 0
+                    text: trackItem.modelData.subtitle || ""
+                    typeRole: Theme.text.bodySm
+                    color: Theme.color.mutedForeground
+                    elide: Text.ElideRight
                 }
             }
         }
@@ -312,7 +290,7 @@ FocusScope {
                 event.accepted = true;
             } else if (key === Qt.Key_Down) {
                 if (albumsRow.visible) focusAlbums(0);
-                else if (trackRepeater.count > 0) focusTrack(0);
+                else if (root.tracks.length > 0) focusTrack(0);
                 event.accepted = true;
             } else if (key === Qt.Key_Up) {
                 event.accepted = true;
@@ -322,10 +300,10 @@ FocusScope {
                 header.focusInitial();
                 event.accepted = true;
             } else if (key === Qt.Key_Down) {
-                if (trackRepeater.count > 0) focusTrack(0);
+                if (root.tracks.length > 0) focusTrack(0);
                 event.accepted = true;
             }
-        } else if (root.isDescendant(active, tracksFlickable)) {
+        } else if (root.isDescendant(active, trackList)) {
             if (key === Qt.Key_Up) {
                 if (root.trackIndex <= 0) {
                     if (albumsRow.visible) focusAlbums(albumsRow.currentIndex);
@@ -335,7 +313,7 @@ FocusScope {
                 }
                 event.accepted = true;
             } else if (key === Qt.Key_Down) {
-                if (root.trackIndex + 1 < trackRepeater.count) focusTrack(root.trackIndex + 1);
+                if (root.trackIndex + 1 < root.tracks.length) focusTrack(root.trackIndex + 1);
                 event.accepted = true;
             } else if (key === Qt.Key_Left || key === Qt.Key_Right) {
                 event.accepted = true;

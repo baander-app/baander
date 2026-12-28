@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Window
 import QtTest
+import Baander.Components
 import Baander.Desktop.Components
-import Baander.Screens
 
 /** An image of one pixel per device pixel fills its artwork, whoever serves it. */
 TestCase {

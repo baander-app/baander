@@ -91,11 +91,12 @@ The client keeps position and artwork work proportional to what the user can see
   reporter do not run for every mpv update. `position()` still reads mpv's current
   property directly, and load, seek and stop clear any pending value so a jump is
   shown immediately.
-- `DesktopArtwork` sets the image's `sourceSize` to the laid-out item size times
-  `Screen.devicePixelRatio` and enables the Qt image cache. `DesktopImageProvider`
-  scales a decoded image to that requested size before caching it by source URL and
-  size, so grids and lists keep display-sized covers instead of full-resolution
-  decodes for every tile.
+- `ServerPicture` draws the covers and posters of both modes. It asks for each image in
+  the size of its item on the screen. `DesktopImageProvider` scales a decoded image to
+  that size before caching it by source URL and size, so grids and lists keep
+  display-sized covers instead of full-resolution decodes for every tile. A picture
+  whose item has scrolled away is cancelled, also while the server is preparing it.
+- The rows, grids and lists of the TV mode hold only the items near their window.
 - `DesktopVisualizer` animates its particle mode with a 50 ms timer only while it is
   visible, active, playing and in particle mode. The full-screen lyrics overlay
   marks its background visualizer inactive while hidden, and response-based modes

@@ -32,6 +32,7 @@ FocusScope {
             out.push({
                 title: show.name || "",
                 subtitle: show.seasonCountText,
+                artworkUrl: show.posterUrl || "",
                 publicId: show.publicId || "",
                 source: show
             });

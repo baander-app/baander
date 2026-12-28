@@ -3,8 +3,6 @@
 #include "core/bridge/convert.h"
 #include "core/playback_queue.h"
 
-#include <QStringList>
-
 #include <utility>
 
 namespace baander::core {
@@ -23,11 +21,14 @@ void CatalogDetailModel::show(const client::Json &item)
     title_ = toQt(item["title"].string());
     subtitle_ = toQt(item["subtitle"].string());
     description_ = toQt(item["description"].string());
+    artworkUrls_.clear();
+    for (const client::Json &url : item["artworkUrls"].items()) artworkUrls_.append(toQt(url.string()));
     tracks_ = tracksToQt(item["tracks"].items());
     albums_ = tracksToQt(item["albums"].items());
     emit titleChanged();
     emit subtitleChanged();
     emit descriptionChanged();
+    emit artworkUrlsChanged();
     emit tracksChanged();
     emit albumsChanged();
 }

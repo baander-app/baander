@@ -20,7 +20,7 @@ classes here give the core its network, keys, files and players, and show its st
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
 | `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton for the TV scale | Qt Quick |
 | `typography` (`qml/typography`) | the `Baander.Typography` QML singleton with the shared script and input rules | Qt Quick |
-| `components` (`qml/components`) | `Baander.Components` TV controls and layout pieces | `theme` |
+| `components` (`qml/components`) | `Baander.Components` TV controls and layout pieces; it shares `qml/pictures/ServerPicture.qml` with `desktop_components` | `theme` |
 | `screens` (`qml/screens`) | `Baander.Screens` TV picker, settings, catalog, playback and overlays | `components` |
 | `desktop_theme` (`qml/desktop/theme`) | the generated `Baander.DesktopTheme` singleton at web scale | Qt Quick |
 | `desktop_components` (`qml/desktop/components`) | `Baander.Desktop.Components` web-like UI kit (Controls Basic) | `desktop_theme`, Qt Quick Controls 2 |
@@ -622,7 +622,7 @@ TV values live in `ui/design-tokens/tokens/tv/scale.json`:
 | `safeAreaInset` | 5% | Keeps content clear of TV overscan: 96 px at the sides and 54 px at the top and bottom, the title-safe margin. |
 | `focusRing` | 4 px wide, 4 px offset | The web's 2 px focus outline at a 2 px offset, doubled. |
 | `focusScale` | 1.08 | The scale step that pairs with the ring colour, so focus never shows by colour alone. A focused wide tile, ring included, grows 29 px into the 32 px gap and does not reach its neighbour. |
-| `tileWidth` | 240 px | One grid column. Posters are 240 × 360 (2:3) and squares 240 × 240. A wide tile spans two columns and the gap between them, 512 × 288 (16:9). Six columns fill 1600 px of the 1728 px safe width. |
+| `tileWidth` | 240 px | One grid column. Posters are 240 × 360 (2:3) and squares 240 × 240, with 112 px below them for the name. A wide tile spans two columns and the gap between them, 512 × 288 (16:9). Six columns fill 1600 px of the 1728 px safe width. |
 
 The tile gap (32 px), the row gap (64 px) and the list row height (96 px) are the web's grid gap, section gap and
 standard list row, doubled.
@@ -730,6 +730,35 @@ directly with `node ui/qt/scripts/check-layout-colors.mjs`. `tst_desktop_layout_
 containment, music header wrapping, cover-card caption heights, menu/submenu/tooltip clamping at window corners,
 disabled and danger icon tones, and WCAG contrast of every semantic foreground/background pair across all four
 moods and eight accents.
+
+## TV mode
+
+`MediaTile` is a card with a picture and a name. `TileSize` has the sizes of its three kinds:
+
+| Kind | Shows | Name |
+|---|---|---|
+| `square` | the cover of an album, a song or a playlist, or the photo of an artist | below the picture |
+| `poster` | the poster of a film or a series | below the picture |
+| `wide` | the whole poster of a film or an episode in Continue Watching and Up Next | beside the poster, with the episode and the position it resumes at |
+
+The client core gives each tile its `artworkUrl`, a playlist its `artworkUrls`, and each row of the home page and the
+search its `shape` (`library/catalog.h`). `ArtworkImage` draws the picture over a coloured tile. The tile stays where
+there is no picture and where it fails. The four covers of a playlist make a square. `GET /api/artists/` names no
+photos, so an artist has a photo only on their own page.
+
+`MediaRow`, `MediaGrid` and `FocusList` move the focus and scroll by themselves, so that the focused item is in view with
+its ring. `FocusList` holds the songs, the episodes and the queue. Only the items near the window exist: two more tiles
+on each side of a row, one more row above and below a grid, and four more rows in a list. An item that scrolls away
+cancels its picture.
+
+`Focusable` grows with the focus and draws `FocusRing` around itself. A row that is as wide as its list sets
+`grows: false`, because the list would cut its sides. `PosterHeader` is the head of a film's page, and `DetailHeader` that
+of a series, an album, an artist or a playlist.
+
+`tst_grid_and_row.qml` covers the three kinds of tiles with, without and with a failing picture, that focus moves nothing
+else, and which tiles exist while a row or a grid scrolls. `tst_movies_and_tv.qml` checks at three screen sizes that
+nothing on a film's page covers its title. `tst_app_integration` opens a grid at a local HTTP server and checks which
+covers it asks for, and with whose credentials.
 
 ## Desktop mode
 
@@ -1385,7 +1414,7 @@ server refuses with 409 opens the dialog with the server's reason. `DesktopVideo
 
 `MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
 
-`DesktopArtwork` requests `Image.sourceSize` from its laid-out width and height times the window's pixel ratio and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` asks the server for the smallest of its four sizes that is large enough (`sizedImage()` in the client core), once more for a wide picture that is then too low, decodes on threads of its own just large enough to cover the requested size, and keeps the result in a source-and-size cache of 64 MB. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
+`ServerPicture`, which `DesktopArtwork` and the TV mode's `ArtworkImage` contain, requests `Image.sourceSize` from its laid-out width and height and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. Qt multiplies the size by the window's pixel ratio for an image provider; for any other address `ServerPicture` does. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` asks the server for the smallest of its four sizes that is wide enough (`sizedImage()` in the client core), once more for a picture that is then too low, decodes on threads of its own just large enough to cover the requested size, and keeps the result in a source-and-size cache of 64 MB. Its requests give way to all others (`canWait`), and the request of a picture whose item has gone is cancelled. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
 
 ### Live updates
 

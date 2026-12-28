@@ -2,8 +2,6 @@
 
 #include "core/bridge/convert.h"
 
-#include <QVariantMap>
-
 #include <utility>
 
 namespace baander::core {
@@ -23,11 +21,7 @@ void CatalogHomeModel::reload()
     rows_.clear();
     emit rowsChanged();
     read([](client::Catalog &catalog, client::Catalog::Done done) { catalog.home(std::move(done)); }, [this](const client::CatalogPage &page) {
-        for (const QVariant &row : tracksToQt(page.value.items())) {
-            QVariantMap tiles = row.toMap();
-            tiles.insert(QStringLiteral("tileKind"), QStringLiteral("square"));
-            rows_.append(tiles);
-        }
+        rows_ = tracksToQt(page.value.items());
         emit rowsChanged();
         if (page.failure) settle(*page.failure);
         else settle(rows_.isEmpty() ? QStringLiteral("emptyHome") : QStringLiteral("ready"));

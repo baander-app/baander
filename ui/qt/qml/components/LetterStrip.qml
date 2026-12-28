@@ -7,12 +7,16 @@ FocusScope {
     property int currentIndex: 0
     property alias flickable: flickable
     property alias repeater: letterRepeater
+    readonly property int letterSize: Theme.space.lg
+    /** How far the focused letter reaches into the space around it, with its growth and its ring. */
+    readonly property int reach: Math.ceil(root.letterSize * (Theme.focus.scale - 1) / 2
+        + (Theme.focus.ringOffset + Theme.focus.ringWidth) * Theme.focus.scale)
 
     signal chosen(string letter)
     signal dismissed()
 
     implicitWidth: Theme.space.xl2
-    implicitHeight: column.height
+    implicitHeight: flickable.contentHeight
     width: implicitWidth
     height: implicitHeight
 
@@ -44,7 +48,7 @@ FocusScope {
         const item = letterRepeater.itemAt(index);
         if (!item) return;
         const top = item.y;
-        const bottom = top + item.height;
+        const bottom = top + item.height + 2 * root.reach;
         let y = flickable.contentY;
         if (top < y) y = top;
         else if (bottom > y + flickable.height) y = bottom - flickable.height;
@@ -56,12 +60,13 @@ FocusScope {
         id: flickable
         anchors.fill: parent
         contentWidth: width
-        contentHeight: column.height
+        contentHeight: column.height + 2 * root.reach
         clip: true
         interactive: false
 
         Column {
             id: column
+            y: root.reach
             width: root.width
 
             Repeater {
@@ -69,8 +74,9 @@ FocusScope {
                 model: root.letters
                 delegate: Focusable {
                     id: letterItem
-                    width: root.width
-                    height: Theme.space.lg
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: root.letterSize
+                    height: root.letterSize
                     radius: Theme.radius.sm
 
                     onActivated: root.chosen(modelData)

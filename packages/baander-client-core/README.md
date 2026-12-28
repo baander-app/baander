@@ -246,7 +246,7 @@ season 0 is `Specials`.
 | The cast and crew | `castLine`, `roleLine` |
 | `people.person` | `facts` as `label` and `value`, `creditKinds` as `key` and `label`, and `creditKind`, the one to open |
 | `people.credits` | `roleLine` |
-| What is being watched | `label`, `positionText`, `resumes`, `resumeLine`, `nextLine`, `fileName` |
+| What is being watched | `label`, `positionText`, `resumes`, `resumeText`, `resumeLine`, `fileName`; for a card with a few short lines `cardTitle`, the series of an episode or the movie, and `cardLine`, the episode |
 
 A row of `downloads.list` has these members. It leaves the list at once when it is deleted or
 hidden, and returns when the server refuses to delete it.

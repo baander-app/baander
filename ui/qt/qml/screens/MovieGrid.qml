@@ -32,6 +32,7 @@ FocusScope {
             out.push({
                 title: movie.title || "",
                 subtitle: movie.gridLine,
+                artworkUrl: movie.posterUrl || "",
                 publicId: movie.publicId || "",
                 source: movie
             });

@@ -9,6 +9,10 @@ set_source_files_properties(DesktopTooltipLayer.qml PROPERTIES QT_QML_SINGLETON_
 set_source_files_properties(DesktopUuid.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(DesktopRelativeTime.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# The TV mode's components contain the same file.
+set(server_picture "${CMAKE_CURRENT_SOURCE_DIR}/../../pictures/ServerPicture.qml")
+set_source_files_properties("${server_picture}" PROPERTIES QT_RESOURCE_ALIAS ServerPicture.qml)
+
 qt_add_library(desktop_components STATIC)
 qt_add_qml_module(desktop_components
     URI Baander.Desktop.Components
@@ -86,6 +90,7 @@ qt_add_qml_module(desktop_components
         DesktopUuid.qml
         DesktopRelativeTime.qml
         LucideIcons.qml
+        "${server_picture}"
     RESOURCES
         logo.svg
 )

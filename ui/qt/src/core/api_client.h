@@ -62,6 +62,8 @@ struct ApiRequest {
     int timeoutMs = 0;
     /** Fails the request when the answer is larger; 0 for no limit. */
     qsizetype maximumBody = baander::client::kMaximumBody;
+    /** Gives up its place: such requests are signed one at a time, each when the app has nothing else to do. */
+    bool canWait = false;
 };
 
 /** The client core's ApiClient for one signed-in member, in Qt's types and on the app's loop. */
@@ -71,6 +73,7 @@ class ApiClient : public QObject
 
 public:
     using Callback = std::function<void(const ApiResponse &)>;
+    using RequestId = client::ApiClient::RequestId;
 
     explicit ApiClient(QObject *parent = nullptr);
     explicit ApiClient(QNetworkAccessManager *manager, QObject *parent = nullptr);
@@ -91,7 +94,9 @@ public:
 
     QString dpopNonce() const;
 
-    void send(const ApiRequest &request, Callback callback);
+    RequestId send(const ApiRequest &request, Callback callback);
+    /** No callback follows, and an unknown or finished request is ignored. */
+    void cancel(RequestId id) { client_.cancel(id); }
     void get(const QString &path, Callback callback);
     void postJson(const QString &path, const QJsonObject &body, Callback callback);
     void postJson(const QString &path, const QJsonObject &body,

@@ -8,7 +8,6 @@ qt_add_qml_module(screens
     QML_FILES
         AppRoot.qml
         AppWorkspace.qml
-        ArtworkImage.qml
         BoxSettingsScreen.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml

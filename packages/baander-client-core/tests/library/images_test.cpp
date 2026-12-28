@@ -29,6 +29,18 @@ TEST_CASE("a cover is asked for in the smallest size that is wide enough")
     CHECK(sizedImage(cover, 1201) == cover);
     CHECK(sizedImage(cover, 0) == cover);
     CHECK(sizedImage(cover + "?preset=large", 48) == cover + "?preset=large");
+    CHECK(sizedImage(cover + "?preset=own", 1000) == cover + "?preset=own");
     CHECK(sizedImage("/api/videos/video-1/timeline-preview", 48) == "/api/videos/video-1/timeline-preview");
     CHECK(sizedImage("https://cdn.baander.app/cover.jpg", 48) == "https://cdn.baander.app/cover.jpg");
+}
+
+TEST_CASE("a size that an address names gives way to a larger one, and never to a smaller")
+{
+    const std::string cover = "/api/albums/album-1/cover";
+    CHECK(sizedImage(cover + "?preset=small", 300) == cover + "?preset=small");
+    CHECK(sizedImage(cover + "?preset=small", 480) == cover + "?preset=medium");
+    CHECK(sizedImage(cover + "?preset=small&v=2", 480) == cover + "?preset=medium&v=2");
+    CHECK(sizedImage(cover + "?preset=small", 1500) == cover);
+    CHECK(sizedImage(cover + "?preset=small&v=2", 1500) == cover + "?v=2");
+    CHECK(sizedImage(cover + "?v=2&preset=small", 1500) == cover + "?v=2");
 }

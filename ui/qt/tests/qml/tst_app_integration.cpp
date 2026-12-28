@@ -260,6 +260,72 @@ private slots:
             u"catalogDetailScreen"_s, 5000);
     }
 
+    void aGridAsksForTheCoversNearItsWindowWithTheMembersCredentials()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        QSet<QByteArray> asked;
+        QSet<QByteArray> readers;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            if (request.path.startsWith("/api/images/")) {
+                asked.insert(request.target);
+                readers.insert(request.headers.value("authorization"));
+                return coverResponse();
+            }
+            if (request.path != u"/api/albums/"_s) return mediaFixtureHandler(request);
+            QJsonArray albums;
+            for (int i = 0; i < 100; ++i) {
+                albums.append(QJsonObject{{u"publicId"_s, u"album-%1"_s.arg(i)}, {u"title"_s, u"Album %1"_s.arg(i)},
+                                          {u"coverImage"_s, QJsonObject{{u"url"_s, u"/api/images/cover-%1/file"_s.arg(i)}}}});
+            }
+            return jsonResponse(200, QJsonObject{{u"data"_s, albums}});
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.homeModel().state() == u"ready"_s, 5000);
+
+        QQmlEngine engine;
+        OverlayStub overlay;
+        LoadedQml loaded;
+        QVERIFY(loadApp(engine, controller, overlay, loaded));
+        QObject *workspace = loaded.child(u"appWorkspace"_s);
+        QVERIFY(workspace != nullptr);
+        QTest::qWait(50);
+        QTest::keyClick(loaded.window, Qt::Key_Right);
+        QTest::keyClick(loaded.window, Qt::Key_Up);
+        asked.clear();
+        QTest::keyClick(loaded.window, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.gridModel().state() == u"ready"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.child(u"catalogGrid"_s) != nullptr, 5000);
+        QObject *tiles = read(loaded.child(u"catalogGrid"_s), "flickable").value<QObject *>();
+        QVERIFY(tiles != nullptr);
+        const auto tileAt = [tiles](int index) {
+            QQuickItem *tile = nullptr;
+            QMetaObject::invokeMethod(tiles, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, tile), Q_ARG(int, index));
+            return tile;
+        };
+        const auto pictureOf = [&tileAt](int index) {
+            QQuickItem *tile = tileAt(index);
+            return tile ? QQmlProperty::read(tile, u"artwork.image.status"_s).toInt() : -1;
+        };
+        constexpr int ready = 1;
+        QTRY_COMPARE_WITH_TIMEOUT(pictureOf(0), ready, 5000);
+        QTest::qWait(100);
+        QCOMPARE(readers, QSet<QByteArray>{"DPoP access-a"});
+        // The tiles are 240 pixels wide, and the window shows less than three rows of five. The first covers were on the home page.
+        QVERIFY(!asked.contains("/api/images/cover-0/file?preset=small"));
+        QVERIFY(asked.contains("/api/images/cover-14/file?preset=small"));
+        QVERIFY2(asked.size() <= 20, qPrintable(QString::number(asked.size())));
+        QVERIFY(tileAt(99) == nullptr);
+
+        for (int i = 0; i < 19; ++i) QTest::keyClick(loaded.window, Qt::Key_Down);
+        QTRY_COMPARE_WITH_TIMEOUT(pictureOf(95), ready, 5000);
+        QVERIFY(tileAt(0) == nullptr);
+    }
+
     void videoDetailPlayerBackAndPromptOverlay()
     {
         QTemporaryDir directory;

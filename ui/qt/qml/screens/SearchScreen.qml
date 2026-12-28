@@ -249,7 +249,7 @@ FocusScope {
                                 width: resultsColumn.width
                                 title: modelData.title || ""
                                 model: modelData.items || []
-                                tileKind: "square"
+                                tileKind: modelData.shape || "square"
 
                                 readonly property int groupIndex: index
                                 readonly property string groupKind: modelData.kind || modelData.id || ""

@@ -106,8 +106,7 @@ FocusScope {
     property alias volumeUpButton: volumeUpControl
     property alias volumeTextLabel: volumeLabel
     property alias outputModeIndicator: outputModeIndicatorLabel
-    property alias queueRepeater: queueEntryRepeater
-    property alias queueFlickable: queueScroll
+    readonly property alias queueList: queueList
     property alias lyricsRepeater: lyricRepeater
     property alias lyricsFlickable: lyricsScroll
     property alias plainLyricsView: plainLyricsLabel
@@ -227,29 +226,12 @@ FocusScope {
     }
 
     function focusQueue(index) {
-        if (queueEntryRepeater.count === 0) {
+        if (root.queueCount === 0) {
             root.focusPlayPause();
             return;
         }
-        const clamped = Math.max(0, Math.min(queueEntryRepeater.count - 1, index));
-        root.queueFocusIndex = clamped;
-        const item = queueEntryRepeater.itemAt(clamped);
-        if (!item) return;
-        item.forceActiveFocus();
-        root.ensureQueueVisible(clamped);
-    }
-
-    function ensureQueueVisible(index) {
-        const item = queueEntryRepeater.itemAt(index);
-        if (!item) return;
-        const top = item.y;
-        const bottom = top + item.height;
-        let y = queueScroll.contentY;
-        const margin = Theme.space.xs;
-        if (top - margin < y) y = Math.max(0, top - margin);
-        else if (bottom + margin > y + queueScroll.height) y = bottom + margin - queueScroll.height;
-        const maxY = Math.max(0, queueScroll.contentHeight - queueScroll.height);
-        queueScroll.contentY = Math.max(0, Math.min(maxY, y));
+        root.queueFocusIndex = Math.max(0, Math.min(root.queueCount - 1, index));
+        queueList.focusRow(root.queueFocusIndex);
     }
 
     function scrollLyricsToActiveLine() {
@@ -765,101 +747,85 @@ FocusScope {
                 horizontalAlignment: Text.AlignLeft
             }
 
-            Flickable {
-                id: queueScroll
-                objectName: "nowPlayingQueueFlickable"
-                width: parent.width
+            FocusList {
+                id: queueList
+                objectName: "nowPlayingQueueList"
+                x: -ringSpace
+                width: parent.width + 2 * ringSpace
                 height: Math.max(0, parent.height - Theme.space.xl)
-                clip: true
-                interactive: false
-                contentWidth: width
-                contentHeight: queueList.height + 2 * Theme.space.xs
+                model: root.queueTracks
 
-                Column {
-                    id: queueList
-                    y: Theme.space.xs
-                    width: queueScroll.width
-                    spacing: Theme.space.xs
+                delegate: Focusable {
+                    id: queueItem
+                    required property int index
+                    required property var modelData
+                    objectName: "queueEntry-" + index
+                    width: ListView.view.width
+                    height: queueList.rowHeight
+                    radius: Theme.radius.md
+                    spaceActivates: false
+                    grows: false
 
-                    Repeater {
-                        id: queueEntryRepeater
-                        model: root.queueTracks
+                    readonly property bool current: queueItem.index === root.currentQueueIndex
+                    readonly property bool highlighted: current
 
-                        delegate: Focusable {
-                            id: queueItem
-                            objectName: "queueEntry-" + index
-                            width: queueList.width
-                            height: Theme.row.listHeight
-                            radius: Theme.radius.md
-                            spaceActivates: false
+                    onActivated: root.playQueueEntry(queueItem.index)
+                    onActiveFocusChanged: if (activeFocus) root.queueFocusIndex = queueItem.index
 
-                            readonly property int queueIndex: index
-                            readonly property bool current: queueItem.queueIndex === root.currentQueueIndex
-                            readonly property bool highlighted: current
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radius.md
+                        color: queueItem.current ? Theme.color.secondary
+                            : (queueItem.activeFocus ? Theme.color.highlight : "transparent")
+                    }
 
-                            onActivated: root.playQueueEntry(queueItem.queueIndex)
-                            onActiveFocusChanged: {
-                                if (activeFocus) root.queueFocusIndex = queueItem.queueIndex;
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: Theme.focus.ringWidth
+                        radius: Theme.focus.ringWidth / 2
+                        color: Theme.color.accentText
+                        visible: queueItem.current
+                    }
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.space.sm
+                        anchors.rightMargin: Theme.space.sm
+                        spacing: Theme.space.sm
+
+                        TypeText {
+                            width: Theme.space.xl
+                            height: parent.height
+                            text: String(queueItem.index + 1)
+                            typeRole: Theme.text.monoSm
+                            color: queueItem.current ? Theme.color.accentText : Theme.color.mutedForeground
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        Column {
+                            width: Math.max(0, parent.width - Theme.space.xl - Theme.space.sm)
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 0
+
+                            TypeText {
+                                width: parent.width
+                                text: queueItem.modelData.title || ""
+                                typeRole: Theme.text.body
+                                color: Theme.color.foreground
+                                horizontalAlignment: Text.AlignLeft
+                                elide: Text.ElideRight
                             }
 
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: Theme.radius.md
-                                color: queueItem.current ? Theme.color.secondary
-                                    : (queueItem.activeFocus ? Theme.color.highlight : "transparent")
-                            }
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                width: Theme.focus.ringWidth
-                                radius: Theme.focus.ringWidth / 2
-                                color: Theme.color.accentText
-                                visible: queueItem.current
-                            }
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.leftMargin: Theme.space.sm
-                                anchors.rightMargin: Theme.space.sm
-                                spacing: Theme.space.sm
-
-                                TypeText {
-                                    width: Theme.space.xl
-                                    height: parent.height
-                                    text: String(queueItem.queueIndex + 1)
-                                    typeRole: Theme.text.monoSm
-                                    color: queueItem.current ? Theme.color.accentText : Theme.color.mutedForeground
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-
-                                Column {
-                                    width: Math.max(0, parent.width - Theme.space.xl - Theme.space.sm)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 0
-
-                                    TypeText {
-                                        width: parent.width
-                                        text: modelData && modelData.title ? String(modelData.title) : ""
-                                        typeRole: Theme.text.body
-                                        color: Theme.color.foreground
-                                        horizontalAlignment: Text.AlignLeft
-                                        elide: Text.ElideRight
-                                    }
-
-                                    TypeText {
-                                        width: parent.width
-                                        visible: text.length > 0
-                                        text: modelData && modelData.subtitle
-                                            ? String(modelData.subtitle)
-                                            : (modelData && modelData.artistName ? String(modelData.artistName) : "")
-                                        typeRole: Theme.text.bodySm
-                                        color: Theme.color.mutedForeground
-                                        horizontalAlignment: Text.AlignLeft
-                                        elide: Text.ElideRight
-                                    }
-                                }
+                            TypeText {
+                                width: parent.width
+                                visible: text.length > 0
+                                text: queueItem.modelData.subtitle || queueItem.modelData.artistName || ""
+                                typeRole: Theme.text.bodySm
+                                color: Theme.color.mutedForeground
+                                horizontalAlignment: Text.AlignLeft
+                                elide: Text.ElideRight
                             }
                         }
                     }

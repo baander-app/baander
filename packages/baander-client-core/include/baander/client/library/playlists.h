@@ -28,6 +28,8 @@ struct NewPlaylist
     std::vector<std::string> songs{};
 };
 
+/** The covers that stand for a playlist. Four make a square, and fewer do not, so the first of them stands alone. */
+Json artworkUrls(const Json &playlist);
 /**
  * A playlist in a list gets `songsText`; `artworkUrls`, four covers, or one, or none; `detailText` with its description before that; `isOwned` and
  * `isShared`, both false without a `viewer`, the id of the member who looks; and `takesSongs`, which

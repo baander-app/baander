@@ -10,11 +10,15 @@ void describeViewingItem(Json &json)
     if (!item) return;
     const std::string label = item->seasonNumber && item->episodeNumber ? episodeLabel(item->seasonNumber, item->episodeNumber) : std::string();
     const std::string position = item->positionSeconds > 0 ? lengthText(item->positionSeconds) : std::string();
+    const std::string resume = position.empty() ? position : "Resume at " + position;
+    const bool named = !item->seriesTitle.empty() && item->title != item->seriesTitle;
     json.set("label", label);
     json.set("positionText", position);
     json.set("resumes", item->positionSeconds > 0);
-    json.set("resumeLine", dotted({label, item->seriesTitle, position.empty() ? position : "Resume at " + position}));
-    json.set("nextLine", dotted({label, item->seriesTitle, item->title == item->seriesTitle ? std::string() : item->title}));
+    json.set("resumeText", resume);
+    json.set("resumeLine", dotted({label, item->seriesTitle, resume}));
+    json.set("cardTitle", item->seriesTitle.empty() ? item->title : item->seriesTitle);
+    json.set("cardLine", dotted({label, named ? item->title : std::string()}));
     json.set("fileName", dotted({item->seriesTitle, label, item->title}));
 }
 

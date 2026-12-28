@@ -19,8 +19,8 @@ FocusScope {
     readonly property bool showsState: loading || serverUnreachable || !hasContent
     readonly property string stateName: loading ? "loading"
         : serverUnreachable ? "serverUnreachable" : "emptyHome"
-    readonly property var continueWatchingItems: mapItems(continueWatching, false)
-    readonly property var upNextItems: mapItems(upNext, true)
+    readonly property var continueWatchingItems: mapItems(continueWatching)
+    readonly property var upNextItems: mapItems(upNext)
 
     property alias titleText: titleLabel
     property alias stateView: stateView
@@ -33,19 +33,14 @@ FocusScope {
     signal browseRequested()
     signal refreshRequested()
 
-    function mapItems(source, isUpNext) {
-        const out = [];
-        if (!source) return out;
-        for (let i = 0; i < source.length; i++) {
-            const item = source[i];
-            if (!item) continue;
-            out.push({
-                title: isUpNext && item.seriesTitle ? item.seriesTitle : (item.title || ""),
-                subtitle: isUpNext ? item.nextLine : item.resumeLine,
-                source: item
-            });
-        }
-        return out;
+    function mapItems(source) {
+        return Array.from(source || []).filter(item => item).map(item => ({
+            title: item.cardTitle,
+            subtitle: item.cardLine,
+            detail: item.resumeText,
+            artworkUrl: item.posterUrl,
+            source: item
+        }));
     }
 
     function isDescendant(item, ancestor) {
@@ -77,12 +72,20 @@ FocusScope {
     }
 
     function focusSection(section) {
-        if (section === root.browseButton) {
-            root.browseButton.forceActiveFocus();
-            return;
-        }
-        if (section.focusItem) section.focusItem(section.currentIndex);
-        else section.focusInitial();
+        if (section === root.browseButton) root.browseButton.forceActiveFocus();
+        else section.focusItem(section.currentIndex);
+        root.ensureSectionVisible(section);
+    }
+
+    /** The whole page shows its first section from the top, and its last one to the end. */
+    function ensureSectionVisible(section) {
+        const end = Math.max(0, rows.contentHeight - rows.height);
+        const top = section.y;
+        const bottom = top + section.height;
+        if (section === root.focusableSections()[0]) rows.contentY = 0;
+        else if (section === root.browseButton) rows.contentY = end;
+        else if (top < rows.contentY) rows.contentY = top;
+        else if (bottom > rows.contentY + rows.height) rows.contentY = Math.min(end, bottom - rows.height);
     }
 
     function focusInitial() {
@@ -104,6 +107,7 @@ FocusScope {
     function saveState() {
         return {
             focusSection: root.focusedSectionName(),
+            contentY: rows.contentY,
             continueWatching: root.continueWatchingRow.saveState(),
             upNext: root.upNextRow.saveState()
         };
@@ -120,6 +124,7 @@ FocusScope {
 
     function restoreState(state) {
         if (!state) return;
+        rows.contentY = state.contentY || 0;
         if (state.focusSection === "continueWatching" && root.continueWatchingRow.visible) {
             root.continueWatchingRow.restoreState(state.continueWatching);
             return;
@@ -138,9 +143,9 @@ FocusScope {
     TypeText {
         id: titleLabel
         objectName: "homeTitle"
-        x: Theme.space.sm
+        x: Theme.space.md
         y: 0
-        width: Math.max(0, root.width - 2 * Theme.space.sm)
+        width: Math.max(0, root.width - 2 * Theme.space.md)
         text: root.title
         typeRole: Theme.text.title
         color: Theme.color.foreground
@@ -163,47 +168,57 @@ FocusScope {
         onActionTriggered: root.browseRequested()
     }
 
-    Column {
-        id: rowsColumn
+    Flickable {
+        id: rows
         objectName: "homeRows"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: titleLabel.bottom
+        anchors.bottom: parent.bottom
         anchors.topMargin: Theme.space.md
         visible: !root.showsState
-        spacing: Theme.space.md
+        clip: true
+        interactive: false
+        contentWidth: width
+        contentHeight: rowsColumn.height + Theme.space.md
 
-        MediaRow {
-            id: continueWatchingRow
-            objectName: "continueWatchingRow"
-            width: rowsColumn.width
-            title: "Continue Watching"
-            tileKind: "wide"
-            model: root.continueWatchingItems
-            onActivated: function(index, item) {
-                root.continueWatchingActivated(index, item.source);
+        Column {
+            id: rowsColumn
+            width: rows.width
+            spacing: Theme.space.md
+
+            MediaRow {
+                id: continueWatchingRow
+                objectName: "continueWatchingRow"
+                width: rowsColumn.width
+                title: "Continue Watching"
+                tileKind: "wide"
+                model: root.continueWatchingItems
+                onActivated: function(index, item) {
+                    root.continueWatchingActivated(index, item.source);
+                }
             }
-        }
 
-        MediaRow {
-            id: upNextRow
-            objectName: "upNextRow"
-            width: rowsColumn.width
-            title: "Up Next"
-            tileKind: "wide"
-            model: root.upNextItems
-            onActivated: function(index, item) {
-                root.upNextActivated(index, item.source);
+            MediaRow {
+                id: upNextRow
+                objectName: "upNextRow"
+                width: rowsColumn.width
+                title: "Up Next"
+                tileKind: "wide"
+                model: root.upNextItems
+                onActivated: function(index, item) {
+                    root.upNextActivated(index, item.source);
+                }
             }
-        }
 
-        FocusButton {
-            id: browseButton
-            objectName: "browseButton"
-            x: Theme.space.md
-            text: root.browseLabel
-            variant: "secondary"
-            onActivated: root.browseRequested()
+            FocusButton {
+                id: browseButton
+                objectName: "browseButton"
+                x: Theme.space.md
+                text: root.browseLabel
+                variant: "secondary"
+                onActivated: root.browseRequested()
+            }
         }
     }
 

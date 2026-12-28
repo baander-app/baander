@@ -1,0 +1,61 @@
+import QtQuick
+import Baander.Theme
+
+/**
+ * Rows of one height below each other that scroll with the focus, which the page moves. Only the rows near its window
+ * exist and load their pictures. The ring of the focused row lies in a margin of `ringSpace` on all four sides.
+ */
+Item {
+    id: root
+    property alias model: rows.model
+    property alias delegate: rows.delegate
+    property int rowHeight: Theme.row.listHeight
+    readonly property int ringSpace: Theme.focus.ringOffset + Theme.focus.ringWidth
+    readonly property int step: root.rowHeight + rows.spacing
+    readonly property alias count: rows.count
+    readonly property alias flickable: rows
+
+    clip: true
+
+    /** The row of an item, or null while it is not near the window. */
+    function rowAt(index: int): Item {
+        return rows.itemAtIndex(index);
+    }
+
+    function scrollTo(y) {
+        const end = rows.count * root.step - rows.spacing + rows.bottomMargin - rows.height;
+        rows.contentY = Math.max(-rows.topMargin, Math.min(end, y));
+    }
+
+    function ensureVisible(index) {
+        const top = index * root.step - root.ringSpace;
+        const bottom = top + Math.min(rows.height, root.rowHeight + 2 * root.ringSpace);
+        if (top < rows.contentY) root.scrollTo(top);
+        else if (bottom > rows.contentY + rows.height) root.scrollTo(bottom - rows.height);
+    }
+
+    /** Gives the row the focus. False when there is none. */
+    function focusRow(index: int): bool {
+        if (rows.count === 0) return false;
+        const wanted = Math.max(0, Math.min(rows.count - 1, index));
+        root.ensureVisible(wanted);
+        rows.forceLayout();
+        const row = root.rowAt(wanted);
+        if (!row) return false;
+        row.forceActiveFocus();
+        return true;
+    }
+
+    ListView {
+        id: rows
+        anchors.fill: parent
+        anchors.leftMargin: root.ringSpace
+        anchors.rightMargin: root.ringSpace
+        spacing: Theme.space.xs
+        topMargin: root.ringSpace
+        bottomMargin: root.ringSpace
+        interactive: false
+        currentIndex: -1
+        cacheBuffer: 4 * root.step
+    }
+}

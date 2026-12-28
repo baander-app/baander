@@ -207,7 +207,7 @@ FocusScope {
                     property string rowStatus: rowItem.status ? String(rowItem.status) : "SKIP"
 
                     width: resultContentColumn.width
-                    height: rowCard.implicitHeight + 2 * Theme.focus.ringOffset
+                    height: rowCard.implicitHeight + 2 * ring.extent
                     focus: index === root.currentIndex
                     activeFocusOnTab: true
 
@@ -244,7 +244,7 @@ FocusScope {
                         id: rowCard
                         objectName: "qualifyRowCard"
                         anchors.fill: parent
-                        anchors.margins: Theme.focus.ringOffset
+                        anchors.margins: ring.extent
                         radius: Theme.radius.md
                         color: Theme.color.card
                         border.color: Theme.color.border
@@ -314,6 +314,8 @@ FocusScope {
                     FocusRing {
                         id: ring
                         objectName: "qualifyFocusRing"
+                        // Inside the row, because the list cuts what lies beyond it.
+                        anchors.fill: parent
                         target: row
                         radius: rowCard.radius
                     }

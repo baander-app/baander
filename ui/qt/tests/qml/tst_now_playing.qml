@@ -356,11 +356,11 @@ TestCase {
         });
         verify(screen !== null);
         wait(0);
-        compare(screen.queueRepeater.count, 3);
+        compare(screen.queueList.count, 3);
 
         screen.focusQueue(1);
         wait(0);
-        verify(screen.queueRepeater.itemAt(1).activeFocus);
+        verify(screen.queueList.rowAt(1).activeFocus);
         compare(activeFocusLeaves(screen), 1);
         compare(visibleFocusRings(screen), 1);
 
@@ -371,12 +371,12 @@ TestCase {
         compare(queue.currentTitle, "Track Two");
         compare(screen.titleText.text, "Track Two");
         compare(screen.artworkImage.source, "/api/images/cover-2/file");
-        compare(screen.queueRepeater.itemAt(1).current, true);
+        compare(screen.queueList.rowAt(1).current, true);
         verify(lyrics.loadCount >= 2);
         compare(lyrics.loadedIds[lyrics.loadedIds.length - 1], "song-2");
 
         pressKey(Qt.Key_Down);
-        verify(screen.queueRepeater.itemAt(2).activeFocus);
+        verify(screen.queueList.rowAt(2).activeFocus);
         pressKey(Qt.Key_Return);
         compare(engine.lastPlayedIndex, 2);
         compare(queue.currentIndex, 2);
@@ -463,7 +463,7 @@ TestCase {
         wait(0);
         compare(root.currentScreen.objectName, "nowPlayingScreen");
         let nowPlaying = root.currentScreen;
-        compare(nowPlaying.queueRepeater.count, 3);
+        compare(nowPlaying.queueList.count, 3);
         compare(nowPlaying.titleText.text, "Track One");
         compare(activeFocusLeaves(root), 1);
 
@@ -481,7 +481,7 @@ TestCase {
         wait(0);
         compare(root.currentScreen.objectName, "nowPlayingScreen");
         nowPlaying = root.currentScreen;
-        compare(nowPlaying.queueRepeater.count, 3);
+        compare(nowPlaying.queueList.count, 3);
         compare(nowPlaying.titleText.text, "Track One");
         compare(nowPlaying.sourceText.text, "Road Trip");
         compare(nowPlaying.queueText.text, "3 tracks in the queue");
@@ -512,9 +512,9 @@ TestCase {
         pressKey(Qt.Key_Right);
         verify(screen.playPauseButton.activeFocus);
         pressKey(Qt.Key_Right);
-        verify(screen.queueRepeater.itemAt(0).activeFocus);
+        verify(screen.queueList.rowAt(0).activeFocus);
         pressKey(Qt.Key_Down);
-        verify(screen.queueRepeater.itemAt(1).activeFocus);
+        verify(screen.queueList.rowAt(1).activeFocus);
         pressKey(Qt.Key_Left);
         verify(screen.playPauseButton.activeFocus);
         compare(activeFocusLeaves(screen), 1);
@@ -563,7 +563,7 @@ TestCase {
         pressKey(Qt.Key_Up);
         verify(screen.backButton.activeFocus);
         pressKey(Qt.Key_Down);
-        verify(screen.queueRepeater.itemAt(0).activeFocus);
+        verify(screen.queueList.rowAt(0).activeFocus);
         screen.focusPlayPause();
         wait(0);
         pressKey(Qt.Key_Up);

@@ -185,6 +185,7 @@ private slots:
         QCOMPARE(rowIds, QStringList({u"recentlyPlayed"_s, u"recentlyAdded"_s, u"notPlayed"_s, u"favourites"_s}));
         QCOMPARE(rowTitles, QStringList({u"Recently played"_s, u"Recently added"_s,
                                          u"Not played in a while"_s, u"Favourites"_s}));
+        QCOMPARE(rows.at(0).toMap().value(u"shape"_s).toString(), u"square"_s);
         QCOMPARE(rows.at(0).toMap().value(u"items"_s).toList().at(0).toMap().value(u"title"_s).toString(),
                  u"Waterloo"_s);
         QCOMPARE(rows.at(1).toMap().value(u"items"_s).toList().at(0).toMap().value(u"subtitle"_s).toString(),
@@ -339,6 +340,7 @@ private slots:
                     {u"name"_s, u"Road Trip"_s},
                     {u"description"_s, u"Drive music"_s},
                     {u"songCount"_s, 2},
+                    {u"coverImages"_s, QJsonArray{QJsonObject{{u"url"_s, u"/api/images/cover/file"_s}}}},
                     {u"songs"_s, QJsonArray{
                         songJson(u"song-1"_s, u"Track One"_s, u"album-1"_s),
                         songJson(u"song-2"_s, u"Track Two"_s, u"album-2"_s),
@@ -361,6 +363,7 @@ private slots:
         QCOMPARE(detail.title(), u"Road Trip"_s);
         QCOMPARE(detail.description(), u"Drive music"_s);
         QCOMPARE(detail.subtitle(), u"2 songs"_s);
+        QCOMPARE(detail.artworkUrls(), QStringList{u"/api/images/cover/file"_s});
         QCOMPARE(detail.tracks().size(), 2);
         QCOMPARE(detail.tracks().at(0).toMap().value(u"title"_s).toString(), u"Track One"_s);
 

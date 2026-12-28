@@ -1,26 +1,23 @@
 import QtQuick
 import Baander.Theme
 
+/** Tiles in rows below each other, with the letters they begin with beside them. Only the rows near its window exist and load their pictures. */
 FocusScope {
     id: root
     property string title: ""
     property var model: []
     property string tileKind: "poster"
-    property int columns: 0
     property int currentIndex: 0
-    property int horizontalPadding: Theme.space.sm
     property int verticalPadding: Theme.space.md
     property int stripWidth: Theme.space.xl2
 
     readonly property int count: model ? model.length : 0
-    readonly property int tileWidth: tileKind === "wide" ? Theme.tile.wideWidth
-        : tileKind === "square" ? Theme.tile.squareWidth : Theme.tile.posterWidth
-    readonly property int tileHeight: tileKind === "wide" ? Theme.tile.wideHeight
-        : tileKind === "square" ? Theme.tile.squareHeight : Theme.tile.posterHeight
+    readonly property alias tileSize: tileSize
     readonly property int headerHeight: title.length > 0 ? titleText.height + Theme.space.sm : 0
-    readonly property int availableColumns: Math.max(1, Math.floor(
-        (Math.max(0, flickable.width) - 2 * horizontalPadding + Theme.tile.gap) / (tileWidth + Theme.tile.gap)))
-    readonly property int effectiveColumns: columns > 0 ? columns : availableColumns
+    /** Half of the gap between two tiles lies on each side of a tile. */
+    readonly property int inset: Theme.tile.gap / 2
+    readonly property int effectiveColumns: Math.max(1, Math.floor((root.width - root.tilesX) / tiles.cellWidth))
+    readonly property int tilesX: root.letters.length > 0 ? root.stripWidth : 0
     readonly property var letters: {
         const seen = {};
         const out = [];
@@ -38,13 +35,10 @@ FocusScope {
         });
         return out;
     }
-    readonly property int focusMarginX: Math.ceil((tileWidth * (Theme.focus.scale - 1)) / 2
-        + Theme.focus.ringOffset + Theme.focus.ringWidth)
-    readonly property int focusMarginY: Math.ceil((tileHeight * (Theme.focus.scale - 1)) / 2
-        + Theme.focus.ringOffset + Theme.focus.ringWidth)
 
-    property alias flickable: flickable
-    property alias tileRepeater: tileRepeater
+    readonly property alias flickable: tiles
+    /** What is seen of the tiles, with room for the ring of the focused one. */
+    readonly property alias viewport: viewport
     property alias letterStrip: letterStrip
 
     signal activated(int index, var item)
@@ -52,22 +46,14 @@ FocusScope {
 
     height: implicitHeight
 
-    function titleFor(item) {
-        if (item === null || item === undefined) return "";
-        if (typeof item === "string") return item;
-        return item.title || item.label || item.name || "";
-    }
-
-    function subtitleFor(item) {
-        if (item && typeof item === "object") return item.subtitle || item.artist || "";
-        return "";
-    }
-
     function letterFor(item) {
-        const title = root.titleFor(item);
-        if (title.length === 0) return "#";
-        const first = title.charAt(0).toUpperCase();
+        const first = String(item.title || "").charAt(0).toUpperCase();
         return first >= "A" && first <= "Z" ? first : "#";
+    }
+
+    /** The tile of an item, or null while it is not near the window. */
+    function tileAt(index: int): MediaTile {
+        return tiles.itemAtIndex(index) as MediaTile;
     }
 
     function focusIndex(index) {
@@ -75,52 +61,40 @@ FocusScope {
             root.forceActiveFocus();
             return;
         }
-        const clamped = Math.max(0, Math.min(root.count - 1, index));
-        root.currentIndex = clamped;
-        const item = tileRepeater.itemAt(clamped);
-        if (item) {
-            item.forceActiveFocus();
-            root.ensureVisible(clamped);
-        }
+        root.currentIndex = Math.max(0, Math.min(root.count - 1, index));
+        root.ensureVisible(root.currentIndex);
+        root.focusTile();
     }
 
-    function focusInitial() {
-        if (root.count > 0) root.focusIndex(root.currentIndex);
+    function focusTile() {
+        tiles.forceLayout();
+        const tile = root.tileAt(root.currentIndex);
+        if (tile) tile.forceActiveFocus();
         else root.forceActiveFocus();
     }
 
-    function itemLeft(index) {
-        const col = index % root.effectiveColumns;
-        return root.horizontalPadding + col * (root.tileWidth + Theme.tile.gap);
+    function focusInitial() {
+        root.focusIndex(root.currentIndex);
     }
 
-    function itemTop(index) {
-        const row = Math.floor(index / root.effectiveColumns);
-        return root.verticalPadding + row * (root.tileHeight + Theme.tile.gap);
+    function scrollTo(y) {
+        const rows = Math.ceil(root.count / root.effectiveColumns);
+        const end = rows * tiles.cellHeight - Theme.tile.gap + tiles.bottomMargin - tiles.height;
+        tiles.contentY = Math.max(-tiles.topMargin, Math.min(end, y));
     }
 
     function ensureVisible(index) {
-        if (index < 0 || index >= root.count) return;
-        const left = root.itemLeft(index);
-        const top = root.itemTop(index);
-        const right = left + root.tileWidth;
-        const bottom = top + root.tileHeight;
-        let x = flickable.contentX;
-        let y = flickable.contentY;
-        if (left - root.focusMarginX < x) x = left - root.focusMarginX;
-        else if (right + root.focusMarginX > x + flickable.width) x = right + root.focusMarginX - flickable.width;
-        if (top - root.focusMarginY < y) y = top - root.focusMarginY;
-        else if (bottom + root.focusMarginY > y + flickable.height) y = bottom + root.focusMarginY - flickable.height;
-        const maxX = Math.max(0, flickable.contentWidth - flickable.width);
-        const maxY = Math.max(0, flickable.contentHeight - flickable.height);
-        flickable.contentX = Math.max(0, Math.min(maxX, x));
-        flickable.contentY = Math.max(0, Math.min(maxY, y));
+        const row = Math.floor(index / root.effectiveColumns);
+        const top = row * tiles.cellHeight - tileSize.reachY;
+        const bottom = top + Math.min(tiles.height, tileSize.height + 2 * tileSize.reachY);
+        if (row === 0) root.scrollTo(-tiles.topMargin);
+        else if (top < tiles.contentY) root.scrollTo(top);
+        else if (bottom > tiles.contentY + tiles.height) root.scrollTo(bottom - tiles.height);
     }
 
     function openLetterStrip() {
         if (root.letters.length === 0) return;
-        const item = root.model[root.currentIndex];
-        letterStrip.focusLetter(root.letterFor(item));
+        letterStrip.focusLetter(root.letterFor(root.model[root.currentIndex]));
     }
 
     function jumpToLetter(letter) {
@@ -139,24 +113,24 @@ FocusScope {
     }
 
     function saveState() {
-        return { currentIndex: root.currentIndex, contentY: flickable.contentY };
+        return { currentIndex: root.currentIndex, contentY: tiles.contentY };
     }
 
     function restoreState(state) {
-        if (!state) return;
-        const index = Math.max(0, Math.min(Math.max(0, root.count - 1), state.currentIndex || 0));
-        root.currentIndex = index;
-        const item = tileRepeater.itemAt(index);
-        if (item) item.forceActiveFocus();
-        const maxY = Math.max(0, flickable.contentHeight - flickable.height);
-        flickable.contentY = Math.max(0, Math.min(maxY, state.contentY || 0));
+        if (!state || root.count === 0) return;
+        root.currentIndex = Math.max(0, Math.min(root.count - 1, state.currentIndex || 0));
+        root.scrollTo(state.contentY || 0);
+        root.ensureVisible(root.currentIndex);
+        root.focusTile();
     }
+
+    TileSize { id: tileSize; kind: root.tileKind }
 
     TypeText {
         id: titleText
-        x: root.horizontalPadding
+        x: root.inset
         y: 0
-        width: Math.max(0, root.width - 2 * root.horizontalPadding)
+        width: Math.max(0, root.width - 2 * root.inset)
         visible: root.title.length > 0
         text: root.title
         typeRole: Theme.text.title
@@ -182,46 +156,43 @@ FocusScope {
         }
     }
 
-    Flickable {
-        id: flickable
-        x: letterStrip.visible ? root.stripWidth : 0
+    Item {
+        id: viewport
+        readonly property int overhang: Math.max(0, tileSize.reachX - root.inset)
+        x: root.tilesX - viewport.overhang
         y: root.headerHeight
-        width: Math.max(0, root.width - x)
+        width: Math.max(0, root.width - root.tilesX) + 2 * viewport.overhang
         height: Math.max(0, root.height - root.headerHeight)
         clip: true
-        interactive: false
-        contentWidth: Math.max(width, root.horizontalPadding + contentGrid.width + root.horizontalPadding)
-        contentHeight: root.verticalPadding + contentGrid.height + root.verticalPadding
 
-        Grid {
-            id: contentGrid
-            x: root.horizontalPadding
-            y: root.verticalPadding
-            columns: root.effectiveColumns
-            spacing: Theme.tile.gap
-            width: implicitWidth
-            height: implicitHeight
+        GridView {
+            id: tiles
+            x: viewport.overhang + root.inset
+            width: root.effectiveColumns * tiles.cellWidth
+            height: viewport.height
+            cellWidth: tileSize.width + Theme.tile.gap
+            cellHeight: tileSize.height + Theme.tile.gap
+            topMargin: root.verticalPadding
+            bottomMargin: root.verticalPadding
+            // The grid moves the focus and scrolls by itself.
+            interactive: false
+            currentIndex: -1
+            cacheBuffer: tiles.cellHeight
+            model: root.model
 
-            Repeater {
-                id: tileRepeater
-                model: root.model
+            delegate: MediaTile {
+                required property int index
+                required property var modelData
 
-                delegate: MediaTile {
-                    width: root.tileWidth
-                    height: root.tileHeight
-                    kind: root.tileKind
-                    title: root.titleFor(modelData)
-                    subtitle: root.subtitleFor(modelData)
+                kind: root.tileKind
+                item: modelData
 
-                    onActivated: {
-                        root.currentIndex = index;
-                        root.activated(index, modelData);
-                    }
-
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.currentIndex = index;
-                    }
+                onActivated: {
+                    root.currentIndex = index;
+                    root.activated(index, modelData);
                 }
+
+                onActiveFocusChanged: if (activeFocus) root.currentIndex = index
             }
         }
     }

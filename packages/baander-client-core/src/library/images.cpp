@@ -11,12 +11,22 @@ namespace baander::client {
 namespace {
 
 /** The widths that the server keeps, by their names. */
-constexpr std::array<std::pair<int, std::string_view>, 4> kPresets{{{150, "thumb"}, {300, "small"}, {600, "medium"}, {1200, "large"}}};
+using Preset = std::pair<int, std::string_view>;
+constexpr std::array<Preset, 4> kPresets{{{150, "thumb"}, {300, "small"}, {600, "medium"}, {1200, "large"}}};
+constexpr std::string_view kParameter = "preset=";
 
 bool isCover(const std::string &path)
 {
     return (path.starts_with("/api/images/") && path.ends_with("/file"))
         || (path.starts_with("/api/albums/") && path.ends_with("/cover"));
+}
+
+/** Where an address names its size, or `npos`. */
+std::size_t presetIn(std::string_view address)
+{
+    std::size_t at = address.find(kParameter);
+    while (at != std::string_view::npos && address[at - 1] != '?' && address[at - 1] != '&') at = address.find(kParameter, at + 1);
+    return at;
 }
 
 } // namespace
@@ -34,11 +44,19 @@ std::string sizedImage(std::string_view address, int pixels)
 {
     std::string sized(address);
     const auto url = Url::parse(address);
-    const auto preset = std::ranges::find_if(kPresets, [pixels](const auto &each) { return each.first >= pixels; });
-    if (pixels <= 0 || preset == kPresets.end() || !isMemberImage(address) || !isCover(url->path()) || url->fragment()) return sized;
-    const std::string query = url->query().value_or("");
-    if (query.starts_with("preset=") || query.contains("&preset=")) return sized;
-    return sized.append(url->query() ? "&" : "?").append("preset=").append(preset->second);
+    if (pixels <= 0 || !isMemberImage(address) || !isCover(url->path()) || url->fragment()) return sized;
+    const auto preset = std::ranges::find_if(kPresets, [pixels](const Preset &each) { return each.first >= pixels; });
+    const std::size_t at = presetIn(address);
+    if (at == std::string_view::npos) {
+        return preset == kPresets.end() ? sized : sized.append(url->query() ? "&" : "?").append(kParameter).append(preset->second);
+    }
+    const std::size_t name = at + kParameter.size();
+    const std::size_t end = std::min(address.find('&', at), address.size());
+    const auto named = std::ranges::find(kPresets, address.substr(name, end - name), &Preset::second);
+    if (named == kPresets.end() || named->first >= pixels) return sized;
+    if (preset != kPresets.end()) return sized.replace(name, end - name, preset->second);
+    // The parameter goes with the sign that separates it from the next one, or else with the one before it.
+    return end < address.size() ? sized.erase(at, end + 1 - at) : sized.erase(at - 1);
 }
 
 } // namespace baander::client

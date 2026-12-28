@@ -79,7 +79,9 @@ DesktopImageProvider::DesktopImageProvider(std::function<baander::core::ApiClien
 
 QQuickImageResponse *DesktopImageProvider::requestImageResponse(const QString &id, const QSize &requestedSize)
 {
-    auto *response = new DesktopImageResponse;
+    auto *response = new DesktopImageResponse([this](DesktopImageResponse *cancelled) {
+        QMetaObject::invokeMethod(&applicationThread_, [this, cancelled] { abandon(cancelled); }, Qt::QueuedConnection);
+    });
     const QString source = baander::desktop::decodeDesktopImageId(id);
     const Wanted wanted{source, requestedSize, QStringLiteral("%1|%2x%3").arg(source).arg(requestedSize.width()).arg(requestedSize.height())};
     QMetaObject::invokeMethod(&applicationThread_, [this, response, wanted] { load(response, wanted); }, Qt::QueuedConnection);
@@ -91,7 +93,18 @@ void DesktopImageProvider::load(DesktopImageResponse *response, const Wanted &wa
     if (response->isCancelled()) return response->complete({}, {});
     if (wanted.source.isEmpty()) return response->complete({}, QStringLiteral("Unknown desktop image source."));
     if (const QImage *cached = cache_.object(wanted.cacheKey)) return response->complete(*cached, {});
-    fetch(response, wanted, std::max(wanted.size.width(), wanted.size.height()));
+    // The server's sizes are widths. What turns out too low for its place is asked for once more.
+    fetch(response, wanted, wanted.size.width() > 0 ? wanted.size.width() : wanted.size.height());
+}
+
+void DesktopImageProvider::abandon(DesktopImageResponse *response)
+{
+    // The engine may have deleted a response that finished meanwhile, so it only stands for its request here.
+    const auto sent = sent_.constFind(response);
+    if (sent == sent_.cend()) return;
+    if (sent->api) sent->api->cancel(sent->id);
+    sent_.erase(sent);
+    response->complete({}, {});
 }
 
 void DesktopImageProvider::fetch(DesktopImageResponse *response, const Wanted &wanted, int pixels)
@@ -102,11 +115,14 @@ void DesktopImageProvider::fetch(DesktopImageResponse *response, const Wanted &w
     baander::core::ApiRequest request;
     request.path = addressFor(wanted.source, pixels);
     request.headers = {{QByteArrayLiteral("Accept"), QByteArrayLiteral("image/*")}};
-    api->send(request, [this, provider = QPointer(&applicationThread_), response, wanted, pixels](const baander::core::ApiResponse &answer) {
+    request.canWait = true;
+    const auto id = api->send(request, [this, provider = QPointer(&applicationThread_), response, wanted, pixels](const baander::core::ApiResponse &answer) {
         if (!provider) return response->complete({}, {});
+        sent_.remove(response);
         if (!answer.ok) return response->complete({}, answer.error);
         receive(response, wanted, pixels, answer.body);
     });
+    sent_.insert(response, {api, id});
 }
 
 void DesktopImageProvider::receive(DesktopImageResponse *response, const Wanted &wanted, int pixels, const QByteArray &body)
@@ -117,7 +133,7 @@ void DesktopImageProvider::receive(DesktopImageResponse *response, const Wanted 
         QMetaObject::invokeMethod(&applicationThread_, [this, response, wanted, pixels, result] {
             if (response->isCancelled()) return response->complete({}, {});
             if (result.image.isNull()) return response->complete({}, QStringLiteral("The image data could not be decoded."));
-            // The server's sizes are widths, so a wide picture can be too low. One narrower than asked for has no larger size.
+            // One narrower than asked for has no larger size.
             const QSize given = result.given;
             if (given.width() >= pixels && given.height() < wanted.size.height()) {
                 const int wider = qCeil(double(wanted.size.height()) * given.width() / given.height());

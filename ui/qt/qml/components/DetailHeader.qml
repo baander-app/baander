@@ -1,21 +1,25 @@
 import QtQuick
 import Baander.Theme
 
+/** The head of a page about one item in one line: a small cover, the title and the buttons. PosterHeader is the one of a film. */
 FocusScope {
     id: root
     property string title: ""
     property string subtitle: ""
-    property string primaryActionText: "Play"
-    property bool showSecondaryAction: true
-    property string secondaryActionText: "Shuffle"
-    property bool showBack: true
+    property alias primaryActionText: actions.primaryActionText
+    property alias showSecondaryAction: actions.showSecondaryAction
+    property alias secondaryActionText: actions.secondaryActionText
+    property alias showBack: actions.showBack
     property color accentColor: Theme.color.accentText
-    property color artworkColor: Theme.color.muted
-    readonly property int headerHeight: Theme.row.listHeight
+    property alias artworkUrls: thumbnail.sources
+    /** Without one, the page shows the picture elsewhere. */
+    property bool showsArtwork: true
+    readonly property int rowHeight: Theme.row.listHeight
+    readonly property int headerHeight: root.rowHeight + Theme.space.xs + accentLine.height
 
-    property alias backButton: backButton
-    property alias primaryButton: primaryButton
-    property alias secondaryButton: secondaryButton
+    readonly property alias backButton: actions.backButton
+    readonly property alias primaryButton: actions.primaryButton
+    readonly property alias secondaryButton: actions.secondaryButton
     property alias accentUnderline: accentLine
     property alias titleText: titleLabel
     property alias subtitleText: subtitleLabel
@@ -29,56 +33,32 @@ FocusScope {
     width: parent ? parent.width : 0
 
     function focusInitial() {
-        if (primaryButton.visible) primaryButton.forceActiveFocus();
-        else if (backButton.visible) backButton.forceActiveFocus();
-        else root.forceActiveFocus();
+        actions.focusInitial();
     }
 
-    Rectangle {
+    ArtworkImage {
         id: thumbnail
-        x: 0
-        y: (root.height - Theme.space.xl) / 2
+        objectName: "headerArtwork"
+        y: (root.rowHeight - Theme.space.xl) / 2
         width: Theme.space.xl
         height: Theme.space.xl
+        visible: root.showsArtwork
         radius: Theme.radius.sm
-        color: root.artworkColor
     }
 
-    Row {
-        id: buttonsRow
+    DetailActions {
+        id: actions
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.space.sm
-
-        FocusButton {
-            id: backButton
-            visible: root.showBack
-            text: "Back"
-            variant: "ghost"
-            onActivated: root.backRequested()
-        }
-
-        FocusButton {
-            id: secondaryButton
-            visible: root.showSecondaryAction
-            text: root.secondaryActionText
-            variant: "secondary"
-            onActivated: root.secondaryActionTriggered()
-        }
-
-        FocusButton {
-            id: primaryButton
-            text: root.primaryActionText
-            variant: "primary"
-            onActivated: root.primaryActionTriggered()
-        }
+        onBackRequested: root.backRequested()
+        onPrimaryActionTriggered: root.primaryActionTriggered()
+        onSecondaryActionTriggered: root.secondaryActionTriggered()
     }
 
     Column {
         id: titleColumn
-        x: thumbnail.x + thumbnail.width + Theme.space.sm
-        y: (root.height - titleColumn.height) / 2
-        width: Math.max(0, buttonsRow.x - titleColumn.x - Theme.space.sm)
+        x: root.showsArtwork ? thumbnail.width + Theme.space.sm : 0
+        y: Math.round((root.rowHeight - titleColumn.height) / 2)
+        width: Math.max(0, actions.x - titleColumn.x - Theme.space.sm)
         spacing: 0
 
         TypeText {

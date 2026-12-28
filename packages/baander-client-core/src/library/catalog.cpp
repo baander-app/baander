@@ -3,6 +3,8 @@
 #include "baander/client/api/fetch.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/media_facts.h"
+#include "baander/client/library/music.h"
+#include "baander/client/library/playlists.h"
 
 #include <algorithm>
 #include <expected>
@@ -31,9 +33,16 @@ std::string yearOf(const Json &item)
     return year ? std::to_string(*year) : std::string();
 }
 
-Json tile(const char *kind, const Json &publicId, std::string title, std::string subtitle)
+Json tile(const char *kind, const Json &publicId, std::string title, std::string subtitle, std::string artworkUrl)
 {
-    return Json::object({{"kind", kind}, {"publicId", publicId.string()}, {"title", std::move(title)}, {"subtitle", std::move(subtitle)}});
+    return Json::object({{"kind", kind}, {"publicId", publicId.string()}, {"title", std::move(title)}, {"subtitle", std::move(subtitle)},
+                         {"artworkUrl", std::move(artworkUrl)}});
+}
+
+/** The pictures of a page about one item that has at most one. */
+Json onePicture(const std::string &url)
+{
+    return url.empty() ? Json::array() : Json::array({url});
 }
 
 std::string albumLine(const Json &album)
@@ -46,22 +55,25 @@ std::string artistLine(const Json &artist)
     return firstOf({artist["disambiguation"].string(), artist["type"].string()});
 }
 
-Json albumTile(const Json &album) { return tile("album", album["publicId"], album["title"].string(), albumLine(album)); }
-Json artistTile(const Json &artist) { return tile("artist", artist["publicId"], artist["name"].string(), artistLine(artist)); }
-Json movieTile(const Json &movie) { return tile("movie", movie["publicId"], movie["title"].string(), yearOf(movie)); }
-Json seriesTile(const Json &series) { return tile("series", series["publicId"], series["name"].string(), series["overview"].string()); }
+Json albumTile(const Json &album) { return tile("album", album["publicId"], album["title"].string(), albumLine(album), imageOf(album)); }
+Json artistTile(const Json &artist) { return tile("artist", artist["publicId"], artist["name"].string(), artistLine(artist), imageOf(artist)); }
+Json movieTile(const Json &movie) { return tile("movie", movie["publicId"], movie["title"].string(), yearOf(movie), imageOf(movie)); }
+Json seriesTile(const Json &series) { return tile("series", series["publicId"], series["name"].string(), series["overview"].string(), imageOf(series)); }
 
 Json playlistTile(const Json &playlist)
 {
     const std::string songs = countText(playlist["songCount"].integer(), "song", "songs");
-    return tile("playlist", playlist["publicId"], playlist["name"].string(), firstOf({playlist["description"].string(), songs}));
+    Json covers = artworkUrls(playlist);
+    std::string first = covers.empty() ? std::string() : covers.at(0).string();
+    return tile("playlist", playlist["publicId"], playlist["name"].string(), firstOf({playlist["description"].string(), songs}), std::move(first))
+        .set("artworkUrls", std::move(covers));
 }
 
 Json track(const Json &song)
 {
     const std::string artist = song["artistName"].string();
     const std::string album = song["albumName"].string();
-    Json track = tile("song", song["publicId"], song["title"].string(), firstOf({artist, album}));
+    Json track = tile("song", song["publicId"], song["title"].string(), firstOf({artist, album}), artworkOf(song));
     return track.set("artistName", artist)
         .set("albumName", album)
         .set("albumId", song["albumId"].string())
@@ -77,8 +89,8 @@ Json playedTile(const Json &played)
     const std::string own = played["publicId"].string();
     const std::string albumTitle = played["albumTitle"].string();
     Json made = tile(album.empty() && !song.empty() ? "song" : "album", firstOf({album, song, own}),
-                     firstOf({played["songTitle"].string(), albumTitle, own}), firstOf({played["artistName"].string(), albumTitle}));
-    return made.set("albumId", album).set("songId", song).set("artworkUrl", played["coverImage"]["url"].string());
+                     firstOf({played["songTitle"].string(), albumTitle, own}), firstOf({played["artistName"].string(), albumTitle}), imageOf(played));
+    return made.set("albumId", album).set("songId", song);
 }
 
 Json allOf(const Json &rows, Make make)
@@ -126,6 +138,8 @@ struct Row
     const char *title;
     std::string path;
     Make make;
+    /** Covers and photos are square, and posters have two thirds of their height as their width. */
+    const char *shape = "square";
 };
 
 void readRows(Loop &loop, ApiClient &api, std::vector<Row> rows, Catalog::Done done)
@@ -138,27 +152,27 @@ void readRows(Loop &loop, ApiClient &api, std::vector<Row> rows, Catalog::Done d
             if (!answers[index]) continue;
             Json items = allOf(*answers[index], rows[index].make);
             if (items.empty()) continue;
-            page.value.append(Json::object({{"id", rows[index].id}, {"title", rows[index].title}, {"items", std::move(items)}}));
+            page.value.append(Json::object({{"id", rows[index].id}, {"title", rows[index].title}, {"shape", rows[index].shape}, {"items", std::move(items)}}));
         }
         done(std::move(page));
     });
 }
 
-Json opened(std::string title, std::string subtitle, std::string description, Json tracks, Json albums = Json::array())
+Json opened(std::string title, std::string subtitle, std::string description, Json pictures, Json tracks, Json albums = Json::array())
 {
     return Json::object({{"title", std::move(title)}, {"subtitle", std::move(subtitle)}, {"description", std::move(description)},
-                         {"tracks", std::move(tracks)}, {"albums", std::move(albums)}});
+                         {"artworkUrls", std::move(pictures)}, {"tracks", std::move(tracks)}, {"albums", std::move(albums)}});
 }
 
 Json openedAlbum(const Answers &answers)
 {
     const Json &album = *answers[0];
     Json tracks = allOf(album["songs"], track);
-    const std::string artwork = album["coverImage"]["url"].string();
-    if (!artwork.empty()) {
-        for (Json &song : tracks.mutableItems()) song.set("artworkUrl", artwork);
+    const std::string cover = imageOf(album);
+    if (album.contains("coverImage")) {
+        for (Json &song : tracks.mutableItems()) song.set("artworkUrl", cover);
     }
-    return opened(album["title"].string(), albumLine(album), album["label"].string(), std::move(tracks));
+    return opened(album["title"].string(), albumLine(album), album["label"].string(), onePicture(cover), std::move(tracks));
 }
 
 Json openedPlaylist(const Answers &answers)
@@ -166,20 +180,21 @@ Json openedPlaylist(const Answers &answers)
     const Json &playlist = *answers[0];
     Json tracks = allOf(playlist["songs"], track);
     const std::string songs = countText(static_cast<std::int64_t>(tracks.size()), "song", "songs");
-    return opened(playlist["name"].string(), songs, playlist["description"].string(), std::move(tracks));
+    return opened(playlist["name"].string(), songs, playlist["description"].string(), artworkUrls(playlist), std::move(tracks));
 }
 
 Json openedSong(const Answers &answers)
 {
     Json song = track(*answers[0]);
     const std::string album = song["artistName"].string().empty() ? std::string() : song["albumName"].string();
-    return opened(song["title"].string(), song["subtitle"].string(), album, Json::array({song}));
+    return opened(song["title"].string(), song["subtitle"].string(), album, onePicture(song["artworkUrl"].string()), Json::array({song}));
 }
 
 Json openedArtist(const Answers &answers)
 {
     const Json &artist = *answers[0];
-    return opened(artist["name"].string(), firstOf({artistLine(artist), "Artist"}), {}, allOf(*answers[2], track), allOf(*answers[1], albumTile));
+    return opened(artist["name"].string(), firstOf({artistLine(artist), "Artist"}), {}, onePicture(imageOf(artist)), allOf(*answers[2], track),
+                  allOf(*answers[1], albumTile));
 }
 
 } // namespace
@@ -217,8 +232,8 @@ void Catalog::search(std::string_view words, Done done)
         {"albums", "Albums", "/api/albums/" + found + "&sort=title&order=asc", albumTile},
         {"artists", "Artists", "/api/artists/" + found + "&sort=name&order=asc", artistTile},
         {"songs", "Songs", "/api/songs/" + found + "&sort=title&order=asc", track},
-        {"movies", "Movies", "/api/movies/" + found, movieTile},
-        {"series", "Series", "/api/tv/series" + found, seriesTile},
+        {"movies", "Movies", "/api/movies/" + found, movieTile, "poster"},
+        {"series", "Series", "/api/tv/series" + found, seriesTile, "poster"},
     }, std::move(done));
 }
 

@@ -178,12 +178,21 @@ TEST_CASE("a row to resume says where, and one to watch next which")
     CHECK(episode["positionText"] == Json("1:02:05"));
     CHECK(episode["resumes"] == Json(true));
     CHECK(episode["resumeLine"] == Json("S02 E05 · Severance · Resume at 1:02:05"));
-    CHECK(episode["nextLine"] == Json("S02 E05 · Severance · Troy"));
     CHECK(episode["fileName"] == Json("Severance · S02 E05 · Troy"));
+    CHECK(episode["cardTitle"] == Json("Severance"));
+    CHECK(episode["cardLine"] == Json("S02 E05 · Troy"));
+    CHECK(episode["resumeText"] == Json("Resume at 1:02:05"));
 
     const Json movie = described(R"({"titleKind": "movie", "titleId": "arrival", "videoId": "video", "title": "Arrival"})", describeViewingItem);
     CHECK(movie["label"] == Json(""));
     CHECK(movie["positionText"] == Json(""));
     CHECK(movie["resumeLine"] == Json(""));
     CHECK(movie["fileName"] == Json("Arrival"));
+    CHECK(movie["cardTitle"] == Json("Arrival"));
+    CHECK(movie["cardLine"] == Json(""));
+    CHECK(movie["resumeText"] == Json(""));
+
+    const Json unnamed = described(R"({"titleKind": "episode", "titleId": "ep-5", "videoId": "video", "title": "Severance", "seriesTitle": "Severance",
+                                       "seasonNumber": 2, "episodeNumber": 5})", describeViewingItem);
+    CHECK(unnamed["cardLine"] == Json("S02 E05"));
 }

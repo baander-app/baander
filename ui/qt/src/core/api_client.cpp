@@ -25,6 +25,7 @@ client::ApiRequest requestToCore(const ApiRequest &request)
     for (const auto &[name, value] : request.headers) converted.headers.emplace_back(name.toStdString(), value.toStdString());
     converted.inactivityTimeout = client::milliseconds(request.timeoutMs);
     converted.maximumBody = static_cast<std::size_t>(request.maximumBody);
+    converted.canWait = request.canWait;
     return converted;
 }
 
@@ -146,9 +147,9 @@ QString ApiClient::dpopNonce() const
     return toQt(client_.nonce());
 }
 
-void ApiClient::send(const ApiRequest &request, Callback callback)
+ApiClient::RequestId ApiClient::send(const ApiRequest &request, Callback callback)
 {
-    client_.send(requestToCore(request), [callback = std::move(callback)](const client::ApiAnswer &answer) {
+    return client_.send(requestToCore(request), [callback = std::move(callback)](const client::ApiAnswer &answer) {
         callback(responseToQt(answer));
     });
 }
