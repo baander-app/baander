@@ -195,14 +195,15 @@ final class MediaFolderProbeTest extends TestCase
         foreach (['agent.sock', "app\e[2J/x.sock"] as $entry) {
             $this->fill($entry);
             unlink($this->directory . '/media/music/' . $entry);
-            // A socket's address has room for about a hundred bytes.
-            $previous = (string) getcwd();
-            chdir(dirname($this->directory . '/media/music/' . $entry));
+            // A socket's address has room for about a hundred bytes. A relative one would not do: a
+            // thread-safe PHP keeps a working directory of its own, which the system does not know.
+            $short = '/tmp/' . bin2hex(random_bytes(6));
+            symlink(dirname($this->directory . '/media/music/' . $entry), $short);
             try {
-                $socket = stream_socket_server('unix://' . basename($entry));
+                $socket = stream_socket_server('unix://' . $short . '/' . basename($entry));
                 self::assertIsResource($socket);
             } finally {
-                chdir($previous);
+                unlink($short);
             }
             self::assertSame(
                 '/data holds a socket, through which a program on this computer can be controlled, in /data/' . str_replace("\e", '?', $entry) . '. Name a folder that holds only your media.',

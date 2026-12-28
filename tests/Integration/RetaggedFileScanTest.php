@@ -179,12 +179,14 @@ final class RetaggedFileScanTest extends KernelTestCase
         $published = [];
         foreach (range(1, 5) as $scan) {
             foreach ($this->scan($library) as $discovery) {
-                $published[$scan] = array_map(static fn (DiscoveredFile $file): string => basename($file->absolutePath), $discovery->files);
+                $files = array_map(static fn (DiscoveredFile $file): string => basename($file->absolutePath), $discovery->files);
+                sort($files); // The file system decides their order.
+                $published[$scan] = $files;
                 $this->failForGood($discovery);
             }
         }
 
-        self::assertSame([1 => [self::FILE, self::DAMAGED], 2 => [self::DAMAGED], 3 => [self::DAMAGED]], $published);
+        self::assertSame([1 => [self::DAMAGED, self::FILE], 2 => [self::DAMAGED], 3 => [self::DAMAGED]], $published);
         self::assertSame(
             ['New ' . self::FILE, 'Old ' . self::DAMAGED],
             $this->connection()->fetchFirstColumn('SELECT title FROM songs ORDER BY title'),

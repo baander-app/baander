@@ -32,7 +32,12 @@ foreach ($processes as $process) {
     if (!str_contains(json_encode($ancestry, JSON_THROW_ON_ERROR), 'worker-native.php')) {
         throw new RuntimeException('Encoder is outside the native execution manager.');
     }
-    $encoders[] = $process + ['ancestry' => $ancestry];
+    // A command reads a library file through a descriptor it inherited, so its arguments do not name the file.
+    $files = array_map(static fn (string $link): string|false => @readlink($link), glob($procRoot . '/' . $process['pid'] . '/fd/*') ?: [])
+        |> array_filter(...)
+        |> array_unique(...)
+        |> array_values(...);
+    $encoders[] = $process + ['ancestry' => $ancestry, 'files' => $files];
 }
 /** @param list<string> $arguments */
 $isBackgroundExecutor = static function (array $arguments): bool {

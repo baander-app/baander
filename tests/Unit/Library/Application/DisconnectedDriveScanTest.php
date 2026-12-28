@@ -165,19 +165,23 @@ final class DisconnectedDriveScanTest extends TestCase
     #[DataProvider('scans')]
     public function testADriveThatLeavesWhileTheScanReadsFilesHidesNothing(LibraryType $type, bool $rescan): void
     {
+        // Each folder holds a known file and a new one, because the file system decides which comes first.
+        $known = [$this->known($type, 'D/deleted')];
         foreach (['A', 'B', 'C'] as $folder) {
-            $this->file($type, $folder . '/one');
+            $this->file($type, $folder . '/new');
+            $this->file($type, $folder . '/known');
+            $known[] = $this->known($type, $folder . '/known');
         }
-        $this->known($type, 'C/one');
-        $known = $this->known($type, 'D/deleted');
 
         $this->expectRootFailure(fn (): ScanResult => $this->scan($type, $rescan, afterFirstFolder: function (): void {
             $this->filesystem->rename($this->root, $this->base . '/disconnected');
             mkdir($this->root);
         }));
 
-        self::assertCount(3, $this->available, 'The scan stored the one folder it read before the drive left.');
-        self::assertArrayHasKey($known, $this->available);
+        self::assertCount(5, $this->available, 'The scan stored the one folder it read before the drive left.');
+        foreach ($known as $path) {
+            self::assertArrayHasKey($path, $this->available);
+        }
         self::assertSame([], $this->unavailable);
     }
 

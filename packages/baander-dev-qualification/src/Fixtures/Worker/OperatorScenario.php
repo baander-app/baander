@@ -261,7 +261,7 @@ final readonly class OperatorScenario
         $snapshot = OperatorConfiguration::json($this->qualification->artifact('worker-attached-processes.json'));
         $video = array_filter(
             $snapshot['encoders'],
-            static fn(array $process): bool => str_ends_with($process['arguments'][0], 'ffmpeg') && in_array('/media/source/video.mkv', $process['arguments'], true),
+            static fn(array $process): bool => str_ends_with($process['arguments'][0], 'ffmpeg') && in_array('/media/source/video.mkv', $process['files'], true),
         );
         $this->qualification->expect(count($video) === 1, 'Concurrent attachments must have exactly one actual video encoder');
         // Replacing the web container ends this player; until then the browser checkpoints outlast

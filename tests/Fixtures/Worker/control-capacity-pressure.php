@@ -19,7 +19,9 @@ if ($mode === 'cpu') {
     $audio = [];
     foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $path) {
         $arguments = @file_get_contents($path);
-        if (is_string($arguments) && str_contains($arguments, '/media/source/track.flac') && str_contains($arguments, 'ffmpeg')) {
+        // The command reads the file through a descriptor it inherited, so its arguments do not name it.
+        $files = array_map(static fn (string $link): string|false => @readlink($link), glob(dirname($path) . '/fd/*') ?: []);
+        if (is_string($arguments) && in_array('/media/source/track.flac', $files, true) && str_contains($arguments, 'ffmpeg')) {
             $pid = (int) basename(dirname($path));
             $ticks = $startTicks($pid);
             if ($ticks !== null && $startTicks($pid) === $ticks && posix_kill($pid, SIGSTOP)) { $audio[$pid] = $ticks; }
