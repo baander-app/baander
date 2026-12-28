@@ -11,6 +11,7 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
+use App\Tests\Fixtures\QuickPassword;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -122,7 +123,7 @@ final class GuestExpiryIssuanceRaceTest extends TestCase
     {
         $guest = User::createGuest('Racing guest', new \DateTimeImmutable('+1 day'));
         $guest->assignVerifiedEmail(new Email($this->address()));
-        $guest->changePassword(password_hash(self::PASSWORD, PASSWORD_BCRYPT));
+        $guest->changePassword(QuickPassword::hash(self::PASSWORD));
         $users = $this->kernel->getContainer()->get('oauth.acceptance.users');
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
         $users->save($guest);

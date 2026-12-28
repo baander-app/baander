@@ -12,6 +12,7 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use App\Tests\Fixtures\QuickPassword;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -148,7 +149,7 @@ final class EmailVerificationDisableRaceTest extends TestCase
     private function createUser(bool $verified): User
     {
         $address = new Email($this->address($verified ? 'previous' : 'current'));
-        $hash = password_hash(self::PASSWORD, PASSWORD_BCRYPT);
+        $hash = QuickPassword::hash(self::PASSWORD);
         $user = $verified
             ? User::createByOperator($address, $hash, 'Racing changer', ['ROLE_USER'])
             : User::register($address, $hash, 'Racing verifier');

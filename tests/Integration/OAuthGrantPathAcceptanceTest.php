@@ -21,6 +21,7 @@ use App\Tests\Fixtures\Auth\IssuanceFaults;
 use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
+use App\Tests\Fixtures\QuickPassword;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -90,7 +91,7 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
         $this->user = User::register(
             new Email('grant-path-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'Grant path user',
         );
         $this->user->verifyEmail();
@@ -148,7 +149,7 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         $suffix = random_bytes(8) |> bin2hex(...);
         $other = User::register(
             new Email('grant-path-cleanup-' . $suffix . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'Unrelated grant path user',
         );
         $users = $this->kernel->getContainer()->get('oauth.acceptance.users');
@@ -204,7 +205,7 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
     {
         $existingKey = new SignedDpopProof();
         $existing = $this->login($existingKey);
-        $oldHash = password_hash(self::PASSWORD, PASSWORD_BCRYPT);
+        $oldHash = QuickPassword::hash(self::PASSWORD);
         $this->connection->executeStatement(
             'UPDATE users SET password = ? WHERE id = ?',
             [$oldHash, $this->user->getId()->toString()],
@@ -964,7 +965,7 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
     {
         $member = User::register(
             new Email('grant-path-member-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'Grant path member',
         );
         $member->verifyEmail();

@@ -21,12 +21,6 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
         $this->command = new CommandTester(new Application(self::bootKernel())->find('app:deployment:profile:show'));
     }
 
-    protected function tearDown(): void
-    {
-        static::ensureKernelShutdown();
-        parent::tearDown();
-    }
-
     public function testWithoutOptionsItPrintsTheEffectiveProfileAsEnvironmentValues(): void
     {
         $effective = self::getContainer()->get(DeploymentProfile::class);

@@ -15,6 +15,7 @@ use App\Discovery\Domain\ValueObject\AuthenticationMethod;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use App\Tests\Fixtures\QuickPassword;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -43,7 +44,7 @@ final class PairingCompletionRaceTest extends TestCase
     {
         $this->bootRaceKernel();
         $address = new Email('pairing-race-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app');
-        $this->user = User::createByOperator($address, password_hash(self::PASSWORD, PASSWORD_BCRYPT), 'Pairing user', ['ROLE_USER']);
+        $this->user = User::createByOperator($address, QuickPassword::hash(self::PASSWORD), 'Pairing user', ['ROLE_USER']);
         $users = $this->kernel->getContainer()->get('oauth.acceptance.users');
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
         $users->save($this->user);

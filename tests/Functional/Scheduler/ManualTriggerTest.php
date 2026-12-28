@@ -10,6 +10,7 @@ use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecor
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Functional\TestCase;
 use App\Tests\Support\FinalSchemaBootstrap;
 use App\Tests\Support\LockOrder\RecordedConnection;
@@ -144,7 +145,7 @@ final class ManualTriggerTest extends TestCase
 
     private function admin(): User
     {
-        $user = User::createByOperator(new Email('scheduler-admin-' . bin2hex(random_bytes(8)) . '@baander.app'), password_hash('password', PASSWORD_BCRYPT), 'Scheduler administrator', ['ROLE_USER', 'ROLE_ADMIN']);
+        $user = User::createByOperator(new Email('scheduler-admin-' . bin2hex(random_bytes(8)) . '@baander.app'), QuickPassword::hash('password'), 'Scheduler administrator', ['ROLE_USER', 'ROLE_ADMIN']);
         $this->userRepository->save($user);
         return $user;
     }

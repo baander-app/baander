@@ -88,6 +88,11 @@ Functional tests live in `tests/Functional/` and extend `App\Tests\Functional\Te
 | `anonymousRequest(string $method, string $uri, array $content)` | Sends an unauthenticated HTTP request |
 | `assertJsonResponse(Response $response, int $expectedStatus, ?string $expectedKey)` | Asserts status code + valid JSON. If `$expectedKey` is set, asserts the key exists in the decoded body. Returns the decoded array. |
 
+Two habits keep the 5,800 tests on this class fast:
+
+- **Passwords:** hash them with `App\Tests\Fixtures\QuickPassword::hash()`. `password_hash()` at its default cost takes about 0.2 seconds for every account. A test of the hashing itself names its own algorithm and cost.
+- **Teardown:** call `parent::tearDown()` and leave `ensureKernelShutdown()` out. Symfony's teardown shuts the kernel down, and boots one that is already shut down again before it does.
+
 ### Authentication in Tests
 
 Tests do not use real JWT tokens or `loginUser()`. The `TestAuthenticator`, registered in `config/packages/test/security.yaml`, reads the `X-Baander-Test-User-Id` header and returns a `SecurityUser` for that user ID. `authenticatedRequest()` sets the header for you.

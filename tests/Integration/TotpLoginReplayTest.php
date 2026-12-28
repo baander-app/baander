@@ -13,6 +13,7 @@ use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\IssuanceFaults;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -81,7 +82,7 @@ final class TotpLoginReplayTest extends TestCase
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
         $this->user = User::createByOperator(
             new Email('totp-login-' . bin2hex(random_bytes(8)) . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'TOTP login user',
             ['ROLE_USER'],
         );

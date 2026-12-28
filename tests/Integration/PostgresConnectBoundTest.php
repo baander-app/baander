@@ -33,7 +33,6 @@ final class PostgresConnectBoundTest extends KernelTestCase
     {
         array_map(fclose(...), $this->listener);
         $this->listener = [];
-        static::ensureKernelShutdown();
         parent::tearDown();
     }
 

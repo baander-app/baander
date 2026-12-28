@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Controller;
 
 use App\Auth\Domain\Model\User;
 use App\Shared\Domain\Model\Email;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Functional\TestCase;
 use OTPHP\Factory;
 use OTPHP\TOTP;
@@ -70,7 +71,7 @@ final class TotpControllerTest extends TestCase
     public function testAGuestWithAnUnconfirmedAddressIsLabelledWithTheirDisplayName(): void
     {
         $guest = User::createGuest('Movie night: Bob', new \DateTimeImmutable('+1 week'));
-        $guest->changePassword(password_hash('password123', PASSWORD_BCRYPT));
+        $guest->changePassword(QuickPassword::hash('password123'));
         $guest->requestEmailChange(new Email('guest-' . bin2hex(random_bytes(4)) . '@baander.app'));
         $this->userRepository->save($guest);
 

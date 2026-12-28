@@ -30,6 +30,7 @@ use App\Tests\Fixtures\Auth\PasswordChangeOAuthKernel;
 use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
+use App\Tests\Fixtures\QuickPassword;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -1136,7 +1137,7 @@ final class PasswordChangeSessionRevocationTest extends TestCase
     {
         $user = User::createByOperator(
             new Email('password-session-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'Password session user',
             $roles,
         );

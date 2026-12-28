@@ -19,6 +19,7 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
+use App\Tests\Fixtures\QuickPassword;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
 
@@ -447,7 +448,7 @@ final class AccountTokenLockOrderTest extends TestCase
     private function createUser(bool $verified): User
     {
         $address = new Email($this->address($verified ? 'operator-made' : 'registered'));
-        $hash = password_hash(self::PASSWORD, PASSWORD_BCRYPT);
+        $hash = QuickPassword::hash(self::PASSWORD);
         $user = $verified
             ? User::createByOperator($address, $hash, 'Racing account', ['ROLE_USER'])
             : User::register($address, $hash, 'Racing account');

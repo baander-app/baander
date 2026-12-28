@@ -18,6 +18,7 @@ use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\ZeroGraceOAuthKernel;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -722,7 +723,7 @@ final class RefreshTokenGraceTest extends TestCase
             self::assertInstanceOf(UserRepositoryInterface::class, $users);
             $this->user = User::register(
                 new Email('refresh-grace-' . bin2hex(random_bytes(8)) . '@baander.app'),
-                password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+                QuickPassword::hash(self::PASSWORD),
                 'Refresh grace user',
             );
             $users->save($this->user);

@@ -9,6 +9,7 @@ use App\Notification\Domain\Model\Notification;
 use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Shared\Domain\Model\Email;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -336,7 +337,7 @@ final class NotificationControllerTest extends TestCase
             return $this->createTestUser($email);
         }
 
-        $user = User::createByOperator(new Email($email), password_hash('password123', PASSWORD_BCRYPT), 'Unrelated Admin', ['ROLE_USER', 'ROLE_ADMIN']);
+        $user = User::createByOperator(new Email($email), QuickPassword::hash('password123'), 'Unrelated Admin', ['ROLE_USER', 'ROLE_ADMIN']);
         $this->userRepository->save($user);
 
         return $user;

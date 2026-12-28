@@ -20,12 +20,6 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
  */
 final class FailureTransportTimestampTest extends KernelTestCase
 {
-    protected function tearDown(): void
-    {
-        static::ensureKernelShutdown();
-        parent::tearDown();
-    }
-
     /** @return iterable<string, array{?string}> */
     public static function sessionZones(): iterable
     {

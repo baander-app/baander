@@ -11,6 +11,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
@@ -682,7 +683,7 @@ final class RefreshTokenConcurrencyTest extends TestCase
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
         $this->user = User::register(
             new Email('refresh-concurrency-' . bin2hex(random_bytes(8)) . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'Refresh concurrency user',
         );
         $users->save($this->user);

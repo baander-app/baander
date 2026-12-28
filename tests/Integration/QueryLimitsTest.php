@@ -23,7 +23,6 @@ final class QueryLimitsTest extends KernelTestCase
     protected function tearDown(): void
     {
         QueryLimits::disable();
-        static::ensureKernelShutdown();
         parent::tearDown();
     }
 

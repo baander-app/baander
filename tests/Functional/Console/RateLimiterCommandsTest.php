@@ -23,12 +23,6 @@ final class RateLimiterCommandsTest extends KernelTestCase
         self::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        static::ensureKernelShutdown();
-        parent::tearDown();
-    }
-
     public function testListShowsEveryConfiguredLimiterAndItsNamespace(): void
     {
         $tester = $this->command('app:rate-limiter:list');

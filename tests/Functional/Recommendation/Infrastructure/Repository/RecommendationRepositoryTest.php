@@ -9,6 +9,7 @@ use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Functional\TestCase;
 use RuntimeException;
 
@@ -28,7 +29,7 @@ final class RecommendationRepositoryTest extends TestCase
     {
         $user = User::register(
             new Email('rec-test-' . (random_bytes(4) |> bin2hex(...)) . '@baander.app'),
-            password_hash('password', PASSWORD_BCRYPT),
+            QuickPassword::hash('password'),
             'Recommendation Test User',
         );
         $this->userRepository->save($user);

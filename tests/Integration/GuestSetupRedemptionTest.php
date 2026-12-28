@@ -21,6 +21,7 @@ use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\PasswordChangeOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
+use App\Tests\Fixtures\QuickPassword;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -230,7 +231,7 @@ final class GuestSetupRedemptionTest extends TestCase
 
     public function testAnExpiredGuestIsRefusedLikeADisabledAccountBeforeTheSweepDisablesIt(): void
     {
-        $member = User::createByOperator(new Email($this->address()), password_hash(self::PASSWORD, PASSWORD_BCRYPT), 'Disabled member', ['ROLE_USER']);
+        $member = User::createByOperator(new Email($this->address()), QuickPassword::hash(self::PASSWORD), 'Disabled member', ['ROLE_USER']);
         $this->users->save($member);
         $this->created[] = $member->getId()->toString();
         $this->bus()->dispatch(new DisableUserCommand($member->getPublicId()->toString()));

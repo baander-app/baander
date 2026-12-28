@@ -19,12 +19,6 @@ final class OutboxInstantPrecisionTest extends KernelTestCase
 {
     private const string LEASE = 'lease-instant-precision';
 
-    protected function tearDown(): void
-    {
-        static::ensureKernelShutdown();
-        parent::tearDown();
-    }
-
     /** @return iterable<string, array{?string}> */
     public static function sessionZones(): iterable
     {

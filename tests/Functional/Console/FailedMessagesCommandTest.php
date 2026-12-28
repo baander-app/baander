@@ -32,12 +32,6 @@ final class FailedMessagesCommandTest extends KernelTestCase
         $this->application = new Application(self::bootKernel());
     }
 
-    protected function tearDown(): void
-    {
-        static::ensureKernelShutdown();
-        parent::tearDown();
-    }
-
     public function testShowListsFailedMessagesAndShowsOneById(): void
     {
         $first = $this->sendFailed('listed');

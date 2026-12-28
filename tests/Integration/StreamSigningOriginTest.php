@@ -25,10 +25,9 @@ final class StreamSigningOriginTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        self::ensureKernelShutdown();
+        parent::tearDown();
         $_ENV = $this->savedEnv;
         $_SERVER = $this->savedServer;
-        parent::tearDown();
     }
 
     public function testConfiguredSignerUsesTheApplicationOriginWithItsSchemeAndPortOutsideARequest(): void

@@ -116,7 +116,6 @@ final class NewAlbumMetadataSyncTest extends KernelTestCase
             $connection->executeStatement('SET search_path TO ' . $this->searchPath);
             $connection->executeStatement('DROP SCHEMA ' . $connection->quoteIdentifier($this->schema) . ' CASCADE');
         }
-        static::ensureKernelShutdown();
         parent::tearDown();
     }
 

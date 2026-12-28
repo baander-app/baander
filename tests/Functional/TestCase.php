@@ -10,6 +10,7 @@ use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\QuickPassword;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -34,7 +35,6 @@ abstract class TestCase extends WebTestCase
     protected function tearDown(): void
     {
         $this->entityManager->close();
-        static::ensureKernelShutdown();
         parent::tearDown();
     }
 
@@ -48,7 +48,7 @@ abstract class TestCase extends WebTestCase
 
         $user = User::register(
             new Email($email),
-            password_hash($password, PASSWORD_BCRYPT),
+            QuickPassword::hash($password),
             $name,
         );
         if ($verified) {
@@ -65,7 +65,7 @@ abstract class TestCase extends WebTestCase
         $email = 'admin-' . bin2hex(random_bytes(4)) . '@baander.app';
         $user = User::createByOperator(
             new Email($email),
-            password_hash('password', PASSWORD_BCRYPT),
+            QuickPassword::hash('password'),
             'Admin User',
             ['ROLE_USER', 'ROLE_ADMIN'],
         );
@@ -79,7 +79,7 @@ abstract class TestCase extends WebTestCase
         $email = 'sa-' . bin2hex(random_bytes(4)) . '@baander.app';
         $user = User::createByOperator(
             new Email($email),
-            password_hash('password', PASSWORD_BCRYPT),
+            QuickPassword::hash('password'),
             'Super Admin',
             ['ROLE_USER', 'ROLE_ADMIN', 'ROLE_SUPER_ADMIN'],
         );

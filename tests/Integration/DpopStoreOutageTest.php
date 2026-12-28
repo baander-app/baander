@@ -16,6 +16,7 @@ use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\RedisOutageOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\WebAuthnTestCredential;
+use App\Tests\Fixtures\QuickPassword;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -110,7 +111,7 @@ final class DpopStoreOutageTest extends TestCase
         self::assertInstanceOf(UserRepositoryInterface::class, $users);
         $this->user = User::register(
             new Email('store-outage-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'),
-            password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+            QuickPassword::hash(self::PASSWORD),
             'Store outage user',
         );
         $this->user->verifyEmail();
@@ -606,7 +607,7 @@ final class DpopStoreOutageTest extends TestCase
             self::assertInstanceOf(UserRepositoryInterface::class, $users);
             $this->otherUser = User::register(
                 new Email('store-outage-other-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'),
-                password_hash(self::PASSWORD, PASSWORD_BCRYPT),
+                QuickPassword::hash(self::PASSWORD),
                 'Store outage other user',
             );
             $users->save($this->otherUser);

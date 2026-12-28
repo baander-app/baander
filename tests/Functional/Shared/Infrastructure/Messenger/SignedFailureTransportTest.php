@@ -30,12 +30,6 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
  */
 final class SignedFailureTransportTest extends KernelTestCase
 {
-    protected function tearDown(): void
-    {
-        static::ensureKernelShutdown();
-        parent::tearDown();
-    }
-
     public function testTheTransportsSignWithTheApplicationSerializer(): void
     {
         self::bootKernel();

@@ -11,6 +11,7 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Domain\Model\Email;
 use App\Tests\Fixtures\Auth\SessionRequestRaces;
+use App\Tests\Fixtures\QuickPassword;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -104,7 +105,7 @@ final class EmailAddressRaceTest extends TestCase
     public function testAnAddressItsLinkVerifiedMeanwhileIsAnnouncedOnce(): void
     {
         $operator = $this->createUser('ROLE_SUPER_ADMIN');
-        $user = User::register(new Email($this->address('unverified')), password_hash(self::PASSWORD, PASSWORD_BCRYPT), 'Unverified');
+        $user = User::register(new Email($this->address('unverified')), QuickPassword::hash(self::PASSWORD), 'Unverified');
         $this->users()->save($user);
         $this->issueVerificationToken($user, (string) $user->getEmail(), 'own-address-token');
         [$session, , $keyPath] = $this->signInWithExportedKey($operator);
@@ -133,7 +134,7 @@ final class EmailAddressRaceTest extends TestCase
 
     private function createUser(string $role): User
     {
-        $user = User::createByOperator(new Email($this->address('holder')), password_hash(self::PASSWORD, PASSWORD_BCRYPT), 'Holder', [$role]);
+        $user = User::createByOperator(new Email($this->address('holder')), QuickPassword::hash(self::PASSWORD), 'Holder', [$role]);
         $this->users()->save($user);
 
         return $user;
