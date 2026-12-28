@@ -42,6 +42,7 @@ Focusable {
         topRightRadius: tileSize.wide ? 0 : root.radius
         bottomLeftRadius: tileSize.wide ? root.radius : 0
         bottomRightRadius: 0
+        standIn: NameLetters.initialOf(root.title)
         sources: root.artworkUrls.length > 0 ? root.artworkUrls : root.artworkUrl.length > 0 ? [root.artworkUrl] : []
     }
 
@@ -49,21 +50,24 @@ Focusable {
         id: captionColumn
         readonly property int margin: Math.round((tileSize.captionHeight - height) / 2)
         x: (tileSize.wide ? picture.width : 0) + Theme.space.sm
-        y: tileSize.wide ? margin : picture.height + Math.min(Theme.space.sm, margin)
+        y: tileSize.wide ? margin : picture.height + Math.min(Theme.space.xs, margin)
         width: root.width - x - Theme.space.sm
         spacing: tileSize.wide ? Theme.space.xs : 0
 
         TypeText {
+            id: titleLabel
+            readonly property real room: tileSize.captionHeight - (subtitleLabel.visible ? subtitleLabel.height : 0)
             width: parent.width
             text: root.title
             typeRole: tileSize.wide ? Theme.text.body : Theme.text.bodySm
             fontWeight: Theme.font.weightMedium
             color: Theme.color.foreground
-            wrapMode: tileSize.wide ? Text.Wrap : Text.NoWrap
-            maximumLineCount: tileSize.wide ? 2 : 1
+            wrapMode: Text.Wrap
+            maximumLineCount: tileSize.wide || 2 * titleLabel.lineHeight <= titleLabel.room ? 2 : 1
         }
 
         TypeText {
+            id: subtitleLabel
             width: parent.width
             visible: text.length > 0
             text: root.subtitle

@@ -48,7 +48,10 @@ struct ApiRequest
     std::size_t maximumBody = kMaximumBody;
     /** Takes the body of a 2xx answer. Any other answer arrives whole. */
     std::shared_ptr<HttpSink> sink;
-    /** Gives up its place: such requests are signed one at a time, each when the loop has nothing else to do. */
+    /**
+     * Gives up its place: such requests are signed one at a time, each when the loop has nothing else to do, and they
+     * take at most two thirds of the connections, so that no other request waits for one of them to end.
+     */
     bool canWait = false;
 };
 
@@ -124,6 +127,10 @@ private:
     void start(const RequestPtr &request);
     void signAndSend(const RequestPtr &request);
     void sendNextInLine();
+    /** Goes on with the line when there is somebody in it and a place on the way. */
+    void moveLine();
+    /** Gives the place of a request that is not on its way any more to the next one in the line. */
+    void leaveWay(Request &request);
     void startAfterRefresh(const RequestPtr &request);
     void answered(const RequestPtr &request, HttpResult result);
     void refuse(const RequestPtr &request, NotSent reason, std::string detail);
@@ -147,6 +154,8 @@ private:
     std::map<RequestId, RequestPtr> requests_;
     /** The requests that wait for their signature. One that was cancelled meanwhile is not among `requests_` any more. */
     std::deque<RequestId> line_;
+    /** How many requests of the line have been sent and not answered. */
+    std::size_t onTheirWay_ = 0;
     /** A timer that is due runs after every task of the loop that waits. */
     Timer nextInLine_{loop_, [this] { sendNextInLine(); }};
     bool refreshing_ = false;

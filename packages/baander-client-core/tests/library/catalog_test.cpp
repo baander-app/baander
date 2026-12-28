@@ -91,8 +91,8 @@ TEST_CASE_FIXTURE(Fixture, "a grid says under a name what tells it from another"
 
     catalog.grid("artists", done);
     CHECK(target(1) == "/api/artists/?sort=name&order=asc&limit=100");
-    answer(1, R"([{"publicId": "abba", "name": "ABBA", "disambiguation": "Swedish pop group", "type": "Group"}, {"publicId": "x", "name": "X", "type": "Person"}])");
-    CHECK(value() == Json::array({tile("artist", "abba", "ABBA", "Swedish pop group"), tile("artist", "x", "X", "Person")}));
+    answer(1, R"([{"publicId": "abba", "name": "ABBA", "disambiguation": "Swedish pop group", "type": "Group"}, {"publicId": "x", "name": "X", "type": "person"}])");
+    CHECK(value() == Json::array({tile("artist", "abba", "ABBA", "Swedish pop group"), tile("artist", "x", "X", "")}));
 
     catalog.grid("playlists", done);
     CHECK(target(2) == "/api/playlists/?limit=100&offset=0");
@@ -173,7 +173,7 @@ TEST_CASE_FIXTURE(Fixture, "an artist opens with the albums and songs, or not at
     CHECK(target(0) == "/api/artists/abba");
     CHECK(target(1) == "/api/albums/?artistId=abba&limit=100&sort=title&order=asc");
     CHECK(target(2) == "/api/songs/?artistId=abba&limit=100&sort=title&order=asc");
-    answer(0, R"({"publicId": "abba", "name": "ABBA", "coverImage": {"url": "/api/images/abba/file"}})");
+    answer(0, R"({"publicId": "abba", "name": "ABBA", "type": "group", "coverImage": {"url": "/api/images/abba/file"}})");
     answer(1, R"([{"publicId": "arrival", "title": "Arrival"}])");
     SUBCASE("all three")
     {

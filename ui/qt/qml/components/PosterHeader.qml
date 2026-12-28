@@ -38,6 +38,7 @@ FocusScope {
         height: Theme.tile.posterHeight
         visible: poster.hasSource
         source: root.posterUrl
+        standIn: NameLetters.initialOf(root.title)
     }
 
     Column {

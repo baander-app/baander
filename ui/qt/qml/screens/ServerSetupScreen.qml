@@ -179,7 +179,6 @@ FocusScope {
             height: implicitHeight
             anchors.verticalCenter: parent.verticalCenter
             layout: "url"
-            resultsPreview: false
             placeholder: "https://baander.app"
             columns: 6
             keyWidth: 160

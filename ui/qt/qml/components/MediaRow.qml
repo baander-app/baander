@@ -10,7 +10,7 @@ FocusScope {
     property string tileKind: "poster"
     property int focusPadding: Theme.space.md
 
-    readonly property int count: model ? model.length : 0
+    readonly property alias count: tiles.count
     readonly property alias tileSize: tileSize
     readonly property int headerHeight: title.length > 0 ? titleText.height + Theme.space.sm : 0
     readonly property int step: tileSize.width + Theme.tile.gap
@@ -78,6 +78,21 @@ FocusScope {
         root.focusTile();
     }
 
+    onModelChanged: root.takeModel()
+    Component.onCompleted: root.takeModel()
+
+    /** Keeps the place and the focus. A view starts at its first item with every new list, and gives that the focus. */
+    function takeModel() {
+        const index = root.currentIndex, x = tiles.contentX, focused = tiles.activeFocus;
+        tiles.model = root.model;
+        tiles.currentIndex = -1;
+        if (root.count === 0) return;
+        root.currentIndex = Math.min(root.count - 1, index);
+        root.scrollTo(x);
+        root.ensureVisible(root.currentIndex);
+        if (focused) root.focusTile();
+    }
+
     TileSize { id: tileSize; kind: root.tileKind }
 
     TypeText {
@@ -112,7 +127,6 @@ FocusScope {
             interactive: false
             currentIndex: -1
             cacheBuffer: 2 * root.step
-            model: root.model
 
             delegate: MediaTile {
                 required property int index

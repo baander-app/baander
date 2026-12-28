@@ -92,6 +92,8 @@ public:
     PlatformHttp(Platform &platform, Loop &loop) : platform_(platform), loop_(loop) {}
 
     std::unique_ptr<HttpCall> start(HttpRequest request, HttpHandlers handlers) override;
+    /** What baander_client.h asks of the app. */
+    std::size_t connections() const override { return 20; }
 
     /** These return false for a request that has ended. */
     bool head(std::int64_t id, HttpHead head);

@@ -15,8 +15,8 @@ QtObject {
     readonly property int pictureHeight: root.wide ? Theme.tile.wideHeight : root.square ? Theme.tile.squareHeight : Theme.tile.posterHeight
     readonly property int pictureWidth: root.wide ? Math.round(Theme.tile.wideHeight * Theme.tile.posterWidth / Theme.tile.posterHeight)
         : root.square ? Theme.tile.squareWidth : Theme.tile.posterWidth
-    /** Room for two lines of Burmese, the script with the tallest ones. */
-    readonly property int captionHeight: root.wide ? root.pictureHeight : Theme.space.xl2 + Theme.space.sm
+    /** Room for a title of two lines with a line below it, and in Burmese, the script with the tallest lines, for one each. */
+    readonly property int captionHeight: root.wide ? root.pictureHeight : Theme.space.xl3
     readonly property int width: root.wide ? Theme.tile.wideWidth : root.pictureWidth
     readonly property int height: root.wide ? root.pictureHeight : root.pictureHeight + root.captionHeight
 

@@ -365,7 +365,10 @@ typedef struct baander_platform
      */
     void (*wake_at)(void *context, int64_t monotonic_ms);
 
-    /** Followed by baander_client_http_head(), _body() and _done(), which it may already call itself. */
+    /**
+     * Followed by baander_client_http_head(), _body() and _done(), which it may already call itself. The app lets 20
+     * requests to one server be on their way at once: the core counts on it for the pictures of a list.
+     */
     void (*http_start)(void *context, int64_t request, const baander_http_request *details);
     void (*http_cancel)(void *context, int64_t request);
     /**

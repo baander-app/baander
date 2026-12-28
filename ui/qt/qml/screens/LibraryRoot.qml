@@ -52,6 +52,12 @@ FocusScope {
         stack.push(detailComponent, { kind: kind, publicId: publicId });
     }
 
+    /** Films and series have their pages in another part of the shell. */
+    function openItem(kind, publicId, item) {
+        if (kind === "movie" || kind === "series") root.detailRequested(kind, publicId, item);
+        else root.openDetail(kind, publicId);
+    }
+
     function openNowPlaying() {
         if (currentScreenName() === "nowPlayingScreen") return;
         stack.push(nowPlayingComponent);
@@ -98,10 +104,7 @@ FocusScope {
         MusicHomeScreen {
             homeModel: root.homeModel
             onGridRequested: function(kind) { root.openGrid(kind); }
-            onItemActivated: function(kind, publicId, item) {
-                if (kind === "movie" || kind === "series") root.detailRequested(kind, publicId, item);
-                else root.openDetail(kind, publicId);
-            }
+            onItemActivated: function(kind, publicId, item) { root.openItem(kind, publicId, item); }
         }
     }
 
@@ -109,10 +112,7 @@ FocusScope {
         id: gridComponent
         CatalogGridScreen {
             gridModel: root.gridModel
-            onItemActivated: function(kind, publicId, item) {
-                if (kind === "movie" || kind === "series") root.detailRequested(kind, publicId, item);
-                else root.openDetail(kind, publicId);
-            }
+            onItemActivated: function(kind, publicId, item) { root.openItem(kind, publicId, item); }
         }
     }
 
@@ -122,9 +122,7 @@ FocusScope {
             detailModel: root.detailModel
             onBackRequested: root.pop()
             onNowPlayingRequested: root.openNowPlaying()
-            onItemActivated: function(kind, publicId, item) {
-                root.detailRequested(kind, publicId, item);
-            }
+            onItemActivated: function(kind, publicId, item) { root.openItem(kind, publicId, item); }
         }
     }
 
@@ -132,10 +130,7 @@ FocusScope {
         id: searchComponent
         SearchScreen {
             searchModel: root.searchModel
-            onItemActivated: function(kind, publicId, item) {
-                if (kind === "movie" || kind === "series") root.detailRequested(kind, publicId, item);
-                else root.openDetail(kind, publicId);
-            }
+            onItemActivated: function(kind, publicId, item) { root.openItem(kind, publicId, item); }
         }
     }
 

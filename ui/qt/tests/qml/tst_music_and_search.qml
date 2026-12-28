@@ -192,6 +192,40 @@ TestCase {
         }
     }
 
+    /** As the real one, it is empty and loading until the server answers. */
+    Component {
+        id: waitingDetailComponent
+
+        QtObject {
+            property string kind: ""
+            property string publicId: ""
+            property string title: ""
+            property string subtitle: ""
+            property string description: ""
+            property var artworkUrls: []
+            property var tracks: []
+            property var albums: []
+            property string state: "loading"
+            property string errorMessage: ""
+
+            function load(kind, publicId) {
+                this.kind = kind;
+                this.publicId = publicId;
+                title = "";
+                tracks = [];
+                albums = [];
+                state = "loading";
+            }
+
+            function answer() {
+                title = kind + " " + publicId;
+                tracks = many("song", 30);
+                albums = kind === "artist" ? many("album", 8) : [];
+                state = "ready";
+            }
+        }
+    }
+
     Component {
         id: fakeSearchComponent
 
@@ -751,5 +785,186 @@ TestCase {
         compare(shapes[1].width / shapes[1].height, 2 / 3);
         tryCompare(shapes[0].image, "status", Image.Ready);
         tryCompare(shapes[1].image, "status", Image.Ready);
+    }
+
+    function many(kind, count) {
+        return Array.from({ length: count }, (_, i) => mediaItem(kind, kind + "-" + i, "Name " + i, "Artist", { artworkUrl: "image://sized/" + kind + i }));
+    }
+
+    /** What is left beside the rail and within the safe area of a screen of 720, 1080 and 2160 lines. */
+    function pageSizes() {
+        return [{ tag: "720p", width: 816, height: 612 }, { tag: "1080p", width: 1456, height: 972 }, { tag: "2160p", width: 3376, height: 2052 }];
+    }
+
+    /** The focused control with its ring is on the page, and nothing that is seen cuts it. */
+    function verifyWhole(page, focused) {
+        verify(focused.activeFocus, "the focus is where it is expected");
+        const ring = focused.focusRing.mapToItem(page, 0, 0, focused.focusRing.width, focused.focusRing.height);
+        for (let item = focused; item !== page; item = item.parent) {
+            verify(item.opacity === 1 && item.visible, item + " is seen");
+            if (!item.clip) continue;
+            const window = item.mapToItem(page, 0, 0, item.width, item.height);
+            verify(ring.y >= window.y - 0.5 && ring.y + ring.height <= window.y + window.height + 0.5,
+                [ring.y, ring.y + ring.height] + " in " + [window.y, window.y + window.height]);
+        }
+        verify(ring.y + ring.height <= page.height + 0.5, ring.y + ring.height + " of " + page.height);
+        // Above the page is the safe area, which the ring of a button at the top may reach into.
+        verify(ring.y >= -Theme.space.md, ring.y);
+    }
+
+    function test_the_page_of_an_artist_fits_data() {
+        return pageSizes();
+    }
+
+    function test_the_page_of_an_artist_fits(data) {
+        const detail = create(fakeDetailComponent, { kind: "artist", publicId: "a", title: "Mira Solberg", state: "ready", tracks: many("song", 30), albums: many("album", 8) });
+        const screen = create(detailScreenComponent, { width: data.width, height: data.height, detailModel: detail, kind: "artist", publicId: "a" });
+        waitForRendering(screen);
+        screen.focusInitial();
+        verifyWhole(screen, screen.header.primaryButton);
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Right);
+        verifyWhole(screen, screen.albumsRow.tileAt(1));
+        for (let i = 0; i < 12; ++i) {
+            pressKey(Qt.Key_Down);
+            verifyWhole(screen, screen.trackList.rowAt(i));
+        }
+        verify(screen.trackList.height >= 4 * screen.trackList.step, "more than one song is seen");
+        for (let i = 0; i < 12; ++i) pressKey(Qt.Key_Up);
+        verifyWhole(screen, screen.albumsRow.tileAt(1));
+        pressKey(Qt.Key_Up);
+        verifyWhole(screen, screen.header.primaryButton);
+    }
+
+    function test_every_row_of_the_music_home_fits_data() {
+        return pageSizes();
+    }
+
+    function test_every_row_of_the_music_home_fits(data) {
+        const rows = ["a", "b", "c"].map(id => ({ id: id, title: id, shape: "square", items: many("album", 9) }));
+        const screen = create(musicHomeScreenComponent, { width: data.width, height: data.height, homeModel: create(fakeHomeComponent, { rows: rows }) });
+        waitForRendering(screen);
+        screen.focusInitial();
+        const headTop = () => screen.headerBar.mapToItem(screen, 0, 0).y;
+        for (const next of [Qt.Key_Down, Qt.Key_Down, Qt.Key_Up, Qt.Key_Up, 0]) {
+            const row = screen.rowRepeater.itemAt(screen.currentRowIndex);
+            verifyWhole(screen, row.tileAt(0));
+            verify(row.mapToItem(screen, 0, 0).y >= 0, "its title is on the page");
+            verify(headTop() === 0 || headTop() + screen.headerBar.height <= 0, "the head of the page is whole or gone");
+            if (next) pressKey(next);
+        }
+        pressKey(Qt.Key_Up);
+        verifyWhole(screen, screen.headerRepeater.itemAt(0));
+        compare(headTop(), 0);
+    }
+
+    function test_the_search_fits_data() {
+        return pageSizes();
+    }
+
+    function test_the_search_fits(data) {
+        const groups = ["albums", "artists", "songs"].map(id => ({ id: id, title: id, kind: id, shape: "square", items: many("album", 9) }));
+        const search = create(fakeSearchComponent);
+        const screen = create(searchScreenComponent, { width: data.width, height: data.height, searchModel: search });
+        waitForRendering(screen);
+        screen.focusInitial();
+        const keyboard = screen.keyboard;
+        for (let i = 0; i < keyboard.keyCount; ++i) {
+            const key = keyboard.keyRepeater.itemAt(i);
+            const box = key.mapToItem(screen, 0, 0, key.width, key.height);
+            verify(box.x >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height, keyboard.keys[i]);
+            verify(!findText(key).truncated, keyboard.keys[i]);
+        }
+        const hint = screen.hintText.mapToItem(screen, 0, 0, screen.hintText.width, screen.hintText.height);
+        verify(hint.y + hint.height <= screen.height);
+
+        // Every key is reached, and typed text is there to read.
+        keyboard.focusKey(keyboard.keys.indexOf("z"));
+        pressKey(Qt.Key_Right);
+        compare(keyboard.keys[keyboard.activeKeyIndex], "backspace");
+        pressKey(Qt.Key_Right);
+        compare(keyboard.keys[keyboard.activeKeyIndex], "space");
+        pressKey(Qt.Key_Up);
+        pressKey(Qt.Key_Down);
+        verify(["backspace", "space"].includes(keyboard.keys[keyboard.activeKeyIndex]));
+        search.groups = groups;
+        search.state = "ready";
+        keyboard.text = "name";
+        compare(keyboard.previewText.text, "name");
+
+        pressKey(Qt.Key_Down);
+        for (let i = 0; i < 3; ++i) {
+            const row = screen.groupRepeater.itemAt(i);
+            verifyWhole(screen, row.tileAt(0));
+            const head = row.mapToItem(screen.resultsFlickable, 0, 0).y;
+            verify(head >= 0, "its title is seen");
+            pressKey(Qt.Key_Down);
+        }
+        for (let i = 0; i < 3; ++i) pressKey(Qt.Key_Up);
+        verifyWhole(screen, keyboard.keyRepeater.itemAt(keyboard.activeKeyIndex));
+        const area = screen.resultsFlickable.mapToItem(screen, 0, 0);
+        verify(area.x >= keyboard.x + keyboard.width || area.y >= keyboard.y + keyboard.height, "the results are beside or below it again");
+    }
+
+    function findText(item) {
+        for (const child of item.children) {
+            if (child.lineCount !== undefined) return child;
+            const text = findText(child);
+            if (text) return text;
+        }
+        return null;
+    }
+
+    function test_an_album_opens_from_its_artist_and_back_leads_to_its_tile() {
+        const detail = create(waitingDetailComponent);
+        const root = create(libraryRootComponent, {
+            homeModel: create(fakeHomeComponent, { rows: sampleHomeRows() }), gridModel: create(fakeGridComponent), detailModel: detail,
+            searchModel: create(fakeSearchComponent), playbackQueue: create(fakeQueueComponent)
+        });
+        root.openDetail("artist", "mira");
+        detail.answer();
+        const artist = root.currentScreen;
+        tryVerify(() => artist.header.primaryButton.activeFocus);
+        pressKey(Qt.Key_Down);
+        for (let i = 0; i < 6; ++i) pressKey(Qt.Key_Right);
+        verify(artist.albumsRow.tileAt(6).activeFocus);
+        const place = artist.albumsRow.flickable.contentX;
+        verify(place > 0);
+
+        pressKey(Qt.Key_Return);
+        compare(detail.kind + " " + detail.publicId, "album album-6");
+        detail.answer();
+        tryVerify(() => root.currentScreen.header.primaryButton.activeFocus);
+        verify(root.currentScreen !== artist);
+
+        pressKey(Qt.Key_Escape);
+        compare(root.currentScreen, artist);
+        compare(detail.kind + " " + detail.publicId, "artist mira");
+        detail.answer();
+        tryVerify(() => artist.albumsRow.tileAt(6) !== null && artist.albumsRow.tileAt(6).activeFocus);
+        compare(artist.albumsRow.flickable.contentX, place);
+        compare(activeFocusLeaves(root), 1);
+
+        // From a song it is the same way.
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Down);
+        verify(artist.trackList.rowAt(1).activeFocus);
+    }
+
+    /** The page's first text or picture from the left. */
+    function test_every_page_begins_at_the_same_place() {
+        const home = create(musicHomeScreenComponent, { homeModel: create(fakeHomeComponent, { rows: sampleHomeRows() }) });
+        const grid = create(gridScreenComponent, { gridModel: create(fakeGridComponent, { items: sampleGridItems() }) });
+        const album = create(detailScreenComponent, { detailModel: create(fakeDetailComponent, { kind: "album", publicId: "a", title: "Arrival", state: "ready", tracks: many("song", 3) }), kind: "album", publicId: "a" });
+        const search = create(searchScreenComponent, { searchModel: create(fakeSearchComponent) });
+        waitForRendering(search);
+        const leftOf = (item, page) => item.mapToItem(page, 0, 0).x;
+        const inset = Theme.space.md;
+        compare(leftOf(findText(home.headerBar), home), inset);
+        compare(leftOf(findText(home.rowRepeater.itemAt(0)), home), inset);
+        compare(leftOf(findText(grid.mediaGrid), grid), inset);
+        compare(leftOf(album.header, album), inset);
+        compare(leftOf(album.trackList.rowAt(0), album), inset);
+        compare(leftOf(search.keyboard, search), inset);
     }
 }

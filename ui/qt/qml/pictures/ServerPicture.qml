@@ -18,6 +18,7 @@ Item {
 
     readonly property alias image: picture
     readonly property bool ready: root.resolvedSource.length > 0 && picture.status === Image.Ready
+    readonly property bool failed: picture.status === Image.Error
     readonly property real pixelRatio: Window.window ? Window.window.devicePixelRatio : Screen.devicePixelRatio
     /** The server gives pictures only for the credentials of the account in view. */
     readonly property string resolvedSource: typeof desktopClient !== "undefined" && desktopClient !== null

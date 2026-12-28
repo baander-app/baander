@@ -43,6 +43,7 @@ FocusScope {
         width: Theme.space.xl
         height: Theme.space.xl
         visible: root.showsArtwork
+        standIn: NameLetters.initialOf(root.title)
         radius: Theme.radius.sm
     }
 

@@ -256,9 +256,8 @@ FocusScope {
         id: header
         objectName: "seriesDetailHeader"
         visible: !root.showsState
-        x: 0
-        y: 0
-        width: root.width
+        x: Theme.space.md
+        width: root.width - 2 * Theme.space.md
         title: root.titleText
         subtitle: root.headerResumeNotice
         showsArtwork: false
@@ -293,6 +292,7 @@ FocusScope {
                 height: 270
                 visible: posterImage.hasSource
                 source: root.hasSeries && root.series.posterUrl ? root.series.posterUrl : ""
+                standIn: NameLetters.initialOf(root.titleText)
             }
 
             ArtworkImage {
@@ -418,6 +418,7 @@ FocusScope {
                         height: 72
                         radius: Theme.radius.sm
                         source: episodeRow.modelData.stillUrl || ""
+                        standIn: String(episodeRow.modelData.episodeNumber ?? episodeRow.modelData.absoluteNumber ?? "")
                     }
 
                     Column {

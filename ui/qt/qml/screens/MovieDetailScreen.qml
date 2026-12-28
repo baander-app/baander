@@ -48,6 +48,8 @@ FocusScope {
     readonly property string overviewText: hasMovie
         ? (movie.overview || movie.summary || "") : ""
     readonly property string genresText: hasMovie ? movie.genreLine : ""
+    readonly property int inset: Theme.space.md
+    readonly property int contentWidth: Math.max(0, root.width - 2 * root.inset)
     readonly property int textLine: Math.ceil(Theme.text.body.size * Theme.text.body.lineHeight)
 
     property alias header: header
@@ -124,7 +126,8 @@ FocusScope {
         objectName: "movieBackdrop"
         readonly property bool shown: !root.showsState && backdropImage.hasSource && backdropImage.height >= Theme.row.listHeight
         visible: shown
-        width: root.width
+        x: root.inset
+        width: root.contentWidth
         // The poster, the buttons and a few lines about the film go before it.
         height: Math.max(0, Math.min(Math.round(root.height * 0.28),
             root.height - Theme.tile.posterHeight - 2 * Theme.space.md - 4 * root.textLine))
@@ -135,8 +138,9 @@ FocusScope {
         id: header
         objectName: "movieDetailHeader"
         visible: !root.showsState
+        x: root.inset
         y: backdropImage.shown ? backdropImage.height + Theme.space.md : 0
-        width: root.width
+        width: root.contentWidth
         title: root.titleText
         subtitle: root.metadataText
         genres: root.genresText
@@ -154,8 +158,9 @@ FocusScope {
         id: creditWarningLabel
         objectName: "movieCreditWarning"
         visible: !root.showsState && text.length > 0
+        x: root.inset
         y: header.y + header.height + Theme.space.sm
-        width: root.width
+        width: root.contentWidth
         text: root.creditWarningText
         typeRole: Theme.text.body
         color: Theme.color.warning
@@ -165,9 +170,10 @@ FocusScope {
     Item {
         id: about
         visible: !root.showsState
+        x: root.inset
         y: root.creditWarningText.length > 0 ? creditWarningLabel.y + creditWarningLabel.height + Theme.space.sm
             : header.y + header.height + Theme.space.md
-        width: root.width
+        width: root.contentWidth
         height: Math.max(0, root.height - y)
 
         TypeText {

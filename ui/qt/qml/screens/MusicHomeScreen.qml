@@ -64,19 +64,17 @@ FocusScope {
         root.headerIndex = clamped;
         const button = headerRepeater.itemAt(clamped);
         if (button) button.forceActiveFocus();
+        rowsFlickable.contentY = 0;
     }
 
+    /** The whole row, below the head of the page if there is room for both. The head is never cut. */
     function ensureRowVisible(index) {
         const row = rowRepeater.itemAt(index);
         if (!row) return;
-        const top = row.y;
-        const bottom = top + row.height;
-        let y = rowsFlickable.contentY;
-        const margin = Theme.space.md;
-        if (top - margin < y) y = Math.max(0, top - margin);
-        else if (bottom + margin > y + rowsFlickable.height) y = bottom + margin - rowsFlickable.height;
-        const maxY = Math.max(0, rowsFlickable.contentHeight - rowsFlickable.height);
-        rowsFlickable.contentY = Math.max(0, Math.min(maxY, y));
+        const headEnd = headerBar.y + headerBar.height;
+        const top = rowsColumn.y + row.y - Theme.space.md;
+        const bottom = rowsColumn.y + row.y + row.height - rowsFlickable.height;
+        rowsFlickable.contentY = bottom <= 0 ? 0 : Math.max(headEnd, bottom, Math.min(top, rowsFlickable.contentY));
     }
 
     function focusInitial() {
@@ -116,9 +114,8 @@ FocusScope {
             focusHeader(state.headerIndex || 0);
             return;
         }
+        rowsFlickable.contentY = state.contentY || 0;
         focusRow(state.currentRowIndex || 0, state.rowColumn || 0);
-        const maxY = Math.max(0, rowsFlickable.contentHeight - rowsFlickable.height);
-        rowsFlickable.contentY = Math.max(0, Math.min(maxY, state.contentY || 0));
     }
 
     onCurrentRowIndexChanged: {
@@ -130,66 +127,62 @@ FocusScope {
         color: Theme.color.background
     }
 
-    Row {
-        id: headerBar
-        objectName: "musicHomeHeader"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: Theme.row.listHeight
-        spacing: Theme.space.sm
-        visible: root.ready
-
-        TypeText {
-            width: Theme.tile.squareWidth
-            height: Theme.row.listHeight
-            text: "Music"
-            typeRole: Theme.text.title
-            color: Theme.color.foreground
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-        }
-
-        Repeater {
-            id: headerRepeater
-            model: [
-                { id: "albums", label: "Albums A–Z" },
-                { id: "artists", label: "Artists A–Z" },
-                { id: "playlists", label: "Playlists A–Z" }
-            ]
-
-            delegate: FocusButton {
-                id: gridButton
-                objectName: "musicGridButton-" + modelData.id
-                height: Theme.row.listHeight
-                text: modelData.label
-                variant: "secondary"
-                onActivated: root.gridRequested(modelData.id)
-                onActiveFocusChanged: {
-                    if (activeFocus) root.headerIndex = index;
-                }
-            }
-        }
-    }
-
     Flickable {
         id: rowsFlickable
         objectName: "musicHomeFlickable"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: headerBar.visible ? headerBar.bottom : parent.top
-        anchors.topMargin: headerBar.visible ? Theme.space.md : 0
-        anchors.bottom: parent.bottom
+        anchors.fill: parent
+        // Room for the ring around the buttons at the top.
+        anchors.topMargin: -Theme.space.md
         visible: root.ready
         clip: true
         interactive: false
         contentWidth: width
-        contentHeight: rowsColumn.height + 2 * Theme.space.md
+        contentHeight: rowsColumn.y + rowsColumn.height
+
+        Row {
+            id: headerBar
+            objectName: "musicHomeHeader"
+            x: Theme.space.md
+            y: Theme.space.md
+            height: Theme.row.listHeight
+            spacing: Theme.space.sm
+
+            TypeText {
+                width: Theme.tile.squareWidth
+                height: Theme.row.listHeight
+                text: "Music"
+                typeRole: Theme.text.title
+                color: Theme.color.foreground
+                horizontalAlignment: Text.AlignLeft
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            Repeater {
+                id: headerRepeater
+                model: [
+                    { id: "albums", label: "Albums A–Z" },
+                    { id: "artists", label: "Artists A–Z" },
+                    { id: "playlists", label: "Playlists A–Z" }
+                ]
+
+                delegate: FocusButton {
+                    id: gridButton
+                    objectName: "musicGridButton-" + modelData.id
+                    height: Theme.row.listHeight
+                    text: modelData.label
+                    variant: "secondary"
+                    onActivated: root.gridRequested(modelData.id)
+                    onActiveFocusChanged: {
+                        if (activeFocus) root.headerIndex = index;
+                    }
+                }
+            }
+        }
 
         Column {
             id: rowsColumn
             x: 0
-            y: Theme.space.md
+            y: headerBar.y + headerBar.height + Theme.space.md
             width: rowsFlickable.width
             spacing: Theme.row.gap
 

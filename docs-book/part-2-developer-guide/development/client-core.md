@@ -223,6 +223,17 @@ pictures at once. A request with `canWait` therefore stands in a line: the clien
 time, when the loop has nothing else to do. Whatever a person does goes first, and a picture that is
 cancelled before its turn is never signed. `library.image` asks this way.
 
+The pictures leave connections free as well. Otherwise the next page would wait until a slow server has
+sent them. Requests of the line take at most two thirds of `Http::connections()`, and the next one goes
+when one of them has ended. The Qt client has six connections to a server, so four pictures are on
+their way at once. The Android app has 20, and so has the Qt client over HTTP/2, so there are 13.
+
+The share comes from a measurement of the Qt client over HTTP/1.1. The server took 600 ms for a picture
+and 400 ms for each of the two answers of the Movies page. With four pictures at once the page had both
+answers 426 ms after the key, with five after 763 ms, and without a bound after 1380 ms. Thirteen
+covers took 2.4 s with the bound and 1.8 s without it. On a server that sends a picture in 20 ms they
+took 84 ms and 64 ms.
+
 `failureOf` turns an answer that is not ok into a `Failure`: the server's message where it
 gave one, else a sentence about what happened, with a code such as `server_unreachable`.
 Every client shows that message.

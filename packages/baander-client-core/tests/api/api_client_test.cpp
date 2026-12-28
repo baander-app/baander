@@ -510,7 +510,7 @@ TEST_CASE("requests that can wait")
         }
 
         int signatures = 0;
-        std::function<void()> signing;
+        std::function<void()> signing = [] {};
     };
     Fixture f;
     const auto slow = std::make_shared<SlowKey>();
@@ -537,7 +537,9 @@ TEST_CASE("requests that can wait")
             f.clock.host.pass(30ms);
         };
         askForCovers(50);
+        std::size_t given = 0;
         do {
+            while (given < f.http.count()) f.http.at(given++).answer(200, Json::object());
             if (pressed && !carriedOut) f.clock.loop.post([&] { carriedOut = carriedOut.value_or(f.clock.loop.now()); });
             f.clock.loop.run(5ms);
         } while (f.clock.host.wake() && *f.clock.host.wake() <= f.clock.loop.now());
@@ -549,11 +551,70 @@ TEST_CASE("requests that can wait")
     SUBCASE("are not signed when they are cancelled before their turn")
     {
         askForCovers(50);
-        for (std::size_t i = 0; i < 45; ++i) f.api->cancel(covers[i]);
+        for (std::size_t i = 0; i < 47; ++i) f.api->cancel(covers[i]);
         f.clock.settle();
-        CHECK(slow->signatures == 5);
+        CHECK(slow->signatures == 3);
+        REQUIRE(f.http.count() == 3);
+        CHECK(f.http.at(0).target() == "https://music.baander.app/api/covers/47");
+    }
+    SUBCASE("leave the way free for the others while a slow server owes many of them")
+    {
+        askForCovers(50);
+        f.clock.settle();
+        CHECK(f.http.count() == 4);
+        f.get("/api/page");
         REQUIRE(f.http.count() == 5);
-        CHECK(f.http.at(0).target() == "https://music.baander.app/api/covers/45");
+        CHECK(f.http.at(4).target() == "https://music.baander.app/api/page");
+        // Each that ends makes room for one more, whatever became of it.
+        const auto next = [&] {
+            f.clock.settle();
+            return f.http.last().target();
+        };
+        f.http.at(0).answer(200, Json::object());
+        CHECK(next() == "https://music.baander.app/api/covers/4");
+        f.http.at(1).answer(404, Json::object());
+        CHECK(next() == "https://music.baander.app/api/covers/5");
+        f.http.at(2).fail(HttpError::Unreachable, "Connection refused");
+        CHECK(next() == "https://music.baander.app/api/covers/6");
+        f.api->cancel(covers[3]);
+        CHECK(next() == "https://music.baander.app/api/covers/7");
+        f.http.at(4).answer(200, Json::object());
+        f.clock.settle();
+        CHECK(f.http.count() == 9);
+    }
+    SUBCASE("take their share of a client with more connections")
+    {
+        f.http.room = 20;
+        askForCovers(50);
+        f.clock.settle();
+        CHECK(f.http.count() == 13);
+    }
+    SUBCASE("line up again for a second try")
+    {
+        askForCovers(6);
+        f.clock.settle();
+        f.http.at(0).answer(400, *Json::parse(R"({"error": "use_dpop_nonce"})"), {{"DPoP-Nonce", "fresh"}});
+        for (std::size_t i = 1; i < 3; ++i) {
+            f.clock.settle();
+            f.http.at(i).answer(200, Json::object());
+        }
+        f.clock.settle();
+        REQUIRE(f.http.count() == 7);
+        CHECK(f.http.at(4).target() == "https://music.baander.app/api/covers/4");
+        CHECK(f.http.at(5).target() == "https://music.baander.app/api/covers/5");
+        CHECK(f.http.at(6).target() == "https://music.baander.app/api/covers/0");
+    }
+    SUBCASE("hold nothing up when their account has gone")
+    {
+        askForCovers(8);
+        f.clock.settle();
+        f.api->setKey(std::make_shared<SlowKey>());
+        askForCovers(1);
+        f.http.at(0).answer(200, Json::object());
+        f.clock.settle();
+        CHECK(f.answers.size() == 5);
+        REQUIRE(f.http.count() == 5);
+        CHECK(f.http.at(4).target() == "https://music.baander.app/api/covers/0");
     }
     SUBCASE("let the others by, which keep their order")
     {
@@ -581,7 +642,7 @@ TEST_CASE("requests that can wait")
         f.clock.loop.run(5ms);
         CHECK(slow->signatures == 2);
         f.clock.settle();
-        CHECK(slow->signatures == 51);
+        CHECK(slow->signatures == 5);
         CHECK(f.http.last().header("Authorization") == "DPoP access-2");
     }
 }

@@ -6,6 +6,9 @@
 
 #include <doctest/doctest.h>
 
+#include <initializer_list>
+#include <utility>
+
 using namespace baander::client;
 
 TEST_CASE("base64url")
@@ -98,6 +101,28 @@ TEST_CASE("text")
     CHECK(characterCount("a€😀") == 3);
     CHECK(wholeNumber("0042") == 42);
     for (const char *text : {"", "-0", "+1", "1.0", " 1", "9223372036854775808"}) CHECK_FALSE(wholeNumber(text));
+}
+
+TEST_CASE("the initial of a name")
+{
+    for (const auto &[name, initial] : std::initializer_list<std::pair<const char *, const char *>>{
+             {"Mira Solberg", "M"}, {"signe", "S"}, {" østen", "Ø"}, {"łódź", "Ł"}, {"ÿ", "Ÿ"}, {"žižkov", "Ž"}, {"ủa", "Ủ"}, {"якорь", "Я"},
+             {"ωmega", "Ω"}, {"1984", "1"}, {"李雷", "李"}, {"မြန်မာ", "မ"}, {"🎧 Anna", "🎧"}, {"A\u030Arhus", "A\u030A"}, {"a\u030A", "A\u030A"}, {"  ", ""}, {"", ""}}) {
+        CAPTURE(name);
+        CHECK(initialOf(name) == initial);
+    }
+    CHECK(initialOf("\xE2\x82") == "\uFFFD");
+}
+
+TEST_CASE("a name is under its letter without the marks, as the server's lists have it")
+{
+    for (const auto &[name, letter] : std::initializer_list<std::pair<const char *, const char *>>{
+             {"Arrival", "A"}, {"zebra", "Z"}, {"Århus", "A"}, {"æble", "A"}, {"Østen", "O"}, {"Œuvres", "O"}, {"Łódź", "L"}, {"Ðe", "D"}, {"ßa", "S"},
+             {"Željko", "Z"}, {"ſ", "S"}, {"À", "A"}, {"ÿ", "Y"}, {"Ștefan", "S"}, {"Ứng", "U"}, {"Ở", "O"}, {" \tBånder", "B"}, {"A\u030Arhus", "A"},
+             {"Þing", "#"}, {"×", "#"}, {"Якорь", "#"}, {"李雷", "#"}, {"1984", "#"}, {"@home", "#"}, {"[", "#"}, {"", "#"}}) {
+        CAPTURE(name);
+        CHECK(indexLetterOf(name) == letter);
+    }
 }
 
 TEST_CASE("the date of an HTTP header")

@@ -72,6 +72,9 @@ public:
         return std::make_unique<Call>(std::move(exchange));
     }
 
+    std::size_t connections() const override { return room; }
+    std::size_t room = 6;
+
     std::size_t count() const { return exchanges_.size(); }
     Exchange &at(std::size_t index) { return *exchanges_.at(index); }
     Exchange &last() { return *exchanges_.back(); }

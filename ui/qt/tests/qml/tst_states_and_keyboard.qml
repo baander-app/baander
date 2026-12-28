@@ -205,12 +205,7 @@ TestCase {
         compare(keyboard.text, "abba");
         compare(activeFocusLeaves(keyboard), 1);
         compare(visibleFocusRings(keyboard), 1);
-        compare(keyboard.previewText.text, "No results found");
-
-        keyboard.results = ["ABBA", { title: "Arrival" }];
-        wait(0);
-        verify(keyboard.previewText.text.indexOf("ABBA") >= 0);
-        verify(keyboard.previewText.text.indexOf("Arrival") >= 0);
+        compare(keyboard.previewText.text, "abba");
 
         keyboard.focusKey(26);
         wait(0);
@@ -227,7 +222,6 @@ TestCase {
     function test_on_screen_keyboard_url_layout_types_address() {
         const keyboard = create(keyboardComponent, {
             layout: "url",
-            resultsPreview: false,
             placeholder: "Enter the server address."
         });
         verify(keyboard !== null);

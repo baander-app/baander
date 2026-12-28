@@ -38,6 +38,26 @@ TestCase {
     }
 
     Component {
+        id: listComponent
+
+        FocusList {
+            id: list
+            width: 800
+            height: 700
+            property var sourceModel: []
+            model: sourceModel
+
+            delegate: Focusable {
+                required property int index
+                required property var modelData
+                width: ListView.view.width
+                height: list.rowHeight
+                grows: false
+            }
+        }
+    }
+
+    Component {
         id: letterStripComponent
 
         LetterStrip {
@@ -296,8 +316,11 @@ TestCase {
         const tile = create(tileComponent, { kind: "square", item: { title: "Arrival", subtitle: "ABBA", artworkUrl: data.url } });
         tryCompare(tile.artwork.image, "status", data.status);
         const picture = grabImage(tile);
-        const seen = picture.pixel(tile.width / 2, tile.artwork.height / 2);
+        const seen = picture.pixel(tile.width / 2, tile.artwork.height / 8);
         verify(Qt.colorEqual(seen, data.status === Image.Ready ? "#ff0000" : Theme.color.muted), String(seen));
+        const standIn = tile.artwork.standInText;
+        compare(standIn.visible, data.status !== Image.Ready);
+        compare(standIn.text, "A");
         // The name stands below the picture on the card's own surface, whatever became of the picture.
         const name = tile.caption.children[0];
         compare(name.text, "Arrival");
@@ -344,6 +367,41 @@ TestCase {
         verify(tile.caption.children[1].visible);
         verify(tile.caption.y >= tile.artwork.height, "the title begins below the picture");
         verify(tile.caption.y + tile.caption.height <= tile.height, "the second line ends on the card");
+    }
+
+    function test_a_title_has_the_lines_it_needs_data() {
+        return [
+            { tag: "one", title: "Arrival", subtitle: "ABBA", lines: 1 },
+            { tag: "two", title: "Salt on the Windowpane", subtitle: "Mira Solberg", lines: 2 },
+            { tag: "more than there is room for", title: "The Extraordinarily Long and Slightly Damp Expedition", subtitle: "1998", lines: 2, cut: true },
+            { tag: "tall ones", title: "မြန်မာသီချင်းကြီး မြန်မာသီချင်းကြီး", subtitle: "အဆိုတော်ကြီး", lines: 1, cut: true }
+        ];
+    }
+
+    function test_a_title_has_the_lines_it_needs(data) {
+        const tile = create(tileComponent, { kind: "square", item: { title: data.title, subtitle: data.subtitle } });
+        waitForRendering(tile);
+        const [title, subtitle] = tile.caption.children;
+        compare(title.lineCount, data.lines);
+        compare(title.truncated, data.cut === true);
+        verify(subtitle.visible);
+        verify(tile.caption.y >= tile.artwork.height && tile.caption.y + tile.caption.height <= tile.height, "all of it is on the card");
+    }
+
+    function test_two_rows_of_covers_are_whole_on_a_page_of_1080p() {
+        const grid = create(gridComponent, { width: 1456, height: 972, title: "Albums A–Z", tileKind: "square", sourceModel: manyItems(40) });
+        waitForRendering(grid);
+        const tile = grid.tileAt(grid.effectiveColumns);
+        verify(tile.mapToItem(grid, 0, 0).y + tile.height <= grid.height);
+    }
+
+    function test_a_name_stays_beside_its_picture_in_every_script_data() {
+        return [{ tag: "square" }, { tag: "poster" }, { tag: "wide" }];
+    }
+
+    function test_a_name_stays_beside_its_picture_in_every_script(data) {
+        const tile = create(tileComponent, { kind: data.tag, item: { title: "ليلة طويلة", subtitle: "الهيلاهيلا", detail: "ליל" } });
+        for (let i = 0; i < 3; ++i) compare(tile.caption.children[i].effectiveHorizontalAlignment, Text.AlignLeft);
     }
 
     /** Where the tiles and the title are, without the growth of the focused one. */
@@ -394,8 +452,77 @@ TestCase {
         verify(first.x >= 0 && first.y >= 0, "the ring of the first tile is not cut");
     }
 
-    function manyItems(count) {
-        return Array.from({ length: count }, (_, i) => ({ title: "Title " + i, artworkUrl: "image://sized/cover-" + i }));
+    function manyItems(count, name = "Title") {
+        return Array.from({ length: count }, (_, i) => ({ title: name + " " + i, artworkUrl: "image://sized/cover-" + i }));
+    }
+
+    function test_other_contents_keep_the_place_and_the_focus_data() {
+        return [
+            { tag: "a row", component: rowComponent, offset: "contentX", index: 9, width: 1456 },
+            { tag: "a grid", component: gridComponent, offset: "contentY", index: 45, width: 1456 },
+            { tag: "a list", component: listComponent, offset: "contentY", index: 50, width: 800 }
+        ];
+    }
+
+    function test_other_contents_keep_the_place_and_the_focus(data) {
+        const view = create(data.component, { width: data.width, sourceModel: manyItems(200, "old") });
+        const itemAt = index => view.rowAt ? view.rowAt(index) : view.tileAt(index);
+        const titleOf = item => view.rowAt ? item.modelData.title : item.title;
+        const focus = index => view.rowAt ? view.focusRow(index) : view.focusItem ? view.focusItem(index) : view.focusIndex(index);
+        const start = view.flickable[data.offset];
+        focus(data.index);
+        const place = view.flickable[data.offset];
+        verify(place > start);
+
+        view.sourceModel = manyItems(201, "new");
+        waitForRendering(view);
+        verify(itemAt(data.index).activeFocus);
+        compare(titleOf(itemAt(data.index)), "new " + data.index);
+        compare(view.flickable[data.offset], place);
+        compare(activeFocusLeaves(view), 1);
+
+        // Of fewer the last is the nearest.
+        view.sourceModel = manyItems(3, "few");
+        waitForRendering(view);
+        verify(itemAt(2).activeFocus);
+        compare(view.flickable[data.offset], start);
+
+        // Without the focus none is taken.
+        const other = create(tileComponent);
+        other.forceActiveFocus();
+        view.sourceModel = manyItems(20, "last");
+        waitForRendering(view);
+        verify(other.activeFocus);
+    }
+
+    function test_the_way_down_leads_to_the_end_of_a_shorter_last_row() {
+        const grid = create(gridComponent, { width: 1456, sourceModel: manyItems(12) });
+        compare(grid.effectiveColumns, 5);
+        grid.focusIndex(8);
+        pressKey(Qt.Key_Down);
+        compare(grid.currentIndex, 11);
+        verify(grid.tileAt(11).activeFocus);
+        pressKey(Qt.Key_Down);
+        compare(grid.currentIndex, 11, "and no further");
+        grid.focusIndex(5);
+        pressKey(Qt.Key_Down);
+        compare(grid.currentIndex, 10);
+        compare(grid.tileAt(10).activeFocus, true);
+        grid.focusIndex(11);
+        pressKey(Qt.Key_Up);
+        compare(grid.currentIndex, 6);
+    }
+
+    function test_a_letter_with_a_mark_is_under_the_letter() {
+        const titles = ["1984", "Ærø", "Århus", "Bånder", "Łódź", "Øresund", "Þing", "Žižkov", "Якорь"];
+        const grid = create(gridComponent, { sourceModel: titles.map(title => ({ title: title })) });
+        compare(grid.letters.join(""), "ABLOZ#");
+        grid.jumpToLetter("O");
+        compare(grid.tileAt(grid.currentIndex).title, "Øresund");
+        grid.openLetterStrip();
+        compare(grid.letterStrip.letters[grid.letterStrip.currentIndex], "O");
+        grid.jumpToLetter("#");
+        compare(grid.currentIndex, 0);
     }
 
     function tilesOf(view, count) {

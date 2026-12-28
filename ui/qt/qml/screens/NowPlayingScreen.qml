@@ -362,6 +362,7 @@ FocusScope {
     onActiveLyricIndexChanged: root.scrollLyricsToActiveLine()
     onQueueCountChanged: {
         root.queueFocusIndex = Math.max(0, Math.min(Math.max(0, root.queueCount - 1), root.queueFocusIndex));
+        if (root.queueCount === 0 && root.isDescendant(root.Window.activeFocusItem, queueColumn)) root.focusPlayPause();
     }
 
     Component.onCompleted: {
@@ -484,6 +485,7 @@ FocusScope {
                 width: Math.min(infoColumn.width, 300)
                 height: width
                 source: root.resolvedArtworkSource
+                standIn: NameLetters.initialOf(root.title)
             }
 
             TypeText {

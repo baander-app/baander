@@ -11,29 +11,19 @@ FocusScope {
     property int verticalPadding: Theme.space.md
     property int stripWidth: Theme.space.xl2
 
-    readonly property int count: model ? model.length : 0
+    readonly property alias count: tiles.count
     readonly property alias tileSize: tileSize
-    readonly property int headerHeight: title.length > 0 ? titleText.height + Theme.space.sm : 0
+    /** The first row has its padding above it. */
+    readonly property int headerHeight: title.length > 0 ? titleText.height : 0
     /** Half of the gap between two tiles lies on each side of a tile. */
-    readonly property int inset: Theme.tile.gap / 2
+    readonly property int halfGap: Theme.tile.gap / 2
     readonly property int effectiveColumns: Math.max(1, Math.floor((root.width - root.tilesX) / tiles.cellWidth))
     readonly property int tilesX: root.letters.length > 0 ? root.stripWidth : 0
+    /** The letter of each item. */
+    readonly property var itemLetters: Array.from(root.model || []).map(item => NameLetters.indexLetterOf(item.title || ""))
     readonly property var letters: {
-        const seen = {};
-        const out = [];
-        for (let i = 0; i < root.count; i++) {
-            const letter = root.letterFor(root.model[i]);
-            if (!seen[letter]) {
-                seen[letter] = true;
-                out.push(letter);
-            }
-        }
-        out.sort(function(a, b) {
-            if (a === "#") return 1;
-            if (b === "#") return -1;
-            return a < b ? -1 : a > b ? 1 : 0;
-        });
-        return out;
+        const letters = Array.from(new Set(root.itemLetters)).sort();
+        return letters[0] === "#" ? letters.slice(1).concat("#") : letters;
     }
 
     readonly property alias flickable: tiles
@@ -45,11 +35,6 @@ FocusScope {
     signal letterJumped(string letter)
 
     height: implicitHeight
-
-    function letterFor(item) {
-        const first = String(item.title || "").charAt(0).toUpperCase();
-        return first >= "A" && first <= "Z" ? first : "#";
-    }
 
     /** The tile of an item, or null while it is not near the window. */
     function tileAt(index: int): MediaTile {
@@ -94,18 +79,17 @@ FocusScope {
 
     function openLetterStrip() {
         if (root.letters.length === 0) return;
-        letterStrip.focusLetter(root.letterFor(root.model[root.currentIndex]));
+        letterStrip.focusLetter(root.itemLetters[root.currentIndex]);
     }
 
     function jumpToLetter(letter) {
-        for (let i = 0; i < root.count; i++) {
-            if (root.letterFor(root.model[i]) === letter) {
-                root.focusIndex(i);
-                root.letterJumped(letter);
-                return;
-            }
+        const index = root.itemLetters.indexOf(letter);
+        if (index < 0) {
+            root.returnToGrid();
+            return;
         }
-        root.returnToGrid();
+        root.focusIndex(index);
+        root.letterJumped(letter);
     }
 
     function returnToGrid() {
@@ -124,13 +108,28 @@ FocusScope {
         root.focusTile();
     }
 
+    onModelChanged: root.takeModel()
+    Component.onCompleted: root.takeModel()
+
+    /** Keeps the place and the focus. A view starts at its first item with every new list, and gives that the focus. */
+    function takeModel() {
+        const index = root.currentIndex, y = tiles.contentY, focused = tiles.activeFocus;
+        tiles.model = root.model;
+        tiles.currentIndex = -1;
+        if (root.count === 0) return;
+        root.currentIndex = Math.min(root.count - 1, index);
+        root.scrollTo(y);
+        root.ensureVisible(root.currentIndex);
+        if (focused) root.focusTile();
+    }
+
     TileSize { id: tileSize; kind: root.tileKind }
 
     TypeText {
         id: titleText
-        x: root.inset
+        x: Theme.space.md
         y: 0
-        width: Math.max(0, root.width - 2 * root.inset)
+        width: Math.max(0, root.width - 2 * Theme.space.md)
         visible: root.title.length > 0
         text: root.title
         typeRole: Theme.text.title
@@ -158,7 +157,7 @@ FocusScope {
 
     Item {
         id: viewport
-        readonly property int overhang: Math.max(0, tileSize.reachX - root.inset)
+        readonly property int overhang: Math.max(0, tileSize.reachX - root.halfGap)
         x: root.tilesX - viewport.overhang
         y: root.headerHeight
         width: Math.max(0, root.width - root.tilesX) + 2 * viewport.overhang
@@ -167,7 +166,7 @@ FocusScope {
 
         GridView {
             id: tiles
-            x: viewport.overhang + root.inset
+            x: viewport.overhang + root.halfGap
             width: root.effectiveColumns * tiles.cellWidth
             height: viewport.height
             cellWidth: tileSize.width + Theme.tile.gap
@@ -178,7 +177,6 @@ FocusScope {
             interactive: false
             currentIndex: -1
             cacheBuffer: tiles.cellHeight
-            model: root.model
 
             delegate: MediaTile {
                 required property int index
@@ -214,7 +212,9 @@ FocusScope {
             if (index - cols >= 0) root.focusIndex(index - cols);
             event.accepted = true;
         } else if (event.key === Qt.Key_Down) {
-            if (index + cols < root.count) root.focusIndex(index + cols);
+            // Above a last row that is shorter, the way down leads to its end.
+            const last = root.count - 1;
+            if (Math.floor(index / cols) < Math.floor(last / cols)) root.focusIndex(Math.min(index + cols, last));
             event.accepted = true;
         }
     }

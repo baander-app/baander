@@ -603,4 +603,38 @@ TestCase {
         fuzzyCompare(engine.volume, 0.9, 0.0001);
         compare(screen.volumeTextLabel.text, "Volume 90%");
     }
+
+    function test_another_queue_keeps_the_place_and_the_focus() {
+        const track = (name, i) => ({ kind: "song", publicId: name + i, title: name + " " + i, subtitle: "ABBA" });
+        const tracks = (name, count) => Array.from({ length: count }, (_, i) => track(name, i));
+        const queue = create(fakeQueueComponent);
+        queue.startPlaylist("album-1", "Gold", tracks("old", 60));
+        const screen = create(nowPlayingComponent, { playbackQueue: queue, engine: create(fakeEngineComponent, { queue: queue }), lyricsModel: create(fakeLyricsComponent) });
+        screen.focusQueue(30);
+        const place = screen.queueList.flickable.contentY;
+        verify(place > 0);
+
+        // As after a song was added on another device.
+        queue.queue = tracks("new", 61);
+        waitForRendering(screen);
+        verify(screen.queueList.rowAt(30).activeFocus);
+        compare(screen.queueFocusIndex, 30);
+        compare(screen.queueList.flickable.contentY, place);
+        pressKey(Qt.Key_Down);
+        verify(screen.queueList.rowAt(31).activeFocus);
+
+        queue.queue = tracks("few", 4);
+        waitForRendering(screen);
+        verify(screen.queueList.rowAt(3).activeFocus);
+        compare(screen.queueFocusIndex, 3);
+
+        queue.queue = [];
+        waitForRendering(screen);
+        verify(screen.playPauseButton.activeFocus, "the focus does not stay in an empty list");
+
+        // While something else has the focus, the queue does not take it.
+        queue.queue = tracks("last", 10);
+        waitForRendering(screen);
+        verify(screen.playPauseButton.activeFocus);
+    }
 }

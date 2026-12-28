@@ -6,6 +6,7 @@
 #include <QNetworkAccessManager>
 #include <QPointer>
 
+#include <cstddef>
 #include <functional>
 
 namespace baander::core {
@@ -38,9 +39,12 @@ public:
     explicit QtHttp(QNetworkAccessManager *manager) : manager_(manager) {}
 
     std::unique_ptr<client::HttpCall> start(client::HttpRequest request, client::HttpHandlers handlers) override;
+    std::size_t connections() const override { return *connections_; }
 
 private:
     QPointer<QNetworkAccessManager> manager_;
+    /** Six is the limit of QNetworkAccessManager over HTTP/1.1. The replies share it, since one can outlive this. */
+    std::shared_ptr<std::size_t> connections_ = std::make_shared<std::size_t>(6);
 };
 
 } // namespace baander::core

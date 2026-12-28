@@ -725,7 +725,7 @@ TestCase {
             verify(title.left >= box.right);
             verify(title.top >= box.top && title.top < box.bottom);
         } else {
-            compare(title.left, 0);
+            compare(title.left, Theme.space.md);
         }
         if (screen.backdropImage.visible) verify(!overlap(boxOf(screen.backdropImage, screen), title));
         else verify(data.changes.backdropUrl === null || data.height < 800);
@@ -818,5 +818,51 @@ TestCase {
         verify(rows() <= 18, rows() + " rows");
         const ring = row.focusRing.mapToItem(list, 0, 0, row.focusRing.width, row.focusRing.height);
         verify(ring.x >= 0 && ring.y >= 0 && ring.x + ring.width <= list.width && ring.y + ring.height <= list.height, "nothing cuts the row");
+    }
+
+    function test_every_page_begins_at_the_same_place() {
+        const film = create(movieDetailComponent, { width: 1456, movie: facts.movie(resumableMovie()), credits: [] });
+        const show = create(seriesDetailComponent, { width: 1456, series: sampleSeries(false), episodes: sampleEpisodes() });
+        const home = create(moviesHomeComponent, { width: 1456, continueWatching: [viewingItem("movie", "movie-1", {})] });
+        const inset = Theme.space.md;
+        compare(boxOf(film.posterImage, film).left, inset);
+        compare(boxOf(film.overviewLabel, film).left, inset);
+        compare(boxOf(show.header, show).left, inset);
+        compare(boxOf(home.titleText, home).left, inset);
+        for (const page of [film, show]) {
+            const last = page.header.primaryButton;
+            compare(boxOf(page.header, page).right, 1456 - inset);
+            verify(boxOf(last, page).right <= 1456 - inset);
+        }
+    }
+
+    function test_a_title_stays_beside_its_poster_in_every_script() {
+        const screen = create(movieDetailComponent, {
+            width: 1456, credits: [{ name: "ليلى حداد", castLine: "الراوية" }],
+            movie: facts.movie(Object.assign(resumableMovie(), { title: "ليلة طويلة على النهر", genres: [{ slug: "a", name: "דרמה" }] }))
+        });
+        waitForRendering(screen);
+        const head = Array.from(screen.header.titleText.parent.children).filter(item => item.lineCount !== undefined && item.visible);
+        compare(head.length, 4, "the title, the facts, the genres and the position");
+        for (const text of head.concat(screen.castList.repeater.itemAt(0).children[0])) {
+            compare(text.effectiveHorizontalAlignment, Text.AlignLeft, text.text);
+        }
+    }
+
+    function test_the_focused_poster_of_a_grid_is_whole_data() {
+        return [{ tag: "720p", width: 816, height: 612 }, { tag: "1080p", width: 1456, height: 972 }, { tag: "2160p", width: 3376, height: 2052 }];
+    }
+
+    function test_the_focused_poster_of_a_grid_is_whole(data) {
+        const page = create(movieGridComponent, { width: data.width, height: data.height, movies: sampleMovies(60) });
+        waitForRendering(page);
+        const grid = page.grid;
+        for (const index of [0, grid.effectiveColumns, 59]) {
+            grid.focusIndex(index);
+            const tile = grid.tileAt(index);
+            verify(tile.activeFocus);
+            const ring = boxOf(tile.focusRing, grid.viewport);
+            verify(ring.top >= 0 && ring.bottom <= grid.viewport.height, [ring.top, ring.bottom] + " in " + grid.viewport.height);
+        }
     }
 }

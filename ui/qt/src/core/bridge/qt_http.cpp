@@ -16,6 +16,9 @@ namespace {
 
 using namespace std::chrono_literals;
 
+/** A server allows about a hundred on one connection, but it does not work on so many at once. */
+constexpr std::size_t kHttp2Streams = 20;
+
 int statusOf(const QNetworkReply &reply)
 {
     return reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -206,6 +209,9 @@ std::unique_ptr<client::HttpCall> QtHttp::start(client::HttpRequest request, cli
     QNetworkReply *reply = blocks && request.body.empty()
         ? manager_->sendCustomRequest(network, method, static_cast<QIODevice *>(nullptr))
         : manager_->sendCustomRequest(network, method, bytesToQt(request.body));
+    QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [reply, connections = connections_] {
+        if (reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool()) *connections = kHttp2Streams;
+    });
     return std::make_unique<Call>(new Transfer(reply, request, std::move(handlers)));
 }
 

@@ -24,6 +24,13 @@ std::string uppered(std::string_view text);
 bool equalsIgnoringCase(std::string_view left, std::string_view right);
 /** The word with a capital letter. */
 std::string capitalized(std::string_view word);
+/** The first character of a name as a capital, with the marks over it. It stands in for a picture that is not there. */
+std::string initialOf(std::string_view name);
+/**
+ * The letter from A to Z under which an alphabetical list has a name, and `#` for a name that begins with none of them.
+ * A letter counts without its marks and Æ as A, as in the collation of the server's lists.
+ */
+std::string indexLetterOf(std::string_view name);
 /** At most this many bytes from the start, without a part of a character at the end. It points into the text. */
 std::string_view beginning(std::string_view text, std::size_t bytes);
 

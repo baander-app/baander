@@ -74,7 +74,7 @@ FocusScope {
                 model: root.letters
                 delegate: Focusable {
                     id: letterItem
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    x: (root.width - width) / 2
                     width: root.letterSize
                     height: root.letterSize
                     radius: Theme.radius.sm

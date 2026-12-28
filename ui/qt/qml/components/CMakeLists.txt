@@ -30,5 +30,10 @@ qt_add_qml_module(components
         TileSize.qml
         TypeText.qml
         "${server_picture}"
+    SOURCES
+        ../../src/core/name_letters.cpp
+        ../../src/core/name_letters.h
 )
-target_link_libraries(components PUBLIC themeplugin typographyplugin Qt6::Quick)
+# The generated type registration includes the headers by their names alone.
+target_include_directories(components PRIVATE ../../src/core)
+target_link_libraries(components PUBLIC themeplugin typographyplugin core Qt6::Quick)

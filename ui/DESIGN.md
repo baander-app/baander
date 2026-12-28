@@ -624,8 +624,8 @@ styled-components and their accessible interactions retain Radix primitives:
 - Hover on grid card: no visible change — content is the affordance.
 - In the TV mode of the Qt client a tile is a card with the picture at the top and the name below it. A cover or a photo
   is square, a poster 2:3. A film or an episode that somebody is in the middle of has a wide card: the whole poster at
-  the left and, beside it, the title, the episode and the position. An item without a picture keeps the coloured tile
-  in the same place.
+  the left and, beside it, the title, the episode and the position. A title has two lines where it needs them. An item
+  without a picture keeps the coloured tile in the same place, with the first letter of its name on it.
 - The focused tile there grows by the focus scale and has the ring around it, with a gap between them. Neither reaches
   the next tile. A row that is as wide as its list has the ring alone.
 

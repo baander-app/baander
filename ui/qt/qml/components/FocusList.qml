@@ -7,13 +7,14 @@ import Baander.Theme
  */
 Item {
     id: root
-    property alias model: rows.model
+    property var model: []
     property alias delegate: rows.delegate
     property int rowHeight: Theme.row.listHeight
     readonly property int ringSpace: Theme.focus.ringOffset + Theme.focus.ringWidth
     readonly property int step: root.rowHeight + rows.spacing
     readonly property alias count: rows.count
     readonly property alias flickable: rows
+    readonly property bool hasFocus: rows.activeFocus
 
     clip: true
 
@@ -44,6 +45,20 @@ Item {
         if (!row) return false;
         row.forceActiveFocus();
         return true;
+    }
+
+    onModelChanged: root.takeModel()
+    Component.onCompleted: root.takeModel()
+
+    /** Keeps the place and the focus. A view starts at its first row with every new list, and gives that the focus. */
+    function takeModel() {
+        const y = rows.count > 0 ? rows.contentY : -rows.topMargin;
+        const focused = Array.from(rows.contentItem.children).find(row => row.activeFocus);
+        const index = focused ? focused.index : -1;
+        rows.model = root.model;
+        rows.currentIndex = -1;
+        root.scrollTo(y);
+        if (index >= 0) root.focusRow(index);
     }
 
     ListView {

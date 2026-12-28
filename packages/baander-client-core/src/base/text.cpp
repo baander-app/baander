@@ -44,6 +44,70 @@ std::size_t sequenceLength(std::string_view text)
     return 0;
 }
 
+/** The code point of a UTF-8 sequence that `sequenceLength` has found. */
+char32_t codePoint(std::string_view sequence)
+{
+    const auto first = static_cast<std::uint8_t>(sequence.front());
+    char32_t code = sequence.size() == 1 ? first : first & (0x7FU >> sequence.size());
+    for (const char c : sequence.substr(1)) code = code << 6 | (static_cast<std::uint8_t>(c) & 0x3FU);
+    return code;
+}
+
+std::string encoded(char32_t code)
+{
+    const auto part = [code](int shift, std::uint32_t mark) { return static_cast<char>(mark | (code >> shift & 0x3FU)); };
+    if (code < 0x80) return {static_cast<char>(code)};
+    if (code < 0x800) return {static_cast<char>(0xC0U | code >> 6), part(0, 0x80)};
+    if (code < 0x10000) return {static_cast<char>(0xE0U | code >> 12), part(6, 0x80), part(0, 0x80)};
+    return {static_cast<char>(0xF0U | code >> 18), part(12, 0x80), part(6, 0x80), part(0, 0x80)};
+}
+
+/** The first character of the text, U+FFFD where that is not UTF-8. */
+std::string_view firstCharacter(std::string_view text)
+{
+    if (text.empty()) return text;
+    const std::size_t length = sequenceLength(text);
+    return length > 0 ? text.substr(0, length) : kReplacement;
+}
+
+/** The capital of a Latin, Greek or Cyrillic letter, which are the scripts with small ones that names use. */
+char32_t capitalOf(char32_t code)
+{
+    const auto within = [code](char32_t first, char32_t last) { return code >= first && code <= last; };
+    const bool odd = code % 2 == 1;
+    if (within(U'a', U'z') || (within(0xE0, 0xFE) && code != 0xF7)) return code - 0x20;
+    if (code == 0xFF) return 0x178;
+    if (code == 0x131) return U'I';
+    if (within(0x139, 0x148) || within(0x179, 0x17E)) return odd ? code : code - 1;
+    if (within(0x100, 0x137) || within(0x14A, 0x177) || within(0x218, 0x21B) || within(0x1E00, 0x1E95) || within(0x1EA0, 0x1EFF)) return odd ? code - 1 : code;
+    if (code == 0x1A1 || code == 0x1B0) return code - 1;
+    if ((within(0x3B1, 0x3C9) && code != 0x3C2) || within(0x430, 0x44F)) return code - 0x20;
+    if (within(0x450, 0x45F)) return code - 0x50;
+    return code;
+}
+
+/** The letters from U+00C0 to U+017F without their marks. */
+constexpr std::string_view kLatinLetters =
+    "AAAAAAACEEEEIIIIDNOOOOO#OUUUUY#S"
+    "AAAAAAACEEEEIIIIDNOOOOO#OUUUUY#Y"
+    "AAAAAACCCCCCCCDDDDEEEEEEEEEEGGGG"
+    "GGGGHHHHIIIIIIIIIIIIJJKK#LLLLLLL"
+    "LLLNNNNNN#NNOOOOOOOORRRRRRSSSSSS"
+    "SSTTTTTTUUUUUUUUUUUUWWYYYZZZZZZS";
+constexpr char32_t kFirstLatinLetter = 0xC0;
+
+struct Letters
+{
+    char32_t first;
+    char32_t last;
+    char letter;
+};
+/** Those of Romanian and Vietnamese, which stand elsewhere. */
+constexpr Letters kMoreLatinLetters[] = {
+    {0x1A0, 0x1A1, 'O'}, {0x1AF, 0x1B0, 'U'}, {0x218, 0x219, 'S'}, {0x21A, 0x21B, 'T'}, {0x1E9E, 0x1E9E, 'S'}, {0x1EA0, 0x1EB7, 'A'},
+    {0x1EB8, 0x1EC7, 'E'}, {0x1EC8, 0x1ECB, 'I'}, {0x1ECC, 0x1EE3, 'O'}, {0x1EE4, 0x1EF1, 'U'}, {0x1EF2, 0x1EF9, 'Y'},
+};
+
 } // namespace
 
 std::string validUtf8(std::string_view text)
@@ -96,6 +160,33 @@ bool equalsIgnoringCase(std::string_view left, std::string_view right)
 std::string capitalized(std::string_view word)
 {
     return uppered(word.substr(0, 1)) + std::string(word.substr(std::min<std::size_t>(1, word.size())));
+}
+
+std::string initialOf(std::string_view name)
+{
+    name = trimmed(name);
+    const std::string_view first = firstCharacter(name);
+    if (first.empty()) return {};
+    std::string initial = encoded(capitalOf(codePoint(first)));
+    // A letter and the mark over it may be two characters.
+    for (std::string_view rest = name.substr(std::min(first.size(), name.size())); !rest.empty();) {
+        const std::string_view next = firstCharacter(rest);
+        if (const char32_t code = codePoint(next); code < 0x300 || code > 0x36F) break;
+        initial += next;
+        rest.remove_prefix(next.size());
+    }
+    return initial;
+}
+
+std::string indexLetterOf(std::string_view name)
+{
+    const std::string_view first = firstCharacter(trimmed(name));
+    if (first.empty()) return "#";
+    const char32_t code = codePoint(first);
+    if (code < 0x80) return upper(first.front()) >= 'A' && upper(first.front()) <= 'Z' ? uppered(first) : "#";
+    if (code >= kFirstLatinLetter && code < kFirstLatinLetter + kLatinLetters.size()) return {kLatinLetters[code - kFirstLatinLetter]};
+    const auto found = std::ranges::find_if(kMoreLatinLetters, [code](const Letters &letters) { return code >= letters.first && code <= letters.last; });
+    return found == std::ranges::end(kMoreLatinLetters) ? "#" : std::string(1, found->letter);
 }
 
 std::string_view beginning(std::string_view text, std::size_t bytes)

@@ -4,7 +4,6 @@ import Baander.Theme
 FocusScope {
     id: root
     property string text: ""
-    property var results: []
     property int columns: 6
     property int keyWidth: Theme.tile.squareWidth
     property int keyHeight: Theme.row.listHeight
@@ -13,31 +12,27 @@ FocusScope {
     property bool allowFocusExit: false
     /** "search" types letters for search; "url" adds digits and URL punctuation. */
     property string layout: "search"
-    /** Whether results are joined in the preview; false shows the typed text itself. */
-    property bool resultsPreview: true
     property string placeholder: "Use the arrows and OK to search."
-    property string emptyText: "No results found"
+    /** Lines of the typed text to show. */
+    property int previewLines: 2
 
     readonly property var keys: buildKeys()
     readonly property int keyCount: keys.length
-    readonly property int rowCount: Math.ceil(keyCount / columns)
-    readonly property string resultPreview: {
-        if (!root.resultsPreview) {
-            return root.text.length > 0 ? root.text : root.placeholder;
-        }
-        if (root.results && root.results.length > 0) {
-            const labels = [];
-            for (let i = 0; i < root.results.length; i++) {
-                const item = root.results[i];
-                labels.push(typeof item === "string"
-                    ? item
-                    : (item.label || item.title || item.name || ""));
-            }
-            return labels.join("   ");
-        }
-        if (root.text.length > 0) return root.emptyText;
-        return root.placeholder;
+    /** A key too narrow for a word gives it the room of two. */
+    readonly property int wordSpan: root.keyWidth < Theme.space.xl3 ? 2 : 1
+    /** Where each key is: `row`, `column`, and how many columns it takes. */
+    readonly property var places: {
+        let cell = 0;
+        return root.keys.map(key => {
+            const span = key.length > 1 ? root.wordSpan : 1;
+            const column = cell % root.columns;
+            if (column + span > root.columns) cell += root.columns - column;
+            const place = { row: Math.floor(cell / root.columns), column: cell % root.columns, span: span };
+            cell += span;
+            return place;
+        });
     }
+    readonly property int rowCount: root.places[root.keyCount - 1].row + 1
 
     property alias keyRepeater: keyRepeater
     property alias previewText: previewLabel
@@ -68,6 +63,10 @@ FocusScope {
         return value.toUpperCase();
     }
 
+    function keyAt(row, column) {
+        return root.places.findIndex(place => place.row === row && column >= place.column && column < place.column + place.span);
+    }
+
     function activateKey(index) {
         if (index < 0 || index >= root.keyCount) return;
         const key = root.keys[index];
@@ -96,7 +95,7 @@ FocusScope {
         x: 0
         y: 0
         width: root.width
-        height: 2 * Theme.row.listHeight
+        height: root.previewLines * Theme.row.listHeight
         radius: Theme.radius.lg
         color: Theme.color.card
         border.color: Theme.color.border
@@ -106,33 +105,29 @@ FocusScope {
             id: previewLabel
             anchors.fill: parent
             anchors.margins: Theme.space.sm
-            text: root.resultPreview
+            text: root.text.length > 0 ? root.text : root.placeholder
             typeRole: Theme.text.body
-            color: root.resultsPreview && root.text.length > 0
-                       && (!root.results || root.results.length === 0)
-                ? Theme.color.mutedForeground : Theme.color.foreground
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+            color: root.text.length > 0 ? Theme.color.foreground : Theme.color.mutedForeground
+            wrapMode: root.previewLines > 1 ? Text.Wrap : Text.NoWrap
+            // In one line the end is what has just been typed.
+            elide: root.previewLines > 1 ? Text.ElideNone : Text.ElideLeft
         }
     }
 
-    Grid {
-        id: keyGrid
-        x: 0
+    Item {
         y: previewArea.height + Theme.space.md
-        columns: root.columns
-        spacing: root.keyGap
 
         Repeater {
             id: keyRepeater
             model: root.keys
 
             delegate: Focusable {
-                repeats: true
                 id: keyItem
-                width: root.keyWidth
+                readonly property var place: root.places[index]
+                repeats: true
+                x: keyItem.place.column * (root.keyWidth + root.keyGap)
+                y: keyItem.place.row * (root.keyHeight + root.keyGap)
+                width: keyItem.place.span * (root.keyWidth + root.keyGap) - root.keyGap
                 height: root.keyHeight
                 radius: Theme.radius.md
 
@@ -161,27 +156,27 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        const cols = root.columns;
         const index = root.activeKeyIndex;
-        const col = index % cols;
-        let next = index;
+        const place = root.places[index];
+        let next = -1;
+        let direction = "";
         if (event.key === Qt.Key_Left) {
-            if (col > 0) next = index - 1;
-            else if (root.allowFocusExit) root.focusExitRequested("left");
-            event.accepted = true;
+            direction = "left";
+            if (place.column > 0) next = index - 1;
         } else if (event.key === Qt.Key_Right) {
-            if (col < cols - 1 && index + 1 < root.keyCount) next = index + 1;
-            else if (root.allowFocusExit) root.focusExitRequested("right");
-            event.accepted = true;
+            direction = "right";
+            if (place.column + place.span < root.columns && index + 1 < root.keyCount) next = index + 1;
         } else if (event.key === Qt.Key_Up) {
-            if (index - cols >= 0) next = index - cols;
-            else if (root.allowFocusExit) root.focusExitRequested("up");
-            event.accepted = true;
+            direction = "up";
+            next = root.keyAt(place.row - 1, place.column);
         } else if (event.key === Qt.Key_Down) {
-            if (index + cols < root.keyCount) next = index + cols;
-            else if (root.allowFocusExit) root.focusExitRequested("down");
-            event.accepted = true;
+            direction = "down";
+            next = root.keyAt(place.row + 1, place.column);
+        } else {
+            return;
         }
-        if (next !== index) root.focusKey(next);
+        event.accepted = true;
+        if (next >= 0) root.focusKey(next);
+        else if (root.allowFocusExit) root.focusExitRequested(direction);
     }
 }

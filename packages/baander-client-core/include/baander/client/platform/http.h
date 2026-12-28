@@ -115,6 +115,8 @@ public:
     virtual ~Http() = default;
 
     virtual std::unique_ptr<HttpCall> start(HttpRequest request, HttpHandlers handlers) = 0;
+    /** How many requests to one server can be on their way at once. The next ones wait until one of them has ended. */
+    virtual std::size_t connections() const { return 6; }
 };
 
 } // namespace baander::client

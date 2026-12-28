@@ -622,7 +622,7 @@ TV values live in `ui/design-tokens/tokens/tv/scale.json`:
 | `safeAreaInset` | 5% | Keeps content clear of TV overscan: 96 px at the sides and 54 px at the top and bottom, the title-safe margin. |
 | `focusRing` | 4 px wide, 4 px offset | The web's 2 px focus outline at a 2 px offset, doubled. |
 | `focusScale` | 1.08 | The scale step that pairs with the ring colour, so focus never shows by colour alone. A focused wide tile, ring included, grows 29 px into the 32 px gap and does not reach its neighbour. |
-| `tileWidth` | 240 px | One grid column. Posters are 240 × 360 (2:3) and squares 240 × 240, with 112 px below them for the name. A wide tile spans two columns and the gap between them, 512 × 288 (16:9). Six columns fill 1600 px of the 1728 px safe width. |
+| `tileWidth` | 240 px | One grid column. Posters are 240 × 360 (2:3) and squares 240 × 240, with 128 px below them for the name. A wide tile spans two columns and the gap between them, 512 × 288 (16:9). Six columns fill 1600 px of the 1728 px safe width. |
 
 The tile gap (32 px), the row gap (64 px) and the list row height (96 px) are the web's grid gap, section gap and
 standard list row, doubled.
@@ -742,23 +742,33 @@ moods and eight accents.
 | `wide` | the whole poster of a film or an episode in Continue Watching and Up Next | beside the poster, with the episode and the position it resumes at |
 
 The client core gives each tile its `artworkUrl`, a playlist its `artworkUrls`, and each row of the home page and the
-search its `shape` (`library/catalog.h`). `ArtworkImage` draws the picture over a coloured tile. The tile stays where
-there is no picture and where it fails. The four covers of a playlist make a square. `GET /api/artists/` names no
-photos, so an artist has a photo only on their own page.
+search its `shape` (`library/catalog.h`). `ArtworkImage` draws the picture over a coloured tile. Where there is no
+picture and where it fails, the tile shows the initial of the name, and that of an episode its number. The four covers of
+a playlist make a square. `GET /api/artists/` names no photos, so an artist has a photo only on their own page.
+
+A title takes two lines where it needs them. `NameLetters` has the core's two rules for letters (`base/text.h`): the
+initial of a name, and the letter under which the strip beside a grid has it. That letter counts without its marks, as in
+the order of the server's lists, so Århus is under A.
 
 `MediaRow`, `MediaGrid` and `FocusList` move the focus and scroll by themselves, so that the focused item is in view with
-its ring. `FocusList` holds the songs, the episodes and the queue. Only the items near the window exist: two more tiles
-on each side of a row, one more row above and below a grid, and four more rows in a list. An item that scrolls away
-cancels its picture.
+its ring. `FocusList` holds the songs, the episodes and the queue. With other contents, such as a queue that changed on
+another device, the three keep the place and the focus, or go to the last item of a list that has become shorter. Only the
+items near the window exist: two more tiles on each side of a row, one more row above and below a grid, and four more rows
+in a list. An item that scrolls away cancels its picture.
+
+Every page begins 32 px (`Theme.space.md`) from the left of its place beside the rail. The pages fit a screen of 1280 by
+720 too. The songs of an artist take the place of the albums while one of them has the focus. The search has its
+results below the keyboard where two tiles have no room beside it, and they take the whole page while they have the focus.
 
 `Focusable` grows with the focus and draws `FocusRing` around itself. A row that is as wide as its list sets
 `grows: false`, because the list would cut its sides. `PosterHeader` is the head of a film's page, and `DetailHeader` that
 of a series, an album, an artist or a playlist.
 
 `tst_grid_and_row.qml` covers the three kinds of tiles with, without and with a failing picture, that focus moves nothing
-else, and which tiles exist while a row or a grid scrolls. `tst_movies_and_tv.qml` checks at three screen sizes that
-nothing on a film's page covers its title. `tst_app_integration` opens a grid at a local HTTP server and checks which
-covers it asks for, and with whose credentials.
+else, which tiles exist while a row or a grid scrolls, and that other contents keep the place. `tst_movies_and_tv.qml`
+checks at three screen sizes that nothing on a film's page covers its title, and `tst_music_and_search.qml` that the
+focused control is whole on the artist's page, the music home and the search. `tst_app_integration` opens a grid at a
+local HTTP server and checks which covers it asks for, and with whose credentials.
 
 ## Desktop mode
 
@@ -1414,7 +1424,7 @@ server refuses with 409 opens the dialog with the server's reason. `DesktopVideo
 
 `MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
 
-`ServerPicture`, which `DesktopArtwork` and the TV mode's `ArtworkImage` contain, requests `Image.sourceSize` from its laid-out width and height and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. Qt multiplies the size by the window's pixel ratio for an image provider; for any other address `ServerPicture` does. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` asks the server for the smallest of its four sizes that is wide enough (`sizedImage()` in the client core), once more for a picture that is then too low, decodes on threads of its own just large enough to cover the requested size, and keeps the result in a source-and-size cache of 64 MB. Its requests give way to all others (`canWait`), and the request of a picture whose item has gone is cancelled. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
+`ServerPicture`, which `DesktopArtwork` and the TV mode's `ArtworkImage` contain, requests `Image.sourceSize` from its laid-out width and height and enables Qt image caching, so grids and rows decode display-sized textures instead of full-resolution covers for every tile. Qt multiplies the size by the window's pixel ratio for an image provider; for any other address `ServerPicture` does. It draws the image as the fill of a rounded shape, because `clip` cuts to a rectangle; the software renderer shows square corners. `DesktopImageProvider` asks the server for the smallest of its four sizes that is wide enough (`sizedImage()` in the client core), once more for a picture that is then too low, decodes on threads of its own just large enough to cover the requested size, and keeps the result in a source-and-size cache of 64 MB. Its requests give way to all others (`canWait`) and leave a third of the connections to the server free for them. The request of a picture whose item has gone is cancelled. `DesktopVisualizer` runs its 50 ms animation timer only while it is visible, active, playing and in particle mode; `DesktopLyricsOverlay` marks its background visualizer inactive while hidden, and the other modes redraw with each frame of the analysis, 25 times a second. `LyricsModel` skips the active-line search for empty synced lyrics and returns early for unchanged positions/states. `tst_qml` covers the visualizer's hidden and particle timer states and the artwork source size/cache binding.
 
 ### Live updates
 

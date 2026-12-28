@@ -2,22 +2,34 @@ import QtQuick
 import Baander.Theme
 
 /**
- * A cover, poster, still or photo over the coloured tile that stands in for it: while it loads, when it fails and where
- * there is none. Four covers, as of a playlist, make a square of four, and of fewer the first stands alone.
+ * A cover, poster, still or photo over a coloured tile. Where there is none and when it fails, the tile shows `standIn`.
+ * Four covers, as of a playlist, make a square of four, and of fewer the first stands alone.
  */
 Rectangle {
     id: root
     property string source: ""
     property var sources: root.source.length > 0 ? [root.source] : []
+    /** One or two characters, as a rule the initial of the name. */
+    property string standIn: ""
 
     readonly property bool hasSource: root.sources.length > 0
     readonly property bool parted: root.sources.length >= 4
     readonly property alias image: single.image
     readonly property alias sizeRatio: single.sizeRatio
     readonly property alias quarters: quarters
+    readonly property alias standInText: standInLabel
 
     radius: Theme.radius.lg
     color: Theme.color.muted
+
+    TypeText {
+        id: standInLabel
+        anchors.centerIn: parent
+        visible: text.length > 0 && !root.parted && (!root.hasSource || single.failed)
+        text: root.standIn
+        typeRole: root.height >= Theme.space.xl3 ? Theme.text.hero : root.height >= Theme.row.listHeight ? Theme.text.title : Theme.text.body
+        color: Theme.color.mutedForeground
+    }
 
     ServerPicture {
         id: single

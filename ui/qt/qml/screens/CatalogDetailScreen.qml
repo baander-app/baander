@@ -24,6 +24,10 @@ FocusScope {
     readonly property bool hasAlbums: root.ready && root.albums.length > 0
     /** The songs of an album all have the cover that its head shows. */
     readonly property bool tracksHaveCovers: modelKind === "playlist" || modelKind === "artist"
+    /** On a low screen the albums need the place of the head while they have the focus. */
+    readonly property bool albumsNeedHead: albumsRow.activeFocus && topColumn.height + Theme.space.md + albumsRow.height > root.height
+    /** Where the focus goes once this page has its own item again. */
+    property var placeToRestore: null
 
     property alias header: header
     property alias stateView: stateView
@@ -88,17 +92,31 @@ FocusScope {
     }
 
     function saveState() {
-        return { trackIndex: root.trackIndex, contentY: trackList.flickable.contentY };
+        return {
+            trackIndex: root.trackIndex,
+            contentY: trackList.flickable.contentY,
+            albums: albumsRow.activeFocus ? albumsRow.saveState() : null
+        };
     }
 
+    /** All of these pages share one model, which has another item after one of them was opened from this one. */
     function restoreState(state) {
         if (!state) return;
+        root.requestLoad();
         if (!root.ready) {
+            root.placeToRestore = state;
             stateView.focusInitial();
             return;
         }
+        root.restorePlace(state);
+    }
+
+    function restorePlace(state) {
+        root.placeToRestore = null;
         trackList.scrollTo(state.contentY ?? -Infinity);
-        if (state.trackIndex >= 0 && state.trackIndex < root.tracks.length) {
+        if (state.albums && root.hasAlbums) {
+            albumsRow.restoreState(state.albums);
+        } else if (state.trackIndex >= 0 && state.trackIndex < root.tracks.length) {
             focusTrack(state.trackIndex);
         } else {
             header.focusInitial();
@@ -114,8 +132,9 @@ FocusScope {
             Qt.callLater(function() {
                 if (!root.visible || !root.ready) return;
                 const active = root.Window.activeFocusItem;
-                if (!active || active === root || isDescendant(active, stateView)
-                        || !isDescendant(active, root)) header.focusInitial();
+                if (active && active !== root && isDescendant(active, root) && !isDescendant(active, stateView)) return;
+                if (root.placeToRestore) root.restorePlace(root.placeToRestore);
+                else header.focusInitial();
             });
         } else {
             stateView.focusInitial();
@@ -131,7 +150,10 @@ FocusScope {
         id: topColumn
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.leftMargin: Theme.space.md
+        anchors.rightMargin: Theme.space.md
+        y: root.albumsNeedHead ? -(topColumn.height + Theme.space.md) : 0
+        opacity: root.albumsNeedHead ? 0 : 1
         spacing: Theme.space.sm
 
         DetailHeader {
@@ -168,6 +190,7 @@ FocusScope {
         anchors.top: topColumn.bottom
         anchors.topMargin: Theme.space.md
         visible: root.hasAlbums
+        opacity: trackList.hasFocus ? 0 : 1
         title: "Albums"
         model: root.albums
         tileKind: "square"
@@ -182,10 +205,11 @@ FocusScope {
         objectName: "detailTrackList"
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: root.hasAlbums ? albumsRow.bottom : topColumn.bottom
+        // The songs take the place of the albums while one of them has the focus.
+        anchors.top: root.hasAlbums && !trackList.hasFocus ? albumsRow.bottom : topColumn.bottom
         anchors.bottom: parent.bottom
-        anchors.leftMargin: -trackList.ringSpace
-        anchors.rightMargin: -trackList.ringSpace
+        anchors.leftMargin: Theme.space.md - trackList.ringSpace
+        anchors.rightMargin: Theme.space.md - trackList.ringSpace
         anchors.topMargin: Theme.space.md - trackList.ringSpace
         visible: root.ready
         model: root.tracks
@@ -231,6 +255,7 @@ FocusScope {
                 visible: root.tracksHaveCovers
                 color: Theme.color.card
                 source: root.tracksHaveCovers ? trackItem.modelData.artworkUrl || "" : ""
+                standIn: NameLetters.initialOf(trackItem.modelData.title || "")
             }
 
             Column {

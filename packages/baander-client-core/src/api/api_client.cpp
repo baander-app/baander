@@ -58,6 +58,8 @@ struct ApiClient::Request
     std::string usedAccessToken;
     bool nonceRetried = false;
     bool refreshRetried = false;
+    /** Whether it holds one of the places of the requests that can wait. */
+    bool onItsWay = false;
     HttpHead head;
     std::unique_ptr<HttpCall> call;
 };
@@ -133,6 +135,7 @@ ApiClient::RequestId ApiClient::checkServer(std::function<void(const std::option
 
 void ApiClient::cancel(RequestId id)
 {
+    if (const RequestPtr request = find(id)) leaveWay(*request);
     requests_.erase(id);
 }
 
@@ -173,7 +176,21 @@ void ApiClient::start(const RequestPtr &request)
 {
     if (!request->request.canWait) return signAndSend(request);
     line_.push_back(request->id);
-    if (!nextInLine_.isActive()) nextInLine_.start(milliseconds(0));
+    moveLine();
+}
+
+void ApiClient::moveLine()
+{
+    // Two of six connections stay free for a page, which often asks for two things at once.
+    const std::size_t most = std::max<std::size_t>(1, http_.connections() * 2 / 3);
+    if (!line_.empty() && onTheirWay_ < most && !nextInLine_.isActive()) nextInLine_.start(milliseconds(0));
+}
+
+void ApiClient::leaveWay(Request &request)
+{
+    if (!std::exchange(request.onItsWay, false)) return;
+    --onTheirWay_;
+    moveLine();
 }
 
 void ApiClient::sendNextInLine()
@@ -183,9 +200,13 @@ void ApiClient::sendNextInLine()
         next = find(line_.front());
         line_.pop_front();
     }
-    if (next) signAndSend(next);
+    if (next) {
+        next->onItsWay = true;
+        ++onTheirWay_;
+        signAndSend(next);
+    }
     // Behind the timers that have become due during the signature.
-    if (!line_.empty()) nextInLine_.start(milliseconds(0));
+    moveLine();
 }
 
 void ApiClient::signAndSend(const RequestPtr &request)
@@ -239,6 +260,7 @@ void ApiClient::signAndSend(const RequestPtr &request)
 
 void ApiClient::answered(const RequestPtr &request, HttpResult result)
 {
+    leaveWay(*request);
     ApiAnswer answer;
     answer.status = request->head.status;
     answer.headers = std::move(request->head.headers);
@@ -274,6 +296,7 @@ void ApiClient::refuse(const RequestPtr &request, NotSent reason, std::string de
 
 void ApiClient::finish(const RequestPtr &request, const ApiAnswer &answer)
 {
+    leaveWay(*request);
     // The callback may destroy this client.
     if (requests_.erase(request->id) > 0) request->callback(answer);
 }

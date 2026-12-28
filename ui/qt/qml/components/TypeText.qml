@@ -27,6 +27,8 @@ Text {
     lineHeightMode: root.scriptRules.lineHeightMode
     wrapMode: Text.NoWrap
     elide: Text.ElideRight
+    // The screens run from left to right, and a name stays beside its picture also when its script does not.
+    horizontalAlignment: Text.AlignLeft
     verticalAlignment: Text.AlignVCenter
     // A text item never paints outside its own bounds, even when a parent constrains it below
     // its implicit line box. Size containers from implicitHeight instead of clipping glyphs.

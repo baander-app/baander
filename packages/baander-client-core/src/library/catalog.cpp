@@ -50,13 +50,8 @@ std::string albumLine(const Json &album)
     return firstOf({artistNames(album["artists"]), yearOf(album), album["type"].string()});
 }
 
-std::string artistLine(const Json &artist)
-{
-    return firstOf({artist["disambiguation"].string(), artist["type"].string()});
-}
-
 Json albumTile(const Json &album) { return tile("album", album["publicId"], album["title"].string(), albumLine(album), imageOf(album)); }
-Json artistTile(const Json &artist) { return tile("artist", artist["publicId"], artist["name"].string(), artistLine(artist), imageOf(artist)); }
+Json artistTile(const Json &artist) { return tile("artist", artist["publicId"], artist["name"].string(), artist["disambiguation"].string(), imageOf(artist)); }
 Json movieTile(const Json &movie) { return tile("movie", movie["publicId"], movie["title"].string(), yearOf(movie), imageOf(movie)); }
 Json seriesTile(const Json &series) { return tile("series", series["publicId"], series["name"].string(), series["overview"].string(), imageOf(series)); }
 
@@ -193,7 +188,7 @@ Json openedSong(const Answers &answers)
 Json openedArtist(const Answers &answers)
 {
     const Json &artist = *answers[0];
-    return opened(artist["name"].string(), firstOf({artistLine(artist), "Artist"}), {}, onePicture(imageOf(artist)), allOf(*answers[2], track),
+    return opened(artist["name"].string(), firstOf({artist["disambiguation"].string(), "Artist"}), {}, onePicture(imageOf(artist)), allOf(*answers[2], track),
                   allOf(*answers[1], albumTile));
 }
 
