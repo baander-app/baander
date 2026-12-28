@@ -7,6 +7,7 @@ namespace App\Catalog\Interface\Resource;
 use App\Catalog\Domain\Model\Artist;
 use App\Media\Domain\Model\Image;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
@@ -77,6 +78,25 @@ final class ArtistResource extends AbstractResource
             'lockedFields' => $source->getLockedFields(),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
         ];
+    }
+
+    /**
+     * @param list<Artist>                               $artists
+     * @param callable(list<Uuid>): array<string, Image> $findImages answers the images of all artists at once, by their UUID
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function collectionWithCovers(array $artists, callable $findImages): array
+    {
+        $ids = array_map(static fn(Artist $artist): ?Uuid => $artist->getCoverImageId(), $artists)
+            |> array_filter(...)
+            |> array_values(...);
+        $images = $ids === [] ? [] : $findImages($ids);
+
+        return array_map(
+            static fn(Artist $artist): array => self::fromWithCover($artist, $images[$artist->getCoverImageId()?->toString() ?? ''] ?? null),
+            $artists,
+        );
     }
 
     /**

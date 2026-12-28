@@ -815,13 +815,11 @@ The [Android client plan](docs/plans/2026-12-26-1919-feat-android-client-plan.md
 native Kotlin app in `ui/android` for phones, tablets and Android TV, on the client core. It
 plays music, radio, films and series online. Open:
 
-- **TV mode.** Artists have no photo in the grid and in the search, because
-  `GET /api/artists/` does not send `coverImage`; the client shows it once it does. Started
-  with `--mode tv` under KWin the window has a title bar, and LayerShellQt logs that it
-  already has a shell integration: check it on a real box, with a real remote, and which
-  scale KWin picks on a 4K TV, since at scale 1 everything has half its size. The controls
-  have no accessible names. On the series page at 1280x720 long episode names are cut to a
-  few letters beside "Resume at".
+- **TV mode.** Started with `--mode tv` under KWin the window has a title bar, and
+  LayerShellQt logs that it already has a shell integration: check it on a real box,
+  with a real remote, and which scale KWin picks on a 4K TV, since at scale 1 everything
+  has half its size. The controls have no accessible names. On the series page at
+  1280x720 long episode names are cut to a few letters beside "Resume at".
 - **First public APK, with the owner.** The app has run on emulators only. One real phone and
   one real Android TV go through the
   [device checks](docs-book/part-2-developer-guide/development/android-device-qualification.md).

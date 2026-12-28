@@ -216,7 +216,7 @@ final class ArtistController
 
         $searchResult = $this->artistService->searchVisible($options, $scope);
 
-        $results = ArtistResource::collection($searchResult->getItems());
+        $results = ArtistResource::collectionWithCovers($searchResult->getItems(), $this->imagePort->findByUuids(...));
         $total = $searchResult->getTotal();
 
         return $this->paginatedResponse(new PaginatedResponse(

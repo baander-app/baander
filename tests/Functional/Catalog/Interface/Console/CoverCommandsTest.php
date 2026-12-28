@@ -95,6 +95,23 @@ final class CoverCommandsTest extends TestCase
         self::assertFileExists($file, 'the shell file is copied, not moved');
     }
 
+    /** A client draws a list of artists from this answer alone. */
+    public function testTheListOfArtistsNamesTheCoverThatThePageOfOneNames(): void
+    {
+        $admin = $this->createAdminUser();
+        [$with, $without] = [$this->artist(), $this->artist()];
+        $url = $this->uploadOverHttp($admin, 'artists', $with, $this->jpeg(8, 6), 200)['data']['url'];
+
+        $list = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/artists/?limit=100', $admin), 200)['data'];
+        $page = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/artists/' . $with, $admin), 200)['data'];
+        $artists = array_column($list, null, 'publicId');
+
+        self::assertSame($url, $artists[$with]['coverImage']['url']);
+        self::assertSame($page['coverImage'], $artists[$with]['coverImage']);
+        self::assertArrayHasKey('coverImage', $artists[$without]);
+        self::assertNull($artists[$without]['coverImage']);
+    }
+
     public function testMalformedIdsAndFilesThatAreNotImagesAreInvalidOnBothPaths(): void
     {
         $admin = $this->createAdminUser();
