@@ -175,6 +175,16 @@ final class MediaSlotRecordTest extends TestCase
         self::assertNull($this->stage($profile, $this->admit(Uuid::generate())));
     }
 
+    public function testAPageChildIsRecordedAndTakesNoSlotOfAStart(): void
+    {
+        $profile = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1);
+        $this->hold($this->worker, new MediaSlotHolder('page', '0123456789abcdef-1600-1', null, 'media-page-0', 1, self::now()));
+
+        self::assertSame('page', $this->connection->fetchOne('SELECT holder_kind FROM media_slot_holders'));
+        self::assertSame(0, $this->store($profile)->occupiedVideoSlots());
+        self::assertNull($this->stage($profile, $this->admit(Uuid::generate())));
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function ownership(): iterable
     {

@@ -31,6 +31,8 @@ A change of `download.allowed` also ends what the member may no longer have; see
 | `downloads_disabled` | The member's `download.allowed` setting is true |
 | `media_unavailable` | `PlaybackMediaAccessInterface::assertVideoAccess()` passes without a party |
 
+The first three conditions concern the account alone. `DownloadPermission` holds them, and `DownloadPermissionInterface` publishes them: Reading asks it before it hands out the original file of a magazine issue, which is no download of this context.
+
 Every input is read afresh, so a change applies from the next question, as with `HostingEligibility` for parties. The question is asked for choices, an estimate, a new download and a retry, at each claim of a work child or an Original's checksum, at each transfer request, and in the purge. A download that a refusal ends takes the reason from `DownloadRefusal::cancellation()`: `account_departed` for `account_disabled`, `permission_revoked` for `guest_account` and `downloads_disabled`, and `access_revoked` for `media_unavailable`.
 
 The access check names no party, so a party's playback grant never admits a download; a party member whose own libraries hold the video may download it. The check runs the scoped visibility query that playback runs, which counts a disc title only while the latest scan observed its backup. A title whose backup went missing is therefore refused, as Transcode's `AuthorizedPlayback` refuses it for playback.
@@ -287,15 +289,16 @@ php scripts/test.php run unit tests/Unit/Download/
 
 | Direction | Context | Relationship |
 |-----------|---------|-------------|
-| Depends on | Auth | `DownloadEligibility` reads whether the account is enabled through `CurrentUserAuthorityReader` and whether it is a guest account through `GuestAccountsInterface`; `TransferUrls` and `DownloadTransfer` read sign-in sessions through `SignInSessionsInterface`; `AdminDownloadListing` reads member names through `PeopleDirectoryInterface` |
+| Depends on | Auth | `DownloadPermission` reads whether the account is enabled through `CurrentUserAuthorityReader` and whether it is a guest account through `GuestAccountsInterface`; `TransferUrls` and `DownloadTransfer` read sign-in sessions through `SignInSessionsInterface`; `AdminDownloadListing` reads member names through `PeopleDirectoryInterface` |
 | Depends on | Media | `DownloadEligibility` checks the member's own access to the video through `PlaybackMediaAccessInterface`; `DownloadChoices` reads the member's library scope through `MediaReadScopeProviderInterface` and judges the Original through `OriginalPlayabilityInterface` |
 | Depends on | Catalog | `DownloadChoices` reads the stored probe through `VideoPortInterface::getSourceMetadata()` and the subtitle tracks through `VideoSubtitleInventoryPort`; `DownloadTransfer` and `AdminDownloadListing` read titles through `VideoTitleReadInterface` |
 | Depends on | Session | `RequestDownloadHandler` and `DownloadPresets` check that the device is the member's own through `DeviceOwnershipInterface` |
 | Depends on | QoL | `DownloadChoices` reads the qualified tiers through `AllowedQualityTiersPortInterface` |
-| Depends on | UserPreference | `DownloadEligibility` reads `download.allowed` and `DownloadChoices` reads `download.max_quality`, both through `UserSettingsContractInterface` |
+| Depends on | UserPreference | `DownloadPermission` reads `download.allowed` and `DownloadChoices` reads `download.max_quality`, both through `UserSettingsContractInterface` |
 | Depends on | Transcode | `DownloadSettingDefinitions` takes the ladder's tier names for `download.max_quality` from `RequestedQuality::TIERS`; `DownloadChoices` reads the media workers' download encoders through `OfflineEncodeInterface`, and the work child encodes, measures and joins through it |
 | Depended on by | Transcode | `MediaWorkerRunner` takes and runs download work through `DownloadWorkSourceInterface` |
+| Depended on by | Reading | `IssueDownloadPermission` asks through `DownloadPermissionInterface` whether a member may save an issue's file |
 | Depends on | Shared | `DownloadSettingDefinitions` implements `SettingDefinitionProviderInterface`; `DownloadChoices` reads `download.slots` through `SystemSettingsPortInterface`; `DownloadAccountDeparture` implements `AccountDepartureParticipantInterface`, which Auth's delete and disable handlers call; `DownloadLibraryAccessRevocation` and `DownloadSettingChange` implement `LibraryAccessRevocationParticipantInterface` and `UserSettingChangeParticipantInterface` |
 | References | Auth, Session, Catalog | Foreign keys from the download tables to `users`, `devices` and `videos` |
 
-`deptrac.yaml` gives the contract through which the media worker takes download work a layer of its own, `Download Work Source Contract`: `DownloadWorkSourceInterface`, `DownloadSlotInterface`, `DownloadWorkItem` and `DownloadYieldReason`. Transcode Infrastructure may use that layer and nothing else of the context.
+`deptrac.yaml` gives the contract through which the media worker takes download work a layer of its own, `Download Work Source Contract`: `DownloadWorkSourceInterface`, `DownloadSlotInterface`, `DownloadWorkItem` and `DownloadYieldReason`. Transcode Infrastructure may use that layer and nothing else of the context. `DownloadPermissionInterface` has the layer `Download Permission Contract`, which Reading Infrastructure may use.

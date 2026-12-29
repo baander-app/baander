@@ -205,7 +205,7 @@ final class NativeExecutionDaemonTest extends TestCase
         file_put_contents($path, SamplePdf::document(['alpha', 'bravo']));
         ProcessExecutor::configureNativeExecution($this->client);
         try {
-            self::assertSame(['alpha', 'bravo'], new PopplerDocument()->text($path)->pages);
+            self::assertSame(['alpha', 'bravo'], new PopplerDocument()->text($path, 2)->pages);
             file_put_contents($path, SamplePdf::encrypted(['alpha'], 'winter'));
             self::assertSame(PdfOutcome::Encrypted, new PopplerDocument()->pages($path)->outcome);
         } finally {
@@ -625,7 +625,7 @@ final class NativeExecutionDaemonTest extends TestCase
             foreach (array_keys($profile->nativeClientCommandCaps()) as $id) {
                 $reply = new NativeExecutionClient($fixture->socketPath(), 'baander.app:workers', str_repeat('d', 32), 1, $id, 1, $profile)->handshake();
                 self::assertTrue($reply['ready'], $id);
-                self::assertSame(['commands' => 29, 'results' => 60, 'clients' => 22], $reply['limits']);
+                self::assertSame(['commands' => 30, 'results' => 62, 'clients' => 23], $reply['limits']);
             }
         } finally {
             $fixture->close();

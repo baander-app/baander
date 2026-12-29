@@ -24,6 +24,11 @@ final readonly class DeploymentProfile
     private const int CONTROL_COMMANDS = 1;
     private const int MEDIA_JOB_COMMANDS = 1;
     private const int MEDIA_HELPER_COMMANDS = 1;
+    /**
+     * The native client that draws the pages of PDF files. Every deployment has this one slot, remux
+     * included, beside the slots of its size, so page work never waits behind video or audio.
+     */
+    private const string PAGE_CLIENT = 'media-page-0';
     /** Open native peers beyond one per admitted client, for overlapping requests and stray peers. */
     private const int NATIVE_PEER_MARGIN = 4;
 
@@ -233,19 +238,23 @@ final readonly class DeploymentProfile
         return 128;
     }
 
+    /** Media jobs that run at once: one per slot of the deployment's size, and the page slot. */
     public function mediaChildSlots(): int
     {
-        return $this->sharedCopySlots + $this->videoEncoderSlots + $this->audioEncoderSlots;
+        return $this->sharedCopySlots + $this->videoEncoderSlots + $this->audioEncoderSlots + 1;
     }
 
     /**
-     * Native client identifiers a media job of the kind may run as, one per configured slot. A
-     * remux deployment's shared copy pool serves both kinds from the same identifiers.
+     * Native client identifiers a media job of the kind may run as, one per slot. A remux
+     * deployment's shared copy pool serves video and audio from the same identifiers.
      *
      * @return list<string>
      */
     public function mediaClientIds(string $kind): array
     {
+        if ($kind === 'page') {
+            return [self::PAGE_CLIENT];
+        }
         if (!in_array($kind, ['video', 'audio'], true)) {
             throw new \InvalidArgumentException('Unknown media job kind.');
         }
@@ -259,16 +268,18 @@ final readonly class DeploymentProfile
     /**
      * Every native client the profile admits, with the commands each may run at once. The
      * supervisor only proves readiness, media control runs one probe, a video or shared copy
-     * client runs its encoder or copy plus one helper, and an audio client runs its encoder.
+     * client runs its encoder or copy plus one helper, an audio client runs its encoder, and the
+     * page client one PDF program.
      *
      * @return array<string, int>
      */
     public function nativeClientCommandCaps(): array
     {
-        $caps = ['supervisor' => 0, 'media-control' => self::CONTROL_COMMANDS]
-            + array_fill_keys($this->mediaClientIds('video'), self::MEDIA_JOB_COMMANDS + self::MEDIA_HELPER_COMMANDS);
-
-        return $this->isRemux() ? $caps : $caps + array_fill_keys($this->mediaClientIds('audio'), self::MEDIA_JOB_COMMANDS);
+        // Under remux the audio identifiers are the video ones, whose allowance stays.
+        return ['supervisor' => 0, 'media-control' => self::CONTROL_COMMANDS]
+            + array_fill_keys($this->mediaClientIds('video'), self::MEDIA_JOB_COMMANDS + self::MEDIA_HELPER_COMMANDS)
+            + array_fill_keys($this->mediaClientIds('audio'), self::MEDIA_JOB_COMMANDS)
+            + array_fill_keys($this->mediaClientIds('page'), self::MEDIA_JOB_COMMANDS);
     }
 
     public function nativeCommandLimit(): int

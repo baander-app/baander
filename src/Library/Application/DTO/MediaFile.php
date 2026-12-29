@@ -50,6 +50,11 @@ final readonly class MediaFile
         return self::isVideoSidecarExtension($this->extension);
     }
 
+    public static function isPublicationExtension(string $extension): bool
+    {
+        return strtolower($extension) === 'pdf';
+    }
+
     public static function isVideoSidecarExtension(string $extension): bool
     {
         return in_array($extension, self::VIDEO_SIDECAR_EXTENSIONS, true);
@@ -63,5 +68,10 @@ final readonly class MediaFile
     public function isVideo(): bool
     {
         return MediaContainer::forExtension($this->extension)?->kind() === MediaKind::Video;
+    }
+
+    public function isPublication(): bool
+    {
+        return self::isPublicationExtension($this->extension);
     }
 }

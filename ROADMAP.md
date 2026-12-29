@@ -977,10 +977,12 @@ plays music, radio, films and series online. Open:
   [plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md) covers files on
   the disk; subscriptions to feeds need a plan of their own. It starts with the owner's
   agreement.
-- **Magazines and newspapers.** No library type reads PDF files, and the Ebooks page of
-  both clients can only be empty. The
-  [plan](docs/plans/2026-12-29-1710-feat-reading-library-plan.md) starts with the
-  owner's agreement; EPUB books and comics come after it.
+- **Magazines and newspapers.** The server and the web app read PDF issues. Open units of
+  the [plan](docs/plans/2026-12-29-1710-feat-reading-library-plan.md): the desktop client,
+  the Android app on phones and tablets, and search for titles, issues and the words in
+  them. The reader has not run on a real phone or tablet, nor with a screen reader. Saving
+  an original holds the whole file in the browser's memory. EPUB books and comics come
+  after it.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

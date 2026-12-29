@@ -830,10 +830,9 @@ The screen covers the player on the tab that plays and takes no input, so the co
 
 ## Reading and spoken audio
 
-The entries of this section are planned: the
-[reading library plan](docs/plans/2026-12-29-1710-feat-reading-library-plan.md) and the
+Audiobook, podcast show and listening position are planned; the
 [audiobook and podcast plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md)
-introduce them.
+introduces them.
 
 ### Publication
 
@@ -844,18 +843,26 @@ with one issue.
 ### Issue
 
 One number of a [publication](#publication), with what its file names say of it: date,
-week, number, month or year. Reading positions and read marks belong to the issue.
+week, number, month or year. Reading positions and read marks belong to the issue. Members
+see it while at least one of its [copies](#issue-copy) is there.
 
 ### Issue copy
 
 One file of an [issue](#issue). Two files are copies of one issue when their
 publication, their page count and the picture of their first page agree. An
-administrator can join and separate copies.
+administrator can join and separate copies. The best copy, one that is there, can be read
+and has a text layer, gives the issue its pages.
+
+### Page picture
+
+A page of an [issue](#issue) as a JPEG, drawn by the media worker when a reader first asks
+for it. Pages are drawn eight at a time and kept until the folder passes its limit.
 
 ### Reading position
 
 The page a member last saw in an [issue](#issue), with the time of the report. Showing
-the last page, or the member's own choice, sets the read mark.
+the last page, or the member's own choice, sets the read mark, and the issue then opens at
+its first page again.
 
 ### Audiobook
 

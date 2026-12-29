@@ -14,6 +14,7 @@ use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
@@ -54,7 +55,7 @@ final class MediaWorkerRunnerTest extends TestCase
         $deadline = microtime(true) + 3;
         $fullAt = null;
         try {
-            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), $profile, $script))->run(
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), $profile, $script))->run(
                 static function () use ($log, $deadline, &$fullAt, $count): bool {
                     if (is_file($log) && count(file($log)) >= $count) {
                         $fullAt ??= microtime(true);
@@ -114,7 +115,7 @@ final class MediaWorkerRunnerTest extends TestCase
         $deadline = microtime(true) + 5;
         $fullAt = null;
         try {
-            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 0), $script))->run(
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 0), $script))->run(
                 static function () use ($log, $deadline, &$fullAt): bool {
                     if (is_file($log) && count(file($log)) >= 8) {
                         $fullAt ??= microtime(true);
@@ -181,6 +182,7 @@ PHP);
                 $audio,
                 $this->noDiscMenus(),
                 $this->noDownloads(),
+                $this->noPages(),
                 $authority,
                 new InMemoryMediaSlotRecord(),
                 new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
@@ -239,7 +241,7 @@ PHP);
         $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
         $deadline = hrtime(true) + 3_000_000_000;
         try {
-            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2), $script))->run(
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2), $script))->run(
                 static fn(): bool => (is_file($log) && count(file($log)) >= 2) || hrtime(true) >= $deadline,
             );
             $launches = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log));
@@ -266,7 +268,7 @@ PHP);
         $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
         $deadline = hrtime(true) + 60_000_000_000;
         try {
-            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static function () use ($log, $deadline): bool {
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static function () use ($log, $deadline): bool {
                 return (is_file($log) && count(file($log)) >= 65) || hrtime(true) >= $deadline;
             });
             $launches = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log));
@@ -302,7 +304,7 @@ PHP);
         $deadline = microtime(true) + 3;
         try {
             try {
-                (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static fn(): bool => microtime(true) >= $deadline);
+                (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(), $script))->run(static fn(): bool => microtime(true) >= $deadline);
                 self::fail('Role continued after execution authority became uncertain.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString($loseAuthority ? 'authority lost' : 'exited unexpectedly', $error->getMessage());
@@ -343,7 +345,7 @@ PHP);
         $deadline = microtime(true) + 3;
         $fullAt = null;
         try {
-            (new MediaWorkerRunner($video, $audio, $menus, $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 1), $script))->run(
+            (new MediaWorkerRunner($video, $audio, $menus, $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 1), $script))->run(
                 static function () use ($log, $deadline, &$fullAt): bool {
                     if (is_file($log) && count(file($log)) >= 2) {
                         $fullAt ??= microtime(true);
@@ -382,7 +384,7 @@ PHP);
         $deadline = microtime(true) + 3;
         $fullAt = null;
         try {
-            (new MediaWorkerRunner($video, $audio, $menus, $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), $script))->run(
+            (new MediaWorkerRunner($video, $audio, $menus, $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), $script))->run(
                 static function () use ($log, $deadline, &$fullAt): bool {
                     if (is_file($log)) {
                         $fullAt ??= microtime(true);
@@ -410,7 +412,7 @@ PHP);
         $menus = $this->createMock(DiscMenuSessionStoreInterface::class);
         $menus->expects(self::never())->method('pending');
         $this->expectExceptionMessage('authority lost');
-        (new MediaWorkerRunner($video, $audio, $menus, $this->noDownloads(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile()))->run(static fn(): bool => false, static function (): void {
+        (new MediaWorkerRunner($video, $audio, $menus, $this->noDownloads(), $this->noPages(), $authority, new InMemoryMediaSlotRecord(), new DeploymentProfile()))->run(static fn(): bool => false, static function (): void {
             self::fail('Uninitialized role reported readiness.');
         });
     }
@@ -450,6 +452,7 @@ PHP);
                 $audio,
                 $this->noDiscMenus(),
                 $this->noDownloads(),
+                $this->noPages(),
                 $this->createStub(MediaWorkerAuthorityInterface::class),
                 new InMemoryMediaSlotRecord(),
                 new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
@@ -496,6 +499,7 @@ PHP);
             $audio,
             $this->noDiscMenus(),
             $this->noDownloads(),
+            $this->noPages(),
             $this->createStub(MediaWorkerAuthorityInterface::class),
             new InMemoryMediaSlotRecord(),
             new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 1),
@@ -538,5 +542,10 @@ PHP);
     private function noDownloads(): DownloadWorkSourceInterface
     {
         return $this->createStub(DownloadWorkSourceInterface::class);
+    }
+
+    private function noPages(): PagePictureBatchesInterface
+    {
+        return $this->createStub(PagePictureBatchesInterface::class);
     }
 }

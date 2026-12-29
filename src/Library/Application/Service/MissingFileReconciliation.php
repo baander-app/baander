@@ -13,6 +13,7 @@ use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
+use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -58,7 +59,7 @@ final readonly class MissingFileReconciliation
      * folder that is not empty: it holds a file manager's `.directory`, or what a download program has
      * written there since. Only the owner can tell that from a collection that was removed or replaced
      * as a whole, and says so with DirectoryScan::EMPTIED_MARKER in the library's folder, or in the
-     * folder below it that was emptied. One known song, video or disc backup at its place, or under a
+     * folder below it that was emptied. One known song, video, publication or disc backup at its place, or under a
      * new name, shows that the drive is there. A file beside them, such as an .nfo or a poster, does
      * not: a program that manages the collection writes it again into the folder of a missing drive.
      *
@@ -74,7 +75,11 @@ final readonly class MissingFileReconciliation
      */
     public function assertKnownFilesRemain(Library $library, DirectoryScan $scan, array $knownHashes, array $knownDiscs, ?LibraryScanLease $lease): void
     {
-        $knownTitles = array_filter($knownHashes, self::isTitle(...), ARRAY_FILTER_USE_KEY);
+        $knownTitles = array_filter(
+            $knownHashes,
+            static fn (string $path): bool => self::isTitle($library, $path),
+            ARRAY_FILTER_USE_KEY,
+        );
         $known = $knownTitles + array_fill_keys($knownDiscs, '');
         if (array_any($scan->sources, static fn (MediaFile|DiscCandidate $source): bool => isset($known[self::pathOf($source)]))) {
             return;
@@ -175,7 +180,7 @@ final readonly class MissingFileReconciliation
         $sizes = array_fill_keys($this->fileIndex->findAvailableSizesByLibrary($library->getId()), true);
         foreach ($scan->sources as $source) {
             // Only a file as large as a known one is worth reading whole, and empty files are all alike.
-            if (!$source instanceof MediaFile || !self::isTitle($source->getAbsolutePath()) || $source->getSize() === 0 || !isset($sizes[$source->getSize()])) {
+            if (!$source instanceof MediaFile || !self::isTitle($library, $source->getAbsolutePath()) || $source->getSize() === 0 || !isset($sizes[$source->getSize()])) {
                 continue;
             }
             $this->cancellation->check();
@@ -189,9 +194,14 @@ final readonly class MissingFileReconciliation
         return false;
     }
 
-    private static function isTitle(string $path): bool
+    /** Whether the file can hold a title of the library; others, such as an .nfo or a poster, accompany one. */
+    private static function isTitle(Library $library, string $path): bool
     {
-        return MediaContainer::forExtension(pathinfo($path, PATHINFO_EXTENSION)) !== null;
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+
+        return $library->getType() === LibraryType::Publication
+            ? MediaFile::isPublicationExtension($extension)
+            : MediaContainer::forExtension($extension) !== null;
     }
 
     private static function pathOf(MediaFile|DiscCandidate $source): string

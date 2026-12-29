@@ -1236,7 +1236,7 @@ final class FilesDiscoveredHandler
             return [];
         }
         if ($message->libraryType !== 'music') {
-            return $this->ingestFor($message->libraryType)->titled($files);
+            return $this->ingestFor($message->libraryType)->titled($message->libraryId, $files);
         }
         $byPath = array_column($files, null, 'absolutePath');
 

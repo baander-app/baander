@@ -46,8 +46,8 @@ Bånder copies nothing and cannot write into the folder. When it cannot read the
 the installer changes nothing and prints what to do.
 [Media folders](storage-and-data.md#media-folders) says which folders it takes.
 
-Repeat `--media` for more folders. The options for the type, `music`, `movie` or
-`tv_show`, and for the library's name follow the folder they belong to. The port and the
+Repeat `--media` for more folders. The options for the type, `music`, `movie`,
+`tv_show` or `publication`, and for the library's name follow the folder they belong to. The port and the
 other settings take the same form:
 
 ```bash

@@ -46,6 +46,7 @@ final readonly class LibraryFileScan
      * @param array<MediaFile>                                     $files            the scan's files that belong to the library
      * @param (Closure(string, array<DiscoveredFile>): void)|null  $publishDirectory
      * @param list<string>                                         $knownDiscs       the paths of the available disc backups
+     * @param positive-int|null                                    $filesPerMessage  a directory with more files is published in parts of this size
      *
      * @throws JobCancelledException           when the job running the scan was cancelled
      * @throws LibraryScanClaimLostException   when another scan took the claim over
@@ -59,6 +60,7 @@ final readonly class LibraryFileScan
         ?Closure $publishDirectory,
         ?LibraryScanLease $lease,
         array $knownDiscs = [],
+        ?int $filesPerMessage = null,
     ): ScanResult {
         // Full rescans still reconcile every path that was available.
         $availableHashes = $this->fileIndex->findAvailableIndexPathMapByLibrary($library->getId());
@@ -95,7 +97,9 @@ final readonly class LibraryFileScan
                 }
             }
             if ($discovered !== []) {
-                $this->publish($library, (string) $directory, $discovered, $publishDirectory, $lease);
+                foreach ($filesPerMessage === null ? [$discovered] : array_chunk($discovered, $filesPerMessage) as $part) {
+                    $this->publish($library, (string) $directory, $part, $publishDirectory, $lease);
+                }
                 $directories[$directory] = $discovered;
             }
         }

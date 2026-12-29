@@ -109,6 +109,7 @@ This context defines the following port interfaces, among others:
 | `StreamAuthPortInterface` | Stream signing/authentication |
 | `AudioRenditionPortInterface` | Cached on-the-fly audio transcoding of a track to a format and bitrate; published to Media through the `Transcode Audio Rendition Contract` Deptrac layer with `AudioRenditionFormat`, `AudioRenditionFailedException` and `TranscodeSettingDefinitions` |
 | `PdfDocumentPortInterface` | Page sizes, text, a cover and page pictures of an untrusted PDF, from Poppler's programs under the [disc runtime's confinement](../../../packages/baander-disc-runtime/README.md#confined-pdf-programs); published through the `Transcode PDF Contract` Deptrac layer. Every answer carries a `PdfOutcome` |
+| `PagePicturesInterface` | The picture of one PDF page at a width of 1,600 or 2,400 pixels, drawn on request; see [Page Pictures](#page-pictures). In the same Deptrac layer |
 
 The `AacImplementation` value object maps the `transcode.aac_implementation` setting to FFmpeg's codec names (`libbac`, `libfdk_aac`, `aac`). `AudioRenditionExecutor` reads the setting per rendition and probes the source codec; `CreateTranscodeSessionHandler` reads it once and stores it in the session's `DesiredTranscodeState`, from which every FFmpeg spawn of that session takes it. `SegmentEncoder::buildStreamArgs` forces the selected decoder on the mapped AAC audio stream and names the selected encoder; without an implementation it emits the built-in codec, which is what `EncodePresentationIdentity` hashes, so the identity is the same for all three. `AacImplementationProbe` lists the implementations the binary offers once per job and refuses an unavailable selection before the spawn.
 
@@ -146,6 +147,24 @@ under the same TTL and size budget as video directories. A rename can leave the
 previous completed output until that sweep removes it. If a completed file has
 been evicted, the next request resets the observed completed generation and waits
 for a worker to rebuild it from the same source.
+
+## Page Pictures
+
+`PagePicturesInterface::page()` answers the path of a JPEG of one page of a PDF. The web server draws nothing. It queues work in PostgreSQL and waits for the file, as it does for an audio rendition.
+
+A picture is `page-pictures/<first two of digest>/<digest>/<width>/<page>.jpg` under `CONVERT_STORAGE_PATH`, moved there in one step. The digest is the xxh3 of the content, which the library scan computed, so the pictures of any run and of any copy of the file are interchangeable. A picture that is there is served without a look at the queue.
+
+One job draws a batch of eight pages. `PagePictures` admits the batch that holds the page. When the page is one of the last two of its batch and the next batch is not complete, it admits that one too. A batch that a reader waits for has a `requested_page`; a batch ahead has none and is drawn after the others.
+
+`PagePictureBatches` keeps one row per batch in `page_picture_batches`. A claim lasts 15 seconds, and the job renews it each second. A drawn batch loses its row and a stopped one returns to the queue. A failed one keeps its `PdfOutcome` until a request reopens it, and of several readers who found one failure only the first does.
+
+`PagePictureExecutor` draws from the requested page to the end of the batch, then the pages before it, and publishes each page as soon as it is complete. A `pdftoppm` run ends after 30 seconds and keeps the pages it finished. As long as a run finished one, another follows for the rest, so a slow server draws a batch in several runs. A run writes into `page-pictures/scratch`, because the job runs in the control unit and the program in the execution unit, and the two share no temporary folder.
+
+A request looks for its file every 50 ms. It ends with `PagePictureFailedException` when the batch fails while it waits, and with `PagePictureBusyException` after 20 seconds, before the web app gives the request up at 30; the batch stays queued. A waiting request keeps its database connection of the web worker's pool, as every request does, so a client asks for a few pages at a time and not for a whole batch.
+
+After a batch, `PagePictureFiles` adds up the folder. Beyond `reading.page_cache_gib` (default 5) it deletes the pictures unread for longest until 90 percent of the limit is left. A picture's modification time says when it was read, to the hour. A response sends the open file, so a deletion does not disturb it. The sweep of the transcode cache leaves the folder alone.
+
+On 29 December 2026, the production kernel, the media worker and the image's Poppler 25.03 drew three magazines of 28, 61 and 201 MB on a desktop with 16 threads, which ran other jobs at a load of 5 to 16. The media worker started the job after 3 to 250 ms, the job claimed its batch 0.4 to 0.75 seconds later, and the page followed 0.4 to 0.7 seconds after that at 1,600 pixels. A reader therefore had page 1 or page 40 after 1.0 to 1.3 seconds, and all eight pages after 3.5 to 5.3. At 2,400 pixels the page came after 1.6 to 2.6 seconds and the batch after 6.6 to 12.2. The cover of the largest file took 5.6 seconds at 1,600 pixels: it holds two CMYK pictures with soft masks, which Poppler converts pixel by pixel at any width. `pdftoppm` alone drew the first pages of 54 other magazines in 0.1 to 1.3 seconds each.
 
 ## Domain Events
 
@@ -292,6 +311,7 @@ A copy or an encode of video with B-frames writes `trun` version 1 with signed c
 | `InMemorySegmentCache` | Hot cache for recently encoded segments |
 | `TranscodeFileStorage` | Persistent file storage for segments and manifests |
 | `SegmentFileResolver` | Resolves segment paths between cache and storage |
+| `PagePictureFiles` | The [page pictures](#page-pictures), their scratch folder and their limit |
 
 ### Worker pair execution
 
@@ -302,7 +322,7 @@ Encoding runs in the worker deployment pair, not in the web server. The control 
 | Component | Purpose |
 |-----------|---------|
 | `TranscodeRuntimeState` | The execution request in `transcode_runtime_state`: `lockAdmission` and `admit` inside the producer transaction, `control` for the desired state, position and seek, `pending`, `claim` with a short lease, `renew`, `observe` for the outcome and output directory, and `release`. Writes are fenced on the transcode execution generation and the transcode control revision |
-| `MediaWorkerRunner` | The control unit's media coordinator: polls pending video and audio work only while a media job slot is free, launches one media job child per request, gives the child its native client slot and generation, and writes its children to the slot record that the web server's slot counts read. Each child's standard output and standard error go to the coordinator's standard error, so the child's log records reach the container output as well as the per-boot log file, as every worker role's records do |
+| `MediaWorkerRunner` | The control unit's media coordinator: polls pending video, audio and page work only while a media job slot is free, launches one media job child per request, gives the child its native client slot and generation, and writes its children to the slot record that the web server's slot counts read. Each child's standard output and standard error go to the coordinator's standard error, so the child's log records reach the container output as well as the per-boot log file, as every worker role's records do |
 | `bin/worker-media-job.php` | The media job child: confirms the native execution peer is ready, boots a fresh kernel, claims the request and runs the claim |
 | `TranscodeSessionSubscriber` | Runs one claimed video request: renews the lease on a timer, probes the source, starts the encoder for the current generation, persists segment and manifest state through the ownership fence, and observes `ready` and `complete`. A failure records the exception's message as the reason of the job and of its execution; an exception without a message is recorded by its class name, file name and line. The run then releases its claim under the transcode control revision it recorded the failure under |
 | `TranscodeStreamManager` | One continuous FFmpeg process per job and tier, started, paused, resumed and stopped through `ProcessSpawnerInterface` |
@@ -319,4 +339,5 @@ Encoding runs in the worker deployment pair, not in the web server. The control 
 | `app:transcode:session:show` (`TranscodeSessionShowCommand`) | Show one transcode session by `PublicId` (CLI counterpart of `GET /api/transcode/sessions/{publicId}`) |
 | `app:transcode:job:cleanup` (`TranscodeJobCleanupCommand`) | Remove transcode jobs that no session uses, with their output (CLI counterpart of `POST /api/transcode/jobs/cleanup`) |
 | `app:transcode:cache-sweep` (`SweepTranscodeCacheCommand`) | Sweep old transcode segment cache directories (TTL + LRU size budget; schedulable console command) |
+| `app:reading:page-cache` (`PagePictureCacheCommand`) | Show how much the page pictures take, or delete them with `--clear`. No route has the same action |
 | `debug:hw-transcode` (`DebugHwTranscodeCommand`) | Show the last worker-published hardware encoder profile, its largest encode frame and sample FFmpeg commands |

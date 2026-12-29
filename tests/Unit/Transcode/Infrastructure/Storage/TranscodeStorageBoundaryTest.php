@@ -218,7 +218,7 @@ final class TranscodeStorageBoundaryTest extends TestCase
         $video = $this->videoId->toString();
         $children = [
             $video, 'ordinary', 'audio-renditions', 'disc-menus', 'disc-menu-scratch',
-            'downloads', 'encoder-qualification', 'qol-state', 'subtitle-assets', 'timeline-previews',
+            'downloads', 'encoder-qualification', 'page-pictures', 'qol-state', 'subtitle-assets', 'timeline-previews',
         ];
         foreach ($children as $child) {
             mkdir($this->root . '/' . $child . '/nested', 0700, true);

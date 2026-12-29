@@ -124,6 +124,13 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:movie:artwork:set](app-movie-artwork-set.md) | Set or replace a movie poster or backdrop from an image file in the container |
 | [app:movie:delete](app-movie-delete.md) | Delete a movie and its unlinked video records |
 | [app:movie:update](app-movie-update.md) | Change a movie's metadata |
+| [app:reading:issue:correct](app-reading-issue-correct.md) | Correct the date, week, number or year of an issue for good |
+| [app:reading:issue:join](app-reading-issue-join.md) | Join two issues that are one, with their files and reading positions |
+| [app:reading:issue:move](app-reading-issue-move.md) | Move an issue to another title of its library for good |
+| [app:reading:issue:separate](app-reading-issue-separate.md) | Make a file of an issue an issue of its own |
+| [app:reading:list](app-reading-list.md) | List publications, the issues of one, or the files of one issue |
+| [app:reading:publication:rename](app-reading-publication-rename.md) | Rename a publication for good |
+| [app:reading:review](app-reading-review.md) | List PDF files that cannot be read, or whose name does not say which issue they hold |
 | [app:song:delete](app-song-delete.md) | Delete a song, optionally with its audio file |
 | [app:song:update](app-song-update.md) | Change a song's metadata, or lock and unlock its fields |
 | [app:video:match:apply](app-video-match-apply.md) | Apply an explicit series or movie provider match |
@@ -215,6 +222,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:download:discard](app-download-discard.md) | Discard any member's download: cancel its work or release the server's copy of its file |
 | [app:download:list](app-download-list.md) | List every member's downloads with their holder, title, device, state, size and age, and the download storage in use |
 | [app:download:purge](app-download-purge.md) | Remove the server's copies of downloads past their grace period or never fetched, and the files of ended downloads |
+| [app:reading:page-cache](app-reading-page-cache.md) | Show how much the pictures of magazine pages take, or delete them |
 | [app:transcode:cache-sweep](app-transcode-cache-sweep.md) | Delete old transcode cache directories by age and size budget |
 | [app:transcode:job:cleanup](app-transcode-job-cleanup.md) | Expire stale transcode sessions and remove the transcode jobs no session uses, with their output |
 | [app:transcode:session:list](app-transcode-session-list.md) | List the active transcode sessions of every user, or of one user |

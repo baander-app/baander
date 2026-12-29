@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Transcode;
+
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Tests\Fixtures\Pdf\SamplePdf;
+use App\Tests\Integration\MediaRuntimePersistenceHarness;
+use App\Tests\Support\NativeExecutionFixture;
+use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
+use App\Transcode\Infrastructure\PagePicture\PagePictures;
+use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * The media job's page path from the web server's queue to its files: the job runs as its own process,
+ * as the media worker launches it, and draws with the image's Poppler through the native daemon.
+ */
+final class PagePictureWorkerJobTest extends TestCase
+{
+    use MediaRuntimePersistenceHarness {
+        setUp as private prepareSchema;
+        tearDown as private closeConnections;
+    }
+
+    private const string NAMESPACE = 'page-pictures.baander.app';
+    private const string BOOT = 'd0c5d0c5d0c5d0c5d0c5d0c5d0c5d0c5';
+    private const float JOB_SECONDS = 60.0;
+
+    private string $root;
+    private PagePictureBatches $batches;
+    private PagePictureFiles $files;
+    private ?NativeExecutionFixture $native = null;
+
+    protected function setUp(): void
+    {
+        $this->prepareSchema();
+        $this->root = sys_get_temp_dir() . '/baander-page-job-' . bin2hex(random_bytes(8));
+        mkdir($this->root . '/storage', 0700, true);
+        $this->batches = new PagePictureBatches($this->first);
+        $this->files = new PagePictureFiles(self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]), $this->root . '/storage');
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            $this->native?->close();
+        } finally {
+            if (isset($this->root)) {
+                new Filesystem()->remove($this->root);
+            }
+            $this->closeConnections();
+        }
+    }
+
+    public function testAJobDrawsThePageAReaderWaitsForAndThenTheRestOfItsBatch(): void
+    {
+        $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 44));
+        $pdf = SamplePdf::document($texts) |> $this->pdf(...);
+        $batch = PagePictureBatch::around($pdf, '0123456789abcdef', 44, 40, 1600);
+        $this->batches->admit($batch);
+        $firstSeen = [];
+
+        [$exit, $errors] = $this->runJob($batch->key(), function () use ($batch, &$firstSeen): void {
+            $firstSeen[] = array_filter(range(33, 40), fn (int $page): bool => $this->files->holds($batch, $page));
+        });
+
+        self::assertSame(0, $exit, $errors);
+        $withPictures = array_filter($firstSeen);
+        self::assertSame([40], array_values(reset($withPictures) ?: []), 'The page that is asked for comes before the seven before it.');
+        self::assertNull($this->batches->find($batch->key()));
+        $pictures = new PagePictures($this->files, $this->batches, 0.0);
+        foreach (range(33, 40) as $page) {
+            $picture = $pictures->page($pdf, '0123456789abcdef', 44, $page, 1600);
+            self::assertSame([1600, 2265, IMAGETYPE_JPEG], array_slice((array) getimagesize($picture), 0, 3));
+        }
+        self::assertDirectoryDoesNotExist($this->root . '/storage/page-pictures/scratch');
+    }
+
+    public function testAFileThatCannotBeDrawnFailsItsBatchAndNotTheWorker(): void
+    {
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::truncated(['alpha', 'bravo'])), 'fedcba9876543210', 2, 1, 2400);
+        $this->batches->admit($batch);
+
+        [$exit, $errors] = $this->runJob($batch->key());
+
+        self::assertSame(0, $exit, $errors);
+        self::assertSame(PdfOutcome::Damaged, $this->batches->find($batch->key())?->outcome);
+    }
+
+    public function testAJobLeavesABatchThatAnotherWorkerDraws(): void
+    {
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), '0123456789abcdef', 1, 1, 1600);
+        $this->batches->admit($batch);
+        self::assertNotNull($this->batches->claim($batch->key(), $this->worker('b')));
+
+        [$exit, $errors] = $this->runJob($batch->key());
+
+        self::assertSame(0, $exit, $errors);
+        self::assertFalse($this->files->holds($batch, 1));
+    }
+
+    private function pdf(string $document): string
+    {
+        $path = $this->root . '/issue.pdf';
+        file_put_contents($path, $document);
+
+        return $path;
+    }
+
+    /**
+     * Runs bin/worker-media-job.php for the batch on the page slot of a remux deployment.
+     *
+     * @param (\Closure(): void)|null $watch called every few milliseconds while the job runs
+     *
+     * @return array{int, string} exit code and standard error with the diagnostics
+     */
+    private function runJob(string $key, ?\Closure $watch = null): array
+    {
+        $profile = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1);
+        $this->first->executeStatement(
+            "INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (?, ?, 'page-pictures.baander.app', ?)",
+            [self::NAMESPACE, self::BOOT, str_repeat('f', 16)],
+        );
+        $this->first->executeStatement(
+            "INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (?, ?, 1, 'active', clock_timestamp() + interval '1 hour')",
+            [self::NAMESPACE, self::BOOT],
+        );
+        $this->native = new NativeExecutionFixture(self::NAMESPACE, self::BOOT, 1, $profile);
+        $environment = [
+            ...array_filter($_ENV, is_string(...)),
+            ...getenv(),
+            'APP_ENV' => 'test',
+            'APP_DEBUG' => '0',
+            'CONVERT_STORAGE_PATH' => $this->root . '/storage',
+            'BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson(),
+            'BAANDER_WORKER_NAMESPACE' => self::NAMESPACE,
+            'BAANDER_WORKER_BOOT_ID' => self::BOOT,
+            'BAANDER_WORKER_ID' => 'media',
+            'BAANDER_WORKER_ROLES' => 'media',
+            'BAANDER_WORKER_GENERATION' => '1',
+            'BAANDER_WORKER_LEASE_EPOCH' => '1',
+            'BAANDER_NATIVE_SOCKET' => $this->native->socketPath(),
+            'BAANDER_NATIVE_CLIENT_ID' => 'media-page-0',
+            'BAANDER_NATIVE_CLIENT_GENERATION' => '1',
+            'DATABASE_CONTROL_URL' => (string) getenv('OUTBOX_TEST_DATABASE_URL'),
+            // libpq applies these options to every connection of the job, its kernel's and its authority's.
+            'PGOPTIONS' => '-c search_path=' . $this->schema . ',public',
+        ];
+        $log = $this->root . '/job.log';
+        $process = proc_open(
+            [PHP_BINARY, dirname(__DIR__, 3) . '/bin/worker-media-job.php', 'page', $key],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a'], 3 => ['file', $log, 'a']],
+            $pipes,
+            null,
+            $environment,
+        );
+        self::assertIsResource($process);
+        $deadline = microtime(true) + self::JOB_SECONDS;
+        while (proc_get_status($process)['running'] && microtime(true) < $deadline) {
+            $watch?->__invoke();
+            usleep(5_000);
+        }
+        if (proc_get_status($process)['running']) {
+            proc_terminate($process, SIGKILL);
+        }
+
+        return [proc_close($process), (string) file_get_contents($log)];
+    }
+}

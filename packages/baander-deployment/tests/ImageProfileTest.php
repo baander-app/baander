@@ -29,8 +29,8 @@ final class ImageProfileTest extends TestCase
             'version' => 2,
             'deployment' => ['capability' => 'remux', 'webWorkers' => 2, 'doctrinePoolSlots' => 4, 'ordinaryConsumerLimit' => 1, 'sharedCopySlots' => 2, 'videoEncoderSlots' => 0, 'audioEncoderSlots' => 0, 'phpHeapMiB' => 256, 'workerLayout' => 'split', 'hardware' => null],
             'autoscaling' => ['minimumConcurrency' => 1, 'maximumConcurrency' => 1],
-            'runtime' => ['phpHeapMiB' => 256, 'phpProcessMemoryMiB' => 320, 'nativeManagerHeapMiB' => 128, 'nativeCommandLimit' => 5,
-                'nativeResultLimit' => 12, 'nativeClientLimit' => 4, 'mediaHelperLimit' => 1, 'scheduledConsoleMiB' => 320],
+            'runtime' => ['phpHeapMiB' => 256, 'phpProcessMemoryMiB' => 320, 'nativeManagerHeapMiB' => 128, 'nativeCommandLimit' => 6,
+                'nativeResultLimit' => 14, 'nativeClientLimit' => 5, 'mediaHelperLimit' => 1, 'scheduledConsoleMiB' => 320],
         ];
     }
 
@@ -159,7 +159,7 @@ final class ImageProfileTest extends TestCase
         $program = new \ReflectionClassConstant(ImageProfile::class, 'PROGRAM')->getValue();
         self::assertIsString($program);
         foreach ([
-            [self::transcodeSettings(['videoEncoderSlots' => 143]), 'at most 142 video slots'],
+            [self::transcodeSettings(['videoEncoderSlots' => 142]), 'at most 141 video slots'],
             [self::transcodeSettings(['webWorkers' => 17]), 'between 1 and 16 web workers'],
             [self::remuxSettings(['sharedCopySlots' => 9]), 'between 1 and 8 copy slots'],
         ] as [$settings, $reason]) {

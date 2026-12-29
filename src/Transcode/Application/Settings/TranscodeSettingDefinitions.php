@@ -15,6 +15,7 @@ final class TranscodeSettingDefinitions implements SettingDefinitionProviderInte
     public const string MAX_BITRATE = 'transcode.max_bitrate';
     public const string AAC_IMPLEMENTATION = 'transcode.aac_implementation';
     public const string SESSIONS_PER_USER = 'transcode.sessions_per_user';
+    public const string PAGE_CACHE_GIB = 'reading.page_cache_gib';
 
     public function definitions(): iterable
     {
@@ -63,6 +64,17 @@ final class TranscodeSettingDefinitions implements SettingDefinitionProviderInte
             description: 'How many video transcode sessions one account holds at once, admins included. A start past it ends that account\'s session that has reported no playback for the longest, after two minutes of silence, or is refused.',
             group: 'Media',
             default: 6,
+            min: 1,
+        );
+
+        yield new SettingDefinition(
+            key: self::PAGE_CACHE_GIB,
+            type: SettingValueType::Integer,
+            scope: SettingScope::System,
+            label: 'Page pictures',
+            description: 'How many gibibytes the pictures of magazine pages may take on the server. Beyond it, the pages unread for longest are deleted; a page is drawn again when somebody opens it.',
+            group: 'Reading',
+            default: 5,
             min: 1,
         );
     }

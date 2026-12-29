@@ -65,9 +65,9 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the pictures of an open issue', () => {
-  it('asks for the shown pages first, then ahead, then behind, three at a time', async () => {
+  it('asks for the shown pages first, then ahead, then behind, two at a time', async () => {
     show([12, 13])
-    expect(asked()).toEqual([12, 13, 14])
+    expect(asked()).toEqual([12, 13])
     await answerAll()
     expect(asked()).toEqual([12, 13, 14, 15, 16, 17, 11, 10])
   })
@@ -98,7 +98,7 @@ describe('the pictures of an open issue', () => {
     const [first] = requests
     show([80])
     expect(first.signal.aborted).toBe(true)
-    expect(asked()).toEqual([12, 13, 14, 80, 81, 82])
+    expect(asked()).toEqual([12, 13, 80, 81])
     await first.answer()
     expect(alive.size).toBe(0)
     expect(pictures.picture(12).src).toBeNull()
@@ -166,6 +166,6 @@ describe('the pictures of an open issue', () => {
     expect(alive.size).toBe(0)
     requests = []
     show([12])
-    expect(asked()).toEqual([12, 13, 14])
+    expect(asked()).toEqual([12, 13])
   })
 })

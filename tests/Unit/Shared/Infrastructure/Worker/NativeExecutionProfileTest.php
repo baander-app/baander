@@ -16,7 +16,7 @@ final class NativeExecutionProfileTest extends TestCase
         $reply = $this->handshake();
         self::assertTrue($reply['ok']);
         self::assertTrue($reply['ready']);
-        self::assertSame(['commands' => 5, 'results' => 12, 'clients' => 4], $reply['limits']);
+        self::assertSame(['commands' => 6, 'results' => 14, 'clients' => 5], $reply['limits']);
     }
 
     public function testContradictoryLimitsFailBeforeClientAdmission(): void

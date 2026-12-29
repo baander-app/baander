@@ -34,7 +34,7 @@ final class CreateLibraryCommand extends Command
         $this
             ->addArgument('name', InputArgument::REQUIRED, 'Library name')
             ->addArgument('path', InputArgument::REQUIRED, 'Absolute path to the media directory')
-            ->addArgument('type', InputArgument::REQUIRED, 'Library type: music, podcast, audiobook, movie or tv_show')
+            ->addArgument('type', InputArgument::REQUIRED, 'Library type: music, podcast, audiobook, movie, tv_show or publication')
             ->addOption('filesystem-type', null, InputOption::VALUE_REQUIRED, 'Filesystem backend', 'local')
             ->addOption('slug', 's', InputOption::VALUE_REQUIRED, 'URL-friendly slug (generated from the name if omitted)')
             ->addOption('sort-order', null, InputOption::VALUE_REQUIRED, 'Sort order', '0');

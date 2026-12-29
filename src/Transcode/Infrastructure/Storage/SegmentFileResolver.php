@@ -47,6 +47,7 @@ final class SegmentFileResolver
         DiscMenuFiles::SCRATCH_DIRECTORY,
         self::DOWNLOAD_DIRECTORY,
         self::ENCODER_QUALIFICATION_DIRECTORY,
+        PagePictureFiles::DIRECTORY,
         self::QOL_STATE_DIRECTORY,
         self::SUBTITLE_ASSET_DIRECTORY,
         self::TIMELINE_PREVIEW_DIRECTORY,
@@ -89,8 +90,8 @@ final class SegmentFileResolver
     /**
      * List the per-video cache directories currently on disk: every child directory of the root
      * except the audio renditions and disc menu files, which the cache sweep lists on its own, and
-     * the directories other services keep there (downloads, encoder qualification, QoL state,
-     * subtitle assets, timeline previews), which are no cache units.
+     * the directories other services keep there (downloads, encoder qualification, page pictures, QoL
+     * state, subtitle assets, timeline previews), which are no cache units.
      *
      * @return list<string>
      */

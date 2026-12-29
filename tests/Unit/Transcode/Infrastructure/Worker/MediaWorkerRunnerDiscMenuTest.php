@@ -15,6 +15,7 @@ use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
@@ -532,7 +533,7 @@ final class MediaWorkerRunnerDiscMenuTest extends TestCase
         }
         $deadline = microtime(true) + 5;
         $settledFrom = null;
-        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(DownloadWorkSourceInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, $profile, $this->directory . '/child.php')->run(
+        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(DownloadWorkSourceInterface::class), $this->createStub(PagePictureBatchesInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, $profile, $this->directory . '/child.php')->run(
             function () use ($onPoll, $expectedLaunches, $deadline, $settleUntil, &$settledFrom): bool {
                 $onPoll?->__invoke();
                 if (count($this->launches()) >= $expectedLaunches && ($settleUntil?->__invoke() ?? true)) {

@@ -7,7 +7,7 @@ namespace App\Transcode\Application\Port\Pdf;
 use RuntimeException;
 
 /**
- * Asks an untrusted PDF for its pages, its text and pictures of its pages. Each call runs one program that
+ * Asks an untrusted PDF for its pages, its text and pictures of its pages. A call runs a program that
  * sees the file and a scratch folder alone and ends after 30 seconds at most. A path is absolute and
  * resolved: a path that leads through a link, or to anything but a file, raises a RuntimeException.
  */
@@ -16,8 +16,15 @@ interface PdfDocumentPortInterface
     /** @throws RuntimeException */
     public function pages(string $path): PdfPages;
 
-    /** @throws RuntimeException */
-    public function text(string $path): PdfText;
+    /**
+     * The text of all pages. Unlike the other calls it runs one program per 100 pages, each within its own
+     * time limit.
+     *
+     * @param int $pageCount as pages() counted them
+     *
+     * @throws RuntimeException
+     */
+    public function text(string $path, int $pageCount): PdfText;
 
     /**
      * The first page as a JPEG of the given width.

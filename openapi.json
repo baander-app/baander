@@ -17916,7 +17916,8 @@
                                 "podcast",
                                 "audiobook",
                                 "movie",
-                                "tv_show"
+                                "tv_show",
+                                "publication"
                             ]
                         }
                     }
@@ -17987,7 +17988,8 @@
                                             "podcast",
                                             "audiobook",
                                             "movie",
-                                            "tv_show"
+                                            "tv_show",
+                                            "publication"
                                         ]
                                     },
                                     "filesystemType": {
@@ -28278,6 +28280,1344 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/file": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Save the original PDF of an issue",
+                "description": "Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.",
+                "operationId": "readingIssueFile",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The whole file",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "206": {
+                        "description": "The requested bytes"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member is a guest or may not download",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found, or its file is not available now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/pages/{page}": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Get a page of an issue as a picture",
+                "description": "The first reader of a page waits while the server draws it and the pages after it. No answer is stored: a client keeps the pages around the current one itself.",
+                "operationId": "readingIssuePage",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "description": "Page number, from 1",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,6}",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "width",
+                        "in": "query",
+                        "description": "Width of the picture in pixels",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                1600,
+                                2400
+                            ],
+                            "default": 1600
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Storage and caching prohibited",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "private, no-store"
+                                }
+                            }
+                        },
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found, or it has no such page",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The issue cannot be read; the error details carry its state as the reason: `damaged`, `encrypted` or `unsupported`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Pages are not drawn at this width",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "This page could not be drawn (reason `page_not_drawn`); another request tries again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The page is not drawn yet (reason `page_not_ready`); it stays in the queue",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 2
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/pages/{page}/text": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Get the text of a page",
+                "operationId": "readingIssuePageText",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "description": "Page number, from 1",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,6}",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The text, empty for a page without a text layer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "page": {
+                                                    "type": "integer"
+                                                },
+                                                "text": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "page",
+                                                "text"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found, or it has no such page",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The issue cannot be read; the error details carry its state as the reason: `damaged`, `encrypted` or `unsupported`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/reading/publications/{publicId}": {
+            "patch": {
+                "tags": [
+                    "Admin - Reading"
+                ],
+                "summary": "Rename a publication",
+                "description": "The name survives a rescan, and files that carry the old name still belong to the publication.",
+                "operationId": "adminReadingPublicationRename",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Publication public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RenamePublicationRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The renamed publication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicationResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Publication not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Empty title",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/reading/issues/{publicId}": {
+            "patch": {
+                "tags": [
+                    "Admin - Reading"
+                ],
+                "summary": "Correct what names an issue, or move it to another title of its library",
+                "description": "Corrections survive a rescan, whatever the file names say.",
+                "operationId": "adminReadingIssueCorrect",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectIssueRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The corrected issue",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IssueDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue or publication not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An impossible date or week, or a publication of another library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/reading/issues/{publicId}/join": {
+            "post": {
+                "tags": [
+                    "Admin - Reading"
+                ],
+                "summary": "Join another issue into this one",
+                "description": "The copies and the reading positions of the other issue move, and that issue is removed.",
+                "operationId": "adminReadingIssueJoin",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinIssuesRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The issue with the copies of both",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IssueDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The same issue, or one of another library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/reading/issues/{publicId}/separate": {
+            "post": {
+                "tags": [
+                    "Admin - Reading"
+                ],
+                "summary": "Make a copy of this issue an issue of its own",
+                "operationId": "adminReadingIssueSeparate",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SeparateIssueCopyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The new issue",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IssueDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found, or it has no such copy",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The issue has no other copy",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid copy ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/reading/review": {
+            "get": {
+                "tags": [
+                    "Admin - Reading"
+                ],
+                "summary": "List files that cannot be read, or whose name does not say which issue they hold",
+                "operationId": "adminReadingReview",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Files to look at, by title",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/IssueReviewResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/publications": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "List publications by title",
+                "operationId": "readingPublicationIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Part of the title",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Publications with an issue whose file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PublicationResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit or library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/publications/{publicId}": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Get a publication",
+                "operationId": "readingPublicationShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Publication public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The publication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicationResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Publication not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/publications/{publicId}/issues": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "List the issues of a publication, newest first",
+                "operationId": "readingPublicationIssues",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Publication public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Issues whose file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/IssueSummaryResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Publication not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Get an issue with the sizes of its pages",
+                "operationId": "readingIssueShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The issue",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IssueDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/continue-reading": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "List the issues that the member has not finished, the last read first",
+                "operationId": "getContinueReading",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Unfinished issues",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/IssueSummaryResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/position": {
+            "put": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Report the page that the member is reading",
+                "description": "The last page marks the issue as read, so that it opens at its first page again.",
+                "operationId": "readingIssuePosition",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReadingPositionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state, which is that of a newer report if there is one",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReadingStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The pages of the issue cannot be read; the reason is its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid page or time",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/read": {
+            "put": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Mark an issue as read or unread",
+                "operationId": "readingIssueRead",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetIssueReadRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReadingStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
                                 }
                             }
                         }
@@ -40381,7 +41721,8 @@
                             "podcast",
                             "audiobook",
                             "movie",
-                            "tv_show"
+                            "tv_show",
+                            "publication"
                         ]
                     },
                     "filesystemType": {
@@ -41417,6 +42758,117 @@
                 },
                 "required": [
                     "stationId"
+                ]
+            },
+            "RenamePublicationRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "title"
+                ]
+            },
+            "CorrectIssueRequest": {
+                "type": "object",
+                "description": "A field left out stays as it is, and null empties a date, week, number or year. An empty object confirms the designation as it is, so that an issue without one leaves the review list.",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "description": "A day, or a month such as 2027-01",
+                        "nullable": true,
+                        "pattern": "^\\d{4}-\\d{2}(-\\d{2})?$",
+                        "example": "2026-12-17"
+                    },
+                    "week": {
+                        "type": "integer",
+                        "description": "The ISO week; it needs a year, or a date that has one",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 53
+                    },
+                    "number": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "The year of the week or the number",
+                        "nullable": true,
+                        "minimum": 1000,
+                        "maximum": 9999
+                    },
+                    "publication": {
+                        "type": "string",
+                        "description": "The title of the same library to move the issue to",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "newPublicationTitle": {
+                        "type": "string",
+                        "description": "A new title to move the issue to; not together with `publication`",
+                        "minLength": 1
+                    }
+                }
+            },
+            "JoinIssuesRequest": {
+                "type": "object",
+                "properties": {
+                    "issue": {
+                        "type": "string",
+                        "description": "The issue whose copies and reading positions move",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "issue"
+                ]
+            },
+            "SeparateIssueCopyRequest": {
+                "type": "object",
+                "properties": {
+                    "copy": {
+                        "type": "string",
+                        "description": "The copy that becomes an issue of its own",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "copy"
+                ]
+            },
+            "ReadingPositionRequest": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "description": "The page that was shown, counted from 1; the higher one of a spread. A page past the end counts as the last.",
+                        "minimum": 1
+                    },
+                    "observedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the device showed the page, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now."
+                    }
+                },
+                "required": [
+                    "page",
+                    "observedAt"
+                ]
+            },
+            "SetIssueReadRequest": {
+                "type": "object",
+                "properties": {
+                    "read": {
+                        "type": "boolean",
+                        "description": "False removes the mark and the page"
+                    }
+                },
+                "required": [
+                    "read"
                 ]
             },
             "CreateRecommendationRequest": {
@@ -48420,7 +49872,8 @@
                             "podcast",
                             "audiobook",
                             "movie",
-                            "tv_show"
+                            "tv_show",
+                            "publication"
                         ]
                     },
                     "granted": {
@@ -48466,7 +49919,8 @@
                             "podcast",
                             "audiobook",
                             "movie",
-                            "tv_show"
+                            "tv_show",
+                            "publication"
                         ]
                     },
                     "filesystemType": {
@@ -50339,6 +51793,233 @@
                     "userId",
                     "stationId",
                     "starredAt"
+                ]
+            },
+            "PublicationResource": {
+                "type": "object",
+                "description": "A magazine, a newspaper or another title with its issues",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "libraryPublicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "issueCount": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "unreadCount": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "latestIssue": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/IssueSummaryResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "libraryPublicId",
+                    "issueCount",
+                    "unreadCount",
+                    "latestIssue"
+                ]
+            },
+            "IssueDetailResource": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/IssueSummaryResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "pageSizes": {
+                                "type": "array",
+                                "description": "Width and height of each page in points; empty unless the issue is readable",
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "number"
+                                    },
+                                    "minItems": 2,
+                                    "maxItems": 2
+                                }
+                            },
+                            "hasText": {
+                                "type": "boolean",
+                                "description": "Whether any page has a text layer"
+                            },
+                            "canDownload": {
+                                "type": "boolean",
+                                "description": "Whether the member may save the original file"
+                            },
+                            "copies": {
+                                "type": "array",
+                                "description": "For administrators only; the first is the one that is shown",
+                                "items": {
+                                    "$ref": "#/components/schemas/IssueCopyResource"
+                                }
+                            }
+                        },
+                        "required": [
+                            "pageSizes",
+                            "hasText",
+                            "canDownload"
+                        ]
+                    }
+                ]
+            },
+            "IssueReviewResource": {
+                "type": "object",
+                "description": "A file that cannot be read, or whose name does not say which issue it holds",
+                "properties": {
+                    "issue": {
+                        "$ref": "#/components/schemas/IssueSummaryResource"
+                    },
+                    "copy": {
+                        "type": "object",
+                        "properties": {
+                            "publicId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "path": {
+                                "type": "string",
+                                "description": "Below the folder of the library"
+                            }
+                        },
+                        "required": [
+                            "publicId",
+                            "path"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "no_issue_in_name",
+                            "damaged",
+                            "encrypted",
+                            "unsupported"
+                        ]
+                    }
+                },
+                "required": [
+                    "issue",
+                    "copy",
+                    "reason"
+                ]
+            },
+            "IssueSummaryResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "publication": {
+                        "type": "object",
+                        "properties": {
+                            "publicId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "publicId",
+                            "title"
+                        ]
+                    },
+                    "designation": {
+                        "$ref": "#/components/schemas/IssueDesignationResource"
+                    },
+                    "pageCount": {
+                        "type": "integer",
+                        "description": "Null unless the issue is readable",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "description": "A picture of the whole first page",
+                        "nullable": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there",
+                        "enum": [
+                            "readable",
+                            "damaged",
+                            "encrypted",
+                            "unsupported",
+                            "unavailable"
+                        ]
+                    },
+                    "reading": {
+                        "$ref": "#/components/schemas/ReadingStateResource"
+                    },
+                    "libraryPublicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "publication",
+                    "designation",
+                    "pageCount",
+                    "coverUrl",
+                    "state",
+                    "reading",
+                    "libraryPublicId"
+                ]
+            },
+            "ReadingStateResource": {
+                "type": "object",
+                "description": "Where the member stands in the issue",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "description": "The page to open; null opens the first one",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "readAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the last page was shown or the member marked the issue as read",
+                        "nullable": true
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The time of the newest report",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "page",
+                    "readAt",
+                    "updatedAt"
                 ]
             },
             "RecommendationJobResource": {
@@ -54273,6 +55954,81 @@
                     }
                 }
             },
+            "IssueCopyResource": {
+                "type": "object",
+                "description": "A file that holds the issue",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Below the folder of the library"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    },
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether the last scan found the file"
+                    },
+                    "hasText": {
+                        "type": "boolean"
+                    },
+                    "pageCount": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "path",
+                    "size",
+                    "available",
+                    "hasText",
+                    "pageCount"
+                ]
+            },
+            "IssueDesignationResource": {
+                "type": "object",
+                "description": "What names an issue within its title; all null for a publication without issues",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "description": "The day, or the month such as 2027-01 when only that is known",
+                        "nullable": true,
+                        "pattern": "^\\d{4}-\\d{2}(-\\d{2})?$",
+                        "example": "2026-12-17"
+                    },
+                    "week": {
+                        "type": "integer",
+                        "description": "The ISO week",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 53
+                    },
+                    "number": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "The year of the week or the number, else that of the date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "date",
+                    "week",
+                    "number",
+                    "year"
+                ]
+            },
             "PlaybackTransferResource": {
                 "type": "object",
                 "properties": {
@@ -54939,6 +56695,14 @@
         {
             "name": "Radio - Starred",
             "description": "Star/unstar radio stations"
+        },
+        {
+            "name": "Reading",
+            "description": "Magazines, newspapers and other publications, and where the member stands in them"
+        },
+        {
+            "name": "Admin - Reading",
+            "description": "Corrections of publications and their issues"
         },
         {
             "name": "Recommendation",

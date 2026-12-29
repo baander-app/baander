@@ -59,7 +59,7 @@ memory or PID options: the worker units run without Docker memory, CPU or PID
 limits and without CPU sets, and the supervisor admits no work against a memory or
 PID budget. Its child ceiling follows from the profile and the consumer count: the
 roles the layout runs, the autoscaler when the consumer count can change, one media
-child per slot, one local helper per consumer, the scheduled console child and the
+child per slot and one that draws pages, one local helper per consumer, the scheduled console child and the
 lease helper. The supervisor refuses to start when
 PostgreSQL's default time zone is not UTC, or when PostgreSQL cannot be reached to
 check it. It checks both database URLs, each on a connection of its own.
@@ -131,7 +131,8 @@ a readiness result nor a containment receipt.
 Under `transcode`, the media coordinator admits at most the profile's video and
 audio slots: by default 8 video slots, or 12 with a hardware encoder, and 12 audio
 slots; see [Media slots](../configuration/deployment-profiles.md#media-slots).
-Under `remux`, audio and video copy jobs share the configured copy slots. Completed artifacts can
+Under `remux`, audio and video copy jobs share the configured copy slots. One more job
+at a time draws the pages of magazines, under both capabilities. Completed artifacts can
 be delivered without a producer, but their reuse never authorizes re-encoding.
 Each job uses a fresh kernel in control and sends bounded native requests over
 the private Unix socket to execution. Hardware probing, FFmpeg, video CPU helpers

@@ -12,6 +12,7 @@ use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
+use App\Library\Application\PublicationScanner;
 use App\Library\Application\TvScanner;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\ValueObject\LibraryPath;
@@ -83,6 +84,7 @@ final class TvLibraryScanTest extends TestCase
             new MusicScanner($directory, $this->index, $logger, $cancellation, $transaction),
             $movieScanner,
             new TvScanner($movieScanner),
+            new PublicationScanner($directory, $this->index, $logger, $cancellation, $transaction),
             new EventDispatcher(),
             $logger,
         );

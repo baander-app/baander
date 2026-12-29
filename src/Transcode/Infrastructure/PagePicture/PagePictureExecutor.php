@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Infrastructure\PagePicture;
+
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
+use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
+use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use App\Transcode\Infrastructure\Storage\WorkerOwnedTreeRemovalException;
+use Closure;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
+use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Throwable;
+
+/** Draws one claimed batch and publishes each page as soon as it is finished. */
+#[AsAlias('worker.media.page_executor', public: true)]
+final readonly class PagePictureExecutor
+{
+    private const int RENEW_NANOSECONDS = 1_000_000_000;
+
+    public function __construct(
+        private PagePictureBatchesInterface $batches,
+        private PagePictureFiles $files,
+        private PdfDocumentPortInterface $documents,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /** @param callable(): bool $stopRequested */
+    public function run(PagePictureClaim $claim, callable $stopRequested): void
+    {
+        try {
+            $outcome = $this->draw($claim, $stopRequested);
+            match ($outcome) {
+                null => $this->batches->defer($claim),
+                PdfOutcome::Done => $this->batches->complete($claim),
+                default => $this->fail($claim, $outcome, 'the program ended with ' . $outcome->value),
+            };
+            $this->files->evict();
+        } catch (Throwable $error) {
+            // The daemon may still run the command, so only the end of the whole unit is safe.
+            if ($error instanceof NativeExecutionException && $error->uncertain) {
+                throw $error;
+            }
+            $this->fail($claim, null, $error->getMessage());
+        } finally {
+            try {
+                $this->files->removeScratch();
+            } catch (WorkerOwnedTreeRemovalException $stayed) {
+                $this->logger->warning('The scratch folder of the page pictures stayed; the next batch removes it.', ['exception' => $stayed]);
+            }
+        }
+    }
+
+    /**
+     * From the page that a reader waits for to the end of the batch, then the pages before it. A run
+     * that ends early keeps the pages it finished, and the next one starts after them, so a slow server
+     * draws a batch in as many runs as it needs.
+     *
+     * @param callable(): bool $stopRequested
+     *
+     * @return PdfOutcome|null null when the drawing was stopped
+     */
+    private function draw(PagePictureClaim $claim, callable $stopRequested): ?PdfOutcome
+    {
+        $batch = $claim->work->batch;
+        if (!is_file($batch->sourcePath)) {
+            throw new RuntimeException('the file is gone');
+        }
+        $start = $batch->requestedPage ?? $batch->firstPage;
+        foreach ([[$start, $batch->lastPage], [$batch->firstPage, $start - 1]] as [$first, $last]) {
+            while (($missing = $this->missing($batch, $first, $last)) !== []) {
+                $outcome = $this->documents->draw(
+                    $batch->sourcePath,
+                    $missing[0],
+                    array_last($missing),
+                    $batch->width,
+                    $this->files->scratch($batch->key()),
+                    $this->publisher($claim, $stopRequested),
+                );
+                if ($outcome === null) {
+                    return null;
+                }
+                if (!$this->files->holds($batch, $missing[0])) {
+                    return $outcome === PdfOutcome::Done ? PdfOutcome::Damaged : $outcome;
+                }
+            }
+        }
+
+        return PdfOutcome::Done;
+    }
+
+    /**
+     * The next pages without a picture that follow one another.
+     *
+     * @return list<int>
+     */
+    private function missing(PagePictureBatch $batch, int $first, int $last): array
+    {
+        $missing = [];
+        for ($page = $first; $page <= $last; ++$page) {
+            if (!$this->files->holds($batch, $page)) {
+                $missing[] = $page;
+            } elseif ($missing !== []) {
+                break;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @param callable(): bool $stopRequested
+     *
+     * @return Closure(array<int, string>): bool
+     */
+    private function publisher(PagePictureClaim $claim, callable $stopRequested): Closure
+    {
+        $renewAt = 0;
+
+        return function (array $pictures) use ($claim, $stopRequested, &$renewAt): bool {
+            foreach ($pictures as $page => $file) {
+                $this->files->publish($claim->work->batch, $page, $file);
+            }
+            if ($stopRequested()) {
+                return false;
+            }
+            if (hrtime(true) >= $renewAt) {
+                $renewAt = hrtime(true) + self::RENEW_NANOSECONDS;
+
+                return $this->batches->renew($claim);
+            }
+
+            return true;
+        };
+    }
+
+    private function fail(PagePictureClaim $claim, ?PdfOutcome $outcome, string $reason): void
+    {
+        $this->batches->fail($claim, $outcome);
+        $this->logger->warning('Page pictures {batch} failed: {reason}', ['batch' => $claim->work->batch->key(), 'reason' => $reason]);
+    }
+}

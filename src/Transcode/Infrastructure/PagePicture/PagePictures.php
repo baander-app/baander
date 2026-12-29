@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Infrastructure\PagePicture;
+
+use App\Shared\Infrastructure\Swoole\Async;
+use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
+use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
+use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use InvalidArgumentException;
+use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+
+/** The web server's side of the page pictures: it queues batches for the media worker and waits for its files. */
+#[AsAlias(PagePicturesInterface::class)]
+final readonly class PagePictures implements PagePicturesInterface
+{
+    private const float POLL_SECONDS = 0.05;
+
+    /** A reader within this many pages of a batch's end needs the next batch soon. */
+    private const int LAST_PAGES = 2;
+
+    public function __construct(
+        private PagePictureFiles $files,
+        private PagePictureBatchesInterface $batches,
+        private float $waitSeconds = 20.0,
+    ) {
+    }
+
+    #[\Override]
+    public function page(string $sourcePath, string $sourceHash, int $pageCount, int $page, int $width): string
+    {
+        if ($page < 1 || $page > $pageCount) {
+            throw new InvalidArgumentException('The file has no such page.');
+        }
+        $batch = PagePictureBatch::around($sourcePath, $sourceHash, $pageCount, $page, $width);
+        $picture = $this->files->read($batch, $page);
+        if ($picture === null) {
+            $this->batches->admit($batch);
+        }
+        if ($page > $batch->lastPage - self::LAST_PAGES) {
+            $this->prepare($batch->following($pageCount));
+        }
+
+        return $picture ?? $this->await($batch, $page);
+    }
+
+    private function prepare(?PagePictureBatch $batch): void
+    {
+        if ($batch !== null && !array_all(range($batch->firstPage, $batch->lastPage), fn (int $page): bool => $this->files->holds($batch, $page))) {
+            $this->batches->admit($batch);
+        }
+    }
+
+    /**
+     * A failure that was there before this reader is tried again; one that comes while the reader
+     * waits ends the wait, so that a reader waits for one attempt at most.
+     */
+    private function await(PagePictureBatch $batch, int $page): string
+    {
+        $deadline = hrtime(true) + (int) ($this->waitSeconds * 1e9);
+        $isFirstLook = true;
+        do {
+            // The picture is looked for after the row, because a job publishes its pictures before it ends its row.
+            $work = $this->batches->find($batch->key());
+            $picture = $this->files->read($batch, $page);
+            if ($picture !== null) {
+                return $picture;
+            }
+            if ($work === null) {
+                // The batch was drawn, and the picture left the cache since.
+                $this->batches->admit($batch);
+            } elseif ($work->failed && $isFirstLook) {
+                $this->batches->reopen($work, $batch);
+            } elseif ($work->failed) {
+                throw new PagePictureFailedException($work->outcome);
+            }
+            $isFirstLook = false;
+            Async::sleep(self::POLL_SECONDS);
+        } while (hrtime(true) < $deadline);
+
+        throw new PagePictureBusyException();
+    }
+}

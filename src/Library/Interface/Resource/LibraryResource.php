@@ -28,7 +28,7 @@ use OpenApi\Spec as OA;
         'type' => new OA\Schema(
             description: 'Library type',
             type: 'string',
-            enum: ['music', 'podcast', 'audiobook', 'movie', 'tv_show'],
+            enum: ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication'],
         ),
         'filesystemType' => new OA\Schema(
             description: 'Filesystem type',

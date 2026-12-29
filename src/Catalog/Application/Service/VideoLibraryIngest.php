@@ -32,7 +32,7 @@ final readonly class VideoLibraryIngest implements LibraryFilesIngestInterface
         return in_array($libraryType, ['movie', 'tv_show'], true);
     }
 
-    public function titled(array $files): array
+    public function titled(Uuid $libraryId, array $files): array
     {
         return array_filter(array_column($files, null, 'absolutePath'), $this->videos->isImported(...));
     }

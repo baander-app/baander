@@ -236,6 +236,7 @@ match the `README.md` that 16 contexts have and one stylesheet in `Command`.
 | `Context:Filesystem` | `file:src/Filesystem//*` | 11 |
 | `Context:Library` | `file:src/Library//*` | 155 |
 | `Context:Lyrics` | `file:src/Lyrics//*` | 60 |
+| `Context:Reading` | `file:src/Reading//*` | 60 |
 | `Context:Media` | `file:src/Media//*` | 54 |
 | `Context:Metadata` | `file:src/Metadata//*` | 123 |
 | `Context:Notification` | `file:src/Notification//*` | 86 |

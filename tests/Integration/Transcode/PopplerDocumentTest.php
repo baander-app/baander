@@ -38,7 +38,7 @@ final class PopplerDocumentTest extends TestCase
         $documents = new PopplerDocument();
 
         $pages = $documents->pages($path);
-        $text = $documents->text($path);
+        $text = $documents->text($path, 3);
         $cover = $documents->cover($path, 1600);
 
         self::assertSame([PdfOutcome::Done, PdfOutcome::Done, PdfOutcome::Done], [$pages->outcome, $text->outcome, $cover->outcome]);
@@ -62,7 +62,14 @@ final class PopplerDocumentTest extends TestCase
         $font = '/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 9 0 R >> >> >>';
         $document = str_replace("xref\n0 8", sprintf("9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n0 8", strlen($map), $map), SamplePdf::document(['a', 'b'], null, $font));
 
-        self::assertSame(["A\fB", 'CD'], new PopplerDocument()->text($this->pdf($document))->pages);
+        self::assertSame(["A\fB", 'CD'], new PopplerDocument()->text($this->pdf($document), 2)->pages);
+    }
+
+    public function testTheTextOfALongDocumentKeepsItsPagesAcrossRuns(): void
+    {
+        $texts = array_map(static fn (int $page): string => "page $page", range(1, 201));
+
+        self::assertSame($texts, new PopplerDocument()->text($this->pdf(SamplePdf::document($texts)), 201)->pages);
     }
 
     #[DataProvider('unreadable')]
@@ -72,7 +79,7 @@ final class PopplerDocumentTest extends TestCase
         $documents = new PopplerDocument();
 
         self::assertSame($expected, $documents->pages($path)->outcome);
-        self::assertSame($expected, $documents->text($path)->outcome);
+        self::assertSame($expected, $documents->text($path, 1)->outcome);
         self::assertSame($expected, $documents->cover($path, 1600)->outcome);
         self::assertSame($expected, $documents->draw($path, 1, 1, 1600, $this->folder . '/pages', static fn(array $pages): bool => $pages === []));
     }
@@ -88,7 +95,7 @@ final class PopplerDocumentTest extends TestCase
 
     public function testADocumentThatOnlyForbidsChangesOpens(): void
     {
-        self::assertSame(self::TEXTS, new PopplerDocument()->text($this->pdf(SamplePdf::encrypted(self::TEXTS, '')))->pages);
+        self::assertSame(self::TEXTS, new PopplerDocument()->text($this->pdf(SamplePdf::encrypted(self::TEXTS, '')), 3)->pages);
     }
 
     public function testAPageThatNeedsTooMuchMemoryReachesTheLimitAndTheNextDocumentIsRead(): void

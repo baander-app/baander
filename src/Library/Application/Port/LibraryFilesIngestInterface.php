@@ -27,7 +27,7 @@ interface LibraryFilesIngestInterface
      *
      * @return array<string, DiscoveredFile>
      */
-    public function titled(array $files): array;
+    public function titled(Uuid $libraryId, array $files): array;
 
     /**
      * Writes titles only in transactions in which LibraryMediaFilesInterface::isHeldByDeleteForImport()

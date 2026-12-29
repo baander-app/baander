@@ -27,6 +27,7 @@ use App\Transcode\Application\DTO\AudioRenditionRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
@@ -622,6 +623,7 @@ final class CooperativeLoopHostTest extends TestCase
             $video,
             $audio,
             $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class),
+            $this->createStub(PagePictureBatchesInterface::class),
             $this->createStub(MediaWorkerAuthorityInterface::class),
             new InMemoryMediaSlotRecord(),
             new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: $audioSlots),

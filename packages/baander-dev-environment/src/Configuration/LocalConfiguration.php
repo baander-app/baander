@@ -60,7 +60,7 @@ final class LocalConfiguration
             if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug) !== 1 || isset($slugs[$slug])) {
                 throw new WorkflowError('Development library slugs must be valid and unique.');
             }
-            if (!in_array($entry->type, ['music', 'podcast', 'audiobook', 'movie', 'tv_show'], true)) {
+            if (!in_array($entry->type, ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication'], true)) {
                 throw new WorkflowError('Unsupported development library type: ' . $entry->type);
             }
             if (!str_starts_with($entry->path, '/') || !is_dir($entry->path) || !is_readable($entry->path)) {

@@ -22,6 +22,7 @@ graph TD
     Filesystem["Filesystem"]
     UserPreference["UserPreference"]
     Lyrics["Lyrics"]
+    Reading["Reading"]
 
     Shared -.->|"used by all"| Auth
     Shared -.->|"used by all"| Library
@@ -37,6 +38,7 @@ graph TD
     Shared -.->|"used by all"| Filesystem
     Shared -.->|"used by all"| UserPreference
     Shared -.->|"used by all"| Lyrics
+    Shared -.->|"used by all"| Reading
 
     Library -->|"Doctrine FK"| Auth
     Catalog -->|"ExtractAlbumCoverCommand"| Metadata
@@ -55,6 +57,10 @@ graph TD
     Transcode -->|"VideoRepositoryInterface"| Catalog
 
     Lyrics -->|"SongLookupInterface"| Catalog
+
+    Library -->|"discovered files"| Reading
+    Reading -->|"PDF programs, page pictures"| Transcode
+    Reading -->|"covers"| Media
 
     Notification -.->|"consumes events"| Auth
     Notification -.->|"consumes events"| Library
@@ -237,6 +243,18 @@ graph TD
 | **Events** | None |
 | **Tech** | LRCLIB API (anti-corruption layer via `LrclibClient`), Symfony HttpClient |
 
+### Reading
+
+| Attribute | Detail |
+|-----------|--------|
+| **Responsibility** | Magazines, newspapers and other PDF files: titles, issues, the files that hold them, and members' reading positions |
+| **Namespace** | `App\Reading` |
+| **Aggregates** | `Publication`, `Issue`, `IssueCopy` (state objects) |
+| **Repositories** | `PublicationRepositoryInterface` |
+| **Ports** | `CoverFingerprinterInterface`, `IssueCopyResolverInterface`, `IssueDownloadPermissionInterface` |
+| **Events** | None |
+| **Tech** | Poppler through Transcode's PDF contract, GD for cover fingerprints |
+
 ---
 
 ## Shared Kernel (`src/Shared/`)
@@ -410,6 +428,10 @@ graph TD
     Transcode -->|"party playback grant"| Party
     Transcode -->|"video lookup"| Catalog
     Lyrics -->|"song/album metadata"| Catalog
+    Reading -->|"import contract, media files<br/><small>Application</small>"| Library
+    Reading -->|"PDF contract<br/><small>Application</small>"| Transcode
+    Reading -->|"image contract<br/><small>Application</small>"| Media
+    Reading -->|"download permission<br/><small>Infrastructure</small>"| Download
     Catalog -->|"MusicBrainz lookup, album and artist sync messages, ExtractAlbumCoverCommand<br/><small>Application</small>"| Metadata
     Catalog -->|"artist and album merge<br/><small>Infrastructure</small>"| Activity
     Catalog -->|"artist and album merge<br/><small>Infrastructure</small>"| Recommendation
@@ -435,7 +457,7 @@ graph TD
 
 ### Catalog -> Library (Application layer)
 
-- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries. Library imports no Catalog class; Catalog depends on the `Library Files Discovered Contract` Deptrac layer.
+- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest`. Library imports no class of either; both depend on the `Library Files Discovered Contract` Deptrac layer.
 - **Why:** Library scans discover media files and Catalog owns the entities. The outbox records the event in the transaction that commits the index rows.
 
 ### Lyrics -> Catalog (Application + Interface layer)

@@ -84,7 +84,9 @@ found; catalog work may still be running.
 - **Pre-release.** The developer uses Bånder daily on their own instance. There are no
   production deployments.
 - **Music and movies** are the main workflows. TV and disc backups are newer and less
-  complete. Podcasts, audiobooks, ebooks, comics and concerts do not work yet.
+  complete. Podcasts, audiobooks, EPUB books, comics and concerts do not work yet.
+- **Magazines and newspapers** in PDF files are read in the web app; the desktop and
+  Android apps follow.
 - **Smart playlists** store their rules but do not evaluate them, so they select no music.
 - **Casting.** Safari offers AirPlay through the system's own picker; it has not been
   tried on a physical receiver. Chromecast and DLNA are in development, and the published

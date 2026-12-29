@@ -370,11 +370,25 @@ describe('an issue that cannot be opened', () => {
   })
 
   it('shows the reason in the page when the file goes away while it is read', async () => {
-    api.onGet(PAGE_PATH).reply(409, new Blob([JSON.stringify({ reason: 'unavailable' })], { type: 'application/json' }))
+    api.onGet(PAGE_PATH).reply(409, new Blob(
+      [JSON.stringify({ error: { message: 'Gone', code: 409, details: { reason: 'unavailable' } } })],
+      { type: 'application/json' },
+    ))
     await openIssue()
     const retry = await screen.findByRole('button', { name: 'Retry page 1' })
     expect(retry.closest('[role="alert"]')).toHaveTextContent('File not available')
   })
+})
+
+it('shows the stored cover until the first page is drawn', async () => {
+  api.onGet(PAGE_PATH).reply(() => new Promise(() => undefined))
+  api.onGet('/api/images/cover/file').reply(200, new Blob(['cover']))
+
+  await openIssue({ coverUrl: '/api/images/cover/file' })
+
+  const firstPage = document.querySelector('[data-page="1"]')
+  await waitFor(() => expect(firstPage?.querySelector('img')).toHaveAttribute('alt', ''))
+  expect(document.querySelector('[data-page="2"] img')).toBeNull()
 })
 
 describe('the context panel', () => {

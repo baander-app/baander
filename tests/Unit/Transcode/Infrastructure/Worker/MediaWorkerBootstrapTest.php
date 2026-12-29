@@ -169,7 +169,11 @@ PHP);
     #[DataProvider('launchFenceClients')]
     public function testLaunchFenceAdmitsOnlyTheProfilesSlotClients(string $kind, string $clientId, bool $admitted): void
     {
-        $key = $kind === 'audio' ? str_repeat('a', 32) : '019a9e53-8192-72dd-a50a-9f15553cecaf';
+        $key = match ($kind) {
+            'audio' => str_repeat('a', 32),
+            'page' => '0123456789abcdef-1600-9',
+            default => '019a9e53-8192-72dd-a50a-9f15553cecaf',
+        };
         $report = $this->runMediaJob($kind, $clientId, $key);
         // An admitted client passes the fence and fails only at the absent native socket.
         self::assertSame($admitted ? NativeExecutionException::class : \RuntimeException::class, $report['exceptionClass']);
@@ -182,6 +186,13 @@ PHP);
         foreach ([str_repeat('a', 64), str_repeat('a', 16), str_repeat('A', 32)] as $key) {
             $refused = $this->runMediaJob('audio', 'media-audio-0', $key);
             self::assertSame(\RuntimeException::class, $refused['exceptionClass'], $key);
+        }
+    }
+
+    public function testAPageKeyThatNamesNoBatchIsRefusedBeforeAnyNativeCall(): void
+    {
+        foreach (['0123456789abcdef', '../../../../etc/-1600-1', '0123456789abcdef-1600-0'] as $key) {
+            self::assertSame(\RuntimeException::class, $this->runMediaJob('page', 'media-page-0', $key)['exceptionClass'], $key);
         }
     }
 
@@ -226,6 +237,9 @@ PHP);
         yield 'shared copy client in a transcode deployment' => ['video', 'media-copy-0', false];
         yield 'disc menu on the last video slot' => ['disc-menu', 'media-video-7', true];
         yield 'disc menu on an audio slot' => ['disc-menu', 'media-audio-0', false];
+        yield 'page slot' => ['page', 'media-page-0', true];
+        yield 'page on an audio slot' => ['page', 'media-audio-0', false];
+        yield 'audio job on the page slot' => ['audio', 'media-page-0', false];
     }
 
     /** @return iterable<string, array{string, list<string>, bool}> */

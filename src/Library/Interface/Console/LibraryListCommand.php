@@ -31,7 +31,7 @@ final class LibraryListCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('type', null, InputOption::VALUE_REQUIRED, 'Only libraries of this type: music, podcast, audiobook, movie or tv_show');
+        $this->addOption('type', null, InputOption::VALUE_REQUIRED, 'Only libraries of this type: music, podcast, audiobook, movie, tv_show or publication');
         AdminCommandSupport::addJsonOption($this);
     }
 

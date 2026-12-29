@@ -21,7 +21,7 @@ final class DeploymentProfileTest extends TestCase
         $profile = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12);
 
         self::assertSame(['transcode', 4, 10, 4, 0, 8, 12], [$profile->capability, $profile->webWorkers, $profile->doctrinePoolSlots, $profile->ordinaryConsumerLimit, $profile->sharedCopySlots, $profile->videoEncoderSlots, $profile->audioEncoderSlots]);
-        self::assertSame(20, $profile->mediaChildSlots());
+        self::assertSame(8 + 12 + 1, $profile->mediaChildSlots());
         self::assertEquals($profile, DeploymentProfile::fromJson($profile->toJson()));
         self::assertEquals($profile, DeploymentProfile::resolve($profile->toJson()));
     }
@@ -31,7 +31,7 @@ final class DeploymentProfileTest extends TestCase
         $remux = self::remux();
 
         self::assertSame(['remux', 2, 4, 1, 2, 0, 0], [$remux->capability, $remux->webWorkers, $remux->doctrinePoolSlots, $remux->ordinaryConsumerLimit, $remux->sharedCopySlots, $remux->videoEncoderSlots, $remux->audioEncoderSlots]);
-        self::assertSame(2, $remux->mediaChildSlots());
+        self::assertSame(2 + 1, $remux->mediaChildSlots());
         self::assertEquals($remux, DeploymentProfile::fromJson($remux->toJson()));
         self::assertEquals($remux, DeploymentProfile::resolve($remux->toJson()));
     }
@@ -96,8 +96,8 @@ final class DeploymentProfileTest extends TestCase
     {
         $remux = self::remux();
 
-        self::assertSame(['supervisor' => 0, 'media-control' => 1, 'media-copy-0' => 2, 'media-copy-1' => 2], $remux->nativeClientCommandCaps());
-        self::assertSame([5, 12, 4, 1], [$remux->nativeCommandLimit(), $remux->nativeResultLimit(), $remux->nativeClientLimit(), $remux->mediaHelperLimit()]);
+        self::assertSame(['supervisor' => 0, 'media-control' => 1, 'media-copy-0' => 2, 'media-copy-1' => 2, 'media-page-0' => 1], $remux->nativeClientCommandCaps());
+        self::assertSame([6, 14, 5, 1], [$remux->nativeCommandLimit(), $remux->nativeResultLimit(), $remux->nativeClientLimit(), $remux->mediaHelperLimit()]);
         self::assertSame(['media-copy-0', 'media-copy-1'], $remux->mediaClientIds('video'));
         self::assertSame(['media-copy-0', 'media-copy-1'], $remux->mediaClientIds('audio'));
         self::assertSame(8, count(self::remux(copySlots: 8)->mediaClientIds('audio')));
@@ -109,14 +109,14 @@ final class DeploymentProfileTest extends TestCase
 
         self::assertSame(['transcode', 4, 10, 4, 0, 8, 12], [$default->capability, $default->webWorkers, $default->doctrinePoolSlots, $default->ordinaryConsumerLimit, $default->sharedCopySlots, $default->videoEncoderSlots, $default->audioEncoderSlots]);
         self::assertEquals($default, DeploymentProfile::resolve(''));
-        self::assertSame([29, 60, 22, 1], [$default->nativeCommandLimit(), $default->nativeResultLimit(), $default->nativeClientLimit(), $default->mediaHelperLimit()]);
+        self::assertSame([30, 62, 23, 1], [$default->nativeCommandLimit(), $default->nativeResultLimit(), $default->nativeClientLimit(), $default->mediaHelperLimit()]);
     }
 
     public function testSlotsSetTheNativePeerLimitAboveTheirClients(): void
     {
-        self::assertSame(22 + 4, (new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12))->nativePeerLimit());
-        self::assertSame(6 + 4, (new DeploymentProfile(videoEncoderSlots: 3, audioEncoderSlots: 1))->nativePeerLimit());
-        self::assertSame(4 + 4, self::remux()->nativePeerLimit());
+        self::assertSame(23 + 4, (new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12))->nativePeerLimit());
+        self::assertSame(7 + 4, (new DeploymentProfile(videoEncoderSlots: 3, audioEncoderSlots: 1))->nativePeerLimit());
+        self::assertSame(5 + 4, self::remux()->nativePeerLimit());
     }
 
     public function testFingerprintFollowsEverySetting(): void
@@ -135,7 +135,7 @@ final class DeploymentProfileTest extends TestCase
     {
         $profile = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12);
 
-        self::assertSame([29, 60, 2 + 20], [$profile->nativeCommandLimit(), $profile->nativeResultLimit(), $profile->nativeClientLimit()]);
+        self::assertSame([30, 62, 2 + 20 + 1], [$profile->nativeCommandLimit(), $profile->nativeResultLimit(), $profile->nativeClientLimit()]);
         self::assertSame('media-video-7', array_last($profile->mediaClientIds('video')));
         self::assertSame('media-audio-11', array_last($profile->mediaClientIds('audio')));
         self::assertNotContains('media-video-8', $profile->mediaClientIds('video'));
@@ -158,7 +158,19 @@ final class DeploymentProfileTest extends TestCase
         self::assertSame([], $profile->mediaClientIds('video'));
         $clients = array_keys($profile->nativeClientCommandCaps());
         self::assertSame([], array_filter($clients, static fn (string $client): bool => str_starts_with($client, 'media-video-')));
-        self::assertSame([5, 12, 6], [$profile->nativeCommandLimit(), $profile->nativeResultLimit(), $profile->nativeClientLimit()]);
+        self::assertSame([6, 14, 7], [$profile->nativeCommandLimit(), $profile->nativeResultLimit(), $profile->nativeClientLimit()]);
+    }
+
+    public function testEveryDeploymentDrawsPagesOnOneSlotOfItsOwn(): void
+    {
+        $audioOnly = new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 0);
+        $compact = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, workerLayout: 'compact');
+        foreach ([new DeploymentProfile(), $audioOnly, self::remux(), $compact] as $profile) {
+            self::assertSame(['media-page-0'], $profile->mediaClientIds('page'));
+            self::assertSame(1, $profile->nativeClientCommandCaps()['media-page-0']);
+            self::assertNotContains('media-page-0', [...$profile->mediaClientIds('video'), ...$profile->mediaClientIds('audio')]);
+        }
+        self::assertSame(1, $audioOnly->mediaChildSlots());
     }
 
     public function testUnknownMediaKindHasNoClients(): void
@@ -223,7 +235,7 @@ final class DeploymentProfileTest extends TestCase
         $profile = new DeploymentProfile(videoEncoderSlots: $slots[0], audioEncoderSlots: $slots[1]);
 
         self::assertSame($slots, [$profile->videoEncoderSlots, $profile->audioEncoderSlots]);
-        self::assertSame(array_sum($slots), $profile->mediaChildSlots());
+        self::assertSame(array_sum($slots) + 1, $profile->mediaChildSlots());
         self::assertEquals($profile, DeploymentProfile::fromJson($profile->toJson()));
     }
 
@@ -240,11 +252,11 @@ final class DeploymentProfileTest extends TestCase
 
         self::assertNotNull($bounds);
         // Web: 4 workers × (10 Doctrine + 1 dedicated); 4 ordinary consumers; 3 scheduled consumer;
-        // 2 lease agents; 5 scheduler; 5 other control roles; 2 operator clients.
-        self::assertSame(44 + 4 + 3 + 2 + 5 + 5 + 2, $bounds->fixedClients);
-        self::assertSame(500 - 65, $bounds->mediaJobClients);
+        // 2 lease agents; 5 scheduler; 5 other control roles; 2 operator clients; 2 page job.
+        self::assertSame(44 + 4 + 3 + 2 + 5 + 5 + 2 + 2, $bounds->fixedClients);
+        self::assertSame(500 - 67, $bounds->mediaJobClients);
         // Video slots also run disc menus, and up to four parked ones hold two connections each.
-        self::assertSame([intdiv(435 - 4 * 2, 3), 217], [$bounds->maximumVideoSlots, $bounds->maximumAudioSlots]);
+        self::assertSame([intdiv(433 - 4 * 2, 3), 216], [$bounds->maximumVideoSlots, $bounds->maximumAudioSlots]);
         self::assertNull(self::remux()->mediaSlotBounds());
     }
 
@@ -253,16 +265,16 @@ final class DeploymentProfileTest extends TestCase
         $bounds = (new DeploymentProfile(webWorkers: 2, doctrinePoolSlots: 4, ordinaryConsumerLimit: 1, videoEncoderSlots: 1, audioEncoderSlots: 2))->mediaSlotBounds();
 
         self::assertNotNull($bounds);
-        self::assertSame(10 + 1 + 3 + 2 + 5 + 5 + 2, $bounds->fixedClients);
+        self::assertSame(10 + 1 + 3 + 2 + 5 + 5 + 2 + 2, $bounds->fixedClients);
     }
 
     public function testTranscodeAcceptsEachKindUpToItsMaximum(): void
     {
-        self::assertSame(142, (new DeploymentProfile(videoEncoderSlots: 142, audioEncoderSlots: 0))->videoEncoderSlots);
-        self::assertSame(217, (new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 217))->audioEncoderSlots);
-        // 3 × 99 + 2 × 65 + 4 parked disc menus × 2 = 435 pooled connections, exactly what media jobs may hold.
-        $shared = new DeploymentProfile(videoEncoderSlots: 99, audioEncoderSlots: 65);
-        self::assertSame([99, 65], [$shared->videoEncoderSlots, $shared->audioEncoderSlots]);
+        self::assertSame(141, (new DeploymentProfile(videoEncoderSlots: 141, audioEncoderSlots: 0))->videoEncoderSlots);
+        self::assertSame(216, (new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 216))->audioEncoderSlots);
+        // 3 × 99 + 2 × 64 + 4 parked disc menus × 2 = 433 pooled connections, exactly what the jobs may hold.
+        $shared = new DeploymentProfile(videoEncoderSlots: 99, audioEncoderSlots: 64);
+        self::assertSame([99, 64], [$shared->videoEncoderSlots, $shared->audioEncoderSlots]);
     }
 
     /** @param array{int, int} $slots */
@@ -283,18 +295,19 @@ final class DeploymentProfileTest extends TestCase
     {
         yield 'negative video' => [[-1, 1], 'zero or more video slots'];
         yield 'negative audio' => [[1, -1], 'zero or more audio slots'];
-        yield 'one video above its maximum' => [[143, 0], 'at most 142 video slots'];
-        yield 'one video above its maximum, naming the parked disc menus' => [[143, 0], 'parked disc menus hold 8'];
-        yield 'one audio above its maximum' => [[0, 218], 'at most 217 audio slots'];
-        yield 'both kinds above the shared remainder' => [[99, 66], 'open 437 pooled client connections, more than the 435'];
+        yield 'one video above its maximum' => [[142, 0], 'at most 141 video slots'];
+        yield 'one video above its maximum, naming the parked disc menus' => [[142, 0], 'parked disc menus hold 8'];
+        yield 'one video above its maximum, naming the page job' => [[142, 0], 'web and worker processes and the page job hold 67'];
+        yield 'one audio above its maximum' => [[0, 217], 'at most 216 audio slots'];
+        yield 'both kinds above the shared remainder' => [[99, 65], 'open 435 pooled client connections, more than the 433'];
     }
 
     public function testJsonBeyondTheBoundsIsRejectedWhenTheProfileIsBuilt(): void
     {
         $fields = json_decode((new DeploymentProfile())->toJson(), true, flags: JSON_THROW_ON_ERROR);
-        $fields['videoEncoderSlots'] = 143;
+        $fields['videoEncoderSlots'] = 142;
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('at most 142 video slots');
+        $this->expectExceptionMessage('at most 141 video slots');
         DeploymentProfile::fromJson(json_encode($fields, JSON_THROW_ON_ERROR));
     }
 

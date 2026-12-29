@@ -39,7 +39,7 @@ Options:
   --media DIR               Folder with your media; repeat it for more folders.
                             The next three options belong to the --media before
                             them, or to the first one
-  --media-type TYPE         music, movie or tv_show (default: music)
+  --media-type TYPE         music, movie, tv_show or publication (default: music)
   --library-name NAME       Library display name (default: the folder's name)
   --library-slug SLUG       Library slug (generated from the name when omitted)
   --copy-media              Copy the folders of this run into Docker's media
@@ -316,8 +316,8 @@ for i in "${!media_dirs[@]}"; do
     fi
     media_types[i]=${media_types[i]:-music}
     case "${media_types[i]}" in
-        music|movie|tv_show) ;;
-        *) fail "Media type must be music, movie or tv_show." ;;
+        music|movie|tv_show|publication) ;;
+        *) fail "Media type must be music, movie, tv_show or publication." ;;
     esac
     for ((j = 0; j < i; j++)); do
         [[ ${library_slugs[j]} != "${library_slugs[i]}" ]] \

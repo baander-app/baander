@@ -6,7 +6,7 @@ namespace App\Transcode\Infrastructure\Doctrine;
 
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 
-/** Shared fencing primitives for the two media authorities; callers hold the runtime row lock. */
+/** Shared fencing primitives of the media runtime tables; callers of live() and owns() hold the row lock. */
 trait MediaRuntimeOwnership
 {
     /** @return array<string, mixed>|null */

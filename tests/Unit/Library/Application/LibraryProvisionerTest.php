@@ -12,6 +12,7 @@ use App\Library\Application\LibraryProvisioner;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Transcode\Application\Port\DiscProbePortInterface;
+use App\Library\Application\PublicationScanner;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
@@ -148,6 +149,7 @@ final class LibraryProvisionerTest extends TestCase
                 new MusicScanner($directoryScanner, $fileIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
                 $movieScanner,
                 new TvScanner($movieScanner),
+                new PublicationScanner($directoryScanner, $fileIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
                 $events,
                 $logger,
             ),

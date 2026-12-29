@@ -37,7 +37,36 @@ export async function fetchPageText(issueId: string, page: number, signal: Abort
   return response.data.data.text
 }
 
+/** How often a page is asked for while the server still draws it; each answer comes after up to 30 seconds. */
+const ATTEMPTS_WHILE_DRAWN = 3
+
 export async function fetchPagePicture(
+  issueId: string,
+  page: number,
+  width: PageWidth,
+  signal: AbortSignal,
+): Promise<Blob> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await requestPagePicture(issueId, page, width, signal)
+    } catch (error) {
+      const wait = secondsUntilDrawn(error)
+      if (wait === null || attempt === ATTEMPTS_WHILE_DRAWN) throw error
+      await new Promise(resolve => { setTimeout(resolve, wait * 1000) })
+      signal.throwIfAborted()
+    }
+  }
+}
+
+/** What the 503 for a page that is still in the queue asks to wait, or null for any other failure. */
+function secondsUntilDrawn(error: unknown): number | null {
+  if (!isAxiosError(error) || error.response?.status !== 503) return null
+  const seconds = Number(error.response.headers['retry-after'])
+
+  return seconds > 0 ? seconds : null
+}
+
+async function requestPagePicture(
   issueId: string,
   page: number,
   width: PageWidth,
@@ -60,7 +89,8 @@ async function refusal(error: unknown): Promise<IssueRefused | null> {
   if (!isAxiosError(error) || error.response?.status !== 409) return null
   const body: unknown = error.response.data
   if (!(body instanceof Blob)) return null
-  const { reason } = JSON.parse(await body.text()) as { reason?: IssueState }
+  const { error: refused } = JSON.parse(await body.text()) as { error?: { details?: { reason?: IssueState } } }
+  const reason = refused?.details?.reason
 
   return reason ? new IssueRefused(reason) : null
 }

@@ -24,6 +24,7 @@ start with the [Architecture Overview](../architecture/overview.md).
 | [Playlist](playlist.md) | Manual playlists, collaborators, and stored smart playlist rules |
 | [QoL](qol.md) | Stream governance and quality-of-life allocation |
 | [Radio](radio.md) | Internet radio, country subscriptions, and station starring |
+| [Reading](reading.md) | Magazines, newspapers and other PDF files: titles, issues, copies and reading positions |
 | [Recommendation](recommendation.md) | Music recommendation algorithms |
 | [Scheduler](scheduler.md) | Cron-like scheduled job execution |
 | [Session](session.md) | Listening sessions and registered devices |

@@ -53,7 +53,7 @@ final class LibraryTypeTest extends TestCase
 
     public function testAllCasesCount(): void
     {
-        $this->assertCount(5, LibraryType::cases());
+        $this->assertCount(6, LibraryType::cases());
     }
 
     public function testFromValueReturnsCorrectCase(): void
@@ -63,6 +63,7 @@ final class LibraryTypeTest extends TestCase
         $this->assertSame(LibraryType::Audiobook, LibraryType::from('audiobook'));
         $this->assertSame(LibraryType::Movie, LibraryType::from('movie'));
         $this->assertSame(LibraryType::TvShow, LibraryType::from('tv_show'));
+        $this->assertSame(LibraryType::Publication, LibraryType::from('publication'));
     }
 
     public function testTryFromReturnsNullForInvalidValue(): void

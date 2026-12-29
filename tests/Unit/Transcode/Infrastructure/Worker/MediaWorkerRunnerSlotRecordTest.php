@@ -14,6 +14,7 @@ use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
@@ -215,7 +216,7 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
         $video = $this->createMock(TranscodeExecutionOwnershipPort::class);
         $video->expects(self::never())->method('pending');
         $audio = $this->createStub(AudioRenditionRuntimePort::class);
-        $runner = new MediaWorkerRunner($video, $audio, $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, new DeploymentProfile());
+        $runner = new MediaWorkerRunner($video, $audio, $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class), $this->createStub(PagePictureBatchesInterface::class), $this->createStub(MediaWorkerAuthorityInterface::class), $this->record, new DeploymentProfile());
 
         $this->expectExceptionMessage('database refused the delete');
         $runner->run(static fn (): bool => false, static function (): void {
@@ -251,6 +252,7 @@ final class MediaWorkerRunnerSlotRecordTest extends TestCase
             $video,
             $audio,
             $this->createStub(DiscMenuSessionStoreInterface::class), $this->createStub(DownloadWorkSourceInterface::class),
+            $this->createStub(PagePictureBatchesInterface::class),
             $authority ?? $this->createStub(MediaWorkerAuthorityInterface::class),
             $record ?? $this->record,
             $profile,

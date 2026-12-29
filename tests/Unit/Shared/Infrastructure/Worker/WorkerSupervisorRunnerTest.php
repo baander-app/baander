@@ -117,24 +117,25 @@ final class WorkerSupervisorRunnerTest extends TestCase
     /** @return iterable<string,array{string,DeploymentProfile,int,int,int}> */
     public static function profileCeilings(): iterable
     {
+        // Control: the roles, a child per slot of the size, the page child and the lease helper.
         $transcode = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12);
         $remux = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $compactTranscode = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12, workerLayout: 'compact');
         $compactRemux = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact');
-        yield 'transcode control at one consumer' => ['control', $transcode, 1, 0, 3 + 20 + 1];
-        yield 'transcode control scaling to four consumers' => ['control', $transcode, 4, 0, 4 + 20 + 1];
+        yield 'transcode control at one consumer' => ['control', $transcode, 1, 0, 3 + 20 + 1 + 1];
+        yield 'transcode control scaling to four consumers' => ['control', $transcode, 4, 0, 4 + 20 + 1 + 1];
         yield 'transcode execution with four consumers and a console' => ['execution', $transcode, 4, 320, 5 * 2 + 1 + 1];
-        yield 'remux control' => ['control', $remux, 1, 0, 3 + 2 + 1];
+        yield 'remux control' => ['control', $remux, 1, 0, 3 + 2 + 1 + 1];
         yield 'remux execution' => ['execution', $remux, 1, 0, 2 * 2 + 1];
-        yield 'compact transcode control at one consumer' => ['control', $compactTranscode, 1, 0, 1 + 20 + 1];
-        yield 'compact transcode control scaling to four consumers' => ['control', $compactTranscode, 4, 0, 2 + 20 + 1];
+        yield 'compact transcode control at one consumer' => ['control', $compactTranscode, 1, 0, 1 + 20 + 1 + 1];
+        yield 'compact transcode control scaling to four consumers' => ['control', $compactTranscode, 4, 0, 2 + 20 + 1 + 1];
         yield 'compact transcode execution with four consumers and a console' => ['execution', $compactTranscode, 4, 320, 4 * 2 + 1 + 1];
-        yield 'compact remux control' => ['control', $compactRemux, 1, 0, 1 + 1 + 1];
+        yield 'compact remux control' => ['control', $compactRemux, 1, 0, 1 + 1 + 1 + 1];
         yield 'compact remux execution with a console' => ['execution', $compactRemux, 1, 192, 1 * 2 + 1 + 1];
         yield 'compact remux execution' => ['execution', $compactRemux, 1, 0, 1 * 2 + 1];
     }
 
-    public function testRemuxMediaReservesItsTwoChildSlots(): void
+    public function testRemuxMediaReservesItsTwoCopySlotsAndThePageSlot(): void
     {
         $project = dirname(__DIR__, 5);
         $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
@@ -142,7 +143,7 @@ final class WorkerSupervisorRunnerTest extends TestCase
             0, '/tmp/baander-worker-locks', '/run/baander-worker', deploymentProfile: new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2));
         $definitions = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration);
         $media = array_values(array_filter($definitions, static fn ($definition): bool => $definition->id === 'media'))[0];
-        self::assertSame(2, $media->descendantProcessReservation);
+        self::assertSame(2 + 1, $media->descendantProcessReservation);
     }
 
     public function testResolvedEnvironmentRejectsConsumerOverrideWithoutExposingCredentials(): void
@@ -450,7 +451,7 @@ PHP;
         self::assertSame(['relay', 'scheduler', 'media', 'autoscaler'], array_column($definitions->invoke($runner, $control), 'id'));
         $controlRoles = $definitions->invoke($runner, $control);
         self::assertSame([PHP_BINARY, '-d', 'memory_limit=256M', dirname(__DIR__, 5) . '/bin/worker-scheduler.php'], $controlRoles[1]->argv);
-        self::assertSame([0, 0, 20, 0], array_column($controlRoles, 'descendantProcessReservation'));
+        self::assertSame([0, 0, 20 + 1, 0], array_column($controlRoles, 'descendantProcessReservation'));
         self::assertSame([['relay'], ['scheduler'], ['media'], ['autoscaler']], array_column($controlRoles, 'roles'));
         $execution = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', 320 * 1024 * 1024, '/tmp/locks', '/run/baander-worker', new DeploymentProfile());
         $roles = $definitions->invoke($runner, $execution);

@@ -291,6 +291,7 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
             'downloads/sources/0123456789abcdef.index',
             'downloads/estimates/' . (new PublicId())->toString() . '/sample.mp4',
             'encoder-qualification/probe.mp4',
+            'page-pictures/01/0123456789abcdef/1600/1.jpg',
             'qol-state/governor_state.json',
             'subtitle-assets/0123456789abcdef/subtitles.ass',
             'timeline-previews/0123456789abcdef/sprite.jpg',
@@ -313,7 +314,7 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         self::assertSame([], $result->skippedActive);
         self::assertSame([10, 3], [$result->totalCacheBytesBefore, $result->totalCacheBytesAfter]);
         self::assertSame(7, $result->bytesFreed);
-        foreach (['downloads', 'encoder-qualification', 'qol-state', 'subtitle-assets', 'timeline-previews'] as $directory) {
+        foreach (['downloads', 'encoder-qualification', 'page-pictures', 'qol-state', 'subtitle-assets', 'timeline-previews'] as $directory) {
             self::assertNotContains($directory, [...$result->deletedDirectories, ...$result->retainedDirectories, ...$result->skippedActive]);
         }
         foreach ($foreign as $path) {

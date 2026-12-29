@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional\Reading;
+
+use App\Auth\Domain\Model\GuestAccountExpiry;
+use App\Auth\Domain\Model\User;
+use App\Library\Application\Port\LibraryAccessPortInterface;
+use App\Library\Domain\Model\Library;
+use App\Library\Domain\Repository\LibraryRepositoryInterface;
+use App\Library\Domain\ValueObject\LibraryPath;
+use App\Library\Domain\ValueObject\LibrarySlug;
+use App\Library\Domain\ValueObject\LibraryType;
+use App\Reading\Domain\Model\Issue;
+use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Tests\Functional\Auth\SetsUpGuests;
+use App\Tests\Functional\TestCase;
+use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
+use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/** Pages, page texts and the original file over HTTP, with pictures that a worker drew before. */
+final class IssuePageTest extends TestCase
+{
+    use BuildsReadingLibrary;
+    use SetsUpGuests;
+
+    private const string FILE = 'Sample.Weekly.Week.52.2026.pdf';
+    private const string CONTENTS = '%PDF-1.4 sample issue';
+
+    private string $folder;
+    private string $hash;
+    private User $member;
+    private Library $library;
+    private Issue $issue;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->folder = (string) realpath(sys_get_temp_dir()) . '/magazines-' . (random_bytes(4) |> bin2hex(...));
+        mkdir($this->folder);
+        file_put_contents($this->folder . '/' . self::FILE, self::CONTENTS);
+        $this->hash = random_bytes(8) |> bin2hex(...);
+        $this->member = $this->createTestUser();
+        $this->library = Library::create('Magazines', new LibrarySlug(basename($this->folder)), new LibraryPath($this->folder), LibraryType::Publication, FilesystemType::Local);
+        self::getContainer()->get(LibraryRepositoryInterface::class)->save($this->library);
+        self::getContainer()->get(LibraryAccessPortInterface::class)->grant($this->member->getId(), $this->library->getId());
+        $this->issue = $this->issue($this->publication($this->library, 'Sample Weekly'), self::FILE, pages: 12);
+        $this->connection()->executeStatement('UPDATE issue_copies SET hash = ? WHERE issue_id = ?', [$this->hash, $this->issue->getId()->toString()]);
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove([
+            $this->folder,
+            $_SERVER['CONVERT_STORAGE_PATH'] . '/page-pictures/' . substr($this->hash, 0, 2) . '/' . $this->hash,
+        ]);
+        parent::tearDown();
+    }
+
+    public function testAPageAnswersItsPictureInTheWidthThatIsAskedFor(): void
+    {
+        $this->draw(9, 1600, 'narrow');
+        $this->draw(9, 2400, 'wide');
+
+        $narrow = $this->request('/pages/9');
+        self::assertSame([200, 'narrow'], [$narrow->getStatusCode(), $this->body()]);
+        self::assertSame('image/jpeg', $narrow->headers->get('Content-Type'));
+        self::assertSame('no-store, private', $narrow->headers->get('Cache-Control'));
+        self::assertSame('nosniff', $narrow->headers->get('X-Content-Type-Options'));
+        self::assertSame(200, $this->request('/pages/9?width=2400')->getStatusCode());
+        self::assertSame('wide', $this->body());
+    }
+
+    public function testOnlyPagesOfTheIssueAndTheOfferedWidthsAreThere(): void
+    {
+        foreach (['/pages/0', '/pages/13', '/pages/13/text'] as $path) {
+            $this->assertJsonResponse($this->request($path), 404);
+        }
+        foreach (['800', 'wide', ''] as $width) {
+            $this->assertJsonResponse($this->request('/pages/1?width=' . $width), 422);
+        }
+    }
+
+    public function testAPageThatIsReadyIsGoneForAMemberWhoLostTheLibrary(): void
+    {
+        $this->draw(9, 1600, 'narrow');
+        self::assertSame(200, $this->request('/pages/9')->getStatusCode());
+
+        self::getContainer()->get(LibraryAccessPortInterface::class)->revoke($this->member->getId(), $this->library->getId());
+
+        foreach (['/pages/9', '/pages/9/text', '/file'] as $path) {
+            $this->assertJsonResponse($this->request($path), 404);
+        }
+        $this->assertJsonResponse($this->anonymousRequest('GET', $this->path('/pages/9')), 401);
+    }
+
+    public function testAnIssueThatCannotBeReadSaysWhyAndItsFileCanStillBeSaved(): void
+    {
+        $this->connection()->executeStatement(
+            "UPDATE issue_copies SET condition = 'encrypted', page_count = 0 WHERE issue_id = ?",
+            [$this->issue->getId()->toString()],
+        );
+
+        foreach (['/pages/1', '/pages/1/text'] as $path) {
+            $answer = $this->assertJsonResponse($this->request($path), 409, 'error');
+            self::assertSame(CopyCondition::Encrypted->value, $answer['error']['details']['reason']);
+        }
+        self::assertSame(200, $this->request('/file')->getStatusCode());
+    }
+
+    #[DataProvider('missingPictures')]
+    public function testAPageWithoutAPictureSaysWhetherToWaitOrToGiveUp(Throwable $cause, int $status, string $reason, ?string $retryAfter): void
+    {
+        $pictures = self::createStub(PagePicturesInterface::class);
+        $pictures->method('page')->willThrowException($cause);
+        self::getContainer()->set(PagePicturesInterface::class, $pictures);
+
+        $response = $this->request('/pages/3');
+
+        self::assertSame($reason, $this->assertJsonResponse($response, $status, 'error')['error']['details']['reason']);
+        self::assertSame($retryAfter, $response->headers->get('Retry-After'));
+    }
+
+    /** @return iterable<string, array{Throwable, int, string, string|null}> */
+    public static function missingPictures(): iterable
+    {
+        yield 'every page before it is drawn first' => [new PagePictureBusyException(), 503, 'page_not_ready', '2'];
+        yield 'the page passes the limits' => [new PagePictureFailedException(PdfOutcome::LimitReached), 502, 'page_not_drawn', null];
+        yield 'the program did not run' => [new PagePictureFailedException(null), 502, 'page_not_drawn', null];
+        yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(PdfOutcome::ConfinementUnavailable), 409, 'unsupported', null];
+    }
+
+    public function testAPageAnswersItsText(): void
+    {
+        $this->connection()->executeStatement(
+            "INSERT INTO issue_page_texts (copy_id, page, text) SELECT id, 2, 'Søndag' FROM issue_copies WHERE issue_id = ?",
+            [$this->issue->getId()->toString()],
+        );
+
+        self::assertSame(['page' => 2, 'text' => 'Søndag'], $this->read($this->path('/pages/2/text'), $this->member));
+        self::assertSame(['page' => 3, 'text' => ''], $this->read($this->path('/pages/3/text'), $this->member));
+    }
+
+    public function testTheOriginalAnswersWholeAndInParts(): void
+    {
+        $whole = $this->request('/file');
+        self::assertSame([200, self::CONTENTS], [$whole->getStatusCode(), $this->body()]);
+        self::assertSame('application/pdf', $whole->headers->get('Content-Type'));
+        self::assertSame('attachment', $whole->headers->get('Content-Disposition'));
+        self::assertSame('no-store, private', $whole->headers->get('Cache-Control'));
+        self::assertSame("default-src 'none'; sandbox", $whole->headers->get('Content-Security-Policy'));
+
+        $this->client->setServerParameter('HTTP_RANGE', 'bytes=1-3');
+        $part = $this->request('/file');
+        self::assertSame([206, 'bytes 1-3/' . strlen(self::CONTENTS), 'PDF'], [$part->getStatusCode(), $part->headers->get('Content-Range'), $this->body()]);
+    }
+
+    public function testAGuestAndAMemberWhoseDownloadsAreOffReadButDoNotSave(): void
+    {
+        $this->draw(1, 1600, 'first');
+        $guest = $this->createGuest(GuestAccountExpiry::Never, [$this->library->getSlug()->toString()])->user;
+        self::assertSame(200, $this->request('/pages/1', $guest)->getStatusCode());
+        $this->assertJsonResponse($this->request('/file', $guest), 403);
+
+        $permission = '/api/admin/users/' . $this->member->getPublicId()->toString() . '/settings/download.allowed';
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', $permission, $this->createSuperAdminUser(), ['value' => false]), 200);
+        self::assertSame(200, $this->request('/pages/1')->getStatusCode());
+        $this->assertJsonResponse($this->request('/file'), 403);
+    }
+
+    public function testAFileThatIsGoneIsNotFound(): void
+    {
+        unlink($this->folder . '/' . self::FILE);
+
+        $this->assertJsonResponse($this->request('/file'), 404);
+    }
+
+    private function draw(int $page, int $width, string $picture): void
+    {
+        $files = self::getContainer()->get(PagePictureFiles::class);
+        $file = $files->scratch('test') . '/picture.jpg';
+        file_put_contents($file, $picture);
+        $files->publish(PagePictureBatch::around('/media/a.pdf', $this->hash, 12, $page, $width), $page, $file);
+    }
+
+    private function request(string $path, ?User $member = null): Response
+    {
+        return $this->authenticatedRequest('GET', $this->path($path), $member ?? $this->member);
+    }
+
+    private function path(string $path): string
+    {
+        return '/api/reading/issues/' . $this->issue->getPublicId()->toString() . $path;
+    }
+
+    private function body(): string
+    {
+        return $this->client->getInternalResponse()->getContent();
+    }
+}

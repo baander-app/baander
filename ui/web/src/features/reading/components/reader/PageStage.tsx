@@ -45,6 +45,7 @@ const Sheet = styled.div`
 
 interface PageStageProps {
   issueId: string
+  coverUrl: string | null
   state: ReaderState
   change: (change: ReaderChange) => void
   pictures: PagePictures
@@ -53,7 +54,7 @@ interface PageStageProps {
 }
 
 /** The shown pages and their neighbors, which stand ready on both sides for a finger to pull in. */
-export function PageStage({ issueId, state, change, pictures, hasText, onTap }: PageStageProps) {
+export function PageStage({ issueId, coverUrl, state, change, pictures, hasText, onTap }: PageStageProps) {
   const stage = useRef<HTMLDivElement>(null)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const gestures = usePageGestures({ stage, state, change, onTap })
@@ -102,6 +103,7 @@ export function PageStage({ issueId, state, change, pictures, hasText, onTap }: 
                 <PagePicture
                   key={page}
                   issueId={issueId}
+                  coverUrl={page === 1 ? coverUrl : null}
                   page={page}
                   width={`${100 * aspects[index] / wholeAspect}%`}
                   pictures={pictures}

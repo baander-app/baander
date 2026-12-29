@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
+
+use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Transcode\Application\DTO\MediaWorkerIdentity;
+use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
+use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Infrastructure\PagePicture\PagePictures;
+use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+final class PagePicturesTest extends TestCase
+{
+    private const string HASH = '0123456789abcdef';
+    private const int PAGES = 20;
+
+    private string $storage;
+    private PagePictureFiles $files;
+    private InMemoryPagePictureBatches $batches;
+
+    protected function setUp(): void
+    {
+        $this->storage = sys_get_temp_dir() . '/baander-pages-' . bin2hex(random_bytes(8));
+        mkdir($this->storage);
+        $this->files = new PagePictureFiles(self::createStub(SystemSettingsPortInterface::class), $this->storage);
+        $this->batches = new InMemoryPagePictureBatches();
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->storage);
+    }
+
+    public function testAReaderGetsThePageAsSoonAsItIsDrawnWhileTheRestOfTheBatchIsStillDue(): void
+    {
+        $this->batches->beforeFind = $this->afterLooks(3, fn () => $this->draw(12));
+
+        self::assertStringEndsWith('/1600/12.jpg', $this->page(12));
+
+        self::assertSame([self::HASH . '-1600-9'], array_keys($this->batches->works));
+        self::assertSame(12, $this->batches->works[self::HASH . '-1600-9']->batch->requestedPage);
+    }
+
+    public function testAPageThatIsThereNeedsNoBatch(): void
+    {
+        $this->draw(12);
+
+        $this->page(12);
+
+        self::assertSame([], $this->batches->works);
+    }
+
+    /** @param list<string> $ahead */
+    #[DataProvider('lastPages')]
+    public function testTheLastTwoPagesOfABatchBringTheNextOneWithoutAWait(int $page, array $ahead): void
+    {
+        $this->draw($page);
+
+        $this->page($page);
+
+        self::assertSame($ahead, array_keys($this->batches->works));
+    }
+
+    /** @return iterable<string, array{int, list<string>}> */
+    public static function lastPages(): iterable
+    {
+        yield 'the third from the end' => [6, []];
+        yield 'the last but one' => [7, [self::HASH . '-1600-9']];
+        yield 'the last' => [16, [self::HASH . '-1600-17']];
+        yield 'the last of the file' => [20, []];
+    }
+
+    public function testABatchAheadThatIsDrawnIsNotQueuedAgain(): void
+    {
+        $this->draw(8, ...range(9, 16));
+
+        $this->page(8);
+
+        self::assertSame([], $this->batches->works);
+    }
+
+    public function testAnEarlierFailureIsTriedOnceMoreFromThePageThatIsAskedFor(): void
+    {
+        $this->failBatch(9, PdfOutcome::LimitReached);
+        $this->batches->beforeFind = $this->afterLooks(3, fn () => $this->draw(14));
+
+        self::assertStringEndsWith('/14.jpg', $this->page(14));
+
+        $work = $this->batches->works[self::HASH . '-1600-9'];
+        self::assertFalse($work->failed);
+        self::assertSame(14, $work->batch->requestedPage);
+    }
+
+    public function testAFailureThatComesWhileAReaderWaitsEndsTheWaitWithItsReason(): void
+    {
+        $this->batches->beforeFind = $this->afterLooks(3, fn () => $this->failBatch(9, PdfOutcome::LimitReached));
+
+        try {
+            $this->page(12);
+            self::fail('The page was never drawn.');
+        } catch (PagePictureFailedException $failure) {
+            self::assertSame(PdfOutcome::LimitReached, $failure->outcome);
+        }
+    }
+
+    public function testAPageThatWasDrawnBeforeItsBatchFailedIsServed(): void
+    {
+        $this->batches->beforeFind = $this->afterLooks(3, function (): void {
+            $this->draw(12);
+            $this->failBatch(9, PdfOutcome::LimitReached);
+        });
+
+        self::assertStringEndsWith('/12.jpg', $this->page(12));
+    }
+
+    public function testAPageThatLeftTheCacheWhileAReaderWaitedIsQueuedAgain(): void
+    {
+        $this->batches->beforeFind = $this->afterLooks(3, function (): void {
+            $this->batches->works = [];
+            $this->batches->beforeFind = $this->afterLooks(2, fn () => $this->draw(12));
+        });
+
+        self::assertStringEndsWith('/12.jpg', $this->page(12));
+
+        self::assertArrayHasKey(self::HASH . '-1600-9', $this->batches->works);
+    }
+
+    public function testAReaderDoesNotWaitForeverAndTheBatchStaysQueued(): void
+    {
+        try {
+            new PagePictures($this->files, $this->batches, 0.1)->page('/media/a.pdf', self::HASH, self::PAGES, 12, 1600);
+            self::fail('No worker drew the page.');
+        } catch (PagePictureBusyException) {
+            self::assertArrayHasKey(self::HASH . '-1600-9', $this->batches->works);
+        }
+    }
+
+    #[DataProvider('impossible')]
+    public function testOnlyPagesOfTheFileAndTheOfferedWidthsAreDrawn(int $page, int $width): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new PagePictures($this->files, $this->batches)->page('/media/a.pdf', self::HASH, self::PAGES, $page, $width);
+    }
+
+    /** @return iterable<string, array{int, int}> */
+    public static function impossible(): iterable
+    {
+        yield 'page 0' => [0, 1600];
+        yield 'a page past the end' => [self::PAGES + 1, 1600];
+        yield 'another width' => [1, 800];
+    }
+
+    private function page(int $page): string
+    {
+        return new PagePictures($this->files, $this->batches, 5.0)->page('/media/a.pdf', self::HASH, self::PAGES, $page, 1600);
+    }
+
+    private function draw(int ...$pages): void
+    {
+        $scratch = $this->files->scratch('test');
+        foreach ($pages as $page) {
+            file_put_contents($scratch . '/' . $page, 'picture');
+            $this->files->publish(PagePictureBatch::around('/media/a.pdf', self::HASH, self::PAGES, $page, 1600), $page, $scratch . '/' . $page);
+        }
+    }
+
+    private function failBatch(int $first, PdfOutcome $outcome): void
+    {
+        $batch = PagePictureBatch::around('/media/a.pdf', self::HASH, self::PAGES, $first, 1600);
+        $this->batches->admit($batch);
+        $claim = $this->batches->claim($batch->key(), new MediaWorkerIdentity('baander.app:test', str_repeat('a', 32), 'media', 1));
+        self::assertNotNull($claim);
+        $this->batches->fail($claim, $outcome);
+    }
+
+    /** Runs the action before the given look of a reader at the queue. */
+    private function afterLooks(int $looks, callable $action): \Closure
+    {
+        return static function () use (&$looks, $action): void {
+            if (--$looks === 0) {
+                $action();
+            }
+        };
+    }
+}

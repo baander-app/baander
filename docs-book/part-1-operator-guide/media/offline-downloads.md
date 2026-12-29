@@ -91,7 +91,7 @@ The server settings are in the group **Downloads** under **Admin → Settings**,
 | `download.storage_limit_gb` (**Download storage**) | Server | `100` | How many gigabytes, each 1024³ bytes, converted files and their reservations may take. New downloads wait while it is full. |
 | `download.grace_hours` (**Keep fetched downloads**) | Server | `24` | How many hours the server keeps a file after its device confirmed that it holds it. |
 | `download.unfetched_days` (**Keep unfetched downloads**) | Server | `30` | How many days the server keeps a prepared file that its device has not fetched. |
-| `download.allowed` (**May download**) | User | `true` | Whether the user may download at all. |
+| `download.allowed` (**May download**) | User | `true` | Whether the user may download at all, and save the files of magazine issues. |
 | `download.max_quality` (**Highest download resolution**) | User | `unlimited` | The largest resolution the user may choose, by the name of a ladder tier such as `1080p` or `4K`. |
 | `download.max_active` (**Downloads at once**) | User | `0` | How many downloads the user may have queued, preparing or paused at once; `0` sets no limit. |
 

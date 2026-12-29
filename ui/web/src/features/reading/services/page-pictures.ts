@@ -3,7 +3,8 @@ import { fetchPagePicture, IssueRefused, PAGE_WIDTHS, type PageWidth } from './r
 
 const PAGES_BEFORE = 2
 const PAGES_AFTER = 4
-const REQUESTS_AT_ONCE = 3
+/** A waiting request holds a database connection of the server, which draws one page after the other anyway. */
+const REQUESTS_AT_ONCE = 2
 
 /** What a page shows: its picture, a sharper one over it once that is there, or why there is none. */
 export interface PagePicture {

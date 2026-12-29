@@ -11,6 +11,7 @@ use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Library\Application\PublicationScanner;
 use App\Library\Application\ScanResult;
 use App\Library\Application\TvScanner;
 use App\Library\Domain\Model\Library;
@@ -34,7 +35,7 @@ use Symfony\Component\Filesystem\Filesystem;
 /** Scans of real folders whose drive is not connected, fails, or leaves while the scan runs. */
 final class DisconnectedDriveScanTest extends TestCase
 {
-    private const array EXTENSIONS = ['music' => 'flac', 'movie' => 'mkv', 'tv_show' => 'mkv'];
+    private const array EXTENSIONS = ['music' => 'flac', 'movie' => 'mkv', 'tv_show' => 'mkv', 'publication' => 'pdf'];
 
     private string $base;
     private string $root;
@@ -72,7 +73,7 @@ final class DisconnectedDriveScanTest extends TestCase
     /** @return iterable<string, array{LibraryType, bool}> */
     public static function scans(): iterable
     {
-        foreach ([LibraryType::Music, LibraryType::Movie, LibraryType::TvShow] as $type) {
+        foreach ([LibraryType::Music, LibraryType::Movie, LibraryType::TvShow, LibraryType::Publication] as $type) {
             yield $type->value => [$type, false];
             yield $type->value . ', full rescan' => [$type, true];
         }
@@ -81,7 +82,7 @@ final class DisconnectedDriveScanTest extends TestCase
     /** @return iterable<string, array{LibraryType, string, bool}> */
     public static function unusableRoots(): iterable
     {
-        foreach ([LibraryType::Music, LibraryType::Movie, LibraryType::TvShow] as $type) {
+        foreach ([LibraryType::Music, LibraryType::Movie, LibraryType::TvShow, LibraryType::Publication] as $type) {
             foreach (['missing', 'closed', 'hidden', 'empty'] as $root) {
                 yield $type->value . ', ' . $root . ', known files' => [$type, $root, true];
                 yield $type->value . ', ' . $root . ', new library' => [$type, $root, false];
@@ -208,7 +209,7 @@ final class DisconnectedDriveScanTest extends TestCase
     /** @return iterable<string, array{LibraryType, string}> */
     public static function leftovers(): iterable
     {
-        foreach ([LibraryType::Music, LibraryType::Movie, LibraryType::TvShow] as $type) {
+        foreach ([LibraryType::Music, LibraryType::Movie, LibraryType::TvShow, LibraryType::Publication] as $type) {
             yield $type->value . ', a file manager\'s file' => [$type, '.directory'];
             yield $type->value . ', a new title of the size of a known one' => [$type, 'Download/new.' . self::EXTENSIONS[$type->value]];
             yield $type->value . ', the folder of a known title' => [$type, 'Title/cover.txt'];
@@ -438,6 +439,9 @@ final class DisconnectedDriveScanTest extends TestCase
         if ($type === LibraryType::Music) {
             return new MusicScanner(...$arguments)->scan($library, $rescan, $publish);
         }
+        if ($type === LibraryType::Publication) {
+            return new PublicationScanner(...$arguments)->scan($library, $rescan, $publish);
+        }
         $movies = new MovieScanner(...[...$arguments, $this->discBackups(), $this->discProbe($beforeProbes)]);
 
         return $type === LibraryType::Movie
@@ -497,7 +501,7 @@ final class DisconnectedDriveScanTest extends TestCase
     private function file(LibraryType $type, string $title): string
     {
         $path = $this->root . '/' . $title . '.' . self::EXTENSIONS[$type->value];
-        $this->filesystem->dumpFile($path, 'content of ' . $title);
+        $this->filesystem->dumpFile($path, ($type === LibraryType::Publication ? "%PDF-1.7\n" : '') . 'content of ' . $title);
 
         return $path;
     }

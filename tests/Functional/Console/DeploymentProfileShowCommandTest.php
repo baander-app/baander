@@ -43,9 +43,9 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
         self::assertSame($profile->fingerprint(), $document['fingerprint']);
         self::assertSame([
             'videoSlots' => 8, 'audioSlots' => 12, 'sharedCopySlots' => 0,
-            'maximumVideoSlots' => 142, 'maximumAudioSlots' => 217,
-            'nativeCommandLimit' => 29, 'nativeResultLimit' => 60, 'nativeClientLimit' => 22, 'nativePeerLimit' => 26,
-            'supervisorChildCeiling' => ['control' => 1 + 3 + 1 + 20, 'execution' => 1 + (4 + 1) * 2 + 1],
+            'maximumVideoSlots' => 141, 'maximumAudioSlots' => 216,
+            'nativeCommandLimit' => 30, 'nativeResultLimit' => 62, 'nativeClientLimit' => 23, 'nativePeerLimit' => 27,
+            'supervisorChildCeiling' => ['control' => 1 + 3 + 1 + 20 + 1, 'execution' => 1 + (4 + 1) * 2 + 1],
         ], $document['limits']);
     }
 
@@ -56,8 +56,8 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
 
         self::assertSame(Command::SUCCESS, $command->execute([]));
         self::assertMatchesRegularExpression('/Worker layout\s+compact/', $command->getDisplay());
-        // control-loops with one copy child, and one consumer for both queues with its helper and the console child.
-        self::assertMatchesRegularExpression('/Control supervisor children\s+3\b/', $command->getDisplay());
+        // control-loops with a copy and a page child, and one consumer for both queues with its helper and the console child.
+        self::assertMatchesRegularExpression('/Control supervisor children\s+4\b/', $command->getDisplay());
         self::assertMatchesRegularExpression('/Execution supervisor children\s+4\b/', $command->getDisplay());
         self::assertSame(Command::SUCCESS, $command->execute(['--web-workers' => '2', '--json' => true]));
         $profile = DeploymentProfile::fromJson(json_encode(json_decode($command->getDisplay(), true, flags: JSON_THROW_ON_ERROR)['profile'], JSON_THROW_ON_ERROR));
@@ -72,19 +72,19 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
         $expected = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $profileJson = json_encode($document['profile'], JSON_THROW_ON_ERROR);
         self::assertEquals($expected, DeploymentProfile::fromJson($profileJson));
-        self::assertSame([0, 0, 2, null, null, 5, 12, 4], [
+        self::assertSame([0, 0, 2, null, null, 6, 14, 5], [
             $document['limits']['videoSlots'], $document['limits']['audioSlots'], $document['limits']['sharedCopySlots'],
             $document['limits']['maximumVideoSlots'], $document['limits']['maximumAudioSlots'],
             $document['limits']['nativeCommandLimit'], $document['limits']['nativeResultLimit'], $document['limits']['nativeClientLimit'],
         ]);
         // One ordinary consumer cannot scale, so the control unit runs no autoscaler.
-        self::assertSame(['control' => 1 + 3 + 2, 'execution' => 1 + (1 + 1) * 2 + 1], $document['limits']['supervisorChildCeiling']);
+        self::assertSame(['control' => 1 + 3 + 2 + 1, 'execution' => 1 + (1 + 1) * 2 + 1], $document['limits']['supervisorChildCeiling']);
     }
 
     public function testSlotsBeyondTheirBoundAreRejectedAsInvalidInputNamingTheBound(): void
     {
-        self::assertSame(Command::INVALID, $this->command->execute(['--capability' => 'transcode', '--video-slots' => '143'], ['capture_stderr_separately' => true]));
-        self::assertStringContainsString('at most 142 video slots', $this->command->getErrorOutput());
+        self::assertSame(Command::INVALID, $this->command->execute(['--capability' => 'transcode', '--video-slots' => '142'], ['capture_stderr_separately' => true]));
+        self::assertStringContainsString('at most 141 video slots', $this->command->getErrorOutput());
         self::assertSame('', $this->command->getDisplay());
     }
 

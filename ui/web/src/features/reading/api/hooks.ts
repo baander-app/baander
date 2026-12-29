@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import type { CorrectIssueRequest, IssueReviewResource, IssueReviewResourceReason } from '@/shared/api-client/gen/endpoints'
 import { retryOnce } from '@/shared/api-client/query-time-limit'
 import { saveFile } from '@/shared/utils/save-file'
 import { issueFullName, type NamedIssue } from '../lib/issue-label'
@@ -10,23 +11,10 @@ import { readingKeys, type PageParams, type PublicationListParams } from '../que
 import { applyReadingState, invalidateReading, type ItemResponse, type PageResponse } from './reading-cache'
 import type { IssueDetail, IssueSummary, Publication, ReadingState } from './types'
 
-export type ReviewReason = 'no_issue_in_name' | 'damaged' | 'encrypted' | 'unsupported'
-
-export interface ReadingReview {
-  issue: IssueSummary
-  copy: { publicId: string; path: string }
-  reason: ReviewReason
-}
-
+export type ReviewReason = IssueReviewResourceReason
+export type ReadingReview = IssueReviewResource
 /** What a correction changes: a field that is null is emptied, and one that is left out stays. */
-export interface IssueCorrection {
-  date?: string | null
-  week?: number | null
-  number?: number | null
-  year?: number | null
-  publication?: string
-  newPublicationTitle?: string
-}
+export type IssueCorrection = CorrectIssueRequest
 
 export function isGone(error: unknown): boolean {
   return isAxiosError(error) && error.response?.status === 404

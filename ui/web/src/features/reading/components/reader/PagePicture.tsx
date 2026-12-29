@@ -2,6 +2,7 @@ import { VisuallyHidden } from 'radix-ui'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import { issueProblem } from '../../lib/issue-state'
 import type { PagePictures } from '../../services/page-pictures'
@@ -57,15 +58,24 @@ function PageText({ issueId, page }: { issueId: string; page: number }) {
   return text ? <VisuallyHidden.Root>{text}</VisuallyHidden.Root> : null
 }
 
+/** The stored cover, which is there at once, while the server draws the first page. */
+function Cover({ url }: { url: string }) {
+  const { src } = useImageBlob(url)
+
+  return src ? <Picture src={src} alt="" draggable={false} /> : null
+}
+
 interface PagePictureProps {
   issueId: string
+  /** Given for the first page only. */
+  coverUrl: string | null
   page: number
   width: string
   pictures: PagePictures
   readsText: boolean
 }
 
-export function PagePicture({ issueId, page, width, pictures, readsText }: PagePictureProps) {
+export function PagePicture({ issueId, coverUrl, page, width, pictures, readsText }: PagePictureProps) {
   const { src, largeSrc, failure } = usePagePicture(pictures, page)
   const mayComeBack = failure === 'failed' || failure === 'unavailable'
 
@@ -89,6 +99,7 @@ export function PagePicture({ issueId, page, width, pictures, readsText }: PageP
         </Failure>
       )}
       {!src && !failure && <Blank aria-hidden />}
+      {!src && !failure && coverUrl && <Cover url={coverUrl} />}
       {readsText && <PageText issueId={issueId} page={page} />}
     </Page>
   )

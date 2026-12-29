@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reading\Interface\Resource;
+
+use App\Reading\Application\Query\PublicationSummary;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Interface\Resource\AbstractResource;
+use OpenApi\Spec as OA;
+
+#[OA\Schema(
+    description: 'A magazine, a newspaper or another title with its issues',
+    type: 'object',
+    properties: [
+        'publicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+        'title' => new OA\Schema(type: 'string'),
+        'libraryPublicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+        'issueCount' => new OA\Schema(type: 'integer', minimum: 0),
+        'unreadCount' => new OA\Schema(type: 'integer', minimum: 0),
+        'latestIssue' => new OA\Schema(ref: IssueSummaryResource::class, nullable: true),
+    ],
+    required: ['publicId', 'title', 'libraryPublicId', 'issueCount', 'unreadCount', 'latestIssue'],
+    component: 'PublicationResource',
+)]
+final class PublicationResource extends AbstractResource
+{
+    /**
+     * @param PublicationSummary $source
+     *
+     * @return array<string, mixed>
+     */
+    public static function from(mixed $source): array
+    {
+        return [
+            'publicId' => $source->publicId,
+            'title' => $source->title,
+            'libraryPublicId' => $source->libraryPublicId,
+            'issueCount' => $source->issueCount,
+            'unreadCount' => $source->unreadCount,
+            'latestIssue' => $source->latestIssue === null ? null : IssueSummaryResource::from($source->latestIssue),
+        ];
+    }
+}

@@ -51,6 +51,7 @@ before carrying a command from one environment to another.
 | Change an environment variable or server setting | [Environment Variables](configuration/environment-variables.md) and [Server and User Settings](configuration/server-settings.md) |
 | Configure OAuth lifetimes, rate limits or passkeys | [Authentication and Rate Limiting](configuration/authentication-and-limits.md) |
 | Add media, scan again or inspect file-watcher limits | [Library Management](media/library-management.md) |
+| Add magazines and newspapers, or correct their titles and issues | [Reading](media/reading.md) |
 | Add users or change access, passkeys and OAuth clients | [User Management](administration/user-management.md) |
 | Configure metadata, artwork or lyrics enrichment | [External APIs](media/external-apis.md) |
 | Understand original playback or converted audio/video | [Transcoding](media/transcoding.md) |

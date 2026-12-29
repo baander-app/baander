@@ -1,0 +1,86 @@
+# Reading
+
+A reading library is a folder of PDF magazines, newspapers and other documents. Bånder sorts the files into titles and issues by their names, and members read them in the apps under **Reading**, which appears once they can open such a library. The page a member stopped at follows them from device to device. Bånder never writes to the folder.
+
+## Set up a library
+
+Create a library of the type `publication` and scan it, on the admin library page or in the host shell with the `dc` function from [Install](../getting-started/installation.md#command-context):
+
+```bash
+dc exec web php bin/console app:library:create 'Magazines' /media/magazines publication
+dc exec web php bin/console app:library:scan magazines
+```
+
+The scan finds every `.pdf` file below the folder, in subfolders too. The import that follows reads the pages, the text and the cover of each file, which takes seconds for a large one, so the issues of a full folder appear one batch after another. Members other than administrators see the library once you [grant them access](../commands/app-library-member-grant.md).
+
+## File names
+
+The title and the issue come from the file name; folders do not matter. A name starts with the title and ends with what names the issue. Dots, spaces, underscores and hyphens may separate the words.
+
+| Part | Examples | Understood as |
+|------|----------|---------------|
+| Day | `Sample Weekly 2026-12-17.pdf`, `Sample.Weekly.17.12.2026.pdf`, `Sample Weekly 17 December 2026.pdf` | 17 December 2026 |
+| Month | `Sample.Monthly.January.2027.pdf` | January 2027 |
+| Week | `Sample.Weekly.Week.52.2026.pdf`, `Sample Weekly KW52 2026.pdf`, `Sample Weekly 2026-W52.pdf` | Week 52 of 2026 |
+| Number | `Sample Comics #1281.pdf`, `Sample.Monthly.Nr.3.2026.pdf` | No. 1281, and no. 3 of 2026 |
+
+- **Languages:** month names and the words for week and number are read in Danish, English, German, Norwegian and Swedish.
+- **Several parts:** a name may state more than one, such as a number and a date.
+- **Double issues:** of a range, such as `Nr. 51-52`, the first counts.
+- **Endings of releases:** what follows the issue, such as `DANiSH.WEB.PDF`, is dropped.
+- **Spellings of a title:** case, accents and separators make no difference, and `ø` counts as `oe`, `å` as `aa`. `SAMPLE.WEEKLY` and `Sample Weekly` are one title.
+
+A PDF without such a part, such as `Collected Essays.pdf`, becomes a title with one issue.
+
+Issues are listed newest first. A week counts from its Monday and a month from its first day. A number between 13 and 53 with a year is taken for the week of that number; any other number follows the dated issues of its year, and a number without a year follows all dated issues.
+
+## Copies of an issue
+
+Two files of one title that have as many pages and the same cover are copies of one issue, whatever their names say about it. The issue takes the date, week and number from all of their names. The apps show the best copy that is there: a readable one first, then one with a text layer, then the larger file.
+
+An issue keeps its place, its corrections and the members' pages when you rename, move or replace its file and scan again. When a file is gone, another copy takes over; an issue without any file disappears from the apps and returns with its file.
+
+## Corrections
+
+Administrators correct titles and issues in the web app or at the console. A correction changes Bånder's catalog and not the file, and it stays when the library is scanned again or the file gets another name.
+
+| Correction | Command |
+|------------|---------|
+| Rename a title | [app:reading:publication:rename](../commands/app-reading-publication-rename.md) |
+| Set the date, week, number or year of an issue | [app:reading:issue:correct](../commands/app-reading-issue-correct.md) |
+| Move an issue to another title of the library | [app:reading:issue:move](../commands/app-reading-issue-move.md) |
+| Join two issues that are copies of one | [app:reading:issue:join](../commands/app-reading-issue-join.md) |
+| Make a wrong copy an issue of its own | [app:reading:issue:separate](../commands/app-reading-issue-separate.md) |
+
+[app:reading:list](../commands/app-reading-list.md) prints the public IDs that these commands take.
+
+## The review list
+
+The review list names the files that need a look. The web app shows it to administrators, and [app:reading:review](../commands/app-reading-review.md) prints it.
+
+- **The name does not say which issue it is.** Set the date, week or number. If the PDF has none, save its issue without any, or run `app:reading:issue:correct` with `--none`; the file then leaves the list.
+- **The file cannot be read.** See below.
+
+A file that you delete leaves the list with the next scan.
+
+### Files that cannot be read
+
+Such a file still appears as an issue, but without a cover and without pages. The review list gives the reason:
+
+| Reason | Meaning | What to do |
+|--------|---------|------------|
+| `damaged` | The PDF is broken, or reading it takes more time, memory or pages than Bånder allows | Replace the file and scan the library |
+| `encrypted` | The PDF opens only with a password | Replace it with a file that opens without one, and scan the library |
+| `unsupported` | The server could not open PDF files safely when it imported the file | Fix the server, then scan with `--rescan` |
+
+Bånder opens PDF files only in a separate process that the kernel keeps from other files, the network and new processes. On a server whose kernel cannot do that, every PDF is `unsupported`. After you moved to a server that can, or updated the kernel, read the files again:
+
+```bash
+dc exec web php bin/console app:library:scan magazines --rescan
+```
+
+A rescan reads the files that could not be read, and leaves the others, the corrections and the members' pages as they are.
+
+## Reading positions
+
+Each member has a page per issue. The newest report wins, whichever device sends it, also when a device was offline and reports later. The last page marks the issue as read, and a member can mark an issue as read or unread by hand. An issue that was opened and not finished is listed under **Continue Reading**. Deleting an account deletes its positions.

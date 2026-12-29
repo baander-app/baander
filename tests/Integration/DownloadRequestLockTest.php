@@ -21,6 +21,7 @@ use App\Download\Application\Service\DownloadChoices;
 use App\Download\Application\Service\DownloadEligibility;
 use App\Download\Application\Service\DownloadIntake;
 use App\Download\Application\Service\DownloadOffer;
+use App\Download\Application\Service\DownloadPermission;
 use App\Download\Application\Service\EstimateKeys;
 use App\Download\Application\Service\OriginalChecksums;
 use App\Download\Application\Service\PresetSelection;
@@ -178,9 +179,11 @@ final class DownloadRequestLockTest extends TestCase
         $offer = new DownloadOffer(
             new DownloadChoices(
                 new DownloadEligibility(
-                    self::createConfiguredStub(CurrentUserAuthorityReader::class, ['read' => new CurrentUserAuthority(['ROLE_USER'], disabled: false)]),
-                    self::createStub(GuestAccountsInterface::class),
-                    $settings,
+                    new DownloadPermission(
+                        self::createConfiguredStub(CurrentUserAuthorityReader::class, ['read' => new CurrentUserAuthority(['ROLE_USER'], disabled: false)]),
+                        self::createStub(GuestAccountsInterface::class),
+                        $settings,
+                    ),
                     self::createStub(PlaybackMediaAccessInterface::class),
                     $videos,
                 ),

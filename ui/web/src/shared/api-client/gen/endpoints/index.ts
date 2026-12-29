@@ -1402,6 +1402,7 @@ export const CreateLibraryRequestType = {
   audiobook: 'audiobook',
   movie: 'movie',
   tv_show: 'tv_show',
+  publication: 'publication',
 } as const;
 
 /**
@@ -2117,6 +2118,83 @@ export interface StarStationRequest {
      * @maxLength 21
      */
   stationId: string;
+}
+
+export interface RenamePublicationRequest {
+  /** @minLength 1 */
+  title: string;
+}
+
+/**
+ * A field left out stays as it is, and null empties a date, week, number or year. An empty object confirms the designation as it is, so that an issue without one leaves the review list.
+ */
+export interface CorrectIssueRequest {
+  /**
+     * A day, or a month such as 2027-01
+     * @nullable
+     * @pattern ^\d{4}-\d{2}(-\d{2})?$
+     */
+  date?: string | null;
+  /**
+     * The ISO week; it needs a year, or a date that has one
+     * @minimum 1
+     * @maximum 53
+     * @nullable
+     */
+  week?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  number?: number | null;
+  /**
+     * The year of the week or the number
+     * @minimum 1000
+     * @maximum 9999
+     * @nullable
+     */
+  year?: number | null;
+  /**
+     * The title of the same library to move the issue to
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publication?: string;
+  /**
+     * A new title to move the issue to; not together with `publication`
+     * @minLength 1
+     */
+  newPublicationTitle?: string;
+}
+
+export interface JoinIssuesRequest {
+  /**
+     * The issue whose copies and reading positions move
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  issue: string;
+}
+
+export interface SeparateIssueCopyRequest {
+  /**
+     * The copy that becomes an issue of its own
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  copy: string;
+}
+
+export interface ReadingPositionRequest {
+  /**
+     * The page that was shown, counted from 1; the higher one of a spread. A page past the end counts as the last.
+     * @minimum 1
+     */
+  page: number;
+  /** When the device showed the page, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now. */
+  observedAt: string;
+}
+
+export interface SetIssueReadRequest {
+  /** False removes the mark and the page */
+  read: boolean;
 }
 
 export type CreateRecommendationRequestSourceType = typeof CreateRecommendationRequestSourceType[keyof typeof CreateRecommendationRequestSourceType];
@@ -7235,6 +7313,7 @@ export const LibraryAccessResourceType = {
   audiobook: 'audiobook',
   movie: 'movie',
   tv_show: 'tv_show',
+  publication: 'publication',
 } as const;
 
 export interface LibraryAccessResource {
@@ -7267,6 +7346,7 @@ export const LibraryResourceType = {
   audiobook: 'audiobook',
   movie: 'movie',
   tv_show: 'tv_show',
+  publication: 'publication',
 } as const;
 
 /**
@@ -8706,6 +8786,177 @@ export interface StarredStationResource {
      */
   stationId: string;
   starredAt: string;
+}
+
+/**
+ * What names an issue within its title; all null for a publication without issues
+ */
+export interface IssueDesignationResource {
+  /**
+     * The day, or the month such as 2027-01 when only that is known
+     * @nullable
+     * @pattern ^\d{4}-\d{2}(-\d{2})?$
+     */
+  date: string | null;
+  /**
+     * The ISO week
+     * @minimum 1
+     * @maximum 53
+     * @nullable
+     */
+  week: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  number: number | null;
+  /**
+     * The year of the week or the number, else that of the date
+     * @nullable
+     */
+  year: number | null;
+}
+
+/**
+ * Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there
+ */
+export type IssueSummaryResourceState = typeof IssueSummaryResourceState[keyof typeof IssueSummaryResourceState];
+
+
+export const IssueSummaryResourceState = {
+  readable: 'readable',
+  damaged: 'damaged',
+  encrypted: 'encrypted',
+  unsupported: 'unsupported',
+  unavailable: 'unavailable',
+} as const;
+
+/**
+ * Where the member stands in the issue
+ */
+export interface ReadingStateResource {
+  /**
+     * The page to open; null opens the first one
+     * @minimum 1
+     * @nullable
+     */
+  page: number | null;
+  /**
+     * When the last page was shown or the member marked the issue as read
+     * @nullable
+     */
+  readAt: string | null;
+  /**
+     * The time of the newest report
+     * @nullable
+     */
+  updatedAt: string | null;
+}
+
+export type IssueSummaryResourcePublication = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+};
+
+export interface IssueSummaryResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  publication: IssueSummaryResourcePublication;
+  designation: IssueDesignationResource;
+  /**
+     * Null unless the issue is readable
+     * @minimum 1
+     * @nullable
+     */
+  pageCount: number | null;
+  /**
+     * A picture of the whole first page
+     * @nullable
+     */
+  coverUrl: string | null;
+  /** Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there */
+  state: IssueSummaryResourceState;
+  reading: ReadingStateResource;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  libraryPublicId: string;
+}
+
+/**
+ * A magazine, a newspaper or another title with its issues
+ */
+export interface PublicationResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  libraryPublicId: string;
+  /** @minimum 0 */
+  issueCount: number;
+  /** @minimum 0 */
+  unreadCount: number;
+  latestIssue: IssueSummaryResource | null;
+}
+
+/**
+ * A file that holds the issue
+ */
+export interface IssueCopyResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /** Below the folder of the library */
+  path: string;
+  /** @minimum 0 */
+  size: number;
+  /** Whether the last scan found the file */
+  available: boolean;
+  hasText: boolean;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  pageCount: number | null;
+}
+
+export type IssueDetailResource = IssueSummaryResource & {
+  /**
+     * Width and height of each page in points; empty unless the issue is readable
+     * @items.minItems 2
+     * @items.maxItems 2
+     */
+  pageSizes: number[][];
+  /** Whether any page has a text layer */
+  hasText: boolean;
+  /** Whether the member may save the original file */
+  canDownload: boolean;
+  /** For administrators only; the first is the one that is shown */
+  copies?: IssueCopyResource[];
+};
+
+export type IssueReviewResourceCopy = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /** Below the folder of the library */
+  path: string;
+};
+
+export type IssueReviewResourceReason = typeof IssueReviewResourceReason[keyof typeof IssueReviewResourceReason];
+
+
+export const IssueReviewResourceReason = {
+  no_issue_in_name: 'no_issue_in_name',
+  damaged: 'damaged',
+  encrypted: 'encrypted',
+  unsupported: 'unsupported',
+} as const;
+
+/**
+ * A file that cannot be read, or whose name does not say which issue it holds
+ */
+export interface IssueReviewResource {
+  issue: IssueSummaryResource;
+  copy: IssueReviewResourceCopy;
+  reason: IssueReviewResourceReason;
 }
 
 export type RecommendationJobResourceStatus = typeof RecommendationJobResourceStatus[keyof typeof RecommendationJobResourceStatus];
@@ -12962,6 +13213,7 @@ export const GetLibraryIndexType = {
   audiobook: 'audiobook',
   movie: 'movie',
   tv_show: 'tv_show',
+  publication: 'publication',
 } as const;
 
 export type GetLibraryIndex200 = {
@@ -12977,6 +13229,7 @@ export const PostLibraryStoreBodyType = {
   audiobook: 'audiobook',
   movie: 'movie',
   tv_show: 'tv_show',
+  publication: 'publication',
 } as const;
 
 export type PostLibraryStoreBodyFilesystemType = typeof PostLibraryStoreBodyFilesystemType[keyof typeof PostLibraryStoreBodyFilesystemType];
@@ -14564,6 +14817,123 @@ export type PostRadioStarredStarBody = {
 
 export type PostRadioStarredStar201 = {
   data: StarredStationResource;
+};
+
+export type ReadingIssuePageParams = {
+  /** Width of the picture in pixels */
+  width?: ReadingIssuePageWidth;
+};
+
+export type ReadingIssuePageWidth = typeof ReadingIssuePageWidth[keyof typeof ReadingIssuePageWidth];
+
+
+export const ReadingIssuePageWidth = {
+  NUMBER_1600: 1600,
+  NUMBER_2400: 2400,
+} as const;
+
+export type ReadingIssuePageText200Data = {
+  page: number;
+  text: string;
+};
+
+export type ReadingIssuePageText200 = {
+  data: ReadingIssuePageText200Data;
+};
+
+export type AdminReadingPublicationRename200 = {
+  data: PublicationResource;
+};
+
+export type AdminReadingIssueCorrect200 = {
+  data: IssueDetailResource;
+};
+
+export type AdminReadingIssueJoin200 = {
+  data: IssueDetailResource;
+};
+
+export type AdminReadingIssueSeparate200 = {
+  data: IssueDetailResource;
+};
+
+export type AdminReadingReviewParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AdminReadingReview200 = PaginatedResponse & {
+  data: IssueReviewResource[];
+};
+
+export type ReadingPublicationIndexParams = {
+  /** Part of the title */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ReadingPublicationIndex200 = PaginatedResponse & {
+  data: PublicationResource[];
+};
+
+export type ReadingPublicationShow200 = {
+  data: PublicationResource;
+};
+
+export type ReadingPublicationIssuesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ReadingPublicationIssues200 = PaginatedResponse & {
+  data: IssueSummaryResource[];
+};
+
+export type ReadingIssueShow200 = {
+  data: IssueDetailResource;
+};
+
+export type GetContinueReadingParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetContinueReading200 = PaginatedResponse & {
+  data: IssueSummaryResource[];
+};
+
+export type ReadingIssuePosition200 = {
+  data: ReadingStateResource;
+};
+
+export type ReadingIssueRead200 = {
+  data: ReadingStateResource;
 };
 
 export type GetAdminRecommendationsCoverage200Data = {
@@ -49803,6 +50173,1462 @@ export const useDeleteRadioStarredUnstar = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getDeleteRadioStarredUnstarMutationOptions(options), queryClient);
+    }
+
+export const getReadingIssueFileUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/file`
+}
+
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original PDF of an issue
+ */
+export const readingIssueFile = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob | void> => {
+
+  return customInstance<Blob | void>(getReadingIssueFileUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssueFileQueryKey = (publicId: string,) => {
+    return [
+    `/api/reading/issues/${publicId}/file`
+    ] as const;
+    }
+
+
+export const getReadingIssueFileQueryOptions = <TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssueFileQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssueFile>>> = ({ signal }) => readingIssueFile(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssueFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingIssueFileQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssueFile>>>
+export type ReadingIssueFileQueryError = ErrorType<ApiError>
+
+
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original PDF of an issue
+ */
+export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueFile>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original PDF of an issue
+ */
+export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueFile>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original PDF of an issue
+ */
+export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original PDF of an issue
+ */
+export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingIssueFileQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingIssuePageUrl = (publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/issues/${encodeURIComponent(String(publicId))}/pages/${encodeURIComponent(String(page))}?${stringifiedParams}` : `/api/reading/issues/${encodeURIComponent(String(publicId))}/pages/${encodeURIComponent(String(page))}`
+}
+
+/**
+ * The first reader of a page waits while the server draws it and the pages after it. No answer is stored: a client keeps the pages around the current one itself.
+ * @summary Get a page of an issue as a picture
+ */
+export const readingIssuePage = async (publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+
+  return customInstance<Blob>(getReadingIssuePageUrl(publicId,page,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssuePageQueryKey = (publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams,) => {
+    return [
+    `/api/reading/issues/${publicId}/pages/${page}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadingIssuePageQueryOptions = <TData = Awaited<ReturnType<typeof readingIssuePage>>, TError = ErrorType<ApiError>>(publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePage>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssuePageQueryKey(publicId,page,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssuePage>>> = ({ signal }) => readingIssuePage(publicId,page,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined && page !== null && page !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssuePage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingIssuePageQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssuePage>>>
+export type ReadingIssuePageQueryError = ErrorType<ApiError>
+
+
+/**
+ * The first reader of a page waits while the server draws it and the pages after it. No answer is stored: a client keeps the pages around the current one itself.
+ * @summary Get a page of an issue as a picture
+ */
+export function useReadingIssuePage<TData = Awaited<ReturnType<typeof readingIssuePage>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params: undefined |  ReadingIssuePageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssuePage>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssuePage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The first reader of a page waits while the server draws it and the pages after it. No answer is stored: a client keeps the pages around the current one itself.
+ * @summary Get a page of an issue as a picture
+ */
+export function useReadingIssuePage<TData = Awaited<ReturnType<typeof readingIssuePage>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssuePage>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssuePage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The first reader of a page waits while the server draws it and the pages after it. No answer is stored: a client keeps the pages around the current one itself.
+ * @summary Get a page of an issue as a picture
+ */
+export function useReadingIssuePage<TData = Awaited<ReturnType<typeof readingIssuePage>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePage>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The first reader of a page waits while the server draws it and the pages after it. No answer is stored: a client keeps the pages around the current one itself.
+ * @summary Get a page of an issue as a picture
+ */
+export function useReadingIssuePage<TData = Awaited<ReturnType<typeof readingIssuePage>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params?: ReadingIssuePageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePage>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingIssuePageQueryOptions(publicId,page,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingIssuePageTextUrl = (publicId: string,
+    page: number,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/pages/${encodeURIComponent(String(page))}/text`
+}
+
+/**
+ * @summary Get the text of a page
+ */
+export const readingIssuePageText = async (publicId: string,
+    page: number, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssuePageText200> => {
+
+  return customInstance<ReadingIssuePageText200>(getReadingIssuePageTextUrl(publicId,page),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssuePageTextQueryKey = (publicId: string,
+    page: number,) => {
+    return [
+    `/api/reading/issues/${publicId}/pages/${page}/text`
+    ] as const;
+    }
+
+
+export const getReadingIssuePageTextQueryOptions = <TData = Awaited<ReturnType<typeof readingIssuePageText>>, TError = ErrorType<ApiError>>(publicId: string,
+    page: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageText>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssuePageTextQueryKey(publicId,page);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssuePageText>>> = ({ signal }) => readingIssuePageText(publicId,page, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined && page !== null && page !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageText>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingIssuePageTextQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssuePageText>>>
+export type ReadingIssuePageTextQueryError = ErrorType<ApiError>
+
+
+/** @summary Get the text of a page */
+export function useReadingIssuePageText<TData = Awaited<ReturnType<typeof readingIssuePageText>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageText>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssuePageText>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssuePageText>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the text of a page */
+export function useReadingIssuePageText<TData = Awaited<ReturnType<typeof readingIssuePageText>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageText>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssuePageText>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssuePageText>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the text of a page */
+export function useReadingIssuePageText<TData = Awaited<ReturnType<typeof readingIssuePageText>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageText>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the text of a page */
+export function useReadingIssuePageText<TData = Awaited<ReturnType<typeof readingIssuePageText>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageText>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingIssuePageTextQueryOptions(publicId,page,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminReadingPublicationRenameUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/reading/publications/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * The name survives a rescan, and files that carry the old name still belong to the publication.
+ * @summary Rename a publication
+ */
+export const adminReadingPublicationRename = async (publicId: string,
+    renamePublicationRequest: RenamePublicationRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminReadingPublicationRename200> => {
+
+  return customInstance<AdminReadingPublicationRename200>(getAdminReadingPublicationRenameUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(renamePublicationRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminReadingPublicationRenameMutationKey = () => ['adminReadingPublicationRename'] as const;
+
+export const getAdminReadingPublicationRenameMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingPublicationRename>>, TError,AdminReadingPublicationRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminReadingPublicationRename>>, TError,AdminReadingPublicationRenameMutationVariables, TContext> => {
+
+const mutationKey = getAdminReadingPublicationRenameMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminReadingPublicationRename>>, AdminReadingPublicationRenameMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminReadingPublicationRename(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminReadingPublicationRenameMutationResult = NonNullable<Awaited<ReturnType<typeof adminReadingPublicationRename>>>
+    export type AdminReadingPublicationRenameMutationBody = BodyType<RenamePublicationRequest>
+    export type AdminReadingPublicationRenameMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminReadingPublicationRenameMutationVariables = {publicId: string;data: BodyType<RenamePublicationRequest>}
+
+    /**
+ * The name survives a rescan, and files that carry the old name still belong to the publication.
+ * @summary Rename a publication
+ */
+export const useAdminReadingPublicationRename = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingPublicationRename>>, TError,AdminReadingPublicationRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminReadingPublicationRename>>,
+        TError,
+        AdminReadingPublicationRenameMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminReadingPublicationRenameMutationOptions(options), queryClient);
+    }
+
+export const getAdminReadingIssueCorrectUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/reading/issues/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Corrections survive a rescan, whatever the file names say.
+ * @summary Correct what names an issue, or move it to another title of its library
+ */
+export const adminReadingIssueCorrect = async (publicId: string,
+    correctIssueRequest: CorrectIssueRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminReadingIssueCorrect200> => {
+
+  return customInstance<AdminReadingIssueCorrect200>(getAdminReadingIssueCorrectUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(correctIssueRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminReadingIssueCorrectMutationKey = () => ['adminReadingIssueCorrect'] as const;
+
+export const getAdminReadingIssueCorrectMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueCorrect>>, TError,AdminReadingIssueCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueCorrect>>, TError,AdminReadingIssueCorrectMutationVariables, TContext> => {
+
+const mutationKey = getAdminReadingIssueCorrectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminReadingIssueCorrect>>, AdminReadingIssueCorrectMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminReadingIssueCorrect(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminReadingIssueCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof adminReadingIssueCorrect>>>
+    export type AdminReadingIssueCorrectMutationBody = BodyType<CorrectIssueRequest>
+    export type AdminReadingIssueCorrectMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminReadingIssueCorrectMutationVariables = {publicId: string;data: BodyType<CorrectIssueRequest>}
+
+    /**
+ * Corrections survive a rescan, whatever the file names say.
+ * @summary Correct what names an issue, or move it to another title of its library
+ */
+export const useAdminReadingIssueCorrect = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueCorrect>>, TError,AdminReadingIssueCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminReadingIssueCorrect>>,
+        TError,
+        AdminReadingIssueCorrectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminReadingIssueCorrectMutationOptions(options), queryClient);
+    }
+
+export const getAdminReadingIssueJoinUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/reading/issues/${encodeURIComponent(String(publicId))}/join`
+}
+
+/**
+ * The copies and the reading positions of the other issue move, and that issue is removed.
+ * @summary Join another issue into this one
+ */
+export const adminReadingIssueJoin = async (publicId: string,
+    joinIssuesRequest: JoinIssuesRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminReadingIssueJoin200> => {
+
+  return customInstance<AdminReadingIssueJoin200>(getAdminReadingIssueJoinUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(joinIssuesRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminReadingIssueJoinMutationKey = () => ['adminReadingIssueJoin'] as const;
+
+export const getAdminReadingIssueJoinMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueJoin>>, TError,AdminReadingIssueJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueJoin>>, TError,AdminReadingIssueJoinMutationVariables, TContext> => {
+
+const mutationKey = getAdminReadingIssueJoinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminReadingIssueJoin>>, AdminReadingIssueJoinMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminReadingIssueJoin(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminReadingIssueJoinMutationResult = NonNullable<Awaited<ReturnType<typeof adminReadingIssueJoin>>>
+    export type AdminReadingIssueJoinMutationBody = BodyType<JoinIssuesRequest>
+    export type AdminReadingIssueJoinMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminReadingIssueJoinMutationVariables = {publicId: string;data: BodyType<JoinIssuesRequest>}
+
+    /**
+ * The copies and the reading positions of the other issue move, and that issue is removed.
+ * @summary Join another issue into this one
+ */
+export const useAdminReadingIssueJoin = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueJoin>>, TError,AdminReadingIssueJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminReadingIssueJoin>>,
+        TError,
+        AdminReadingIssueJoinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminReadingIssueJoinMutationOptions(options), queryClient);
+    }
+
+export const getAdminReadingIssueSeparateUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/reading/issues/${encodeURIComponent(String(publicId))}/separate`
+}
+
+/**
+ * @summary Make a copy of this issue an issue of its own
+ */
+export const adminReadingIssueSeparate = async (publicId: string,
+    separateIssueCopyRequest: SeparateIssueCopyRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminReadingIssueSeparate200> => {
+
+  return customInstance<AdminReadingIssueSeparate200>(getAdminReadingIssueSeparateUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(separateIssueCopyRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminReadingIssueSeparateMutationKey = () => ['adminReadingIssueSeparate'] as const;
+
+export const getAdminReadingIssueSeparateMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueSeparate>>, TError,AdminReadingIssueSeparateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueSeparate>>, TError,AdminReadingIssueSeparateMutationVariables, TContext> => {
+
+const mutationKey = getAdminReadingIssueSeparateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminReadingIssueSeparate>>, AdminReadingIssueSeparateMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminReadingIssueSeparate(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminReadingIssueSeparateMutationResult = NonNullable<Awaited<ReturnType<typeof adminReadingIssueSeparate>>>
+    export type AdminReadingIssueSeparateMutationBody = BodyType<SeparateIssueCopyRequest>
+    export type AdminReadingIssueSeparateMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminReadingIssueSeparateMutationVariables = {publicId: string;data: BodyType<SeparateIssueCopyRequest>}
+
+    /** @summary Make a copy of this issue an issue of its own */
+export const useAdminReadingIssueSeparate = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingIssueSeparate>>, TError,AdminReadingIssueSeparateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminReadingIssueSeparate>>,
+        TError,
+        AdminReadingIssueSeparateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminReadingIssueSeparateMutationOptions(options), queryClient);
+    }
+
+export const getAdminReadingReviewUrl = (params?: AdminReadingReviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/reading/review?${stringifiedParams}` : `/api/admin/reading/review`
+}
+
+/**
+ * @summary List files that cannot be read, or whose name does not say which issue they hold
+ */
+export const adminReadingReview = async (params?: AdminReadingReviewParams, options?: Parameters<typeof customInstance>[1]): Promise<AdminReadingReview200> => {
+
+  return customInstance<AdminReadingReview200>(getAdminReadingReviewUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminReadingReviewQueryKey = (params?: AdminReadingReviewParams,) => {
+    return [
+    `/api/admin/reading/review`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAdminReadingReviewQueryOptions = <TData = Awaited<ReturnType<typeof adminReadingReview>>, TError = ErrorType<ApiError>>(params?: AdminReadingReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminReadingReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminReadingReviewQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminReadingReview>>> = ({ signal }) => adminReadingReview(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminReadingReview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminReadingReviewQueryResult = NonNullable<Awaited<ReturnType<typeof adminReadingReview>>>
+export type AdminReadingReviewQueryError = ErrorType<ApiError>
+
+
+/** @summary List files that cannot be read, or whose name does not say which issue they hold */
+export function useAdminReadingReview<TData = Awaited<ReturnType<typeof adminReadingReview>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AdminReadingReviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminReadingReview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminReadingReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminReadingReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List files that cannot be read, or whose name does not say which issue they hold */
+export function useAdminReadingReview<TData = Awaited<ReturnType<typeof adminReadingReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminReadingReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminReadingReview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminReadingReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminReadingReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List files that cannot be read, or whose name does not say which issue they hold */
+export function useAdminReadingReview<TData = Awaited<ReturnType<typeof adminReadingReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminReadingReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminReadingReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List files that cannot be read, or whose name does not say which issue they hold */
+export function useAdminReadingReview<TData = Awaited<ReturnType<typeof adminReadingReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminReadingReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminReadingReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminReadingReviewQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingPublicationIndexUrl = (params?: ReadingPublicationIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/publications?${stringifiedParams}` : `/api/reading/publications`
+}
+
+/**
+ * @summary List publications by title
+ */
+export const readingPublicationIndex = async (params?: ReadingPublicationIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingPublicationIndex200> => {
+
+  return customInstance<ReadingPublicationIndex200>(getReadingPublicationIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingPublicationIndexQueryKey = (params?: ReadingPublicationIndexParams,) => {
+    return [
+    `/api/reading/publications`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadingPublicationIndexQueryOptions = <TData = Awaited<ReturnType<typeof readingPublicationIndex>>, TError = ErrorType<ApiError>>(params?: ReadingPublicationIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingPublicationIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingPublicationIndex>>> = ({ signal }) => readingPublicationIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingPublicationIndexQueryResult = NonNullable<Awaited<ReturnType<typeof readingPublicationIndex>>>
+export type ReadingPublicationIndexQueryError = ErrorType<ApiError>
+
+
+/** @summary List publications by title */
+export function useReadingPublicationIndex<TData = Awaited<ReturnType<typeof readingPublicationIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  ReadingPublicationIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingPublicationIndex>>,
+          TError,
+          Awaited<ReturnType<typeof readingPublicationIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List publications by title */
+export function useReadingPublicationIndex<TData = Awaited<ReturnType<typeof readingPublicationIndex>>, TError = ErrorType<ApiError>>(
+ params?: ReadingPublicationIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingPublicationIndex>>,
+          TError,
+          Awaited<ReturnType<typeof readingPublicationIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List publications by title */
+export function useReadingPublicationIndex<TData = Awaited<ReturnType<typeof readingPublicationIndex>>, TError = ErrorType<ApiError>>(
+ params?: ReadingPublicationIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List publications by title */
+export function useReadingPublicationIndex<TData = Awaited<ReturnType<typeof readingPublicationIndex>>, TError = ErrorType<ApiError>>(
+ params?: ReadingPublicationIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingPublicationIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingPublicationShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/publications/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get a publication
+ */
+export const readingPublicationShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<ReadingPublicationShow200> => {
+
+  return customInstance<ReadingPublicationShow200>(getReadingPublicationShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingPublicationShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/reading/publications/${publicId}`
+    ] as const;
+    }
+
+
+export const getReadingPublicationShowQueryOptions = <TData = Awaited<ReturnType<typeof readingPublicationShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingPublicationShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingPublicationShow>>> = ({ signal }) => readingPublicationShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingPublicationShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingPublicationShowQueryResult = NonNullable<Awaited<ReturnType<typeof readingPublicationShow>>>
+export type ReadingPublicationShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Get a publication */
+export function useReadingPublicationShow<TData = Awaited<ReturnType<typeof readingPublicationShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingPublicationShow>>,
+          TError,
+          Awaited<ReturnType<typeof readingPublicationShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a publication */
+export function useReadingPublicationShow<TData = Awaited<ReturnType<typeof readingPublicationShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingPublicationShow>>,
+          TError,
+          Awaited<ReturnType<typeof readingPublicationShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a publication */
+export function useReadingPublicationShow<TData = Awaited<ReturnType<typeof readingPublicationShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a publication */
+export function useReadingPublicationShow<TData = Awaited<ReturnType<typeof readingPublicationShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingPublicationShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingPublicationIssuesUrl = (publicId: string,
+    params?: ReadingPublicationIssuesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/publications/${encodeURIComponent(String(publicId))}/issues?${stringifiedParams}` : `/api/reading/publications/${encodeURIComponent(String(publicId))}/issues`
+}
+
+/**
+ * @summary List the issues of a publication, newest first
+ */
+export const readingPublicationIssues = async (publicId: string,
+    params?: ReadingPublicationIssuesParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingPublicationIssues200> => {
+
+  return customInstance<ReadingPublicationIssues200>(getReadingPublicationIssuesUrl(publicId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingPublicationIssuesQueryKey = (publicId: string,
+    params?: ReadingPublicationIssuesParams,) => {
+    return [
+    `/api/reading/publications/${publicId}/issues`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadingPublicationIssuesQueryOptions = <TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(publicId: string,
+    params?: ReadingPublicationIssuesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIssues>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingPublicationIssuesQueryKey(publicId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingPublicationIssues>>> = ({ signal }) => readingPublicationIssues(publicId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIssues>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingPublicationIssuesQueryResult = NonNullable<Awaited<ReturnType<typeof readingPublicationIssues>>>
+export type ReadingPublicationIssuesQueryError = ErrorType<ApiError>
+
+
+/** @summary List the issues of a publication, newest first */
+export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params: undefined |  ReadingPublicationIssuesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIssues>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingPublicationIssues>>,
+          TError,
+          Awaited<ReturnType<typeof readingPublicationIssues>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the issues of a publication, newest first */
+export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: ReadingPublicationIssuesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIssues>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingPublicationIssues>>,
+          TError,
+          Awaited<ReturnType<typeof readingPublicationIssues>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the issues of a publication, newest first */
+export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: ReadingPublicationIssuesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIssues>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the issues of a publication, newest first */
+export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: ReadingPublicationIssuesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingPublicationIssues>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingPublicationIssuesQueryOptions(publicId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingIssueShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get an issue with the sizes of its pages
+ */
+export const readingIssueShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueShow200> => {
+
+  return customInstance<ReadingIssueShow200>(getReadingIssueShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssueShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/reading/issues/${publicId}`
+    ] as const;
+    }
+
+
+export const getReadingIssueShowQueryOptions = <TData = Awaited<ReturnType<typeof readingIssueShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssueShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssueShow>>> = ({ signal }) => readingIssueShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssueShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingIssueShowQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssueShow>>>
+export type ReadingIssueShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Get an issue with the sizes of its pages */
+export function useReadingIssueShow<TData = Awaited<ReturnType<typeof readingIssueShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueShow>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an issue with the sizes of its pages */
+export function useReadingIssueShow<TData = Awaited<ReturnType<typeof readingIssueShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueShow>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an issue with the sizes of its pages */
+export function useReadingIssueShow<TData = Awaited<ReturnType<typeof readingIssueShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an issue with the sizes of its pages */
+export function useReadingIssueShow<TData = Awaited<ReturnType<typeof readingIssueShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingIssueShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetContinueReadingUrl = (params?: GetContinueReadingParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/continue-reading?${stringifiedParams}` : `/api/user/continue-reading`
+}
+
+/**
+ * @summary List the issues that the member has not finished, the last read first
+ */
+export const getContinueReading = async (params?: GetContinueReadingParams, options?: Parameters<typeof customInstance>[1]): Promise<GetContinueReading200> => {
+
+  return customInstance<GetContinueReading200>(getGetContinueReadingUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetContinueReadingQueryKey = (params?: GetContinueReadingParams,) => {
+    return [
+    `/api/user/continue-reading`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetContinueReadingQueryOptions = <TData = Awaited<ReturnType<typeof getContinueReading>>, TError = ErrorType<ApiError>>(params?: GetContinueReadingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReading>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetContinueReadingQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getContinueReading>>> = ({ signal }) => getContinueReading(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getContinueReading>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetContinueReadingQueryResult = NonNullable<Awaited<ReturnType<typeof getContinueReading>>>
+export type GetContinueReadingQueryError = ErrorType<ApiError>
+
+
+/** @summary List the issues that the member has not finished, the last read first */
+export function useGetContinueReading<TData = Awaited<ReturnType<typeof getContinueReading>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetContinueReadingParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReading>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueReading>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueReading>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the issues that the member has not finished, the last read first */
+export function useGetContinueReading<TData = Awaited<ReturnType<typeof getContinueReading>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueReadingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReading>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueReading>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueReading>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the issues that the member has not finished, the last read first */
+export function useGetContinueReading<TData = Awaited<ReturnType<typeof getContinueReading>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueReadingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReading>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the issues that the member has not finished, the last read first */
+export function useGetContinueReading<TData = Awaited<ReturnType<typeof getContinueReading>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueReadingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReading>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetContinueReadingQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingIssuePositionUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/position`
+}
+
+/**
+ * The last page marks the issue as read, so that it opens at its first page again.
+ * @summary Report the page that the member is reading
+ */
+export const readingIssuePosition = async (publicId: string,
+    readingPositionRequest: ReadingPositionRequest, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssuePosition200> => {
+
+  return customInstance<ReadingIssuePosition200>(getReadingIssuePositionUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readingPositionRequest)
+  }
+);}
+
+
+
+
+
+export const getReadingIssuePositionMutationKey = () => ['readingIssuePosition'] as const;
+
+export const getReadingIssuePositionMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssuePosition>>, TError,ReadingIssuePositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingIssuePosition>>, TError,ReadingIssuePositionMutationVariables, TContext> => {
+
+const mutationKey = getReadingIssuePositionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingIssuePosition>>, ReadingIssuePositionMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  readingIssuePosition(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingIssuePositionMutationResult = NonNullable<Awaited<ReturnType<typeof readingIssuePosition>>>
+    export type ReadingIssuePositionMutationBody = BodyType<ReadingPositionRequest>
+    export type ReadingIssuePositionMutationError = ErrorType<ApiError | ValidationError>
+    export type ReadingIssuePositionMutationVariables = {publicId: string;data: BodyType<ReadingPositionRequest>}
+
+    /**
+ * The last page marks the issue as read, so that it opens at its first page again.
+ * @summary Report the page that the member is reading
+ */
+export const useReadingIssuePosition = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssuePosition>>, TError,ReadingIssuePositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingIssuePosition>>,
+        TError,
+        ReadingIssuePositionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingIssuePositionMutationOptions(options), queryClient);
+    }
+
+export const getReadingIssueReadUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/read`
+}
+
+/**
+ * @summary Mark an issue as read or unread
+ */
+export const readingIssueRead = async (publicId: string,
+    setIssueReadRequest: SetIssueReadRequest, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueRead200> => {
+
+  return customInstance<ReadingIssueRead200>(getReadingIssueReadUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setIssueReadRequest)
+  }
+);}
+
+
+
+
+
+export const getReadingIssueReadMutationKey = () => ['readingIssueRead'] as const;
+
+export const getReadingIssueReadMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueRead>>, TError,ReadingIssueReadMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingIssueRead>>, TError,ReadingIssueReadMutationVariables, TContext> => {
+
+const mutationKey = getReadingIssueReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingIssueRead>>, ReadingIssueReadMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  readingIssueRead(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingIssueReadMutationResult = NonNullable<Awaited<ReturnType<typeof readingIssueRead>>>
+    export type ReadingIssueReadMutationBody = BodyType<SetIssueReadRequest>
+    export type ReadingIssueReadMutationError = ErrorType<ApiError | ValidationError>
+    export type ReadingIssueReadMutationVariables = {publicId: string;data: BodyType<SetIssueReadRequest>}
+
+    /** @summary Mark an issue as read or unread */
+export const useReadingIssueRead = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueRead>>, TError,ReadingIssueReadMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingIssueRead>>,
+        TError,
+        ReadingIssueReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingIssueReadMutationOptions(options), queryClient);
     }
 
 export const getGetAdminRecommendationsCoverageUrl = () => {

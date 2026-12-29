@@ -165,6 +165,7 @@ export function IssueReader({ issue, pageCount, onLeave }: IssueReaderProps) {
     >
       <PageStage
         issueId={issue.publicId}
+        coverUrl={issue.coverUrl}
         state={state}
         change={change}
         pictures={pictures}

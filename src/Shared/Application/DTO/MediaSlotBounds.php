@@ -11,8 +11,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  *
  * The pooler's client limit is the only fixed resource bound on media work: web workers,
  * worker roles and media jobs all hold pooled client connections, and PgBouncer refuses
- * clients beyond its `max_client_conn`. The web and worker processes hold a number fixed by
- * the deployment size; what remains is left for media jobs, each opening its own connections.
+ * clients beyond its `max_client_conn`. The web and worker processes and the page job, for which
+ * every deployment has a slot, hold a number fixed by the deployment size; what remains is left
+ * for video and audio jobs, each opening its own connections.
  * Disc menus run on video slots, and the media worker keeps up to a fixed number of them parked
  * without a slot, so any video slot also reserves the parked menus' connections. A kind's
  * maximum is that remainder with the other kind at zero, and together the two kinds must fit
@@ -46,10 +47,12 @@ final readonly class MediaSlotBounds
     public const int PARKED_DISC_MENUS = 4;
     /** A disc menu job's Doctrine and media authority connections; on a slot it holds fewer than a video job. */
     public const int DISC_MENU_JOB_CONNECTIONS = 2;
+    /** A page job's Doctrine and media authority connections. */
+    public const int PAGE_JOB_CONNECTIONS = 2;
 
-    /** Pooled client connections the web and worker processes hold, without media jobs. */
+    /** Pooled client connections the web and worker processes and the page job hold. */
     public int $fixedClients;
-    /** Pooled client connections left for media jobs. */
+    /** Pooled client connections left for video and audio jobs. */
     public int $mediaJobClients;
     public int $maximumVideoSlots;
     public int $maximumAudioSlots;
@@ -62,7 +65,8 @@ final readonly class MediaSlotBounds
             + self::LEASE_AGENT_CONNECTIONS
             + self::SCHEDULER_CONNECTIONS
             + self::CONTROL_ROLE_CONNECTIONS
-            + self::OPERATOR_CONNECTIONS;
+            + self::OPERATOR_CONNECTIONS
+            + self::PAGE_JOB_CONNECTIONS;
         $this->mediaJobClients = self::POOLER_CLIENT_LIMIT - $this->fixedClients;
         if ($this->mediaJobClients < 0) {
             throw new \LogicException('Web and worker processes alone exceed the pooler client limit.');
@@ -81,7 +85,7 @@ final readonly class MediaSlotBounds
             if ($slots > $maximum) {
                 $parked = $kind === 'video' ? sprintf(', parked disc menus hold %d', self::parkedDiscMenuConnections(1)) : '';
                 throw new \InvalidArgumentException(sprintf(
-                    'A transcode deployment accepts at most %d %s slots: the pooler admits %d client connections, web and worker processes hold %d%s, and each %s job opens %d.',
+                    'A transcode deployment accepts at most %d %s slots: the pooler admits %d client connections, web and worker processes and the page job hold %d%s, and each %s job opens %d.',
                     $maximum, $kind, self::POOLER_CLIENT_LIMIT, $this->fixedClients, $parked, $kind, $connections,
                 ));
             }
@@ -89,7 +93,7 @@ final readonly class MediaSlotBounds
         $needed = $this->mediaJobConnections($videoSlots, $audioSlots);
         if ($needed > $this->mediaJobClients) {
             throw new \InvalidArgumentException(sprintf(
-                'A transcode deployment cannot run %d video and %d audio slots together: their jobs, parked disc menus included, open %d pooled client connections, more than the %d the pooler\'s %d leave after web and worker processes.',
+                'A transcode deployment cannot run %d video and %d audio slots together: their jobs, parked disc menus included, open %d pooled client connections, more than the %d the pooler\'s %d leave after web and worker processes and the page job.',
                 $videoSlots, $audioSlots, $needed, $this->mediaJobClients, self::POOLER_CLIENT_LIMIT,
             ));
         }

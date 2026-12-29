@@ -339,6 +339,7 @@ final class LibraryTest extends TestCase
             'audiobook' => 'audiobook',
             'movie' => 'movie',
             'tv_show' => 'tv-show',
+            'publication' => 'publication',
         ];
 
         foreach (LibraryType::cases() as $type) {

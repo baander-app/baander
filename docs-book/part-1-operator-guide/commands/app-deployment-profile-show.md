@@ -61,11 +61,11 @@ maximums, and these derived limits:
 
 | Limit | Meaning |
 |-------|---------|
-| Native commands | Commands the native daemon runs at once: one for media control, two per video or copy slot (encoder or copy, and helper) and one per audio slot |
+| Native commands | Commands the native daemon runs at once: one for media control, two per video or copy slot (encoder or copy, and helper), one per audio slot and one for the pages of magazines |
 | Native results | Results the daemon retains, running or awaiting release: twice the commands plus two |
-| Native clients | Clients the daemon admits: the supervisor, media control and one per slot |
+| Native clients | Clients the daemon admits: the supervisor, media control, one per slot and one for the pages of magazines |
 | Native daemon peers | Open connections the daemon accepts before further peers wait: the clients plus four |
-| Control supervisor children | Processes the control unit's supervisor may own: the relay, scheduler, media manager, one media child per slot and the lease helper, and the autoscaler when the profile allows more than one ordinary consumer; the `compact` layout counts one process for the relay, scheduler and media manager |
+| Control supervisor children | Processes the control unit's supervisor may own: the relay, scheduler, media manager, one media child per slot, one that draws the pages of magazines and the lease helper, and the autoscaler when the profile allows more than one ordinary consumer; the `compact` layout counts one process for the relay, scheduler and media manager |
 | Execution supervisor children | Processes the execution unit's supervisor may own at the profile's largest ordinary concurrency, with scheduled console execution enabled; the `compact` layout counts no separate scheduled consumer |
 
 With `--json`, stdout holds one object: `profile` (the settings as
@@ -73,13 +73,14 @@ With `--json`, stdout holds one object: `profile` (the settings as
 lists the same figures as the table.
 
 The video and audio slot maximums of a `transcode` profile come from the pooler,
-which admits 500 client connections. The web workers, the worker roles, one
-operator console command and the deployment controller hold a number that follows
-the size. At the 16 GB starting point they hold 65, which leaves 435 for media jobs.
+which admits 500 client connections. The web workers, the worker roles, the page job,
+one operator console command and the deployment controller hold a number that follows
+the size. At the 16 GB starting point they hold 67, which leaves 433 for video and
+audio jobs.
 A video job opens 3 pooled connections and an audio job 2, and video slots also
 reserve 8 for the 4 disc menus the media worker keeps without a slot, so that
-profile accepts at most 142 video slots or 217 audio slots, and both kinds together
-must fit the 435. A value beyond a bound is rejected with the bound it exceeds. A
+profile accepts at most 141 video slots or 216 audio slots, and both kinds together
+must fit the 433. A value beyond a bound is rejected with the bound it exceeds. A
 `remux` profile prints no slot maximums and rejects video slots, audio slots and a
 hardware encoder.
 

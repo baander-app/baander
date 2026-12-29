@@ -19,6 +19,9 @@ use Symfony\Component\Filesystem\Filesystem;
 /** Runs Poppler's pdfinfo, pdftotext and pdftoppm under the disc runtime's `confine` mode. */
 final readonly class PopplerDocument implements PdfDocumentPortInterface
 {
+    /** In one run, a manual of 383 pages took 24.6 of the 30 seconds. */
+    private const int TEXT_PAGES_PER_RUN = 100;
+
     private const int KILLED = 128 + SIGKILL;
 
     /**
@@ -53,11 +56,28 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
         });
     }
 
-    public function text(string $path): PdfText
+    public function text(string $path, int $pageCount): PdfText
     {
-        return self::inScratch(function (string $scratch) use ($path): PdfText {
+        $pages = [];
+        for ($first = 1; $first <= $pageCount; $first += self::TEXT_PAGES_PER_RUN) {
+            $last = min($pageCount, $first + self::TEXT_PAGES_PER_RUN - 1);
+            $part = $this->textOf($path, $first, $last);
+            if ($part->outcome !== PdfOutcome::Done) {
+                return $part;
+            }
+            array_push($pages, ...$part->pages);
+        }
+
+        return new PdfText(PdfOutcome::Done, $pages);
+    }
+
+    private function textOf(string $path, int $first, int $last): PdfText
+    {
+        return self::inScratch(function (string $scratch) use ($path, $first, $last): PdfText {
             $file = $scratch . '/text';
-            $outcome = self::outcome($this->run($path, $scratch, ['pdftotext', '-enc', 'UTF-8', '-eol', 'unix', $path, $file]));
+            $outcome = self::outcome($this->run($path, $scratch, [
+                'pdftotext', '-enc', 'UTF-8', '-eol', 'unix', '-f', (string) $first, '-l', (string) $last, $path, $file,
+            ]));
             if ($outcome !== PdfOutcome::Done) {
                 return new PdfText($outcome);
             }

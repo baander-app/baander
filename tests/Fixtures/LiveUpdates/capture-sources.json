@@ -168,6 +168,69 @@
   "parent_cascades": [
     {
       "parent": "libraries",
+      "child": "publications",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "publication_issues",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "publications",
+      "child": "publication_issues",
+      "foreign_key": "publication_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "publication_issues",
+      "child": "issue_copies",
+      "foreign_key": "issue_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "issue_copies",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "images",
+      "child": "issue_copies",
+      "foreign_key": "cover_image_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "issue_copies",
+      "child": "issue_page_texts",
+      "foreign_key": "copy_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "reading_positions",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "publication_issues",
+      "child": "reading_positions",
+      "foreign_key": "issue_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
       "child": "library_disc_backups",
       "foreign_key": "library_id",
       "action": "CASCADE",
@@ -2124,6 +2187,12 @@
       "reason": "The media worker's record of the slots its children hold, rewritten on every scheduling step; the web server reads it when it counts slots, and no client view shows it."
     },
     {
+      "table": "page_picture_batches",
+      "mapping": "src/Transcode/Infrastructure/Doctrine/Entity/PagePictureBatchEntity.php",
+      "classification": "excluded",
+      "reason": "The queue of page pictures between the web server and the media worker; a request waits for its own page, and no client view shows the queue."
+    },
+    {
       "table": "member_series_subtitle_preferences",
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/SeriesSubtitlePreferenceEntity.php",
       "classification": "capture",
@@ -2807,6 +2876,60 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/TvSeriesEntity.php",
       "classification": "excluded",
       "reason": "TV series; the library-scoped TV and People views refresh them by 30-second visible sampling and catalog hints, without capture."
+    },
+    {
+      "table": "publications",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/PublicationEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "library_id", "title_key", "title", "title_locked", "created_at"],
+      "excluded_columns": ["updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/Reading/Infrastructure/Doctrine/Query/ReadingCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "publication_issues",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/PublicationIssueEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "library_id", "publication_id", "issue_date", "date_precision", "week", "number", "year", "sort_date", "sort_number", "designation_locked", "publication_locked", "created_at"],
+      "excluded_columns": ["updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/Reading/Infrastructure/Doctrine/Query/ReadingCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "issue_copies",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/IssueCopyEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "issue_id", "library_id", "path", "relative_path", "hash", "size", "name_read", "condition", "page_count", "page_sizes", "has_text", "cover_fingerprint", "cover_image_id", "created_at"],
+      "excluded_columns": ["updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/Reading/Infrastructure/Doctrine/Query/ReadingCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "issue_page_texts",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/IssuePageTextEntity.php",
+      "classification": "excluded",
+      "reason": "The text of a page changes only with its copy, whose row is captured."
+    },
+    {
+      "table": "reading_positions",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/ReadingPositionEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["user_id", "issue_id", "page", "read_at"],
+      "excluded_columns": ["observed_at"],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Reading/Infrastructure/Doctrine/Query/ReadingCatalogQuery.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "watched_marks",

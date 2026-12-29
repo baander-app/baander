@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reading\Application\Service;
+
+use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Reading\Application\Exception\IssueNotReadableException;
+use App\Reading\Application\Exception\IssuePageNotDrawnException;
+use App\Reading\Application\Exception\IssuePageNotReadyException;
+use App\Reading\Application\Exception\ReadingNotFoundException;
+use App\Reading\Application\Port\IssueCopyResolverInterface;
+use App\Reading\Application\Port\IssuePageTextInterface;
+use App\Reading\Application\Port\ResolvedIssueCopy;
+use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
+use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
+
+/** What a reader opens of an issue: its pages, their text and the original file. */
+final readonly class IssuePages
+{
+    public function __construct(
+        private IssueCopyResolverInterface $copies,
+        private LibraryMediaFilesInterface $files,
+        private PagePicturesInterface $pictures,
+        private IssuePageTextInterface $texts,
+    ) {
+    }
+
+    /**
+     * Waits while the page is drawn.
+     *
+     * @return string the path of a JPEG, which can leave the cache at any time
+     *
+     * @throws InvalidInputException      when pages are not drawn at the width
+     * @throws NotFoundException
+     * @throws IssueNotReadableException
+     * @throws IssuePageNotReadyException
+     * @throws IssuePageNotDrawnException
+     */
+    public function picture(PublicId $issue, LibraryReadScope $scope, int $page, int $width): string
+    {
+        if (!in_array($width, PagePicturesInterface::WIDTHS, true)) {
+            throw new InvalidInputException(sprintf('Pages are drawn %s pixels wide.', implode(' or ', PagePicturesInterface::WIDTHS)));
+        }
+        $copy = $this->readable($issue, $scope, $page);
+        try {
+            return $this->pictures->page($this->path($copy, $issue), $copy->hash, $copy->pageCount, $page, $width);
+        } catch (PagePictureBusyException) {
+            throw new IssuePageNotReadyException();
+        } catch (PagePictureFailedException $failure) {
+            throw $failure->outcome === PdfOutcome::ConfinementUnavailable
+                ? new IssueNotReadableException(CopyCondition::Unsupported)
+                : new IssuePageNotDrawnException();
+        }
+    }
+
+    /**
+     * Empty for a page without a text layer.
+     *
+     * @throws NotFoundException
+     * @throws IssueNotReadableException
+     */
+    public function text(PublicId $issue, LibraryReadScope $scope, int $page): string
+    {
+        return $this->texts->of($this->readable($issue, $scope, $page)->id, $page);
+    }
+
+    /**
+     * The real path of the issue's file, also of one whose pages the server cannot read.
+     *
+     * @throws NotFoundException
+     */
+    public function original(PublicId $issue, LibraryReadScope $scope): string
+    {
+        return $this->path($this->copies->best($issue, $scope) ?? throw ReadingNotFoundException::issue($issue), $issue);
+    }
+
+    private function readable(PublicId $issue, LibraryReadScope $scope, int $page): ResolvedIssueCopy
+    {
+        $copy = $this->copies->best($issue, $scope) ?? throw ReadingNotFoundException::issue($issue);
+        if ($copy->condition !== CopyCondition::Readable) {
+            throw new IssueNotReadableException($copy->condition);
+        }
+        if ($page < 1 || $page > $copy->pageCount) {
+            throw new NotFoundException(sprintf('The issue has no page %d.', $page));
+        }
+
+        return $copy;
+    }
+
+    private function path(ResolvedIssueCopy $copy, PublicId $issue): string
+    {
+        return $this->files->realPath($copy->libraryId, $copy->path) ?? throw ReadingNotFoundException::issue($issue);
+    }
+}

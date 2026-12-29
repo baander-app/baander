@@ -23,7 +23,7 @@ or change security behavior.
 | Redis | Web and background processes write caches, PHP sessions, authentication replay/nonce state, rate limits and queued deliveries. Consumers update stream delivery state. | Mixed derived, transient and pending-work state. A flush can lose queued work and security/session state. It is not a general cache repair. |
 | Source media | The operator supplies originals, in [media folders](#media-folders) or in the media volume. An installation mounts both read-only. Authorized media-file deletion can remove files only where the application has writable access. Scanners, ingestion and encoders read them. | Authoritative bytes. Catalog entries and converted output are not backups of originals. |
 | Application `storage/` | Media services store uploaded or extracted images and generated image derivatives; web and background tasks use this storage. | Mixed stored assets and derived output. Preserve assets whose original upload or provider content may no longer be available. Do not discard the whole directory as a cache. |
-| `CONVERT_STORAGE_PATH` | Worker-owned media execution produces video output and audio renditions; web reads delivery files. Quality learning and encoder-capability data also use this root. [Offline downloads](../media/offline-downloads.md#storage) keep the files they prepare in its `downloads` directory. | Mostly derived output, with learning/configuration observations worth retaining. Regeneration needs source media and working execution. A prepared download that is lost can be started again; files already on a device are not affected. |
+| `CONVERT_STORAGE_PATH` | Worker-owned media execution produces video output and audio renditions; web reads delivery files. Quality learning and encoder-capability data also use this root. [Offline downloads](../media/offline-downloads.md#storage) keep the files they prepare in its `downloads` directory. Its `page-pictures` directory holds the pages of magazines that somebody opened. | Mostly derived output, with learning/configuration observations worth retaining. Regeneration needs source media and working execution. A prepared download that is lost can be started again; files already on a device are not affected. A page is drawn again when somebody opens it. |
 | Application `var/transcode_state/` | A shared path required by the worker media topology. | File state does not grant execution authority. PostgreSQL runtime records govern ownership; copying these files cannot resume an old encoder. |
 | Configuration, keys and deployment records | Operators keep the private preset configuration, which holds the provider credentials and the secrets they supply. The preset keeps its state directory, which holds the worker manifest, credentials and the secrets it generated, and writes the OAuth keys to the secrets volume. | Preserve privately with the versions and identities needed to interpret the data. Key rotation has separate effects described in [Security](../maintenance/security.md). |
 | Worker private IPC volume | The admitted control and execution units exchange their private runtime communication here. | Live pair state. Keep it private to that pair; do not restore it as permission to start replacement execution. |
@@ -54,7 +54,7 @@ configuration's `volumes` object when identifying your data.
 | `baander-redis` | `/data` in `redis` | Redis's append-only file |
 | `baander-media` | `/storage/media`, selected by `MEDIA_STORAGE_PATH`; read-only | Library files that were [copied in](#keep-a-copy-in-docker-instead); empty when every library reads a media folder |
 | `baander-storage` | `/var/www/html/storage` | Application media assets and derivatives |
-| `baander-conversions` | `/storage/conversions`, selected by `CONVERT_STORAGE_PATH` | Converted media, prepared downloads and quality-learning state |
+| `baander-conversions` | `/storage/conversions`, selected by `CONVERT_STORAGE_PATH` | Converted media, prepared downloads, pages of magazines and quality-learning state |
 | `baander-transcode-state` | `/var/www/html/var/transcode_state` | Shared media file state |
 | `baander-secrets` | `/var/www/html/config/secrets`, read-only in `web` | The access token secret, or the RSA key pair when `OAUTH_ACCESS_TOKEN_SIGNING` is `rsa` |
 
@@ -70,6 +70,12 @@ The worker manifest calls writable media mounts `derived`. That admission role
 sets access and topology; it does not mean that every file beneath the mount is
 disposable. Application storage can hold the only retained copy of an upload,
 and the conversion root also holds learned quality state.
+
+The pages of magazines take at most 5 GiB. The server setting
+[`reading.page_cache_gib`](../configuration/server-settings.md#settings-reference) changes
+the limit, and beyond it the pages unread for longest go.
+[`app:reading:page-cache`](../commands/app-reading-page-cache.md) shows how much they take
+and deletes them. The daily sweep of converted media neither counts nor deletes them.
 
 The preset keeps Redis's append-only file on its own volume, `baander-redis`.
 Redis data is not part of the PostgreSQL volume, and a database backup does not

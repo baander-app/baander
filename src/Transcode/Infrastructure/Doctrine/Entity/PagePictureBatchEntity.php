@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Infrastructure\Doctrine\Entity;
+
+use DateTimeImmutable;
+use Doctrine\ORM\Mapping as ORM;
+
+/** The schema of page_picture_batches, which PagePictureBatches reads and writes with SQL. */
+#[ORM\Entity(readOnly: true)]
+#[ORM\Table(name: 'page_picture_batches')]
+#[ORM\Index(name: 'idx_page_picture_batches_updated_at_batch_key', columns: ['updated_at', 'batch_key'], options: ['where' => "(state = ANY (ARRAY['pending'::text, 'running'::text]))"])]
+final class PagePictureBatchEntity
+{
+    #[ORM\Id]
+    #[ORM\Column(name: 'batch_key', type: 'text')]
+    private string $batchKey;
+
+    #[ORM\Column(name: 'source_path', type: 'text')]
+    private string $sourcePath;
+
+    #[ORM\Column(name: 'source_hash', type: 'text')]
+    private string $sourceHash;
+
+    #[ORM\Column(name: 'width', type: 'integer')]
+    private int $width;
+
+    #[ORM\Column(name: 'first_page', type: 'integer')]
+    private int $firstPage;
+
+    #[ORM\Column(name: 'last_page', type: 'integer')]
+    private int $lastPage;
+
+    #[ORM\Column(name: 'requested_page', type: 'integer', nullable: true)]
+    private ?int $requestedPage;
+
+    #[ORM\Column(name: 'state', type: 'text')]
+    private string $state;
+
+    #[ORM\Column(name: 'outcome', type: 'text', nullable: true)]
+    private ?string $outcome;
+
+    #[ORM\Column(name: 'generation', type: 'integer')]
+    private int $generation;
+
+    #[ORM\Column(name: 'worker_namespace', type: 'text', nullable: true)]
+    private ?string $workerNamespace;
+
+    #[ORM\Column(name: 'worker_boot_id', type: 'text', nullable: true)]
+    private ?string $workerBootId;
+
+    #[ORM\Column(name: 'worker_id', type: 'text', nullable: true)]
+    private ?string $workerId;
+
+    #[ORM\Column(name: 'worker_launch_generation', type: 'bigint', nullable: true)]
+    private ?int $workerLaunchGeneration;
+
+    #[ORM\Column(name: 'worker_lease_epoch', type: 'bigint', nullable: true)]
+    private ?int $workerLeaseEpoch;
+
+    #[ORM\Column(name: 'claim_token', type: 'text', nullable: true)]
+    private ?string $claimToken;
+
+    #[ORM\Column(name: 'lease_expires_at', type: 'datetime_immutable', nullable: true)]
+    private ?DateTimeImmutable $leaseExpiresAt;
+
+    #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
+    private DateTimeImmutable $updatedAt;
+}

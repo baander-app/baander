@@ -14,9 +14,11 @@ use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\MediaOperation;
+use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Exception\MediaEncodingProhibitedException;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeLoopStarterInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
@@ -24,6 +26,7 @@ use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuSessionRun;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
+use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionExecutor;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuFailure;
 use App\Transcode\Infrastructure\Worker\ChannelDiscMenuSlot;
@@ -63,7 +66,7 @@ try {
     $profile = DeploymentProfile::fromEnvironment();
     $executionPolicy = new MediaExecutionPolicy($profile);
     $arguments = $_SERVER['argv'] ?? [];
-    if (PHP_SAPI !== 'cli' || count($arguments) !== 3 || !in_array($arguments[1], ['video', 'audio', 'disc-menu', 'download'], true)) {
+    if (PHP_SAPI !== 'cli' || count($arguments) !== 3 || !in_array($arguments[1], ['video', 'audio', 'disc-menu', 'download', 'page'], true)) {
         throw new RuntimeException('Media job requires private manager admission.');
     }
     $identity = MediaWorkerEnvironment::identity();
@@ -71,7 +74,7 @@ try {
     $key = $arguments[2];
     if ($kind === 'video' || $kind === 'disc-menu' || $kind === 'download') {
         $jobId = Uuid::fromString($key);
-    } elseif (preg_match(AudioRenditionInput::KEY_PATTERN, $key) !== 1) {
+    } elseif (preg_match($kind === 'page' ? PagePictureBatch::KEY_PATTERN : AudioRenditionInput::KEY_PATTERN, $key) !== 1) {
         throw new RuntimeException('Media job requires a canonical runtime key.');
     }
     ini_set('memory_limit', $profile->phpHeapMiB() . 'M');
@@ -251,6 +254,19 @@ try {
                 ProcessExecutor::configureNativeExecution($holding);
                 $container->set(NativeExecutionClientInterface::class, $holding);
                 $downloads->run($key, $workerToken, $slot, $stopRequested);
+            }
+        } elseif ($kind === 'page') {
+            $batches = $container->get('worker.media.page_batches');
+            if (!$batches instanceof PagePictureBatchesInterface) {
+                throw new RuntimeException('Media page queue is not configured.');
+            }
+            $claim = $batches->claim($key, $identity);
+            if ($claim !== null) {
+                $executor = $container->get('worker.media.page_executor');
+                if (!$executor instanceof PagePictureExecutor) {
+                    throw new RuntimeException('Media page executor is not configured.');
+                }
+                $executor->run($claim, $stopRequested);
             }
         } else {
             $runtime = $container->get('worker.media.audio_runtime');

@@ -48,7 +48,7 @@ final class LibraryErrorTranslationTest extends TestCase
         yield 'not found, da' => [LibraryNotFoundException::forIdentifier('jazz'), 'da', 'Biblioteket "jazz" blev ikke fundet.'];
         yield 'scan running, da' => [LibraryBusyException::heldBy('Jazz', LibraryClaimKind::Scan), 'da', 'En scanning er allerede i gang for biblioteket "Jazz".'];
         yield 'delete running, da' => [LibraryBusyException::heldBy('Jazz', LibraryClaimKind::Delete), 'da', 'En sletning med filer er i gang for biblioteket "Jazz".'];
-        yield 'invalid type, da' => [InvalidLibraryTypeException::forType('vinyl'), 'da', 'Ugyldig bibliotekstype "vinyl". Tilladte: music, podcast, audiobook, movie, tv_show.'];
+        yield 'invalid type, da' => [InvalidLibraryTypeException::forType('vinyl'), 'da', 'Ugyldig bibliotekstype "vinyl". Tilladte: music, podcast, audiobook, movie, tv_show, publication.'];
         yield 'slug taken, th' => [LibrarySlugTakenException::forSlug('jazz'), 'th', 'มีไลบรารีที่ใช้ slug "jazz" อยู่แล้ว'];
         yield 'not found, th' => [LibraryNotFoundException::forIdentifier('jazz'), 'th', 'ไม่พบไลบรารี "jazz"'];
         yield 'scan running, th' => [LibraryBusyException::heldBy('Jazz', LibraryClaimKind::Scan), 'th', 'มีการสแกนอยู่แล้วสำหรับไลบรารี "Jazz"'];
@@ -57,7 +57,7 @@ final class LibraryErrorTranslationTest extends TestCase
         yield 'root overlaps, th' => [LibraryRootOverlapsException::with('/data/music/jazz', 'music', '/data/music'), 'th', 'พาธ "/data/music/jazz" อยู่ภายในหรือครอบคลุมรูท "/data/music" ของไลบรารี "music"'];
         yield 'all files missing, da' => [LibraryMediaFilesAllMissingException::underRoot('/data/music'), 'da', 'Ingen af filerne findes i biblioteksmappen /data/music; dens lager er måske ikke monteret. Intet blev slettet.'];
         yield 'all files missing, th' => [LibraryMediaFilesAllMissingException::underRoot('/data/music'), 'th', 'ไม่พบไฟล์ใดเลยในโฟลเดอร์ไลบรารี /data/music อาจยังไม่ได้เมานต์ที่เก็บข้อมูล ไม่มีการลบใดๆ'];
-        yield 'invalid type, th' => [InvalidLibraryTypeException::forType('vinyl'), 'th', 'ประเภทไลบรารี "vinyl" ไม่ถูกต้อง ต้องเป็นค่าหนึ่งใน: music, podcast, audiobook, movie, tv_show'];
+        yield 'invalid type, th' => [InvalidLibraryTypeException::forType('vinyl'), 'th', 'ประเภทไลบรารี "vinyl" ไม่ถูกต้อง ต้องเป็นค่าหนึ่งใน: music, podcast, audiobook, movie, tv_show, publication'];
     }
 
     #[DataProvider('translations')]

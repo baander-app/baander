@@ -31,7 +31,7 @@ final class DownloadSettingDefinitions implements SettingDefinitionProviderInter
             type: SettingValueType::Boolean,
             scope: SettingScope::User,
             label: 'May download',
-            description: 'Let this user download movies, episodes and disc titles to their devices. Only a super admin changes it.',
+            description: 'Let this user download movies, episodes and disc titles to their devices, and save the files of magazine issues. Only a super admin changes it.',
             group: self::GROUP,
             default: true,
         );

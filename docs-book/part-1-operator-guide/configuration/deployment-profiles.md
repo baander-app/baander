@@ -21,6 +21,7 @@ deployment.
 | Audio and video re-encoding | In video and audio slots | Never |
 | Video and audio slots | Accepted, bounded by the pooler | Refused |
 | Copy slots | Refused | Required, 1–8 |
+| Pages of magazines | In one slot of their own | In one slot of their own |
 | Hardware encoder | Accepted with video slots above zero | Refused |
 
 The `remux` capability permits original-file delivery, compatible completed cache
@@ -248,6 +249,10 @@ described above. A `remux` configuration requires `copySlots` and refuses
 counts through `BAANDER_DEPLOYMENT_PROFILE` and the worker manifest's `deploymentProfile`;
 `app:deployment:profile:show` prints both.
 
+Every deployment has one more slot, which draws the pages of magazines and other PDF
+files. No setting changes it, it takes nothing from the slots above, and readers get
+their pages while every other slot is busy.
+
 A top-level `hardware` entry in a `transcode` configuration names a hardware
 encoder, for example
 `"hardware": {"accelerator": "vaapi", "device": "/dev/dri/renderD128"}`. When a
@@ -257,14 +262,14 @@ device pass-through and the startup check.
 
 The maximums come from the pooler, the only fixed resource bound left. PgBouncer
 admits 500 client connections. The web workers, worker roles, scheduler, lease
-agents, and an operator's console command and deployment controller hold a number
-that follows the size; at the 16 GB starting point they hold 65, which leaves 435
-for media jobs. A video job opens 3 pooled connections and an audio job 2. Disc
+agents, the page job, and an operator's console command and deployment controller hold
+a number that follows the size; at the 16 GB starting point they hold 67, which leaves
+433 for video and audio jobs. A video job opens 3 pooled connections and an audio job 2. Disc
 menus run on video slots, and each media worker keeps up to 4 of them without a
 slot while their titles play, at 2 connections each, so a profile with video slots
-also reserves 8. At that size a profile accepts at most 142 video slots or 217
+also reserves 8. At that size a profile accepts at most 141 video slots or 216
 audio slots, and both kinds together must satisfy
-`3 × videoSlots + 2 × audioSlots + 8 ≤ 435` when it has video slots. A smaller
+`3 × videoSlots + 2 × audioSlots + 8 ≤ 433` when it has video slots. A smaller
 size leaves more connections for media jobs.
 [`app:deployment:profile:show`](../commands/app-deployment-profile-show.md) prints the
 maximums for any size. Rendering the preset and building the profile both reject a

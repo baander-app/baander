@@ -1,0 +1,20 @@
+# The English text matches the exceptions' getMessage(), which console commands print.
+errors:
+  not_found:
+    publication: 'Publication "{id}" not found.'
+    issue: 'Issue "{id}" not found.'
+    copy: 'The issue has no copy "{id}".'
+  invalid:
+    date: 'The date must be a day such as 2026-12-17 or a month such as 2026-12.'
+    week: 'The year of the issue does not have this week.'
+    number: 'The issue number is out of range.'
+    year: 'The year must have four digits.'
+    title: 'A title cannot be empty.'
+    two_titles: 'Give either an existing title or a new one.'
+    other_library: 'An issue stays in its library, and the chosen title or issue belongs to another one.'
+    same_issue: 'An issue cannot be joined with itself.'
+  last_copy: 'The issue has no other copy, so this one cannot be separated.'
+  not_readable: 'The pages of this issue cannot be read.'
+  page_not_ready: 'The page is not ready yet. Try again shortly.'
+  page_not_drawn: 'The page could not be drawn.'
+  download_not_allowed: 'This account may not save the original files of issues.'

@@ -15,6 +15,7 @@ use App\Shared\Infrastructure\Worker\StopSignals;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use Baander\Core\EnvironmentVariable;
 use Closure;
@@ -49,6 +50,9 @@ use DateTimeZone;
  * download child it does not take a slot from when it first sees a start, and `release` once every
  * start is ready, gone or past the hold bound; a start past the bound holds no more while its
  * runtime keeps that outcome.
+ *
+ * Page pictures have a slot of their own in every deployment, so they neither wait for the other
+ * kinds nor take a slot from them.
  *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
  * whether the runner's own loop or a cooperative host steps it. A launch, park, grant or reap marks
@@ -127,6 +131,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         private readonly AudioRenditionRuntimePort $audio,
         private readonly DiscMenuSessionStoreInterface $discMenus,
         private readonly DownloadWorkSourceInterface $downloads,
+        private readonly PagePictureBatchesInterface $pages,
         private readonly MediaWorkerAuthorityInterface $authority,
         private readonly MediaSlotRecordInterface $slotRecord,
         private readonly DeploymentProfile $deploymentProfile,
@@ -177,6 +182,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         $this->video->pending(1);
         $this->audio->pending(1);
         $this->discMenus->pending(1);
+        $this->pages->pending(1);
         if ($this->runsDownloads()) {
             $this->downloads->claimable(1);
         }
@@ -233,6 +239,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     {
         $videoSlotFree = $this->admissibleSlot('video') !== null;
         $audioSlotFree = $this->admissibleSlot('audio') !== null;
+        $pageSlotFree = $this->admissibleSlot('page') !== null;
         // A slot freeing - a child exiting or a parked menu giving its slot back - is the
         // event that admits work; the next query is immediate, not on the cadence.
         if ($this->busySlots() < $busySlots) {
@@ -240,7 +247,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         }
         // Running download children keep the live queries on their cadence: live work takes their slots.
         $downloading = $this->downloadChildren() !== [];
-        $pendingDue = ($videoSlotFree || $audioSlotFree || $downloading) && $now >= $this->nextPendingQuery;
+        $pendingDue = ($videoSlotFree || $audioSlotFree || $pageSlotFree || $downloading) && $now >= $this->nextPendingQuery;
         if ($pendingDue) {
             $this->nextPendingQuery = $now + $this->pendingCadenceSeconds;
         }
@@ -248,6 +255,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         $videos = $videoDue ? $this->video->pending(100) : [];
         $menus = $videoDue && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
         $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
+        $pages = $pendingDue && $pageSlotFree ? $this->pages->pending(1) : [];
         $waiting = $videoDue ? $this->liveWorkWaiting($videos, $menus) : 0;
         if ($videoDue) {
             $this->trackStarts($videos, $now);
@@ -255,6 +263,9 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if ($waiting > 0) {
             $this->liveWorkWaitedAt = $now;
             $this->yieldDownloads($waiting - count($this->admissibleSlots('video')), DownloadYieldReason::LivePlayback);
+        }
+        foreach ($pages as $page) {
+            $this->launch('page', $page->batch->key(), null, $stopRequested);
         }
         // Interleave the queues so shared slots admit every kind under backlog.
         for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
@@ -644,7 +655,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         return count($held) + $this->withheldVideoSlots();
     }
 
-    /** The slot kind a job kind runs on: a disc menu session and download work encode video. */
+    /** The slot kind a job kind runs on: a disc menu session and download work encode video, and the other kinds have slots of their own. */
     public static function slotKind(string $kind): string
     {
         return in_array($kind, ['disc-menu', 'download'], true) ? 'video' : $kind;
